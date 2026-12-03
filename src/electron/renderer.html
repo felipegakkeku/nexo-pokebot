@@ -128,6 +128,7 @@
               <button type="button" class="menu-item" role="menuitem" id="btnAutomationSettings" data-open-settings="automation" data-icon="sliders" aria-haspopup="dialog">Configurações de automação</button>
               <button type="button" class="menu-item" role="menuitem" data-open-settings="appearance" data-icon="palette" aria-haspopup="dialog">Aparência</button>
               <button type="button" class="menu-item" role="menuitem" data-open-settings="display" data-icon="layout" aria-haspopup="dialog">Exibição</button>
+              <button type="button" class="menu-item" role="menuitem" id="btnJornadaPilot" data-icon="gamepad" aria-haspopup="dialog">Jornada PokeNex</button>
             </div>
             <div class="menu-sec hidden" id="settingsTheme">
               <div class="menu-label" data-icon="palette">Tema</div>
@@ -1828,6 +1829,32 @@
     </form>
   </dialog>
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+  <dialog id="jornadaPilot" class="jornada-pilot" aria-labelledby="jornadaPilotTitle">
+    <header>
+      <h2 id="jornadaPilotTitle">Jornada PokeNex</h2>
+      <button type="button" class="btn sm" id="jornadaPilotClose">Fechar</button>
+    </header>
+    <p>Consulte a caça automática da sua Jornada e receba alertas.</p>
+    <p id="jornadaPilotStatus" role="status">Sem vínculo.</p>
+    <section id="jornadaPilotSummary" hidden aria-label="Resumo da caça">
+      <h3 id="jornadaPilotHunt"></h3>
+      <p id="jornadaPilotTotals"></p>
+      <small id="jornadaPilotLast"></small>
+    </section>
+    <form id="jornadaPilotLink" autocomplete="off">
+      <label>Endereço HTTPS do PokeNex
+        <input id="jornadaPilotOrigin" type="url" required maxlength="350" autocomplete="off" />
+      </label>
+      <label>Token de leitura da Jornada
+        <input id="jornadaPilotToken" type="password" required maxlength="160" autocomplete="off" />
+      </label>
+      <button type="submit" class="btn sm primary">Vincular</button>
+    </form>
+    <div class="jornada-pilot-actions">
+      <button type="button" class="btn sm" id="jornadaPilotRefresh" disabled>Atualizar</button>
+      <button type="button" class="btn sm" id="jornadaPilotUnlink" disabled>Desvincular</button>
+    </div>
+  </dialog>
   <dialog id="automationSettings" class="automation-settings" aria-labelledby="automationSettingsTitle">
     <header class="automation-settings-head">
       <h2 id="automationSettingsTitle">Configurações</h2>
