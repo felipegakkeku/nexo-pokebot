@@ -15,7 +15,7 @@ import {
 } from './api-auth.mjs';
 import { fetchSpeciesCatalog, getSharedMarketBase, SPECIES_CACHE_VERSION } from './market-base.mjs';
 import { createAuctionMonitor } from './auction.mjs';
-import { adviseItems, advisePokemons, buildSpeciesIndex, estimatePokemonPrice, isLegendary, notaOf } from './economy-advisor.mjs';
+import { adviseItems, advisePokemons, buildSpeciesIndex, capturedRollParts, estimatePokemonPrice, isLegendary, notaOf } from './economy-advisor.mjs';
 import { findPokedexEvolutions, planFinalEvolution } from './evolution-plan.mjs';
 import { DROP_DEFAULTS, decideDrop, frameForDecision, marketRulesOf, netOfListing, normalizeDropPatch } from './drop-router.mjs';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -4944,7 +4944,9 @@ export function createHeadlessController(options = {}) {
                 }
                 const name = e.pokemon?.nome || e.pokemon?.name || catalog.pokemonNames?.[e.pokemon?.speciesId] || `#${e.pokemon?.speciesId ?? '?'}`;
                 const level = e.pokemon?.level ?? e.pokemon?.nivel ?? '?';
-                pushLog(isShiny ? 'shiny' : 'catch', `Capturado${isShiny ? ' SHINY' : ''}: ${name} (Nv ${level})`);
+                const rollEsp = advisorSpecies?.byId?.get(Number(e.pokemon?.speciesId)) || null;
+                const rollParts = capturedRollParts(e.pokemon, rollEsp, advisorSpecies?.ancestorsOf?.(Number(e.pokemon?.speciesId)) || []);
+                pushLog(isShiny ? 'shiny' : 'catch', `Capturado${isShiny ? ' SHINY' : ''}: ${name} (Nv ${level})${rollParts.length ? ` · ${rollParts.join(' · ')}` : ''}`);
                 const rawSpId = e.pokemon?.speciesId ?? catalog.pokemonIdByName?.[String(name).trim().toLowerCase()] ?? null;
                 const caughtKey = chavePokedex(rawSpId);
                 if (caughtKey != null) {

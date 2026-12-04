@@ -178,6 +178,31 @@ export function notaOf(pk, esp, ancestors = []) {
     return Math.round(nota * 1000) / 1000;
 }
 
+const fmtMilesBR = (n, casas) => Number(n).toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
+
+/**
+ * Resumo curto de um Pokémon recém-capturado, na mesma ordem e escrita do painel Capturas do jogo
+ * ("P2 · IV 129 · Q 1,483 · N 2,538"). Só entram os campos que o jogo mandou; sem nenhum, devolve [].
+ * @param {object} pk Pokémon do evento de captura (potencia, iv/ivs, qualidade e nota opcionais).
+ * @param {object|null} [esp] Espécie no catálogo, usada para calcular a nota quando o jogo não manda.
+ * @param {Array} [ancestors] Linhagem da espécie, para o piso de nota de quem evoluiu.
+ * @returns {string[]}
+ */
+export function capturedRollParts(pk, esp = null, ancestors = []) {
+    if (!pk || typeof pk !== 'object') return [];
+    const out = [];
+    const pot = Number(pk.potencia ?? pk.pot);
+    if (Number.isFinite(pot) && pot >= 1) out.push(`P${Math.round(pot)}`);
+    const ivs = pk.ivs && typeof pk.ivs === 'object' ? Object.values(pk.ivs).map(Number).filter(Number.isFinite) : [];
+    const iv = Number(pk.iv ?? pk.ivTotal ?? (ivs.length ? ivs.reduce((s, v) => s + v, 0) : NaN));
+    if (Number.isFinite(iv)) out.push(`IV ${Math.round(iv)}`);
+    const q = Number(pk.qualidade ?? pk.quality);
+    if (Number.isFinite(q) && q > 0) out.push(`Q ${fmtMilesBR(q, 3)}`);
+    const nota = notaOf(pk, esp, ancestors);
+    if (nota != null && Number.isFinite(nota)) out.push(`N ${fmtMilesBR(nota, 3)}`);
+    return out;
+}
+
 // ---------- sacrifício ----------
 const PONTOS_POR_NOTA = [10, 12, 14, 17, 20, 25, 30, 35, 42, 50, 60, 70, 80, 90, 100, 110, 125, 140, 155, 170,
     190, 210, 235, 260, 290, 320, 360, 400, 450, 500, 560, 620, 700, 780, 870, 1000];
