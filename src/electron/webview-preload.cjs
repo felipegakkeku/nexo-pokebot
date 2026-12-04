@@ -212,6 +212,11 @@ const MAIN_WORLD_HOOK = `(() => {
                 region: best.regiao,
                 value,
                 unsafe: Boolean(best.umHit || Number(best.mortesH || 0) >= 0.5),
+                extensionOptions: {
+                    signature: JSON.stringify(Object.entries(opts).sort(([a], [b]) => a.localeCompare(b))),
+                    selectedRegion: typeof opts.regiao === 'string' ? opts.regiao : '',
+                    appliedRegion: regional?.length ? opts.regiao : '',
+                },
                 ranked,
             };
         } catch {

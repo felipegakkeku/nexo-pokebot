@@ -642,7 +642,15 @@
                 <button type="button" class="col-mode-btn" data-guide-mode="notify" title="Só avisa quando o /hunt recomenda outro mapa">Só avisar</button>
                 <button type="button" class="col-mode-btn" data-guide-mode="auto" title="Troca de hunt sozinho, sempre fora de combate">Trocar sozinho</button>
               </div>
+              <div class="col-focus-row">
+                <label for="cGuideSource">Opções do Guia</label>
+                <select id="cGuideSource">
+                  <option value="extension">Seguir opções da extensão no jogo</option>
+                  <option value="hub">Usar só o cálculo do Hub</option>
+                </select>
+              </div>
               <div class="hint-text" id="huntGuideHint"></div>
+              <div class="hint-text" id="huntGuideControlStatus" aria-live="polite"></div>
             </div>
 
             <div class="card" data-card="routines">

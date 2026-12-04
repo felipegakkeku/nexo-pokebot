@@ -168,6 +168,20 @@ test('os quatro modos preservam o jogo e só a confirmação do Eco inicia Headl
     assert.equal(window.document.querySelector('#wv-body-2 webview'), null);
 });
 
+test('Guia de Hunt mostra a hunt ativa e salva a origem por conta', async (t) => {
+    const accounts = savedAccounts();
+    accounts[1].trainer.huntName = 'Snover';
+    accounts[1].config.huntGuideMode = 'notify';
+    accounts[1].config.huntGuideSource = 'extension';
+    accounts[1].huntGuide = { note: 'Buizel', metric: 'xp', source: 'extension', appliedRegion: 'sinnoh' };
+    const { element, click, change, waitFor, calls } = await mountHub(t, accounts);
+    assert.match(element('#huntLine').textContent, /Hunt atual: Snover/);
+    assert.match(element('#huntGuideLine').textContent, /Sugestão \/hunt: Buizel.*Extensão.*XP\/h.*sinnoh/);
+    await click('[data-subtab="automation"]');
+    await change('#cGuideSource', 'hub');
+    await waitFor(() => calls.some(({ account, payload }) => account === 1 && payload.config?.huntGuideSource === 'hub'), 'origem salva para a conta selecionada');
+});
+
 test('Sniper preenche, cancela e salva a edição de uma regra da conta ativa', async (t) => {
     const fixture = savedAccounts();
     const rule = {

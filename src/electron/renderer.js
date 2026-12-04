@@ -2212,6 +2212,7 @@ function readConfigForm() {
         minGoldReserve: Math.max(0, Number($('cReserve').value) || 0),
         huntGuideMode: $('cGuideMode').value,
         huntGuideMetric: $('cGuideMetric').value,
+        huntGuideSource: $('cGuideSource').value,
         farmObjective: $('cFarmObjective')?.value || 'off',
         farmObjectiveFocus: $('cFarmObjectiveFocus')?.value || 'xp',
         liveRewardType: fallbackKind,
@@ -2617,6 +2618,7 @@ function renderAccountSettings() {
             showMin('cMinRevives', values.minRevives, values.restockRevive === false ? 0 : (values.targetRevives ?? 20), 5);
             $('cGuideMode').value = values.huntGuideMode || 'off';
             $('cGuideMetric').value = values.huntGuideMetric || 'xp';
+            if (document.activeElement !== $('cGuideSource')) $('cGuideSource').value = values.huntGuideSource || 'extension';
             if ($('cFarmObjective')) $('cFarmObjective').value = values.farmObjective || 'off';
             if ($('cFarmObjectiveFocus')) $('cFarmObjectiveFocus').value = values.farmObjectiveFocus || 'xp';
             $('cLiveTier').value = values.liveRewardTier || 'smart';
@@ -2694,7 +2696,12 @@ function renderAccountSettings() {
     });
     setText($('huntGuideHint'), guideMode === 'off' && objectiveNow !== 'off'
         ? 'O objetivo de coleção acima ainda troca de hunt. Escolha "Normal" ou "Desligar" para parar de vez.'
-        : '');
+        : 'A prioridade XP, Ouro, Shiny ou Otimizado é escolhida no Hub. No modo Extensão, o Guia também usa as opções de simulação e a região selecionadas no jogo.');
+    setText($('huntGuideControlStatus'), [
+        data.trainer?.huntName ? `Hunt ativa: ${data.trainer.huntName}` : '',
+        data.trainer?.pendingHuntName ? `Agendada: ${data.trainer.pendingHuntName}` : '',
+        huntGuideSourceText(data.huntGuide),
+    ].filter(Boolean).join(' · '));
     const profSel = $('cBrowserProfile');
     const profiles = Array.isArray(data.browserProfiles) ? data.browserProfiles : [];
     const profSetting = data.browserProfileSetting || '';
@@ -2797,7 +2804,7 @@ function renderActiveAccountPanel() {
     setText($('huntLine'), `Hunt atual: ${t.huntName || '-'}${t.noCentro ? ' (Centro)' : ''}${t.economyActive ? ' · Economia do servidor ligada' : ''}`);
     const guideMode = data.config?.huntGuideMode || 'off';
     setText($('huntGuideLine'), guideMode !== 'off' && data.huntGuide?.note
-        ? `/hunt: ${data.huntGuide.note}${data.huntGuide.execution ? ` · ${data.huntGuide.execution}` : ''}`
+        ? [`Sugestão /hunt: ${data.huntGuide.note}`, huntGuideSourceText(data.huntGuide), data.huntGuide.execution].filter(Boolean).join(' · ')
         : '');
     if (isPanelVisible($('tab-overview'))) renderHuntRanking(data);
 
@@ -4827,6 +4834,15 @@ function buildSnapshotCsv(tipo, data, acc) {
     return '';
 }
 
+function huntGuideSourceText(guide) {
+    const priority = { xp: 'XP/h', ouro: 'Ouro/h', shiny: 'Shiny/h', otimizado: 'XP + captura' }[guide?.metric];
+    const source = guide?.source === 'hub' ? 'Cálculo do Hub' : guide?.source === 'extension' ? 'Extensão' : '';
+    if (!source) return '';
+    const region = guide.source !== 'extension' ? '' : guide.appliedRegion ? `região ${guide.appliedRegion}`
+        : guide.selectedRegion ? `${guide.selectedRegion} sem hunt elegível, usando todas as regiões` : 'todas as regiões';
+    return [source, priority, region].filter(Boolean).join(' · ');
+}
+
 function renderHuntRanking(data) {
     const acc = $('huntRankAcc');
     const host = $('huntRankingList');
@@ -6840,6 +6856,7 @@ function wireEvents() {
         setConfigDirty(true);
         renderAccountSettings();
     });
+    $('cGuideSource').addEventListener('change', () => setConfigDirty(true));
     $('btnRefreshTopCatch')?.addEventListener('click', () => sendAction('refresh-topcatch'));
 
     $('btnResetStats').addEventListener('click', () => sendAction('reset-stats'));

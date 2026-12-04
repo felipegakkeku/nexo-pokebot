@@ -160,6 +160,7 @@ test('hunt guide: usa o cálculo da extensão, a meta escolhida e a região pref
         assert.equal(analysisOptions.soLiberadas, true);
         assert.equal(recommendation.slug, 'johto1');
         assert.equal(recommendation.value, 7000);
+        assert.equal(recommendation.extensionOptions.appliedRegion, 'johto');
     } finally {
         delete globalThis.__pokeidleHunt;
     }
@@ -4920,7 +4921,7 @@ test('/hunt auto agenda troca durante timer de 3s e caido comum e troca direto q
                     send(action) { sent.push(action); return true; },
                     readHuntGuide: async () => {
                         reads += 1;
-                        return { slug: 'melhor', name: 'Melhor', level: 50, pokemonId: 2, pokemonLevel: 90, value: 5000, unsafe: false };
+                        return { slug: 'melhor', name: 'Melhor', level: 50, pokemonId: 2, pokemonLevel: 90, value: 5000, unsafe: false, extensionOptions: { signature: 'johto', appliedRegion: 'johto' } };
                     },
                 };
             },
@@ -4976,7 +4977,9 @@ test('/hunt auto agenda troca durante timer de 3s e caido comum e troca direto q
                 t: 'estado',
                 estado: { servidorAgora: fakeNow, centroLivreEm: fakeNow - 100 },
             }));
+            await until(() => sent.some((a) => a.t === 'hunt.select'));
             assert.deepEqual(sent.filter((a) => a.t === 'hunt.select'), [{ t: 'hunt.select', slug: 'melhor' }]);
+            assert.ok(reads >= 3, 'a fila confere novamente a extensão antes de enviar a troca');
             assert.equal(sent.some((a) => a.t === 'centro.ir'), false);
             assert.equal(controller.getSnapshot({ includeHunts: false }).trainer.pendingHuntSlug, null);
             assert.equal(controller.getSnapshot({ includeHunts: false }).config.targetHuntSlug, 'melhor');
@@ -4986,6 +4989,56 @@ test('/hunt auto agenda troca durante timer de 3s e caido comum e troca direto q
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }
+});
+
+test('/hunt cancela uma troca se as opções da extensão mudarem e permite calcular só no Hub', async (t) => {
+    let now = 1_700_000_700_000;
+    let region = 'johto';
+    let bridgeReads = 0;
+    let hubReads = 0;
+    const sent = [];
+    const pick = { slug: 'melhor', name: 'Melhor', pokemonId: 2, pokemonLevel: 90, value: 5000 };
+    const controller = createHeadlessController({
+        configPath: null,
+        disableBrowserProfileSync: true,
+        disableVotePolling: true,
+        disableAdvisor: true,
+        nowFn: () => now,
+        huntGuideIntervalMs: 100,
+        initialConfig: { huntGuideMode: 'auto', liveEnabled: false, restockEnabled: false },
+        headlessHuntGuide: { evaluate: async () => { hubReads += 1; return { ...pick, slug: 'atual', name: 'Atual' }; } },
+    });
+    t.after(() => controller.stop());
+    const bridge = controller.attachExternalBridge({
+        isReady: () => true,
+        send: (action) => { sent.push(action); return true; },
+        close() {},
+        readHuntGuide: async () => {
+            bridgeReads += 1;
+            return { ...pick, extensionOptions: { signature: region, appliedRegion: region } };
+        },
+    }, { waitForWelcome: true });
+    const state = { cheio: true, nick: 'Teste', level: 90, activeId: 2, huntSlug: 'atual', noCentro: false,
+        servidorAgora: now, centroLivreEm: now + 3000, pokemons: [{ id: 2, level: 90, hp: 100, maxHp: 100 }] };
+    bridge.onFrame(JSON.stringify({ t: 'welcome', estado: state }));
+    const until = async (predicate) => {
+        for (let attempt = 0; attempt < 100 && !predicate(); attempt += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+        assert.ok(predicate());
+    };
+    await until(() => controller.getSnapshot().trainer.pendingHuntSlug === 'melhor');
+    assert.equal(controller.getSnapshot().huntGuide.appliedRegion, 'johto');
+    region = 'kanto';
+    now += 3100;
+    bridge.onFrame(JSON.stringify({ t: 'estado', estado: { servidorAgora: now, centroLivreEm: now - 1 } }));
+    await until(() => !controller.getSnapshot().trainer.pendingHuntSlug);
+    assert.equal(sent.some(({ t: type }) => type === 'hunt.select'), false);
+
+    controller.updateConfig({ huntGuideSource: 'hub' });
+    const readsAfterSwitch = bridgeReads;
+    await until(() => controller.getSnapshot().huntGuide?.source === 'hub');
+    assert.ok(hubReads > 0);
+    assert.equal(bridgeReads, readsAfterSwitch);
+    assert.equal(controller.getSnapshot().trainer.huntName, 'atual');
 });
 
 test('ativar /hunt auto no Centro inicia a hunt recomendada, enquanto go-center manual respeita permanencia no Centro', async () => {

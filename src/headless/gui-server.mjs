@@ -274,6 +274,7 @@ const EDITABLE_CONFIG_KEYS = new Set([
     'targetHuntSlug',
     'huntGuideMode',
     'huntGuideMetric',
+    'huntGuideSource',
     'farmObjective',
     'farmObjectiveFocus',
     'liveEnabled',
@@ -527,6 +528,7 @@ function buildConfig(prefs = {}, saved = {}, overrides = {}, isolatedAccount = f
         targetHuntSlug: null,
         huntGuideMode: 'off',
         huntGuideMetric: 'xp',
+        huntGuideSource: 'extension',
         farmObjective: 'off',
         farmObjectiveFocus: 'xp',
         liveEnabled: p.liveEnabled ?? true,
@@ -594,6 +596,7 @@ function normalizeConfigPatch(current, patch = {}) {
     const next = { ...current };
     if (['off', 'notify', 'auto'].includes(patch.huntGuideMode)) next.huntGuideMode = patch.huntGuideMode;
     if (['xp', 'ouro', 'shiny', 'otimizado'].includes(patch.huntGuideMetric)) next.huntGuideMetric = patch.huntGuideMetric;
+    if (['extension', 'hub'].includes(patch.huntGuideSource)) next.huntGuideSource = patch.huntGuideSource;
     if (['off', 'pokedex', 'topcatch', 'bestiary', 'team-pvp'].includes(patch.farmObjective)) next.farmObjective = patch.farmObjective;
     if (['xp', 'ouro', 'shiny', 'otimizado', 'fast'].includes(patch.farmObjectiveFocus)) next.farmObjectiveFocus = patch.farmObjectiveFocus;
     if (patch.caidosEnabled !== undefined) next.caidosEnabled = Boolean(patch.caidosEnabled);
@@ -2900,6 +2903,8 @@ export function createHeadlessController(options = {}) {
     let battleKillsWithoutCampo = 0;
     let campoFeedDegraded = false;
     let pendingHuntSlug = null;
+    let pendingGuideHunt = null;
+    let pendingGuideCheck = null;
     let huntFlushTimer = null;
     let campoDrainTimer = null;
 
@@ -4370,7 +4375,7 @@ export function createHeadlessController(options = {}) {
         return `${fmt.format(value)} ${focus === 'ouro' ? 'ouro/h' : 'XP/h'}`;
     };
 
-    const queueObjectiveHuntSwap = (slug, reasonLabel) => {
+    const queueObjectiveHuntSwap = (slug, reasonLabel, guide = null) => {
         const isOnline = status === 'connected' || status === 'bridge';
         if (!isOnline || !slug) return false;
         const state = merger.getState();
@@ -4382,6 +4387,7 @@ export function createHeadlessController(options = {}) {
         const huntLabel = catalog.huntNames?.[slug] || slug;
         if (waitMs > 0 || hasFieldCatchPriority(state, { nextSlug: slug })) {
             pendingHuntSlug = slug;
+            pendingGuideHunt = guide ?? { source: 'objective' };
             schedulePendingHuntFlush();
             if (waitMs > 0) {
                 pushLog('info', `${reasonLabel}: troca para ${huntLabel} agendada (${(waitMs / 1000).toFixed(1)}s fora de combate).`);
@@ -4607,6 +4613,7 @@ export function createHeadlessController(options = {}) {
     const checkHuntGuide = async () => {
         const bridge = activeBridge;
         const mode = config.huntGuideMode;
+        const sourcePreference = config.huntGuideSource;
         const objMode = config.farmObjective;
         const objFocus = config.farmObjectiveFocus || 'xp';
         const isObjActive = objMode === 'pokedex' || objMode === 'topcatch' || objMode === 'bestiary' || objMode === 'team-pvp';
@@ -4624,7 +4631,7 @@ export function createHeadlessController(options = {}) {
             return;
         }
 
-        const canUseBridge = activeStatus === 'bridge' && typeof bridge?.readHuntGuide === 'function';
+        const canUseBridge = sourcePreference !== 'hub' && activeStatus === 'bridge' && typeof bridge?.readHuntGuide === 'function';
         const canUseHeadless = Boolean(headlessHuntGuide?.evaluate && lastWelcome && merger.getState());
         if (!canUseBridge && !canUseHeadless) {
             if (activeStatus === 'connected' && headlessHuntGuide && !headlessHuntGuide.isAvailable?.()) {
@@ -4640,10 +4647,14 @@ export function createHeadlessController(options = {}) {
             if (canUseBridge) {
                 // A função que roda dentro da página não enxerga este módulo: pede o ranking de XP e recombina aqui.
                 const fromPage = await bridge.readHuntGuide(metric === OPTIMIZED_METRIC ? 'xp' : metric).catch(() => null);
-                if (fromPage) return metric === OPTIMIZED_METRIC ? applyOptimizedRanking(fromPage) : fromPage;
+                if (fromPage) {
+                    const ranked = metric === OPTIMIZED_METRIC ? applyOptimizedRanking(fromPage) : fromPage;
+                    if (ranked) return { ...ranked, source: 'extension' };
+                }
             }
             if (canUseHeadless) {
-                return headlessHuntGuide.evaluate({ welcome: lastWelcome, state: merger.getState(), metric });
+                const ranked = await headlessHuntGuide.evaluate({ welcome: lastWelcome, state: merger.getState(), metric });
+                return ranked ? { ...ranked, source: 'hub' } : null;
             }
             return null;
         };
@@ -4653,16 +4664,18 @@ export function createHeadlessController(options = {}) {
         try {
             const best = await request;
             if ((activeStatus === 'bridge' && activeBridge !== bridge) || status !== activeStatus ||
-                config.huntGuideMode !== mode || config.farmObjective !== objMode ||
+                config.huntGuideMode !== mode || config.huntGuideSource !== sourcePreference || config.farmObjective !== objMode ||
+                (!objNeedsGuide && config.huntGuideMetric !== metric) ||
                 (config.farmObjectiveFocus || 'xp') !== objFocus) return;
             if (!best) {
+                if (pendingGuideHunt) cancelPendingHunt();
                 if (mode !== 'off') {
                     huntGuideStatus = {
                         note: activeStatus === 'connected'
                             ? (headlessHuntGuide?.isAvailable?.()
                                 ? 'Aguardando dados do Pokémon ativo para calcular /hunt.'
                                 : 'Ranking /hunt nativo aguardando dados do Pokémon ativo.')
-                            : 'Aguardando o ranking /hunt no jogo.',
+                            : sourcePreference === 'hub' ? 'Aguardando dados para o cálculo do Hub.' : 'Aguardando o ranking /hunt no jogo.',
                     };
                 }
                 if (isObjActive) {
@@ -4687,7 +4700,15 @@ export function createHeadlessController(options = {}) {
             const sameHunt = best.slug === state.huntSlug;
             const note = describeHuntGuide(best, metric) + (best.unsafe ? ' · risco de morte' : '');
             const previous = huntGuideStatus;
-            huntGuideStatus = { slug: best.slug, metric, note, sameHunt, unsafe: best.unsafe };
+            const signature = best.extensionOptions?.signature || '';
+            const sourceChanged = previous?.source !== best.source || previous?.extensionSignature !== signature;
+            if (sourceChanged && pendingGuideHunt) cancelPendingHunt();
+            if (sourceChanged) huntGuideTarget = null;
+            huntGuideStatus = {
+                slug: best.slug, metric, note, sameHunt, unsafe: best.unsafe, source: best.source, extensionSignature: signature,
+                selectedRegion: best.extensionOptions?.selectedRegion,
+                appliedRegion: best.extensionOptions?.appliedRegion,
+            };
 
             if (isObjActive) {
                 const decision = evaluateFarmObjective({ triggerSwap: true });
@@ -4702,7 +4723,7 @@ export function createHeadlessController(options = {}) {
             if (!sameHunt && (previous?.slug !== best.slug || previous?.metric !== metric || previous?.sameHunt)) {
                 pushLog('info', `/hunt recomenda ${note}`);
             }
-            const confirmed = previous?.slug === best.slug && previous.metric === metric && !previous.unsafe;
+            const confirmed = !sourceChanged && previous?.slug === best.slug && previous.metric === metric && !previous.unsafe;
             if (mode === 'auto' && sameHunt) huntGuideTarget = best.slug;
             const huntKnown = catalog.huntsList.length === 0 || catalog.huntsList.some((hunt) => hunt.slug === best.slug);
             const blockedInManualCenter = state.noCentro === true && tracker.manualCenter === true;
@@ -4726,7 +4747,7 @@ export function createHeadlessController(options = {}) {
                 }
                 return;
             }
-            const queuedOrSent = queueObjectiveHuntSwap(best.slug, '/hunt');
+            const queuedOrSent = queueObjectiveHuntSwap(best.slug, '/hunt', { source: best.source, metric, signature });
             if (queuedOrSent) huntGuideStatus.execution = pendingHuntSlug === best.slug ? 'Troca agendada pelo Guia.' : 'Troca solicitada pelo Guia.';
             if (queuedOrSent && pendingHuntSlug !== best.slug) {
                 huntGuideSwapAt = nowFn();
@@ -5754,6 +5775,7 @@ export function createHeadlessController(options = {}) {
             checkGymPodiumLoss(m.estado?.ginasiosPodio ?? m.estado?.podio, m.estado?.ginasioBonusPct, lastMsgAt);
             if (pendingHuntSlug && state?.huntSlug === pendingHuntSlug) {
                 pendingHuntSlug = null;
+                pendingGuideHunt = null;
                 clearHuntFlushTimer();
             } else if (pendingHuntSlug) {
                 schedulePendingHuntFlush();
@@ -6717,7 +6739,7 @@ export function createHeadlessController(options = {}) {
         }
     };
 
-    const flushPendingHunt = () => {
+    const flushPendingHunt = (validatedGuide = null) => {
         clearHuntFlushTimer();
         if (disposed || !pendingHuntSlug) return false;
         const isOnline = status === 'connected' || status === 'bridge';
@@ -6725,10 +6747,12 @@ export function createHeadlessController(options = {}) {
         const state = merger.getState();
         if (state?.noCentro === true && tracker.manualCenter === true) {
             pendingHuntSlug = null;
+            pendingGuideHunt = null;
             return false;
         }
         if (state?.huntSlug === pendingHuntSlug) {
             pendingHuntSlug = null;
+            pendingGuideHunt = null;
             return true;
         }
         const waitMs = Math.max(getCombatLockMs(state), getHuntSwapLockMs());
@@ -6737,12 +6761,39 @@ export function createHeadlessController(options = {}) {
             return false;
         }
         const slug = pendingHuntSlug;
+        const guide = pendingGuideHunt;
+        if (guide?.source === 'extension' && guide.signature && guide !== validatedGuide) {
+            if (pendingGuideCheck === guide) return false;
+            const bridge = activeBridge;
+            if (status !== 'bridge' || typeof bridge?.readHuntGuide !== 'function') {
+                cancelPendingHunt();
+                return false;
+            }
+            pendingGuideCheck = guide;
+            const metric = guide.metric === OPTIMIZED_METRIC ? 'xp' : guide.metric;
+            void Promise.resolve().then(() => bridge.readHuntGuide(metric)).catch(() => null).then((ranked) => {
+                if (pendingGuideCheck === guide) pendingGuideCheck = null;
+                if (disposed || pendingGuideHunt !== guide || pendingHuntSlug !== slug) return;
+                const best = guide.metric === OPTIMIZED_METRIC ? applyOptimizedRanking(ranked) : ranked;
+                const current = merger.getState();
+                if (activeBridge !== bridge || !best || best.slug !== slug || best.unsafe ||
+                    String(best.pokemonId) !== String(current?.activeId) ||
+                    (ranked.extensionOptions?.signature || '') !== guide.signature) {
+                    cancelPendingHunt();
+                    void checkHuntGuide();
+                    return;
+                }
+                flushPendingHunt(guide);
+            });
+            return false;
+        }
         const huntLabel = catalog.huntNames?.[slug] || slug;
         pendingHuntSlug = null;
+        pendingGuideHunt = null;
         if (sendFrame({ t: 'hunt.select', slug })) {
             tracker.manualCenter = false;
             tracker.lastHuntSlug = slug;
-            if (config.huntGuideMode === 'auto' && huntGuideStatus?.slug === slug) {
+            if (guide && guide.source !== 'objective' && config.huntGuideMode === 'auto' && huntGuideStatus?.slug === slug) {
                 huntGuideSwapAt = nowFn();
                 huntGuideTarget = slug;
                 if (config.targetHuntSlug && config.targetHuntSlug !== slug) {
@@ -6754,6 +6805,7 @@ export function createHeadlessController(options = {}) {
             return true;
         }
         pendingHuntSlug = slug;
+        pendingGuideHunt = guide;
         return false;
     };
 
@@ -6778,6 +6830,7 @@ export function createHeadlessController(options = {}) {
     const cancelPendingHunt = () => {
         const had = Boolean(pendingHuntSlug);
         pendingHuntSlug = null;
+        pendingGuideHunt = null;
         clearHuntFlushTimer();
         if (had) pushLog('info', 'Troca de hunt agendada cancelada.');
         return had;
@@ -6838,11 +6891,13 @@ export function createHeadlessController(options = {}) {
             const waitMs = Math.max(getCombatLockMs(state), getHuntSwapLockMs());
             if (waitMs > 0) {
                 pendingHuntSlug = cleanSlug;
+                pendingGuideHunt = null;
                 schedulePendingHuntFlush();
                 pushLog('info', `Troca para ${huntLabel} agendada (aguardando ${(waitMs / 1000).toFixed(1)}s fora de combate).`);
                 return true;
             }
             pendingHuntSlug = null;
+            pendingGuideHunt = null;
             clearHuntFlushTimer();
             if (sendFrame({ t: 'hunt.select', slug: cleanSlug })) {
                 tracker.lastHuntSlug = cleanSlug;
@@ -6868,6 +6923,7 @@ export function createHeadlessController(options = {}) {
         }
         const prevGuideMode = config.huntGuideMode;
         const prevGuideMetric = config.huntGuideMetric;
+        const prevGuideSource = config.huntGuideSource;
         const prevFarmObjective = config.farmObjective;
         const prevFarmObjectiveFocus = config.farmObjectiveFocus;
         const prevEasyStage = config.topCatchPreferEasyStage;
@@ -6915,13 +6971,15 @@ export function createHeadlessController(options = {}) {
         if (JSON.stringify(config.preferredPotionIds || []) !== prevPotionsKey) {
             tracker.lastAutoSetAt = 0;
         }
-        const guideChanged = prevGuideMode !== config.huntGuideMode || prevGuideMetric !== config.huntGuideMetric;
+        const guideChanged = prevGuideMode !== config.huntGuideMode || prevGuideMetric !== config.huntGuideMetric || prevGuideSource !== config.huntGuideSource;
         const objectiveChanged = prevFarmObjective !== config.farmObjective || prevFarmObjectiveFocus !== config.farmObjectiveFocus;
         const easyStageChanged = prevEasyStage !== config.topCatchPreferEasyStage;
         if (guideChanged || objectiveChanged || (easyStageChanged && config.farmObjective === 'topcatch')) {
             if (guideChanged) {
+                if (pendingGuideHunt) cancelPendingHunt();
                 clearHuntGuideConfirmTimer();
                 huntGuideStatus = null;
+                huntGuideRanking = null;
                 huntGuideTarget = null;
                 huntGuideSwapAt = null;
             }
@@ -8601,11 +8659,8 @@ export function createHeadlessController(options = {}) {
             };
 
         const rankedGuideSlice = !lite && Array.isArray(huntGuideRanking?.ranked) ? huntGuideRanking.ranked.slice(0, 15) : [];
-        const huntGuideOut = lite
-            ? (huntGuideStatus ? { ...huntGuideStatus, ranked: [] } : null)
-            : (huntGuideStatus
-                ? { ...huntGuideStatus, ranked: rankedGuideSlice }
-                : (rankedGuideSlice.length > 0 ? { ranked: rankedGuideSlice } : null));
+        const huntGuideOut = huntGuideStatus || rankedGuideSlice.length ? { ...huntGuideStatus, ranked: rankedGuideSlice } : null;
+        if (huntGuideOut) delete huntGuideOut.extensionSignature;
 
         return {
             version: APP_VERSION,
