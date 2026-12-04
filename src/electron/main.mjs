@@ -9,6 +9,7 @@ import { startGuiServer } from '../headless/gui-server.mjs';
 import { createMobileSyncServer, exportSyncBundle, importSyncBundle } from '../headless/mobile-sync.mjs';
 import { prepareDataRoot } from '../headless/data-dir.mjs';
 import { createPerfSampler } from './perf-meter.mjs';
+import { shipSnapshots } from './snapshot-delta.mjs';
 import { createJornadaPilot, createJornadaStorage, JORNADA_POLL_MS } from './jornada-link.mjs';
 import { ensureHuntExtension } from '../headless/hunt-ext-install.mjs';
 import { createHeadlessHuntGuideEvaluator, findHuntExtensionDir } from '../headless/hunt-guide.mjs';
@@ -2401,7 +2402,14 @@ function registerIpcHandlers() {
     ipcMain.handle('hub:jornada-link', (event, connection) => ownsJornada(event) ? jornadaPilot?.connect(connection) ?? null : null);
     ipcMain.handle('hub:jornada-refresh', (event) => ownsJornada(event) ? jornadaPilot?.refresh() ?? null : null);
     ipcMain.handle('hub:jornada-unlink', (event) => ownsJornada(event) ? jornadaPilot?.unlink() ?? null : null);
-    ipcMain.handle('hub:get-all-snapshots', (_ev, opts = {}) => getAllSnapshots(opts || {}));
+    ipcMain.handle('hub:get-all-snapshots', (_ev, opts = {}) => {
+        const snaps = getAllSnapshots(opts || {});
+        // Só o Hub principal pede `dedupe`: manda o que já tem e recebe de volta só o que mudou.
+        if (opts?.dedupe !== true) return snaps;
+        const { payload, shippedBytes, fullBytes } = shipSnapshots(snaps, opts.have);
+        perf.recordShipped(shippedBytes, fullBytes);
+        return payload;
+    });
     ipcMain.handle('hub:get-perf', () => perf.read());
     ipcMain.handle('hub:inspect-shiny', async (_ev, { account, entry } = {}) => {
         // O shiny pode ser de qualquer conta do Hub: a que tem o Pokémon responde; senão, a conta ativa.

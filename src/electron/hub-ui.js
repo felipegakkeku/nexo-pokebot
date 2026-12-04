@@ -585,6 +585,13 @@
         const s = snapshots[acc] || {};
         const st = s.stats || {};
         const poke = s.activePokemon;
+        // Sem mudança nos números da barra, nada a reescrever (evita 4 contas x 8 escritas no DOM por tique).
+        const hudSig = [
+            statusOf(acc), poke?.speciesId, poke?.shiny, poke?.name, poke?.level, poke?.spriteDex, poke?.hpPercent, nickOf(acc),
+            st.xpPerHour, st.netGoldPerHour, st.kills, st.shiniesCaptured, st.shiniesSeen,
+        ].join('|');
+        if (hud.__sig === hudSig) return;
+        hud.__sig = hudSig;
         hud.querySelector('.acc-dot').className = `acc-dot ${statusOf(acc)}`;
         const img = hud.querySelector('.hud-sprite');
         setPokemonSpriteImg(img, poke?.speciesId, poke?.shiny, poke?.spriteDex, poke?.name);
@@ -2640,16 +2647,31 @@
         }
         if (el.dataset.habitat !== habitat) el.dataset.habitat = habitat;
     }
+    // A varredura `querySelectorAll('[data-acc=…]')` percorre o DOM inteiro 4 vezes por tique. Os elementos
+    // criados em tempo de execução (eventos, sino, registro) já nascem com data-acc-color; só os fixos
+    // (abas, telas, cartões) dependem desta passada, e eles só mudam com a paleta, a conta ativa ou a
+    // quantidade de cartões. Fora disso refaz no máximo a cada 10 s, por garantia.
+    let accColorsSig = '';
+    let accColorsAt = 0;
     function applyAccountColors() {
         const ni = window.nexoIcons;
         if (!ni?.accountAccent) return;
-        ni.applyAccountAccent(activeAccount);
+        const sweepSig = `${activeAccount}|${ACCOUNTS.map((acc) => ni.accountAccent(acc)).join(',')}|${document.getElementsByClassName('pcard').length}`;
+        const nowMs = Date.now();
+        // A janela pop-out é pequena e monta a própria barra: varre sempre.
+        const sweep = POPOUT || sweepSig !== accColorsSig || nowMs - accColorsAt > 10_000;
+        if (sweep) {
+            accColorsSig = sweepSig;
+            accColorsAt = nowMs;
+            ni.applyAccountAccent(activeAccount);
+        }
         for (const acc of ACCOUNTS) {
             const c = ni.accountAccent(acc);
             const pokemon = snapshots[acc]?.activePokemon;
             setPokemonHabitat($(`wv-slot-${acc}`), pokemon);
             setPokemonHabitat(document.querySelector(`.pcard[data-acc="${acc}"]`), pokemon);
             if (acc === activeAccount) setPokemonHabitat($('pokeSprite')?.parentElement, pokemon);
+            if (!sweep) continue;
             for (const el of document.querySelectorAll(`[data-acc="${acc}"], [data-pop-acc="${acc}"], #wv-slot-${acc}`)) {
                 if (el.dataset.accColor !== c) el.dataset.accColor = c;
             }
@@ -2659,33 +2681,35 @@
         if (name && name.textContent !== label) name.textContent = label;
     }
     function afterRender() {
-        sampleHistory();
-        updateShinyFlash();
-        applyAccountColors();
+        // Com o painel de desempenho aberto (Ctrl+Shift+D) cada parte é cronometrada; fechado, é chamada direta.
+        const T = window.nexoPerfStage || ((_name, fn) => fn());
+        T('sampleHistory', sampleHistory);
+        T('updateShinyFlash', updateShinyFlash);
+        T('applyAccountColors', applyAccountColors);
         if (POPOUT) {
-            renderPopoutBar();
-            renderHero();
-            renderOverviewExtras();
-            renderScope();
+            T('renderPopoutBar', renderPopoutBar);
+            T('renderHero', renderHero);
+            T('renderOverviewExtras', renderOverviewExtras);
+            T('renderScope', renderScope);
             ensureAria();
             return;
         }
-        renderTabs();
-        renderHero();
-        updateAllRecords();
-        renderRecordsStrip();
-        renderCustomPresets();
-        renderOverviewExtras();
+        T('renderTabs', renderTabs);
+        T('renderHero', renderHero);
+        T('updateAllRecords', updateAllRecords);
+        T('renderRecordsStrip', renderRecordsStrip);
+        T('renderCustomPresets', renderCustomPresets);
+        T('renderOverviewExtras', renderOverviewExtras);
         for (const acc of ACCOUNTS) {
-            renderStageLive(acc);
-            renderHud(acc);
+            T('renderStageLive', () => renderStageLive(acc));
+            T('renderHud', () => renderHud(acc));
         }
-        renderPcardsExtra();
-        renderWvSummaries();
-        renderBell();
-        renderScope();
-        if ($('automationSettings')?.open) refreshSettingsAccount();
-        renderActivityBadge();
+        T('renderPcardsExtra', renderPcardsExtra);
+        T('renderWvSummaries', renderWvSummaries);
+        T('renderBell', renderBell);
+        T('renderScope', renderScope);
+        if ($('automationSettings')?.open) T('refreshSettingsAccount', refreshSettingsAccount);
+        T('renderActivityBadge', renderActivityBadge);
         if (activityPinned) renderLogView(logViews.get('dock'));
         ensureAria();
     }

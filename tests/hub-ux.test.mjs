@@ -8,7 +8,8 @@ const base = new URL('../src/electron/', import.meta.url);
 const html = readFileSync(new URL('renderer.html', base), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)]
     .map(([, name]) => readFileSync(new URL(name, base), 'utf8'));
-const source = scripts.join('\n').replace(/^init\(\);$/m, 'window.rendererReady = init();');
+const source = scripts.join('\n').replace(/^init\(\);$/m, 'window.rendererReady = init();')
+    + '\nwindow.__hubTest = { pollSnapshots, snapshotsHave, hydrateSnapshots };';
 
 function savedAccounts() {
     return Object.fromEntries([1, 2, 3, 4].map((account) => [
@@ -741,4 +742,34 @@ test('Configurações devolve à coluna de Atividade o cartão de preferências 
     await click('#automationSettings button[aria-label="Fechar configurações"]');
     assert.ok(prefs.closest('.dock-extra-cards'));
     assert.equal(prefs.querySelector('[data-card-column]').value, 'activity');
+});
+
+test('a tela diz o que já tem e remonta os blocos que o principal marcou como iguais', async (t) => {
+    const { window, waitFor } = await mountHub(t);
+    const ask = [];
+    const guide = Array.from({ length: 300 }, (_, i) => ({ id: i }));
+    const cfg = Array.from({ length: 300 }, (_, i) => ({ k: i }));
+    let tick = 0;
+    window.pokeHub.getAllSnapshots = async (opts) => {
+        ask.push(structuredClone(opts));
+        tick += 1;
+        const acc = (n) => ({ status: 'paused', trainer: { nick: `Treinador ${n}` }, session: { nick: `Treinador ${n}` }, config: { dailyPassEnabled: false } });
+        if (tick === 1) {
+            return { 1: { ...acc(1), cfgBig: cfg, gameIntel: { guide, tiny: 1 }, __h: { cfgBig: 'h1', 'gameIntel.guide': 'h2' } }, 2: acc(2), 3: acc(3), 4: acc(4) };
+        }
+        return { 1: { ...acc(1), cfgBig: { __same: 1 }, gameIntel: { guide: { __same: 1 }, tiny: 2 }, __h: { cfgBig: 'h1', 'gameIntel.guide': 'h2' } }, 2: acc(2), 3: acc(3), 4: acc(4) };
+    };
+    // Primeiro envio: nada em mãos, então `have` vem sem blocos; depois a tela devolve os hashes recebidos.
+    await window.__hubTest.pollSnapshots();
+    await window.__hubTest.pollSnapshots();
+    await waitFor(() => ask.length >= 2, 'duas rodadas de pedido');
+    assert.equal(ask[0].dedupe, true);
+    assert.deepEqual(ask[1].have[1], { cfgBig: 'h1', 'gameIntel.guide': 'h2' });
+    // Funções de apoio: o que não está guardado não é afirmado, e o marcador vira o bloco anterior.
+    const have = window.__hubTest.snapshotsHave({ 1: { cfgBig: [1], __h: { cfgBig: 'a', 'gameIntel.guide': 'b', outro: 'c' }, gameIntel: {} }, 2: { x: 1 } });
+    assert.deepEqual(JSON.parse(JSON.stringify(have)), { 1: { cfgBig: 'a' } });
+    const merged = window.__hubTest.hydrateSnapshots(
+        { 1: { cfgBig: [1, 2], gameIntel: { guide: [9] } } },
+        { 1: { cfgBig: { __same: 1 }, gameIntel: { guide: { __same: 1 }, tiny: 3 } }, 2: { status: 'ok' } });
+    assert.deepEqual(JSON.parse(JSON.stringify(merged)), { 1: { cfgBig: [1, 2], gameIntel: { guide: [9], tiny: 3 } }, 2: { status: 'ok' } });
 });

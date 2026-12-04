@@ -7,7 +7,7 @@ export const PERF_BUDGETS = Object.freeze({
     rendererCpuPct: 15,
     lagP95Ms: 20, // atraso do event loop do processo principal
     snapshotMs: 10, // montar os snapshots das contas
-    snapshotKb: 120,
+    snapshotKb: 120, // o que realmente vai pelo IPC para a tela, já sem os blocos que não mudaram
     renderMs: 8, // renderAll no Hub
     mutationsPerSec: 150,
 });
@@ -80,12 +80,12 @@ export function rateAgainstBudgets(values, budgets = PERF_BUDGETS) {
 export function createPerfSampler({ getMetrics = () => [], getHubPid = () => 0, now = () => performance.now() } = {}) {
     const lag = createRing(240);
     const snapMs = createRing(120);
-    const snapKb = createRing(30);
+    const snapKb = createRing(60);
+    const snapFullKb = createRing(60);
     const WS_WINDOW_MS = 5000;
     const wsFrames = [];
     let wsHead = 0;
     let expected = now() + 500;
-    let calls = 0;
     const timer = setInterval(() => {
         const t = now();
         lag.push(Math.max(0, t - expected));
@@ -110,17 +110,18 @@ export function createPerfSampler({ getMetrics = () => [], getHubPid = () => 0, 
         pruneWsFrames(t);
     };
 
-    /** Envolve a montagem dos snapshots: mede o tempo sempre e o tamanho a cada 20 chamadas. */
+    /** Envolve a montagem dos snapshots e mede o tempo. */
     const measureSnapshots = (build) => {
         const t0 = now();
         const out = build();
         snapMs.push(now() - t0);
-        if (calls++ % 20 === 0) {
-            try {
-                snapKb.push(JSON.stringify(out).length / 1024);
-            } catch { /* objeto circular: ignora */ }
-        }
         return out;
+    };
+
+    /** Tamanho de cada envio à tela: o que foi (blocos repetidos viram marcador) e o que iria sem essa poupança. */
+    const recordShipped = (shippedBytes, fullBytes) => {
+        if (Number.isFinite(shippedBytes)) snapKb.push(shippedBytes / 1024);
+        if (Number.isFinite(fullBytes)) snapFullKb.push(fullBytes / 1024);
     };
 
     const read = () => {
@@ -142,12 +143,14 @@ export function createPerfSampler({ getMetrics = () => [], getHubPid = () => 0, 
                 rendererCpuPct: cpu.Hub ?? null,
                 lagP95Ms: percentile(lagVals, 0.95),
                 snapshotMs: percentile(snapMs.values(), 0.95),
-                snapshotKb: snapKb.length ? Math.max(...snapKb.values()) : null,
+                // p95 como as demais: um reenvio completo (troca de conta, janela nova) não fica na tabela por minutos.
+                snapshotKb: snapKb.length ? percentile(snapKb.values(), 0.95) : null,
             },
+            snapshotFullKb: snapFullKb.length ? percentile(snapFullKb.values(), 0.95) : null,
             lagMaxMs: lagVals.length ? Math.max(...lagVals) : 0,
             budgets: PERF_BUDGETS,
         };
     };
 
-    return { measureSnapshots, recordWsFrame, read, stop: () => clearInterval(timer) };
+    return { measureSnapshots, recordShipped, recordWsFrame, read, stop: () => clearInterval(timer) };
 }

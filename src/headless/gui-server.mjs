@@ -2688,6 +2688,27 @@ export function createLiveRewardsBridge({
     };
 }
 
+// Fila única (todas as contas) dos recálculos caros do snapshot: um por vez e com folga entre eles,
+// para o processo principal respirar entre dois cálculos de dezenas de ms.
+const DERIVED_REFRESH_GAP_MS = 30;
+const derivedRefreshQueue = [];
+let derivedRefreshTimer = null;
+function pumpDerivedRefresh() {
+    derivedRefreshTimer = null;
+    const job = derivedRefreshQueue.shift();
+    if (job) job();
+    if (derivedRefreshQueue.length) scheduleDerivedRefreshPump();
+}
+function scheduleDerivedRefreshPump() {
+    if (derivedRefreshTimer) return;
+    derivedRefreshTimer = setTimeout(pumpDerivedRefresh, DERIVED_REFRESH_GAP_MS);
+    derivedRefreshTimer.unref?.();
+}
+function enqueueDerivedRefresh(job) {
+    derivedRefreshQueue.push(job);
+    scheduleDerivedRefreshPump();
+}
+
 /**
  * Cria o controlador stateful do bot headless com suporte a telemetria e comandos em tempo real.
  * @param {object} [options] Opcoes de sessao, configuracao, factories e callbacks.
@@ -7662,10 +7683,28 @@ export function createHeadlessController(options = {}) {
 
     const DERIVED_MEMO_TTL_MS = 8_000;
     const derivedMemo = new Map();
-    const memoDerived = (name, sig, compute) => {
+    const derivedPending = new Set();
+    // `background`: sugestões caras (time PvP, formações, raid) que mudam devagar. Com um valor anterior
+    // na mão, o snapshot devolve esse valor na hora e o recálculo roda depois, um por vez na fila
+    // compartilhada entre as contas, em vez de travar o snapshot por dezenas de ms a cada captura ou TTL.
+    // A primeira montagem (sem valor anterior) continua síncrona.
+    const memoDerived = (name, sig, compute, { background = false } = {}) => {
         const t = nowFn();
         const hit = derivedMemo.get(name);
         if (hit && hit.sig === sig && t - hit.at < DERIVED_MEMO_TTL_MS) return hit.value;
+        if (hit && background) {
+            if (!derivedPending.has(name)) {
+                derivedPending.add(name);
+                enqueueDerivedRefresh(() => {
+                    try {
+                        derivedMemo.set(name, { sig, at: nowFn(), value: compute() });
+                    } catch { /* mantém o valor anterior; a próxima chamada tenta de novo */ } finally {
+                        derivedPending.delete(name);
+                    }
+                });
+            }
+            return hit.value;
+        }
         const value = compute();
         derivedMemo.set(name, { sig, at: t, value });
         return value;
@@ -7905,6 +7944,7 @@ export function createHeadlessController(options = {}) {
                     })
                     .sort((a, b) => (locRank[a.location] - locRank[b.location]) || (b.level - a.level) || a.name.localeCompare(b.name))
                     .slice(0, 150),
+                { background: true },
             );
 
         const pendingByRule = sniperPendingQtyByRule();
@@ -8184,7 +8224,7 @@ export function createHeadlessController(options = {}) {
         const sacCanClaim = Number(state?.automation?.sacrificio?.pts || 0) >= 50;
         const affCanClaim = Boolean(state?.afiliado?.pendente || Number(state?.afiliado?.saldo || state?.afiliado?.gold || 0) > 0);
 
-        const teamBuilderSnap = (!lite && state) ? memoDerived('teamBuilder', derivedSig, () => computeTeamBuilderPlan(state)) : null;
+        const teamBuilderSnap = (!lite && state) ? memoDerived('teamBuilder', derivedSig, () => computeTeamBuilderPlan(state), { background: true }) : null;
         const probAlerts = [];
         if (pityIntel?.ativo && !pityIntel.garantido && Number(pityIntel.restanteMs) > 0 && Number(pityIntel.restanteMs) <= 300_000) {
             probAlerts.push({
@@ -8510,9 +8550,9 @@ export function createHeadlessController(options = {}) {
                     rankIntel: pvpRankIntel,
                     monitor: pvpMonitorIntel,
                     modeFormations: {
-                        ginasio: memoDerived('pvpGinasio', derivedSig, () => buildPvpFormationForMode(state, 'ginasio', advisorSpecies?.byId)),
-                        guerra: memoDerived('pvpGuerra', derivedSig, () => buildPvpFormationForMode(state, 'guerra', advisorSpecies?.byId)),
-                        padrao: memoDerived('pvpPadrao', derivedSig, () => buildPvpFormationForMode(state, 'padrao', advisorSpecies?.byId)),
+                        ginasio: memoDerived('pvpGinasio', derivedSig, () => buildPvpFormationForMode(state, 'ginasio', advisorSpecies?.byId), { background: true }),
+                        guerra: memoDerived('pvpGuerra', derivedSig, () => buildPvpFormationForMode(state, 'guerra', advisorSpecies?.byId), { background: true }),
+                        padrao: memoDerived('pvpPadrao', derivedSig, () => buildPvpFormationForMode(state, 'padrao', advisorSpecies?.byId), { background: true }),
                     },
                     lastTreinoResult,
                     guildBoostPct,
@@ -8526,7 +8566,7 @@ export function createHeadlessController(options = {}) {
                     confirmedIds: raidRaw?.eu?.equipeIds ?? [],
                     teamDeadline: raidRaw?.edicao?.equipeAte ?? null,
                     suggestedTeam: memoDerived('raidTeam', `${derivedSig}|${config.raidPinnedIds.join(',')}`, () =>
-                        selectBestRaidTeam(state?.pokemons || [], advisorSpecies?.byId, 5, config.raidPinnedIds)),
+                        selectBestRaidTeam(state?.pokemons || [], advisorSpecies?.byId, 5, config.raidPinnedIds), { background: true }),
                 },
                 guildRaid: computeGuildRaidIntel((guildRaidState || state?.guild) ? { ...(state?.guild || {}), ...(guildRaidState || {}) } : null, serverNowSnap),
                 ownListings: ownListingsIntel,

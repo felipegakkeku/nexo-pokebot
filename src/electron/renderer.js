@@ -6383,6 +6383,22 @@ function renderUpdateUi(st) {
 
 // ===== Medidor de desempenho (Ctrl+Shift+D) =====
 const perfRenderMs = [];
+// Tempo por etapa do desenho, medido só com o painel aberto: fora dele perfStage chama a função direto.
+const perfStageMs = new Map();
+let perfStageOn = false;
+function perfStage(name, fn) {
+    if (!perfStageOn) return fn();
+    const t0 = performance.now();
+    try {
+        return fn();
+    } finally {
+        let ring = perfStageMs.get(name);
+        if (!ring) perfStageMs.set(name, ring = []);
+        ring.push(performance.now() - t0);
+        if (ring.length > 120) ring.shift();
+    }
+}
+window.nexoPerfStage = perfStage;
 let perfPanel = null;
 let perfTimer = null;
 let perfObserver = null;
@@ -6394,7 +6410,7 @@ const PERF_LABELS = {
     rendererCpuPct: ['CPU da tela do Hub', '%'],
     lagP95Ms: ['Atraso do principal (p95)', 'ms'],
     snapshotMs: ['Montar os snapshots (p95)', 'ms'],
-    snapshotKb: ['Tamanho do snapshot', 'KB'],
+    snapshotKb: ['Snapshot enviado à tela (p95)', 'KB'],
     renderMs: ['Desenhar a tela (p95)', 'ms'],
     mutationsPerSec: ['Mudanças no DOM por segundo', ''],
 };
@@ -6436,6 +6452,13 @@ async function refreshPerfPanel() {
     }
     if (wsRate != null) parts.push(`WS dos jogos embutidos: ${wsRate}/s`);
     parts.push(`pior atraso na janela de 2 min: ${Math.round(perf.lagMaxMs || 0)} ms`);
+    if (perf.snapshotFullKb != null) parts.push(`snapshot cheio (antes de poupar o que não mudou): ${Math.round(perf.snapshotFullKb)} KB`);
+    const stages = [...perfStageMs.entries()]
+        .map(([name, ring]) => [name, p95(ring)])
+        .filter(([, ms]) => ms >= 0.1)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 8);
+    if (stages.length) parts.push(`etapas do desenho (p95): ${stages.map(([name, ms]) => `${name} ${Math.round(ms * 10) / 10} ms`).join(' · ')}`);
     const info = parts.join(' · ');
     const body = perfPanel.querySelector('.perf-rows');
     setHtml(body, rows.map((r) => `<tr class="${r.ok ? 'ok' : 'over'}"><td>${escapeHtml(PERF_LABELS[r.key]?.[0] || r.key)}</td>` +
@@ -6445,6 +6468,8 @@ async function refreshPerfPanel() {
 }
 function togglePerfPanel() {
     if (perfPanel) {
+        perfStageOn = false;
+        perfStageMs.clear();
         clearInterval(perfTimer);
         perfObserver?.disconnect();
         perfObserver = null;
@@ -6473,6 +6498,8 @@ function togglePerfPanel() {
         }
     });
     document.body.append(perfPanel);
+    perfStageMs.clear();
+    perfStageOn = true;
     perfMutations = 0;
     perfMutSince = performance.now();
     perfObserver = new MutationObserver((list) => {
@@ -6501,16 +6528,16 @@ function renderAll() {
 
 function renderAllInner() {
     if (hubHook('isPopout') === true) {
-        renderActiveAccountPanel();
-        hubHook('afterRender');
+        perfStage('painel da conta', renderActiveAccountPanel);
+        perfStage('afterRender', () => hubHook('afterRender'));
         return;
     }
-    renderTopTabsAndSlots();
-    renderPanelsGrid();
-    if (viewMode === 'grid') renderGridToolbar();
-    if (viewMode !== 'grid' || $('automationSettings')?.open) renderActiveAccountPanel();
-    syncVisibleWebviews();
-    hubHook('afterRender');
+    perfStage('abas e telas', renderTopTabsAndSlots);
+    perfStage('resumo das contas', renderPanelsGrid);
+    if (viewMode === 'grid') perfStage('barra da grade', renderGridToolbar);
+    if (viewMode !== 'grid' || $('automationSettings')?.open) perfStage('painel da conta', renderActiveAccountPanel);
+    perfStage('jogos embutidos', syncVisibleWebviews);
+    perfStage('afterRender', () => hubHook('afterRender'));
 }
 
 // Janela minimizada ou na bandeja: os dados e os alertas (som, aviso de shiny) seguem a cada
@@ -6527,12 +6554,48 @@ function snapshotScope() {
         liteOnly: viewMode === 'grid' && !editingSettings,
     };
 }
+// O processo principal só reenvia o que mudou: a cada pedido a tela diz o hash dos blocos grandes que já
+// tem (`__h` do snapshot anterior) e recebe `{ __same: 1 }` no lugar dos que continuam iguais.
+function snapshotsHave(prev) {
+    const have = {};
+    for (const [acc, snap] of Object.entries(prev || {})) {
+        const hashes = snap?.__h;
+        if (!hashes || typeof hashes !== 'object') continue;
+        const known = {};
+        for (const [path, hash] of Object.entries(hashes)) {
+            const [top, sub] = path.split('.');
+            const block = sub ? snap[top]?.[sub] : snap[top];
+            if (block !== undefined) known[path] = hash; // só afirma o que de fato guarda
+        }
+        have[acc] = known;
+    }
+    return have;
+}
+function hydrateSnapshots(prev, next) {
+    const isSame = (value) => value !== null && typeof value === 'object' && value.__same === 1;
+    for (const [acc, snap] of Object.entries(next || {})) {
+        if (!snap || typeof snap !== 'object') continue;
+        const old = prev?.[acc];
+        for (const [key, value] of Object.entries(snap)) {
+            if (isSame(value)) {
+                snap[key] = old?.[key];
+            } else if (key === 'gameIntel' && value && typeof value === 'object') {
+                for (const [subKey, subValue] of Object.entries(value)) {
+                    if (isSame(subValue)) value[subKey] = old?.gameIntel?.[subKey];
+                }
+            }
+        }
+    }
+    return next;
+}
 async function pollSnapshots() {
     // Um pedido por vez: se o anterior ainda não voltou (conta pesada, máquina ocupada), não empilha outro.
     if (pollInFlight) return;
     pollInFlight = true;
     try {
-        snapshots = await window.pokeHub.getAllSnapshots(snapshotScope());
+        const prev = snapshots;
+        const next = await window.pokeHub.getAllSnapshots({ ...snapshotScope(), dedupe: true, have: snapshotsHave(prev) });
+        snapshots = hydrateSnapshots(prev, next);
         processActivityToasts(snapshots);
         if (!hubOnScreen) {
             const now = Date.now();
