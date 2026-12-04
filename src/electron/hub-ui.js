@@ -422,6 +422,7 @@
             if (ul) ul.dataset.sig = '';
             renderStageLive(acc);
         }
+        renderWvSummaries();
     });
     function applyStagePrefs(acc) {
         const host = $(`stageLive-${acc}`);
@@ -538,7 +539,7 @@
             ul.innerHTML = evs.length
                 ? evs.map((e) => {
                     const meta = classifyLogEntry(e);
-                    return `<li class="ev ${esc(meta.vKind)}" data-acc="${acc}" data-acc-color="${esc(accColor)}">${IC(meta.icon)}<span class="ev-text">${escapeHtml(meta.cleanText)}</span><time title="${clockOf(e.ts)}">${relTime(e.ts)}</time></li>`;
+                    return `<li class="ev ${esc(meta.vKind)}" data-acc="${acc}" data-acc-color="${esc(accColor)}" data-event-time="${Number(e.ts) || 0}">${IC(meta.icon)}<span class="ev-latest-label">Mais recente</span><span class="ev-text">${escapeHtml(meta.cleanText)}</span><time title="${clockOf(e.ts)}">${relTime(e.ts)}</time></li>`;
                 }).join('')
                 : `<li class="ev empty">${evFilter.length ? 'Nada desse tipo ainda nesta sessão.' : 'Escolha acima o que mostrar aqui.'}</li>`;
         }
@@ -2487,8 +2488,33 @@
         return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sc).padStart(2, '0')}`;
     }
 
+    let newestMonitorEvent = null;
+    function highlightNewestMonitorEvent() {
+        let newest = null;
+        if (!stagePrefs.hidden.includes('events') && (viewMode === 'grid' || viewMode === 'split')) {
+            for (const acc of viewMode === 'grid' ? ACCOUNTS : [activeAccount]) {
+                const slot = $(`wv-slot-${acc}`);
+                if (!slot || slot.classList.contains('grid-hidden')) continue;
+                const box = $(`wv-summary-${acc}`);
+                const row = box && !box.hidden
+                    ? box.querySelector('.wv-sum-events [data-event-time]')
+                    : slot.querySelector('.wv-placeholder.has-live .sl-events [data-event-time]');
+                if (row && Number(row.dataset.eventTime) > Number(newest?.dataset.eventTime || 0)) newest = row;
+            }
+        }
+        if (newest === newestMonitorEvent) return;
+        newestMonitorEvent?.classList.remove('ev-most-recent');
+        newestMonitorEvent?.removeAttribute('aria-current');
+        newestMonitorEvent = newest;
+        newest?.classList.add('ev-most-recent');
+        newest?.setAttribute('aria-current', 'true');
+    }
+
     function renderWvSummaries() {
-        if (document.documentElement.hasAttribute('data-monitor-empty')) return;
+        if (document.documentElement.hasAttribute('data-monitor-empty')) {
+            highlightNewestMonitorEvent();
+            return;
+        }
         for (const acc of ACCOUNTS) {
             const box = $(`wv-summary-${acc}`);
             if (!box || box.hidden) continue;
@@ -2498,7 +2524,7 @@
             const dr = s.drops || {};
             const hitDrops = (dr.featured || []).filter((d) => d.qty > 0).slice(0, 3);
             const list = hist[acc] || [];
-            const evs = recentEvents(acc, 4);
+            const evs = stagePrefs.hidden.includes('events') ? [] : recentEvents(acc, 12);
             // No resumo cada fonte vai numa linha ("Kick 3h 56m" / "Twitch 4h 49m"): cabe em coluna estreita sem cortar.
             const buffs = flatBuffsHtml(acc, { mini: true });
             const profitH = Number(st.netGoldPerHour ?? st.goldPerHour ?? 0) || 0;
@@ -2518,6 +2544,25 @@
             const pvpQueued = Boolean(pvpMon?.queued || pvpm?.rankIntel?.inQueue);
             const showPvp = density === 'full' && pvpQueued;
 
+            let content = box.querySelector('.monitor-summary');
+            if (!content) {
+                box.innerHTML = `<div class="monitor-summary-frame"><div class="monitor-summary"></div>
+                  <div class="monitor-events" data-monitor-block="events"><div class="monitor-events-space">
+                  <div class="wv-sum-sec wv-sum-sec-events">Eventos recentes</div><ul class="wv-sum-events"></ul></div></div></div>`;
+                content = box.querySelector('.monitor-summary');
+                delete box.dataset.sig;
+            }
+            const eventsList = box.querySelector('.wv-sum-events');
+            const accColor = window.nexoIcons?.accountAccent?.(acc) || 'azul';
+            const eventsSig = `${accColor}|${evs.map((e) => `${e.id}:${e.ts}`).join(',')}|${Math.floor(Date.now() / 30_000)}`;
+            if (eventsList.dataset.sig !== eventsSig) {
+                eventsList.dataset.sig = eventsSig;
+                eventsList.innerHTML = evs.map((e) => {
+                    const meta = classifyLogEntry(e);
+                    return `<li class="ev ${esc(meta.vKind)}" data-acc="${acc}" data-acc-color="${esc(accColor)}" data-event-time="${Number(e.ts) || 0}">${IC(meta.icon)}<span class="ev-latest-label">Mais recente</span><span class="ev-text" title="${esc(meta.cleanText)}">${escapeHtml(meta.cleanText)}</span><time>${relTime(e.ts)}</time></li>`;
+                }).join('') || '<li class="ev empty">Nenhum evento dos tipos selecionados.</li>';
+            }
+
             const sig = [
                 acc, curDock, density, graphs,
                 pk?.speciesId, pk?.shiny, pk?.name, pk?.level, pk?.hp, pk?.maxHp, pct, xpPct === null ? '' : Math.round(xpPct * 2),
@@ -2525,8 +2570,6 @@
                 st.avgKillSec, st.capturePerKillPct,
                 density === 'full' ? hitDrops.map((d) => `${d.key}:${d.qty}`).join(',') : '',
                 list.length, list[list.length - 1]?.t || 0,
-                density === 'full' ? evs.map((e) => e.id).join(',') : '',
-                density === 'full' ? Math.floor(Date.now() / 30_000) : 0,
                 density === 'full' ? buffs : '',
                 hd ? hd.sig : '',
                 showPvp,
@@ -2572,7 +2615,7 @@
                     `<div${cls ? ` class="${cls}"` : ''}><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(String(v))}${curves[index] || ''}</dd></div>`
                 ).join('')}</dl>`;
                 const metaHtml = `<div class="wv-sum-compact-meta" data-monitor-block="kpis">Abates: <b>${fmtNum(st.kills)}</b> · Ativo: <b data-sum-uptime>${uptimeTxt}</b></div>`;
-                box.innerHTML = `<div class="monitor-summary">${pokeHtml}${kpisHtml}${metaHtml}</div>`;
+                content.innerHTML = `${pokeHtml}${kpisHtml}${metaHtml}`;
                 continue;
             }
 
@@ -2623,15 +2666,10 @@
                 </div>`;
             }
 
-            const accColor = window.nexoIcons?.accountAccent?.(acc) || 'azul';
-            const eventsHtml = `<div class="monitor-events" data-monitor-block="events"><div class="wv-sum-sec wv-sum-sec-events">Eventos recentes</div><ul class="wv-sum-events">${evs.map((e) => {
-                const meta = classifyLogEntry(e);
-                return `<li class="ev ${esc(meta.vKind)}" data-acc="${acc}" data-acc-color="${esc(accColor)}">${IC(meta.icon)}<span class="ev-text">${escapeHtml(meta.cleanText)}</span><time>${relTime(e.ts)}</time></li>`;
-            }).join('') || '<li class="ev empty">Nenhum evento dos tipos selecionados.</li>'}</ul></div>`;
-
             // Hierarquia: Pokémon (grande) > cards de XP/lucro/capturas > faixa fina de buffs > apoio (chips, PvP, drops) > eventos.
-            box.innerHTML = `<div class="monitor-summary">${pokeHtml}${kpisHtml}${heroBlock}${chipsHtml}${pvpHtml}${buffsSection}${dropsHtml}${eventsHtml}</div>`;
+            content.innerHTML = `${pokeHtml}${kpisHtml}${heroBlock}${chipsHtml}${pvpHtml}${buffsSection}${dropsHtml}`;
         }
+        highlightNewestMonitorEvent();
     }
 
     // ===== ganchos chamados pelo renderer =====

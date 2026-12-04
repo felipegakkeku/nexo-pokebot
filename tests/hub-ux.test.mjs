@@ -690,6 +690,30 @@ test('a faixa compacta de PvP aparece e some com a fila mesmo quando o PR fica i
     await waitFor(() => !summary.querySelector('.wv-sum-pvp'), 'faixa removida ao sair da fila');
 });
 
+test('Grade mostra mais eventos e destaca apenas o último entre as contas visíveis', async (t) => {
+    const accounts = savedAccounts();
+    const now = Date.now();
+    const capture = (id, ts, name) => ({ id, ts, kind: 'catch', text: `Capturado: ${name}` });
+    accounts[1].logs = Array.from({ length: 9 }, (_, index) => capture(index + 1, now - 100 + index, `Chimchar ${index}`));
+    accounts[2].logs = [capture(1, now - 3, 'Buizel')];
+    const { window, element, click, waitFor, snapshots } = await mountHub(t, accounts);
+    const latest = () => [...window.document.querySelectorAll('.ev-most-recent')];
+
+    await click('#btnToggleEmbedded');
+    await click('[data-view="grid"]');
+    await click('#btnGridSummaryDensity');
+    assert.equal(element('#wv-summary-1').querySelectorAll('[data-event-time]').length, 9);
+    assert.equal(latest().length, 1);
+    assert.equal(latest()[0].dataset.acc, '2');
+
+    await click('#wv-slot-1 [data-slot-act="max"]');
+    await waitFor(() => latest()[0]?.dataset.acc === '1', 'o destaque segue as contas que continuam visíveis');
+    await click('#wv-slot-1 [data-slot-act="max"]');
+    snapshots[1].logs.push(capture(10, now, 'Snover'));
+    await waitFor(() => latest()[0]?.textContent.includes('Snover'), 'o evento novo assume o destaque');
+    assert.equal(latest().length, 1);
+});
+
 test('Visão geral e Grade mostram o mesmo resumo de hunt, Pokémon e objetivo para a conta', async (t) => {
     const fixture = savedAccounts();
     fixture[1].status = 'connected';

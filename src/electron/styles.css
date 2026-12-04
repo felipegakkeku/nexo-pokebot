@@ -5866,7 +5866,7 @@ body.is-popout .monitor-display,
 .monitor-summary .wv-sum-hero, .monitor-summary .wv-sum-chips,
 .monitor-summary .wv-sum-spark, .monitor-summary .wv-sum-compact-meta,
 .monitor-summary .wv-sum-buffs, .monitor-summary .wv-sum-drops,
-.monitor-summary .monitor-events, .monitor-summary .wv-sum-xp,
+.monitor-summary-frame > .monitor-events, .monitor-summary .wv-sum-xp,
 .monitor-summary .wv-sum-xp + .wv-sum-hp-txt { display: none; }
 .monitor-summary .wv-sum-pvp { padding: 2px 5px; }
 .monitor-summary .wv-sum-drops { white-space: nowrap; text-overflow: ellipsis; }
@@ -5889,7 +5889,7 @@ body.is-popout .monitor-display,
 }
 @container wvsum (min-width: 330px) {
   .monitor-summary { grid-template-columns: minmax(90px, 1fr) minmax(0, 2.5fr); }
-  .monitor-summary > :is(.wv-sum-pvp, .wv-sum-buffs, .wv-sum-drops, .monitor-events) { grid-column: 1 / -1; }
+  .monitor-summary > :is(.wv-sum-pvp, .wv-sum-buffs, .wv-sum-drops) { grid-column: 1 / -1; }
 }
 @container wvsum (min-width: 400px) {
   .wv-slot .wv-summary .monitor-summary .wv-sum-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -5932,12 +5932,66 @@ body.is-popout .monitor-display,
   .monitor-summary .wv-sum-drops { display: block; }
 }
 @container wvsum (min-height: 320px) {
-  .monitor-summary .wv-sum-events { max-height: none; overflow: clip; }
-  .monitor-summary .wv-sum-events .ev:nth-child(n+3) { display: none; }
   .monitor-summary .wv-sum-kpis > div:nth-child(n+5) { display: block; }
 }
-@container wvsum ((min-width: 330px) and (min-height: 320px)) or (min-height: 380px) {
-  .monitor-summary .monitor-events { display: block; }
+@container wvsum (min-height: 85px) {
+  .monitor-summary-frame > .monitor-events { display: flex; }
+}
+.monitor-summary-frame {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  height: 100%;
+  min-height: 0;
+}
+.monitor-summary-frame > .monitor-summary { flex: 0 0 auto; }
+.monitor-summary-frame > .monitor-events {
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  overflow: clip;
+}
+.monitor-events-space {
+  --event-row-height: 20px;
+  --event-heading-height: 15px;
+  container: monitor-event-list / size;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: clip;
+}
+.monitor-events-space .wv-sum-sec-events {
+  height: var(--event-heading-height);
+  line-height: var(--event-heading-height);
+  margin: 0;
+}
+.monitor-events-space .wv-sum-events {
+  gap: 0;
+  max-height: max(0px, round(down, calc(100cqh - var(--event-heading-height)), var(--event-row-height)));
+  overflow: clip;
+}
+@container monitor-event-list (height < 35px) {
+  .monitor-events-space .wv-sum-sec-events { visibility: hidden; }
+}
+.monitor-events-space .ev {
+  flex: 0 0 var(--event-row-height);
+  padding: 0 5px;
+  border-radius: var(--r-xs);
+}
+.monitor-events-space .ev-text { display: block; white-space: nowrap; }
+:is(.monitor-events-space, .sl-events) .ev-most-recent {
+  background: color-mix(in srgb, var(--acc-c, var(--accent)) 22%, var(--tile));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc-c, var(--accent)) 72%, var(--border));
+  color: var(--text-strong);
+  font-weight: 650;
+}
+.ev-latest-label {
+  display: none;
+  color: var(--acc-text, var(--accent-text));
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+@container monitor-event-list (min-width: 341px) {
+  .ev-most-recent > .ev-latest-label { display: inline; }
 }
 @container wvsum ((min-width: 400px) and (min-height: 70px)) or ((min-width: 215px) and (min-height: 150px)) or ((min-width: 150px) and (min-height: 400px)) {
   .wv-slot .wv-summary[data-sum-density="full"] .monitor-summary .wv-sum-kpis { display: none; }
