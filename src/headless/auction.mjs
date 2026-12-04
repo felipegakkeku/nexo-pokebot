@@ -172,5 +172,6 @@ export function createAuctionMonitor({ send, account, now = Date.now, log }) {
     };
 
     return { list, arm, stop, tick, onMarket, onEvent,
+        pendingSpend: () => pending && now() < pending.until ? pending.value : 0,
         snapshot: () => ({ lots, plan, note, pending: Boolean(pending && now() < pending.until) }) };
 }

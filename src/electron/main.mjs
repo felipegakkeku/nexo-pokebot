@@ -2343,6 +2343,7 @@ const DIRECT_CONTROLLER_ACTIONS = new Set([
     'reduce-level',
     'pvp-save-formation',
     'apply-pvp-team',
+    'resume-pvp',
     'csv-export',
     'sniper-scan-now',
     'trainer-step-now',
@@ -2430,6 +2431,7 @@ function registerIpcHandlers() {
         return fallback;
     });
     ipcMain.handle('hub:get-advisor', (_ev, { account } = {}) => servers.get(Number(account))?.instance?.controller?.getAdvisor?.() || null);
+    ipcMain.handle('hub:auto-col-preview', (_ev, { account, rule } = {}) => servers.get(Number(account))?.instance?.controller?.previewAutoCollection(rule) ?? null);
 
     ipcMain.handle('hub:get-hunts', (_ev, { account } = {}) => {
         const preferred = servers.get(Number(account));
@@ -2613,21 +2615,22 @@ function registerIpcHandlers() {
         const acc = Number(account);
         const entry = servers.get(acc);
         if (!entry) return { ok: false };
+        if (startHeadless && !entry.instance.controller.getRawSession()) {
+            return { ok: false, error: 'Entre no jogo para salvar a sessão antes de ir para o Headless.' };
+        }
         if (entry.attached) {
             const { onDetach } = entry.attached;
             entry.attached = null;
             onDetach();
         }
-        if (startHeadless && entry.instance.controller.getRawSession()) {
-            entry.instance.controller.start();
-        }
+        const headlessStarted = startHeadless ? entry.instance.controller.start() !== false : false;
         const snapshots = getAllSnapshots({
             activeAccount: snapshotScope?.activeAccount ?? acc,
             settingsAccount: snapshotScope?.settingsAccount,
             liteOnly: snapshotScope?.liteOnly === true,
         });
         refreshTrayMenu(snapshots);
-        return { ok: true, snapshots };
+        return { ok: true, snapshots, headlessStarted };
     });
 
     ipcMain.on('hub:webview-ws-frame', (_ev, { account, raw } = {}) => {

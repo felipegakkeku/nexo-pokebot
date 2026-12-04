@@ -193,9 +193,11 @@ export function importSyncBundle(controllersMap, bundle, { accounts = DEFAULT_AC
             }
         }
 
+        let sessionRejected = false;
         if (entry.session?.token && entry.session?.nick) {
             const sessRes = ctrl.importSession?.(entry.session);
             if (sessRes && sessRes.ok === false) {
+                sessionRejected = true;
                 errors.push({ account: acc, stage: 'session', error: sessRes.error || 'Erro ao importar sessao.' });
             } else {
                 didImport = true;
@@ -220,10 +222,12 @@ export function importSyncBundle(controllersMap, bundle, { accounts = DEFAULT_AC
         }
 
         const hasSessionNow = Boolean(entry.session?.token || ctrl.getRawSession?.()?.token);
-        if (autoStart && hasSessionNow) {
+        if (autoStart && hasSessionNow && !sessionRejected) {
             const startedOk = typeof ctrl.reconnect === 'function' ? ctrl.reconnect() : ctrl.start?.();
-            if (startedOk !== false) {
+            if (startedOk === true) {
                 started.push(acc);
+            } else {
+                errors.push({ account: acc, stage: 'start', error: 'O destino não conseguiu iniciar a conexão.' });
             }
         }
     }
@@ -843,6 +847,20 @@ export async function createMobileSyncServer({
         return paused;
     };
 
+    const confirmConnections = async (started) => {
+        const map = resolveMap();
+        const pending = new Set(started);
+        for (let attempt = 0; pending.size && attempt < 9; attempt += 1) {
+            for (const acc of pending) {
+                const ctrl = resolveController(map, acc);
+                const status = ctrl?.getSnapshot?.({ lite: true })?.status;
+                if (status === 'connected' || status === 'bridge') pending.delete(acc);
+            }
+            if (pending.size && attempt < 8) await new Promise((resolve) => setTimeout(resolve, 500));
+        }
+        return { connected: started.filter((acc) => !pending.has(acc)), awaitingConnection: [...pending] };
+    };
+
     let boundPort = Number(port) || 0;
 
     const getPairingInfo = () => {
@@ -1264,7 +1282,7 @@ export async function createMobileSyncServer({
                 sendJson(res, 400, result);
                 return;
             }
-            sendJson(res, 200, result);
+            sendJson(res, 200, { ...result, ...(autoStart ? await confirmConnections(result.started) : {}) });
             return;
         }
 
@@ -1432,13 +1450,32 @@ export async function createMobileSyncServer({
                     autoStart: handoff,
                     log,
                 });
+                const connection = handoff ? await confirmConnections(importResult.started) : {};
+                const resumedRemote = [];
+                if (handoff) {
+                    const failedStarts = new Set(importResult.errors.filter((entry) => entry.stage === 'start' || entry.stage === 'session').map((entry) => entry.account));
+                    for (const acc of outData.pausedAccounts || []) {
+                        if (!failedStarts.has(acc)) continue;
+                        try {
+                            const resumed = await fetch(`${peer.url}/api/action`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${peer.token}` },
+                                body: JSON.stringify({ account: acc, action: 'reconnect' }),
+                                signal: AbortSignal.timeout(2000),
+                            });
+                            if (resumed.ok && (await resumed.json()).ok) resumedRemote.push(acc);
+                        } catch { /* A lista de contas pausadas continua disponível no resultado. */ }
+                    }
+                }
                 sendJson(res, 200, {
                     ok: importResult.ok,
                     handoff,
                     pausedRemote: outData.pausedAccounts || [],
+                    resumedRemote,
                     imported: importResult.imported,
                     skipped: importResult.skipped,
                     started: importResult.started,
+                    ...connection,
                     errors: importResult.errors,
                 });
             } catch (err) {
@@ -1492,16 +1529,23 @@ export async function createMobileSyncServer({
                     });
                     return;
                 }
+                const resumedLocal = [];
+                const failedStarts = new Set((inData.errors || []).filter((entry) => entry.stage === 'start' || entry.stage === 'session').map((entry) => entry.account));
+                for (const acc of pausedLocal) {
+                    if (failedStarts.has(acc) && resolveController(resolveMap(), acc)?.reconnect?.() === true) resumedLocal.push(acc);
+                }
                 sendJson(res, 200, {
                     ok: true,
                     handoff,
                     pausedLocal,
+                    resumedLocal,
                     remote: inData,
                 });
             } catch (err) {
                 sendJson(res, 502, {
                     ok: false,
                     error: `Erro de rede ao enviar para o PC: ${err?.message || err}`,
+                    pausedLocal,
                 });
             }
             return;

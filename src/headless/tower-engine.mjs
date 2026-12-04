@@ -597,8 +597,11 @@ export function evaluateAutoTowerEntry(
     if (tracker.towerPendingEntry && nowMs - Number(tracker.towerPendingEntry.requestedAt || 0) > 60_000) {
         tracker.towerPendingEntry = null;
     }
-
     const pending = tracker.towerPendingEntry;
+    if (pending && pending.manual !== true && config?.autoTowerEnabled !== true) {
+        tracker.towerPendingEntry = null;
+        return [];
+    }
     if (pending) {
         if (state.noCentro === true) {
             if (nowMs < Number(state.centroLivreEm || 0)) return [];
@@ -616,6 +619,7 @@ export function evaluateAutoTowerEntry(
 
     if (config?.autoTowerEnabled !== true) return [];
     if (!towerInfo?.ligada || towerInfo.ativa || towerInfo.usadaHoje) return [];
+    if (Number(tracker.pendingTimedEntryUntil) > nowMs) return [];
     if (state.boss?.arena || state.safari?.dentro || state.casa?.dentro || Number(state.mistico?.prazo || 0) > nowMs) {
         return [];
     }

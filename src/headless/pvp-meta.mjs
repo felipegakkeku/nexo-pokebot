@@ -1533,7 +1533,7 @@ const POTENCIA_MULTS = Object.freeze([1.0, 1.05, 1.10, 1.25, 2.0]);
  * @param {number} [maxSlots=5] Maximo de slots na Raid.
  * @returns {{ pokemonIds: Array<number|string>, members: Array<object> }}
  */
-export function selectBestRaidTeam(pokemons = [], speciesCatalog = null, maxSlots = 5) {
+export function selectBestRaidTeam(pokemons = [], speciesCatalog = null, maxSlots = 5, pinnedIds = []) {
     const limit = Math.max(1, Math.floor(Number(maxSlots) || 5));
     const list = Array.isArray(pokemons) ? pokemons : [];
     const seen = new Set();
@@ -1586,7 +1586,12 @@ export function selectBestRaidTeam(pokemons = [], speciesCatalog = null, maxSlot
     }
 
     scored.sort((a, b) => (b.score - a.score) || (b.level - a.level));
-    const members = scored.slice(0, limit);
+    const byId = new Map(scored.map((member) => [String(member.id), member]));
+    const pinned = new Set(pinnedIds.map(String));
+    const members = [
+        ...[...pinned].map((id) => byId.get(id)).filter(Boolean),
+        ...scored.filter((member) => !pinned.has(String(member.id))),
+    ].slice(0, limit);
     return {
         pokemonIds: members.map((m) => m.id),
         members,

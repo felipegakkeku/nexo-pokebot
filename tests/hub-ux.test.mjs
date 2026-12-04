@@ -210,6 +210,34 @@ test('Sniper preenche, cancela e salva a edição de uma regra da conta ativa', 
     assert.equal(element('#btnSniperAdd').textContent, 'Adicionar');
 });
 
+test('Auto-Venda só é enviada após a regra confirmada e para a conta que iniciou a edição', async (t) => {
+    const { window, element, click, change, waitFor, calls, snapshots, actionReplies } = await mountHub(t);
+    window.confirm = () => true;
+    window.pokeHub.previewAutoCollection = async () => ({ count: 0, examples: [], catalogLoaded: true });
+    let acceptRule;
+    actionReplies.set('auto-colecao:1', () => new Promise((resolve) => { acceptRule = resolve; }));
+    actionReplies.set('auto-venda-depot:1', () => {
+        snapshots[1].gameIntel.autoColecaoState.autoVendaDepot = true;
+        return { ok: true };
+    });
+    await click('[data-subtab="automation"]');
+    await change('#acAutoVendaDepot', true, 'input');
+    await click('#btnApplyAutoCol');
+    await waitFor(() => Boolean(acceptRule), 'regra enviada à conta inicial');
+    assert.deepEqual(calls.map(({ action, account }) => [action, account]), [['auto-colecao', 1]]);
+    await click('.acc-tab[data-acc="2"]');
+    snapshots[1].gameIntel = { autoColecaoState: { regra: calls[0].payload.regra, autoVendaDepot: false } };
+    acceptRule({ ok: true });
+    await waitFor(() => /Conta 1 · confirmado/.test(element('#autoColecaoResult').textContent), 'confirmação da venda');
+    assert.deepEqual(calls.map(({ action, account }) => [action, account]), [['auto-colecao', 1], ['auto-venda-depot', 1]]);
+
+    actionReplies.set('auto-colecao:2', () => ({ ok: false }));
+    await change('#acAutoVendaDepot', true, 'input');
+    await click('#btnApplyAutoCol');
+    await waitFor(() => /Conta 2 · regra sem confirmação/.test(element('#autoColecaoResult').textContent), 'falha de proteção exibida');
+    assert.deepEqual(calls.map(({ action, account }) => [action, account]), [['auto-colecao', 1], ['auto-venda-depot', 1], ['auto-colecao', 2]]);
+});
+
 test('falha parcial no Eco mantém o jogo afetado e conclui a transição da outra conta', async (t) => {
     const { window, element, click, waitFor, calls, actionReplies } = await mountHub(t);
     await click('[data-view="grid"]');

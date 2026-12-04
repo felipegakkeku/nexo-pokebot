@@ -389,7 +389,7 @@ async function openEmbeddedForAccount(acc) {
             showToast({
                 kind: 'ok',
                 title: `Modo Economia do jogo · Conta ${acc}`,
-                text: 'Canvas em 0% GPU com a captura automática 100% preservada.',
+                text: 'Jogo roda em segundo plano e mantém o feed de campo para a captura automática.',
                 account: acc,
             });
         }
@@ -414,6 +414,9 @@ async function closeEmbeddedForAccount(acc, { startHeadless = false } = {}) {
     const wv = webviews.get(acc);
     const res = await window.pokeHub.detachWebview(acc, { startHeadless }, snapshotScope());
     if (!res?.ok) return res;
+    if (startHeadless && res.headlessStarted === false) {
+        showToast({ kind: 'error', title: `Conta ${acc}`, text: 'Falha ao iniciar o Headless. Confira a sessão e reconecte.', account: acc });
+    }
     wvZoomObservers.get(acc)?.disconnect();
     wvZoomObservers.delete(acc);
     if (wv) {
@@ -2173,7 +2176,9 @@ function readConfigForm() {
         restockEnabled: $('cRestock').checked,
         dailyPassEnabled: $('cPass').checked,
         preyEnabled: $('cPrey').checked,
+        preySelection: $('cPreySelection').value,
         incubatorEnabled: Boolean($('cIncubator')?.checked),
+        incubatorFirst: $('cIncubatorFirst').value,
         autoSeasonalSwap: Boolean($('cAutoSeasonalSwap')?.checked),
         autoTeamManage: Boolean($('cAutoTeamManage')?.checked),
         revivePotionCombo: $('cRevivePotionCombo') ? Boolean($('cRevivePotionCombo').checked) : true,
@@ -2195,6 +2200,7 @@ function readConfigForm() {
         restockPotionId: $('cRestockPotion').value === 'opt' ? 0 : (Number($('cRestockPotion').value) || 0),
         potionOptimize: $('cRestockPotion').value === 'opt',
         ballEconomy: $('cBallEconomy').checked,
+        ballMaxGoldPerThrow: Math.max(0, Math.floor(Number($('cBallMaxGoldPerThrow').value) || 0)),
         pvpQueue: $('cPvpQueue').checked,
         pvpMonitor: $('cPvpMonitor').checked,
         pvpMonitorLevel: $('cPvpMonitorLevel').value,
@@ -2226,6 +2232,7 @@ function readConfigForm() {
         autoBossEnabled: Boolean($('cAutoBossEnabled')?.checked),
         autoBossPrize: $('cAutoBossPrize')?.value || 'mega',
         autoSafariSmart: Boolean($('cAutoSafariSmart')?.checked),
+        autoSafariReserveTickets: Math.max(0, Math.min(9999, Math.floor(Number($('cAutoSafariReserveTickets')?.value) || 0))),
         autoTowerEnabled: Boolean($('cAutoTowerEnabled')?.checked),
         autoTowerTarget: $('cAutoTowerTarget')?.value === 'auto' ? 'auto' : (Number($('cAutoTowerTarget')?.value) || 'auto'),
         autoTowerTeamSwap: Boolean($('cAutoTowerTeamSwap')?.checked ?? true),
@@ -2386,7 +2393,7 @@ function renderConfigModePreview() {
             items.push({
                 cls: 'warn',
                 title: 'Limitação ativa: Economia do servidor (caídos pelo fallback de batalha)',
-                detail: 'No Headless, o servidor corta o feed de campo. O bot tenta capturar pelo fallback de batalha e pode perder caídos (cada caído perdido é uma chance de shiny a menos). Deixe desmarcado para manter 0% GPU + captura 100% garantida.',
+                detail: 'A opção reduz as atualizações do campo. O Hub usa eventos de batalha como alternativa e pode perder caídos. Desmarque para manter o feed de campo no Headless.',
             });
         }
     }
@@ -2570,7 +2577,9 @@ function renderAccountSettings() {
             $('cRestock').checked = Boolean(values.restockEnabled);
             $('cPass').checked = Boolean(values.dailyPassEnabled);
             $('cPrey').checked = Boolean(values.preyEnabled);
+            if (document.activeElement !== $('cPreySelection')) $('cPreySelection').value = values.preySelection || 'unlocked';
             if ($('cIncubator')) $('cIncubator').checked = values.incubatorEnabled !== false;
+            if (document.activeElement !== $('cIncubatorFirst')) $('cIncubatorFirst').value = values.incubatorFirst || 'shiny';
             if ($('cAutoSeasonalSwap')) $('cAutoSeasonalSwap').checked = Boolean(values.autoSeasonalSwap);
             if ($('cAutoTeamManage')) $('cAutoTeamManage').checked = Boolean(values.autoTeamManage);
             if ($('cRevivePotionCombo')) $('cRevivePotionCombo').checked = values.revivePotionCombo !== false;
@@ -2590,6 +2599,7 @@ function renderAccountSettings() {
             $('cTargetPotions').value = values.targetPotions ?? 40;
             $('cRestockPotion').value = values.potionOptimize ? 'opt' : String(values.restockPotionId || 0);
             $('cBallEconomy').checked = Boolean(values.ballEconomy);
+            if (document.activeElement !== $('cBallMaxGoldPerThrow')) $('cBallMaxGoldPerThrow').value = String(values.ballMaxGoldPerThrow ?? 0);
             $('cPvpQueue').checked = Boolean(values.pvpQueue);
             $('cPvpMonitor').checked = values.pvpMonitor !== false;
             $('cPvpMonitorLevel').value = values.pvpMonitorLevel || 'equilibrado';
@@ -2624,6 +2634,7 @@ function renderAccountSettings() {
             if ($('cAutoBossEnabled')) $('cAutoBossEnabled').checked = Boolean(values.autoBossEnabled);
             if ($('cAutoBossPrize') && document.activeElement !== $('cAutoBossPrize')) $('cAutoBossPrize').value = values.autoBossPrize || 'mega';
             if ($('cAutoSafariSmart')) $('cAutoSafariSmart').checked = Boolean(values.autoSafariSmart);
+            if ($('cAutoSafariReserveTickets') && document.activeElement !== $('cAutoSafariReserveTickets')) $('cAutoSafariReserveTickets').value = String(values.autoSafariReserveTickets ?? 0);
             if ($('cAutoTowerEnabled')) $('cAutoTowerEnabled').checked = Boolean(values.autoTowerEnabled);
             if ($('cAutoTowerTarget') && document.activeElement !== $('cAutoTowerTarget')) {
                 $('cAutoTowerTarget').value = values.autoTowerTarget != null ? String(values.autoTowerTarget) : 'auto';
@@ -2786,7 +2797,7 @@ function renderActiveAccountPanel() {
     setText($('huntLine'), `Hunt atual: ${t.huntName || '-'}${t.noCentro ? ' (Centro)' : ''}${t.economyActive ? ' · Economia do servidor ligada' : ''}`);
     const guideMode = data.config?.huntGuideMode || 'off';
     setText($('huntGuideLine'), guideMode !== 'off' && data.huntGuide?.note
-        ? `/hunt: ${data.huntGuide.note}`
+        ? `/hunt: ${data.huntGuide.note}${data.huntGuide.execution ? ` · ${data.huntGuide.execution}` : ''}`
         : '');
     if (isPanelVisible($('tab-overview'))) renderHuntRanking(data);
 
@@ -2933,6 +2944,10 @@ function renderTrainerCard(data) {
     const tr = data?.xpTrainer;
     const cfg = data?.config || {};
     if (!tr) return;
+    const expShareWait = tr.expShareReadyAt ? fmtCountdownShort(tr.expShareReadyAt) : '';
+    setText($('trainerNext'), tr.enabled && cfg.trainerUseExpShare !== false && tr.nextExpShare
+        ? `Na fila do Exp. Share: ${tr.nextExpShare}${expShareWait ? ` · nova troca em ${expShareWait}` : ''}`
+        : '');
 
     const badge = $('trainerBadge');
     if (badge) {
@@ -3392,7 +3407,7 @@ function renderDropRouting(adv, cfg) {
     const fee = $('dropFeeHint');
     if (fee) fee.textContent = dr.diaria ? `O jogo cobra ${fmtNum(dr.diaria)} gold por dia de anúncio e ${dr.taxaPct}% da venda. O Hub só anuncia se, depois disso, sobrar o lucro mínimo sobre o depot.` : '';
     const recent = Array.isArray(dr.recent) ? dr.recent : [];
-    const sig = `${activeAccount}|${dr.enabled}|${recent.map((e) => `${e.id}:${e.action}:${e.done ? 1 : 0}:${e.skipped ? 1 : 0}`).join(',')}`;
+    const sig = `${activeAccount}|${dr.enabled}|${recent.map((e) => `${e.id}:${e.action}:${e.sent}:${e.confirmed}:${e.skipped}`).join(',')}`;
     if (sig === lastDropSig) return;
     lastDropSig = sig;
     const list = $('dropRecentList');
@@ -3401,7 +3416,11 @@ function renderDropRouting(adv, cfg) {
     list.innerHTML = recent.length ? recent.map((e) => {
         const [label, cls] = DROP_ACTIONS[e.action] || ['?', ''];
         const tm = e.ts ? new Date(e.ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
-        const state = e.auto ? (e.done ? 'feito' : (e.skipped ? 'não deu' : (e.action === 'deixar' ? '' : 'na fila'))) : 'sugestão';
+        const state = !e.auto ? 'sugestão'
+            : e.confirmed ? 'confirmado'
+            : e.sent ? 'pedido enviado'
+            : e.skipped ? 'não enviado'
+            : e.action === 'deixar' ? '' : 'na fila';
         return `<li class="adv-row">` +
             `<span class="adv-act ${cls}">${label}</span>` +
             `<div class="adv-main"><div class="adv-name">${e.shiny ? '<span class="sniper-tag shiny">SHINY</span> ' : ''}<b>${escapeHtml(e.name)}</b><small>Nv ${fmtNum(e.level)} · ${tm}${state ? ` · ${state}` : ''}</small></div>` +
@@ -4909,6 +4928,14 @@ async function runGameAction(action, payload = {}, label = '') {
 }
 
 function renderTopIntelBar(data) {
+    const restock = data?.restockActivity;
+    const restockText = restock?.requests?.length
+        ? `Último pedido: ${restock.requests.map(({ name, qty }) => `${name} ×${fmtNum(qty)}`).join(' · ')}`
+        : restock?.blockedByGold ? `Aguardando saldo acima da reserva de ${fmtNum(restock.reserveGold)} gold.`
+        : 'Com saldo limitado, a reposição prioriza poções, revives e bolas, nessa ordem.';
+    setText($('restockActivity'), restockText);
+    setText($('autoOferendaActivity'), data?.autoOferendaNote || '');
+    if ($('btnRestockNow')) $('btnRestockNow').title = restockText;
     const gi = data?.gameIntel || {};
     const bf = gi.blackFriday;
     const bfBanner = $('blackFridayBanner');
@@ -4972,8 +4999,12 @@ function renderTopIntelBar(data) {
     const sh = gi.serverHealth;
     if (healthEl) {
         const isOff = Boolean(sh && sh.ok === false);
-        healthEl.classList.toggle('hidden', !isOff);
-        if (isOff) {
+        healthEl.classList.toggle('hidden', !isOff && !sh?.reconnectAt);
+        if (sh?.reconnectAt) {
+            shownAny = true;
+            setText(healthEl, `Reconexão em ${fmtCountdownShort(sh.reconnectAt) || 'instantes'}`);
+            healthEl.title = sh.reconnectReason || 'Tentando reconectar';
+        } else if (isOff) {
             shownAny = true;
             setText(healthEl, 'Servidor offline');
             healthEl.title = [sh.note || 'Falha em /saude', sh.checkedAt ? `Checado às ${new Date(sh.checkedAt).toLocaleTimeString('pt-BR')}` : ''].filter(Boolean).join(' · ');
@@ -5318,7 +5349,7 @@ function renderEventsMetaCard(data) {
 
     // Agenda
     const agPane = $('intelAgendaPane');
-    if (agPane) {
+    if (agPane && !agPane.contains(document.activeElement)) {
         const r = events.raid || {};
         const sw = events.showdown || {};
         const cp = events.camp || {};
@@ -5327,6 +5358,10 @@ function renderEventsMetaCard(data) {
         const rTarget = r.closesAt ?? r.startsAt;
         const rCd = rTarget ? fmtCountdownShort(rTarget) : '';
         const raidDetail = gi.raidDetail || {};
+        const raidPins = data?.config?.raidPinnedIds || [];
+        const raidChoices = new Map([...getTeamChoices(data), ...(data?.xpTrainer?.availablePokemons || [])].map((pk) => [String(pk.id), pk]));
+        const pinChoices = [...raidChoices.values()].filter((pk) => !raidPins.includes(Number(pk.id)));
+        const teamDeadline = fmtCountdownShort(raidDetail.teamDeadline);
         const raidFichas = r.fichas ?? raidDetail.fichas ?? null;
         const rTokenTxt = raidFichas != null ? ` · ${fmtNum(raidFichas)} ficha${Number(raidFichas) === 1 ? '' : 's'}` : ((r.hasToken ?? raidDetail.hasToken) ? ' · Token OK' : '');
 
@@ -5345,9 +5380,14 @@ function renderEventsMetaCard(data) {
               <span><b>Equipe sugerida Raid</b>${raidFichas != null ? ` (${fmtNum(raidFichas)} fichas)` : ''}</span>
               <button type="button" class="btn sm teal" data-intel-act="raid-team-auto">Enviar equipe Raid</button>
             </div>
+            <div class="hint-text">${raidDetail.confirmedIds?.length ? 'Equipe confirmada pelo jogo' : 'Equipe ainda sem confirmação'}${teamDeadline ? ` · janela fecha em ${teamDeadline}` : ''}</div>
             <div class="hint-text">${raidMembers.length
-                ? raidMembers.map((m) => `${escapeHtml(m.name)} (Nv ${fmtNum(m.level)}${m.isMega ? ' Mega' : ''})`).join(' · ')
+                ? raidMembers.map((m) => `${escapeHtml(m.name)} (Nv ${fmtNum(m.level)}${m.isMega ? ' Mega' : ''} · ${fmtNum(m.score)} pontos do Hub)`).join(' · ')
                 : 'Conecte para calcular a melhor equipe PvE para Raid.'}</div>
+            <div class="util-btn-row">
+              ${raidPins.map((id) => `<button type="button" class="btn sm" data-raid-pin-remove="${id}">Desafixar ${escapeHtml(raidChoices.get(String(id))?.name || `#${id}`)}</button>`).join('')}
+              ${pinChoices.length && raidPins.length < 5 ? `<select id="raidPinSelect" aria-label="Pokémon para fixar na Raid">${pinChoices.map((pk) => `<option value="${escapeHtml(pk.id)}">${escapeHtml(pk.name)}</option>`).join('')}</select><button type="button" class="btn sm" data-intel-act="raid-pin">Fixar na Raid</button>` : ''}
+            </div>
           </div>`;
 
         const gr = gi.guildRaid || null;
@@ -5441,7 +5481,7 @@ function renderEventsMetaCard(data) {
                     `${bRows}</div>`;
             }).join('')
             : '<div class="hint-text">Conecte a conta para carregar os bosses de hoje.</div>';
-        setHtml(bsPane, `<div class="intel-pane-sub">${headTxt}</div>${regHtml}`);
+        setHtml(bsPane, `<div class="intel-pane-sub">${headTxt}</div><div class="hint-text">Seleção pelo Hub: ${bossRot.hubEnabled ? 'ligada' : 'desligada'} · Auto-Boss no jogo: ${escapeHtml(bossRot.activeKey || 'inativo')}</div>${regHtml}`);
     }
 
     // Safari & Místico
@@ -5638,7 +5678,11 @@ function renderEventsMetaCard(data) {
                 slotsHtml +
                 `</div>`;
         }
-        setHtml(pvpPane, head + rankBadgesHtml + rows + formBoxHtml + treinoHtml + tbHtml);
+        const monitor = pvp.monitor;
+        const monitorHtml = monitor?.enabled ? `<p class="hint-text">${monitor.halted
+            ? `${escapeHtml(monitor.halted.reason || 'Fila pausada pelo monitor.')} <button type="button" class="btn sm" data-intel-act="resume-pvp">Retomar fila</button>`
+            : `Sequência de derrotas: ${fmtNum(monitor.lossStreak || 0)} de ${fmtNum(monitor.streakLimit || 0)} · Queda desde o pico: ${fmtNum(monitor.drawdown || 0)} de ${fmtNum(monitor.drawdownLimit || 0)} PR`}</p>` : '';
+        setHtml(pvpPane, head + monitorHtml + rankBadgesHtml + rows + formBoxHtml + treinoHtml + tbHtml);
     }
 
     // Torre Eterna
@@ -5827,18 +5871,18 @@ function renderAutomationExtras(data) {
     if (acState) {
         const acRule = acState.regra && typeof acState.regra === 'object' ? acState.regra : acState;
         const autoVenda = acState.autoVendaDepot ?? acState.autoVenda ?? acState.ativo;
-        const acIds = ['acLendario', 'acShiny', 'acAutoVendaDepot', 'acPotencia', 'acQualidade', 'acIvMin', 'acNotaMin'];
-        const isEditingAc = acIds.some((id) => document.activeElement === $(id)) || Boolean(autoColUserDirtyByAcc[activeAccount]);
+        const isEditingAc = document.activeElement?.matches('#acLendario, #acShiny, #acAutoVendaDepot, #acPotencia, #acQualidade, #acNotaMin, #acPotencial, [data-ac-iv]') || Boolean(autoColUserDirtyByAcc[activeAccount]);
         const acSig = `${activeAccount}|${JSON.stringify(acRule)}|${Boolean(autoVenda)}`;
         if (!isEditingAc && acSig !== lastAutoColSig) {
             lastAutoColSig = acSig;
-            if ($('acLendario') && acRule.lendario != null) $('acLendario').checked = Boolean(acRule.lendario);
-            if ($('acShiny') && acRule.shiny != null) $('acShiny').checked = Boolean(acRule.shiny);
-            if ($('acAutoVendaDepot') && autoVenda != null) $('acAutoVendaDepot').checked = Boolean(autoVenda);
-            if ($('acPotencia') && acRule.potenciaMin != null) $('acPotencia').value = String(acRule.potenciaMin);
-            if ($('acQualidade') && acRule.qualidadeMin != null) $('acQualidade').value = String(acRule.qualidadeMin);
-            if ($('acIvMin') && acRule.ivMin != null) $('acIvMin').value = String(acRule.ivMin);
-            if ($('acNotaMin') && acRule.notaMin != null) $('acNotaMin').value = String(acRule.notaMin);
+            $('acLendario').checked = Boolean(acRule.lendario?.on ?? acRule.lendario ?? true);
+            $('acShiny').checked = Boolean(acRule.shiny?.on ?? acRule.shiny ?? true);
+            $('acPotencial').checked = Boolean(acRule.potencial?.on);
+            $('acAutoVendaDepot').checked = Boolean(autoVenda);
+            $('acPotencia').value = String(acRule.pot ? (acRule.pot.on ? acRule.pot.min : 0) : (acRule.potenciaMin ?? 4));
+            $('acQualidade').value = String(acRule.qual ? (acRule.qual.on ? acRule.qual.min : 0) : (acRule.qualidadeMin ?? 0));
+            $('acNotaMin').value = String(acRule.nota ? (acRule.nota.on || acRule.potencial?.on ? acRule.nota.min : 0) : (acRule.notaMin ?? 0));
+            for (const field of document.querySelectorAll('[data-ac-iv]')) field.value = String(acRule.iv?.on ? acRule.iv.min?.[field.dataset.acIv] ?? 0 : 0);
         }
     }
 
@@ -7331,9 +7375,23 @@ function wireEvents() {
     });
     $('eventsMetaCard')?.addEventListener('click', (ev) => {
         const actBtn = ev.target.closest('button[data-intel-act]');
+        const raidPinRemove = ev.target.closest('button[data-raid-pin-remove]');
+        if (raidPinRemove || actBtn?.dataset.intelAct === 'raid-pin') {
+            const acc = activeAccount;
+            const pins = snapshots[acc]?.config?.raidPinnedIds || [];
+            const updated = raidPinRemove ? pins.filter((id) => id !== Number(raidPinRemove.dataset.raidPinRemove))
+                : [...pins, Number($('raidPinSelect')?.value)].filter((id) => Number.isSafeInteger(id) && id > 0);
+            (raidPinRemove || actBtn).blur();
+            void sendAction('set-config', { config: { raidPinnedIds: updated } }, acc);
+            return;
+        }
         if (actBtn) {
             const act = actBtn.dataset.intelAct;
             if (act === 'raid-enroll') void runGameAction('raid-enroll', {}, 'Inscrição Raid');
+            else if (act === 'resume-pvp') {
+                actBtn.blur();
+                void runGameAction('resume-pvp', {}, 'Retomar PvP');
+            }
             else if (act === 'raid-team-auto') void runGameAction('raid-team-auto', {}, 'Equipe Raid');
             else if (act === 'guild-boss-raid') void runGameAction('guild-boss-raid', {}, 'Raid da Guilda');
             else if (act === 'showdown-enroll') void runGameAction('showdown-enroll', {}, 'Inscrição Showdown');
@@ -7496,37 +7554,90 @@ function wireEvents() {
         void runGameAction('prey-regions', { cartela: preyCartelaActive - 1, regioes }, `Prey Cartela ${preyCartelaActive}`);
     });
 
-    for (const id of ['acLendario', 'acShiny', 'acAutoVendaDepot', 'acPotencia', 'acQualidade', 'acIvMin', 'acNotaMin']) {
-        $(id)?.addEventListener('change', () => { autoColUserDirtyByAcc[activeAccount] = true; });
-        $(id)?.addEventListener('input', () => { autoColUserDirtyByAcc[activeAccount] = true; });
+    const collectionFields = [...document.querySelectorAll('#acLendario, #acShiny, #acAutoVendaDepot, #acPotencia, #acQualidade, #acNotaMin, #acPotencial, [data-ac-iv]')];
+    const ivFields = collectionFields.filter((field) => field.hasAttribute('data-ac-iv'));
+    const collectionButtons = [$('btnPreviewAutoCol'), $('btnApplyAutoCol'), $('btnApplyAutoColAll')];
+    for (const field of collectionFields) {
+        field.addEventListener('input', () => { autoColUserDirtyByAcc[activeAccount] = true; });
     }
-    const readAutoColRule = () => ({
-        lendario: Boolean($('acLendario')?.checked),
-        shiny: Boolean($('acShiny')?.checked),
-        potenciaMin: Number($('acPotencia')?.value || 0),
-        qualidadeMin: Number($('acQualidade')?.value || 0),
-        ivMin: Math.max(0, Number($('acIvMin')?.value || 0)),
-        notaMin: Math.max(0, Number($('acNotaMin')?.value || 0)),
-    });
-    $('btnApplyAutoCol')?.addEventListener('click', async () => {
-        autoColUserDirtyByAcc[activeAccount] = false;
-        const regra = readAutoColRule();
-        const ativo = Boolean($('acAutoVendaDepot')?.checked);
-        await runGameAction('auto-colecao', { regra }, 'Auto-Coleção');
-        await sendAction('auto-venda-depot', { ativo });
-    });
-    $('btnApplyAutoColAll')?.addEventListener('click', async () => {
-        for (const a of ACCOUNTS) autoColUserDirtyByAcc[a] = false;
-        const regra = readAutoColRule();
-        const ativo = Boolean($('acAutoVendaDepot')?.checked);
-        const results = await Promise.all(ACCOUNTS.map(async (acc) => {
-            const r1 = await sendAction('auto-colecao', { regra }, acc).catch(() => null);
-            await sendAction('auto-venda-depot', { ativo }, acc).catch(() => null);
-            return r1;
+    const waitForNativeCollection = async (acc, matches) => {
+        for (let attempt = 0; attempt < 8; attempt += 1) {
+            const data = await window.pokeHub.getAllSnapshots({ activeAccount: acc });
+            if (matches(data[acc]?.gameIntel?.autoColecaoState)) return true;
+            if (attempt < 7) await new Promise((resolve) => setTimeout(resolve, 500));
+        }
+        return false;
+    };
+    const applyNativeCollection = async (accounts, previewOnly = false) => {
+        if (collectionFields.some((field) => !field.reportValidity())) return;
+        const pot = Number($('acPotencia').value);
+        const qual = Number($('acQualidade').value);
+        const nota = Number($('acNotaMin').value);
+        const potencial = $('acPotencial').checked;
+        if (potencial && nota <= 0) {
+            setText($('autoColecaoResult'), 'Informe uma nota mínima para usar a nota potencial.');
+            return;
+        }
+        const iv = Object.fromEntries(ivFields.map((field) => [field.dataset.acIv, Number(field.value)]));
+        const regra = {
+            lendario: { on: $('acLendario').checked },
+            shiny: { on: $('acShiny').checked },
+            pot: { on: pot > 0, min: pot || 4 },
+            qual: { on: qual > 0, min: qual || 1.5 },
+            iv: { on: Object.values(iv).some((min) => min > 0), min: iv },
+            nota: { on: nota > 0, min: nota || 9 },
+            potencial: { on: potencial },
+        };
+        const ativo = $('acAutoVendaDepot').checked;
+        const targets = accounts.map((acc) => `Conta ${acc}`).join(', ');
+        const controls = [...collectionFields, ...collectionButtons];
+        for (const control of controls) control.disabled = true;
+        const previews = await Promise.all(accounts.map(async (acc) => {
+            const preview = await window.pokeHub.previewAutoCollection(acc, regra).catch(() => null);
+            if (!preview) return `Conta ${acc}: prévia indisponível.`;
+            const examples = preview.examples.map(({ name, criteria }) => `${name} (${criteria.join(', ')})`).join(' · ');
+            const detail = preview.catalogLoaded ? '' : ' Catálogo incompleto.';
+            return `Conta ${acc}: ${preview.count} no Depot atende(m) à regra.${examples ? ` ${examples}.` : ''}${detail}`;
         }));
-        const okCount = results.filter((r) => r?.ok !== false).length;
-        showToast({ kind: 'ok', title: 'Auto-Coleção & Depot', text: `Regra aplicada em ${okCount} de ${ACCOUNTS.length} contas.` });
-    });
+        setText($('autoColecaoResult'), previews.join(' | '));
+        if (previewOnly || !window.confirm(`Aplicar em ${targets}? Prévia estimada dos Pokémon que podem ir para a Coleção:\n\n${previews.join('\n')}\n\n${ativo ? 'Após confirmar a regra, o Hub ativa a venda automática das capturas que o jogo enviar ao Depot.' : 'A Auto-Venda ficará desligada.'}`)) {
+            for (const control of controls) control.disabled = false;
+            return;
+        }
+        setText($('autoColecaoResult'), 'Aguardando confirmação do jogo…');
+        const results = await Promise.all(accounts.map(async (acc) => {
+            const applySale = async (enabled) => {
+                const result = await window.pokeHub.action(acc, 'auto-venda-depot', { ativo: enabled });
+                return result?.ok === true && waitForNativeCollection(acc, (state) => state?.autoVendaDepot === enabled);
+            };
+            try {
+                const wasSelling = snapshots[acc]?.gameIntel?.autoColecaoState?.autoVendaDepot === true;
+                if ((!ativo || wasSelling) && !(await applySale(false))) return `Conta ${acc} · não confirmou que a Auto-Venda foi desligada`;
+                const result = await window.pokeHub.action(acc, 'auto-colecao', { regra });
+                const confirmed = result?.ok === true && await waitForNativeCollection(acc, (state) => {
+                    const applied = state?.regra;
+                    return Object.entries(regra).every(([key, criterion]) => {
+                        const current = applied?.[key];
+                        if (current?.on !== criterion.on) return false;
+                        if (key === 'iv') return !criterion.on || Object.entries(iv).every(([stat, min]) => Number(current.min?.[stat] ?? 0) === min);
+                        return criterion.min == null || (!criterion.on && !(key === 'nota' && potencial)) || Number(current.min) === criterion.min;
+                    });
+                });
+                if (!confirmed) return `Conta ${acc} · regra sem confirmação`;
+                if (ativo && !(await applySale(true))) return `Conta ${acc} · regra confirmada, Auto-Venda sem confirmação`;
+                autoColUserDirtyByAcc[acc] = false;
+                return `Conta ${acc} · confirmado`;
+            } catch {
+                return `Conta ${acc} · falha de comunicação`;
+            }
+        }));
+        setText($('autoColecaoResult'), results.join(' | '));
+        for (const control of controls) control.disabled = false;
+        void pollSnapshots();
+    };
+    $('btnPreviewAutoCol')?.addEventListener('click', () => void applyNativeCollection([activeAccount], true));
+    $('btnApplyAutoCol')?.addEventListener('click', () => void applyNativeCollection([activeAccount]));
+    $('btnApplyAutoColAll')?.addEventListener('click', () => void applyNativeCollection(ACCOUNTS));
 
     $('btnSacrificeRun')?.addEventListener('click', () => void runGameAction('sacrifice-run', {}, 'Sacrifício'));
     $('btnSacrificeBone')?.addEventListener('click', () => {

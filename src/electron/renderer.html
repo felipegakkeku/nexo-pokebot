@@ -652,9 +652,12 @@
                 <label class="toggle-item with-sub"><input type="checkbox" id="cCaidos" /><span class="toggle-copy"><span>Capturar Pokémon caídos</span><span class="toggle-sub">O shiny é sorteado no arremesso: toda bola jogada é uma chance (funciona também no Modo Economia do jogo com 0% GPU)</span></span></label>
                 <label class="toggle-item"><input type="checkbox" id="cNativeHeal" /> Usar cura e Revive do jogo</label>
                 <label class="toggle-item"><input type="checkbox" id="cRestock" /> Repor itens no mercado</label>
+                <p class="hint-text" id="restockActivity"></p>
                 <label class="toggle-item"><input type="checkbox" id="cPass" /> Resgatar o passe diário</label>
                 <label class="toggle-item"><input type="checkbox" id="cPrey" /> Rolar o Prey diário</label>
-                <label class="toggle-item with-sub"><input type="checkbox" id="cIncubator" /><span class="toggle-copy"><span>Auto-Chocadeira (chocar ovos da mochila automaticamente)</span><span class="toggle-sub">Coloca ovos nos slots livres (prioridade: Shiny &gt; P4 &gt; P3 &gt; P2).</span></span></label>
+                <label class="toggle-item">Escolha do Prey <select id="cPreySelection"><option value="unlocked">Hunt atual, depois espécie liberada</option><option value="current">Só a espécie da hunt atual</option><option value="manual">Rolar e deixar a escolha manual</option></select></label>
+                <label class="toggle-item"><input type="checkbox" id="cIncubator" /> Chocar ovos da mochila nos slots livres</label>
+                <label class="toggle-item">Priorizar ovo <select id="cIncubatorFirst"><option value="shiny">Shiny</option><option value="p4">P4</option><option value="p3">P3</option><option value="p2">P2</option></select></label>
                 <label class="toggle-item"><input type="checkbox" id="cAutoSeasonalSwap" /> Auto-troca para Pokémon do Dia Sazonal (Mapa)</label>
                 <label class="toggle-item"><input type="checkbox" id="cAutoTeamManage" /> Auto-gestão da equipe (teto Nv+5 exceto Starter / HP baixo / fraqueza)</label>
                 <label class="toggle-item"><input type="checkbox" id="cRevivePotionCombo" checked /> Usar Poção logo após Revive normal (205 = 10% HP)</label>
@@ -670,10 +673,12 @@
                   </select>
                 </div>
                 <label class="toggle-item with-sub"><input type="checkbox" id="cBallEconomy" /><span class="toggle-copy"><span>Economizar Pokébolas</span><span class="toggle-sub warn">Pode deixar escapar shiny: o shiny é sorteado no arremesso e bola mais fraca segura menos. Desligado, todo Pokémon de nível alto recebe Ultra Ball.</span></span></label>
+                <label class="toggle-item">Teto em gold por arremesso comum (0 = sem limite) <input type="number" id="cBallMaxGoldPerThrow" min="0" max="1000000" value="0" /></label>
                 <div class="cfg-group-title">Otimização e Economia</div>
                 <label class="toggle-item"><input type="checkbox" id="cAutoCraftShinyEgg" checked /> Fabricar Ovo Shiny ao juntar 10 fragmentos</label>
                 <label class="toggle-item"><input type="checkbox" id="cAutoSacrificeRedeem" /> Resgatar barra de Sacrifício automaticamente</label>
-                <label class="toggle-item"><input type="checkbox" id="cAutoOferendaOnFull" /> Girar Oferenda automaticamente ao fechar 5/5</label>
+                <label class="toggle-item"><input type="checkbox" id="cAutoOferendaOnFull" /> Girar Oferenda com 5 Pokémon elegíveis do mesmo tipo quando o Depot estiver em alerta</label>
+                <p class="hint-text" id="autoOferendaActivity"></p>
                 <label class="toggle-item"><input type="checkbox" id="cAutoOptimizeGear" /> Equipar melhor Bicicleta e otimizar Casas</label>
                 <label class="toggle-item"><input type="checkbox" id="cAutoExtendListings" /> Renovar anúncios do mercado antes de expirar</label>
                 <div class="cfg-group-title">Eventos automáticos</div>
@@ -690,6 +695,7 @@
                   </select>
                 </div>
                 <label class="toggle-item"><input type="checkbox" id="cAutoSafariSmart" /> Auto-Safari inteligente (6x tickets com Lure + Twitch + Kick)</label>
+                <label class="toggle-item">Reserva de Safari Tickets <input type="number" id="cAutoSafariReserveTickets" min="0" max="9999" value="0" /></label>
                 <div class="toggle-item toggle-with-select">
                   <label class="toggle-inline-chk"><input type="checkbox" id="cAutoTowerEnabled" /> <span>Auto-Torre Eterna diária (1x/dia, 18h BRT)</span></label>
                   <select id="cAutoTowerTarget" aria-label="Alvo da Auto-Torre Eterna">
@@ -885,15 +891,17 @@
                 <div class="util-subhead">
                   <b>Editor de Auto-Coleção &amp; Auto-Venda Depot</b>
                 </div>
+                <p class="hint-text">A Auto-Coleção guarda Pokémon que atendem a pelo menos um critério. A regra pode mover Pokémon que já estão no Depot.</p>
                 <div class="autocol-checks">
                   <label class="pill-chk"><input type="checkbox" id="acLendario" checked /> Lendário</label>
                   <label class="pill-chk"><input type="checkbox" id="acShiny" checked /> Shiny</label>
+                  <label class="pill-chk"><input type="checkbox" id="acPotencial" /> Usar nota potencial</label>
                   <label class="pill-chk"><input type="checkbox" id="acAutoVendaDepot" /> Auto-Venda Depot</label>
                 </div>
                 <div class="form-grid" style="margin-top:8px;">
                   <div class="field"><label for="acPotencia">Potência mín.</label>
                     <select id="acPotencia">
-                      <option value="0">Qualquer</option>
+                      <option value="0">Desligado</option>
                       <option value="2">P2 (+5%)</option>
                       <option value="3">P3 (+10%)</option>
                       <option value="4">P4 (+25%)</option>
@@ -902,7 +910,7 @@
                   </div>
                   <div class="field"><label for="acQualidade">Qualidade mín.</label>
                     <select id="acQualidade">
-                      <option value="0">Qualquer</option>
+                      <option value="0">Desligado</option>
                       <option value="1.1">1.1</option>
                       <option value="1.2">1.2</option>
                       <option value="1.3">1.3</option>
@@ -911,10 +919,22 @@
                       <option value="1.6">1.6</option>
                     </select>
                   </div>
-                  <div class="field"><label for="acIvMin">IV mín. (0 a 192)</label><input type="number" id="acIvMin" min="0" max="192" step="5" value="0" /></div>
-                  <div class="field"><label for="acNotaMin">Nota mín. (0 a 10)</label><input type="number" id="acNotaMin" min="0" max="10" step="0.5" value="0" /></div>
+                  <div class="field"><label for="acNotaMin">Nota mín. (0 desliga)</label><input type="number" id="acNotaMin" min="0" max="10" step="0.1" value="0" /></div>
                 </div>
+                <details>
+                  <summary>IV mínimo por atributo</summary>
+                  <div class="form-grid">
+                    <label>HP <input type="number" data-ac-iv="hp" min="0" max="32" value="0" /></label>
+                    <label>Ataque <input type="number" data-ac-iv="atk" min="0" max="32" value="0" /></label>
+                    <label>Defesa <input type="number" data-ac-iv="def" min="0" max="32" value="0" /></label>
+                    <label>At. Especial <input type="number" data-ac-iv="spAtk" min="0" max="32" value="0" /></label>
+                    <label>Def. Especial <input type="number" data-ac-iv="spDef" min="0" max="32" value="0" /></label>
+                    <label>Velocidade <input type="number" data-ac-iv="speed" min="0" max="32" value="0" /></label>
+                  </div>
+                </details>
+                <p class="hint-text" id="autoColecaoResult" role="status"></p>
                 <div class="util-act-row">
+                  <button type="button" class="btn sm" id="btnPreviewAutoCol">Prévia da coleção</button>
                   <button type="button" class="btn sm primary" id="btnApplyAutoCol">Aplicar</button>
                   <button type="button" class="btn sm" id="btnApplyAutoColAll">Aplicar nas 4 contas</button>
                 </div>
@@ -1055,6 +1075,7 @@
                 <h3>Treinador (Exp. Share e Casas)</h3>
                 <span class="scope-badge" id="trainerBadge">0 Exp. Share · 0 Casa</span>
               </div>
+              <p class="hint-text" id="trainerNext"></p>
               <div class="toggle-list">
                 <label class="toggle-item with-sub"><input type="checkbox" id="cTrainerEnabled" /><span class="toggle-copy"><span>Ativar treinador automático</span><span class="toggle-sub">Equipa Exp. Share (5%) e preenche os postos das Casas seguindo a fila e metas de nível abaixo.</span></span></label>
                 <div class="trainer-flags-row">

@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('pokeHub', {
     getSniperCatalogs: (account) => ipcRenderer.invoke('hub:get-sniper-catalogs', { account }),
     getWebviewPreload: () => ipcRenderer.invoke('hub:get-webview-preload'),
     action: (account, action, payload, snapshotScope) => ipcRenderer.invoke('hub:action', { account, action, payload, snapshotScope }),
+    previewAutoCollection: (account, rule) => ipcRenderer.invoke('hub:auto-col-preview', { account, rule }),
     attachWebview: (account) => ipcRenderer.invoke('hub:webview-attach', { account }),
     detachWebview: (account, opts, snapshotScope) => ipcRenderer.invoke('hub:webview-detach', { account, ...(opts || {}), snapshotScope }),
     sendWsFrame: (account, raw) => ipcRenderer.send('hub:webview-ws-frame', { account, raw }),

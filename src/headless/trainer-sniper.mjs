@@ -306,6 +306,7 @@ export function evaluateTrainerPlan({
         houseSlotsOccupied: occupiedHouseSlots,
         pendingCount: pendingEligible.length,
         doneCount: queueItems.filter((q) => q.done).length,
+        nextExpShare: prioritizedPending.find((q) => !q.hasExpShare && !q.inHouse)?.name ?? null,
         queue: queueItems,
     };
 
@@ -499,6 +500,7 @@ export function evaluateSniperItemListings({
                 itemName: itemLabel,
                 qty: totalQtd,
                 price: avgPrice,
+                total: totalCost,
                 currency,
                 seller: `${used.length} vendedores`,
                 bought: false,

@@ -1,4 +1,4 @@
-import { selectBestAutoBoss } from './pvp-meta.mjs';
+import { duracaoDoSafariMs, SAFARI_BONUS_A_CADA, selectBestAutoBoss } from './pvp-meta.mjs';
 import { recordPvpMatch, evaluatePvpMonitor } from './pvp-monitor.mjs';
 import { evaluateTowerTeamSwap } from './tower-engine.mjs';
 
@@ -807,7 +807,7 @@ const NORMAL_BALL_ORDERS = {
  * @param {number} [playerGold=0] Gold atual do jogador para modo auto.
  * @returns {number|null} ID da bola selecionada ou null se sem estoque.
  */
-export function pickHeadlessBallForCorpse(corpse, balls = {}, config = {}, playerGold = 0) {
+export function pickHeadlessBallForCorpse(corpse, balls = {}, config = {}, playerGold = 0, ballPrices = DEFAULT_BALL_PRICES) {
     let order;
     // O PokeIdle sorteia o shiny no proprio arremesso (o brilho so aparece quando a bola sai e,
     // se ela nao fecha, o shiny vai embora com o corpo). Por isso um caido nunca chega aqui marcado
@@ -833,7 +833,10 @@ export function pickHeadlessBallForCorpse(corpse, balls = {}, config = {}, playe
         }
     }
 
+    const maxPrice = Number(config.ballMaxGoldPerThrow) || 0;
     for (const id of order) {
+        const price = Number(ballPrices[id] ?? DEFAULT_BALL_PRICES[id]);
+        if (!corpse?.shiny && maxPrice > 0 && (!Number.isFinite(price) || price > maxPrice)) continue;
         if (Number(balls?.[id] ?? balls?.[String(id)] ?? 0) > 0) {
             return id;
         }
@@ -994,12 +997,18 @@ export function evaluateHeadlessTick({
             preferredPotionIds.some((id, idx) => currentPotionIds[idx] !== id)
         )
     );
-    const needsCollectionControl = collectionMode && config.caidosEnabled !== false &&
+    const managesCollection = collectionMode && config.caidosEnabled !== false;
+    const savedAutoBall = tracker.savedAutoBall;
+    if (managesCollection && tracker.autoBallRestoreSent) tracker.autoBallRestoreSent = false;
+    if (!managesCollection && savedAutoBall && tracker.autoBallRestoreSent && state.automation &&
+        savedAutoBall.autoBallAteCapturar === Boolean(state.automation.autoBallAteCapturar) &&
+        savedAutoBall.autoBallSemParar === Boolean(state.automation.autoBallSemParar)) {
+        tracker.savedAutoBall = null;
+        tracker.autoBallRestoreSent = false;
+    }
+    const needsCollectionControl = managesCollection &&
         Boolean(state.automation?.autoBallSemParar || state.automation?.autoBallAteCapturar);
-    const needsCollectionRestore = !collectionMode && Boolean(
-        tracker.savedAutoBall &&
-        (tracker.savedAutoBall.autoBallAteCapturar || tracker.savedAutoBall.autoBallSemParar)
-    );
+    const needsCollectionRestore = !managesCollection && Boolean(state.automation && tracker.savedAutoBall);
     const autoSetCooldownMs = needsPotionSync || needsCollectionControl || needsCollectionRestore ? 5_000 : 30_000;
 
     if (!inTower && (needsNativeHeal || needsPotionSync || needsCollectionControl || needsCollectionRestore) &&
@@ -1028,7 +1037,7 @@ export function evaluateHeadlessTick({
         } else if (needsCollectionRestore) {
             autoPayload.autoBallAteCapturar = tracker.savedAutoBall.autoBallAteCapturar;
             autoPayload.autoBallSemParar = tracker.savedAutoBall.autoBallSemParar;
-            tracker.savedAutoBall = null;
+            tracker.autoBallRestoreSent = true;
         }
         tracker.lastAutoSetAt = nowMs;
         actions.push(autoPayload);
@@ -1090,7 +1099,7 @@ export function evaluateHeadlessTick({
         }
         const target = corpses.find((c) => nowMs - (tracker.slotThrownAt[c.slot] || 0) >= 1200);
         if (target) {
-            const ballId = pickHeadlessBallForCorpse(target, state.balls, config, state.gold);
+            const ballId = pickHeadlessBallForCorpse(target, state.balls, config, state.gold, catalog.ballPrices);
             if (ballId != null) {
                 tracker.slotThrownAt[target.slot] = nowMs;
                 actions.push({ t: 'ball.throw', ballId, slot: target.slot });
@@ -1170,6 +1179,7 @@ export function evaluateHeadlessTick({
             blockedByGold,
             currentGold,
             reserveGold,
+            requests: actions.filter((action) => action.t === 'shop.buy'),
         };
         if (boughtAny || forceRestock) {
             tracker.lastRestockAt = nowMs;
@@ -1221,9 +1231,11 @@ export function evaluateHeadlessTick({
                 break;
             }
             if (Array.isArray(c.lista) && c.lista.length > 0 && c.pk == null) {
+                if (config.preySelection === 'manual') continue;
                 let pk = catalog.huntSpeciesId && c.lista.includes(catalog.huntSpeciesId)
                     ? catalog.huntSpeciesId
                     : null;
+                if (pk == null && config.preySelection === 'current') continue;
                 if (pk == null && Array.isArray(catalog.huntsList)) {
                     const lvl = Number(state.level || 0);
                     const unlockedIds = new Set();
@@ -1259,7 +1271,8 @@ export function evaluateHeadlessTick({
             }
         }
         if (freeSlot !== null) {
-            const egg = INCUBATOR_EGGS.find((e) => Number(state.items[e.itemId] ?? state.items[String(e.itemId)] ?? 0) > 0);
+            const availableEggs = INCUBATOR_EGGS.filter((e) => Number(state.items[e.itemId] ?? state.items[String(e.itemId)] ?? 0) > 0);
+            const egg = availableEggs.find((e) => e.id === config.incubatorFirst) || availableEggs[0];
             if (egg) {
                 tracker.lastIncubatorAt = nowMs;
                 actions.push({ t: 'chocadeira.colocar', slot: freeSlot, ovo: egg.id });
@@ -1288,12 +1301,18 @@ export function evaluateHeadlessTick({
         actions.push({ t: 'sacrificio.resgatar' });
     }
 
-    // Inscricao opt-in na Raid (segunda-feira BRT UTC-3 antes das 16h, com ingresso 70000)
     const brtNow = new Date(Number(nowMs) - FUSO_BRASILIA_MS);
+    const raidEdition = state.raid?.edicao;
+    const raidOpensAt = raidEdition?.inscricoesDe;
+    const raidClosesAt = raidEdition?.inscricoesAte;
+    const raidEnrollmentOpen = raidOpensAt == null && raidClosesAt == null
+        ? (brtNow.getUTCDay() === 1 && brtNow.getUTCHours() < 16)
+        : (raidOpensAt != null && raidClosesAt != null &&
+            nowMs >= Number(raidOpensAt) && nowMs < Number(raidClosesAt));
     if (
         config.autoRaidEnroll === true &&
-        brtNow.getUTCDay() === 1 &&
-        brtNow.getUTCHours() < 16 &&
+        raidEnrollmentOpen &&
+        !state.raid?.eu?.inscrito &&
         !state.raid?.inscrito &&
         Number(state.items?.[70000] || 0) >= 1 &&
         nowMs - (tracker.lastRaidEnrollAt || 0) >= 600_000
@@ -1302,32 +1321,24 @@ export function evaluateHeadlessTick({
         actions.push({ t: 'raid.inscrever' });
     }
 
-    // Inscricao opt-in no Showdown (quarta-feira BRT UTC-3 antes das 20h, nivel >= 100)
+    const showdown = state.showdown;
+    const showdownEdition = showdown?.campeonato;
+    const showdownOpens = Number(showdownEdition?.inscricoesDe);
+    const showdownCloses = Number(showdownEdition?.inscricoesAte);
+    const showdownWindow = showdownEdition
+        ? showdownOpens > 0 && showdownCloses > showdownOpens && nowMs >= showdownOpens && nowMs < showdownCloses
+        : brtNow.getUTCDay() === 3 && brtNow.getUTCHours() < 20;
+    const showdownId = showdownEdition?.id ?? showdown?.abertoId;
     if (
         config.autoShowdownEnroll === true &&
-        brtNow.getUTCDay() === 3 &&
-        brtNow.getUTCHours() < 20 &&
+        showdownWindow &&
         Number(state.level || 0) >= 100 &&
-        state.showdown?.abertoId &&
-        !state.showdown?.inscrito &&
+        showdownId &&
+        !(showdown?.eu?.inscrito ?? showdown?.inscrito) &&
         nowMs - (tracker.lastShowdownEnrollAt || 0) >= 600_000
     ) {
         tracker.lastShowdownEnrollAt = nowMs;
-        actions.push({ t: 'showdown.inscrever', id: state.showdown.abertoId });
-    }
-
-    // Entrada opt-in no Portal Mistico (chave 70090, fora do centro, sem mistico ativo e fora da Torre)
-    if (
-        config.autoMisticoEnter === true &&
-        !inTower &&
-        !pendingTowerEntry &&
-        Number(state.items?.[70090] || 0) >= 1 &&
-        !(Number(state.mistico?.prazo || 0) > nowMs) &&
-        !state.noCentro &&
-        nowMs - (tracker.lastMisticoEnterAt || 0) >= 30_000
-    ) {
-        tracker.lastMisticoEnterAt = nowMs;
-        actions.push({ t: 'mistico.entrar' });
+        actions.push({ t: 'showdown.inscrever', id: showdownId });
     }
 
     // Combo pos-revive (205 devolve apenas 10% HP) e troca de equipe
@@ -1352,7 +1363,15 @@ export function evaluateHeadlessTick({
         if (bossRotation) {
             actions.push(...evaluateAutoBossRotation(state, bossRotation, config, tracker, nowMs));
         }
-        actions.push(...evaluateAutoSafariSmart(state, liveBuffs, config, tracker, nowMs));
+        if (canEnterTimedEvent(state, tracker, nowMs)) {
+            const hasMysticBall = MYSTIC_BALL_PRIORITY.some((id) => Number(state.balls?.[id]) > 0);
+            if (config.autoMisticoEnter === true && Number(state.items?.[70090]) >= 1 && hasMysticBall) {
+                tracker.pendingTimedEntryUntil = nowMs + 30_000;
+                actions.push({ t: 'mistico.entrar' });
+            } else {
+                actions.push(...evaluateAutoSafariSmart(state, liveBuffs, config, tracker, nowMs));
+            }
+        }
     }
 
     return actions;
@@ -1734,27 +1753,28 @@ export function evaluateAutoBossRotation(state, bossRotation, config = {}, track
     return [{ t: 'boss.auto', ativo: true, key: best.key }];
 }
 
-function isLiveShinyBuffActive(liveBuffs, state, platform, nowMs) {
-    const cap = platform === 'twitch' ? 'twitchShiny' : 'kickShiny';
-    if (liveBuffs && typeof liveBuffs === 'object') {
-        if (liveBuffs[cap] === true) return true;
-        const plat = liveBuffs[platform];
-        if (plat && typeof plat === 'object') {
-            if (plat.shiny === true) return true;
-            if ((Number(plat.bonus?.shiny ?? plat.shinyAte ?? plat.ate ?? 0) || 0) > nowMs) return true;
-        }
+function canEnterTimedEvent(state, tracker, nowMs) {
+    return !state.torre && !tracker?.towerPendingEntry && !state.noCentro &&
+        !state.boss?.arena && !state.casa?.dentro && !state.safari?.dentro &&
+        !(Number(state.safari?.ate ?? state.safari?.fim ?? state.safari?.prazo ?? 0) > nowMs) &&
+        !(Number(state.mistico?.prazo || 0) > nowMs) &&
+        !(Number(tracker?.pendingTimedEntryUntil) > nowMs);
+}
+
+function liveShinyWindow(liveBuffs, state, platform, nowMs) {
+    const sources = [liveBuffs?.[platform], state[platform]];
+    const liveMinutes = Number(liveBuffs?.activeBonuses?.[platform]?.shiny) || 0;
+    const expiresAt = Math.max(0, ...sources.map((p) => Number(p?.bonus?.shiny ?? p?.shinyAte ?? p?.ate) || 0));
+    // O snapshot das lives arredonda os minutos para cima.
+    if (expiresAt > 0 || liveMinutes > 0) {
+        return Math.max(0, expiresAt - nowMs, (liveMinutes - 1) * 60_000);
     }
-    const stPlat = state?.[platform];
-    if (stPlat && typeof stPlat === 'object') {
-        if (stPlat.shiny === true) return true;
-        if ((Number(stPlat.bonus?.shiny ?? stPlat.shinyAte ?? 0) || 0) > nowMs) return true;
-    }
-    return false;
+    const activeFlag = liveBuffs?.[`${platform}Shiny`] === true || sources.some((p) => p?.shiny === true);
+    return activeFlag ? Infinity : 0;
 }
 
 /**
- * Entra automaticamente no Safari em multiplos de 6 tickets (ate 24) quando Lure + Twitch Shiny + Kick Shiny estao ativos
- * (cooldown de 5 min).
+ * Entra no Safari em lotes completos de seis compatíveis com a duração dos bônus.
  * @param {object} state Estado do jogador.
  * @param {object|null} [liveBuffs=null] Status dos buffs de Twitch e Kick.
  * @param {object} [config={}] Configuracao headless (autoSafariSmart).
@@ -1763,31 +1783,30 @@ function isLiveShinyBuffActive(liveBuffs, state, platform, nowMs) {
  * @returns {Array<object>} Acoes WS (`safari.entrar`).
  */
 export function evaluateAutoSafariSmart(state, liveBuffs = null, config = {}, tracker = {}, nowMs = Date.now()) {
-    if (config?.autoSafariSmart !== true || !state) return [];
+    if (config?.autoSafariSmart !== true || !state || !canEnterTimedEvent(state, tracker, nowMs)) return [];
     if (tracker && nowMs - Number(tracker.lastAutoSafariAt || 0) < 300_000) return [];
+    const tickets = Math.max(0, Math.floor(Number(state.items?.[70095]) || 0));
+    const reserve = Math.max(0, Math.floor(Number(config.autoSafariReserveTickets) || 0));
+    let batch = Math.min(24, Math.floor((tickets - reserve) / SAFARI_BONUS_A_CADA) * SAFARI_BONUS_A_CADA);
+    if (batch < SAFARI_BONUS_A_CADA) return [];
 
-    const safariActive = Boolean(
-        state.safari?.dentro ||
-        (Number(state.safari?.ate ?? state.safari?.fim ?? state.safari?.prazo ?? 0) || 0) > nowMs
-    );
-    if (safariActive) return [];
+    const pity = state.loja?.pityShiny ?? state.pityShiny;
+    const lureEndsAt = Number(state.loja?.boosts?.shiny ?? state.loja?.lureAte ??
+        pity?.lureExpiraEm ?? pity?.lureAte ?? pity?.expiraEm) || 0;
+    const lureWindow = lureEndsAt > 0 ? Math.max(0, lureEndsAt - nowMs) : (state.loja?.lure ? Infinity : 0);
+    const windows = [lureWindow, liveShinyWindow(liveBuffs, state, 'twitch', nowMs), liveShinyWindow(liveBuffs, state, 'kick', nowMs)];
+    if (windows.includes(0)) return [];
+    if (windows.includes(Infinity)) batch = SAFARI_BONUS_A_CADA;
+    const overlap = Math.min(...windows);
+    while (batch >= SAFARI_BONUS_A_CADA && duracaoDoSafariMs(batch) > overlap) {
+        batch -= SAFARI_BONUS_A_CADA;
+    }
+    if (batch < SAFARI_BONUS_A_CADA) return [];
 
-    const tickets = Math.max(0, Math.floor(Number(state.items?.[70095] ?? state.items?.['70095'] ?? 0) || 0));
-    if (tickets < 6) return [];
-
-    const lureActive = Boolean(
-        state.loja?.lure ||
-        (Number(state.loja?.boosts?.shiny ?? state.loja?.lureAte ?? 0) || 0) > nowMs ||
-        (Number(state.loja?.pityShiny?.expiraEm ?? state.pityShiny?.expiraEm ?? 0) || 0) > nowMs
-    );
-    if (!lureActive) return [];
-
-    const twitchOn = isLiveShinyBuffActive(liveBuffs, state, 'twitch', nowMs);
-    const kickOn = isLiveShinyBuffActive(liveBuffs, state, 'kick', nowMs);
-    if (!twitchOn || !kickOn) return [];
-
-    const batch = Math.min(24, Math.floor(tickets / 6) * 6);
-    if (tracker) tracker.lastAutoSafariAt = nowMs;
+    if (tracker) {
+        tracker.lastAutoSafariAt = nowMs;
+        tracker.pendingTimedEntryUntil = nowMs + 30_000;
+    }
     return [{ t: 'safari.entrar', tickets: batch }];
 }
 

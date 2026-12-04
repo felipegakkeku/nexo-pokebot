@@ -25,6 +25,7 @@ import {
     evaluateAutoPokedexEvolve,
     evaluateAutoBossRotation,
     evaluateAutoSafariSmart,
+    evaluateHeadlessTick,
     selectObjectiveHunt,
 } from '../src/headless/protocol-engine.mjs';
 
@@ -413,12 +414,79 @@ test('evaluateAutoPokedexEvolve, evaluateAutoBossRotation e evaluateAutoSafariSm
     const liveBuffs = { twitchShiny: true, kickShiny: true };
     assert.deepEqual(
         evaluateAutoSafariSmart(safariState, liveBuffs, { autoSafariSmart: true }, safariTracker, now),
-        [{ t: 'safari.entrar', tickets: 12 }]
+        [{ t: 'safari.entrar', tickets: 6 }]
     );
     assert.deepEqual(
         evaluateAutoSafariSmart(safariState, liveBuffs, { autoSafariSmart: true }, safariTracker, now + 60_000),
         []
     );
+});
+
+test('Safari limita o lote à janela de buffs conhecida e à reserva de tickets', () => {
+    const now = Date.UTC(2026, 11, 4, 10);
+    const hours = (n) => n * 3_600_000;
+    const state = {
+        items: { 70095: 24 },
+        loja: { boosts: { shiny: now + hours(16) } },
+        twitch: { bonus: { shiny: now + hours(10) } },
+        kick: { bonus: { shiny: now + hours(7) } },
+    };
+    const config = { autoSafariSmart: true };
+    assert.deepEqual(evaluateAutoSafariSmart(state, null, config, {}, now), [{ t: 'safari.entrar', tickets: 12 }]);
+    assert.deepEqual(evaluateAutoSafariSmart(state, null, { ...config, autoSafariReserveTickets: 13 }, {}, now),
+        [{ t: 'safari.entrar', tickets: 6 }]);
+    assert.deepEqual(evaluateAutoSafariSmart({ ...state, kick: { shiny: true } },
+        { activeBonuses: { kick: { shiny: 209 } } }, config, {}, now), []);
+});
+
+test('Místico exige bola e bloqueia Safari enquanto aguarda confirmação ou está ativo', () => {
+    const now = Date.UTC(2026, 11, 4, 10);
+    const tracker = {};
+    const config = { autoMisticoEnter: true, autoSafariSmart: true, restockEnabled: false };
+    const liveBuffs = { twitchShiny: true, kickShiny: true };
+    const state = { items: { 70090: 1, 70095: 6 }, loja: { lure: true } };
+    const timedTypes = (actions) => actions.map((action) => action.t)
+        .filter((kind) => kind === 'mistico.entrar' || kind === 'safari.entrar');
+    const run = (current, time, tracking = tracker) => timedTypes(evaluateHeadlessTick({
+        state: current, config, tracker: tracking, liveBuffs, nowMs: time,
+    }));
+    assert.deepEqual(run(state, now, {}), ['safari.entrar']);
+    assert.deepEqual(run({ ...state, balls: { 3: 1 } }, now), ['mistico.entrar']);
+    assert.deepEqual(run({ ...state, items: { 70095: 6 } }, now + 1_000), []);
+    assert.deepEqual(run({ ...state, mistico: { prazo: now + 60_000 } }, now + 31_000), []);
+    assert.deepEqual(run({ ...state, safari: { dentro: true }, balls: { 3: 1 } }, now + 61_000), []);
+});
+
+test('Desligar Caídos mantendo o objetivo restaura e confirma as opções de captura nativas', () => {
+    const tracker = {};
+    const config = { farmObjective: 'pokedex', restockEnabled: false, ensureNativeAutoHeal: false };
+    const run = (automation, caidosEnabled, nowMs) => evaluateHeadlessTick({
+        state: { automation }, config: { ...config, caidosEnabled }, tracker, nowMs,
+    }).find((action) => action.t === 'auto.set');
+    assert.deepEqual(run({ autoBallAteCapturar: true }, true, 60_000),
+        { t: 'auto.set', autoBallAteCapturar: false, autoBallSemParar: false });
+    const restore = { t: 'auto.set', autoBallAteCapturar: true, autoBallSemParar: false };
+    assert.deepEqual(run({ autoBallAteCapturar: false }, false, 65_000), restore);
+    assert.deepEqual(run({ autoBallAteCapturar: false }, false, 70_000), restore);
+    assert.equal(run({ autoBallAteCapturar: true }, false, 75_000), undefined);
+    assert.equal(tracker.savedAutoBall, null);
+});
+
+test('Auto-Raid usa a janela da edição e respeita a inscrição confirmada pelo jogo', () => {
+    const now = Date.UTC(2026, 11, 4, 10);
+    const monday = Date.UTC(2026, 11, 7, 10);
+    const edition = { inscricoesDe: now, inscricoesAte: now + 300_000 };
+    const enrolls = (raid, nowMs) => evaluateHeadlessTick({
+        state: { raid, items: { 70000: 1 } },
+        config: { autoRaidEnroll: true, restockEnabled: false },
+        nowMs,
+    }).some((action) => action.t === 'raid.inscrever');
+    assert.equal(enrolls({ edicao: edition }, now - 1), false);
+    assert.equal(enrolls({ edicao: edition }, now), true);
+    assert.equal(enrolls({ edicao: edition, eu: { inscrito: true } }, now), false);
+    assert.equal(enrolls({ edicao: edition }, now + 300_000), false);
+    assert.equal(enrolls({ edicao: { inscricoesDe: monday - 1 } }, monday), false);
+    assert.equal(enrolls({}, monday), true);
 });
 
 test('selectObjectiveHunt: Top Catch com preferEasyStage prioriza estagio inicial (teto 20 = 2.87)', () => {

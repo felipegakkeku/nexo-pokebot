@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { capturedRollParts } from '../src/headless/economy-advisor.mjs';
+import { createHeadlessController } from '../src/headless/gui-server.mjs';
 
 const ESP = { pokeId: 390, baseHp: 44, baseAtk: 58, baseDef: 44, baseSpAtk: 58, baseSpDef: 44, baseSpeed: 61 };
 
@@ -25,4 +26,29 @@ test('capturedRollParts: sem dados não inventa nada', () => {
     assert.deepEqual(capturedRollParts({ nome: 'Rattata', level: 5 }), []);
     assert.deepEqual(capturedRollParts(null), []);
     assert.deepEqual(capturedRollParts({ potencia: 4, qualidade: 1.82 }), ['P4', 'Q 1,820']);
+});
+
+test('Eventos recentes mostram a venda automática e o valor da captura correta', (t) => {
+    const controller = createHeadlessController({
+        configPath: null,
+        disableBrowserProfileSync: true,
+        disableHeadlessHuntGuide: true,
+        disableVotePolling: true,
+        disableAdvisor: true,
+        initialConfig: { liveEnabled: false },
+    });
+    t.after(() => controller.stop());
+    const bridge = controller.attachExternalBridge({ isReady: () => true, send: () => true, close() {} });
+    const pokemon = { speciesId: 390, nome: 'Chimchar', level: 20, potencia: 1, iv: 103 };
+    bridge.onFrame(JSON.stringify({ t: 'batalha', ev: [
+        { k: 'capturado', pokemon, vendidoAuto: 1250 },
+        { k: 'capturado', pokemon: { ...pokemon, iv: 78 } },
+    ] }));
+
+    assert.deepEqual(controller.getSnapshot({ lite: true }).logs
+        .filter((entry) => entry.kind === 'catch')
+        .map((entry) => entry.text), [
+        'Capturado: Chimchar (Nv 20) · Vendido por 1.250 gold · P1 · IV 103',
+        'Capturado: Chimchar (Nv 20) · Não vendido · P1 · IV 78',
+    ]);
 });

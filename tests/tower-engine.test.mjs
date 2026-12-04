@@ -278,6 +278,19 @@ test('evaluateHeadlessTick trava curas, troca de hunt e eventos dentro da Torre,
     assert.equal(pendingActions.some((a) => a.t === 'mistico.entrar'), false);
 });
 
+test('desligar Auto-Torre cancela a entrada pendente e preserva um pedido manual', () => {
+    const nowMs = Date.parse('2026-12-02T15:00:00Z');
+    const state = { noCentro: true, centroLivreEm: 0 };
+    const pending = { target: 20, manual: false, requestedAt: nowMs - 1000 };
+    const tracker = { towerPendingEntry: pending };
+    assert.deepEqual(evaluateAutoTowerEntry(state, { tracker, nowMs, config: { autoTowerEnabled: false } }), []);
+    assert.equal(tracker.towerPendingEntry, null);
+
+    tracker.towerPendingEntry = { ...pending, manual: true };
+    assert.deepEqual(evaluateAutoTowerEntry(state, { tracker, nowMs, config: { autoTowerEnabled: false } }),
+        [{ t: 'torre.entrar', alvo: 20 }]);
+});
+
 test('gui-server ingere mensagens da Torre, normaliza config e expoe snapshot completo', async () => {
     const tempDir = mkdtempSync(join(tmpdir(), 'nexo-tower-gui-'));
     let activeWs = null;

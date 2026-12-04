@@ -2245,11 +2245,26 @@
             ? (handoff ? 'Assumindo farm no celular...' : 'Copiando sessões do PC...')
             : (handoff ? 'Devolvendo farm para o PC...' : 'Enviando sessões para o PC...');
           showToast(label, 'ok');
-          await api(`/api/peer/${endpoint}`, {
+          const transfer = await api(`/api/peer/${endpoint}`, {
             method: 'POST',
             body: { handoff, accounts: [1, 2, 3, 4] },
           });
-          showToast(handoff ? 'Handoff concluído!' : 'Sessões e configs copiadas!', 'ok');
+          if (handoff) {
+            const destination = transfer.remote || transfer;
+            const connected = (destination.connected || []).length;
+            const pending = (destination.awaitingConnection || []).length;
+            const errors = (destination.errors || []).length;
+            const resumed = (transfer.resumedLocal || transfer.resumedRemote || []).length;
+            const status = [
+              `${connected} com conexão confirmada`,
+              pending ? `${pending} aguardando conexão` : '',
+              errors ? `${errors} com erro` : '',
+              resumed ? `${resumed} retomada(s) na origem` : '',
+            ].filter(Boolean).join(' · ');
+            showToast(status, connected && !pending && !errors ? 'ok' : 'warn');
+          } else {
+            showToast('Sessões e configs copiadas!', 'ok');
+          }
           await fetchSnapshotsOnce();
           await refreshPeerStatus();
           renderAll();
