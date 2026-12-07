@@ -66,6 +66,8 @@
         const rows = [];
         let totalXp = 0;
         let totalGold = 0;
+        let activeCount = 0;
+        let totalShinies = 0;
         for (const acc of [1, 2, 3, 4]) {
             const s = snaps[acc];
             if (!s) continue;
@@ -79,7 +81,9 @@
             const huntName = s.trainer?.huntName && s.trainer.huntName !== '-' ? s.trainer.huntName : '';
             const st = s.stats || {};
             const running = s.status === 'connected' || s.status === 'bridge';
+            totalShinies += Number(st.shiniesCaptured || 0);
             if (running) {
+                activeCount += 1;
                 totalXp += Number(st.xpPerHour || 0);
                 totalGold += Number(st.netGoldPerHour || 0);
             }
@@ -89,9 +93,14 @@
             const gold = Number(st.netGoldPerHour || 0);
             const dex = resolveDex(poke);
             const spUrl = SPRITE(poke);
+            const inTower = Boolean(s.trainer?.inTower || s.gameIntel?.tower?.inTower);
+            const modeHint = inTower
+                ? `Torre A${Number(s.gameIntel?.tower?.floor || 1)}`
+                : (s.trainer?.noCentro ? 'No Centro' : '');
             const warnTitles = warns.map((w) => w.title).filter(Boolean).join('\n');
             const tipParts = [
                 `Conta ${acc} · ${nick}: ${label}`,
+                modeHint,
                 huntName ? `Hunt: ${huntName}` : '',
                 warnTitles,
             ].filter(Boolean);
@@ -110,7 +119,9 @@
             </li>`);
         }
         $('mhList').innerHTML = rows.join('') || '<li class="mh-empty">Nenhuma conta ativa</li>';
-        $('mhTotal').textContent = totalXp ? `${fmt(totalXp)} XP/h · ${totalGold >= 0 ? '+' : ''}${fmt(totalGold)} ouro/h` : '';
+        $('mhTotal').textContent = activeCount > 0
+            ? `${activeCount}c · ${fmt(totalXp)} XP/h · ${totalGold >= 0 ? '+' : ''}${fmt(totalGold)} ouro/h${totalShinies > 0 ? ` · ★${totalShinies}` : ''}`
+            : '';
     }
 
     $('mhList').addEventListener('error', (ev) => {

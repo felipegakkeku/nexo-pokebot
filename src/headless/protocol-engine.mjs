@@ -850,7 +850,7 @@ export function pickHeadlessBallForCorpse(corpse, balls = {}, config = {}, playe
  * @param {number} [playerGold=0] Gold atual do jogador.
  * @returns {number} ID da bola alvo (1..4).
  */
-export function resolveRestockBallId(config = {}, playerGold = 0) {
+export function resolveRestockBallId(config = {}, playerGold = 0, huntLevel = 0) {
     const pref = config?.preferredBall || 'auto';
     if (pref === 'poke') return 1;
     if (pref === 'great') return 2;
@@ -859,6 +859,7 @@ export function resolveRestockBallId(config = {}, playerGold = 0) {
 
     const gold = Number(playerGold || 0);
     if (config?.ballEconomy) return gold >= 50_000 ? 2 : 1;
+    if (Number(huntLevel || 0) >= (config?.highLevelUltraThreshold ?? 50) && gold >= 50_000) return 4;
     if (gold >= 2_500_000) return 4;
     if (gold >= 300_000) return 3;
     if (gold >= 50_000) return 2;
@@ -1318,7 +1319,8 @@ export function evaluateHeadlessTick({
         let availableGold = Math.max(0, currentGold - reserveGold);
         const checks = [];
 
-        const ballId = resolveRestockBallId(config, currentGold);
+        const currentHuntLevel = Number(catalog.huntsBySlug?.[state.huntSlug]?.nivel || 0);
+        const ballId = resolveRestockBallId(config, currentGold, currentHuntLevel);
         const ballTarget = Math.max(0, Math.floor(Number(config.targetBalls ?? 100)));
         if (ballTarget > 0) {
             checks.push({
@@ -1800,9 +1802,16 @@ export function evaluateTeamAutoManage(state, catalog = {}, config = {}, tracker
     const hitLevelCap = trainerLv > 0 && active.starter !== true && activeLv >= trainerLv + 5;
 
     const items = state.items && typeof state.items === 'object' ? state.items : {};
-    const hasAnyPotion = HEALING_POTION_ORDER.some((id) => Number(items[id] ?? items[String(id)] ?? 0) > 0);
-    const nativePotionReady = Boolean(state.automation?.autoPotion && hasAnyPotion);
+    const cfgPotionIds = Array.isArray(state.automation?.potionIds) && state.automation.potionIds.length > 0
+        ? state.automation.potionIds.map(Number)
+        : HEALING_POTION_ORDER;
+    const hasConfiguredPotion = cfgPotionIds.some((id) => Number(items[id] ?? items[String(id)] ?? 0) > 0);
+    const nativePotionReady = Boolean(state.automation?.autoPotion && hasConfiguredPotion);
     const lowHpNoPotion = pokemonHpRatio(active) <= 0.25 && !nativePotionReady;
+    const hasAnyRevive = Number(items[ITEM_IDS.REVIVE] ?? items[String(ITEM_IDS.REVIVE)] ?? 0) > 0 ||
+        Number(items[ITEM_IDS.MAX_REVIVE] ?? items[String(ITEM_IDS.MAX_REVIVE)] ?? 0) > 0;
+    const nativeReviveReady = Boolean(state.automation?.autoRevive && hasAnyRevive);
+    const deadNoRevive = (active.morto === true || (Number.isFinite(Number(active.hp)) && Number(active.hp) <= 0)) && !nativeReviveReady;
 
     const huntInfo = catalog?.huntsBySlug?.[state.huntSlug];
     const typeChart = catalog?.typeChart || null;
@@ -1822,7 +1831,7 @@ export function evaluateTeamAutoManage(state, catalog = {}, config = {}, tracker
         }
     }
 
-    if (!hitLevelCap && !lowHpNoPotion && !strongDisadvantage) return [];
+    if (!hitLevelCap && !lowHpNoPotion && !deadNoRevive && !strongDisadvantage) return [];
 
     const candidates = state.pokemons.filter((p) => {
         if (!p || p.id == null || p.slot == null) return false;
@@ -1851,7 +1860,7 @@ export function evaluateTeamAutoManage(state, catalog = {}, config = {}, tracker
             }
         }
         const hpScore = pokemonHpRatio(p) * 100;
-        if (hitLevelCap && !lowHpNoPotion && !strongDisadvantage) {
+        if (hitLevelCap && !lowHpNoPotion && !deadNoRevive && !strongDisadvantage) {
             // Para treino, prioriza menor nivel abaixo do teto (ou melhor matchup)
             return effBonus + hpScore - lv;
         }
@@ -1860,7 +1869,7 @@ export function evaluateTeamAutoManage(state, catalog = {}, config = {}, tracker
 
     candidates.sort((a, b) => scoreCandidate(b) - scoreCandidate(a));
     const best = candidates[0];
-    if (strongDisadvantage && !hitLevelCap && !lowHpNoPotion && typeChart && huntMobTypes.length > 0) {
+    if (strongDisadvantage && !hitLevelCap && !lowHpNoPotion && !deadNoRevive && typeChart && huntMobTypes.length > 0) {
         const bestTypes = resolvePokemonTypesForSwap(best, catalog);
         const bestWorst = bestTypes.length > 0
             ? Math.max(...huntMobTypes.map((mt) => getTypeEffectiveness(mt, bestTypes[0], bestTypes[1], typeChart)))

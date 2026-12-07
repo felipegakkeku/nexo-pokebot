@@ -6,6 +6,8 @@ import {
     createFieldTracker,
     evaluateHeadlessTick,
     evaluatePostReviveHeal,
+    evaluateTeamAutoManage,
+    resolveRestockBallId,
     selectBestPreySpecies,
     ITEM_IDS,
 } from '../src/headless/protocol-engine.mjs';
@@ -363,4 +365,68 @@ test('prey: evaluateHeadlessTick evita duplicar especie da Cartela 1 e nao envia
         nowMs: now,
     });
     assert.equal(actionsCurrentNoMatch.some((a) => a.t === 'prey.escolher'), false);
+});
+
+test('gameplay: resolveRestockBallId compra Ultra em hunt acima do limiar e mantem modo economico', () => {
+    assert.equal(resolveRestockBallId({ preferredBall: 'auto', highLevelUltraThreshold: 50 }, 80_000, 60), 4);
+    assert.equal(resolveRestockBallId({ preferredBall: 'auto', highLevelUltraThreshold: 50, ballEconomy: true }, 80_000, 60), 2);
+    assert.equal(resolveRestockBallId({ preferredBall: 'auto' }, 10_000), 1);
+});
+
+test('gameplay: evaluateTeamAutoManage resgata quando pocao configurada acabou ou quando ativo esta caido sem Revive', () => {
+    const now = 900_000;
+    const lowHpSwap = evaluateTeamAutoManage(
+        {
+            level: 100,
+            activeId: 1,
+            items: { [ITEM_IDS.SMALL_POTION]: 50, [ITEM_IDS.ULTIMATE_POTION]: 0 },
+            automation: { autoPotion: true, potionIds: [ITEM_IDS.ULTIMATE_POTION] },
+            pokemons: [
+                { id: 1, slot: 0, level: 90, hp: 10, maxHp: 100 },
+                { id: 2, slot: 1, level: 95, hp: 100, maxHp: 100 },
+            ],
+        },
+        {},
+        { autoTeamManage: true },
+        {},
+        now
+    );
+    assert.deepEqual(lowHpSwap, [{ t: 'team.active', pokemonId: 2 }]);
+
+    const faintedSwap = evaluateTeamAutoManage(
+        {
+            level: 100,
+            activeId: 1,
+            items: { [ITEM_IDS.SMALL_POTION]: 50, [ITEM_IDS.REVIVE]: 0, [ITEM_IDS.MAX_REVIVE]: 0 },
+            automation: { autoPotion: true, autoRevive: true, potionIds: [ITEM_IDS.SMALL_POTION] },
+            pokemons: [
+                { id: 1, slot: 0, level: 90, hp: 0, maxHp: 100, morto: true },
+                { id: 2, slot: 1, level: 95, hp: 100, maxHp: 100 },
+            ],
+        },
+        {},
+        { autoTeamManage: true },
+        {},
+        now + 5000
+    );
+    assert.deepEqual(faintedSwap, [{ t: 'team.active', pokemonId: 2 }]);
+});
+
+test('hudv1: filtro de PvP e fila em Eventos recentes, barra de suprimentos, palco Eco e CSS conformes', () => {
+    const hubUiJs = fs.readFileSync(path.join(ROOT, 'src/electron/hub-ui.js'), 'utf8');
+    const minihudJs = fs.readFileSync(path.join(ROOT, 'src/electron/minihud.js'), 'utf8');
+    const stylesCss = fs.readFileSync(path.join(ROOT, 'src/electron/styles.css'), 'utf8');
+
+    assert.ok(hubUiJs.includes('PVP_TEXT_RE'), 'hub-ui.js precisa de PVP_TEXT_RE para classificar fila e monitor de PvP');
+    assert.ok(hubUiJs.includes('wv-ev-pvp-toggle'), 'hub-ui.js precisa do botao de ocultar PvP em Eventos recentes');
+    assert.ok(hubUiJs.includes('evToggle'), 'hub-ui.js precisa de checkbox data-ev-toggle no menu Exibir');
+    assert.ok(hubUiJs.includes('data-h="inv"'), 'hub-ui.js precisa da pill de suprimentos na .wv-hud');
+    assert.ok(hubUiJs.includes('data-h="mode"'), 'hub-ui.js precisa do selo de Torre/Centro na .wv-hud');
+    assert.ok(hubUiJs.includes('data-sl-act="restock"'), 'hub-ui.js precisa de acoes rapidas no palco Eco');
+
+    assert.ok(minihudJs.includes('activeCount'), 'minihud.js precisa exibir contagem de contas e shinies no cabecalho');
+
+    assert.ok(stylesCss.includes('.wv-ev-pvp-toggle'), 'styles.css precisa estilizar .wv-ev-pvp-toggle');
+    assert.ok(stylesCss.includes('.hud-inv'), 'styles.css precisa estilizar .hud-inv');
+    assert.ok(stylesCss.includes('.hud-mode'), 'styles.css precisa estilizar .hud-mode');
 });

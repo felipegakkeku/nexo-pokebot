@@ -306,6 +306,12 @@
         sync();
     }
 
+    function syncEvFilterInputs() {
+        for (const inp of document.querySelectorAll('#monitorDisplayOptions [data-ev-toggle]')) {
+            inp.checked = evFilter.includes(inp.dataset.evToggle);
+        }
+    }
+
     function wireMonitorVisibility() {
         const menu = $('monitorDisplay');
         const options = $('monitorDisplayOptions');
@@ -320,8 +326,33 @@
             row.append(checkbox, document.createTextNode(label));
             options.append(row);
         }
+        const pvpRow = document.createElement('label');
+        const pvpCheckbox = document.createElement('input');
+        pvpCheckbox.type = 'checkbox';
+        pvpCheckbox.dataset.evToggle = 'pvp';
+        pvpCheckbox.checked = evFilter.includes('pvp');
+        pvpRow.append(pvpCheckbox, document.createTextNode('Mostrar PvP em Eventos recentes'));
+        options.append(pvpRow);
         options.addEventListener('change', (event) => {
             const checkbox = event.target;
+            const evId = checkbox.dataset.evToggle;
+            if (evId) {
+                if (checkbox.checked) {
+                    if (!evFilter.includes(evId)) evFilter = [...evFilter, evId];
+                } else {
+                    evFilter = evFilter.filter((x) => x !== evId);
+                }
+                LS.set('nexo.stageEvFilter', evFilter);
+                syncEvFilterInputs();
+                for (const acc of ACCOUNTS) {
+                    const ul = $(`stageLive-${acc}`)?.querySelector('.sl-events');
+                    if (ul) ul.dataset.sig = '';
+                    renderStageLive(acc);
+                }
+                renderPcardsExtra();
+                renderWvSummaries();
+                return;
+            }
             const id = checkbox.dataset.monitorSection;
             if (!id) return;
             stagePrefs.hidden = checkbox.checked ? stagePrefs.hidden.filter((section) => section !== id) : [...stagePrefs.hidden, id];
@@ -342,9 +373,21 @@
         syncMonitorVisibility();
     }
 
+    function inventoryTotals(s) {
+        const balls = Object.values(s?.inventory?.balls || {}).reduce((sum, v) => sum + Number(v || 0), 0);
+        const items = s?.inventory?.items || {};
+        const potions = [200, 201, 202, 203, 204, 70070].reduce((sum, id) => sum + Number(items[id] || 0), 0);
+        const revives = Number(items[205] || 0) + Number(items[206] || 0);
+        return { balls, potions, revives };
+    }
+
     const STAGE_HTML = `
       <dl class="overview-summary sl-account-summary" aria-label="Resumo da conta"></dl>
       <div class="sl-custom-bar">
+        <button type="button" class="sl-cb-btn" data-sl-act="restock" title="Repor bolas, poções e revives">Repor itens</button>
+        <button type="button" class="sl-cb-btn" data-sl-act="center" title="Ir ao Centro Pokémon">Centro</button>
+        <button type="button" class="sl-cb-btn" data-sl-act="prey" title="Rolar ou escolher Prey">Prey</button>
+        <button type="button" class="sl-cb-btn sl-cb-primary" data-sl-act="game" title="Abrir jogo embutido desta conta">Abrir jogo</button>
         <button type="button" class="sl-cb-btn" data-sl-opt="swap" aria-pressed="false" title="Inverte Eventos e Buffs/Drops de lado">Inverter</button>
         <button type="button" class="sl-cb-btn" data-sl-opt="stack" aria-pressed="false" title="Alterna entre 2 colunas ou 1 coluna">1 coluna</button>
       </div>
@@ -404,6 +447,17 @@
         return out;
     }
     document.addEventListener('click', (ev) => {
+        const slAct = ev.target.closest?.('[data-sl-act]');
+        if (slAct) {
+            const stageEl = slAct.closest('[id^="stageLive-"]');
+            const acc = Number(stageEl?.id?.replace('stageLive-', '') || activeAccount);
+            const act = slAct.dataset.slAct;
+            if (act === 'restock') void sendAction('restock-now', {}, acc);
+            else if (act === 'center') void sendAction('go-center', {}, acc);
+            else if (act === 'prey') void sendAction('roll-prey', {}, acc);
+            else if (act === 'game') void runAccountAction(acc, 'game');
+            return;
+        }
         const slOpt = ev.target.closest?.('[data-sl-opt]');
         if (slOpt) {
             if (slOpt.dataset.slOpt === 'swap') stagePrefs.swapped = !stagePrefs.swapped;
@@ -417,11 +471,13 @@
         const id = b.dataset.evF;
         evFilter = evFilter.includes(id) ? evFilter.filter((x) => x !== id) : [...evFilter, id];
         LS.set('nexo.stageEvFilter', evFilter);
+        syncEvFilterInputs();
         for (const acc of ACCOUNTS) {
             const ul = $(`stageLive-${acc}`)?.querySelector('.sl-events');
             if (ul) ul.dataset.sig = '';
             renderStageLive(acc);
         }
+        renderPcardsExtra();
         renderWvSummaries();
     });
     function applyStagePrefs(acc) {
@@ -501,10 +557,12 @@
             : `${fmtNum(st.ballsThrown || 0)} bolas`);
         const avgKillTxt = st.avgKillSec > 0 ? `${String(st.avgKillSec).replace('.', ',')}s` : '-';
         const ballPerCapTxt = Number(st.ballsPerCapture || 0) > 0 ? `${String(st.ballsPerCapture).replace('.', ',')}` : '-';
+        const invTotals = inventoryTotals(s);
         set('metaStrip',
             `<span>Tempo/abate: <b>${avgKillTxt}</b></span>` +
             `<span>Cap./abate: <b>${slCapPctVal}</b></span>` +
             `<span>Bolas/cap.: <b>${ballPerCapTxt}</b></span>` +
+            `<span>Bolas/Poç./Rev.: <b>${fmtCompact(invTotals.balls)}/${fmtCompact(invTotals.potions)}/${fmtCompact(invTotals.revives)}</b></span>` +
             `<span>Ativo: <b>${fmtSlUptime(st.uptimeSec)}</b></span>`
         );
         syncBuffViewButtons(host);
@@ -561,10 +619,12 @@
             hud.className = 'wv-hud';
             hud.innerHTML = `<span class="hud-grip" title="Arraste para mover a barra (duplo clique volta para cima)" aria-hidden="true"></span><span class="acc-dot"></span><img class="hud-sprite" alt="" hidden /><span class="hud-poke"><b></b><span class="hud-hp"><i></i></span></span>
               <span class="hud-hunt" data-h="hunt" title="Hunt ativa" hidden></span>
+              <span class="hud-mode" data-h="mode" hidden></span>
               <span class="hud-stat" data-h="xp" title="XP por hora">${IC('zap')}<b></b></span>
               <span class="hud-stat" data-h="gold" title="Lucro por hora">${IC('coins')}<b></b></span>
               <span class="hud-stat" data-h="kills" title="Abates na sessão">${IC('swords')}<b></b></span>
               <span class="hud-stat shiny" data-h="shiny" title="Shinies capturados / vistos">${IC('sparkles')}<b></b></span>
+              <button type="button" class="hud-inv" data-hud-act="restock" data-h="inv" title="Bolas / Poções (clique para repor)">${IC('package')}<b></b></button>
               <button type="button" class="hud-warn" data-hud-act="panel" data-h="warn" hidden aria-label="Avisos da conta">${IC('alert')}<b></b></button>
               <button type="button" class="hud-btn" data-hud-act="restock" title="Repor suprimentos agora" aria-label="Repor suprimentos agora">${IC('cart')}</button>
               <button type="button" class="hud-btn" data-hud-act="center" title="Ir ao Centro Pokémon" aria-label="Ir ao Centro Pokémon">${IC('hospital')}</button>
@@ -597,10 +657,13 @@
         const poke = s.activePokemon;
         const warns = Array.isArray(s.modeWarnings) ? s.modeWarnings : [];
         const huntName = s.trainer?.huntName && s.trainer.huntName !== '-' ? s.trainer.huntName : '';
+        const inTower = Boolean(s.trainer?.inTower || s.gameIntel?.tower?.inTower);
+        const modeTag = inTower ? `Torre A${Number(s.gameIntel?.tower?.floor || 1)}` : (s.trainer?.noCentro ? 'Centro' : '');
+        const invTotals = inventoryTotals(s);
         // Sem mudança nos números da barra, nada a reescrever (evita 4 contas x 8 escritas no DOM por tique).
         const hudSig = [
             statusOf(acc), poke?.speciesId, poke?.shiny, poke?.name, poke?.level, poke?.spriteDex, poke?.hpPercent, nickOf(acc),
-            huntName, warns.length, warns.map((w) => w.code).join(','),
+            huntName, modeTag, invTotals.balls, invTotals.potions, warns.length, warns.map((w) => w.code).join(','),
             st.xpPerHour, st.netGoldPerHour, st.kills, st.shiniesCaptured, st.shiniesSeen,
         ].join('|');
         if (hud.__sig === hudSig) return;
@@ -614,6 +677,21 @@
             huntEl.hidden = !huntName;
             huntEl.textContent = huntName;
             huntEl.title = huntName ? `Hunt ativa: ${huntName}` : '';
+        }
+        const modeEl = hud.querySelector('[data-h="mode"]');
+        if (modeEl) {
+            modeEl.hidden = !modeTag;
+            modeEl.textContent = modeTag;
+            modeEl.classList.toggle('tower', inTower);
+            modeEl.classList.toggle('center', !inTower && Boolean(modeTag));
+        }
+        const invBtn = hud.querySelector('[data-h="inv"]');
+        if (invBtn) {
+            invBtn.querySelector('b').textContent = `${fmtCompact(invTotals.balls)}/${fmtCompact(invTotals.potions)}`;
+            const empty = invTotals.balls === 0 || invTotals.potions === 0;
+            invBtn.classList.toggle('empty', empty);
+            invBtn.classList.toggle('low', !empty && (invTotals.balls < 25 || invTotals.potions < 15));
+            invBtn.title = `Bolas: ${invTotals.balls} | Poções: ${invTotals.potions} | Revives: ${invTotals.revives} (clique para repor)`;
         }
         const warnBtn = hud.querySelector('[data-h="warn"]');
         if (warnBtn) {
@@ -1085,12 +1163,20 @@
         ['error', 'Erros'],
     ];
     const LIVE_TEXT_RE = /^(?:Lives:|Twitch\b|Kick\b|Cookies Twitch)/i;
+    const PVP_TEXT_RE = /^(?:PvP[:\s]|Fila de PvP\b|Monitor de PvP\b|Montar Time PvP\b|Forma(?:ção|cao) PvP\b)/i;
     const HUNT_TEXT_RE = /^\/hunt\b|^Troca (?:de hunt|para )|^(?:Pokédex|Pokedex|Top Catch \()|Centro Médico|Equipe curada/i;
     function classifyLogEntry(entry = {}) {
         const k = String(entry.kind || 'info');
         const txt = String(entry.text || '');
-        if (/^PvP[:\s]/i.test(txt) && (k === 'info' || k === 'ok')) {
-            return { vKind: 'pvp', cats: ['pvp'], tag: 'PvP', icon: 'swords', cleanText: txt.replace(/^PvP:\s*/i, '') };
+        if (PVP_TEXT_RE.test(txt)) {
+            const isWarn = k === 'warn' || k === 'error';
+            return {
+                vKind: 'pvp',
+                cats: isWarn ? ['pvp', k] : ['pvp'],
+                tag: isWarn ? 'PvP AVISO' : 'PvP',
+                icon: isWarn ? 'alert' : 'swords',
+                cleanText: txt.replace(/^PvP:\s*/i, ''),
+            };
         }
         if (k === 'shiny') {
             return { vKind: 'shiny', cats: ['shiny'], tag: 'SHINY', icon: 'sparkles', cleanText: txt };
@@ -2573,13 +2659,21 @@
             if (!content) {
                 box.innerHTML = `<div class="monitor-summary-frame"><div class="monitor-summary"></div>
                   <div class="monitor-events" data-monitor-block="events"><div class="monitor-events-space">
-                  <div class="wv-sum-sec wv-sum-sec-events">Eventos recentes</div><ul class="wv-sum-events"></ul></div></div></div>`;
+                  <div class="wv-sum-sec wv-sum-sec-events"><span>Eventos recentes</span><button type="button" class="wv-ev-pvp-toggle" data-ev-f="pvp" aria-pressed="false" title="Mostrar ou ocultar eventos e notificações da fila de PvP em Eventos recentes"></button></div><ul class="wv-sum-events"></ul></div></div></div>`;
                 content = box.querySelector('.monitor-summary');
                 delete box.dataset.sig;
             }
+            const pvpShown = evFilter.includes('pvp');
+            const pvpBtn = box.querySelector('.wv-ev-pvp-toggle');
+            if (pvpBtn) {
+                const pressed = String(pvpShown);
+                if (pvpBtn.getAttribute('aria-pressed') !== pressed) pvpBtn.setAttribute('aria-pressed', pressed);
+                const pvpLabel = pvpShown ? 'Ocultar PvP' : 'PvP oculto';
+                if (pvpBtn.textContent !== pvpLabel) pvpBtn.textContent = pvpLabel;
+            }
             const eventsList = box.querySelector('.wv-sum-events');
             const accColor = window.nexoIcons?.accountAccent?.(acc) || 'azul';
-            const eventsSig = `${accColor}|${evs.map((e) => `${e.id}:${e.ts}`).join(',')}|${Math.floor(Date.now() / 30_000)}`;
+            const eventsSig = `${accColor}|${evFilter.join(',')}|${evs.map((e) => `${e.id}:${e.ts}`).join(',')}|${Math.floor(Date.now() / 30_000)}`;
             if (eventsList.dataset.sig !== eventsSig) {
                 eventsList.dataset.sig = eventsSig;
                 eventsList.innerHTML = evs.map((e) => {
