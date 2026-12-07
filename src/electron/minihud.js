@@ -49,6 +49,17 @@
         standby: ['idle', 'Standby'], paused: ['warn', 'Pausado'], error: ['err', 'Erro'], disconnected: ['idle', 'Offline'],
     };
 
+    function applyCompactMode(compact) {
+        const on = Boolean(compact);
+        document.body.classList.toggle('mh-compact', on);
+        const btn = $('mhCompact');
+        if (btn) btn.setAttribute('aria-pressed', String(on));
+        try { localStorage.setItem('nexo.miniHudCompact', on ? '1' : '0'); } catch { /* ignore */ }
+    }
+    try {
+        applyCompactMode(localStorage.getItem('nexo.miniHudCompact') === '1');
+    } catch { /* ignore */ }
+
     async function tick() {
         let snaps = {};
         try { snaps = await window.pokeHub.getAllSnapshots(); } catch { return; }
@@ -60,8 +71,12 @@
             if (!s) continue;
             const hasSession = Boolean(s.session) || s.status === 'connected' || s.status === 'bridge';
             if (!hasSession) continue;
-            const [cls, label] = STATE[s.status] || STATE.disconnected;
+            const [baseCls, label] = STATE[s.status] || STATE.disconnected;
+            const warns = Array.isArray(s.modeWarnings) ? s.modeWarnings : [];
+            const hasDanger = warns.some((w) => w.severity === 'danger');
+            const cls = hasDanger ? 'err' : (warns.length > 0 && baseCls === 'ok' ? 'warn' : baseCls);
             const nick = s.trainer?.nick && s.trainer.nick !== '-' ? s.trainer.nick : (s.session?.nick || `Conta ${acc}`);
+            const huntName = s.trainer?.huntName && s.trainer.huntName !== '-' ? s.trainer.huntName : '';
             const st = s.stats || {};
             const running = s.status === 'connected' || s.status === 'bridge';
             if (running) {
@@ -70,17 +85,28 @@
             }
             const poke = s.activePokemon;
             const hp = poke ? Math.max(0, Math.min(100, Number(poke.hpPercent || 0))) : 0;
+            const hpCls = hp > 50 ? 'ok' : hp > 20 ? 'mid' : 'low';
             const gold = Number(st.netGoldPerHour || 0);
             const dex = resolveDex(poke);
             const spUrl = SPRITE(poke);
-            rows.push(`<li class="mh-row ${cls}" data-acc="${acc}" title="Conta ${acc} · ${esc(nick)}: ${label}">
+            const warnTitles = warns.map((w) => w.title).filter(Boolean).join('\n');
+            const tipParts = [
+                `Conta ${acc} · ${nick}: ${label}`,
+                huntName ? `Hunt: ${huntName}` : '',
+                warnTitles,
+            ].filter(Boolean);
+            const actBtn = s.status === 'bridge'
+                ? `<button type="button" class="mh-act" data-mh-act="focus" data-acc="${acc}" title="Mostrar jogo no Hub" aria-label="Mostrar Conta ${acc} no Hub">↗</button>`
+                : `<button type="button" class="mh-act" data-mh-act="${running ? 'pause' : 'start'}" data-acc="${acc}" title="${running ? 'Pausar automação' : 'Retomar automação'}" aria-label="${running ? 'Pausar' : 'Retomar'} Conta ${acc}">${running ? 'Ⅱ' : '▶'}</button>`;
+            rows.push(`<li class="mh-row ${cls}" data-acc="${acc}" title="${esc(tipParts.join('\n'))}">
                 <span class="mh-num">${acc}</span>
                 ${poke && spUrl ? `<img class="mh-sprite" alt="" src="${spUrl}" data-sprite-dex="${dex}" data-sprite-shiny="${poke.shiny ? '1' : '0'}" />` : '<span class="mh-sprite"></span>'}
-                <span class="mh-main"><span class="mh-nick">${esc(nick)}</span>
-                  <span class="mh-hp"><i style="width:${hp}%"></i></span></span>
+                <span class="mh-main"><span class="mh-nick-row"><span class="mh-nick">${esc(nick)}</span>${warns.length > 0 ? `<span class="mh-warn${hasDanger ? ' danger' : ''}" title="${esc(warnTitles || 'Avisos da conta')}">!</span>` : ''}</span>
+                  <span class="mh-hp"><i class="${hpCls}" style="width:${hp}%"></i></span></span>
                 <span class="mh-val" title="XP por hora">${running ? fmt(st.xpPerHour) : label}</span>
-                <span class="mh-val ${gold < 0 ? 'neg' : ''}" title="Lucro por hora">${running ? `${gold >= 0 ? '+' : ''}${fmt(gold)}` : ''}</span>
+                <span class="mh-val mh-gold ${gold < 0 ? 'neg' : ''}" title="Lucro por hora">${running ? `${gold >= 0 ? '+' : ''}${fmt(gold)}` : ''}</span>
                 <span class="mh-val shiny" title="Shinies capturados">${Number(st.shiniesCaptured || 0) ? `★${st.shiniesCaptured}` : ''}</span>
+                ${actBtn}
             </li>`);
         }
         $('mhList').innerHTML = rows.join('') || '<li class="mh-empty">Nenhuma conta ativa</li>';
@@ -102,9 +128,25 @@
         }
     }, true);
 
-    $('mhList').addEventListener('click', (ev) => {
+    $('mhList').addEventListener('click', async (ev) => {
+        const actBtn = ev.target.closest('[data-mh-act]');
+        if (actBtn) {
+            ev.stopPropagation();
+            const acc = Number(actBtn.dataset.acc);
+            const act = actBtn.dataset.mhAct;
+            if (act === 'focus') {
+                void window.pokeHub.showMain(acc);
+            } else {
+                await window.pokeHub.action(acc, act);
+                void tick();
+            }
+            return;
+        }
         const row = ev.target.closest('.mh-row');
         if (row) void window.pokeHub.showMain(Number(row.dataset.acc));
+    });
+    $('mhCompact')?.addEventListener('click', () => {
+        applyCompactMode(!document.body.classList.contains('mh-compact'));
     });
     $('mhOpen').addEventListener('click', () => void window.pokeHub.showMain());
     $('mhClose').addEventListener('click', () => void window.pokeHub.closeMiniHud());

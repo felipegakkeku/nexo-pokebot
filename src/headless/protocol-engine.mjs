@@ -1232,9 +1232,13 @@ export function evaluateHeadlessTick({
             }
             if (Array.isArray(c.lista) && c.lista.length > 0 && c.pk == null) {
                 if (config.preySelection === 'manual') continue;
-                let pk = catalog.huntSpeciesId && c.lista.includes(catalog.huntSpeciesId)
-                    ? catalog.huntSpeciesId
-                    : null;
+                const currentHuntIds = new Set();
+                if (catalog.huntSpeciesId != null) currentHuntIds.add(Number(catalog.huntSpeciesId));
+                const currentHunt = state.huntSlug ? catalog.huntsBySlug?.[state.huntSlug] : null;
+                for (const sp of currentHunt?.especies || []) {
+                    if (sp?.pokeId != null) currentHuntIds.add(Number(sp.pokeId));
+                }
+                let pk = c.lista.find((id) => currentHuntIds.has(Number(id))) ?? null;
                 if (pk == null && config.preySelection === 'current') continue;
                 if (pk == null && Array.isArray(catalog.huntsList)) {
                     const lvl = Number(state.level || 0);
@@ -1345,7 +1349,7 @@ export function evaluateHeadlessTick({
     if (inTower) {
         actions.push(...evaluateTowerTeamSwap(state, { towerInfo, catalog, config, tracker, nowMs }));
     } else {
-        actions.push(...evaluatePostReviveHeal(state, config, tracker, nowMs));
+        actions.push(...evaluatePostReviveHeal(state, config, tracker, nowMs, catalog));
 
         const seasonalActions = evaluateSeasonalTeamSwap(state, catalog, config, tracker, nowMs);
         if (seasonalActions.length > 0) {
@@ -1680,7 +1684,7 @@ export function evaluateTeamAutoManage(state, catalog = {}, config = {}, tracker
  * @param {number} [nowMs=Date.now()] Timestamp atual em ms.
  * @returns {Array<object>} Acoes WS (`item.use`).
  */
-export function evaluatePostReviveHeal(state, config = {}, tracker = {}, nowMs = Date.now()) {
+export function evaluatePostReviveHeal(state, config = {}, tracker = {}, nowMs = Date.now(), catalog = {}) {
     if (config?.revivePotionCombo === false || !state || !tracker) return [];
     const reviveAt = Number(tracker.lastNormalReviveAt || 0);
     if (!(reviveAt > 0) || nowMs - reviveAt > 15_000) return [];
@@ -1695,8 +1699,27 @@ export function evaluatePostReviveHeal(state, config = {}, tracker = {}, nowMs =
     if (hp / maxHp >= 0.40) return [];
 
     const items = state.items && typeof state.items === 'object' ? state.items : {};
-    const potionId = HEALING_POTION_ORDER.find((id) => Number(items[id] ?? items[String(id)] ?? 0) > 0);
-    if (potionId == null) return [];
+    const ownedPotions = HEALING_POTION_ORDER.filter((id) => Number(items[id] ?? items[String(id)] ?? 0) > 0);
+    if (ownedPotions.length === 0) return [];
+
+    let potionId = ownedPotions[0];
+    if (config?.potionOptimize === true) {
+        const missingHp = Math.max(1, maxHp - hp);
+        const minUseful = Math.min(missingHp, maxHp * 0.5);
+        const candidates = ownedPotions.map((id) => ({
+            id,
+            heal: potionHealFor(id, maxHp, catalog),
+            price: Number(catalog?.itemPrices?.[id] ?? DEFAULT_ITEM_PRICES[id] ?? Infinity),
+        }));
+        const enough = candidates.filter((c) => c.heal >= minUseful);
+        if (enough.length > 0) {
+            enough.sort((a, b) => (a.price - b.price) || (a.heal - b.heal));
+            potionId = enough[0].id;
+        } else {
+            candidates.sort((a, b) => (b.heal - a.heal) || (a.price - b.price));
+            potionId = candidates[0].id;
+        }
+    }
 
     tracker.lastPostReviveHealAt = nowMs;
     tracker.lastPostReviveHealedForAt = reviveAt;

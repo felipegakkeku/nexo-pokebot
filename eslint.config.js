@@ -47,7 +47,7 @@ export default [
                     'snapshots', 'activeAccount', 'viewMode', 'gridState', 'webviews', 'ACCOUNTS', 'STATUS_LABELS',
                     'dirtyByAcc', 'currentUpdateState', 'BUFF_KINDS', '$', 'fmtNum', 'escapeHtml', 'pokemonSpriteUrl',
                     'resolvePokemonSpriteDex', 'setPokemonSpriteImg',
-                    'selectAccount', 'setViewMode', 'setSubtab', 'sendAction', 'claimTwitchChest', 'isAccountMuted',
+                    'selectAccount', 'setViewMode', 'setSubtab', 'sendAction', 'runAccountAction', 'claimTwitchChest', 'isAccountMuted',
                     'setAccountMuted', 'renderActiveAccountPanel', 'renderAccountSettings', 'renderAccountSummary', 'renderAll', 'readConfigForm',
                     'applyConfigTo', 'applyGridLayout', 'renderGridToolbar', 'requestLivesRefresh', 'buffManagerHtml',
                 ].map((name) => [name, 'readonly'])),

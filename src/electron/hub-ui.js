@@ -560,17 +560,26 @@
             hud = document.createElement('div');
             hud.className = 'wv-hud';
             hud.innerHTML = `<span class="hud-grip" title="Arraste para mover a barra (duplo clique volta para cima)" aria-hidden="true"></span><span class="acc-dot"></span><img class="hud-sprite" alt="" hidden /><span class="hud-poke"><b></b><span class="hud-hp"><i></i></span></span>
+              <span class="hud-hunt" data-h="hunt" title="Hunt ativa" hidden></span>
               <span class="hud-stat" data-h="xp" title="XP por hora">${IC('zap')}<b></b></span>
               <span class="hud-stat" data-h="gold" title="Lucro por hora">${IC('coins')}<b></b></span>
               <span class="hud-stat" data-h="kills" title="Abates na sessão">${IC('swords')}<b></b></span>
               <span class="hud-stat shiny" data-h="shiny" title="Shinies capturados / vistos">${IC('sparkles')}<b></b></span>
+              <button type="button" class="hud-warn" data-hud-act="panel" data-h="warn" hidden aria-label="Avisos da conta">${IC('alert')}<b></b></button>
+              <button type="button" class="hud-btn" data-hud-act="restock" title="Repor suprimentos agora" aria-label="Repor suprimentos agora">${IC('cart')}</button>
+              <button type="button" class="hud-btn" data-hud-act="center" title="Ir ao Centro Pokémon" aria-label="Ir ao Centro Pokémon">${IC('hospital')}</button>
+              <button type="button" class="hud-btn" data-hud-act="eco" title="Mover esta conta para o modo Eco" aria-label="Mover esta conta para o modo Eco">${IC('leaf')}</button>
               <button type="button" class="hud-btn" data-hud-act="panel" title="Ver o painel desta conta" aria-label="Ver o painel desta conta">${IC('panel')}</button>
               <button type="button" class="hud-btn" data-hud-act="hide" title="Esconder a barra (volta no menu ⋯)" aria-label="Esconder a barra sobre o jogo">${IC('eyeoff')}</button>`;
             hud.addEventListener('click', (ev) => {
                 const btn = ev.target.closest('[data-hud-act]');
                 if (!btn) return;
-                if (btn.dataset.hudAct === 'hide') setHudPos('off');
-                if (btn.dataset.hudAct === 'panel') {
+                const act = btn.dataset.hudAct;
+                if (act === 'hide') setHudPos('off');
+                else if (act === 'restock') void sendAction('restock-now', {}, acc);
+                else if (act === 'center') void sendAction('go-center', {}, acc);
+                else if (act === 'eco') void runAccountAction(acc, 'eco');
+                else if (act === 'panel') {
                     selectAccount(acc);
                     if (viewMode === 'grid') setViewMode('split');
                     setSubtab('overview');
@@ -586,9 +595,12 @@
         const s = snapshots[acc] || {};
         const st = s.stats || {};
         const poke = s.activePokemon;
+        const warns = Array.isArray(s.modeWarnings) ? s.modeWarnings : [];
+        const huntName = s.trainer?.huntName && s.trainer.huntName !== '-' ? s.trainer.huntName : '';
         // Sem mudança nos números da barra, nada a reescrever (evita 4 contas x 8 escritas no DOM por tique).
         const hudSig = [
             statusOf(acc), poke?.speciesId, poke?.shiny, poke?.name, poke?.level, poke?.spriteDex, poke?.hpPercent, nickOf(acc),
+            huntName, warns.length, warns.map((w) => w.code).join(','),
             st.xpPerHour, st.netGoldPerHour, st.kills, st.shiniesCaptured, st.shiniesSeen,
         ].join('|');
         if (hud.__sig === hudSig) return;
@@ -597,6 +609,19 @@
         const img = hud.querySelector('.hud-sprite');
         setPokemonSpriteImg(img, poke?.speciesId, poke?.shiny, poke?.spriteDex, poke?.name);
         hud.querySelector('.hud-poke b').textContent = poke ? `${poke.name} ${poke.level}` : nickOf(acc);
+        const huntEl = hud.querySelector('[data-h="hunt"]');
+        if (huntEl) {
+            huntEl.hidden = !huntName;
+            huntEl.textContent = huntName;
+            huntEl.title = huntName ? `Hunt ativa: ${huntName}` : '';
+        }
+        const warnBtn = hud.querySelector('[data-h="warn"]');
+        if (warnBtn) {
+            warnBtn.hidden = warns.length === 0;
+            warnBtn.classList.toggle('danger', warns.some((w) => w.severity === 'danger'));
+            warnBtn.querySelector('b').textContent = String(warns.length || '');
+            warnBtn.title = warns.map((w) => w.title).filter(Boolean).join('\n') || 'Avisos da conta';
+        }
         const hp = poke ? Number(poke.hpPercent || 0) : 0;
         const bar = hud.querySelector('.hud-hp i');
         bar.style.width = `${hp}%`;
