@@ -1124,6 +1124,7 @@ function ingestWelcomeCatalog(welcomeMsg, catalog) {
             nome: huntName,
             area: String(hunt.area ?? hunt.regiao ?? ''),
             nivel: Number(hunt.nivel ?? hunt.level ?? 0),
+            requer: hunt.requer ?? null,
             speciesId,
             especies: normalizedSpecies,
         };
@@ -4803,7 +4804,11 @@ export function createHeadlessController(options = {}) {
             } else if (a?.t === 'mistico.bola') {
                 pushLog('catch', `Arena Mistica: lancando bola #${a.ballId}`);
             } else if (a?.t === 'prey.escolher') {
-                pushLog('prey', `Auto-Prey escolhido: especie #${a.pk}`);
+                const pkName = catalog.pokemonNames?.[a.pk] || `especie #${a.pk}`;
+                const reason = tracker.lastPreyDecision?.pk === a.pk && tracker.lastPreyDecision?.cartela === a.cartela
+                    ? tracker.lastPreyDecision.reason
+                    : '';
+                pushLog('prey', `Auto-Prey (Cartela ${Number(a.cartela) + 1}): ${pkName} (#${a.pk})${reason ? ` · ${reason}` : ''}`);
             } else if (a?.t === 'torre.entrar') {
                 pushLog('ok', `Torre Eterna: entrando rumo ao Andar ${a.alvo}...`);
             } else if (a?.t === 'torre.sair') {
@@ -4851,6 +4856,7 @@ export function createHeadlessController(options = {}) {
         const evalCatalog = {
             ...catalog,
             huntSpeciesId: catalog.huntSpeciesBySlug?.[state?.huntSlug] ?? null,
+            huntGuideRanked: Array.isArray(huntGuideRanking?.ranked) ? huntGuideRanking.ranked : null,
             speciesById: advisorSpecies?.byId || null,
             typeChart: lastWelcome?.tabelaTipos || null,
             diaSazonal: seasonalDayState || state?.diaSazonal || null,

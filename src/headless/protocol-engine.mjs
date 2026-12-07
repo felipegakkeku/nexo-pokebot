@@ -945,6 +945,211 @@ export function computeEffectiveRestockMin(target, explicitMin) {
 }
 
 /**
+ * Seleciona a melhor especie da cartela do Prey considerando a hunt atual, a hunt alvo,
+ * o ranking seguro do Guia de Hunt, hunts liberadas (nivel/area/objetivo/Outland) e deduplicacao
+ * entre as duas cartelas.
+ * @param {object} [params] Lista de opcoes, estado, field, catalog, config e otherCartelaPk.
+ * @returns {{ pk: number|null, reason: string }} ID escolhido e motivo legivel.
+ */
+export function selectBestPreySpecies({
+    lista,
+    state = {},
+    field = null,
+    catalog = {},
+    config = {},
+    otherCartelaPk = null,
+} = {}) {
+    if (!Array.isArray(lista) || lista.length === 0) return { pk: null, reason: 'empty' };
+    const candidates = [];
+    const seen = new Set();
+    for (const item of lista) {
+        const rawId = (item && typeof item === 'object') ? (item.pk ?? item.pokeId ?? item.id) : item;
+        const id = Number(rawId);
+        if (Number.isInteger(id) && id > 0 && !seen.has(id)) {
+            seen.add(id);
+            candidates.push(id);
+        }
+    }
+    if (candidates.length === 0) return { pk: null, reason: 'empty' };
+
+    const otherPk = otherCartelaPk != null && Number.isFinite(Number(otherCartelaPk))
+        ? Number(otherCartelaPk)
+        : null;
+    const trainerLvl = Number(state?.level || 0);
+    const unlockedSlugs = Array.isArray(state?.huntsLiberadas)
+        ? new Set(state.huntsLiberadas.map(String))
+        : null;
+    const isHuntUnlocked = (h) => {
+        if (!h || typeof h !== 'object') return false;
+        if (trainerLvl > 0 && Number(h.nivel || 0) > trainerLvl) return false;
+        if (h.requer && unlockedSlugs && !unlockedSlugs.has(String(h.slug))) return false;
+        return true;
+    };
+    const speciesWeightMap = (hunt) => {
+        const map = new Map();
+        for (const sp of hunt?.especies || []) {
+            if (sp?.pokeId == null) continue;
+            const pid = Number(sp.pokeId);
+            if (!Number.isInteger(pid) || pid <= 0) continue;
+            const w = Number(sp.pontos || 0);
+            if (!map.has(pid) || w > map.get(pid)) map.set(pid, w);
+        }
+        return map;
+    };
+
+    // Nivel 1: especies da hunt ativa no momento
+    const currentSlug = state?.huntSlug || field?.getScene?.()?.slug || null;
+    const currentHunt = currentSlug ? (catalog?.huntsBySlug?.[currentSlug] || null) : null;
+    const currentMap = speciesWeightMap(currentHunt);
+    const primaryCurId = catalog?.huntSpeciesId != null ? Number(catalog.huntSpeciesId) : null;
+    if (Number.isInteger(primaryCurId) && primaryCurId > 0 && !currentMap.has(primaryCurId)) {
+        currentMap.set(primaryCurId, 0);
+    }
+    const curMatches = candidates.filter((id) => currentMap.has(id));
+    if (curMatches.length > 0) {
+        curMatches.sort((a, b) => {
+            const wDiff = (currentMap.get(b) || 0) - (currentMap.get(a) || 0);
+            if (wDiff !== 0) return wDiff;
+            return Number(b === primaryCurId) - Number(a === primaryCurId);
+        });
+        return {
+            pk: curMatches[0],
+            reason: currentHunt?.nome ? `hunt atual (${currentHunt.nome})` : 'hunt atual',
+        };
+    }
+
+    const onlyCurrent = config?.preySelection === 'current';
+    if (onlyCurrent && state?.noCentro !== true) {
+        return { pk: null, reason: 'waiting-current' };
+    }
+
+    // Nivel 2: hunt alvo configurada (Guia auto, objetivo ou targetHuntSlug)
+    if (config?.targetHuntSlug) {
+        const targetHunt = catalog?.huntsBySlug?.[config.targetHuntSlug] || null;
+        const targetMap = speciesWeightMap(targetHunt);
+        const targetMatches = candidates.filter((id) => targetMap.has(id));
+        if (targetMatches.length > 0) {
+            targetMatches.sort((a, b) => (targetMap.get(b) || 0) - (targetMap.get(a) || 0));
+            return {
+                pk: targetMatches[0],
+                reason: targetHunt?.nome ? `hunt alvo (${targetHunt.nome})` : 'hunt alvo',
+            };
+        }
+    }
+    if (onlyCurrent) {
+        return { pk: null, reason: 'waiting-current' };
+    }
+
+    // Nivel 3: ranking seguro do Guia de Hunt
+    if (Array.isArray(catalog?.huntGuideRanked) && catalog.huntGuideRanked.length > 0 && catalog?.huntsBySlug) {
+        const byCandidate = new Map();
+        catalog.huntGuideRanked.forEach((row, rankIndex) => {
+            if (!row?.slug || row.unsafe === true) return;
+            const hunt = catalog.huntsBySlug[row.slug];
+            if (!isHuntUnlocked(hunt)) return;
+            const wMap = speciesWeightMap(hunt);
+            for (const id of candidates) {
+                if (!wMap.has(id)) continue;
+                const prev = byCandidate.get(id);
+                const weight = wMap.get(id) || 0;
+                if (!prev || rankIndex < prev.rankIndex || (rankIndex === prev.rankIndex && weight > prev.weight)) {
+                    byCandidate.set(id, {
+                        id,
+                        rankIndex,
+                        weight,
+                        huntName: String(hunt.nome || row.name || row.slug),
+                    });
+                }
+            }
+        });
+        if (byCandidate.size > 0) {
+            const rankedMatches = [...byCandidate.values()].sort((a, b) =>
+                (Number(b.id !== otherPk) - Number(a.id !== otherPk)) ||
+                (a.rankIndex - b.rankIndex) ||
+                (b.weight - a.weight)
+            );
+            const best = rankedMatches[0];
+            return {
+                pk: best.id,
+                reason: `Guia de Hunt #${best.rankIndex + 1} (${best.huntName})`,
+            };
+        }
+    }
+
+    // Nivel 4: pontuacao sobre todas as hunts liberadas
+    if (Array.isArray(catalog?.huntsList) && catalog.huntsList.length > 0) {
+        const inOutland = isOutlandContext(state, catalog);
+        const currentArea = String(currentHunt?.area || '').toLowerCase();
+        const activePk = (state?.pokemons || []).find((p) => p && String(p.id) === String(state?.activeId));
+        const activeLvl = Number(activePk?.level || state?.level || 0);
+        const objMode = config?.farmObjective || 'off';
+        const pokedexSet = objMode === 'pokedex' && state?.pokedex ? getPokedexCapturedSet(state.pokedex) : null;
+        const bestiary = objMode === 'bestiary' && state?.bestiario && typeof state.bestiario === 'object'
+            ? state.bestiario
+            : null;
+        const unlockedHunts = catalog.huntsList.filter(isHuntUnlocked);
+        const scored = [];
+
+        for (const id of candidates) {
+            const matches = [];
+            for (const h of unlockedHunts) {
+                const sp = (h.especies || []).find((entry) => Number(entry?.pokeId) === id);
+                if (sp) matches.push({ hunt: h, weight: Number(sp.pontos || 0) });
+            }
+            if (matches.length === 0) continue;
+
+            const safePool = activeLvl > 0
+                ? matches.filter((m) => Number(m.hunt.nivel || 0) <= activeLvl + 20)
+                : matches;
+            const pool = safePool.length > 0 ? safePool : matches;
+            pool.sort((a, b) => (Number(b.hunt.nivel || 0) - Number(a.hunt.nivel || 0)) || (b.weight - a.weight));
+            const rep = pool[0];
+            const dexKey = chavePokedex(id);
+            const missingPokedex = pokedexSet ? !pokedexSet.has(String(dexKey ?? id)) : false;
+            const missingBestiary = bestiary ? Number(bestiary[id] ?? bestiary[String(id)] ?? 0) < 25_000 : false;
+            const matchesOutland = inOutland && matches.some((m) =>
+                String(m.hunt.area || '').toLowerCase() === 'outland' ||
+                String(m.hunt.slug || '').toLowerCase().startsWith('outland')
+            );
+            const sameArea = Boolean(currentArea) && matches.some((m) =>
+                String(m.hunt.area || '').toLowerCase() === currentArea
+            );
+
+            scored.push({
+                id,
+                notDup: otherPk == null || id !== otherPk,
+                missingInCollection: missingPokedex || missingBestiary,
+                matchesOutland,
+                bestLevel: Number(rep.hunt.nivel || 0),
+                sameArea,
+                bestWeight: rep.weight,
+                huntName: String(rep.hunt.nome || rep.hunt.slug),
+            });
+        }
+
+        if (scored.length > 0) {
+            scored.sort((a, b) =>
+                (Number(b.notDup) - Number(a.notDup)) ||
+                (Number(b.missingInCollection) - Number(a.missingInCollection)) ||
+                (Number(b.matchesOutland) - Number(a.matchesOutland)) ||
+                (b.bestLevel - a.bestLevel) ||
+                (Number(b.sameArea) - Number(a.sameArea)) ||
+                (b.bestWeight - a.bestWeight)
+            );
+            const best = scored[0];
+            return {
+                pk: best.id,
+                reason: `melhor hunt liberada (${best.huntName}, Nv ${best.bestLevel})`,
+            };
+        }
+    }
+
+    // Nivel 5: fallback evitando repetir a outra cartela
+    const fallbackId = candidates.find((id) => otherPk == null || id !== otherPk) ?? candidates[0];
+    return { pk: fallbackId, reason: 'fallback' };
+}
+
+/**
  * Avalia um tick headless e retorna as acoes WebSocket a enviar sem mutar o state.
  * @param {object} params Contexto contendo state, field, catalog, config, tracker, nowMs e forceRestock.
  * @returns {Array<object>} Lista ordenada de payloads WS a enviar.
@@ -1232,28 +1437,20 @@ export function evaluateHeadlessTick({
             }
             if (Array.isArray(c.lista) && c.lista.length > 0 && c.pk == null) {
                 if (config.preySelection === 'manual') continue;
-                const currentHuntIds = new Set();
-                if (catalog.huntSpeciesId != null) currentHuntIds.add(Number(catalog.huntSpeciesId));
-                const currentHunt = state.huntSlug ? catalog.huntsBySlug?.[state.huntSlug] : null;
-                for (const sp of currentHunt?.especies || []) {
-                    if (sp?.pokeId != null) currentHuntIds.add(Number(sp.pokeId));
-                }
-                let pk = c.lista.find((id) => currentHuntIds.has(Number(id))) ?? null;
-                if (pk == null && config.preySelection === 'current') continue;
-                if (pk == null && Array.isArray(catalog.huntsList)) {
-                    const lvl = Number(state.level || 0);
-                    const unlockedIds = new Set();
-                    for (const h of catalog.huntsList) {
-                        if (lvl > 0 && Number(h?.nivel || 0) > lvl) continue;
-                        for (const sp of h?.especies || []) {
-                            if (sp?.pokeId != null) unlockedIds.add(Number(sp.pokeId));
-                        }
-                    }
-                    pk = c.lista.find((id) => unlockedIds.has(Number(id))) ?? null;
-                }
-                if (pk == null) pk = c.lista[0];
+                const otherCartela = prey.cartelas?.[1 - i] || null;
+                const otherCartelaPk = otherCartela?.pk != null ? Number(otherCartela.pk) : null;
+                const pick = selectBestPreySpecies({
+                    lista: c.lista,
+                    state,
+                    field,
+                    catalog,
+                    config,
+                    otherCartelaPk,
+                });
+                if (pick.pk == null) continue;
+                tracker.lastPreyDecision = { cartela: i, pk: pick.pk, reason: pick.reason, at: nowMs };
                 tracker.lastPreyActionAt = nowMs;
-                actions.push({ t: 'prey.escolher', cartela: i, dia, pk });
+                actions.push({ t: 'prey.escolher', cartela: i, dia, pk: pick.pk });
                 break;
             }
         }

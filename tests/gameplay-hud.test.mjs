@@ -6,6 +6,7 @@ import {
     createFieldTracker,
     evaluateHeadlessTick,
     evaluatePostReviveHeal,
+    selectBestPreySpecies,
     ITEM_IDS,
 } from '../src/headless/protocol-engine.mjs';
 
@@ -206,4 +207,160 @@ test('hudv1: barra sobre o jogo, Mini-HUD e renderer estao conformes CSP e sem t
 
     assert.ok(!minihudHtml.includes('\u2014'), 'minihud.html sem travessao');
     assert.ok(!minihudJs.includes('\u2014'), 'minihud.js sem travessao');
+});
+
+test('prey: selectBestPreySpecies evita pegar sempre o primeiro e prioriza hunt atual, alvo, Guia, melhor liberada e deduplicacao', () => {
+    const huntsList = [
+        { slug: 'rota-1', nome: 'Rota 1', area: 'kanto', nivel: 2, especies: [{ pokeId: 16, nome: 'Pidgey', pontos: 10 }] },
+        { slug: 'rota-2', nome: 'Rota 2', area: 'kanto', nivel: 3, especies: [{ pokeId: 19, nome: 'Rattata', pontos: 10 }] },
+        { slug: 'monte-prata', nome: 'Monte Prata', area: 'johto', nivel: 120, especies: [{ pokeId: 149, nome: 'Dragonite', pontos: 8 }] },
+        { slug: 'snorlax-vale', nome: 'Vale Snorlax', area: 'kanto', nivel: 110, especies: [{ pokeId: 143, nome: 'Snorlax', pontos: 12 }] },
+        { slug: 'caverna-vip', nome: 'Caverna Secreta', area: 'johto', nivel: 140, requer: 'chave-secreta', especies: [{ pokeId: 248, nome: 'Tyranitar', pontos: 10 }] },
+    ];
+    const huntsBySlug = Object.fromEntries(huntsList.map((h) => [h.slug, h]));
+
+    // 1) Modo unlocked sem Guia de Hunt: ignora lista[0] (Pidgey Nv2) e pega Dragonite (Nv120)
+    const bestUnlocked = selectBestPreySpecies({
+        lista: [16, 19, 149],
+        state: { level: 150, activeId: 1, pokemons: [{ id: 1, level: 150 }], huntSlug: 'outra', huntsLiberadas: ['rota-1', 'rota-2', 'monte-prata', 'snorlax-vale'] },
+        catalog: { huntsBySlug, huntsList },
+        config: { preySelection: 'unlocked' },
+    });
+    assert.equal(bestUnlocked.pk, 149);
+    assert.match(bestUnlocked.reason, /Monte Prata/);
+
+    // 2) Ranking do Guia de Hunt pula hunt unsafe e escolhe a primeira segura ranqueada (#2 Snorlax)
+    const bestGuide = selectBestPreySpecies({
+        lista: [16, 149, 143],
+        state: { level: 150, activeId: 1, pokemons: [{ id: 1, level: 150 }], huntSlug: 'outra', huntsLiberadas: ['rota-1', 'monte-prata', 'snorlax-vale'] },
+        catalog: {
+            huntsBySlug,
+            huntsList,
+            huntGuideRanked: [
+                { slug: 'monte-prata', unsafe: true },
+                { slug: 'snorlax-vale', unsafe: false },
+                { slug: 'rota-1', unsafe: false },
+            ],
+        },
+        config: { preySelection: 'unlocked' },
+    });
+    assert.equal(bestGuide.pk, 143);
+    assert.match(bestGuide.reason, /Guia de Hunt #2/);
+
+    // 3) targetHuntSlug prioriza especie da hunt alvo sobre outras hunts liberadas
+    const bestTarget = selectBestPreySpecies({
+        lista: [149, 19],
+        state: { level: 150, activeId: 1, pokemons: [{ id: 1, level: 150 }], huntSlug: 'outra' },
+        catalog: { huntsBySlug, huntsList },
+        config: { preySelection: 'unlocked', targetHuntSlug: 'rota-2' },
+    });
+    assert.equal(bestTarget.pk, 19);
+    assert.match(bestTarget.reason, /hunt alvo/);
+
+    // 4) Deduplicacao entre Cartela 1 e Cartela 2: evita repetir 149 ja escolhido na outra cartela
+    const dedup = selectBestPreySpecies({
+        lista: [149, 143],
+        state: { level: 150, activeId: 1, pokemons: [{ id: 1, level: 150 }], huntSlug: 'outra' },
+        catalog: { huntsBySlug, huntsList },
+        config: { preySelection: 'unlocked' },
+        otherCartelaPk: 149,
+    });
+    assert.equal(dedup.pk, 143);
+
+    // 5) Objetivo Pokedex prioriza especie faltante liberada mesmo sendo nivel menor
+    const pokedexPick = selectBestPreySpecies({
+        lista: [149, 19],
+        state: {
+            level: 150,
+            activeId: 1,
+            pokemons: [{ id: 1, level: 150 }],
+            huntSlug: 'outra',
+            pokedex: { 149: { c: 1 } }, // falta 19 (Rattata)
+        },
+        catalog: { huntsBySlug, huntsList },
+        config: { preySelection: 'unlocked', farmObjective: 'pokedex' },
+    });
+    assert.equal(pokedexPick.pk, 19);
+
+    // 6) Modo current retorna null quando nenhuma especie esta na hunt atual (e nao envia prey.escolher)
+    const waitingCurrent = selectBestPreySpecies({
+        lista: [16, 149],
+        state: { level: 150, huntSlug: 'snorlax-vale' },
+        catalog: { huntsBySlug, huntsList },
+        config: { preySelection: 'current' },
+    });
+    assert.equal(waitingCurrent.pk, null);
+
+    // 7) Hunt trancada com `requer` ausente em huntsLiberadas e ignorada
+    const skipLocked = selectBestPreySpecies({
+        lista: [248, 16],
+        state: {
+            level: 150,
+            activeId: 1,
+            pokemons: [{ id: 1, level: 150 }],
+            huntSlug: 'outra',
+            huntsLiberadas: ['rota-1'],
+        },
+        catalog: { huntsBySlug, huntsList },
+        config: { preySelection: 'unlocked' },
+    });
+    assert.equal(skipLocked.pk, 16);
+});
+
+test('prey: evaluateHeadlessTick evita duplicar especie da Cartela 1 e nao envia prey.escolher no modo current sem match', () => {
+    const now = Date.UTC(2026, 11, 7, 15, 0, 0);
+    const dia = '2026-12-07';
+    const huntsList = [
+        { slug: 'rota-1', nome: 'Rota 1', area: 'kanto', nivel: 5, especies: [{ pokeId: 16, nome: 'Pidgey', pontos: 10 }] },
+        { slug: 'snorlax-vale', nome: 'Vale Snorlax', area: 'kanto', nivel: 110, especies: [{ pokeId: 143, nome: 'Snorlax', pontos: 10 }] },
+        { slug: 'monte-prata', nome: 'Monte Prata', area: 'johto', nivel: 120, especies: [{ pokeId: 149, nome: 'Dragonite', pontos: 10 }] },
+    ];
+    const catalog = { huntsBySlug: Object.fromEntries(huntsList.map((h) => [h.slug, h])), huntsList };
+
+    const tracker = {};
+    const actionsDedup = evaluateHeadlessTick({
+        state: {
+            level: 150,
+            huntSlug: 'rota-1',
+            activeId: 1,
+            pokemons: [{ id: 1, level: 150, hp: 100, maxHp: 100 }],
+            automation: {
+                autoRevive: true,
+                autoPotion: true,
+                autoVoltarHunt: true,
+                preyCartela2: 1,
+                prey: {
+                    dia,
+                    cartelas: [
+                        { pk: 149, lista: [149, 16] },
+                        { pk: null, lista: [149, 143] },
+                    ],
+                },
+            },
+        },
+        catalog,
+        config: { preyEnabled: true, preySelection: 'unlocked', caidosEnabled: false, restockEnabled: false, dailyPassEnabled: false, incubatorEnabled: false, autoCraftShinyEgg: false },
+        tracker,
+        nowMs: now,
+    });
+    assert.deepEqual(actionsDedup.find((a) => a.t === 'prey.escolher'), { t: 'prey.escolher', cartela: 1, dia, pk: 143 });
+    assert.equal(tracker.lastPreyDecision?.pk, 143);
+
+    const actionsCurrentNoMatch = evaluateHeadlessTick({
+        state: {
+            level: 150,
+            huntSlug: 'rota-1',
+            automation: {
+                autoRevive: true,
+                autoPotion: true,
+                autoVoltarHunt: true,
+                prey: { dia, cartelas: [{ pk: null, lista: [149, 143] }] },
+            },
+        },
+        catalog,
+        config: { preyEnabled: true, preySelection: 'current', caidosEnabled: false, restockEnabled: false, dailyPassEnabled: false, incubatorEnabled: false, autoCraftShinyEgg: false },
+        tracker: {},
+        nowMs: now,
+    });
+    assert.equal(actionsCurrentNoMatch.some((a) => a.t === 'prey.escolher'), false);
 });
