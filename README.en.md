@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/github-banner.svg" alt="Nexo PokeBot - Multi-Account Hub & Eco Headless Engine for PokeIdle" width="100%" />
+  <img src="assets/github-banner.svg?v=1.0.27" alt="Nexo PokeBot - Multi-Account Hub & Eco Headless Engine for PokeIdle" width="100%" />
 </p>
 
 <p align="center">
@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/felipegakkeku/nexo-pokebot/releases/latest"><img src="https://img.shields.io/badge/Release-v1.0.26-0ea5e9?style=for-the-badge&logo=github" alt="Release v1.0.26" /></a>
+  <a href="https://github.com/felipegakkeku/nexo-pokebot/releases/latest"><img src="https://img.shields.io/badge/Release-v1.0.27-0ea5e9?style=for-the-badge&logo=github" alt="Release v1.0.27" /></a>
   <a href="README.md"><img src="https://img.shields.io/badge/Language-PT--BR%20%7C%20English-42e8d1?style=for-the-badge" alt="PT-BR & English" /></a>
   <img src="https://img.shields.io/badge/Tests-511%20Passing-22c55e?style=for-the-badge&logo=node.js&logoColor=white" alt="511 automated tests" />
   <img src="https://img.shields.io/badge/Ultra--Eco-~60%20MB%20RAM-10b981?style=for-the-badge" alt="Ultra-Eco Mode 60 MB RAM" />
@@ -167,7 +167,7 @@ flowchart LR
 
 ### Option 1: Prebuilt Windows Package (no Node.js required)
 
-1. Download **`Nexo-PokeBot-v1.0.26.zip`** from [GitHub Releases](https://github.com/felipegakkeku/nexo-pokebot/releases/latest).
+1. Download **`Nexo-PokeBot-v1.0.27.zip`** from [GitHub Releases](https://github.com/felipegakkeku/nexo-pokebot/releases/latest).
 2. **Extract the entire ZIP** into a local folder (e.g. `C:\Nexo-PokeBot`). Do not launch the `.exe` directly inside the archive.
 3. Launch **`Nexo PokeBot.exe`**.
 4. Open the top-right **More (`⋯`)** menu or **Settings** to switch the interface to **English** right away!

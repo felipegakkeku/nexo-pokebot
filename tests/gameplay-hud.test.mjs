@@ -207,7 +207,8 @@ test('hudv1: barra sobre o jogo, Mini-HUD e renderer estao conformes CSP e sem t
     assert.ok(hubUiJs.includes('data-hud-act="center"'), 'hub-ui.js precisa do botao rapido do Centro');
     assert.ok(hubUiJs.includes('data-hud-act="eco"'), 'hub-ui.js precisa do botao rapido de Eco');
 
-    assert.ok(rendererHtml.includes('>v1.0.26<'), 'renderer.html precisa estar com a versao atualizada');
+    const pkgVer = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+    assert.ok(rendererHtml.includes(`>v${pkgVer}<`), 'renderer.html precisa estar com a versao atualizada');
 
     assert.ok(!minihudHtml.includes('\u2014'), 'minihud.html sem travessao');
     assert.ok(!minihudJs.includes('\u2014'), 'minihud.js sem travessao');
