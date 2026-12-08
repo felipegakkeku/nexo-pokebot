@@ -482,6 +482,13 @@
                   </div>
                 </div>
                 <div class="bestiary-box hidden" id="bestiaryBox"></div>
+                <div class="xp-goal-box hidden" id="xpGoalBox">
+                  <div class="xp-goal-head">
+                    <b>Projeção de XP e Metas</b>
+                    <label class="xp-goal-custom-lbl">Meta Nv <input type="number" id="xpGoalTargetInput" min="2" max="99999" step="1" placeholder="ex: 2000" aria-label="Nível alvo para projeção de XP" /></label>
+                  </div>
+                  <div class="xp-goal-pills" id="xpGoalPills"></div>
+                </div>
               </div>
               <div class="incubator-box hidden" id="incubatorBox"></div>
               <div class="hunt-row">
@@ -807,6 +814,7 @@
                     <option value="xp">XP/h</option>
                     <option value="ouro">Ouro/h</option>
                     <option value="shiny">Shiny/h</option>
+                    <option value="frag">Fragmentos/h (Ovo Shiny)</option>
                     <option value="otimizado">Otimizado (XP + captura)</option>
                   </select>
                 </div>
@@ -1256,6 +1264,56 @@
               </div>
               <p class="hint-text" id="dropFeeHint"></p>
               <ul class="adv-list" id="dropRecentList"></ul>
+
+              <details class="guide-tools-acc" id="guideToolsAcc">
+                <summary>Ferramentas de Mercado: Precificador · Vale a pena? · Radar de Demanda</summary>
+                <div class="guide-tools-body">
+                  <div class="guide-tools-tabs" id="gtTabs" role="tablist" aria-label="Ferramentas de Mercado">
+                    <button type="button" class="btn sm active" data-gt-tab="price" role="tab" aria-selected="true">Precificador</button>
+                    <button type="button" class="btn sm" data-gt-tab="compare" role="tab" aria-selected="false">Vale a pena?</button>
+                    <button type="button" class="btn sm" data-gt-tab="radar" role="tab" aria-selected="false">Radar &amp; WishList</button>
+                  </div>
+
+                  <div class="gt-pane" id="gtPanePrice">
+                    <div class="form-grid gt-grid">
+                      <div class="field"><label for="gtPriceSpecies">Espécie</label><input type="text" id="gtPriceSpecies" list="gtPriceSpeciesList" autocomplete="off" spellcheck="false" placeholder="Buscar Pokémon" /><datalist id="gtPriceSpeciesList"></datalist></div>
+                      <div class="field"><label for="gtPriceLevel">Nível</label><input type="number" id="gtPriceLevel" min="1" max="99999" value="100" /></div>
+                      <div class="field"><label for="gtPriceNota">Nota (0-10)</label><input type="number" id="gtPriceNota" min="0" max="10" step="0.1" placeholder="ex: 5,5" /></div>
+                      <div class="field"><label for="gtPricePot">Potência</label><select id="gtPricePot"><option value="1">P1</option><option value="2">P2</option><option value="3">P3</option><option value="4">P4</option><option value="5">P5</option></select></div>
+                    </div>
+                    <div class="sniper-top-row gt-act-row">
+                      <label class="toggle-item"><input type="checkbox" id="gtPriceShiny" /> Shiny</label>
+                      <button type="button" class="btn sm primary" id="btnGtCalcPrice">Calcular preço</button>
+                    </div>
+                    <div class="gt-result" id="gtPriceResult"><span class="hint-text">Escolha uma espécie e clique em Calcular preço.</span></div>
+                  </div>
+
+                  <div class="gt-pane hidden" id="gtPaneCompare">
+                    <div class="form-grid gt-grid">
+                      <div class="field"><label for="gtCmpSpecies">Candidato</label><input type="text" id="gtCmpSpecies" list="gtCmpSpeciesList" autocomplete="off" spellcheck="false" placeholder="Buscar Pokémon" /><datalist id="gtCmpSpeciesList"></datalist></div>
+                      <div class="field"><label for="gtCmpLevel">Nível</label><input type="number" id="gtCmpLevel" min="1" max="99999" value="500" /></div>
+                      <div class="field"><label for="gtCmpNota">Nota (0-10)</label><input type="number" id="gtCmpNota" min="0" max="10" step="0.1" placeholder="ex: 6,0" /></div>
+                      <div class="field"><label for="gtCmpPot">Potência</label><select id="gtCmpPot"><option value="1">P1</option><option value="2">P2</option><option value="3">P3</option><option value="4">P4</option><option value="5">P5</option></select></div>
+                      <div class="field"><label for="gtCmpPrice">Preço pedido</label><input type="number" id="gtCmpPrice" min="0" step="1000" placeholder="Opcional" /></div>
+                      <div class="field"><label for="gtCmpCurrency">Moeda</label><select id="gtCmpCurrency"><option value="gold">Gold</option><option value="orb">Gemas</option></select></div>
+                    </div>
+                    <div class="sniper-top-row gt-act-row">
+                      <label class="toggle-item"><input type="checkbox" id="gtCmpShiny" /> Shiny</label>
+                      <button type="button" class="btn sm primary" id="btnGtCompare">Comparar com ativo</button>
+                    </div>
+                    <div class="gt-result" id="gtCmpResult"><span class="hint-text">Compare o rendimento de XP/h, Ouro/h e retorno contra seu Pokémon ativo.</span></div>
+                  </div>
+
+                  <div class="gt-pane hidden" id="gtPaneRadar">
+                    <div class="sniper-top-row gt-act-row">
+                      <span class="hint-text">Shinies com maior procura e liquidez nos últimos 7 e 30 dias.</span>
+                      <button type="button" class="btn sm" id="btnGtRadarRefresh">Atualizar</button>
+                    </div>
+                    <div class="gt-wishlist-bar" id="gtWishlistBar"></div>
+                    <ul class="adv-list" id="gtRadarList"></ul>
+                  </div>
+                </div>
+              </details>
             </div>
 
             <div class="card sound-card" id="soundCard" data-card="alerts">

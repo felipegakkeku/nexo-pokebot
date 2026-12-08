@@ -16,6 +16,7 @@ import {
 import { fetchSpeciesCatalog, getSharedMarketBase, SPECIES_CACHE_VERSION } from './market-base.mjs';
 import { createAuctionMonitor } from './auction.mjs';
 import { adviseItems, advisePokemons, buildSpeciesIndex, capturedRollParts, estimatePokemonPrice, isLegendary, notaOf } from './economy-advisor.mjs';
+import { compareCandidatePokemon, computeDemandRadar, computeXpGoalProjection, pricePokemonDetailed } from './guide-tools.mjs';
 import { findPokedexEvolutions, planFinalEvolution } from './evolution-plan.mjs';
 import { DROP_DEFAULTS, decideDrop, frameForDecision, marketRulesOf, netOfListing, normalizeDropPatch } from './drop-router.mjs';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -595,7 +596,7 @@ function buildConfig(prefs = {}, saved = {}, overrides = {}, isolatedAccount = f
 function normalizeConfigPatch(current, patch = {}) {
     const next = { ...current };
     if (['off', 'notify', 'auto'].includes(patch.huntGuideMode)) next.huntGuideMode = patch.huntGuideMode;
-    if (['xp', 'ouro', 'shiny', 'otimizado'].includes(patch.huntGuideMetric)) next.huntGuideMetric = patch.huntGuideMetric;
+    if (['xp', 'ouro', 'shiny', 'otimizado', 'frag'].includes(patch.huntGuideMetric)) next.huntGuideMetric = patch.huntGuideMetric;
     if (['extension', 'hub'].includes(patch.huntGuideSource)) next.huntGuideSource = patch.huntGuideSource;
     if (['off', 'pokedex', 'topcatch', 'bestiary', 'team-pvp'].includes(patch.farmObjective)) next.farmObjective = patch.farmObjective;
     if (['xp', 'ouro', 'shiny', 'otimizado', 'fast'].includes(patch.farmObjectiveFocus)) next.farmObjectiveFocus = patch.farmObjectiveFocus;
@@ -3478,6 +3479,7 @@ export function createHeadlessController(options = {}) {
             rows.push(['Forma final', `${best.name} Nv ${fmtBR(best.level)}${best.nota != null ? ` · nota ${best.nota.toFixed(1)}` : ''}`]);
         }
         const market = estimatePokemonPrice({ speciesId: esp?.pokeId || spId, level, shiny: true }, nota, marketBase.salesBySpecies(), { nowMs: getSyncedNowMs() });
+        const pricing = pricePokemonDetailed({ ...(pk || {}), speciesId: esp?.pokeId || spId, level, shiny: true, nota }, marketBase.salesBySpecies(), advisorSpecies, { nowMs: getSyncedNowMs(), netOf: advisorNetOf() });
         if (market) {
             rows.push(['Mercado', `~${fmtBR(market.price)} ${market.currency === 'orb' ? 'gemas' : 'gold'} (${market.n} venda${market.n > 1 ? 's' : ''}, confiança ${market.confidence})`]);
         } else {
@@ -3490,7 +3492,7 @@ export function createHeadlessController(options = {}) {
             else if (!entry.pokemonId) hint = 'Este anúncio é de antes da ficha completa: só a espécie e o nível foram guardados.';
             else hint = 'Ficha completa indisponível: nenhuma conta conectada para pedir ao servidor.';
         }
-        return { mine, found: Boolean(pk), remote: Boolean(pk && !localPk), rows, stats, nota, hint };
+        return { mine, found: Boolean(pk), remote: Boolean(pk && !localPk), rows, stats, nota, hint, pricing };
     };
 
     /** Resumo leve do consultor para o snapshot de 1,25 s; as listas saem só por getAdvisor(). */
@@ -3519,27 +3521,58 @@ export function createHeadlessController(options = {}) {
         const names = { ...advisorItemNames, ...(catalog.itemNames || {}) };
         for (const it of catalog.marketItems || []) if (it?.id && it.name) names[it.id] = it.name;
         const keepIds = new Set(Object.values(ITEM_IDS).map(Number));
+        const salesBySpecies = marketBase.salesBySpecies();
+        const syncedNow = getSyncedNowMs();
+        const netFn = advisorNetOf();
+        const demandRadar = computeDemandRadar(salesBySpecies, advisorSpecies, { nowMs: syncedNow, limit: 20 });
+        const pkById = new Map(pokes.filter((p) => p?.id != null).map((p) => [String(p.id), p]));
+        const rawAdvisedPokes = advisePokemons({
+            pokemons: pokes,
+            locationOf: (pk) => getPokemonLocation(pk, state),
+            species: advisorSpecies,
+            salesBySpecies,
+            sacrifice: state?.automation?.sacrificio || {},
+            busyIds,
+            nowMs: syncedNow,
+            planOf,
+            stonePriceOf,
+            keepNota: config.dropKeepNota,
+            keepFinalMult: config.dropKeepFinalMult,
+            netOf: netFn,
+        }).slice(0, 120);
+        const enrichedPokes = rawAdvisedPokes.map((row) => {
+            const rawPk = pkById.get(String(row.id)) || { speciesId: row.speciesId, level: row.level, shiny: row.shiny, nota: row.nota };
+            const pricing = pricePokemonDetailed(rawPk, salesBySpecies, advisorSpecies, { nowMs: syncedNow, netOf: netFn });
+            return {
+                ...row,
+                pricing: pricing?.market ? {
+                    quickSell: pricing.market.quickSell,
+                    fairMedian: pricing.market.fairMedian,
+                    maxProfit: pricing.market.maxProfit,
+                    currency: pricing.market.currency,
+                    trendPct: pricing.market.trendPct,
+                    trendDir: pricing.market.trendDir,
+                    sales7d: pricing.sales7d,
+                    sales30d: pricing.sales30d,
+                    liquidity: pricing.liquidity,
+                    highDemand: pricing.highDemand,
+                } : {
+                    sales7d: pricing?.sales7d || 0,
+                    sales30d: pricing?.sales30d || 0,
+                    liquidity: pricing?.liquidity || 'baixa',
+                    highDemand: Boolean(pricing?.highDemand),
+                },
+            };
+        });
         const value = {
             enabled: true,
             base: marketBase.stats(),
             speciesReady: Boolean(advisorSpecies),
             syncing: Boolean(advisorSync),
             sacrificePts: Number(state?.automation?.sacrificio?.pts || 0),
+            demandRadar,
             items: adviseItems({ items: state?.items || {}, medias: medias?.itens || {}, names, keepIds }).slice(0, 40),
-            pokemons: advisePokemons({
-                pokemons: pokes,
-                locationOf: (pk) => getPokemonLocation(pk, state),
-                species: advisorSpecies,
-                salesBySpecies: marketBase.salesBySpecies(),
-                sacrifice: state?.automation?.sacrificio || {},
-                busyIds,
-                nowMs: getSyncedNowMs(),
-                planOf,
-                stonePriceOf,
-                keepNota: config.dropKeepNota,
-                keepFinalMult: config.dropKeepFinalMult,
-                netOf: advisorNetOf(),
-            }).slice(0, 120),
+            pokemons: enrichedPokes,
         };
         advisorCache = { at: now, key, value };
         return { ...value, drops: dropSnapshot(state) };
@@ -8676,6 +8709,21 @@ export function createHeadlessController(options = {}) {
                     id: active.id,
                     name: active.nome || active.name || catalog.pokemonNames?.[active.speciesId] || `#${active.speciesId ?? '?'}`,
                     level: Number(active.level ?? active.nivel ?? 0),
+                    starter: Boolean(active.starter),
+                    xp: Number(active.xp ?? active.exp ?? 0) || null,
+                    xpNext: Number(active.xpNext ?? active.xpMax ?? active.expMax ?? 0) || null,
+                    evolveLevel: Number(activeEsp?.evolveLevel || 0) || null,
+                    evolveToName: activeEsp?.evolvesToId ? (advisorSpecies?.byId?.get(Number(activeEsp.evolvesToId))?.name || catalog.pokemonNames?.[activeEsp.evolvesToId] || null) : null,
+                    xpGoals: computeXpGoalProjection({
+                        level: Number(active.level ?? active.nivel ?? 1),
+                        curXp: Number(active.xp ?? active.exp ?? 0),
+                        xpNext: Number(active.xpNext ?? active.xpMax ?? active.expMax ?? 0),
+                        trainerLevel,
+                        starter: Boolean(active.starter),
+                        evolveLevel: Number(activeEsp?.evolveLevel || 0),
+                        evolveToName: activeEsp?.evolvesToId ? (advisorSpecies?.byId?.get(Number(activeEsp.evolvesToId))?.name || catalog.pokemonNames?.[activeEsp.evolvesToId] || null) : null,
+                        xpPerHour: hours > 0 ? Math.round(stats.xpGained / hours) : 0,
+                    }),
                     potencia: activePot,
                     potenciaMult: potMults[Math.max(0, Math.min(4, Math.round(activePot) - 1))] ?? 1,
                     baseSpeed,
@@ -8780,10 +8828,15 @@ export function createHeadlessController(options = {}) {
                 spriteDex: resolvePokemonSpriteDex(active.speciesId, active.nome || active.name || catalog.pokemonNames?.[active.speciesId] || '', catalog.pokemonDexByName) || null,
                 name: active.nome || active.name || catalog.pokemonNames?.[active.speciesId] || `#${active.speciesId ?? '?'}`,
                 level: Number(active.level || 0),
+                starter: Boolean(active.starter),
                 hp: Number(active.hp || 0),
                 maxHp: Math.max(1, Number(active.maxHp || 1)),
                 hpPercent: Math.max(0, Math.min(100, Math.round((Number(active.hp || 0) / Math.max(1, Number(active.maxHp || 1))) * 100))),
                 shiny: Boolean(active.shiny),
+                xp: Number(active.xp ?? active.exp ?? 0) || null,
+                xpNext: Number(active.xpNext ?? active.xpMax ?? active.expMax ?? 0) || null,
+                evolveLevel: Number(activeEsp?.evolveLevel || 0) || null,
+                evolveToName: activeEsp?.evolvesToId ? (advisorSpecies?.byId?.get(Number(activeEsp.evolvesToId))?.name || catalog.pokemonNames?.[activeEsp.evolvesToId] || null) : null,
             } : null,
             inventory: {
                 balls: {
@@ -9010,6 +9063,64 @@ export function createHeadlessController(options = {}) {
             };
         },
         getAdvisor: () => buildAdvisorSnapshot(merger.getState()),
+        pricePokemon: (query = {}) => {
+            if (!advisorSpecies) {
+                try {
+                    const cached = marketBase.readSpeciesCache();
+                    if (cached) applySpeciesCatalog(cached);
+                } catch { /* sem cache */ }
+            }
+            ensureMarketBase();
+            const state = merger.getState();
+            const target = query?.pokemonId != null
+                ? (state?.pokemons || []).find((p) => String(p.id) === String(query.pokemonId))
+                : query;
+            if (!target) return null;
+            return pricePokemonDetailed(target, marketBase.salesBySpecies(), advisorSpecies, {
+                nowMs: getSyncedNowMs(),
+                netOf: advisorNetOf(),
+            });
+        },
+        comparePokemon: (candidate = {}) => {
+            if (!advisorSpecies) {
+                try {
+                    const cached = marketBase.readSpeciesCache();
+                    if (cached) applySpeciesCatalog(cached);
+                } catch { /* sem cache */ }
+            }
+            ensureMarketBase();
+            const state = merger.getState();
+            const activePk = (state?.pokemons || []).find((p) => String(p.id) === String(state?.activeId)) || state?.pokemons?.[0] || null;
+            const bikeList = Array.isArray(state?.bicicletas?.lista)
+                ? state.bicicletas.lista
+                : (Array.isArray(state?.bicicletas) ? state.bicicletas : []);
+            const eqId = state?.bicicletas?.equipadaId ?? state?.bicicleta?.id ?? state?.bicicletaId ?? null;
+            const eqBike = state?.bicicleta || (eqId != null ? bikeList.find((b) => b && String(b.id) === String(eqId)) : null) || bikeList.find((b) => b?.equipada) || null;
+            const bikeRarity = eqBike?.rar ?? eqBike?.raridade ?? eqBike?.rarity ?? null;
+            return compareCandidatePokemon({
+                activePk,
+                candidate,
+                state,
+                welcome: lastWelcome,
+                speciesIndex: advisorSpecies,
+                salesBySpecies: marketBase.salesBySpecies(),
+                speciesById: advisorSpecies?.byId || lastWelcome?.especies || null,
+                typeChart: lastWelcome?.tabelaTipos || null,
+                diaSazonal: seasonalDayState ?? state?.diaSazonal ?? null,
+                bikeRarity,
+                nowMs: getSyncedNowMs(),
+            });
+        },
+        getDemandRadar: () => {
+            if (!advisorSpecies) {
+                try {
+                    const cached = marketBase.readSpeciesCache();
+                    if (cached) applySpeciesCatalog(cached);
+                } catch { /* sem cache */ }
+            }
+            ensureMarketBase();
+            return computeDemandRadar(marketBase.salesBySpecies(), advisorSpecies, { nowMs: getSyncedNowMs(), limit: 20 });
+        },
         previewAutoCollection,
         inspectShiny,
         stop,

@@ -6279,3 +6279,149 @@ body.is-popout .monitor-display,
 @container fixed-activity (max-height: 460px) {
   .activity-dock .log-list > li:nth-child(n+6) { display: none; }
 }
+
+/* Ferramentas de Mercado, Precificador, Comparador ROI e Projecao de XP */
+.xp-goal-box {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--tile) 78%, transparent);
+  border: 1px solid var(--border);
+}
+.xp-goal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 11.5px;
+}
+.xp-goal-custom-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.xp-goal-custom-lbl input {
+  width: 74px;
+  padding: 2px 6px;
+  font-size: 11px;
+}
+.xp-goal-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.xp-goal-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  font-size: 11px;
+}
+.xp-goal-pill b { color: var(--accent-text); }
+.guide-tools-acc {
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tile) 65%, transparent);
+  padding: 6px 10px;
+}
+.guide-tools-acc > summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 12.5px;
+  color: var(--text-strong);
+  padding: 4px 0;
+}
+.guide-tools-body { margin-top: 8px; }
+.guide-tools-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.guide-tools-tabs .btn.active {
+  background: color-mix(in srgb, var(--accent) 24%, var(--card));
+  border-color: var(--accent-hi);
+  color: var(--text-strong);
+}
+.gt-grid {
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+.gt-act-row {
+  justify-content: space-between;
+  margin: 8px 0;
+}
+.gt-result {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  font-size: 12px;
+}
+.price-band, .shiny-price-band {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+  gap: 6px;
+  margin-top: 6px;
+}
+.price-tier {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--tile) 80%, transparent);
+  border: 1px solid var(--border);
+}
+.price-tier small { display: block; color: var(--muted); font-size: 10.5px; }
+.price-tier b { font-size: 12.5px; color: var(--text-strong); }
+.roi-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.roi-score-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 11.5px;
+  border: 1px solid var(--border);
+}
+.roi-score-pill.good { color: #86efac; border-color: #22c55e55; background: #14532d55; }
+.roi-score-pill.mid { color: #fde68a; border-color: #eab30855; background: #713f1244; }
+.roi-score-pill.bad { color: #fca5a5; border-color: #ef444455; background: #7f1d1d44; }
+.demand-badge {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+}
+.demand-badge.hot { color: #fcd34d; background: #78350f66; border: 1px solid #f59e0b55; }
+.demand-badge.up { color: #86efac; background: #14532d55; border: 1px solid #22c55e55; }
+.demand-badge.down { color: #fca5a5; background: #7f1d1d44; border: 1px solid #ef444455; }
+.gt-wishlist-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.wishlist-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: color-mix(in srgb, var(--accent) 18%, var(--card));
+  border: 1px solid var(--accent-hi);
+  color: var(--text-strong);
+  cursor: pointer;
+}

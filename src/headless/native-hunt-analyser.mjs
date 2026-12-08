@@ -630,6 +630,8 @@ export function analyzeNativeHunts({
         const eggStep = isOutland ? 0 : degrauFragmentoOvoShiny(level);
         const eggChance = chanceFragmentoOvoShiny(h);
         const nextEggStep = isOutland ? null : proximoDegrauOvoShiny(level);
+        const fragH = Number((killsH * eggChance).toFixed(4));
+        const hoursPerEgg = fragH > 0 ? Number((10 / fragH).toFixed(2)) : null;
         const unsafe = estimateUnsafe(level, especiesHunt, activePokemon, typeChart, tipoDia);
 
         items.push({
@@ -640,6 +642,8 @@ export function analyzeNativeHunts({
             xpTreinadorH,
             ouroH,
             shinyH,
+            fragH,
+            hoursPerEgg,
             killsH,
             unsafe,
             eggStep,
@@ -656,6 +660,7 @@ export function analyzeNativeHunts({
     const byXp = sortBy('xpPokemonH');
     const byOuro = sortBy('ouroH');
     const byShiny = sortBy('shinyH');
+    const byFrag = sortBy('fragH');
 
     return {
         ranked: byXp,
@@ -663,6 +668,7 @@ export function analyzeNativeHunts({
             xp: byXp,
             ouro: byOuro,
             shiny: byShiny,
+            frag: byFrag,
         },
     };
 }

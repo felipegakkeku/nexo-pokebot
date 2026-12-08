@@ -383,6 +383,9 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
                 xpH: Number(row.xpPokemonH || 0),
                 goldH: Number(row.ouroH || 0),
                 shinyH: Number(row.shinyH || 0),
+                fragH: Number(row.fragH || 0),
+                hoursPerEgg: row.hoursPerEgg != null ? Number(row.hoursPerEgg) : null,
+                killsH: Number(row.killsH ?? row.abatesH ?? 0),
                 unsafe: Boolean(row.umHit || Number(row.mortesH || 0) >= 0.5),
             }));
         return {
@@ -406,7 +409,7 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
             : (Array.isArray(raw.byMetric?.[metric])
                 ? raw.byMetric[metric]
                 : (Array.isArray(raw.ranked) ? raw.ranked : (Array.isArray(raw.linhas) ? raw.linhas : [])));
-        const metricKey = metric === 'ouro' ? 'goldH' : (metric === 'shiny' ? 'shinyH' : 'xpH');
+        const metricKey = metric === 'ouro' ? 'goldH' : (metric === 'shiny' ? 'shinyH' : (metric === 'frag' ? 'fragH' : 'xpH'));
         const allMapped = rawList
             .filter((row) => row && row.slug)
             .map((row) => {
@@ -414,7 +417,11 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
                 const xpH = Number(row.xpH ?? row.xpPokemonH ?? 0);
                 const goldH = Number(row.goldH ?? row.ouroH ?? 0);
                 const shinyH = Number(row.shinyH ?? 0);
-                const val = Number(row.value ?? ({ xp: xpH, ouro: goldH, shiny: shinyH }[metric]) ?? 0);
+                const killsH = Number(row.killsH ?? row.abatesH ?? 0);
+                const eggChance = Number(row.eggChance ?? 0);
+                const fragH = Number(row.fragH ?? (killsH * eggChance) ?? 0);
+                const hoursPerEgg = row.hoursPerEgg != null ? Number(row.hoursPerEgg) : (fragH > 0 ? Number((10 / fragH).toFixed(2)) : null);
+                const val = Number(row.value ?? ({ xp: xpH, ouro: goldH, shiny: shinyH, frag: fragH }[metric]) ?? 0);
                 return {
                     slug: String(row.slug),
                     name: String(row.name || row.nome || huntMeta?.nome || row.slug),
@@ -424,6 +431,11 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
                     xpH,
                     goldH,
                     shinyH,
+                    fragH,
+                    hoursPerEgg,
+                    killsH,
+                    eggStep: row.eggStep ?? null,
+                    eggChance,
                     unsafe: Boolean(row.unsafe || row.umHit || Number(row.mortesH || 0) >= 0.5),
                 };
             });
@@ -436,7 +448,8 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
         const bestXpH = Number(bestRaw.xpH ?? bestRaw.xpPokemonH ?? 0);
         const bestGoldH = Number(bestRaw.goldH ?? bestRaw.ouroH ?? 0);
         const bestShinyH = Number(bestRaw.shinyH ?? 0);
-        const bestValue = Number(bestRaw.value ?? bestRaw[metricKey] ?? ({ xp: bestXpH, ouro: bestGoldH, shiny: bestShinyH }[metric]) ?? 0);
+        const bestFragH = Number(bestRaw.fragH ?? ((Number(bestRaw.killsH || 0) * Number(bestRaw.eggChance || 0)) || 0));
+        const bestValue = Number(bestRaw.value ?? bestRaw[metricKey] ?? ({ xp: bestXpH, ouro: bestGoldH, shiny: bestShinyH, frag: bestFragH }[metric]) ?? 0);
         if (!Number.isFinite(bestValue) || bestValue <= 0) return null;
         const best = {
             slug: String(bestRaw.slug),
@@ -447,6 +460,8 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
             xpH: bestXpH,
             goldH: bestGoldH,
             shinyH: bestShinyH,
+            fragH: bestFragH,
+            hoursPerEgg: bestRaw.hoursPerEgg != null ? Number(bestRaw.hoursPerEgg) : (bestFragH > 0 ? Number((10 / bestFragH).toFixed(2)) : null),
             unsafe: Boolean(bestRaw.unsafe || bestRaw.umHit || Number(bestRaw.mortesH || 0) >= 0.5),
         };
         return {
@@ -509,7 +524,7 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
         const activePk = (state.pokemons || []).find((pk) => pk && String(pk.id) === String(state.activeId));
         if (!activePk?.id) return null;
         const extDir = getExtensionDir();
-        const canRunExtension = Boolean(extDir && activePk.stats);
+        const canRunExtension = Boolean(extDir && activePk.stats && metric !== 'frag');
 
         const cacheKey = buildEvalCacheKey(welcome, state, activePk, metric, region);
         const now = Date.now();
@@ -674,6 +689,11 @@ export function describeHuntGuide(result, metric) {
     if (metric === OPTIMIZED_METRIC) {
         const best = result.best || result;
         return `${result.name} · Nv ${result.level} · otimizado ${Math.round(result.value)} pts (${number.format(Number(best.xpH) || 0)} XP/h, captura em ${Math.round(Number(best.capPct) || 0)}% do melhor)`;
+    }
+    if (metric === 'frag') {
+        const fragVal = Number(result.value) || 0;
+        const hEgg = fragVal > 0 ? number.format(10 / fragVal) : '?';
+        return `${result.name} · Nv ${result.level} · ${fragVal.toFixed(2).replace('.', ',')} frag/h (~${hEgg} h/Ovo)`;
     }
     const rate = metric === 'shiny'
         ? `1 shiny a cada ${number.format(1 / result.value)} h (estimativa)`

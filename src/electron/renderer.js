@@ -3004,10 +3004,17 @@ function renderTrainerCard(data) {
                     else if (q.hasExpShare) tagHtml = '<span class="trainer-tag">Exp. Share 5%</span>';
                     else if (q.isActive) tagHtml = '<span class="trainer-tag">Ativo</span>';
                     const stepNote = tr.mode === 'step' && !q.done && q.stepGoal && q.stepGoal < q.targetLevel ? ` · degrau ${q.stepGoal}` : '';
+                    let etaNote = '';
+                    const sesXpH = Number(data?.stats?.xpPerHour || 0);
+                    if (!q.done && sesXpH > 0 && q.level > 0 && q.targetLevel > q.level && (q.isActive || q.hasExpShare || cfg.trainerUseExpShare !== false)) {
+                        const rate = q.isActive ? sesXpH : sesXpH * 0.05;
+                        const need = xpNeedRangeClient(q.level, q.targetLevel, null);
+                        if (need > 0 && rate > 0) etaNote = ` · ~${formatEtaClient(need / rate)}`;
+                    }
                     return `<li class="trainer-row${q.done ? ' done' : ''}">` +
                         `<div class="trainer-row-main">` +
                         `<div class="trainer-row-head"><b>${q.shiny ? '★ ' : ''}${escapeHtml(q.name)}</b>${tagHtml}</div>` +
-                        `<div class="trainer-row-sub">Nv ${q.level ?? '?'} / alvo Nv ${q.targetLevel}${stepNote} · ${locTxt}</div>` +
+                        `<div class="trainer-row-sub">Nv ${q.level ?? '?'} / alvo Nv ${q.targetLevel}${stepNote}${etaNote} · ${locTxt}</div>` +
                         `<div class="trainer-bar"><span style="width:${pct}%"></span></div></div>` +
                         `<div class="trainer-row-acts">` +
                         `<button type="button" class="btn sm" data-tr-act="up" data-tr-id="${escapeHtml(q.idStr)}" ${idx === 0 ? 'disabled' : ''} title="Subir">↑</button>` +
@@ -3212,9 +3219,12 @@ function renderSniperCard(data) {
                     falhou: ['lost', 'Não comprou'],
                     'sem-resposta': ['lost', 'Sem resultado'],
                 }[st] || ['', 'Oferta'];
+                const cmpBtn = h.kind === 'pokemon' && h.speciesId
+                    ? ` <button type="button" class="btn sm" data-cmp-species="${Number(h.speciesId)}" data-cmp-name="${escapeHtml(h.itemName || '')}" data-cmp-level="${Number(h.level || 1)}" data-cmp-shiny="${h.shiny ? '1' : '0'}" data-cmp-price="${Number(h.price || 0)}" data-cmp-currency="${h.currency === 'orb' ? 'orb' : 'gold'}">Vale a pena?</button>`
+                    : '';
                 return `<li class="sniper-hit-line${stInfo[0] ? ` ${stInfo[0]}` : ''}">` +
                     `<span><b>${stInfo[1]}</b> ${labelTxt}</span>` +
-                    `<span>${fmtNum(h.price)} ${moedaTxt} · ${tm}</span></li>`;
+                    `<span>${fmtNum(h.price)} ${moedaTxt} · ${tm}${cmpBtn}</span></li>`;
             }).join('');
         }
     }
@@ -3285,6 +3295,55 @@ function refreshAdvisorLists({ force = false } = {}) {
     });
 }
 
+function syncGuideToolsCatalogs(acc) {
+    const { marketSpecies: spList } = getSniperCatalogs(acc);
+    if (!spList.length) return;
+    for (const id of ['gtPriceSpecies', 'gtCmpSpecies']) {
+        const el = $(id);
+        const sig = `${acc}:${spList.length}`;
+        if (!el || el.dataset.catalog === sig) continue;
+        el.dataset.catalog = sig;
+        window.nexoSearchPicker.update(el, spList.map(({ id: spId, name }) => ({
+            id: spId, name, label: `${name} (#${spId})`,
+        })));
+    }
+}
+
+function renderWishlistBar() {
+    const bar = $('gtWishlistBar');
+    if (!bar) return;
+    const list = readWishlist();
+    if (!list.length) {
+        setHtml(bar, '<span class="hint-text">WishList vazia. Clique em ★ abaixo para acompanhar shinies em alta.</span>');
+        return;
+    }
+    setHtml(bar, list.map((item) => `<button type="button" class="wishlist-chip" data-wishlist-remove="${Number(item.id)}" title="Remover da WishList">★ ${escapeHtml(item.name)} ×</button>`).join(''));
+}
+
+function renderDemandRadarList(radar) {
+    if (radar) lastDemandRadar = radar;
+    const listEl = $('gtRadarList');
+    renderWishlistBar();
+    if (!listEl) return;
+    const items = lastDemandRadar?.topShinies || [];
+    if (!items.length) {
+        setHtml(listEl, '<li class="hint-text">Sem vendas suficientes de shinies ainda. Clique em Atualizar após sincronizar o histórico.</li>');
+        return;
+    }
+    const wlIds = new Set(readWishlist().map((w) => Number(w.id)));
+    setHtml(listEl, items.map((it) => {
+        const unit = it.currency === 'orb' ? 'gemas' : 'gold';
+        const trTxt = it.trendPct != null && Math.abs(it.trendPct) >= 5 ? ` · ${it.trendPct > 0 ? '↑ +' : '↓ '}${it.trendPct}%` : '';
+        const pinned = wlIds.has(Number(it.speciesId));
+        return `<li class="adv-row">` +
+            `<span class="adv-act ${it.highDemand ? 'market' : 'keep'}">${fmtNum(it.sales7d)}/7d</span>` +
+            `<div class="adv-main"><div class="adv-name"><span class="sniper-tag shiny">SHINY</span> <b>${escapeHtml(it.name)}</b>` +
+            `<small>${fmtNum(it.sales30d)}/30d · ~${fmtNum(it.medianPrice)} ${unit}${trTxt}</small></div>` +
+            `<div class="adv-reason">Liquidez: ${it.liquidity === 'alta' ? 'Alta' : (it.liquidity === 'media' ? 'Média' : 'Baixa')}</div></div>` +
+            `<button type="button" class="btn sm${pinned ? ' primary' : ''}" data-wishlist-toggle="${Number(it.speciesId)}" data-wishlist-name="${escapeHtml(it.name)}">${pinned ? '★ Na WishList' : '☆ WishList'}</button></li>`;
+    }).join(''));
+}
+
 function renderAdvisorCard(data) {
     const lite = data?.advisor;
     const cfg = data?.config || {};
@@ -3292,7 +3351,13 @@ function renderAdvisorCard(data) {
     if (chk) chk.checked = cfg.advisorEnabled !== false;
     if (!lite) return;
     if (lite.enabled) refreshAdvisorLists();
+    syncGuideToolsCatalogs(activeAccount);
+    if (!getSniperCatalogs(activeAccount).marketSpecies.length && data?.sniper?.catalogVersion) {
+        void ensureSniperCatalogs(activeAccount, data.sniper.catalogVersion);
+    }
     const full = lite.lite && advisorLists.account === activeAccount ? advisorLists.data : null;
+    if (full?.demandRadar) renderDemandRadarList(full.demandRadar);
+    else if (!lastDemandRadar) renderWishlistBar();
     const adv = lite.lite ? { ...lite, items: full?.items, pokemons: full?.pokemons } : lite;
     const pokes = Array.isArray(adv.pokemons) ? adv.pokemons : [];
     const items = Array.isArray(adv.items) ? adv.items : [];
@@ -3342,22 +3407,31 @@ function renderAdvisorCard(data) {
             pList.innerHTML = page.map((p) => {
                 const [label, cls] = ADVISOR_ACTIONS[p.action] || ['?', ''];
                 const mk = p.market ? `${fmtNum(p.market.price)} ${p.market.currency === 'orb' ? 'gemas' : 'gold'}` : '';
+                const pr = p.pricing || {};
+                const prBand = pr.fairMedian
+                    ? `Venda rápida ${fmtNum(pr.quickSell)} · Justo ${fmtNum(pr.fairMedian)} · Máx ${fmtNum(pr.maxProfit)} ${pr.currency === 'orb' ? 'gemas' : 'gold'}`
+                    : '';
+                const hotBadge = pr.highDemand ? '<span class="demand-badge hot">Alta procura</span>' : '';
+                const trendBadge = pr.trendPct != null && Math.abs(pr.trendPct) >= 5
+                    ? `<span class="demand-badge ${pr.trendPct > 0 ? 'up' : 'down'}">${pr.trendPct > 0 ? '↑ +' : '↓ '}${pr.trendPct}%</span>`
+                    : '';
                 const meta = [
                     `Nv ${fmtNum(p.level)}`,
                     p.nota != null ? `nota ${Number(p.nota).toFixed(1)}` : '',
                     `depot ${fmtNum(p.depot || 0)}`,
                     p.sacPoints > 0 ? `${fmtNum(p.sacPoints)} pts` : '',
                     mk ? `mercado ~${mk}` : '',
+                    pr.sales7d ? `${fmtNum(pr.sales7d)}/7d` : '',
                 ].filter(Boolean).join(' · ');
                 const pt = p.potential;
                 const finalTxt = pt ? `Final: ${escapeHtml(pt.name)}${pt.level ? ` Nv ${fmtNum(pt.level)}` : ''}` +
                     `${pt.nota != null ? ` · nota ${Number(pt.nota).toFixed(1)}` : ''}` +
                     `${pt.market?.currency === 'gold' ? ` · vende ~${fmtNum(pt.market.price)} gold` : ''}` +
                     `${pt.stones?.length ? ` · ${pt.stones.length} pedra${pt.stones.length > 1 ? 's' : ''}${pt.stoneCost ? ` (~${fmtNum(pt.stoneCost)})` : ''}` : ''}` : '';
-                return `<li class="adv-row">` +
+                return `<li class="adv-row" title="${escapeHtml(prBand)}">` +
                     `<span class="adv-act ${cls}">${label}</span>` +
-                    `<div class="adv-main"><div class="adv-name">${p.shiny ? '<span class="sniper-tag shiny">SHINY</span> ' : ''}<b>${escapeHtml(p.name)}</b><small>${meta}</small></div>` +
-                    `<div class="adv-reason">${escapeHtml(p.reason || '')}</div>` +
+                    `<div class="adv-main"><div class="adv-name">${p.shiny ? '<span class="sniper-tag shiny">SHINY</span> ' : ''}<b>${escapeHtml(p.name)}</b>${hotBadge}${trendBadge}<small>${meta}</small></div>` +
+                    `<div class="adv-reason">${escapeHtml(p.reason || '')}${prBand ? ` · ${escapeHtml(prBand)}` : ''}</div>` +
                     `${finalTxt ? `<div class="adv-final">${finalTxt}</div>` : ''}</div></li>`;
             }).join('') || '<li class="hint-text">Nada nesta categoria.</li>';
         }
@@ -3957,6 +4031,20 @@ function openShinyInspectCard(entry) {
             maxRows: 16,
         }));
         const stats = Array.isArray(info?.stats) ? info.stats : [];
+        if (info?.pricing?.market) {
+            const mk = info.pricing.market;
+            const unit = mk.currency === 'orb' ? 'gemas' : 'gold';
+            const band = document.createElement('div');
+            setClass(band, 'shiny-price-band');
+            const trTxt = mk.trendPct != null ? `${mk.trendPct >= 0 ? '↑ +' : '↓ '}${mk.trendPct}% (7d)` : 'Estável';
+            const liqTxt = info.pricing.liquidity === 'alta' ? 'Alta liquidez' : (info.pricing.liquidity === 'media' ? 'Liquidez média' : 'Liquidez baixa');
+            setHtml(band,
+                `<div class="price-tier"><small>Venda rápida</small><b>${fmtNum(mk.quickSell)} ${unit}</b></div>` +
+                `<div class="price-tier"><small>Preço justo</small><b>${fmtNum(mk.fairMedian)} ${unit}</b></div>` +
+                `<div class="price-tier"><small>Lucro máx.</small><b>${fmtNum(mk.maxProfit)} ${unit}</b></div>` +
+                `<div class="price-tier"><small>Tendência · ${escapeHtml(liqTxt)}</small><b>${escapeHtml(trTxt)} (${info.pricing.sales7d || 0}/7d)</b></div>`);
+            bodyEl.append(band);
+        }
         if (stats.length) bodyEl.append(buildShinyStats(stats));
         const txt = info ? info.hint : 'Buscando a ficha do Pokémon...';
         if (txt) {
@@ -4835,7 +4923,7 @@ function buildSnapshotCsv(tipo, data, acc) {
 }
 
 function huntGuideSourceText(guide) {
-    const priority = { xp: 'XP/h', ouro: 'Ouro/h', shiny: 'Shiny/h', otimizado: 'XP + captura' }[guide?.metric];
+    const priority = { xp: 'XP/h', ouro: 'Ouro/h', shiny: 'Shiny/h', frag: 'Fragmentos/h', otimizado: 'XP + captura' }[guide?.metric];
     const source = guide?.source === 'hub' ? 'Cálculo do Hub' : guide?.source === 'extension' ? 'Extensão' : '';
     if (!source) return '';
     const region = guide.source !== 'extension' ? '' : guide.appliedRegion ? `região ${guide.appliedRegion}`
@@ -4847,7 +4935,7 @@ function renderHuntRanking(data) {
     const acc = $('huntRankAcc');
     const host = $('huntRankingList');
     if (!acc || !host) return;
-    const raw = data?.gameIntel?.huntRanking || data?.huntGuide?.ranking || [];
+    const raw = data?.huntGuide?.ranked || data?.gameIntel?.huntRanking || data?.huntGuide?.ranking || [];
     const list = Array.isArray(raw) ? raw.slice(0, 8) : [];
     acc.classList.toggle('hidden', list.length === 0);
     if (!list.length) {
@@ -4855,7 +4943,7 @@ function renderHuntRanking(data) {
         return;
     }
     const curSlug = data?.trainer?.huntSlug || '';
-    const sig = `${activeAccount}|${curSlug}|${list.map((r) => `${r.slug}:${r.xpH ?? r.xpPokemonH ?? 0}:${r.goldH ?? r.ouroH ?? 0}:${r.shinyH ?? 0}:${r.unsafe ? 1 : 0}`).join(';')}`;
+    const sig = `${activeAccount}|${curSlug}|${list.map((r) => `${r.slug}:${r.xpH ?? r.xpPokemonH ?? 0}:${r.goldH ?? r.ouroH ?? 0}:${r.shinyH ?? 0}:${r.fragH ?? 0}:${r.unsafe ? 1 : 0}`).join(';')}`;
     if (sig === lastHuntRankSig) return;
     lastHuntRankSig = sig;
     const fmtCompactH = (v) => {
@@ -4870,6 +4958,8 @@ function renderHuntRanking(data) {
         const xpH = Number(r.xpH ?? r.xpPokemonH ?? 0);
         const goldH = Number(r.goldH ?? r.ouroH ?? 0);
         const shinyH = Number(r.shinyH ?? 0);
+        const fragH = Number(r.fragH ?? 0);
+        const fragTxt = fragH > 0 ? ` · Frag/h ${fragH.toFixed(2).replace('.', ',')}` : '';
         const risk = r.unsafe || r.risk === 'high' || r.risco === 'alto';
         const riskBadge = risk
             ? '<span class="hunt-rank-risk">Risco</span>'
@@ -4877,7 +4967,7 @@ function renderHuntRanking(data) {
         const isCur = curSlug && r.slug === curSlug;
         return `<div class="hunt-rank-row${isCur ? ' is-current' : ''}">` +
             `<div class="hunt-rank-main"><b>#${i + 1} ${escapeHtml(name)}${lv != null ? ` (Nv ${fmtNum(lv)})` : ''}${riskBadge}</b>` +
-            `<small>XP/h ${fmtCompactH(xpH)} · Ouro/h ${fmtCompactH(goldH)} · Shiny/h ${shinyH.toFixed(2).replace('.', ',')}</small></div>` +
+            `<small>XP/h ${fmtCompactH(xpH)} · Ouro/h ${fmtCompactH(goldH)} · Shiny/h ${shinyH.toFixed(2).replace('.', ',')}${fragTxt}</small></div>` +
             `<button type="button" class="btn sm ${isCur ? '' : 'primary'}" data-rank-hunt="${escapeHtml(r.slug)}" ${isCur ? 'disabled' : ''}>${isCur ? 'Atual' : 'Ir'}</button>` +
             `</div>`;
     }).join(''));
@@ -5274,7 +5364,88 @@ function renderPokeAndHuntIntel(data) {
         }
     }
 
+    renderXpGoalBox(data);
     renderIncubatorBox(data);
+}
+
+const xpGoalTargetByAcc = {};
+const WISHLIST_KEY = 'nexo.shinyWishlist';
+let lastDemandRadar = null;
+
+function readWishlist() {
+    try {
+        const parsed = JSON.parse(localStorage.getItem(WISHLIST_KEY) || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+    } catch { return []; }
+}
+
+function saveWishlist(list) {
+    try { localStorage.setItem(WISHLIST_KEY, JSON.stringify(list)); } catch { /* ignore */ }
+}
+
+function xpNeedRangeClient(level, targetLevel, xpData) {
+    const start = Math.max(1, Math.floor(Number(level) || 1));
+    const end = Math.max(start, Math.floor(Number(targetLevel) || start));
+    if (end <= start) return 0;
+    const refNext = Number(xpData?.max || 0);
+    const k = (refNext > 0 && start >= 10) ? Math.min(200, Math.max(20, refNext / (start * start))) : 61.24;
+    const xpAt = (lv) => (lv === start && refNext > 0) ? refNext : Math.max(100, Math.round(k * lv * lv));
+    const cur = Math.max(0, Math.min(xpAt(start), Number(xpData?.cur || 0)));
+    let total = Math.max(0, xpAt(start) - cur);
+    for (let lv = start + 1; lv < end; lv++) total += xpAt(lv);
+    return Math.round(total);
+}
+
+function formatEtaClient(etaHours) {
+    if (!Number.isFinite(etaHours) || etaHours <= 0) return '-';
+    const mins = Math.round(etaHours * 60);
+    if (mins < 60) return `${Math.max(1, mins)} min`;
+    const h = Math.floor(mins / 60);
+    const remM = mins % 60;
+    if (h < 24) return remM > 0 ? `${h}h ${remM}m` : `${h}h`;
+    const d = Math.floor(h / 24);
+    const remH = h % 24;
+    return remH > 0 ? `${d}d ${remH}h` : `${d}d`;
+}
+
+function renderXpGoalBox(data) {
+    const box = $('xpGoalBox');
+    const pillsEl = $('xpGoalPills');
+    if (!box || !pillsEl) return;
+    const pk = data?.activePokemon;
+    const meta = data?.gameIntel?.activeStatsMeta || {};
+    const xpPerHour = Number(data?.stats?.xpPerHour || 0);
+    const trainerLevel = Number(data?.trainer?.level || 0);
+    if (!pk || !(pk.level > 0)) {
+        box.classList.add('hidden');
+        return;
+    }
+    box.classList.remove('hidden');
+    const xpd = window.nexoPkXp?.[activeAccount] || (pk.xpNext > 0 ? { cur: pk.xp || 0, max: pk.xpNext } : null);
+    const items = [];
+    const nextNeed = xpNeedRangeClient(pk.level, pk.level + 1, xpd);
+    items.push({ lbl: `Próx. (Nv ${fmtNum(pk.level + 1)})`, val: xpPerHour > 0 ? formatEtaClient(nextNeed / xpPerHour) : `${fmtNum(nextNeed)} XP` });
+    const capLv = (!pk.starter && !meta.starter && trainerLevel > 0) ? trainerLevel + 5 : 0;
+    if (capLv > pk.level) {
+        const capNeed = xpNeedRangeClient(pk.level, capLv, xpd);
+        items.push({ lbl: `Teto Nv ${fmtNum(capLv)}`, val: xpPerHour > 0 ? formatEtaClient(capNeed / xpPerHour) : `${fmtNum(capNeed)} XP` });
+    }
+    const evLv = Number(meta.evolveLevel || pk.evolveLevel || 0);
+    if (evLv > pk.level) {
+        const evNeed = xpNeedRangeClient(pk.level, evLv, xpd);
+        const evName = meta.evolveToName || pk.evolveToName;
+        items.push({ lbl: evName ? `Evoluir ${evName} (Nv ${evLv})` : `Evolução (Nv ${evLv})`, val: xpPerHour > 0 ? formatEtaClient(evNeed / xpPerHour) : `${fmtNum(evNeed)} XP` });
+    }
+    const customTarget = Number(xpGoalTargetByAcc[activeAccount] || 0);
+    if (customTarget > pk.level) {
+        const cNeed = xpNeedRangeClient(pk.level, customTarget, xpd);
+        items.push({ lbl: `Meta Nv ${fmtNum(customTarget)}`, val: xpPerHour > 0 ? formatEtaClient(cNeed / xpPerHour) : `${fmtNum(cNeed)} XP` });
+    }
+    const input = $('xpGoalTargetInput');
+    if (input && document.activeElement !== input) {
+        input.value = customTarget > 0 ? String(customTarget) : '';
+    }
+    setHtml(pillsEl, items.map((it) => `<span class="xp-goal-pill"><span>${escapeHtml(it.lbl)}</span><b>${escapeHtml(it.val)}</b></span>`).join(''));
 }
 
 function renderIncubatorBox(data) {
@@ -7035,6 +7206,176 @@ function wireEvents() {
     $('btnAdvisorMore')?.addEventListener('click', () => {
         advisorShowAll = !advisorShowAll;
         rerenderAdvisor();
+    });
+
+    $('xpGoalTargetInput')?.addEventListener('input', (ev) => {
+        const n = Math.floor(Number(ev.target.value) || 0);
+        if (n > 0) xpGoalTargetByAcc[activeAccount] = n;
+        else delete xpGoalTargetByAcc[activeAccount];
+        if (snapshots[activeAccount]) renderXpGoalBox(snapshots[activeAccount]);
+    });
+
+    const setGuideToolsTab = (tabName) => {
+        const map = { price: 'gtPanePrice', compare: 'gtPaneCompare', radar: 'gtPaneRadar' };
+        for (const [k, paneId] of Object.entries(map)) {
+            $(paneId)?.classList.toggle('hidden', k !== tabName);
+        }
+        document.querySelectorAll('#gtTabs [data-gt-tab]').forEach((b) => {
+            const on = b.dataset.gtTab === tabName;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        if (tabName === 'radar' && !lastDemandRadar && window.pokeHub?.getDemandRadar) {
+            void window.pokeHub.getDemandRadar(activeAccount).then((r) => { if (r) renderDemandRadarList(r); }).catch(() => {});
+        }
+    };
+
+    $('gtTabs')?.addEventListener('click', (ev) => {
+        const btn = ev.target.closest('[data-gt-tab]');
+        if (btn) setGuideToolsTab(btn.dataset.gtTab);
+    });
+
+    const parseSpeciesIdInput = (el) => {
+        if (!el) return 0;
+        const picked = Number(window.nexoSearchPicker?.value?.(el) || 0);
+        if (picked > 0) return picked;
+        const m = String(el.value || '').match(/#(\d+)/);
+        if (m) return Number(m[1]);
+        const nameLow = String(el.value || '').trim().toLowerCase();
+        if (!nameLow) return 0;
+        const hit = getSniperCatalogs(activeAccount).marketSpecies.find((s) => s.name.toLowerCase() === nameLow);
+        return hit ? Number(hit.id) : 0;
+    };
+
+    const renderPriceResult = (res) => {
+        const out = $('gtPriceResult');
+        if (!out) return;
+        if (!res) {
+            setHtml(out, '<span class="hint-text">Não foi possível calcular o preço agora.</span>');
+            return;
+        }
+        const mk = res.market;
+        const unit = mk?.currency === 'orb' ? 'gemas' : 'gold';
+        const depTxt = res.depotValue ? `Depot: ${fmtNum(res.depotValue)} gold` : '';
+        const vsTxt = res.vsDepotPct != null ? ` (${res.vsDepotPct >= 0 ? '+' : ''}${res.vsDepotPct}% vs depot)` : '';
+        const finTxt = res.finalForm ? ` · Forma final: ${escapeHtml(res.finalForm.name)} (nota ${res.finalForm.nota != null ? Number(res.finalForm.nota).toFixed(1) : '?'})` : '';
+        if (!mk) {
+            setHtml(out, `<b>${escapeHtml(res.name)} (Nv ${fmtNum(res.level)})</b><div><small>Sem vendas comparáveis nos últimos 30 dias · ${depTxt}${finTxt}</small></div>`);
+            return;
+        }
+        const trTxt = mk.trendPct != null ? `${mk.trendPct >= 0 ? '↑ +' : '↓ '}${mk.trendPct}%` : 'Estável';
+        const liqTxt = res.liquidity === 'alta' ? 'Alta' : (res.liquidity === 'media' ? 'Média' : 'Baixa');
+        setHtml(out,
+            `<div><b>${res.shiny ? '★ ' : ''}${escapeHtml(res.name)} · Nv ${fmtNum(res.level)}</b> <small>(${mk.sampleCount} vendas · confiança ${mk.confidence}${vsTxt}${finTxt})</small></div>` +
+            `<div class="price-band">` +
+            `<div class="price-tier"><small>Venda rápida (líq. ${fmtNum(mk.netQuickSell)})</small><b>${fmtNum(mk.quickSell)} ${unit}</b></div>` +
+            `<div class="price-tier"><small>Preço justo (líq. ${fmtNum(mk.netMedian)})</small><b>${fmtNum(mk.fairMedian)} ${unit}</b></div>` +
+            `<div class="price-tier"><small>Lucro máx. (líq. ${fmtNum(mk.netMaxProfit)})</small><b>${fmtNum(mk.maxProfit)} ${unit}</b></div>` +
+            `<div class="price-tier"><small>Tendência 7d · Liquidez ${liqTxt}</small><b>${escapeHtml(trTxt)} (${res.sales7d}/7d)</b></div></div>`);
+    };
+
+    const renderCompareResult = (res) => {
+        const out = $('gtCmpResult');
+        if (!out) return;
+        if (!res?.candidate) {
+            setHtml(out, '<span class="hint-text">Não foi possível simular a comparação agora.</span>');
+            return;
+        }
+        const scoreCls = res.score >= 8 ? 'good' : (res.score >= 5.5 ? 'mid' : 'bad');
+        const fmtD = (v) => (v == null ? '-' : `${v >= 0 ? '+' : ''}${v}%`);
+        const pb = res.paybackHours != null ? ` · Payback: ~${formatEtaClient(res.paybackHours)}` : '';
+        const fairTxt = res.deltas?.marketFairnessPct != null
+            ? ` · ${res.deltas.marketFairnessPct >= 0 ? `${res.deltas.marketFairnessPct}% abaixo da média` : `${-res.deltas.marketFairnessPct}% acima da média`}`
+            : '';
+        setHtml(out,
+            `<div class="roi-head"><b>${res.candidate.shiny ? '★ ' : ''}${escapeHtml(res.candidate.name)} Nv ${fmtNum(res.candidate.level)} vs ${escapeHtml(res.current?.name || 'Ativo')}</b>` +
+            `<span class="roi-score-pill ${scoreCls}">ROI ${Number(res.score).toFixed(1)}/10 · ${escapeHtml(res.verdict)}</span></div>` +
+            `<div><small>XP/h: <b>${fmtD(res.deltas?.xpDeltaPct)}</b> · Ouro/h: <b>${fmtD(res.deltas?.goldDeltaPct)}</b> · Shiny/h: <b>${fmtD(res.deltas?.shinyDeltaPct)}</b> · Frag/h: <b>${fmtD(res.deltas?.fragDeltaPct)}</b>${pb}${fairTxt}</small></div>` +
+            `${res.candidate.bestHuntName && res.candidate.bestHuntName !== '-' ? `<div><small>Melhor hunt simulada: ${escapeHtml(res.candidate.bestHuntName)} (Nv ${fmtNum(res.candidate.bestHuntLevel)})</small></div>` : ''}`);
+    };
+
+    const runCompareFromForm = async () => {
+        const speciesId = parseSpeciesIdInput($('gtCmpSpecies'));
+        if (!speciesId || !window.pokeHub?.comparePokemon) {
+            setHtml($('gtCmpResult'), '<span class="hint-text">Selecione uma espécie válida da lista.</span>');
+            return;
+        }
+        setHtml($('gtCmpResult'), '<span class="hint-text">Simulando comparação...</span>');
+        const candidate = {
+            speciesId,
+            level: Math.max(1, Number($('gtCmpLevel')?.value || 100)),
+            nota: $('gtCmpNota')?.value ? Number(String($('gtCmpNota').value).replace(',', '.')) : undefined,
+            potencia: Number($('gtCmpPot')?.value || 1),
+            shiny: Boolean($('gtCmpShiny')?.checked),
+            price: Math.max(0, Number($('gtCmpPrice')?.value || 0)),
+            currency: $('gtCmpCurrency')?.value === 'orb' ? 'orb' : 'gold',
+        };
+        try {
+            const res = await window.pokeHub.comparePokemon(activeAccount, candidate);
+            renderCompareResult(res);
+        } catch {
+            renderCompareResult(null);
+        }
+    };
+
+    $('btnGtCalcPrice')?.addEventListener('click', async () => {
+        const speciesId = parseSpeciesIdInput($('gtPriceSpecies'));
+        if (!speciesId || !window.pokeHub?.pricePokemon) {
+            setHtml($('gtPriceResult'), '<span class="hint-text">Selecione uma espécie válida da lista.</span>');
+            return;
+        }
+        setHtml($('gtPriceResult'), '<span class="hint-text">Calculando faixa de preço...</span>');
+        try {
+            const res = await window.pokeHub.pricePokemon(activeAccount, {
+                speciesId,
+                level: Math.max(1, Number($('gtPriceLevel')?.value || 100)),
+                nota: $('gtPriceNota')?.value ? Number(String($('gtPriceNota').value).replace(',', '.')) : undefined,
+                potencia: Number($('gtPricePot')?.value || 1),
+                shiny: Boolean($('gtPriceShiny')?.checked),
+            });
+            renderPriceResult(res);
+        } catch {
+            renderPriceResult(null);
+        }
+    });
+    $('btnGtCompare')?.addEventListener('click', () => void runCompareFromForm());
+    $('btnGtRadarRefresh')?.addEventListener('click', async () => {
+        if (!window.pokeHub?.getDemandRadar) return;
+        const r = await window.pokeHub.getDemandRadar(activeAccount).catch(() => null);
+        renderDemandRadarList(r);
+    });
+    $('gtRadarList')?.addEventListener('click', (ev) => {
+        const btn = ev.target.closest('[data-wishlist-toggle]');
+        if (!btn) return;
+        const id = Number(btn.dataset.wishlistToggle || 0);
+        const name = btn.dataset.wishlistName || `#${id}`;
+        if (!id) return;
+        const list = readWishlist();
+        const exists = list.some((w) => Number(w.id) === id);
+        saveWishlist(exists ? list.filter((w) => Number(w.id) !== id) : [...list, { id, name }]);
+        renderDemandRadarList(lastDemandRadar);
+    });
+    $('gtWishlistBar')?.addEventListener('click', (ev) => {
+        const btn = ev.target.closest('[data-wishlist-remove]');
+        if (!btn) return;
+        const id = Number(btn.dataset.wishlistRemove || 0);
+        saveWishlist(readWishlist().filter((w) => Number(w.id) !== id));
+        renderDemandRadarList(lastDemandRadar);
+    });
+    $('sniperHitsList')?.addEventListener('click', (ev) => {
+        const btn = ev.target.closest('[data-cmp-species]');
+        if (!btn) return;
+        const accEl = $('guideToolsAcc');
+        if (accEl) accEl.open = true;
+        setGuideToolsTab('compare');
+        const spEl = $('gtCmpSpecies');
+        if (spEl) spEl.value = `${btn.dataset.cmpName || 'Pokémon'} (#${btn.dataset.cmpSpecies})`;
+        if ($('gtCmpLevel')) $('gtCmpLevel').value = btn.dataset.cmpLevel || '100';
+        if ($('gtCmpShiny')) $('gtCmpShiny').checked = btn.dataset.cmpShiny === '1';
+        if ($('gtCmpPrice')) $('gtCmpPrice').value = btn.dataset.cmpPrice || '0';
+        if ($('gtCmpCurrency')) $('gtCmpCurrency').value = btn.dataset.cmpCurrency === 'orb' ? 'orb' : 'gold';
+        void runCompareFromForm();
+        accEl?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
     });
     $('btnSniperScanNow')?.addEventListener('click', () => sendAction('sniper-scan-now'));
     $('cSniperInterval')?.addEventListener('change', (ev) => sendAction('set-config', { config: { sniperIntervalSec: Number(ev.target.value) || 30 } }));

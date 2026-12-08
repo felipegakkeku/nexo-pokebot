@@ -137,6 +137,9 @@ parentPort?.on('message', async (msg) => {
                 xpH: Number(row.xpPokemonH || 0),
                 goldH: Number(row.ouroH || 0),
                 shinyH: Number(row.shinyH || 0),
+                fragH: Number(row.fragH || 0),
+                hoursPerEgg: row.hoursPerEgg != null ? Number(row.hoursPerEgg) : null,
+                killsH: Number(row.killsH ?? row.abatesH ?? 0),
                 unsafe: Boolean(row.umHit || Number(row.mortesH || 0) >= 0.5),
             }));
         parentPort.postMessage({
