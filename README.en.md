@@ -1,0 +1,247 @@
+<p align="center">
+  <img src="assets/github-banner.svg" alt="Nexo PokeBot - Multi-Account Hub & Eco Headless Engine for PokeIdle" width="100%" />
+</p>
+
+<p align="center">
+  <a href="README.md">🇧🇷 Português (BR)</a> &nbsp;|&nbsp; <strong>🇺🇸 English</strong>
+</p>
+
+<p align="center">
+  <a href="https://github.com/felipegakkeku/nexo-pokebot/releases/latest"><img src="https://img.shields.io/badge/Release-v1.0.26-0ea5e9?style=for-the-badge&logo=github" alt="Release v1.0.26" /></a>
+  <a href="README.md"><img src="https://img.shields.io/badge/Language-PT--BR%20%7C%20English-42e8d1?style=for-the-badge" alt="PT-BR & English" /></a>
+  <img src="https://img.shields.io/badge/Tests-511%20Passing-22c55e?style=for-the-badge&logo=node.js&logoColor=white" alt="511 automated tests" />
+  <img src="https://img.shields.io/badge/Ultra--Eco-~60%20MB%20RAM-10b981?style=for-the-badge" alt="Ultra-Eco Mode 60 MB RAM" />
+  <img src="https://img.shields.io/badge/Platform-Windows%20%2B%20Android-181919?style=for-the-badge&logo=windows&logoColor=white" alt="Windows and Android" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-64748b?style=for-the-badge" alt="MIT License" /></a>
+  <a href="#support-the-project"><img src="https://img.shields.io/badge/Support-Card%20%7C%20Pix-ffb86b?style=for-the-badge&logo=mercadopago&logoColor=111" alt="Support the project" /></a>
+</p>
+
+<p align="center">
+  <em>Built by a dedicated <a href="https://pokeidle.io/app">PokeIdle</a> player, focused on performance, multi-account organization and strict respect for server limits.</em>
+</p>
+
+<p align="center">
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#key-features">Features</a> ·
+  <a href="#pokeidle-terms-compliance">PokeIdle Rules</a> ·
+  <a href="#performance--ram-footprint">Performance</a> ·
+  <a href="#installation--usage">Installation</a> ·
+  <a href="docs/CELULAR-ANDROID.md">Android Sync</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#support-the-project">Support</a>
+</p>
+
+---
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/telas/v1026-grade-colunas.jpg" alt="Nexo PokeBot v1.0.26 Columns Grid view showing 4 live accounts, XP/h and Profit/h sparklines" width="100%" />
+  <br />
+  <sub><b>Columns Grid (4 live accounts)</b>: custom per-account accent colors, real-time XP/h and profit/h sparklines, kill efficiency, shiny tracker and event feed.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/telas/v1026-painel-jogo.jpg" alt="Nexo PokeBot v1.0.26 Panel + Game view with Forest dark theme, custom backdrop and /hunt integration" width="100%" />
+  <br />
+  <sub><b>Panel + Game (custom dark theme &amp; Pokémon backdrop)</b>: full telemetry and controls beside the embedded client, with <code>/hunt</code> recommendations and Pokémon Center cooldown tracking.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/telas/v1026-painel-atividade.jpg" alt="Nexo PokeBot v1.0.26 Account Panel with real-time Activity log and live Server Shinies tracker" width="100%" />
+  <br />
+  <sub><b>Account Panel + Live Activity &amp; Server Shinies</b>: detailed performance telemetry, filterable real-time log and live server shiny drop tracker.</sub>
+</p>
+
+> [!NOTE]
+> ### Open Source Transparency &amp; Security (MIT)
+>
+> - **100% Open Source ([MIT License](LICENSE))**: all source code for the Electron Hub, headless WebSocket engine and Windows packager is publicly available here, and [GitHub Releases](https://github.com/felipegakkeku/nexo-pokebot/releases/latest) are built transparently via GitHub Actions with **Ed25519** signature verification.
+> - **Local-only credentials**: sessions, cookies and preferences stay strictly on your machine inside `.pokebot-*` files (gitignored and excluded from builds), with zero external tracking or third-party servers.
+> - **Easy to audit**: inspect every file directly or run straight from source via Node.js (`npm ci` and `npm run hub`).
+
+---
+
+## Key Features
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🖥️ Multi-Account &amp; Customizable UI</h3>
+      <ul>
+        <li><b>4 isolated accounts in 1 window</b> (<code>persist:conta1..4</code>) without spawning heavy separate browser instances.</li>
+        <li><b>4 layout modes</b>: <i>Panel + Game</i>, <i>Grid</i> (Columns, 2x2, Rows, Focus 1+3), <i>Account Panel</i> and <i>Cards</i>.</li>
+        <li><b>Always-on-top Mini-HUD</b>, draggable in-game overlay bar, custom dark themes and per-account accent colors.</li>
+        <li><b>Live language switcher (English / PT-BR)</b> across Hub, Mini-HUD, pop-outs, tooltips and alerts.</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>⚡ Eco Engine &amp; ~40 Simultaneous Streams</h3>
+      <ul>
+        <li><b>~400 MB RAM in Hub</b> or <b>~60 MB RAM in Ultra-Eco Mode</b> (single Node process, 0% GPU/Chromium).</li>
+        <li><b>Direct WebSocket farm</b> for fallen Pokémon catching, smart restocking, daily pass, Prey and Center healing.</li>
+        <li><b>~40 Twitch &amp; Kick streams with no video decoding</b>: lightweight protocol with smart buff balancing (XP, Catch &amp; Shiny) and watch-streak support.</li>
+        <li><b>Resilient recovery</b>: auto-reloads stalled webviews and handles session error <code>4001</code> safely.</li>
+      </ul>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🧠 Farm Intelligence &amp; Events</h3>
+      <ul>
+        <li><b>Native <code>/hunt for PokeIdle</code> integration</b> ranking hunts by XP/h, gold/h, shiny/h or Optimized both embedded and via Eco worker thread.</li>
+        <li><b>Collection goals</b>: Normal farm, Complete Pokédex, weekly Top Catch, Bestiary tiers and PvP Team building.</li>
+        <li><b>Event automation</b>: Eternal Tower, Raid, Showdown, daily Bosses, smart Safari, Mystic Arena, Gyms and PvP queue monitor.</li>
+        <li><b>Economy Advisor &amp; Sniper</b>: 7-day market averages, final-evolution valuation, gold/gem reserves and listing renewals.</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>📱 Android Companion &amp; Easy Migration</h3>
+      <ul>
+        <li><b><a href="docs/CELULAR-ANDROID.md">Android QR Code Sync</a></b>: run all 4 accounts in Termux over your home Wi-Fi with 6-digit PIN pairing or offline JSON export.</li>
+        <li><b>1-click session importer</b> (<code>Recuperar Sessoes Nexo PokeBot.bat</code>) supporting PokeIdleMulti, IdleDeck and PokeGrid.</li>
+        <li><b>Signed auto-updates</b> via GitHub Releases preserving all 4 accounts, sessions and preferences.</li>
+        <li><b>IdleHub Vote &amp; Earn tracker</b> notifying when daily votes unlock across accounts.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+---
+
+## PokeIdle Terms Compliance
+
+[PokeIdle's Terms of Service](https://pokeidle.io/terms) (Section 5, "Automation") **permit game and Market automation** as long as tools follow the same rules as manual players: no exploiting bugs, no bypassing game limits and no overloading servers. **Nexo PokeBot** is built around these principles:
+
+| Terms Rule | How Nexo PokeBot Complies |
+| --- | --- |
+| **Up to 4 accounts per person &amp; network** | Hard-capped at 4 accounts (`conta1..4`). There is no option or mode to exceed this limit. |
+| **Respect Market holds &amp; limits** | Market Sniper and Advisor strictly follow in-game trade holds, gold/gem reserves and hourly listing limits. |
+| **No exploits or game tampering** | Uses the same WebSocket protocol as the official web app. Never reads/edits process memory or alters server RNG. |
+| **No server flooding** | Respects combat timers, Pokémon Center cooldowns, `/hunt` switch delays and Twitch/Kick `Retry-After` rate limits. |
+
+> [!IMPORTANT]
+> **Two rules depend on you:**
+> - **No VPNs, VPS or proxies**: PokeIdle Terms forbid them. Always run on your home PC or mobile device using your residential connection.
+> - **4 accounts maximum total** across all devices on your network.
+
+---
+
+## Performance &amp; RAM Footprint
+
+Standard multi-account tools keep multiple Chromium/WebView2 tabs and live video streams rendering simultaneously, pushing memory usage past **2 GB+ RAM**. **Nexo PokeBot** moves idle farming and stream tracking to lightweight direct protocols and loads visual game windows only when needed:
+
+| Setup | Average RAM | Savings vs. Typical Apps | CPU / GPU Load | How It Works |
+| --- | --- | --- | --- | --- |
+| **Typical WebView2 / Browser Tabs** | **~2 GB+ RAM** | Baseline | High (DOM + video decoding) | 4 game windows + dozens of open stream tabs |
+| **Nexo PokeBot Hub (4 accounts + ~40 streams)** | **~400 MB RAM** | **~5x less RAM** | Very low | Electron Hub + WebSocket engine + headless stream protocol |
+| **Nexo PokeBot Ultra-Eco (1 Process)** | **~60 MB RAM total** | **~33x less RAM** | Minimal (0% GPU) | Single Node process running all 4 accounts &amp; streams |
+
+```mermaid
+flowchart LR
+  Hub["Nexo PokeBot Hub (~400 MB RAM)"] --> WS["4 Accounts via Native WebSocket (Catch, Restock, Pass, Prey, Center)"]
+  Hub --> Streams["Lightweight Stream Engine (~40 Twitch &amp; Kick channels, no video)"]
+  Hub --> Webview["Embedded Game + /hunt (on demand, closes in Eco Mode)"]
+  Eco["Ultra-Eco Mode 1 Process (~60 MB RAM)"] --> WS
+  Eco --> Streams
+```
+
+---
+
+## More Views
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/telas/paineis.webp" alt="Cards view across 4 accounts" /><br /><sub><b>Cards View</b>: overview of all 4 accounts alongside the Activity feed.</sub></td>
+    <td width="50%"><img src="docs/telas/destaque-1-3.webp" alt="Focus 1+3 Grid layout" /><br /><sub><b>Focus 1+3</b>: play actively on 1 account while 3 farm in Eco Mode.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/telas/automacao-e-consultor.webp" alt="Automation tab and Economy Advisor" /><br /><sub><b>Automation &amp; Economy Advisor</b>: routines, presets, limits and 7-day market valuation.</sub></td>
+    <td width="50%"><img src="docs/telas/lives.webp" alt="Live Streams buff manager" /><br /><sub><b>Live Streams</b>: smart buff manager (XP, Catch &amp; Shiny) across Twitch and Kick.</sub></td>
+  </tr>
+</table>
+
+---
+
+## Installation &amp; Usage
+
+### Option 1: Prebuilt Windows Package (no Node.js required)
+
+1. Download **`Nexo-PokeBot-v1.0.26.zip`** from [GitHub Releases](https://github.com/felipegakkeku/nexo-pokebot/releases/latest).
+2. **Extract the entire ZIP** into a local folder (e.g. `C:\Nexo-PokeBot`). Do not launch the `.exe` directly inside the archive.
+3. Launch **`Nexo PokeBot.exe`**.
+4. Open the top-right **More (`⋯`)** menu or **Settings** to switch the interface to **English** right away!
+5. Click **Open Embedded** (or use **Connections**) to sign into Accounts 1 to 4, or run **`Recuperar Sessoes Nexo PokeBot.bat`** to import existing sessions from PokeIdleMulti, IdleDeck or PokeGrid.
+
+### Option 2: Run from Source
+
+Requirement: **Node.js 24 LTS** on Windows.
+
+```powershell
+npm.cmd ci          # install exact dependencies
+npm.cmd run hub     # launch full Electron Hub
+npm.cmd run eco     # launch Ultra-Eco 1-process daemon (~60 MB RAM)
+npm.cmd run check   # run ESLint + build + 511 automated tests
+```
+
+---
+
+## Architecture
+
+| Path | Role |
+| --- | --- |
+| [`src/electron/`](src/electron/) | Electron desktop UI (`main.mjs`, `renderer.html`, `renderer.js`, `hub-ui.js`, `i18n.js`, `minihud.js`) with 4 isolated sessions, live PT-BR/EN switcher, Mini-HUD and `/hunt`. |
+| [`src/headless/`](src/headless/) | WebSocket farm engine (`protocol-engine.mjs`), HTTP/API server (`gui-server.mjs`), multi-account daemon (`multi-daemon.mjs`), LAN mobile server (`mobile-daemon.mjs`) and `/hunt` worker. |
+| [`src/modules/`](src/modules/) | Shared automation logic (`capture.js`, `restock.js`, `live-rewards.js`, `prey.js`, `boss-loot.js`, `trainer.js`, `sniper.js`, `advisor.js`, `tower.js`, etc.). |
+| [`src/desktop/`](src/desktop/) | Windows C# launcher (`PokeBotApp.cs`), PE icon branding (`brand-runtime.mjs`), Ed25519 release verification and clean ZIP packager. |
+| [`tests/`](tests/) | **511 automated tests** (`node --test` + `jsdom`) covering protocol, streams, Tower, Sniper, Trainer, full i18n coverage, signed updates and HUD. |
+
+---
+
+## Community &amp; Ecosystem Credits
+
+Built for the **[PokeIdle (`pokeidle.io`)](https://pokeidle.io/app)** community, inspired by and compatible with open ecosystem tools:
+
+- **[PokeGrid (`soufoka/PokeGrid`)](https://github.com/soufoka/PokeGrid)** &amp; **[PokeGrid-source](https://github.com/soufoka/PokeGrid-source)**
+- **[pokeidleDeck (`darlanhms/pokeidleDeck`)](https://github.com/darlanhms/pokeidleDeck)**
+- **[PokeIdleMulti (`artbruno35/PokeIdleMulti`)](https://github.com/artbruno35/PokeIdleMulti)**
+- **[PokéIdle Hub &amp; `/hunt for PokeIdle`](https://pokeidleguide.io/#hunt)**
+
+---
+
+## Support the Project
+
+Nexo PokeBot is 100% free, ad-free and open source (MIT). If it saves your RAM and levels up your daily farm, consider supporting ongoing development:
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🌎 International / Card Support</h3>
+      <p>Support from any country via card or Mercado Pago:</p>
+      <p><a href="https://link.mercadopago.com.br/felipeelesbao"><img src="https://img.shields.io/badge/Support%20via-Mercado%20Pago-009ee3?style=for-the-badge&logo=mercadopago&logoColor=white" alt="Support via Mercado Pago" /></a></p>
+      <p><b>Direct link:</b> <a href="https://link.mercadopago.com.br/felipeelesbao"><code>link.mercadopago.com.br/felipeelesbao</code></a></p>
+      <hr />
+      <h3>🎮 In-Game &amp; GitHub</h3>
+      <ul>
+        <li>Send Gold/Orbs to <b><code>"gake"</code></b> in PokeIdle 😄</li>
+        <li>Drop a ⭐ <b>Star</b> on this repository!</li>
+        <li>Open an Issue with feedback, bugs or ideas.</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top" align="center">
+      <h3>🇧🇷 Brazil (Pix)</h3>
+      <img src="docs/pix-qr.png" alt="QR Code Pix" width="165" />
+      <br /><br />
+      <b>Pix Random Key</b>
+      <pre>0a2a3538-4d9e-4eeb-836e-5ee6136ab7ff</pre>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Author &amp; License
+
+Created by **Felipe** (`"gake"` in PokeIdle) · [LinkedIn](https://www.linkedin.com/in/felipeelesbao/) · [GitHub](https://github.com/felipegakkeku/nexo-pokebot)
+
+Released under the **MIT License**. See [LICENSE](LICENSE) for details.
