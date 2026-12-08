@@ -19,6 +19,7 @@ let viewMode = 'split'; // 'split' | 'grid' | 'panel-only' | 'panels-grid'
 let snapshots = {};
 let webviewPreloadUrl = '';
 let awakeEnabled = false;
+let autoStartState = { supported: true, enabled: false, startMinimized: false };
 const webviews = new Map(); // account -> webview element
 const dirtyByAcc = { 1: false, 2: false, 3: false, 4: false };
 let sharedHunts = [];
@@ -7007,6 +7008,22 @@ function wireEvents() {
         awakeEnabled = await window.pokeHub.setAwake(!awakeEnabled);
         $('btnAwake').classList.toggle('active-toggle', awakeEnabled);
     });
+    $('btnAutoStart')?.addEventListener('click', async () => {
+        if (typeof window.pokeHub.setAutoStart !== 'function') return;
+        const next = await window.pokeHub.setAutoStart({ enabled: !autoStartState.enabled });
+        if (next) syncAutoStartUi(next);
+        if (next?.ok === false && next?.error) {
+            showToast({ kind: 'warn', title: 'Iniciar com o Windows', text: next.error });
+        }
+    });
+    $('btnAutoStartMin')?.addEventListener('click', async () => {
+        if (typeof window.pokeHub.setAutoStart !== 'function' || !autoStartState.enabled) return;
+        const next = await window.pokeHub.setAutoStart({
+            enabled: true,
+            startMinimized: !autoStartState.startMinimized,
+        });
+        if (next) syncAutoStartUi(next);
+    });
 
     $('btnStartHeadless').addEventListener('click', async () => {
         await runAccountAction(activeAccount, webviews.has(activeAccount) ? 'eco' : 'start');
@@ -8444,10 +8461,33 @@ function wireJornadaPilot() {
     window.pokeHub.onJornadaAlert(({ text }) => showToast({ title: 'Jornada PokeNex', text }));
 }
 
+function syncAutoStartUi(nextState = autoStartState) {
+    autoStartState = {
+        supported: nextState?.supported !== false,
+        enabled: Boolean(nextState?.enabled),
+        startMinimized: Boolean(nextState?.startMinimized),
+    };
+    const btnAutoStart = $('btnAutoStart');
+    const btnAutoStartMin = $('btnAutoStartMin');
+    if (btnAutoStart) {
+        btnAutoStart.disabled = !autoStartState.supported;
+        btnAutoStart.classList.toggle('active-toggle', autoStartState.enabled);
+        btnAutoStart.setAttribute('aria-checked', String(autoStartState.enabled));
+    }
+    if (btnAutoStartMin) {
+        btnAutoStartMin.disabled = !autoStartState.supported || !autoStartState.enabled;
+        btnAutoStartMin.classList.toggle('active-toggle', autoStartState.startMinimized);
+        btnAutoStartMin.setAttribute('aria-checked', String(autoStartState.startMinimized));
+    }
+}
+
 async function init() {
     webviewPreloadUrl = await window.pokeHub.getWebviewPreload();
     wireEvents();
     wireJornadaPilot();
+    if (typeof window.pokeHub.getAutoStart === 'function') {
+        window.pokeHub.getAutoStart().then(syncAutoStartUi).catch(() => {});
+    }
     if (typeof window.pokeHub.getUpdateState === 'function') {
         window.pokeHub.getUpdateState().then(renderUpdateUi).catch(() => {});
     }

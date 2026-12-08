@@ -2487,6 +2487,7 @@ kbd {
   background: transparent; color: var(--text-soft); font: 600 var(--fs-md) var(--font); text-align: left; cursor: pointer;
 }
 .menu-item:hover { background: var(--hover); color: var(--text); }
+.menu-item:disabled { opacity: 0.45; cursor: default; pointer-events: none; }
 .menu-item kbd { margin-left: auto; }
 .menu-item[role="menuitemcheckbox"]::after {
   content: ''; width: 26px; height: 14px; border-radius: var(--r-pill); flex-shrink: 0; margin-left: 8px;

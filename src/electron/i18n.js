@@ -1341,6 +1341,11 @@
         'Simulando comparação...': 'Simulating comparison...',
         'Não foi possível calcular o preço agora.': 'Could not calculate price right now.',
         'Não foi possível simular a comparação agora.': 'Could not simulate comparison right now.',
+        'Iniciar com o Windows': 'Start with Windows',
+        'Abrir o Nexo PokeBot automaticamente ao ligar o Windows': 'Launch Nexo PokeBot automatically when Windows starts',
+        'Iniciar minimizado na bandeja': 'Start minimized to tray',
+        'Quando iniciar com o Windows, abrir direto na bandeja sem mostrar janela': 'When launched at Windows startup, start directly in system tray without showing window',
+        'Inicialização automática suportada apenas no Windows e macOS.': 'Automatic startup is supported only on Windows and macOS.',
     };
 
     const translateRecursive = (text) => translateLine(String(text || '').trim());

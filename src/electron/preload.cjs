@@ -39,6 +39,8 @@ contextBridge.exposeInMainWorld('pokeHub', {
     minimizeToTray: () => ipcRenderer.invoke('hub:window-minimize-tray'),
     setAwake: (enabled) => ipcRenderer.invoke('hub:awake-set', Boolean(enabled)),
     setMinToTray: (enabled) => ipcRenderer.invoke('hub:mintray-set', Boolean(enabled)),
+    getAutoStart: () => ipcRenderer.invoke('hub:autostart-get'),
+    setAutoStart: (opts) => ipcRenderer.invoke('hub:autostart-set', opts || {}),
     openExternal: (url, account) => ipcRenderer.invoke('hub:open-external', url, account),
     getSoundConfig: () => ipcRenderer.invoke('hub:sound-get'),
     setSoundConfig: (patch) => ipcRenderer.invoke('hub:sound-set', patch || {}),

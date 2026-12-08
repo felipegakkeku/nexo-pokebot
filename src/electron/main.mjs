@@ -17,6 +17,7 @@ import { ensureHuntExtension } from '../headless/hunt-ext-install.mjs';
 import { createHeadlessHuntGuideEvaluator, findHuntExtensionDir } from '../headless/hunt-guide.mjs';
 import { loadAppIconBuffer } from '../desktop/build-exe.mjs';
 import { pickNewAvisos, readSeenAvisos, runAvisosStream, saveSeenAvisos } from '../desktop/avisos.mjs';
+import { buildAutoStartLoginSettings, readStartupPrefs, shouldStartHidden, writeStartupPrefs } from '../desktop/autostart.mjs';
 import { checkMainAhead,discardStagedMain, isMainSyncEnabled, markMainApplyAttempt, readMainSyncState, setMainSyncEnabled, stageMainCommit, stagedMainReady } from '../desktop/main-sync.mjs';
 import {
     checkForUpdate,
@@ -494,7 +495,94 @@ async function startAccountServer(account) {
 }
 
 const MOBILE_PREFS_PATH = join(DATA_ROOT, '.pokebot-mobile-prefs.json');
+const STARTUP_PREFS_PATH = join(DATA_ROOT, '.pokebot-startup-prefs.json');
 let mobileSyncServer = null;
+
+function getAutoStartPaths() {
+    return {
+        isPackaged: app.isPackaged,
+        execPath: process.execPath,
+        mainScriptPath: join(HERE, 'main.mjs'),
+    };
+}
+
+function readAppLoginItemEnabled(startMinimized) {
+    if (typeof app.getLoginItemSettings !== 'function') return false;
+    try {
+        const target = buildAutoStartLoginSettings({
+            enabled: true,
+            startMinimized,
+            ...getAutoStartPaths(),
+        });
+        const info = app.getLoginItemSettings({
+            path: target.path,
+            args: target.args,
+        });
+        return Boolean(info?.openAtLogin);
+    } catch {
+        return false;
+    }
+}
+
+function getAutoStartState() {
+    const prefs = readStartupPrefs(STARTUP_PREFS_PATH);
+    const supported = process.platform === 'win32' || process.platform === 'darwin';
+    if (!supported || typeof app.getLoginItemSettings !== 'function') {
+        return {
+            supported: false,
+            enabled: false,
+            startMinimized: Boolean(prefs.startMinimized),
+        };
+    }
+    const normalOn = readAppLoginItemEnabled(false);
+    const minOn = readAppLoginItemEnabled(true);
+    const enabled = normalOn || minOn;
+    const startMinimized = minOn ? true : (normalOn ? false : Boolean(prefs.startMinimized));
+    return {
+        supported: true,
+        enabled,
+        startMinimized,
+    };
+}
+
+function applyAutoStartState({ enabled, startMinimized } = {}) {
+    const current = getAutoStartState();
+    const nextEnabled = typeof enabled === 'boolean' ? enabled : current.enabled;
+    const nextMin = typeof startMinimized === 'boolean' ? startMinimized : current.startMinimized;
+    writeStartupPrefs(STARTUP_PREFS_PATH, { startMinimized: nextMin });
+    if (!current.supported || typeof app.setLoginItemSettings !== 'function') {
+        return {
+            ok: false,
+            error: 'Inicialização automática suportada apenas no Windows e macOS.',
+            ...getAutoStartState(),
+        };
+    }
+    const paths = getAutoStartPaths();
+    for (const flagState of [false, true]) {
+        try {
+            const clearSettings = buildAutoStartLoginSettings({
+                enabled: false,
+                startMinimized: flagState,
+                ...paths,
+            });
+            app.setLoginItemSettings(clearSettings);
+        } catch {
+            // ignore
+        }
+    }
+    if (nextEnabled) {
+        const enableSettings = buildAutoStartLoginSettings({
+            enabled: true,
+            startMinimized: nextMin,
+            ...paths,
+        });
+        app.setLoginItemSettings(enableSettings);
+    }
+    return {
+        ok: true,
+        ...getAutoStartState(),
+    };
+}
 
 function readMobileSyncPrefs() {
     try {
@@ -2712,6 +2800,10 @@ function registerIpcHandlers() {
         return minToTray;
     });
 
+    ipcMain.handle('hub:autostart-get', () => getAutoStartState());
+
+    ipcMain.handle('hub:autostart-set', (_ev, opts = {}) => applyAutoStartState(opts));
+
     ipcMain.handle('hub:popout', (_ev, { panel, account } = {}) => openPopout(String(panel || ''), account));
     ipcMain.handle('hub:minihud-toggle', (_ev, force) => toggleMiniHud(typeof force === 'boolean' ? force : null));
     ipcMain.handle('hub:minihud-state', () => Boolean(miniHudWindow));
@@ -2877,9 +2969,15 @@ async function createMainWindow() {
         },
     });
 
+    const startHidden = shouldStartHidden(process.argv, { hasTray: Boolean(tray) });
+    if (startHidden) {
+        hubWindowVisible = false;
+        syncWebviewThrottling();
+    }
+
     mainWindow.once('ready-to-show', () => {
         if (!mainWindow || mainWindow.isDestroyed()) return;
-        mainWindow.show();
+        if (!startHidden) mainWindow.show();
     });
 
     mainWindow.on('minimize', () => {
@@ -2905,7 +3003,9 @@ async function createMainWindow() {
     });
 
     await mainWindow.loadFile(join(HERE, 'renderer.html'));
-    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
+    if (startHidden) {
+        sendHubVisibility();
+    } else if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
         mainWindow.show();
     }
 }
@@ -2969,9 +3069,9 @@ app.whenReady().then(async () => {
     // Garante o /hunt mesmo para quem nunca instalou a extensão no navegador (roda em segundo plano).
     void syncHuntExtension();
     setInterval(() => void syncHuntExtension(), 6 * 3600_000).unref?.();
+    setupTray();
     await createMainWindow();
     startJornadaPilot();
-    setupTray();
     startAutoChestWatcher();
     startLiveWatchManager();
     startSoundWatcher();
