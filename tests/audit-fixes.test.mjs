@@ -25,6 +25,7 @@ import {
     evaluateSeasonalTeamSwap,
     evaluateAutoOutlandTier,
 } from '../src/headless/protocol-engine.mjs';
+import { fetchSpeciesCatalog, SPECIES_CACHE_VERSION } from '../src/headless/market-base.mjs';
 import {
     killsPorHora,
     analyzeNativeHunts,
@@ -430,6 +431,57 @@ test('audit-fixes: hunt-guide invalida cache por buffs/equipamentos e repassa pr
     }
 });
 
+test('audit-fixes: sacrificioShiny nao duplica multiplicador quando bonusXp do servidor ja vem calculado', () => {
+    const nowMs = 1_700_000_000_000;
+    const hunts = [{ slug: 'viridian', nivel: 100, area: 'mapa', especies: [{ pokeId: 10, pontos: 10 }] }];
+    const base = analyzeNativeHunts({
+        hunts,
+        trainer: { level: 200, bonusXp: { pk: 2, tr: 2 } },
+        nowMs,
+    });
+    const withSacShiny = analyzeNativeHunts({
+        hunts,
+        trainer: {
+            level: 200,
+            bonusXp: { pk: 2, tr: 2 },
+            automation: { sacrificioShiny: { ate: nowMs + 60_000 } },
+        },
+        nowMs,
+    });
+    assert.equal(Math.round(withSacShiny.ranked[0].xpPokemonH), Math.round(base.ranked[0].xpPokemonH));
+    assert.ok(withSacShiny.ranked[0].ouroH >= base.ranked[0].ouroH);
+});
+
+test('audit-fixes: fetchSpeciesCatalog preserva attacks slim e incrementa SPECIES_CACHE_VERSION', async () => {
+    assert.ok(SPECIES_CACHE_VERSION >= 3);
+    const mockFetch = async (url) => {
+        if (!String(url).endsWith('/assets/creatures.json')) return { ok: false };
+        return {
+            ok: true,
+            json: async () => ({
+                creatures: [{
+                    pokeId: 6,
+                    name: 'Charizard',
+                    baseHp: 78,
+                    description: 'Ignorado no cache',
+                    attacks: [{ name: 'Flamethrower', power: 90, type: 'FIRE', category: 'SPECIAL', cooldownMs: 2000, learnLevel: 30, extra: 'drop' }],
+                }],
+            }),
+        };
+    };
+    const cat = await fetchSpeciesCatalog(mockFetch);
+    assert.equal(cat.creatures.length, 1);
+    assert.equal(cat.creatures[0].description, undefined);
+    assert.deepEqual(cat.creatures[0].attacks, [{
+        name: 'Flamethrower',
+        power: 90,
+        type: 'FIRE',
+        category: 'SPECIAL',
+        cooldownMs: 2000,
+        learnLevel: 30,
+    }]);
+});
+
 test('audit-fixes: arquivos modificados e novo teste nao contem em-dash (U+2014)', () => {
     const files = [
         'src/headless/pvp-meta.mjs',
@@ -437,6 +489,7 @@ test('audit-fixes: arquivos modificados e novo teste nao contem em-dash (U+2014)
         'src/headless/protocol-engine.mjs',
         'src/headless/native-hunt-analyser.mjs',
         'src/headless/hunt-guide.mjs',
+        'src/headless/market-base.mjs',
         'tests/audit-fixes.test.mjs',
     ];
     for (const rel of files) {

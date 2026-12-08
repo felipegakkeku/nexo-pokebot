@@ -255,7 +255,7 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
     };
 }
 
-export const SPECIES_CACHE_VERSION = 2;
+export const SPECIES_CACHE_VERSION = 3;
 const sharedBases = new Map();
 /**
  * Uma base só por pasta dentro do mesmo processo: as 4 contas do Hub rodam juntas no processo principal,
@@ -283,6 +283,16 @@ export async function fetchSpeciesCatalog(fetchImpl, origin = 'https://pokeidle.
                 if (!c || !Number.isInteger(c.pokeId) || byId.has(c.pokeId)) continue;
                 const slim = {};
                 for (const k of SPECIES_FIELDS) if (c[k] !== undefined) slim[k] = c[k];
+                if (Array.isArray(c.attacks) && c.attacks.length) {
+                    slim.attacks = c.attacks.map((a) => ({
+                        name: a?.name || 'Attack',
+                        power: Number(a?.power) || 0,
+                        type: a?.type || null,
+                        category: a?.category || 'PHYSICAL',
+                        cooldownMs: Number(a?.cooldownMs) || 0,
+                        learnLevel: Number(a?.learnLevel) || 1,
+                    }));
+                }
                 byId.set(c.pokeId, slim);
             }
         } catch {

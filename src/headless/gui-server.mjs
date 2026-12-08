@@ -9152,12 +9152,20 @@ export function createHeadlessController(options = {}) {
                     if (cached) applySpeciesCatalog(cached);
                 } catch { /* sem cache */ }
             }
+            void ensureSpeciesCatalog();
             const state = merger.getState();
             const byId = advisorSpecies?.byId || lastWelcome?.especies || null;
+            const welcomeById = lastWelcome?.especies || null;
+            const lookupSpecIn = (src, numId) => (!src || !numId ? null : (src instanceof Map ? (src.get(numId) || null) : (src[numId] || src[String(numId)] || null)));
             const resolveSpec = (id) => {
                 const numId = Number(id);
-                if (!numId || !byId) return null;
-                return byId instanceof Map ? (byId.get(numId) || null) : (byId[numId] || byId[String(numId)] || null);
+                const primary = lookupSpecIn(byId, numId);
+                const secondary = lookupSpecIn(welcomeById, numId);
+                if (!primary) return secondary;
+                if (!Array.isArray(primary.attacks) && Array.isArray(secondary?.attacks)) {
+                    return { ...primary, attacks: secondary.attacks };
+                }
+                return primary;
             };
             const accountPokes = Array.isArray(state?.pokemons) ? state.pokemons : [];
             const findAccountPoke = (id) => accountPokes.find((p) => p && String(p.id) === String(id)) || null;

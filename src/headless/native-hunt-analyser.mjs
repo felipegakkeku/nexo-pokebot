@@ -442,6 +442,7 @@ function speciesStoneChance(esp, hunt, parentOf) {
 function computeXpAndLootMultipliers(trainer, nowMs) {
     if (!trainer) return { multPk: 1, multTr: 1, bonusLootPct: 0, multShiny: 1 };
     const b = trainer.bonusXp;
+    const sacShinyOn = Number(trainer.automation?.sacrificioShiny?.ate || 0) > nowMs;
     let multPk = 1;
     let multTr = 1;
 
@@ -488,15 +489,10 @@ function computeXpAndLootMultipliers(trainer, nowMs) {
             ? Number(loja.atrasados.mult)
             : 1;
         const sacMult = Number(trainer.automation?.sacrificio?.ate ?? trainer.sacrificio?.boostAte ?? 0) > nowMs ? 1.2 : 1;
+        const sacShinyMult = sacShinyOn ? 1.2 : 1;
 
-        multTr = vipMult * boostMult('xp') * guildRank * guildBoost * liveMult * eventTr * atrasados * sacMult;
-        multPk = vipMult * boostMult('pokexp') * guildRank * guildBoost * liveMult * eventPk * atrasados * sacMult;
-    }
-
-    const sacShinyOn = Number(trainer.automation?.sacrificioShiny?.ate || 0) > nowMs;
-    if (sacShinyOn) {
-        multPk *= 1.2;
-        multTr *= 1.2;
+        multTr = vipMult * boostMult('xp') * guildRank * guildBoost * liveMult * eventTr * atrasados * sacMult * sacShinyMult;
+        multPk = vipMult * boostMult('pokexp') * guildRank * guildBoost * liveMult * eventPk * atrasados * sacMult * sacShinyMult;
     }
 
     const loja = trainer.loja ?? {};

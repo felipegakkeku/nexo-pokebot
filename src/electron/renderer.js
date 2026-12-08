@@ -7435,9 +7435,19 @@ function wireEvents() {
             `</div>${cmpHtml}`);
     };
     $('gtPvpAccountPoke')?.addEventListener('change', (ev) => {
-        const hasAcc = Boolean(ev.target.value);
+        const val = ev.target.value;
+        const hasAcc = Boolean(val);
         $('gtPvpManualFields')?.classList.toggle('hidden', hasAcc);
         $('gtPvpShiny')?.closest('label')?.classList.toggle('hidden', hasAcc);
+        if (hasAcc) {
+            const curSnap = snapshots[activeAccount];
+            const accPoke = [...getTeamChoices(curSnap), ...(curSnap?.xpTrainer?.availablePokemons || [])].find((p) => String(p.id) === String(val));
+            const curLv = Number(accPoke?.level || 0);
+            const tgtInput = $('gtPvpTargetLevel');
+            if (tgtInput && curLv > 0 && Number(tgtInput.value || 0) <= curLv) {
+                tgtInput.value = String(Math.min(99999, curLv + 100));
+            }
+        }
     });
     $('gtPvpPresets')?.addEventListener('click', (ev) => {
         const btn = ev.target.closest('button');
