@@ -6069,10 +6069,16 @@ function renderAutomationExtras(data) {
             $('acShiny').checked = Boolean(acRule.shiny?.on ?? acRule.shiny ?? true);
             $('acPotencial').checked = Boolean(acRule.potencial?.on);
             $('acAutoVendaDepot').checked = Boolean(autoVenda);
-            $('acPotencia').value = String(acRule.pot ? (acRule.pot.on ? acRule.pot.min : 0) : (acRule.potenciaMin ?? 4));
-            $('acQualidade').value = String(acRule.qual ? (acRule.qual.on ? acRule.qual.min : 0) : (acRule.qualidadeMin ?? 0));
+            const rawPot = Number(acRule.pot ? (acRule.pot.on ? acRule.pot.min : 0) : (acRule.potenciaMin ?? 4));
+            $('acPotencia').value = [2, 3, 4, 5].includes(rawPot) ? String(rawPot) : '0';
+            const rawQual = acRule.qual ? (acRule.qual.on ? Number(acRule.qual.min) : 0) : Number(acRule.qualidadeMin ?? 0);
+            const roundedQual = Math.round(rawQual * 10) / 10;
+            $('acQualidade').value = [1.1, 1.3, 1.5, 1.6].includes(roundedQual) ? String(roundedQual) : '0';
             $('acNotaMin').value = String(acRule.nota ? (acRule.nota.on || acRule.potencial?.on ? acRule.nota.min : 0) : (acRule.notaMin ?? 0));
-            for (const field of document.querySelectorAll('[data-ac-iv]')) field.value = String(acRule.iv?.on ? acRule.iv.min?.[field.dataset.acIv] ?? 0 : 0);
+            for (const field of document.querySelectorAll('[data-ac-iv]')) {
+                const ivVal = acRule.iv?.on ? Math.trunc(Number(acRule.iv.min?.[field.dataset.acIv] ?? 1)) : 0;
+                field.value = String(ivVal > 1 ? Math.min(32, ivVal) : 0);
+            }
         }
     }
 
@@ -7005,8 +7011,7 @@ function wireEvents() {
     }
     $('btnTray').addEventListener('click', () => window.pokeHub.minimizeToTray());
     $('btnAwake').addEventListener('click', async () => {
-        awakeEnabled = await window.pokeHub.setAwake(!awakeEnabled);
-        $('btnAwake').classList.toggle('active-toggle', awakeEnabled);
+        syncAwakeUi(await window.pokeHub.setAwake(!awakeEnabled));
     });
     $('btnAutoStart')?.addEventListener('click', async () => {
         if (typeof window.pokeHub.setAutoStart !== 'function') return;
@@ -8045,22 +8050,28 @@ function wireEvents() {
     };
     const applyNativeCollection = async (accounts, previewOnly = false) => {
         if (collectionFields.some((field) => !field.reportValidity())) return;
-        const pot = Number($('acPotencia').value);
-        const qual = Number($('acQualidade').value);
-        const nota = Number($('acNotaMin').value);
+        const potParsed = Math.round(Number($('acPotencia').value));
+        const pot = [2, 3, 4, 5].includes(potParsed) ? potParsed : 0;
+        const qualParsed = Math.round(Number($('acQualidade').value) * 10) / 10;
+        const qual = [1.1, 1.3, 1.5, 1.6].includes(qualParsed) ? qualParsed : 0;
+        const notaRaw = Number($('acNotaMin').value);
+        const nota = Number.isFinite(notaRaw) && notaRaw > 0 ? Math.round(Math.min(10, notaRaw) * 1000) / 1000 : 0;
         const potencial = $('acPotencial').checked;
         if (potencial && nota <= 0) {
             setText($('autoColecaoResult'), 'Informe uma nota mínima para usar a nota potencial.');
             return;
         }
-        const iv = Object.fromEntries(ivFields.map((field) => [field.dataset.acIv, Number(field.value)]));
+        const iv = Object.fromEntries(ivFields.map((field) => {
+            const parsed = Math.trunc(Number(field.value) || 0);
+            return [field.dataset.acIv, Math.min(32, Math.max(1, parsed || 1))];
+        }));
         const regra = {
             lendario: { on: $('acLendario').checked },
             shiny: { on: $('acShiny').checked },
             pot: { on: pot > 0, min: pot || 4 },
             qual: { on: qual > 0, min: qual || 1.5 },
-            iv: { on: Object.values(iv).some((min) => min > 0), min: iv },
-            nota: { on: nota > 0, min: nota || 9 },
+            iv: { on: Object.values(iv).some((min) => min > 1), min: iv },
+            nota: { on: nota > 0, min: nota || 3.5 },
             potencial: { on: potencial },
         };
         const ativo = $('acAutoVendaDepot').checked;
@@ -8095,8 +8106,8 @@ function wireEvents() {
                     return Object.entries(regra).every(([key, criterion]) => {
                         const current = applied?.[key];
                         if (current?.on !== criterion.on) return false;
-                        if (key === 'iv') return !criterion.on || Object.entries(iv).every(([stat, min]) => Number(current.min?.[stat] ?? 0) === min);
-                        return criterion.min == null || (!criterion.on && !(key === 'nota' && potencial)) || Number(current.min) === criterion.min;
+                        if (key === 'iv') return !criterion.on || Object.entries(iv).every(([stat, min]) => Number(current.min?.[stat] ?? 1) === min);
+                        return criterion.min == null || (!criterion.on && !(key === 'nota' && potencial)) || Math.abs(Number(current.min) - criterion.min) < 1e-6;
                     });
                 });
                 if (!confirmed) return `Conta ${acc} · regra sem confirmação`;
@@ -8461,6 +8472,14 @@ function wireJornadaPilot() {
     window.pokeHub.onJornadaAlert(({ text }) => showToast({ title: 'Jornada PokeNex', text }));
 }
 
+function syncAwakeUi(enabled) {
+    awakeEnabled = Boolean(enabled);
+    const btn = $('btnAwake');
+    if (!btn) return;
+    btn.classList.toggle('active-toggle', awakeEnabled);
+    btn.setAttribute('aria-checked', String(awakeEnabled));
+}
+
 function syncAutoStartUi(nextState = autoStartState) {
     autoStartState = {
         supported: nextState?.supported !== false,
@@ -8485,6 +8504,9 @@ async function init() {
     webviewPreloadUrl = await window.pokeHub.getWebviewPreload();
     wireEvents();
     wireJornadaPilot();
+    if (typeof window.pokeHub.getAwake === 'function') {
+        window.pokeHub.getAwake().then(syncAwakeUi).catch(() => {});
+    }
     if (typeof window.pokeHub.getAutoStart === 'function') {
         window.pokeHub.getAutoStart().then(syncAutoStartUi).catch(() => {});
     }

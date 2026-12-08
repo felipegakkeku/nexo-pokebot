@@ -611,11 +611,11 @@ test('Aparência altera o tema do Hub e cor de destaque se aplica apenas à cont
     const { window, element, click, change } = await mountHub(t);
     await click('#btnSettings');
     await click('[data-settings-tab="appearance"]');
+    assert.equal(window.document.querySelector('[data-settings-tab="accent"]'), null);
     await click('[data-theme-pick="grafite"]');
     assert.equal(window.nexoIcons.getTheme(), 'grafite');
     assert.equal(element('[data-theme-pick="grafite"]').getAttribute('aria-checked'), 'true');
 
-    await click('[data-settings-tab="accent"]');
     await change('#automationSettingsAccount', '2');
     const activeAccent = window.nexoIcons.accountAccent(1);
     await click('[data-accent-pick="rosa"]');

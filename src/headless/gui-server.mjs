@@ -19,6 +19,7 @@ import { fetchSpeciesCatalog, getSharedMarketBase, SPECIES_CACHE_VERSION } from 
 import { createAuctionMonitor } from './auction.mjs';
 import { adviseItems, advisePokemons, buildSpeciesIndex, capturedRollParts, estimatePokemonPrice, isLegendary, notaOf } from './economy-advisor.mjs';
 import { compareCandidatePokemon, computeDemandRadar, computeXpGoalProjection, pricePokemonDetailed } from './guide-tools.mjs';
+import { sanitizeAutoCollectionRule } from './auto-collection.mjs';
 import { findPokedexEvolutions, planFinalEvolution } from './evolution-plan.mjs';
 import { DROP_DEFAULTS, decideDrop, frameForDecision, marketRulesOf, netOfListing, normalizeDropPatch } from './drop-router.mjs';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -3232,24 +3233,25 @@ export function createHeadlessController(options = {}) {
         return plan;
     };
     const previewAutoCollection = (rule) => {
+        const safeRule = sanitizeAutoCollectionRule(rule);
         const state = merger.getState();
-        if (!state?.nick || !Array.isArray(state.pokemons) || !rule || typeof rule !== 'object') return null;
+        if (!state?.nick || !Array.isArray(state.pokemons) || !safeRule) return null;
         const locked = new Set((state.automation?.pokemonTravado || []).map(String));
         const matches = [];
         for (const pk of state.pokemons) {
             if (!pk || pk.id == null || pk.slot != null || locked.has(String(pk.id))) continue;
             const species = advisorSpecies?.byId.get(Number(pk.speciesId));
             const criteria = [];
-            if (rule.lendario?.on && isLegendary(species, pk.speciesId)) criteria.push('Lendário');
-            if (rule.shiny?.on && pk.shiny) criteria.push('Shiny');
-            if (rule.pot?.on && Number(pk.potencia ?? 1) >= rule.pot.min) criteria.push('Potência');
-            if (rule.qual?.on && Number(pk.quality ?? pk.qualidade) >= rule.qual.min - 1e-9) criteria.push('Qualidade');
-            if (rule.iv?.on && ['hp', 'atk', 'def', 'spAtk', 'spDef', 'speed'].every((key) =>
-                Number(pk.ivs?.[key] ?? 0) >= Number(rule.iv.min?.[key] ?? 0))) criteria.push('IV');
-            if (rule.nota?.on || rule.potencial?.on) {
+            if (safeRule.lendario?.on && isLegendary(species, pk.speciesId)) criteria.push('Lendário');
+            if (safeRule.shiny?.on && pk.shiny) criteria.push('Shiny');
+            if (safeRule.pot?.on && Number(pk.potencia ?? 1) >= safeRule.pot.min) criteria.push('Potência');
+            if (safeRule.qual?.on && Number(pk.quality ?? pk.qualidade) >= safeRule.qual.min - 1e-9) criteria.push('Qualidade');
+            if (safeRule.iv?.on && ['hp', 'atk', 'def', 'spAtk', 'spDef', 'speed'].every((key) =>
+                Number(pk.ivs?.[key] ?? 0) >= Number(safeRule.iv.min?.[key] ?? 1))) criteria.push('IV');
+            if (safeRule.nota?.on || safeRule.potencial?.on) {
                 const current = notaOf(pk, species, advisorSpecies?.ancestorsOf(Number(pk.speciesId)) || []);
-                if (rule.nota?.on && current != null && current >= rule.nota.min - 1e-9) criteria.push('Nota');
-                if (rule.potencial?.on && Math.max(current ?? -1, planOf(pk)?.best?.nota ?? -1) >= rule.nota.min - 1e-9) criteria.push('Potencial');
+                if (safeRule.nota?.on && current != null && current >= safeRule.nota.min - 1e-9) criteria.push('Nota');
+                if (safeRule.potencial?.on && Math.max(current ?? -1, planOf(pk)?.best?.nota ?? -1) >= safeRule.nota.min - 1e-9) criteria.push('Potencial');
             }
             if (criteria.length) matches.push({ name: pk.nome || pk.name || species?.name || `#${pk.id}`, criteria });
         }
@@ -7449,7 +7451,9 @@ export function createHeadlessController(options = {}) {
             return false;
         }
         if (name === 'auto-colecao') {
-            return sendFrame({ t: 'shop.autoColecao', regra: payload?.regra });
+            const regra = sanitizeAutoCollectionRule(payload?.regra);
+            if (!regra) return false;
+            return sendFrame({ t: 'shop.autoColecao', regra });
         }
         if (name === 'auto-venda-depot') {
             return sendFrame({ t: 'shop.autoVendaDepot', ativo: Boolean(payload?.ativo) });

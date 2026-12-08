@@ -9,6 +9,7 @@ import {
     AUTOSTART_FLAG,
     START_MINIMIZED_FLAG,
     buildAutoStartLoginSettings,
+    isBundledAsarApp,
     readStartupPrefs,
     shouldStartHidden,
     writeStartupPrefs,
@@ -54,28 +55,34 @@ test('shouldStartHidden requires --start-minimized and active tray support', () 
     assert.equal(shouldStartHidden([AUTOSTART_FLAG, START_MINIMIZED_FLAG], { hasTray: false }), false);
 });
 
-test('readStartupPrefs and writeStartupPrefs round-trip safely in temp folder', () => {
+test('readStartupPrefs and writeStartupPrefs merge fields without clobbering and detect bundled asar', () => {
     const dir = mkdtempSync(join(tmpdir(), 'nexo-autostart-'));
     try {
         const prefsFile = join(dir, 'nested', '.pokebot-startup-prefs.json');
-        assert.deepEqual(readStartupPrefs(prefsFile), { startMinimized: false });
+        assert.deepEqual(readStartupPrefs(prefsFile), { autoStart: null, startMinimized: false, keepAwake: false });
 
-        const savedOn = writeStartupPrefs(prefsFile, { startMinimized: true });
-        assert.deepEqual(savedOn, { startMinimized: true });
-        assert.deepEqual(readStartupPrefs(prefsFile), { startMinimized: true });
+        const savedOn = writeStartupPrefs(prefsFile, { autoStart: true, startMinimized: true });
+        assert.deepEqual(savedOn, { autoStart: true, startMinimized: true, keepAwake: false });
+
+        const withAwake = writeStartupPrefs(prefsFile, { keepAwake: true });
+        assert.deepEqual(withAwake, { autoStart: true, startMinimized: true, keepAwake: true });
+        assert.deepEqual(readStartupPrefs(prefsFile), { autoStart: true, startMinimized: true, keepAwake: true });
 
         writeFileSync(prefsFile, '{broken-json', 'utf8');
-        assert.deepEqual(readStartupPrefs(prefsFile), { startMinimized: false });
+        assert.deepEqual(readStartupPrefs(prefsFile), { autoStart: null, startMinimized: false, keepAwake: false });
 
-        const savedOff = writeStartupPrefs(prefsFile, { startMinimized: false });
-        assert.deepEqual(savedOff, { startMinimized: false });
-        assert.deepEqual(readStartupPrefs(prefsFile), { startMinimized: false });
+        const savedOff = writeStartupPrefs(prefsFile, { autoStart: false, startMinimized: false, keepAwake: false });
+        assert.deepEqual(savedOff, { autoStart: false, startMinimized: false, keepAwake: false });
+
+        const fakeExe = join(dir, 'Nexo PokeBot.exe');
+        writeFileSync(fakeExe, 'stub', 'utf8');
+        assert.equal(isBundledAsarApp(fakeExe), false);
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }
 });
 
-test('Electron autostart IPC, UI controls, tray order, and i18n keys are wired cleanly', () => {
+test('Electron autostart, keepAwake persistence, menu labels, and i18n keys are wired cleanly', () => {
     const mainSrc = readFileSync(new URL('../src/electron/main.mjs', import.meta.url), 'utf8');
     const preloadSrc = readFileSync(new URL('../src/electron/preload.cjs', import.meta.url), 'utf8');
     const htmlSrc = readFileSync(new URL('../src/electron/renderer.html', import.meta.url), 'utf8');
@@ -83,20 +90,27 @@ test('Electron autostart IPC, UI controls, tray order, and i18n keys are wired c
     const i18nSrc = readFileSync(new URL('../src/electron/i18n.js', import.meta.url), 'utf8');
     const helperSrc = readFileSync(new URL('../src/desktop/autostart.mjs', import.meta.url), 'utf8');
 
+    assert.match(preloadSrc, /getAwake:\s*\(\)\s*=>\s*ipcRenderer\.invoke\('hub:awake-get'\)/);
     assert.match(preloadSrc, /getAutoStart:\s*\(\)\s*=>\s*ipcRenderer\.invoke\('hub:autostart-get'\)/);
     assert.match(preloadSrc, /setAutoStart:\s*\(opts\)\s*=>\s*ipcRenderer\.invoke\('hub:autostart-set'/);
 
+    assert.match(mainSrc, /ipcMain\.handle\('hub:awake-get'/);
     assert.match(mainSrc, /ipcMain\.handle\('hub:autostart-get'/);
     assert.match(mainSrc, /ipcMain\.handle\('hub:autostart-set'/);
+    assert.match(mainSrc, /restoreStartupRuntimePrefs\(\)/);
+    assert.match(mainSrc, /isBundledAsarApp\(process\.execPath\)/);
     assert.ok(
         mainSrc.indexOf('setupTray();') < mainSrc.indexOf('await createMainWindow();'),
         'setupTray() must initialize before createMainWindow() checks tray availability',
     );
 
+    assert.match(htmlSrc, /id="btnAutomationSettings"[^>]*>Configurações<\/button>/);
     assert.match(htmlSrc, /id="btnAutoStart"[^>]*role="menuitemcheckbox"/);
     assert.match(htmlSrc, /id="btnAutoStartMin"[^>]*role="menuitemcheckbox"/);
     assert.match(rendererSrc, /btnAutoStart/);
     assert.match(rendererSrc, /btnAutoStartMin/);
+    assert.match(rendererSrc, /getAwake/);
+    assert.match(rendererSrc, /syncAwakeUi/);
 
     for (const ptLabel of [
         'Iniciar com o Windows',

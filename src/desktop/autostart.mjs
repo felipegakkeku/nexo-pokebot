@@ -1,10 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 export const AUTOSTART_FLAG = '--autostart';
 export const START_MINIMIZED_FLAG = '--start-minimized';
+
+export function isBundledAsarApp(execPath = process.execPath) {
+    const raw = String(execPath || '').trim();
+    if (!raw) return false;
+    try {
+        return existsSync(join(dirname(raw), 'resources', 'app.asar'));
+    } catch {
+        return false;
+    }
+}
 
 function quoteArgIfNeeded(value) {
     const raw = String(value || '').trim();
@@ -42,20 +52,25 @@ export function shouldStartHidden(argv = [], { hasTray = true } = {}) {
 }
 
 export function readStartupPrefs(filePath) {
-    if (!filePath) return { startMinimized: false };
+    if (!filePath) return { autoStart: null, startMinimized: false, keepAwake: false };
     try {
         const parsed = JSON.parse(readFileSync(filePath, 'utf8'));
         return {
+            autoStart: typeof parsed?.autoStart === 'boolean' ? parsed.autoStart : null,
             startMinimized: Boolean(parsed?.startMinimized),
+            keepAwake: Boolean(parsed?.keepAwake),
         };
     } catch {
-        return { startMinimized: false };
+        return { autoStart: null, startMinimized: false, keepAwake: false };
     }
 }
 
-export function writeStartupPrefs(filePath, prefs = {}) {
+export function writeStartupPrefs(filePath, patch = {}) {
+    const current = readStartupPrefs(filePath);
     const normalized = {
-        startMinimized: Boolean(prefs?.startMinimized),
+        autoStart: typeof patch?.autoStart === 'boolean' ? patch.autoStart : current.autoStart,
+        startMinimized: typeof patch?.startMinimized === 'boolean' ? patch.startMinimized : current.startMinimized,
+        keepAwake: typeof patch?.keepAwake === 'boolean' ? patch.keepAwake : current.keepAwake,
     };
     if (!filePath) return normalized;
     try {

@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld('pokeHub', {
     setVisibleWebviews: (accounts) => ipcRenderer.send('hub:webview-visibility', { accounts }),
     replyHuntResult: (queryId, result) => ipcRenderer.send('hub:webview-hunt-result', { queryId, result }),
     minimizeToTray: () => ipcRenderer.invoke('hub:window-minimize-tray'),
+    getAwake: () => ipcRenderer.invoke('hub:awake-get'),
     setAwake: (enabled) => ipcRenderer.invoke('hub:awake-set', Boolean(enabled)),
     setMinToTray: (enabled) => ipcRenderer.invoke('hub:mintray-set', Boolean(enabled)),
     getAutoStart: () => ipcRenderer.invoke('hub:autostart-get'),

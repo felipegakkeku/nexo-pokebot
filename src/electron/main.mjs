@@ -17,7 +17,7 @@ import { ensureHuntExtension } from '../headless/hunt-ext-install.mjs';
 import { createHeadlessHuntGuideEvaluator, findHuntExtensionDir } from '../headless/hunt-guide.mjs';
 import { loadAppIconBuffer } from '../desktop/build-exe.mjs';
 import { pickNewAvisos, readSeenAvisos, runAvisosStream, saveSeenAvisos } from '../desktop/avisos.mjs';
-import { buildAutoStartLoginSettings, readStartupPrefs, shouldStartHidden, writeStartupPrefs } from '../desktop/autostart.mjs';
+import { buildAutoStartLoginSettings, isBundledAsarApp, readStartupPrefs, shouldStartHidden, writeStartupPrefs } from '../desktop/autostart.mjs';
 import { checkMainAhead,discardStagedMain, isMainSyncEnabled, markMainApplyAttempt, readMainSyncState, setMainSyncEnabled, stageMainCommit, stagedMainReady } from '../desktop/main-sync.mjs';
 import {
     checkForUpdate,
@@ -500,19 +500,20 @@ let mobileSyncServer = null;
 
 function getAutoStartPaths() {
     return {
-        isPackaged: app.isPackaged,
+        isPackaged: isBundledAsarApp(process.execPath),
         execPath: process.execPath,
         mainScriptPath: join(HERE, 'main.mjs'),
     };
 }
 
-function readAppLoginItemEnabled(startMinimized) {
+function readAppLoginItemEnabled(startMinimized, isPackagedOverride = isBundledAsarApp(process.execPath)) {
     if (typeof app.getLoginItemSettings !== 'function') return false;
     try {
         const target = buildAutoStartLoginSettings({
             enabled: true,
             startMinimized,
             ...getAutoStartPaths(),
+            isPackaged: isPackagedOverride,
         });
         const info = app.getLoginItemSettings({
             path: target.path,
@@ -521,6 +522,24 @@ function readAppLoginItemEnabled(startMinimized) {
         return Boolean(info?.openAtLogin);
     } catch {
         return false;
+    }
+}
+
+function clearAllAutoStartEntries(paths = getAutoStartPaths()) {
+    for (const packagedFlag of [false, true]) {
+        for (const flagState of [false, true]) {
+            try {
+                const clearSettings = buildAutoStartLoginSettings({
+                    enabled: false,
+                    startMinimized: flagState,
+                    ...paths,
+                    isPackaged: packagedFlag,
+                });
+                app.setLoginItemSettings(clearSettings);
+            } catch {
+                // ignore
+            }
+        }
     }
 }
 
@@ -534,10 +553,13 @@ function getAutoStartState() {
             startMinimized: Boolean(prefs.startMinimized),
         };
     }
-    const normalOn = readAppLoginItemEnabled(false);
-    const minOn = readAppLoginItemEnabled(true);
-    const enabled = normalOn || minOn;
-    const startMinimized = minOn ? true : (normalOn ? false : Boolean(prefs.startMinimized));
+    const normalOn = readAppLoginItemEnabled(false) || readAppLoginItemEnabled(false, true);
+    const minOn = readAppLoginItemEnabled(true) || readAppLoginItemEnabled(true, true);
+    const osEnabled = normalOn || minOn;
+    const enabled = typeof prefs.autoStart === 'boolean' ? prefs.autoStart : osEnabled;
+    const startMinimized = typeof prefs.autoStart === 'boolean'
+        ? Boolean(prefs.startMinimized)
+        : (minOn ? true : (normalOn ? false : Boolean(prefs.startMinimized)));
     return {
         supported: true,
         enabled,
@@ -549,7 +571,7 @@ function applyAutoStartState({ enabled, startMinimized } = {}) {
     const current = getAutoStartState();
     const nextEnabled = typeof enabled === 'boolean' ? enabled : current.enabled;
     const nextMin = typeof startMinimized === 'boolean' ? startMinimized : current.startMinimized;
-    writeStartupPrefs(STARTUP_PREFS_PATH, { startMinimized: nextMin });
+    writeStartupPrefs(STARTUP_PREFS_PATH, { autoStart: nextEnabled, startMinimized: nextMin });
     if (!current.supported || typeof app.setLoginItemSettings !== 'function') {
         return {
             ok: false,
@@ -558,18 +580,7 @@ function applyAutoStartState({ enabled, startMinimized } = {}) {
         };
     }
     const paths = getAutoStartPaths();
-    for (const flagState of [false, true]) {
-        try {
-            const clearSettings = buildAutoStartLoginSettings({
-                enabled: false,
-                startMinimized: flagState,
-                ...paths,
-            });
-            app.setLoginItemSettings(clearSettings);
-        } catch {
-            // ignore
-        }
-    }
+    clearAllAutoStartEntries(paths);
     if (nextEnabled) {
         const enableSettings = buildAutoStartLoginSettings({
             enabled: true,
@@ -580,8 +591,41 @@ function applyAutoStartState({ enabled, startMinimized } = {}) {
     }
     return {
         ok: true,
-        ...getAutoStartState(),
+        supported: true,
+        enabled: nextEnabled,
+        startMinimized: nextMin,
     };
+}
+
+function setKeepAwake(enabled, { persist = true } = {}) {
+    const want = Boolean(enabled);
+    if (want && awakeId === null) {
+        awakeId = powerSaveBlocker.start('prevent-app-suspension');
+    } else if (!want && awakeId !== null) {
+        try { powerSaveBlocker.stop(awakeId); } catch { /* ignore */ }
+        awakeId = null;
+    }
+    const active = awakeId !== null;
+    if (persist) {
+        writeStartupPrefs(STARTUP_PREFS_PATH, { keepAwake: active });
+    }
+    return active;
+}
+
+function restoreStartupRuntimePrefs() {
+    const prefs = readStartupPrefs(STARTUP_PREFS_PATH);
+    if (prefs.keepAwake) {
+        setKeepAwake(true, { persist: false });
+    }
+    if (process.platform !== 'win32' && process.platform !== 'darwin') return;
+    const legacyMinOn = readAppLoginItemEnabled(true, true);
+    const legacyNormalOn = readAppLoginItemEnabled(false, true);
+    if (prefs.autoStart === true || (prefs.autoStart === null && (legacyMinOn || legacyNormalOn))) {
+        const startMinimized = prefs.autoStart === null ? (legacyMinOn || prefs.startMinimized) : prefs.startMinimized;
+        applyAutoStartState({ enabled: true, startMinimized });
+    } else if (prefs.autoStart === false) {
+        clearAllAutoStartEntries(getAutoStartPaths());
+    }
 }
 
 function readMobileSyncPrefs() {
@@ -2785,15 +2829,9 @@ function registerIpcHandlers() {
         return false;
     });
 
-    ipcMain.handle('hub:awake-set', (_ev, enabled) => {
-        if (enabled && awakeId === null) {
-            awakeId = powerSaveBlocker.start('prevent-app-suspension');
-        } else if (!enabled && awakeId !== null) {
-            powerSaveBlocker.stop(awakeId);
-            awakeId = null;
-        }
-        return awakeId !== null;
-    });
+    ipcMain.handle('hub:awake-get', () => awakeId !== null);
+
+    ipcMain.handle('hub:awake-set', (_ev, enabled) => setKeepAwake(Boolean(enabled)));
 
     ipcMain.handle('hub:mintray-set', (_ev, enabled) => {
         minToTray = Boolean(enabled);
@@ -3058,6 +3096,7 @@ registerIpcHandlers();
 app.whenReady().then(async () => {
     // Fica igual ao main antes de abrir as contas (assim ninguém cai no meio do farm).
     if (await bootMainSync()) return;
+    restoreStartupRuntimePrefs();
     updateState.mainReady = mainReadyFromState();
     await Promise.all(ACCOUNT_IDS.map((acc) => startAccountServer(acc)));
     if (readMobileSyncPrefs().enabled) {

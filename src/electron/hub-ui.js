@@ -2186,13 +2186,12 @@
         }
     }
     const SETTINGS_SECTIONS = {
-        appearance: { label: 'Aparência', selectors: ['#settingsTheme', '#settingsBackdrop'] },
+        appearance: { label: 'Aparência', account: true, selectors: ['#settingsTheme', '#settingsAccent', '#settingsBackdrop'] },
         display: { label: 'Exibição', selectors: ['#settingsDisplay', '#settingsLayouts'] },
         notifications: { label: 'Notificações', selectors: ['#settingsToast', '#soundCard', '#settingsBellOptions'] },
         automation: { label: 'Automação', account: true, selectors: ['#cfgScopeBar', '#presetsCard', '[data-card="hunt"]', '[data-card="routines"]', '[data-card="prefs"]'] },
         drops: { label: 'Drops e capturas', account: true, selectors: ['#notifyPrefsBox'] },
         connections: { label: 'Contas e conexões', account: true, selectors: ['#settingsConnections', '#settingsMobile'] },
-        accent: { label: 'Cor da conta', account: true, selectors: ['#settingsAccent'] },
     };
     let settingsAccount = null;
     let settingsSection = 'automation';
@@ -2379,7 +2378,8 @@
         $('settingsSearch').value = '';
         restoreDockCards();
         dialog.showModal();
-        showSettingsSection(Object.hasOwn(SETTINGS_SECTIONS, section) ? section : 'automation', 'farm');
+        const targetSection = section === 'accent' ? 'appearance' : section;
+        showSettingsSection(Object.hasOwn(SETTINGS_SECTIONS, targetSection) ? targetSection : 'automation', 'farm');
         $('settingsSearch').focus();
     }
 
