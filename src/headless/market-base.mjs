@@ -255,7 +255,7 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
     };
 }
 
-export const SPECIES_CACHE_VERSION = 3;
+export const SPECIES_CACHE_VERSION = 4;
 const sharedBases = new Map();
 /**
  * Uma base só por pasta dentro do mesmo processo: as 4 contas do Hub rodam juntas no processo principal,
@@ -270,9 +270,109 @@ export function getSharedMarketBase({ cwd, nowFn = Date.now } = {}) {
 const SPECIES_FIELDS = ['pokeId', 'name', 'rarity', 'type1', 'type2', 'baseHp', 'baseAtk', 'baseDef', 'baseSpAtk', 'baseSpDef', 'baseSpeed',
     'huntLevel', 'evolvesToId', 'evolveLevel', 'priceNpc', 'sellValue'];
 
+const BASE_STAT_OVERRIDE_KEYS = ['baseHp', 'baseAtk', 'baseDef', 'baseSpAtk', 'baseSpDef', 'baseSpeed'];
+
+function slimAttackEntry(a) {
+    return {
+        name: a?.name || 'Attack',
+        power: Number(a?.power) || 0,
+        type: a?.type || null,
+        category: a?.category || 'PHYSICAL',
+        cooldownMs: Number(a?.cooldownMs) || 0,
+        learnLevel: Number(a?.learnLevel) || 1,
+    };
+}
+
+function calcCooldownFromPower(power) {
+    const p = Number(power);
+    const norm = Number.isFinite(p) && p > 15 ? p : 15;
+    const seg = norm <= 100
+        ? 10 + ((norm - 15) * 20) / 85
+        : 30 + ((norm - 100) * 30) / 500;
+    return Math.round(seg * 10) * 100;
+}
+
+function findMatchingBracket(src, openIdx, openCh, closeCh) {
+    let depth = 0;
+    let quote = null;
+    for (let i = openIdx; i < src.length; i++) {
+        const ch = src[i];
+        if (quote) {
+            if (ch === '\\') { i += 1; continue; }
+            if (ch === quote) quote = null;
+            continue;
+        }
+        if (ch === "'" || ch === '"') { quote = ch; continue; }
+        if (ch === openCh) depth += 1;
+        else if (ch === closeCh) {
+            depth -= 1;
+            if (depth === 0) return i;
+        }
+    }
+    return -1;
+}
+
+/** Interpreta shared/golpes-planilhas.mjs sem eval, respeitando a ordem de sobreposicao em TABELAS. */
+export function parseGolpesPlanilhasSource(source) {
+    const out = new Map();
+    if (typeof source !== 'string' || !source) return out;
+
+    const tableOrder = [];
+    const tabelasMatch = source.match(/const\s+TABELAS\s*=\s*\[([\s\S]*?)\]/);
+    if (tabelasMatch) {
+        for (const m of tabelasMatch[1].matchAll(/\b(GOLPES_[A-Z0-9_]+)\b/g)) {
+            tableOrder.push(m[1]);
+        }
+    }
+
+    const tablesByName = new Map();
+    const rxTableHead = /(?:export\s+)?const\s+(GOLPES_[A-Z0-9_]+)\s*=\s*\{/g;
+    for (const m of source.matchAll(rxTableHead)) {
+        const openBrace = m.index + m[0].length - 1;
+        const closeBrace = findMatchingBracket(source, openBrace, '{', '}');
+        if (closeBrace !== -1) {
+            tablesByName.set(m[1], source.slice(openBrace + 1, closeBrace));
+        }
+    }
+    const orderedBodies = tableOrder.length
+        ? tableOrder.map((name) => tablesByName.get(name)).filter(Boolean)
+        : [...tablesByName.values()];
+
+    const rxEntryStart = /(?:^|[\s,{])(\d+)\s*:\s*\[/g;
+    const rxTuple = /\[\s*(['"])((?:\\.|(?!\1)[^\\])*)\1\s*,\s*(['"])([A-Z]+)\3\s*,\s*(['"])([A-Z]+)\5\s*,\s*(\d+(?:\.\d+)?)\s*(?:,\s*([A-Z0-9_]+)\s*)?\]/g;
+    for (const body of orderedBodies) {
+        rxEntryStart.lastIndex = 0;
+        let em;
+        while ((em = rxEntryStart.exec(body)) !== null) {
+            const pokeId = Number(em[1]);
+            const openBracket = em.index + em[0].length - 1;
+            const closeBracket = findMatchingBracket(body, openBracket, '[', ']');
+            if (closeBracket === -1) break;
+            rxEntryStart.lastIndex = closeBracket + 1;
+            if (!Number.isInteger(pokeId) || pokeId <= 0) continue;
+            const entryBody = body.slice(openBracket + 1, closeBracket);
+            const moves = [];
+            for (const tm of entryBody.matchAll(rxTuple)) {
+                const power = Number(tm[7]);
+                const isMega = tm[8] === 'MEGA';
+                moves.push({
+                    name: tm[2].replace(/\\(['"\\])/g, '$1'),
+                    type: tm[4],
+                    category: tm[6],
+                    power,
+                    cooldownMs: isMega ? 30_000 : calcCooldownFromPower(power),
+                    learnLevel: 1,
+                });
+            }
+            if (moves.length > 0) out.set(pokeId, moves);
+        }
+    }
+    return out;
+}
+
 /** Baixa os catálogos públicos do jogo (espécies e nomes de itens) só com os campos que o consultor usa. */
 export async function fetchSpeciesCatalog(fetchImpl, origin = 'https://pokeidle.io') {
-    const files = ['/assets/creatures.json', '/assets/creatures-novos.json', '/assets/creatures-outland-novos.json'];
+    const files = ['/assets/creatures.json', '/assets/creatures-novos.json', '/assets/creatures-outland-novos.json', '/assets/creatures-formas.json'];
     const byId = new Map();
     for (const f of files) {
         try {
@@ -284,20 +384,41 @@ export async function fetchSpeciesCatalog(fetchImpl, origin = 'https://pokeidle.
                 const slim = {};
                 for (const k of SPECIES_FIELDS) if (c[k] !== undefined) slim[k] = c[k];
                 if (Array.isArray(c.attacks) && c.attacks.length) {
-                    slim.attacks = c.attacks.map((a) => ({
-                        name: a?.name || 'Attack',
-                        power: Number(a?.power) || 0,
-                        type: a?.type || null,
-                        category: a?.category || 'PHYSICAL',
-                        cooldownMs: Number(a?.cooldownMs) || 0,
-                        learnLevel: Number(a?.learnLevel) || 1,
-                    }));
+                    slim.attacks = c.attacks.map(slimAttackEntry);
                 }
                 byId.set(c.pokeId, slim);
             }
         } catch {
             // arquivo extra pode não existir; segue com o que veio
         }
+    }
+    try {
+        const r = await fetchImpl(`${origin}/assets/creatures-audit-overrides.json`);
+        if (r?.ok) {
+            const j = await r.json();
+            for (const o of j?.overrides || []) {
+                const c = byId.get(Number(o?.pokeId));
+                if (!c) continue;
+                for (const k of BASE_STAT_OVERRIDE_KEYS) {
+                    if (typeof o[k] === 'number') c[k] = o[k];
+                }
+                if (Array.isArray(o.attacks)) c.attacks = o.attacks.map(slimAttackEntry);
+            }
+        }
+    } catch {
+        // segue sem overrides se indisponivel
+    }
+    try {
+        const r = await fetchImpl(`${origin}/shared/golpes-planilhas.mjs`);
+        if (r?.ok && typeof r.text === 'function') {
+            const sheetMoves = parseGolpesPlanilhasSource(await r.text());
+            for (const [pokeId, moves] of sheetMoves) {
+                const c = byId.get(pokeId);
+                if (c) c.attacks = moves;
+            }
+        }
+    } catch {
+        // segue com attacks dos JSONs base se a planilha falhar
     }
     const itemNames = {};
     try {

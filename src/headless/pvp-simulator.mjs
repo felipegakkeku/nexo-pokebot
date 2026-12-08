@@ -438,7 +438,8 @@ export function poderDePokemon(pk, esp) {
 function buildSnapshot(pk, esp, level) {
     const lv = Math.max(1, Math.floor(Number(level) || 1));
     const pkAtLv = { ...(pk || {}), level: lv };
-    const pvePower = poderDePokemon(pkAtLv, esp);
+    const rankingPower = poderDePokemon(pkAtLv, esp);
+    const pvePower = poderNoNivel(pkAtLv, esp, lv, { pvp: false });
     const pveStats = statsNoNivel(pkAtLv, esp, lv);
 
     const gymLevel = nivelNoGinasio(lv);
@@ -461,8 +462,11 @@ function buildSnapshot(pk, esp, level) {
 
     return {
         level: lv,
+        rankingPower,
         pvePower,
         pveStats,
+        pvpLevel: gymLevel,
+        pvpPower: gymPower,
         gymLevel,
         gymPower,
         gymStats,
@@ -537,6 +541,8 @@ export function simulatePokemonAtLevel({
     const deltas = {
         pvePowerDiff: target.pvePower - current.pvePower,
         pvePowerPct: pctDiff(current.pvePower, target.pvePower),
+        pvpPowerDiff: target.pvpPower - current.pvpPower,
+        pvpPowerPct: pctDiff(current.pvpPower, target.pvpPower),
         gymPowerDiff: target.gymPower - current.gymPower,
         gymPowerPct: pctDiff(current.gymPower, target.gymPower),
         warPowerDiff: target.warPower - current.warPower,
@@ -615,13 +621,17 @@ export function comparePokemonPvpAtLevel({
         desmoralizado: desmoralizadoB !== undefined ? desmoralizadoB : desmoralizado,
     });
 
+    const winnerGym = pickWinner(a.target.gymPower, b.target.gymPower);
+    const gymRatioPct = ratioPct(a.target.gymPower, b.target.gymPower);
     return {
         a,
         b,
-        winnerGym: pickWinner(a.target.gymPower, b.target.gymPower),
+        winnerPvp: winnerGym,
+        winnerGym,
         winnerWar: pickWinner(a.target.warPower, b.target.warPower),
         winnerPve: pickWinner(a.target.pvePower, b.target.pvePower),
-        gymRatioPct: ratioPct(a.target.gymPower, b.target.gymPower),
+        pvpRatioPct: gymRatioPct,
+        gymRatioPct,
         warRatioPct: ratioPct(a.target.warPower, b.target.warPower),
     };
 }

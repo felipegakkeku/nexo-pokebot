@@ -25,7 +25,7 @@ import {
     evaluateSeasonalTeamSwap,
     evaluateAutoOutlandTier,
 } from '../src/headless/protocol-engine.mjs';
-import { fetchSpeciesCatalog, SPECIES_CACHE_VERSION } from '../src/headless/market-base.mjs';
+import { fetchSpeciesCatalog, parseGolpesPlanilhasSource, SPECIES_CACHE_VERSION } from '../src/headless/market-base.mjs';
 import {
     killsPorHora,
     analyzeNativeHunts,
@@ -452,27 +452,71 @@ test('audit-fixes: sacrificioShiny nao duplica multiplicador quando bonusXp do s
     assert.ok(withSacShiny.ranked[0].ouroH >= base.ranked[0].ouroH);
 });
 
-test('audit-fixes: fetchSpeciesCatalog preserva attacks slim e incrementa SPECIES_CACHE_VERSION', async () => {
-    assert.ok(SPECIES_CACHE_VERSION >= 3);
+test('audit-fixes: fetchSpeciesCatalog preserva attacks slim, overrides, golpes-planilhas e SPECIES_CACHE_VERSION >= 4', async () => {
+    assert.ok(SPECIES_CACHE_VERSION >= 4);
     const mockFetch = async (url) => {
-        if (!String(url).endsWith('/assets/creatures.json')) return { ok: false };
-        return {
-            ok: true,
-            json: async () => ({
-                creatures: [{
-                    pokeId: 6,
-                    name: 'Charizard',
-                    baseHp: 78,
-                    description: 'Ignorado no cache',
-                    attacks: [{ name: 'Flamethrower', power: 90, type: 'FIRE', category: 'SPECIAL', cooldownMs: 2000, learnLevel: 30, extra: 'drop' }],
-                }],
-            }),
-        };
+        const u = String(url);
+        if (u.endsWith('/assets/creatures.json')) {
+            return {
+                ok: true,
+                json: async () => ({
+                    creatures: [{
+                        pokeId: 6,
+                        name: 'Charizard',
+                        baseHp: 78,
+                        description: 'Ignorado no cache',
+                        attacks: [{ name: 'Flamethrower', power: 90, type: 'FIRE', category: 'SPECIAL', cooldownMs: 2000, learnLevel: 30, extra: 'drop' }],
+                    }],
+                }),
+            };
+        }
+        if (u.endsWith('/assets/creatures-formas.json')) {
+            return {
+                ok: true,
+                json: async () => ({
+                    creatures: [{
+                        pokeId: 459,
+                        name: 'Snover',
+                        baseHp: 60,
+                        baseAtk: 62,
+                        baseDef: 50,
+                        baseSpAtk: 62,
+                        baseSpDef: 60,
+                        baseSpeed: 40,
+                    }],
+                }),
+            };
+        }
+        if (u.endsWith('/assets/creatures-audit-overrides.json')) {
+            return {
+                ok: true,
+                json: async () => ({
+                    overrides: [{ pokeId: 6, baseHp: 85 }],
+                }),
+            };
+        }
+        if (u.endsWith('/shared/golpes-planilhas.mjs')) {
+            return {
+                ok: true,
+                text: async () => `
+const GOLPES_ANTIGOS = {
+  459: [['Powder Snow', 'ICE', 'SPECIAL', 40]],
+};
+const GOLPES_NOVOS = {
+  459: [['Ice Time', 'ICE', 'PHYSICAL', 600], ['Mega Punch', 'NORMAL', 'PHYSICAL', 500, MEGA]],
+};
+const TABELAS = [GOLPES_ANTIGOS, GOLPES_NOVOS];
+`,
+            };
+        }
+        return { ok: false };
     };
     const cat = await fetchSpeciesCatalog(mockFetch);
-    assert.equal(cat.creatures.length, 1);
-    assert.equal(cat.creatures[0].description, undefined);
-    assert.deepEqual(cat.creatures[0].attacks, [{
+    assert.equal(cat.creatures.length, 2);
+    const char = cat.creatures.find((c) => c.pokeId === 6);
+    assert.equal(char.description, undefined);
+    assert.equal(char.baseHp, 85);
+    assert.deepEqual(char.attacks, [{
         name: 'Flamethrower',
         power: 90,
         type: 'FIRE',
@@ -480,6 +524,21 @@ test('audit-fixes: fetchSpeciesCatalog preserva attacks slim e incrementa SPECIE
         cooldownMs: 2000,
         learnLevel: 30,
     }]);
+    const snover = cat.creatures.find((c) => c.pokeId === 459);
+    assert.equal(snover.attacks.length, 2);
+    assert.equal(snover.attacks[0].name, 'Ice Time');
+    assert.equal(snover.attacks[0].power, 600);
+    assert.equal(snover.attacks[0].cooldownMs, 60_000);
+    assert.equal(snover.attacks[1].cooldownMs, 30_000);
+
+    const parsedDirect = parseGolpesPlanilhasSource(`
+export const GOLPES_EX = {
+  150: [["King's Strike", 'PSYCHIC', 'SPECIAL', 120]],
+};
+const TABELAS = [GOLPES_EX];
+`);
+    assert.equal(parsedDirect.get(150)[0].name, "King's Strike");
+    assert.equal(parsedDirect.get(150)[0].cooldownMs, 31_200);
 });
 
 test('audit-fixes: arquivos modificados e novo teste nao contem em-dash (U+2014)', () => {

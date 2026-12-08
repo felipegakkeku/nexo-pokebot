@@ -7414,24 +7414,24 @@ function wireEvents() {
         const { current: cur, target: tgt, deltas } = res;
         const fmtPct = (v) => (v >= 0 ? `+${v}%` : `${v}%`);
         const evoTag = res.evolved ? ` -> ${escapeHtml(res.targetSpeciesName)}` : '';
-        const moveTxt = tgt.gymBestMove ? `${escapeHtml(tgt.gymBestMove.name)} (${fmtNum(tgt.gymBestMove.power)})` : '-';
-        const st = tgt.gymStats || {};
-        const statsLine = `HP ${fmtNum(st.hp || 0)} (${fmtNum(tgt.gymHp || 0)} arena) · Atk ${fmtNum(st.atk || 0)} · Def ${fmtNum(st.def || 0)} · SpA ${fmtNum(st.spAtk || 0)} · SpD ${fmtNum(st.spDef || 0)} · Spd ${fmtNum(st.speed || 0)}`;
+        const tgtPvp = tgt.pvpPower ?? tgt.gymPower;
+        const curPvp = cur.pvpPower ?? cur.gymPower;
+        const pvpLevel = tgt.pvpLevel ?? tgt.gymLevel;
+        const pvpPct = deltas.pvpPowerPct ?? deltas.gymPowerPct;
         let cmpHtml = '';
         if (res.comparison?.b?.target) {
             const cmp = res.comparison;
             const bTgt = cmp.b.target;
-            const winLabel = cmp.winnerGym === 'A' ? escapeHtml(res.pokemonName || 'A')
-                : (cmp.winnerGym === 'B' ? escapeHtml(res.compareName || 'B') : 'Empate');
-            cmpHtml = `<div class="gt-pvp-cmp"><small>Comparação no Nv ${fmtNum(tgt.level)} · vs ${escapeHtml(res.compareName || cmp.b.speciesName)} · Ginásio: <b>${fmtNum(bTgt.gymPower)}</b> (${cmp.gymRatioPct}%) · Guerra: <b>${fmtNum(bTgt.warPower)}</b> (${cmp.warRatioPct}%) · Vencedor Ginásio: <b>${winLabel}</b></small></div>`;
+            const winSide = cmp.winnerPvp ?? cmp.winnerGym;
+            const winLabel = winSide === 'A' ? escapeHtml(res.pokemonName || 'A')
+                : (winSide === 'B' ? escapeHtml(res.compareName || 'B') : 'Empate');
+            cmpHtml = `<div class="gt-pvp-cmp"><small>Comparação no Nv ${fmtNum(tgt.level)} · vs ${escapeHtml(res.compareName || cmp.b.speciesName)} · Poder no PvE: <b>${fmtNum(bTgt.pvePower)}</b> · Poder no PvP: <b>${fmtNum(bTgt.pvpPower ?? bTgt.gymPower)}</b> (${cmp.pvpRatioPct ?? cmp.gymRatioPct}%) · Vencedor PvP: <b>${winLabel}</b></small></div>`;
         }
         setHtml(out,
             `<div class="roi-head"><b>${escapeHtml(res.pokemonName || res.speciesName)}${evoTag} · Nv ${fmtNum(cur.level)} -> Nv ${fmtNum(tgt.level)}</b></div>` +
             `<div class="price-band">` +
-            `<div class="price-tier"><small>Poder PvE (${fmtPct(deltas.pvePowerPct)})</small><b>${fmtNum(tgt.pvePower)}</b><small>atual: ${fmtNum(cur.pvePower)}</small></div>` +
-            `<div class="price-tier"><small>Poder Ginásio · Nv efet. ${fmtNum(tgt.gymLevel)} (${fmtPct(deltas.gymPowerPct)})</small><b>${fmtNum(tgt.gymPower)}</b><small>atual: ${fmtNum(cur.gymPower)}</small></div>` +
-            `<div class="price-tier"><small>Guerra de Guilda · Nv efet. ${fmtNum(tgt.warLevel)} (${fmtPct(deltas.warPowerPct)})</small><b>${fmtNum(tgt.warPower)}</b><small>atual: ${fmtNum(cur.warPower)}</small></div>` +
-            `<div class="price-tier"><small>Melhor golpe PvP</small><b>${moveTxt}</b><small>${escapeHtml(statsLine)}</small></div>` +
+            `<div class="price-tier"><small>Poder no PvE (${fmtPct(deltas.pvePowerPct)})</small><b>${fmtNum(tgt.pvePower)}</b><small>atual: ${fmtNum(cur.pvePower)}</small></div>` +
+            `<div class="price-tier"><small>Poder no PvP (${fmtPct(pvpPct)})</small><b>${fmtNum(tgtPvp)}</b><small>atual: ${fmtNum(curPvp)} · conta como Nv ${fmtNum(pvpLevel)}</small></div>` +
             `</div>${cmpHtml}`);
     };
     $('gtPvpAccountPoke')?.addEventListener('change', (ev) => {

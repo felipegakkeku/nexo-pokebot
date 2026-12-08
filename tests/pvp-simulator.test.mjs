@@ -317,13 +317,19 @@ test('simulatePokemonAtLevel projeta targetLevel, extraRefine, evolveSpecies e o
     assert.equal(sim.evolved, true);
 
     assert.equal(sim.current.level, 150);
+    assert.equal(sim.current.pvePower, poderNoNivel(pk, CHARIZARD, 150, { pvp: false }));
+    assert.equal(sim.current.pvpLevel, 150);
+    assert.equal(sim.current.pvpPower, poderNoGinasio(pk, CHARIZARD));
     assert.equal(sim.current.gymLevel, 150);
     assert.equal(sim.current.warLevel, 150);
     assert.equal(sim.target.level, 1000);
+    assert.equal(sim.target.pvpLevel, 352);
     assert.equal(sim.target.gymLevel, 352);
     assert.equal(sim.target.warLevel, nivelNaGuerra(1000));
 
     assert.ok(sim.target.pvePower > sim.current.pvePower);
+    assert.ok(sim.target.pvpPower > sim.current.pvpPower);
+    assert.equal(sim.target.pvpPower, sim.target.gymPower);
     assert.ok(sim.target.gymPower > sim.current.gymPower);
     assert.ok(sim.target.warPower > sim.current.warPower);
     assert.equal(sim.target.gymBestMove.name, 'Z-Move FIRE');
@@ -332,9 +338,11 @@ test('simulatePokemonAtLevel projeta targetLevel, extraRefine, evolveSpecies e o
     assert.equal(sim.target.warHp, hpDeCombateGinasio(sim.target.warStats.hp));
 
     assert.equal(sim.deltas.pvePowerDiff, sim.target.pvePower - sim.current.pvePower);
+    assert.equal(sim.deltas.pvpPowerDiff, sim.target.pvpPower - sim.current.pvpPower);
     assert.equal(sim.deltas.gymPowerDiff, sim.target.gymPower - sim.current.gymPower);
     assert.equal(sim.deltas.warPowerDiff, sim.target.warPower - sim.current.warPower);
     assert.ok(sim.deltas.pvePowerPct > 0);
+    assert.ok(sim.deltas.pvpPowerPct > 0);
     assert.ok(sim.deltas.gymPowerPct > 0);
     assert.ok(sim.deltas.warPowerPct > 0);
 
@@ -345,6 +353,7 @@ test('simulatePokemonAtLevel projeta targetLevel, extraRefine, evolveSpecies e o
     });
     assert.equal(simSame.evolved, false);
     assert.equal(simSame.deltas.pvePowerDiff, 0);
+    assert.equal(simSame.deltas.pvpPowerDiff, 0);
     assert.equal(simSame.deltas.gymPowerDiff, 0);
     assert.equal(simSame.deltas.warPowerDiff, 0);
 });
@@ -375,9 +384,11 @@ test('comparePokemonPvpAtLevel compara dois Pokemon e calcula vencedores e razoe
         targetLevel: 1000,
     });
 
+    assert.equal(cmp.winnerPvp, 'A');
     assert.equal(cmp.winnerGym, 'A');
     assert.equal(cmp.winnerWar, 'A');
     assert.equal(cmp.winnerPve, 'A');
+    assert.ok(cmp.pvpRatioPct > 100);
     assert.ok(cmp.gymRatioPct > 100);
     assert.ok(cmp.warRatioPct > 100);
 
@@ -388,9 +399,11 @@ test('comparePokemonPvpAtLevel compara dois Pokemon e calcula vencedores e razoe
         speciesB: CHARIZARD,
         targetLevel: 500,
     });
+    assert.equal(cmpTie.winnerPvp, 'tie');
     assert.equal(cmpTie.winnerGym, 'tie');
     assert.equal(cmpTie.winnerWar, 'tie');
     assert.equal(cmpTie.winnerPve, 'tie');
+    assert.equal(cmpTie.pvpRatioPct, 100);
     assert.equal(cmpTie.gymRatioPct, 100);
     assert.equal(cmpTie.warRatioPct, 100);
 });
