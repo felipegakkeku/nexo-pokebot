@@ -1236,6 +1236,37 @@ select:focus, input:focus, textarea:focus {
   font-weight: 600;
   color: var(--sky-text);
 }
+.pix-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--r-md);
+  background: var(--bg-deep);
+  border: 1px solid var(--border);
+}
+.pix-tab {
+  border: 0;
+  border-radius: var(--r-sm);
+  padding: 5px 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+.pix-tab:hover { color: var(--text); }
+.pix-tab.active {
+  background: color-mix(in srgb, var(--accent) 22%, var(--tile));
+  color: var(--text-strong);
+}
+.pix-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pix-pane.hidden { display: none; }
+.pix-intl-btn { width: 100%; justify-content: center; }
 .pix-pop-sub {
   font-size: var(--fs-sm);
   color: var(--muted);

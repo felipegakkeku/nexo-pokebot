@@ -6638,12 +6638,31 @@ function wireEvents() {
 
     const support = $('pixSupport');
     const pixKey = support?.dataset?.pixKey?.trim() || '';
+    const intlUrl = support?.dataset?.intlUrl?.trim() || '';
     let setPixOpen = () => {};
-    if (support && pixKey) {
+    if (support && (pixKey || intlUrl)) {
         support.classList.remove('hidden');
-        setText($('pixKey'), pixKey);
+        if (pixKey) setText($('pixKey'), pixKey);
+        if (intlUrl) setText($('intlUrlCode'), intlUrl);
         const pop = $('pixPopover');
         const toggleBtn = $('btnPixToggle');
+        const selectSupportTab = (tab) => {
+            const wantIntl = tab === 'intl' && Boolean(intlUrl);
+            $('supportPanePix')?.classList.toggle('hidden', wantIntl);
+            $('supportPaneIntl')?.classList.toggle('hidden', !wantIntl);
+            pop.querySelectorAll('[data-support-tab]').forEach((b) => {
+                const on = b.dataset.supportTab === (wantIntl ? 'intl' : 'pix');
+                b.classList.toggle('active', on);
+                b.setAttribute('aria-selected', on ? 'true' : 'false');
+            });
+            $('pixStatus').textContent = '';
+        };
+        selectSupportTab((window.nexoI18n?.getLang?.() || 'pt-BR') === 'en' ? 'intl' : 'pix');
+        window.addEventListener('nexo:lang-change', (ev) => {
+            if (pop.classList.contains('hidden')) {
+                selectSupportTab(ev.detail?.lang === 'en' ? 'intl' : 'pix');
+            }
+        });
         setPixOpen = (open) => {
             pop.classList.toggle('hidden', !open);
             toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -6653,9 +6672,14 @@ function wireEvents() {
             ev.stopPropagation();
             const next = pop.classList.contains('hidden');
             setUpdateOpen(false);
+            if (next) selectSupportTab((window.nexoI18n?.getLang?.() || 'pt-BR') === 'en' ? 'intl' : 'pix');
             setPixOpen(next);
         });
-        pop.addEventListener('click', (ev) => ev.stopPropagation());
+        pop.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            const tabBtn = ev.target.closest('[data-support-tab]');
+            if (tabBtn) selectSupportTab(tabBtn.dataset.supportTab);
+        });
         $('copyPix').onclick = async () => {
             try {
                 await navigator.clipboard.writeText(pixKey);
@@ -6664,6 +6688,17 @@ function wireEvents() {
                 setText($('pixStatus'), 'Selecione a chave para copiar.');
             }
         };
+        $('btnSupportIntlOpen')?.addEventListener('click', () => {
+            if (intlUrl) void window.pokeHub.openExternal?.(intlUrl);
+        });
+        $('copyIntlUrl')?.addEventListener('click', async () => {
+            try {
+                await navigator.clipboard.writeText(intlUrl);
+                setText($('pixStatus'), 'Link copiado ✓');
+            } catch {
+                setText($('pixStatus'), 'Selecione o link para copiar.');
+            }
+        });
     }
 
     if (updToggle && updPop) {

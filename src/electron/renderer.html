@@ -6,6 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://raw.githubusercontent.com data:; media-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self';" />
   <title>Nexo PokeBot</title>
   <script src="icons.js"></script>
+  <script src="i18n.js"></script>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -105,17 +106,31 @@
             </div>
           </div>
         </div>
-        <div class="pix-wrap hidden" id="pixSupport" data-pix-key="0a2a3538-4d9e-4eeb-836e-5ee6136ab7ff">
+        <div class="pix-wrap hidden" id="pixSupport" data-pix-key="0a2a3538-4d9e-4eeb-836e-5ee6136ab7ff" data-intl-url="https://link.mercadopago.com.br/felipeelesbao">
           <button type="button" class="top-icon pix-btn" id="btnPixToggle" aria-expanded="false" aria-controls="pixPopover" aria-label="Apoiar o desenvolvimento" title="Apoiar o desenvolvimento do Nexo PokeBot" data-icon="heart"><span class="pix-label">Apoiar</span></button>
           <div class="pix-popover hidden" id="pixPopover" role="dialog" aria-label="Apoiar o Nexo PokeBot">
             <div class="pix-pop-title">Apoiar o Nexo PokeBot</div>
-            <div class="pix-pop-sub">Escaneie o QR Code ou copie a chave Pix aleatória:</div>
-            <div class="pix-qr-box">
-              <img src="../../docs/pix-qr.png" width="148" height="148" alt="QR Code Pix para apoiar o Nexo PokeBot" />
+            <div class="pix-tabs" role="tablist" aria-label="Meio de apoio">
+              <button type="button" class="pix-tab active" data-support-tab="pix" role="tab" aria-selected="true">Brasil (Pix)</button>
+              <button type="button" class="pix-tab" data-support-tab="intl" role="tab" aria-selected="false">International / Card</button>
             </div>
-            <div class="pix-key-row">
-              <code id="pixKey"></code>
-              <button type="button" class="btn sm primary" id="copyPix">Copiar</button>
+            <div class="pix-pane" id="supportPanePix">
+              <div class="pix-pop-sub">Escaneie o QR Code ou copie a chave Pix aleatória:</div>
+              <div class="pix-qr-box">
+                <img src="../../docs/pix-qr.png" width="148" height="148" alt="QR Code Pix para apoiar o Nexo PokeBot" />
+              </div>
+              <div class="pix-key-row">
+                <code id="pixKey" data-no-i18n></code>
+                <button type="button" class="btn sm primary" id="copyPix">Copiar</button>
+              </div>
+            </div>
+            <div class="pix-pane hidden" id="supportPaneIntl">
+              <div class="pix-pop-sub">Apoie de qualquer país via cartão ou Mercado Pago:</div>
+              <button type="button" class="btn sm primary pix-intl-btn" id="btnSupportIntlOpen">Abrir link de apoio (Mercado Pago)</button>
+              <div class="pix-key-row">
+                <code id="intlUrlCode" data-no-i18n></code>
+                <button type="button" class="btn sm" id="copyIntlUrl">Copiar</button>
+              </div>
             </div>
             <div class="pix-pop-status" id="pixStatus" role="status"></div>
             <div class="pix-pop-gold">Ou se preferir envie gold para "gake" no jogo kkkkkkk</div>
@@ -124,6 +139,13 @@
         <div class="more-wrap" id="moreWrap">
           <button type="button" class="top-icon" id="btnMore" aria-expanded="false" aria-controls="moreMenu" aria-label="Mais opções" title="Mais opções" data-icon="more"></button>
           <div class="top-popover more-menu hidden" id="moreMenu" role="menu" aria-label="Mais opções">
+            <div class="menu-sec menu-lang-sec">
+              <div class="menu-label" data-icon="globe">Idioma / Language</div>
+              <div class="mini-seg" role="radiogroup" aria-label="Idioma / Language">
+                <button type="button" data-lang-pick="pt-BR" data-no-i18n role="radio">PT-BR</button>
+                <button type="button" data-lang-pick="en" data-no-i18n role="radio">English</button>
+              </div>
+            </div>
             <div class="menu-sec menu-items">
               <button type="button" class="menu-item" role="menuitem" id="btnAutomationSettings" data-open-settings="automation" data-icon="sliders" aria-haspopup="dialog">Configurações de automação</button>
               <button type="button" class="menu-item" role="menuitem" data-open-settings="appearance" data-icon="palette" aria-haspopup="dialog">Aparência</button>
@@ -131,7 +153,12 @@
               <button type="button" class="menu-item" role="menuitem" id="btnJornadaPilot" data-icon="gamepad" aria-haspopup="dialog">Jornada PokeNex</button>
             </div>
             <div class="menu-sec hidden" id="settingsTheme">
-              <div class="menu-label" data-icon="palette">Tema</div>
+              <div class="menu-label" data-icon="globe">Idioma / Language</div>
+              <div class="mini-seg" id="langSeg" role="radiogroup" aria-label="Idioma / Language">
+                <button type="button" data-lang-pick="pt-BR" data-no-i18n role="radio">Português (BR)</button>
+                <button type="button" data-lang-pick="en" data-no-i18n role="radio">English</button>
+              </div>
+              <div class="menu-label" data-icon="palette" style="margin-top:8px;">Tema</div>
               <div class="swatch-row" id="themeSwatches" role="radiogroup" aria-label="Tema">
                 <button type="button" class="swatch theme-sw" data-theme-pick="marinho" role="radio" title="Tema Marinho" aria-label="Tema Marinho">Marinho</button>
                 <button type="button" class="swatch theme-sw" data-theme-pick="grafite" role="radio" title="Tema Grafite" aria-label="Tema Grafite">Grafite</button>

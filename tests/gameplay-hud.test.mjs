@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { JSDOM } from 'jsdom';
+import { createHeadlessController } from '../src/headless/gui-server.mjs';
 import {
     createFieldTracker,
     evaluateHeadlessTick,
@@ -429,4 +431,117 @@ test('hudv1: filtro de PvP e fila em Eventos recentes, barra de suprimentos, pal
     assert.ok(stylesCss.includes('.wv-ev-pvp-toggle'), 'styles.css precisa estilizar .wv-ev-pvp-toggle');
     assert.ok(stylesCss.includes('.hud-inv'), 'styles.css precisa estilizar .hud-inv');
     assert.ok(stylesCss.includes('.hud-mode'), 'styles.css precisa estilizar .hud-mode');
+});
+
+test('shiny: captura nao conta duplicado mesmo quando shiny.captura e batalha capturado chegam em qualquer ordem', () => {
+    for (const order of ['shiny-first', 'battle-first']) {
+        const t0 = 1_700_400_000_000;
+        const controller = createHeadlessController({
+            configPath: null,
+            disableBrowserProfileSync: true,
+            disableHeadlessHuntGuide: true,
+            disableVotePolling: true,
+            disableAdvisor: true,
+            nowFn: () => t0,
+            initialConfig: { restockEnabled: false, ensureNativeAutoHeal: false, caidosEnabled: false, dailyPassEnabled: false, preyEnabled: false, incubatorEnabled: false, liveEnabled: false },
+        });
+        try {
+            const hooks = controller.attachExternalBridge({
+                isReady: () => true,
+                send: () => true,
+                close: () => {},
+            }, { waitForWelcome: true });
+
+            hooks.onFrame(JSON.stringify({
+                t: 'welcome',
+                hunts: [{ slug: 'frost-cave', nome: 'Frost Cave', nivel: 90, especies: [{ pokeId: 460, nome: 'Abomasnow' }] }],
+                estado: {
+                    cheio: true,
+                    nick: 'TesterShiny',
+                    level: 100,
+                    activeId: 1,
+                    huntSlug: 'frost-cave',
+                    pokemons: [{ id: 1, speciesId: 1, level: 100, hp: 100, maxHp: 100 }],
+                },
+            }));
+
+            const shinyCapturaFrame = JSON.stringify({
+                t: 'shiny.captura',
+                nick: 'TesterShiny',
+                ovo: false,
+                pokemon: { id: 9991, speciesId: 460, nome: 'Abomasnow', level: 88, shiny: true, qualidade: 1.2 },
+            });
+            const batalhaFrame = JSON.stringify({
+                t: 'batalha',
+                eventos: [{
+                    k: 'capturado',
+                    slot: 3,
+                    pokemon: { id: 9991, speciesId: 460, nome: 'Abomasnow', level: 88, shiny: true, qualidade: 1.2 },
+                }],
+            });
+
+            if (order === 'shiny-first') {
+                hooks.onFrame(shinyCapturaFrame);
+                hooks.onFrame(batalhaFrame);
+            } else {
+                hooks.onFrame(batalhaFrame);
+                hooks.onFrame(shinyCapturaFrame);
+            }
+
+            const snap = controller.getSnapshot({ includeHunts: false });
+            assert.equal(snap.stats.shiniesCaptured, 1, `shiniesCaptured deve ser 1 (${order})`);
+            assert.equal(snap.stats.shiniesSeen, 1, `shiniesSeen deve ser 1 (${order})`);
+            assert.equal(snap.ownShinies.length, 1, `ownShinies deve ter 1 ficha (${order})`);
+        } finally {
+            controller.stop();
+        }
+    }
+});
+
+test('i18n e apoio internacional: traduz PT-BR <-> English no DOM e restaura textos originais', () => {
+    const i18nSrc = fs.readFileSync(path.join(ROOT, 'src/electron/i18n.js'), 'utf8');
+    const rendererHtml = fs.readFileSync(path.join(ROOT, 'src/electron/renderer.html'), 'utf8');
+
+    assert.ok(!i18nSrc.includes('\u2014'), 'i18n.js nao pode conter travessao');
+    assert.ok(rendererHtml.includes('data-intl-url="https://link.mercadopago.com.br/felipeelesbao"'));
+    assert.ok(rendererHtml.includes('id="supportPaneIntl"'));
+    assert.ok(rendererHtml.includes('id="btnSupportIntlOpen"'));
+    assert.ok(rendererHtml.includes('data-lang-pick="en"'));
+    assert.doesNotMatch(rendererHtml, /\son[a-z]+\s*=/i, 'renderer.html nao pode ter handlers inline');
+
+    const dom = new JSDOM(`<!doctype html><html lang="pt-BR"><body>
+      <span id="acc">Conta 1</span>
+      <button id="cfg" title="Configurações">Configurações</button>
+      <button id="eco">Modo Eco</button>
+      <span id="sup">Apoiar</span>
+      <span id="lv">Abomasnow · Nv 120</span>
+      <time id="tm">há 5 min</time>
+      <code id="keep" data-no-i18n>Conta 1</code>
+      <script>${i18nSrc}</script>
+    </body></html>`, { runScripts: 'dangerously', url: 'http://localhost/' });
+
+    const { window } = dom;
+    const { document, nexoI18n } = window;
+    assert.equal(nexoI18n.getLang(), 'pt-BR');
+    assert.equal(document.getElementById('acc').textContent, 'Conta 1');
+
+    nexoI18n.setLang('en');
+    assert.equal(document.documentElement.lang, 'en');
+    assert.equal(document.getElementById('acc').textContent, 'Account 1');
+    assert.equal(document.getElementById('cfg').textContent, 'Settings');
+    assert.equal(document.getElementById('cfg').getAttribute('title'), 'Settings');
+    assert.equal(document.getElementById('eco').textContent, 'Eco Mode');
+    assert.equal(document.getElementById('sup').textContent, 'Support');
+    assert.equal(document.getElementById('lv').textContent, 'Abomasnow · Lv 120');
+    assert.equal(document.getElementById('tm').textContent, '5 min ago');
+    assert.equal(document.getElementById('keep').textContent, 'Conta 1');
+
+    nexoI18n.setLang('pt-BR');
+    assert.equal(document.documentElement.lang, 'pt-BR');
+    assert.equal(document.getElementById('acc').textContent, 'Conta 1');
+    assert.equal(document.getElementById('cfg').textContent, 'Configurações');
+    assert.equal(document.getElementById('cfg').getAttribute('title'), 'Configurações');
+    assert.equal(document.getElementById('eco').textContent, 'Modo Eco');
+    assert.equal(document.getElementById('lv').textContent, 'Abomasnow · Nv 120');
+    assert.equal(document.getElementById('tm').textContent, 'há 5 min');
 });

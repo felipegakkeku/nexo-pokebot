@@ -3977,6 +3977,18 @@ export function createHeadlessController(options = {}) {
         return sp || '';
     };
 
+    const findRecentOwnShiny = ({ ts, pokemonId = null, speciesId = null, name = '' }) => {
+        const cleanName = shinyMobName(name, speciesId).toLowerCase();
+        for (const item of ownShinies) {
+            if (Math.abs(Number(ts || 0) - Number(item.ts || 0)) >= 15_000) continue;
+            if (pokemonId != null && item.pokemonId != null && String(item.pokemonId) === String(pokemonId)) return item;
+            if (speciesId != null && item.speciesId != null && Number(item.speciesId) === Number(speciesId)) return item;
+            const itemName = shinyMobName(item.name, item.speciesId).toLowerCase();
+            if (cleanName && itemName && itemName === cleanName) return item;
+        }
+        return null;
+    };
+
     const recordMissedShiny = (pending, ts) => {
         const curSlug = merger.getState()?.huntSlug || '';
         const name = shinyMobName(pending.name, pending.speciesId)
@@ -5116,15 +5128,20 @@ export function createHeadlessController(options = {}) {
                 stats.captures += 1;
                 if (e.pokemon) recordCapturedRoll(e.pokemon);
                 const isShiny = Boolean(e.pokemon?.shiny);
-                if (isShiny) {
-                    resolveShinyCapture(e.pokemon?.nome || e.pokemon?.name || '', e.slot ?? null);
-                    stats.shiniesCaptured += 1;
-                    if (stats.shiniesSeen < stats.shiniesCaptured) {
-                        stats.shiniesSeen = stats.shiniesCaptured;
-                    }
-                }
                 const name = e.pokemon?.nome || e.pokemon?.name || catalog.pokemonNames?.[e.pokemon?.speciesId] || `#${e.pokemon?.speciesId ?? '?'}`;
                 const level = e.pokemon?.level ?? e.pokemon?.nivel ?? '?';
+                const spId = Number(e.pokemon?.speciesId) || null;
+                const pokemonId = e.pokemon?.id ?? null;
+                const dupOwn = isShiny ? findRecentOwnShiny({ ts, pokemonId, speciesId: spId, name }) : null;
+                if (isShiny) {
+                    resolveShinyCapture(e.pokemon?.nome || e.pokemon?.name || '', e.slot ?? null);
+                    if (!dupOwn) {
+                        stats.shiniesCaptured += 1;
+                        if (stats.shiniesSeen < stats.shiniesCaptured) {
+                            stats.shiniesSeen = stats.shiniesCaptured;
+                        }
+                    }
+                }
                 const rollEsp = advisorSpecies?.byId?.get(Number(e.pokemon?.speciesId)) || null;
                 const rollParts = capturedRollParts(e.pokemon, rollEsp, advisorSpecies?.ancestorsOf?.(Number(e.pokemon?.speciesId)) || []);
                 // O jogo envia o gold recebido na venda automática junto com a captura.
@@ -5132,7 +5149,9 @@ export function createHeadlessController(options = {}) {
                 const sale = Number.isFinite(saleGold) && saleGold > 0
                     ? `Vendido por ${marketMoney(saleGold, 'gold')}`
                     : 'Não vendido';
-                pushLog(isShiny ? 'shiny' : 'catch', [`Capturado${isShiny ? ' SHINY' : ''}: ${name} (Nv ${level})`, sale, ...rollParts].join(' · '));
+                if (!isShiny || !dupOwn) {
+                    pushLog(isShiny ? 'shiny' : 'catch', [`Capturado${isShiny ? ' SHINY' : ''}: ${name} (Nv ${level})`, sale, ...rollParts].join(' · '));
+                }
                 const rawSpId = e.pokemon?.speciesId ?? catalog.pokemonIdByName?.[String(name).trim().toLowerCase()] ?? null;
                 const caughtKey = chavePokedex(rawSpId);
                 if (caughtKey != null) {
@@ -5152,34 +5171,42 @@ export function createHeadlessController(options = {}) {
                 }
                 if (isShiny) {
                     const curSlug = merger.getState()?.huntSlug || '';
-                    const spId = Number(e.pokemon?.speciesId) || null;
                     const spriteDex = resolvePokemonSpriteDex(spId, name, catalog.pokemonDexByName) || null;
                     const details = extractPokemonDetails(e.pokemon);
                     const huntLabel = curSlug ? (catalog.huntNames?.[curSlug] || curSlug) : '';
-                    ownShinies.unshift({
-                        ts,
-                        speciesId: spId,
-                        spriteDex,
-                        name,
-                        level,
-                        hunt: huntLabel,
-                        ballId: lastBallThrown,
-                        details,
-                    });
-                    if (ownShinies.length > 10) ownShinies.pop();
-                    appendShinyHistoryRecord(cwd, {
-                        ts,
-                        trainer: merger.getState()?.nick || session?.nick || 'Você',
-                        own: true,
-                        egg: false,
-                        name,
-                        speciesId: spId,
-                        spriteDex,
-                        level,
-                        hunt: huntLabel,
-                        ballId: lastBallThrown,
-                        details,
-                    });
+                    if (dupOwn) {
+                        if (dupOwn.pokemonId == null && pokemonId != null) dupOwn.pokemonId = pokemonId;
+                        if (!dupOwn.hunt && huntLabel) dupOwn.hunt = huntLabel;
+                        if (dupOwn.ballId == null && lastBallThrown != null) dupOwn.ballId = lastBallThrown;
+                        if ((!dupOwn.details || Object.keys(dupOwn.details).length === 0) && details) dupOwn.details = details;
+                    } else {
+                        ownShinies.unshift({
+                            ts,
+                            speciesId: spId,
+                            pokemonId,
+                            spriteDex,
+                            name,
+                            level,
+                            hunt: huntLabel,
+                            ballId: lastBallThrown,
+                            details,
+                        });
+                        if (ownShinies.length > 10) ownShinies.pop();
+                        appendShinyHistoryRecord(cwd, {
+                            ts,
+                            trainer: merger.getState()?.nick || session?.nick || 'Você',
+                            own: true,
+                            egg: false,
+                            name,
+                            speciesId: spId,
+                            pokemonId,
+                            spriteDex,
+                            level,
+                            hunt: huntLabel,
+                            ballId: lastBallThrown,
+                            details,
+                        });
+                    }
                 }
             } else if (kind === 'topCatchNova') {
                 const week = String(e.s || topCatchState.week || '');
@@ -5498,27 +5525,31 @@ export function createHeadlessController(options = {}) {
                 details,
             });
             if (recentShinies.length > 50) recentShinies.pop();
-            appendShinyHistoryRecord(cwd, {
-                ts: lastMsgAt,
-                trainer: trainerNick,
-                own: isOwn,
-                egg: Boolean(m.ovo),
-                name: m.pokemon.nome,
-                speciesId: spId,
-                pokemonId,
-                spriteDex,
-                level,
-                hunt: huntLabel,
-                ballId: isOwn && !m.ovo ? lastBallThrown : null,
-                details,
-            });
+            const dupOwn = isOwn
+                ? findRecentOwnShiny({ ts: lastMsgAt, pokemonId, speciesId: spId, name: m.pokemon.nome })
+                : null;
+            if (!isOwn || !dupOwn) {
+                appendShinyHistoryRecord(cwd, {
+                    ts: lastMsgAt,
+                    trainer: trainerNick,
+                    own: isOwn,
+                    egg: Boolean(m.ovo),
+                    name: m.pokemon.nome,
+                    speciesId: spId,
+                    pokemonId,
+                    spriteDex,
+                    level,
+                    hunt: huntLabel,
+                    ballId: isOwn && !m.ovo ? lastBallThrown : null,
+                    details,
+                });
+            }
             if (isOwn) {
-                const lastOwn = ownShinies[0];
-                const sameAsRecent = lastOwn && (lastMsgAt - Number(lastOwn.ts || 0) < 8_000) && (
-                    (spId != null && lastOwn.speciesId === spId) ||
-                    String(lastOwn.name || '').toLowerCase() === m.pokemon.nome.toLowerCase()
-                );
-                if (!sameAsRecent) {
+                if (dupOwn) {
+                    if (dupOwn.pokemonId == null && pokemonId != null) dupOwn.pokemonId = pokemonId;
+                    if (!dupOwn.hunt && huntLabel) dupOwn.hunt = huntLabel;
+                    if ((!dupOwn.details || Object.keys(dupOwn.details).length === 0) && details) dupOwn.details = details;
+                } else {
                     resolveShinyCapture(m.pokemon.nome, null);
                     stats.shiniesCaptured += 1;
                     if (stats.shiniesSeen < stats.shiniesCaptured) stats.shiniesSeen = stats.shiniesCaptured;

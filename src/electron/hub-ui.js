@@ -2443,6 +2443,8 @@
     }
     let miniHudOpen = false;
     function syncMenuState() {
+        const lang = window.nexoI18n?.getLang?.() || 'pt-BR';
+        document.querySelectorAll('[data-lang-pick]').forEach((b) => b.setAttribute('aria-checked', b.dataset.langPick === lang ? 'true' : 'false'));
         const theme = window.nexoIcons?.getTheme() || 'marinho';
         const accent = window.nexoIcons?.accountAccent?.(editingAccount()) || window.nexoIcons?.getAccent() || 'azul';
         document.querySelectorAll('[data-theme-pick]').forEach((b) => b.setAttribute('aria-checked', b.dataset.themePick === theme ? 'true' : 'false'));
@@ -3611,6 +3613,11 @@
             if (bellTab === 'feed') { markBellRead(bellAccFilter); lastBellSig = ''; renderBell(); } else dismissBell(bellItems.map((i) => i.key));
         });
 
+        document.querySelectorAll('[data-lang-pick]').forEach((b) => b.addEventListener('click', () => {
+            window.nexoI18n?.setLang?.(b.dataset.langPick);
+            syncMenuState();
+        }));
+        window.addEventListener('nexo:lang-change', () => syncMenuState());
         document.querySelectorAll('[data-theme-pick]').forEach((b) => b.addEventListener('click', () => { window.nexoIcons?.setTheme(b.dataset.themePick); syncMenuState(); }));
         document.querySelectorAll('[data-bg-pick]').forEach((b) => b.addEventListener('click', () => { window.nexoIcons?.setBackdrop?.(b.dataset.bgPick); syncMenuState(); }));
         for (const [id, key] of [['bgC1', 'c1'], ['bgC2', 'c2']]) {
