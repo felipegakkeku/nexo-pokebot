@@ -3079,7 +3079,7 @@ function wireAuctionCard() {
         const cap = Number($('auctionCap').value);
         const lot = snapshots[activeAccount]?.auction?.lots?.find((entry) => entry.id === id);
         if (!lot || !Number.isSafeInteger(cap) || cap < 1) return;
-        if (window.confirm(`Ativar lances de até ${fmtNum(cap)} Gemas no total para ${lot.name} (lote #${id})?`)) {
+        if (window.confirm((window.nexoI18n ? window.nexoI18n.t(`Ativar lances de até ${fmtNum(cap)} Gemas no total para ${lot.name} (lote #${id})?`) : `Ativar lances de até ${fmtNum(cap)} Gemas no total para ${lot.name} (lote #${id})?`))) {
             void run('auction-arm', { id, cap });
         }
     });
@@ -7626,7 +7626,7 @@ function wireEvents() {
             return;
         }
         if (ev.target.closest('#btnTowerLeave')) {
-            if (window.confirm('Sair da Torre Eterna agora? Os Boss Tokens gastos não voltam.')) {
+            if (window.confirm((window.nexoI18n ? window.nexoI18n.t('Sair da Torre Eterna agora? Os Boss Tokens gastos não voltam.') : 'Sair da Torre Eterna agora? Os Boss Tokens gastos não voltam.'))) {
                 void runGameAction('tower-leave', {}, 'Sair da Torre Eterna');
             }
         }
@@ -7715,7 +7715,8 @@ function wireEvents() {
             return `Conta ${acc}: ${preview.count} no Depot atende(m) à regra.${examples ? ` ${examples}.` : ''}${detail}`;
         }));
         setText($('autoColecaoResult'), previews.join(' | '));
-        if (previewOnly || !window.confirm(`Aplicar em ${targets}? Prévia estimada dos Pokémon que podem ir para a Coleção:\n\n${previews.join('\n')}\n\n${ativo ? 'Após confirmar a regra, o Hub ativa a venda automática das capturas que o jogo enviar ao Depot.' : 'A Auto-Venda ficará desligada.'}`)) {
+        const confirmMsg = `Aplicar em ${targets}? Prévia estimada dos Pokémon que podem ir para a Coleção:\n\n${previews.join('\n')}\n\n${ativo ? 'Após confirmar a regra, o Hub ativa a venda automática das capturas que o jogo enviar ao Depot.' : 'A Auto-Venda ficará desligada.'}`;
+        if (previewOnly || !window.confirm(window.nexoI18n ? window.nexoI18n.t(confirmMsg) : confirmMsg)) {
             for (const control of controls) control.disabled = false;
             return;
         }

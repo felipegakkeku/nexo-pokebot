@@ -2538,7 +2538,8 @@
             if (b) selectAccount(Number(b.dataset.popAcc));
             if (ev.target.closest('#btnPopoutHome')) void window.pokeHub.showMain?.(activeAccount);
         });
-        document.title = `${PANEL_LABEL[POPOUT] || 'Painel'} · Nexo PokeBot`;
+        const rawPopoutTitle = `${PANEL_LABEL[POPOUT] || 'Painel'} · Nexo PokeBot`;
+        document.title = window.nexoI18n ? window.nexoI18n.t(rawPopoutTitle) : rawPopoutTitle;
         // mostra só o painel pedido
         document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('hidden', p.id !== `tab-${POPOUT}`));
         document.querySelectorAll('.subtab').forEach((b) => b.classList.toggle('active', b.dataset.subtab === POPOUT));

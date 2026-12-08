@@ -509,13 +509,20 @@ test('i18n e apoio internacional: traduz PT-BR <-> English no DOM e restaura tex
     assert.ok(rendererHtml.includes('data-lang-pick="en"'));
     assert.doesNotMatch(rendererHtml, /\son[a-z]+\s*=/i, 'renderer.html nao pode ter handlers inline');
 
-    const dom = new JSDOM(`<!doctype html><html lang="pt-BR"><body>
+    const dom = new JSDOM(`<!doctype html><html lang="pt-BR"><head><title>Painel · Nexo PokeBot</title></head><body>
       <span id="acc">Conta 1</span>
+      <span id="accSt">Conta 1 · Farmando</span>
+      <span id="accChip">2c · Pausado</span>
+      <span id="lblColon">Tempo/abate: <b>1,2s</b></span>
       <button id="cfg" title="Configurações">Configurações</button>
+      <button id="tabBtn" title="Conta 1 · Gakke (tecla 1)&#10;Farmando · Cerulean Cave&#10;120 mil XP/h · +1,5 mi ouro/h · 2 shiny">Conta 1</button>
+      <textarea id="impJson" placeholder="Cole aqui o JSON exportado do celular para importar no PC..."></textarea>
       <button id="eco">Modo Eco</button>
       <span id="sup">Apoiar</span>
       <span id="lv">Abomasnow · Nv 120</span>
       <time id="tm">há 5 min</time>
+      <span id="multi">Recebe cada mudança do GitHub assim que sai, sem esperar a Release.
+        Essas mudanças não passam pela assinatura do dono; ligue só se acompanha o desenvolvimento.</span>
       <code id="keep" data-no-i18n>Conta 1</code>
       <script>${i18nSrc}</script>
     </body></html>`, { runScripts: 'dangerously', url: 'http://localhost/' });
@@ -524,24 +531,96 @@ test('i18n e apoio internacional: traduz PT-BR <-> English no DOM e restaura tex
     const { document, nexoI18n } = window;
     assert.equal(nexoI18n.getLang(), 'pt-BR');
     assert.equal(document.getElementById('acc').textContent, 'Conta 1');
+    assert.equal(document.title, 'Painel · Nexo PokeBot');
 
     nexoI18n.setLang('en');
     assert.equal(document.documentElement.lang, 'en');
+    assert.equal(document.title, 'Panel · Nexo PokeBot');
     assert.equal(document.getElementById('acc').textContent, 'Account 1');
+    assert.equal(document.getElementById('accSt').textContent, 'Account 1 · Farming');
+    assert.equal(document.getElementById('accChip').textContent, '2 acc · Paused');
+    assert.equal(document.getElementById('lblColon').textContent, 'Time/kill: 1,2s');
     assert.equal(document.getElementById('cfg').textContent, 'Settings');
     assert.equal(document.getElementById('cfg').getAttribute('title'), 'Settings');
+    assert.equal(
+        document.getElementById('tabBtn').getAttribute('title'),
+        'Account 1 · Gakke (key 1)\nFarming · Cerulean Cave\n120k XP/h · +1,5M gold/h · 2 shiny',
+    );
+    assert.equal(
+        document.getElementById('impJson').getAttribute('placeholder'),
+        'Paste JSON exported from mobile here to import to PC...',
+    );
     assert.equal(document.getElementById('eco').textContent, 'Eco Mode');
     assert.equal(document.getElementById('sup').textContent, 'Support');
     assert.equal(document.getElementById('lv').textContent, 'Abomasnow · Lv 120');
     assert.equal(document.getElementById('tm').textContent, '5 min ago');
+    assert.ok(document.getElementById('multi').textContent.includes('Receives every GitHub change'));
     assert.equal(document.getElementById('keep').textContent, 'Conta 1');
+
+    // Non-DOM confirm & dynamic event helper translations
+    assert.equal(
+        nexoI18n.t('Volume do alerta: Shiny visto e não capturado'),
+        'Alert volume: Shiny seen & missed',
+    );
+    assert.equal(
+        nexoI18n.t('Ativar lances de até 50 Gemas no total para Mewtwo (lote #12)?'),
+        'Enable auto-bids up to 50 Gems total for Mewtwo (lot #12)?',
+    );
+    assert.equal(
+        nexoI18n.t('Hunt atual: Cerulean Cave'),
+        'Current hunt: Cerulean Cave',
+    );
 
     nexoI18n.setLang('pt-BR');
     assert.equal(document.documentElement.lang, 'pt-BR');
+    assert.equal(document.title, 'Painel · Nexo PokeBot');
     assert.equal(document.getElementById('acc').textContent, 'Conta 1');
+    assert.equal(document.getElementById('accSt').textContent, 'Conta 1 · Farmando');
+    assert.equal(document.getElementById('lblColon').textContent, 'Tempo/abate: 1,2s');
     assert.equal(document.getElementById('cfg').textContent, 'Configurações');
     assert.equal(document.getElementById('cfg').getAttribute('title'), 'Configurações');
     assert.equal(document.getElementById('eco').textContent, 'Modo Eco');
     assert.equal(document.getElementById('lv').textContent, 'Abomasnow · Nv 120');
     assert.equal(document.getElementById('tm').textContent, 'há 5 min');
+    assert.equal(
+        document.getElementById('impJson').getAttribute('placeholder'),
+        'Cole aqui o JSON exportado do celular para importar no PC...',
+    );
+});
+
+test('i18n cobertura completa: renderer.html e minihud.html em ingles sem vazamentos em portugues', () => {
+    const i18nSrc = fs.readFileSync(path.join(ROOT, 'src/electron/i18n.js'), 'utf8');
+    const stripAllowed = (s) => s
+        .replace(/Pok[eé](dex|mon|balls?| Ball)/gi, ' ')
+        .replace(/\b(potions?|revives?|items?|manuals?|idioma|local|times?|sessao|chance)\b/gi, ' ');
+    const ptLeakRe = /[áàâãéêíóôõúçÁÀÂÃÉÊÍÓÔÕÚÇ]|\b(conta|contas|modo|abrir|fechar|salvar|pausar|iniciar|parar|limpar|buscar|filtrar|selecionar|configurar|prefer[eê]ncias|automa[cç][aã]o|habilitar|ativar|desativar|enviar|copiar|atualizar|todos|todas|nenhum|nenhuma|mostrar|ocultar|painel|grade|aba|abas|evento|eventos|alerta|alertas|som|sons|tema|temas|cor|cores|fundo|borda|tela|janela|hora|horas|dia|dias|semana|moeda|ouro|dinheiro|venda|vender|compra|comprar|leil[aã]o|sacrificar|evoluir|guardar|curar|centro|torre|gin[aá]sio|chefe|chefes|equipe|cole[cç][aã]o|bolsa|mochila|itens|bola|bolas|isca|iscas|captura|capturar|capturado|abate|abates|derrota|derrotas|vit[oó]ria|taxa|chance|regra|regras|filtro|filtros|lista|ordem|ordenar|prioridade|priorizar|lote|lotes|pre[cç]o|lance|oferta|vendedor|comprador|anunciar|resgatar|coletar|pontos|ativo|ativa|inativo|pausado|pausada|parado|rodando|conectado|desconectado|erro|aviso|avisos|resumo|detalhes|detalhado|resumido|compacto|completo|padr[aã]o|personalizado|sempre|nunca|apenas|somente|antes|depois|quando|enquanto|mais|menos|novo|nova|antigo|antiga|atual|anterior|primeira|primeiro|melhor|pior|maior|menor|limite|intervalo|atraso|espera|segundos|minutos|agora|hoje|ontem|aqui|onde|como|qual|quais|quantos|quanto|valor|valores|nome|tipo|tipos|mapa|rota|rotas|caminho|arquivo|pasta|celular|atalho|atalhos|ajuda|sobre|apoie|apoiar|doar|visto|vistos|desligado|ligado|escolher|trocar|mudar|voltar|sair|entrar|usar|ver|gerar|criar|remover|excluir|apagar|editar|recarregar|sincronizar|restaurar|redefinir|aplicar|confirmar|cancelar|aguardando|carregando|conectando|verificando|vazio|vazia|sucesso|falha|falhou|desativado|ativado|pendente|sem |não |só )\b/i;
+
+    for (const file of ['renderer.html', 'minihud.html']) {
+        const html = fs.readFileSync(path.join(ROOT, 'src/electron', file), 'utf8');
+        const dom = new JSDOM(html, { url: 'http://localhost/' });
+        const { window } = dom;
+        new Function('window', 'document', 'localStorage', 'MutationObserver', 'CustomEvent', 'NodeFilter', 'HTMLElement', i18nSrc)(
+            window, window.document, window.localStorage, window.MutationObserver, window.CustomEvent, window.NodeFilter, window.HTMLElement,
+        );
+        window.nexoI18n.setLang('en');
+
+        const leaks = [];
+        const walker = window.document.createTreeWalker(window.document.body, window.NodeFilter.SHOW_TEXT);
+        let n;
+        while ((n = walker.nextNode())) {
+            const p = n.parentElement;
+            if (!p || p.closest('script,style,[data-no-i18n],code,kbd,textarea')) continue;
+            const text = n.nodeValue.trim().replace(/\s+/g, ' ');
+            if (text.length < 2) continue;
+            if (ptLeakRe.test(stripAllowed(text))) leaks.push(`${file} TEXT: ${text}`);
+        }
+        for (const el of window.document.querySelectorAll('*')) {
+            if (el.closest('script,style,[data-no-i18n]')) continue;
+            for (const attr of ['title', 'placeholder', 'aria-label']) {
+                const v = (el.getAttribute(attr) || '').trim().replace(/\s+/g, ' ');
+                if (v.length >= 2 && ptLeakRe.test(stripAllowed(v))) leaks.push(`${file} ${attr}: ${v}`);
+            }
+        }
+        assert.deepEqual(leaks, [], `Strings sem traducao em ${file}:\n${leaks.join('\n')}`);
+    }
 });
