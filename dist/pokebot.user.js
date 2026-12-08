@@ -1,6 +1,9 @@
 // ==UserScript==
 // @name         Nexo PokeBot (PokeIdle)
 // @namespace    https://github.com/felipegakkeku/nexo-pokebot
+// @homepageURL  https://github.com/felipegakkeku/nexo-pokebot
+// @author       Felipe (gake)
+// @license      AGPL-3.0-only
 // @version      1.0.26
 // @description  Automação desenvolvida especificamente para o PokeIdle (pokeidle.io): captura, restock, equipe, auto-evoluir, bosses, mapa/hunt, lives e HUD flutuante
 // @match        https://pokeidle.io/app*

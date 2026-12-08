@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Consultor de economia: compara depot, sacrifício e mercado para cada Pokémon fora da equipe
 // e avalia a mochila pela média de vendas. As fórmulas seguem as do jogo (sell-value, nota-pokemon
 // e sacrificio do pokeidle.io); os preços de mercado vêm da base local de vendas (market-base.mjs).

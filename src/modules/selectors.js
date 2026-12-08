@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Todos os ids/classes do jogo que os módulos usam, num lugar só.
 // Se o Pokeidle mudar o HTML, é aqui que se corrige (e o teste de contrato avisa antes do farm quebrar).
 // `where` diz de qual tela vem; `needsState` marca o que só existe com algo aberto/na tela.

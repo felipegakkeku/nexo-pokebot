@@ -1,0 +1,20 @@
+Nexo PokeBot
+Copyright (c) 2026 Felipe ("gake")
+Official repository: https://github.com/felipegakkeku/nexo-pokebot
+Author profile: https://www.linkedin.com/in/felipeelesbao/
+
+This software is licensed under the GNU Affero General Public License v3.0
+(SPDX-License-Identifier: AGPL-3.0-only). See the LICENSE file for full terms.
+
+Mandatory Attribution and Network-Use Disclosure (AGPL-3.0 Sections 7 and 13):
+1. Any redistribution, fork, derivative desktop app, web application, API, or
+   hosted service (SaaS) that incorporates source code, modules, algorithms,
+   protocol handlers, or UI layouts from Nexo PokeBot MUST:
+   - Keep this NOTICE file and the LICENSE file intact;
+   - Display visible attribution to "Nexo PokeBot - Felipe (gake)" with a
+     working link back to https://github.com/felipegakkeku/nexo-pokebot;
+   - Provide complete corresponding source code to all users and network
+     interactors under AGPL-3.0-only.
+2. Stripping attribution, shipping closed-source binaries, or operating a
+   modified network/web copy without releasing its corresponding source code
+   under AGPL-3.0 violates the license and terminates all rights granted.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Equipe + Dia Sazonal: modo "equilibrar" (treina os mais fracos, resgata quando o ativo está frágil) e
 // modo "sazonal" (troca para quem tem o tipo do dia). Comportamento idêntico ao da v6.5; só mudou de lugar.
 import { parseNumber } from './pure.js';

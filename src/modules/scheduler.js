@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Agendador central: um laço só (tickMs) que dispara tarefas quando chega a hora de cada uma.
 // Cada tarefa tem período, prioridade (maior começa primeiro quando várias vencem juntas) e uma trava
 // própria: se a rodada anterior ainda não terminou, a próxima é pulada (sem sobreposição).

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 /**
  * Monitor de PvP: decide quando parar a fila ranqueada por causa de derrotas seguidas ou de prejuízo de PR.
  *

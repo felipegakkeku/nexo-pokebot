@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Destino dos drops: para cada Pokémon novo que cai no depot, decide entre guardar na coleção,
 // anunciar no mercado pela média ou seguir o resto (deixar, vender no depot, sacrificar ou oferenda), conforme a config.
 // Taxas e diária do anúncio seguem o jogo (shared/taxa-mercado.mjs e o diálogo de dias do mercado).

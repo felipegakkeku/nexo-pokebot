@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Envio enxuto dos snapshots para a tela do Hub.
 // A cada 1,25 s a tela pede o snapshot das 4 contas, e a maior parte dele (guia de jogo, Treinador de XP,
 // lives, configuração) é idêntica ao do tique anterior. A tela diz o que já tem (`have`, por conta e por

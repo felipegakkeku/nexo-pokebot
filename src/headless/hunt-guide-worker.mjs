@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Worker thread dedicado para executar o motor /hunt sem travar a thread principal do Electron/Node.
 import { parentPort, workerData } from 'node:worker_threads';
 import { readFileSync } from 'node:fs';

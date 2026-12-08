@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Ferramentas analiticas inspiradas no pokeidleguide.io:
 // 1. Calculadora de XP e metas (nivel, evolucao, teto Nv+5, Treinador e Bestiario)
 // 2. Precificador Inteligente (faixa P25/P50/P75, liquido, liquidez e tendencia 7d vs 30d)

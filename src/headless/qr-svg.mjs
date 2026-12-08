@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Gerador puro de QR Code (ISO 18004, modo Byte, correcao Nivel L, versoes 1..10).
 // Sem dependencias externas: gera matriz booleana e SVG limpo para pareamento local/LAN.
 

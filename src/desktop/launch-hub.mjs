@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Inicia o Nexo PokeBot usando o binario renomeado do runtime Electron para identificacao correta no Windows.
 import { spawn } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';

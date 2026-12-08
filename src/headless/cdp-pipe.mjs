@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Depuração do navegador do bot por canal privado (pipe), sem porta de rede.
 //
 // `--remote-debugging-port` abre um servidor TCP em 127.0.0.1 sem autenticação: qualquer programa do mesmo

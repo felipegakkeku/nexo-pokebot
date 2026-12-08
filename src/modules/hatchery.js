@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Auto-Chocadeira: abre o bolso da chocadeira, recolhe ovos prontos e põe um ovo novo no slot livre.
 // Comportamento idêntico ao da v6.5; só mudou de lugar.
 import { normalizeText } from './pure.js';

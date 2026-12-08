@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Sincronização com o main do GitHub: o Hub instalado acompanha o último commit sem esperar Release.
 // Baixa o código do commit novo em segundo plano e deixa pronto; aplica quando o Hub reinicia
 // (ou na hora, se a pessoa pedir). Só troca src, assets, docs e o userscript: o runtime do Electron

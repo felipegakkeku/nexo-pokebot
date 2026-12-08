@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Runtime dos módulos. Contrato de um módulo:
 //   { id, everyMs (número ou ctx => número), priority?, init?(ctx), tick?(ctx), dispose?(ctx), ...métodos extras }
 // O módulo só enxerga o que vem em `ctx` (config, estado, leitores do DOM, log, storage): nada de variável global do bot.

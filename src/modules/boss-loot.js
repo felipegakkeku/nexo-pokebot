@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Bosses + Auto-Loot. Dois módulos no mesmo arquivo porque têm períodos diferentes:
 //   bosses   (60 s)  -> abre a lista de bosses e entra no primeiro que bate com CONFIG.boss.priority
 //   bossLoot (3 s)   -> clica em "OK" na tela de loot do boss

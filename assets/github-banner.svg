@@ -63,7 +63,7 @@
 
   <!-- Title & Tagline -->
   <g font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
-    <text x="258" y="108" font-size="14" font-weight="600" letter-spacing="2.4" fill="#42e8d1">POKEIDLE COMMUNITY HUB · OPEN SOURCE MIT</text>
+    <text x="258" y="108" font-size="14" font-weight="600" letter-spacing="2.4" fill="#42e8d1">POKEIDLE COMMUNITY HUB · OPEN SOURCE AGPL-3.0</text>
     <text x="256" y="166" font-size="54" font-weight="800" letter-spacing="-1.2" fill="url(#titleGrad)">Nexo PokeBot</text>
     <text x="258" y="202" font-size="19.5" font-weight="400" fill="#cbd5e1">Multi-Account Hub &amp; Eco Headless Engine built specifically for PokeIdle</text>
 

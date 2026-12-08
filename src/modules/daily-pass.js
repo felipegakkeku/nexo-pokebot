@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Auto-Passe Diário: abre o Passe, resgata se estiver liberado e guarda quando tentar de novo.
 // Comportamento idêntico ao da v6.5 (mesma chave de storage, mesmos tempos); só mudou de lugar.
 import { SEL } from './selectors.js';

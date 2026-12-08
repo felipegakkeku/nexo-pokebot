@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/Testes-511%20Checks-22c55e?style=for-the-badge&logo=node.js&logoColor=white" alt="511 testes automatizados" />
   <img src="https://img.shields.io/badge/Ultra--Eco-~60%20MB%20RAM-10b981?style=for-the-badge" alt="Modo Ultra-Eco 60 MB RAM" />
   <img src="https://img.shields.io/badge/Plataforma-Windows%20%2B%20Android-181919?style=for-the-badge&logo=windows&logoColor=white" alt="Windows e Android" />
-  <a href="LICENSE"><img src="https://img.shields.io/badge/Licença-MIT-64748b?style=for-the-badge" alt="Licença MIT" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/Licença-AGPL--3.0-64748b?style=for-the-badge" alt="Licença AGPL-3.0" /></a>
   <a href="#apoiar-o-projeto"><img src="https://img.shields.io/badge/Apoiar-Pix%20%7C%20Card-ffb86b?style=for-the-badge&logo=mercadopago&logoColor=111" alt="Apoiar o projeto" /></a>
 </p>
 
@@ -54,9 +54,9 @@
 </p>
 
 > [!NOTE]
-> ### Transparência, Código Aberto e Segurança (MIT)
+> ### Transparência, Código Aberto e Segurança (AGPL-3.0)
 >
-> - **100% Open Source ([Licença MIT](LICENSE))**: todo o código-fonte do Hub Electron, do motor Headless WebSocket e do empacotamento Windows está público aqui e os binários da aba [Releases](https://github.com/felipegakkeku/nexo-pokebot/releases/latest) são compilados diretamente por build aberto do GitHub Actions com assinatura digital **Ed25519**.
+> - **100% Open Source ([Licença AGPL-3.0](LICENSE) · [NOTICE](NOTICE))**: todo o código-fonte do Hub Electron, do motor Headless WebSocket e do empacotamento Windows está público aqui e os binários da aba [Releases](https://github.com/felipegakkeku/nexo-pokebot/releases/latest) são compilados diretamente por build aberto do GitHub Actions com assinatura digital **Ed25519**. Qualquer fork, aplicativo ou serviço web derivado precisa manter os créditos ao projeto original e abrir o código-fonte sob a mesma licença AGPL-3.0.
 > - **Zero coleta de dados**: suas sessões, cookies e tokens ficam apenas localmente em arquivos `.pokebot-*` na sua pasta (ignorados pelo Git e bloqueados do empacotamento), sem telemetria pessoal e sem servidor intermediário.
 > - **Totalmente auditável**: qualquer jogador ou ferramenta de análise pode inspecionar o repositório linha por linha, ou ainda optar por rodar direto pelo código-fonte com Node.js (`npm ci` e `npm run hub`).
 
@@ -292,4 +292,4 @@ O Nexo PokeBot é 100% gratuito, sem anúncios e mantido de jogador para jogador
 
 Desenvolvido por **Felipe** (`"gake"` no PokeIdle) · [LinkedIn](https://www.linkedin.com/in/felipeelesbao/) · [GitHub](https://github.com/felipegakkeku/nexo-pokebot)
 
-Distribuído sob a licença **MIT**. Consulte [LICENSE](LICENSE) para detalhes.
+Distribuído sob a licença **GNU AGPL-3.0** (`AGPL-3.0-only`). Cópias, forks, apps ou serviços web que reutilizem código ou módulos deste projeto devem preservar créditos e abrir o código-fonte correspondente sob a mesma licença. Consulte [LICENSE](LICENSE) e [NOTICE](NOTICE).

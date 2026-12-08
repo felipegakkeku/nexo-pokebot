@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Ficha para o Hub: a ficha que o Hub lê é a MESMA que o jogo gera no botão "Copiar p/ ChatGPT" (#fi-gpt, dentro
 // do modal da ficha). O bot abre a ficha do Pokémon ativo, aciona esse botão, confere o texto copiado e fecha o modal.
 // Não depende de clipboard.readText (exige permissão): intercepta o writeText do próprio jogo.

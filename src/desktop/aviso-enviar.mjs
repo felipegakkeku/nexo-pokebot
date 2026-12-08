@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Envia um aviso em tempo real para todos os Hubs conectados.
 //
 //   npm run aviso -- "Texto do aviso" [--titulo "Título"] [--tipo info|ok|aviso|erro]

@@ -1,7 +1,12 @@
 {
   "name": "nexo-pokebot",
   "version": "1.0.26",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
+  "author": {
+    "name": "Felipe (gake)",
+    "url": "https://github.com/felipegakkeku/nexo-pokebot"
+  },
+  "homepage": "https://github.com/felipegakkeku/nexo-pokebot#readme",
   "private": true,
   "description": "Nexo PokeBot: Hub multi-contas, modo Eco headless e automação desenvolvidos especificamente para o PokeIdle (pokeidle.io)",
   "repository": {

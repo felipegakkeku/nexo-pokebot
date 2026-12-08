@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Base local de mercado: vendas reais do histórico global do jogo, médias de 7 dias dos itens e o
 // catálogo de espécies, guardados no PC e compartilhados entre as contas (pasta raiz do Hub).
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';

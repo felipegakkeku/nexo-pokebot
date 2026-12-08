@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 const POLL_MS = 15_000;
 const REPLY_MS = 10_000;
 const MIN_BID = 2;

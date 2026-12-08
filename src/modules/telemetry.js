@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Telemetria híbrida: lê o painel nativo #sessao-painel e, se ele não existir, cai para o log de combate (#hud-log).
 // Mantém a sessão da área/Pokémon atual, calcula métricas por minuto, pontua e grava o histórico de benchmarks.
 // Comportamento idêntico ao da v6.5 (mesmas chaves, mesmos limites); só mudou de lugar.

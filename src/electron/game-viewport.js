@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 (() => {
     // O modo automático usa PC quando a largura cabe no zoom escolhido.
     const desktopMinWidth = 1101;

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Construtor puro de time PvP recomendado para pokeidle.io v1.492.0.
 // Seleciona ate 5 slots balanceando tipos, passivas (BST <= 500), stats base e exemplares da conta.
 

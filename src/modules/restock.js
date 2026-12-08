@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Restock: compra bolas/poções/revives no Market quando o estoque cai abaixo do mínimo.
 // Comportamento idêntico ao da v6.5; só mudou de lugar. Helpers do Market (isMarketOpen, ensureMarketTab)
 // são exportados porque o Depot (modo "venda") também usa.

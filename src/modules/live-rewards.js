@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Live Watcher & Auto-Redeem (Twitch e Kick): assiste sem aba de vídeo via ping/WebSocket leve,
 // coleta o baú +50 na Twitch, mantém guarda de bônus (inclusive canais offline) e resgata quando vence.
 import { normalizeText } from './pure.js';

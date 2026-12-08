@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Medidor de desempenho do Hub: atraso do processo principal, custo do snapshot e CPU por processo.
 // Leve de propósito: um timer de 500 ms e contas simples; o painel só pede os números quando está aberto.
 

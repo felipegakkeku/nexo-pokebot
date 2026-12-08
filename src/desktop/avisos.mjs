@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Avisos em tempo real: o Hub fica conectado ao servidor do dono (WebSocket) e mostra cada
 // aviso novo uma vez. O endereço do servidor vem de avisos-servidor.json no main (o túnel pode trocar).
 // Todo aviso vem assinado com Ed25519; sem assinatura válida da chave abaixo, nada aparece.

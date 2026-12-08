@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Onde ficam os dados de execução (sessões, cookies, perfis de navegador, configuração).
 //
 // Antes tudo morava na pasta do programa (`.pokebot-*`). Quando essa pasta está no Desktop ou em qualquer

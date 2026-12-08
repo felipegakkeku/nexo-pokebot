@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/Tests-511%20Passing-22c55e?style=for-the-badge&logo=node.js&logoColor=white" alt="511 automated tests" />
   <img src="https://img.shields.io/badge/Ultra--Eco-~60%20MB%20RAM-10b981?style=for-the-badge" alt="Ultra-Eco Mode 60 MB RAM" />
   <img src="https://img.shields.io/badge/Platform-Windows%20%2B%20Android-181919?style=for-the-badge&logo=windows&logoColor=white" alt="Windows and Android" />
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-64748b?style=for-the-badge" alt="MIT License" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-64748b?style=for-the-badge" alt="AGPL-3.0 License" /></a>
   <a href="#support-the-project"><img src="https://img.shields.io/badge/Support-Card%20%7C%20Pix-ffb86b?style=for-the-badge&logo=mercadopago&logoColor=111" alt="Support the project" /></a>
 </p>
 
@@ -54,9 +54,9 @@
 </p>
 
 > [!NOTE]
-> ### Open Source Transparency &amp; Security (MIT)
+> ### Open Source Transparency &amp; Security (AGPL-3.0)
 >
-> - **100% Open Source ([MIT License](LICENSE))**: all source code for the Electron Hub, headless WebSocket engine and Windows packager is publicly available here, and [GitHub Releases](https://github.com/felipegakkeku/nexo-pokebot/releases/latest) are built transparently via GitHub Actions with **Ed25519** signature verification.
+> - **100% Open Source ([AGPL-3.0 License](LICENSE) · [NOTICE](NOTICE))**: all source code for the Electron Hub, headless WebSocket engine and Windows packager is publicly available here, and [GitHub Releases](https://github.com/felipegakkeku/nexo-pokebot/releases/latest) are built transparently via GitHub Actions with **Ed25519** signature verification. Any derivative fork, desktop app or web service must preserve attribution and release its corresponding source code under AGPL-3.0.
 > - **Local-only credentials**: sessions, cookies and preferences stay strictly on your machine inside `.pokebot-*` files (gitignored and excluded from builds), with zero external tracking or third-party servers.
 > - **Easy to audit**: inspect every file directly or run straight from source via Node.js (`npm ci` and `npm run hub`).
 
@@ -244,4 +244,4 @@ Nexo PokeBot is 100% free, ad-free and open source (MIT). If it saves your RAM a
 
 Created by **Felipe** (`"gake"` in PokeIdle) · [LinkedIn](https://www.linkedin.com/in/felipeelesbao/) · [GitHub](https://github.com/felipegakkeku/nexo-pokebot)
 
-Released under the **MIT License**. See [LICENSE](LICENSE) for details.
+Released under the **GNU AGPL-3.0 License** (`AGPL-3.0-only`). Any derivative desktop app, fork or web service reusing code or modules from this repository must keep visible attribution and publish its corresponding source code under AGPL-3.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

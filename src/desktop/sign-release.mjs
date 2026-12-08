@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Assina e publica uma Release (rodar na máquina do dono, nunca no CI).
 //
 // Fluxo: o workflow "release" gera o ZIP e deixa a Release como RASCUNHO (invisível para o auto-update).

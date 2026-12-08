@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Motor puro de analise de hunts com as mecanicas oficiais de pokeidle.io v1.492.0.
 // Sem dependencias de DOM, rede ou estado mutavel global.
 

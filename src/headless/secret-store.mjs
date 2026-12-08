@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Criptografia em repouso dos segredos (JWT da sessão, tokens de live).
 //
 // Os dados ficam em %LOCALAPPDATA%, fora da nuvem, mas ainda em texto puro: qualquer coisa que leia a pasta

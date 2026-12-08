@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Troca automática de área: Top Catch Hop (próxima área com Pokémon não capturados), otimização de região
 // (benchmark: visita as melhores áreas, mede e fica com a de maior nota) e progressão automática por nível/perigo.
 // Comportamento idêntico ao da v6.5.

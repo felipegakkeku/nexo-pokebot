@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Assistente de Mini Games: importa a Pokédex por CSV e, durante o quiz, filtra candidatos pelas pistas
 // (tipos, região, letras) e, se ligado, chuta sozinho. Comportamento idêntico ao da v6.5; só mudou de lugar.
 import { normalizeText, cleanKey, parseNumber } from './pure.js';

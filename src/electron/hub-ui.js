@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 'use strict';
 // Camada de interface do Hub: carregado depois do renderer.js e usa os globais dele
 // (snapshots, activeAccount, viewMode, $ ...). O renderer chama os ganchos via hubHook().

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Ponto de entrada dos módulos: o build.mjs empacota isto (esbuild) e embute no userscript como `PokeBotModules`.
 export { createScheduler } from './scheduler.js';
 export { createRuntime } from './runtime.js';

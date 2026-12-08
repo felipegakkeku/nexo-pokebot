@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Assinatura das Releases: o auto-update só instala um ZIP se o dono assinou aquele pacote.
 // A chave privada fica fora do repositório e do GitHub (veja sign-release.mjs); aqui só existe a pública.
 // A assinatura (Ed25519) cobre a tag e o SHA-256 do ZIP, então um pacote assinado não vale para outra tag

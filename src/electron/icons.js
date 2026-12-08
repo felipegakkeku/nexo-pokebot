@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 'use strict';
 // Carregado no <head>: aplica tema e destaque antes da primeira pintura
 // e injeta um único conjunto de ícones SVG (traço 2px, grade 24x24).

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Projeção da evolução final (sem mega): para onde o Pokémon pode evoluir, a nota que ele teria lá,
 // o nível pedido e as pedras gastas no caminho. Tabela de ramificações e pedra por tipo seguem o jogo
 // (shared/evolucoes-ramificadas.mjs do pokeidle.io).

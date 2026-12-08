@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Instala o /hunt no próprio Hub: baixa o pacote oficial da Chrome Web Store (o mesmo que o Chrome instalaria),
 // guarda em .pokebot-hunt-ext/<versão> na pasta do Hub e confere atualização uma vez por dia.
 // Assim ninguém precisa instalar a extensão no navegador para o bot ter o /hunt.

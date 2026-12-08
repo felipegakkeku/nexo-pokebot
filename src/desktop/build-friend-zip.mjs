@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Gera um ZIP limpo e pronto para compartilhar (release/Nexo-PokeBot-v1.0.zip) sem sessoes, tokens ou cookies pessoais.
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -89,6 +91,7 @@ export function buildFriendPackage(options = {}) {
             'package.json',
             'README.md',
             'LICENSE',
+            'NOTICE',
         ];
         for (const rel of copyFiles) {
             const src = join(ROOT, rel);

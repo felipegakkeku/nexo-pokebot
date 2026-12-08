@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Captura automática em fila (#caidos-lista) + seleção inteligente de bola + Guardião de Shiny.
 // Comportamento idêntico ao da v6.5; só mudou de lugar. Não é periódico por natureza: um MutationObserver
 // em #caidos-lista dispara processCaidos; o tick só religa o observer se o nó do jogo foi trocado.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Auto-Evoluir. O botão #btn-evoluir fica sempre clicável, então não diz se dá para evoluir; quem diz é a
 // confirmação do jogo, que lista os requisitos em linhas ".dlg-req" (classe "falta" quando não atendido:
 // nível mínimo, pedra na mochila). Fluxo: abre a confirmação, lê os requisitos, confirma só se todos estiverem

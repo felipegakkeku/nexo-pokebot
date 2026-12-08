@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Fila /hunt: lista de áreas (espécie/alvo do Hub ou região) que o bot percorre em ordem, casando cada entrada
 // com um marcador liberado do mapa. Sem match, cai para uma área segura (opcional). Comportamento idêntico ao da v6.5.
 import { normalizeText, parseQueueEntry, parseQueueText } from './pure.js';

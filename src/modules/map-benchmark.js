@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Mapa do jogo: abre o modal, aplica filtros (tipo / pokédex / liberadas), lista as áreas candidatas e viaja até uma delas.
 // É a base da fila /hunt, do Top Catch Hop e do benchmark de regiões. Comportamento idêntico ao da v6.5.
 import { normalizeText, parseNumber } from './pure.js';

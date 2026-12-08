@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Prepara uma copia do runtime Electron renomeada para "Nexo PokeBot.exe" com icone e metadados PE proprios
 // para exibicao correta no Gerenciador de Tarefas, Barra de Tarefas e Bandeja do Windows.
 import { createHash } from 'node:crypto';
@@ -83,7 +85,7 @@ export function patchElectronExecutable({ sourceExe, targetExe, icoPath, version
             FileDescription: BRAND_APP_NAME,
             FileVersion: fileVersionStr,
             InternalName: BRAND_APP_NAME,
-            LegalCopyright: `${BRAND_APP_NAME} (PokeIdle)`,
+            LegalCopyright: `Copyright (c) 2026 Felipe ("gake") / ${BRAND_APP_NAME} (AGPL-3.0)`,
             OriginalFilename: BRAND_EXE_NAME,
             ProductName: BRAND_APP_NAME,
             ProductVersion: shortVersion,

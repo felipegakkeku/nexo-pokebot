@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 'use strict';
 // Traducao ao vivo PT-BR <-> English para Hub, pop-outs e Mini-HUD (sem em-dash, CSP-safe).
 (function () {

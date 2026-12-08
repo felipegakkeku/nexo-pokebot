@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Funções puras (sem DOM nem estado): fonte única, usada pelos módulos e, via PokeBotModules.pure, pelo código legado.
 export const normalizeText = (str) =>
     (str || '')
