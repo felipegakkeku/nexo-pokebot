@@ -343,7 +343,7 @@ export function killsPorHora(hunt, { bikeSpeed = 0, preySpawnExtra = 0 } = {}) {
     const extra = Math.max(0, Number(preySpawnExtra) || 0);
     const porOnda = Math.min(MAX_MOBS, pontos) + extra;
     const speedRaw = Math.max(0, Number(bikeSpeed) || 0);
-    const speedFrac = speedRaw > 3 ? speedRaw / 100 : speedRaw;
+    const speedFrac = speedRaw > 10 ? speedRaw / 100 : speedRaw;
     const deslocMs = MS_DESLOC_MS / (1 + speedFrac);
     const msPorKill = CD_GOLPE_MS + deslocMs + CD_MOVIMENTO_MEDIO_MS;
     const segPorOnda = (porOnda * msPorKill + MS_ONDA) / 1000;
@@ -487,10 +487,16 @@ function computeXpAndLootMultipliers(trainer, nowMs) {
         const atrasados = loja.atrasados && Number(loja.atrasados.mult) > 1 && (Number(trainer.level) || 0) < (Number(loja.atrasados.alvo) || 0)
             ? Number(loja.atrasados.mult)
             : 1;
-        const sacMult = (Number(trainer.sacrificio?.boostAte) || 0) > nowMs ? (Number(trainer.sacrificio.mult) || 1.2) : 1;
+        const sacMult = Number(trainer.automation?.sacrificio?.ate ?? trainer.sacrificio?.boostAte ?? 0) > nowMs ? 1.2 : 1;
 
         multTr = vipMult * boostMult('xp') * guildRank * guildBoost * liveMult * eventTr * atrasados * sacMult;
         multPk = vipMult * boostMult('pokexp') * guildRank * guildBoost * liveMult * eventPk * atrasados * sacMult;
+    }
+
+    const sacShinyOn = Number(trainer.automation?.sacrificioShiny?.ate || 0) > nowMs;
+    if (sacShinyOn) {
+        multPk *= 1.2;
+        multTr *= 1.2;
     }
 
     const loja = trainer.loja ?? {};
@@ -500,7 +506,8 @@ function computeXpAndLootMultipliers(trainer, nowMs) {
         : 1;
     const bonusLootPct = (lootBoostMult - 1) * 100
         + (Number(trainer.guildBonusPct) || 0)
-        + ((Number(trainer.evento?.terminaEm) || 0) > nowMs ? (Number(trainer.evento?.lootPct) || 0) : 0);
+        + ((Number(trainer.evento?.terminaEm) || 0) > nowMs ? (Number(trainer.evento?.lootPct) || 0) : 0)
+        + (sacShinyOn ? 10 : 0);
 
     const shinyAte = Number(loja.boosts?.shiny) || 0;
     const multShiny = shinyAte > nowMs
@@ -555,6 +562,98 @@ function resolveCaptureChance(esp, hunt) {
     return Math.max(0.003, Math.min(0.1, chance));
 }
 
+function resolveActiveMoves(activePokemon, activeSpecies, pkLevel, pkTipos, pkAtk, pkSpAtk) {
+    const raw = Array.isArray(activePokemon?.golpes) && activePokemon.golpes.length
+        ? activePokemon.golpes
+        : (Array.isArray(activePokemon?.moves) && activePokemon.moves.length
+            ? activePokemon.moves
+            : (Array.isArray(activePokemon?.attacks) && activePokemon.attacks.length ? activePokemon.attacks : null));
+    if (raw) return raw;
+    const learned = (activeSpecies?.attacks ?? []).filter((a) => a && (a.learnLevel ?? 1) <= pkLevel);
+    if (learned.length > 0) return learned;
+    return [{
+        power: 50,
+        type: pkTipos[0] || 'NORMAL',
+        category: pkSpAtk > pkAtk ? 'SPECIAL' : 'PHYSICAL',
+        cooldownMs: CD_MOVIMENTO_MEDIO_MS,
+    }];
+}
+
+function estimateCombatMsPerKill({
+    huntLevel,
+    especiesHunt,
+    totalPontos,
+    activePokemon,
+    activeSpecies,
+    pkTipos,
+    typeChart,
+    tipoDia,
+}) {
+    const stats = activePokemon?.stats;
+    if (!stats || typeof stats !== 'object') return null;
+
+    const pkLevel = Math.max(1, Number(activePokemon.level ?? activePokemon.nivel ?? 1) || 1);
+    const pkAtk = Math.max(1, Number(stats.atk) || 1);
+    const pkSpAtk = Math.max(1, Number(stats.spAtk) || 1);
+    const speedBase = Number(activeSpecies?.baseSpeed ?? stats.speed ?? 60) || 60;
+    const ivSpeed = Number(activePokemon.ivs?.speed ?? activePokemon.ivSpeed ?? 16) || 16;
+    const desmMult = activePokemon.desmoralizado ? 0.9 : 1;
+    const aoeMult = activePokemon.tmAoe ? 0.65 : 1;
+    const moves = resolveActiveMoves(activePokemon, activeSpecies, pkLevel, pkTipos, pkAtk, pkSpAtk);
+
+    const bestCombatForMob = (esp, espTipos) => {
+        const wildHp = Math.max(24, Math.round((((Number(esp?.baseHp) || 50) + 32) * huntLevel) / 100 * 12));
+        const wildDef = Math.max(1, (((Number(esp?.baseDef) || 50) + 32) * huntLevel) / 100);
+        const wildSpDef = Math.max(1, (((Number(esp?.baseSpDef) || 50) + 32) * huntLevel) / 100);
+        const sazMult = multDanoSazonal(tipoDia, pkTipos, espTipos);
+
+        let bestMs = Infinity;
+        for (const m of moves) {
+            const special = String(m?.category || '').toUpperCase() === 'SPECIAL';
+            const power = Math.max(15, Number(m?.power) || 50);
+            const moveType = String(m?.type || pkTipos[0] || 'NORMAL').toUpperCase();
+            const stab = pkTipos.includes(moveType) ? 1.5 : 1;
+            const ef = amplifyHunt(effectiveness(moveType, espTipos[0], espTipos[1], typeChart), 1.5);
+            const atkStat = special ? pkSpAtk : pkAtk;
+            const defTarget = special ? wildSpDef : wildDef;
+            const raw = ((2 * pkLevel / 5 + 2) * power * (atkStat / defTarget)) / 50 + 2;
+            const dmg = Math.max(0.1, raw * stab * ef * sazMult * desmMult);
+            const hits = Math.max(1, Math.ceil(wildHp / dmg));
+            const moveCd = Math.max(400, Number(m?.cooldownMs ?? m?.cdMs ?? m?.cooldown) || CD_MOVIMENTO_MEDIO_MS);
+            const cdWithSpeed = cooldownGolpeComSpeed(CD_GOLPE_MS + moveCd, speedBase, ivSpeed);
+            const ms = hits * cdWithSpeed * aoeMult;
+            if (ms < bestMs) bestMs = ms;
+        }
+        return Number.isFinite(bestMs) ? bestMs : CD_GOLPE_MS + CD_MOVIMENTO_MEDIO_MS;
+    };
+
+    if (especiesHunt.length === 0) {
+        return bestCombatForMob(null, []);
+    }
+
+    let weightedMs = 0;
+    for (const entry of especiesHunt) {
+        const w = entry.pontos / totalPontos;
+        weightedMs += w * bestCombatForMob(entry.esp, getSpeciesTypes(entry.esp));
+    }
+    return weightedMs;
+}
+
+function estimateKillsPerHourWithTtk(hunt, { bikeSpeed = 0, preySpawnExtra = 0, combatMs = null } = {}) {
+    if (combatMs == null || !Number.isFinite(combatMs)) {
+        return killsPorHora(hunt, { bikeSpeed, preySpawnExtra });
+    }
+    const pontos = (hunt?.especies ?? []).reduce((s, e) => s + (Number(e?.pontos) || 0), 0) || 1;
+    const extra = Math.max(0, Number(preySpawnExtra) || 0);
+    const porOnda = Math.min(MAX_MOBS, pontos) + extra;
+    const speedRaw = Math.max(0, Number(bikeSpeed) || 0);
+    const speedFrac = speedRaw > 10 ? speedRaw / 100 : speedRaw;
+    const deslocMs = MS_DESLOC_MS / (1 + speedFrac);
+    const msPorKill = deslocMs + combatMs;
+    const segPorOnda = (porOnda * msPorKill + MS_ONDA) / 1000;
+    return (porOnda / segPorOnda) * 3600;
+}
+
 /**
  * Analisa uma lista de hunts nativas e gera rankings por XP, ouro e shiny.
  * @param {object} params Parametros de analise.
@@ -595,7 +694,17 @@ export function analyzeNativeHunts({
             ? especiesHunt.reduce((acc, e) => acc + (Number(preySpawnExtra[e.pokeId]) || 0), 0)
             : (Number(preySpawnExtra) || 0);
 
-        const killsH = killsPorHora(h, { bikeSpeed, preySpawnExtra: extraForHunt });
+        const combatMs = estimateCombatMsPerKill({
+            huntLevel: level,
+            especiesHunt,
+            totalPontos,
+            activePokemon,
+            activeSpecies,
+            pkTipos,
+            typeChart,
+            tipoDia,
+        });
+        const killsH = estimateKillsPerHourWithTtk(h, { bikeSpeed, preySpawnExtra: extraForHunt, combatMs });
 
         let xpKill = 0;
         let ouroKill = 0;
@@ -623,12 +732,16 @@ export function analyzeNativeHunts({
             capChance = 0.02;
         }
 
+        const isOutland = h.area === 'outland';
+        const outlandMult = isOutland ? (outlandTier(trainer?.outland?.tier ?? trainer?.outlandTier)?.mult || 1) : 1;
+        xpKill *= outlandMult;
+        ouroKill *= outlandMult;
+
         const xpPokemonH = killsH * xpKill * multPk;
         const xpTreinadorH = killsH * xpKill * multTr;
         const ouroH = killsH * ouroKill;
         const shinyH = killsH * capChance * (1 / 24_000) * multShiny;
 
-        const isOutland = h.area === 'outland';
         const eggStep = isOutland ? 0 : degrauFragmentoOvoShiny(level);
         const eggChance = chanceFragmentoOvoShiny(h);
         const nextEggStep = isOutland ? null : proximoDegrauOvoShiny(level);

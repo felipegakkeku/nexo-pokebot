@@ -127,7 +127,7 @@ test('sniper: consulta somente itens abaixo do teto, respeita reservas, retencao
         syncedNowMs,
     });
     // Disponivel = 80k -> 80k / 35k = max 2 unidades (mesmo faltando 3 na regra e tendo 10 no anuncio)
-    assert.deepEqual(res.actions, [{ t: 'market.comprar', id: 'a_ok', qtd: 2, preco: 35_000, moeda: 'gold' }]);
+    assert.deepEqual(res.actions, [{ t: 'market.comprar', id: 'a_ok', qtd: 2, preco: 35_000, moeda: 'gold', sorteioUi: 1 }]);
     assert.equal(res.purchases[0].qty, 2);
     assert.equal(res.recheckAtMs, syncedNowMs + 5_150);
 });
@@ -309,7 +309,7 @@ test('sniper pokemon: filtra por nivel, especie, shiny, retencao, reserva e anun
     ];
 
     const res = evaluateSniperPokemonListings({ linhas, rules, state, config: cfg, tracker, syncedNowMs });
-    assert.deepEqual(res.actions, [{ t: 'market.comprar', id: 'p_ok', qtd: 1, preco: 220_000, moeda: 'gold' }]);
+    assert.deepEqual(res.actions, [{ t: 'market.comprar', id: 'p_ok', qtd: 1, preco: 220_000, moeda: 'gold', sorteioUi: 1 }]);
     assert.equal(res.purchases.length, 1);
     assert.equal(res.purchases[0].itemName, 'Tyranitar');
     assert.equal(res.purchases[0].level, 320);

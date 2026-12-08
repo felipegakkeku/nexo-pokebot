@@ -182,8 +182,8 @@ test('analyzeNativeHunts ordena por XP, ouro e shiny com ajustes, sazonal, eggSt
     const activePokemon = {
         id: 99,
         speciesId: 448,
-        level: 200,
-        stats: { hp: 300, atk: 400, def: 200, spAtk: 400, spDef: 200, speed: 250 },
+        level: 60000,
+        stats: { hp: 300, atk: 2_500_000, def: 200, spAtk: 2_500_000, spDef: 200, speed: 250 },
     };
     const trainer = {
         level: 10000,

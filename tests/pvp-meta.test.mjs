@@ -265,8 +265,10 @@ test('Raid e Showdown sao semanais (segunda 16h e quarta 20h BRT), nao diarios',
 
 test('bicicletas, casas, craft, teto de depot/colecao, oferenda e Black Friday', () => {
     assert.equal(MAX_CASAS_EM_USO, 5);
+    assert.ok(BICICLETA_VELOCIDADE.lendaria > BICICLETA_VELOCIDADE.mitica);
     assert.ok(BICICLETA_VELOCIDADE.mitica > BICICLETA_VELOCIDADE.comum);
-    assert.ok(CASA_XP_SHARE.mitica.slots > CASA_XP_SHARE.comum.slots);
+    assert.ok(CASA_XP_SHARE.lendaria.slots > CASA_XP_SHARE.comum.slots);
+    assert.ok(CASA_XP_SHARE.mitica.xpPct > CASA_XP_SHARE.comum.xpPct);
 
     const bikes = [
         { id: 1, raridade: 'comum' },

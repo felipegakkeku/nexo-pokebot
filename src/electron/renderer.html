@@ -720,10 +720,20 @@
                 <label class="toggle-item">Teto em gold por arremesso comum (0 = sem limite) <input type="number" id="cBallMaxGoldPerThrow" min="0" max="1000000" value="0" /></label>
                 <div class="cfg-group-title">Otimização e Economia</div>
                 <label class="toggle-item"><input type="checkbox" id="cAutoCraftShinyEgg" checked /> Fabricar Ovo Shiny ao juntar 10 fragmentos</label>
-                <label class="toggle-item"><input type="checkbox" id="cAutoSacrificeRedeem" /> Resgatar barra de Sacrifício automaticamente</label>
+                <div class="toggle-item toggle-with-select">
+                  <label class="toggle-inline-chk"><input type="checkbox" id="cAutoSacrificeRedeem" /> <span>Resgatar barra de Sacrifício automaticamente</span></label>
+                  <select id="cAutoSacrificeMinPts" aria-label="Pontos mínimos do Auto-Sacrifício">
+                    <option value="50">50 pts (8h)</option>
+                    <option value="125">125 pts (24h)</option>
+                    <option value="250">250 pts (60h)</option>
+                    <option value="500">500 pts (144h)</option>
+                    <option value="1000">1.000 pts (336h)</option>
+                  </select>
+                </div>
                 <label class="toggle-item"><input type="checkbox" id="cAutoOferendaOnFull" /> Girar Oferenda com 5 Pokémon elegíveis do mesmo tipo quando o Depot estiver em alerta</label>
                 <p class="hint-text" id="autoOferendaActivity"></p>
                 <label class="toggle-item"><input type="checkbox" id="cAutoOptimizeGear" /> Equipar melhor Bicicleta e otimizar Casas</label>
+                <label class="toggle-item"><input type="checkbox" id="cAutoOutlandTier" /> Subir tier da Outland automaticamente ao atingir o nível</label>
                 <label class="toggle-item"><input type="checkbox" id="cAutoExtendListings" /> Renovar anúncios do mercado antes de expirar</label>
                 <div class="cfg-group-title">Eventos automáticos</div>
                 <label class="toggle-item"><input type="checkbox" id="cAutoRaidEnroll" /> Inscrever automaticamente na Raid (segunda 16h)</label>
@@ -738,7 +748,7 @@
                     <option value="tickets">Tickets</option>
                   </select>
                 </div>
-                <label class="toggle-item"><input type="checkbox" id="cAutoSafariSmart" /> Auto-Safari inteligente (6x tickets com Lure + Twitch + Kick)</label>
+                <label class="toggle-item"><input type="checkbox" id="cAutoSafariSmart" /> Auto-Safari inteligente (6x tickets com buffs ativos)</label>
                 <label class="toggle-item">Reserva de Safari Tickets <input type="number" id="cAutoSafariReserveTickets" min="0" max="9999" value="0" /></label>
                 <div class="toggle-item toggle-with-select">
                   <label class="toggle-inline-chk"><input type="checkbox" id="cAutoTowerEnabled" /> <span>Auto-Torre Eterna diária (1x/dia, 18h BRT)</span></label>
@@ -1266,11 +1276,12 @@
               <ul class="adv-list" id="dropRecentList"></ul>
 
               <details class="guide-tools-acc" id="guideToolsAcc">
-                <summary>Ferramentas de Mercado: Precificador · Vale a pena? · Radar de Demanda</summary>
+                <summary>Ferramentas de Mercado &amp; PvP: Precificador · Vale a pena? · Simulador PvP · Radar</summary>
                 <div class="guide-tools-body">
-                  <div class="guide-tools-tabs" id="gtTabs" role="tablist" aria-label="Ferramentas de Mercado">
+                  <div class="guide-tools-tabs" id="gtTabs" role="tablist" aria-label="Ferramentas de Mercado e PvP">
                     <button type="button" class="btn sm active" data-gt-tab="price" role="tab" aria-selected="true">Precificador</button>
                     <button type="button" class="btn sm" data-gt-tab="compare" role="tab" aria-selected="false">Vale a pena?</button>
+                    <button type="button" class="btn sm" data-gt-tab="pvp" role="tab" aria-selected="false">Simulador PvP</button>
                     <button type="button" class="btn sm" data-gt-tab="radar" role="tab" aria-selected="false">Radar &amp; WishList</button>
                   </div>
 
@@ -1302,6 +1313,37 @@
                       <button type="button" class="btn sm primary" id="btnGtCompare">Comparar com ativo</button>
                     </div>
                     <div class="gt-result" id="gtCmpResult"><span class="hint-text">Compare o rendimento de XP/h, Ouro/h e retorno contra seu Pokémon ativo.</span></div>
+                  </div>
+
+                  <div class="gt-pane hidden" id="gtPanePvp">
+                    <div class="form-grid gt-grid">
+                      <div class="field"><label for="gtPvpAccountPoke">Pokémon da conta</label><select id="gtPvpAccountPoke"><option value="">Personalizado do catálogo</option></select></div>
+                      <div class="field"><label for="gtPvpTargetLevel">Nível alvo (X)</label><input type="number" id="gtPvpTargetLevel" min="1" max="99999" value="1000" /></div>
+                      <div class="field"><label for="gtPvpExtraRefine">+Refino extra</label><input type="number" id="gtPvpExtraRefine" min="0" max="500" value="0" /></div>
+                      <div class="field"><label for="gtPvpComparePoke">Comparar com</label><select id="gtPvpComparePoke"><option value="">Sem comparação</option></select></div>
+                    </div>
+                    <div class="sniper-top-row gt-act-row" id="gtPvpPresets">
+                      <button type="button" class="btn xs" data-pvp-delta="100">+100</button>
+                      <button type="button" class="btn xs" data-pvp-level="500">500</button>
+                      <button type="button" class="btn xs" data-pvp-level="1000">1.000</button>
+                      <button type="button" class="btn xs" data-pvp-level="5000">5.000</button>
+                      <button type="button" class="btn xs" data-pvp-level="10000">10.000</button>
+                      <button type="button" class="btn xs" data-pvp-level="50000">50.000</button>
+                    </div>
+                    <div class="form-grid gt-grid" id="gtPvpManualFields">
+                      <div class="field"><label for="gtPvpSpecies">Espécie</label><input type="text" id="gtPvpSpecies" list="gtPvpSpeciesList" autocomplete="off" spellcheck="false" placeholder="Buscar Pokémon" /><datalist id="gtPvpSpeciesList"></datalist></div>
+                      <div class="field"><label for="gtPvpCurrentLevel">Nível atual</label><input type="number" id="gtPvpCurrentLevel" min="1" max="99999" value="150" /></div>
+                      <div class="field"><label for="gtPvpPot">Potência</label><select id="gtPvpPot"><option value="1">P1</option><option value="2">P2</option><option value="3">P3</option><option value="4" selected>P4</option><option value="5">P5</option></select></div>
+                      <div class="field"><label for="gtPvpQual">Qualidade</label><input type="number" id="gtPvpQual" min="0.8" max="1.8" step="0.05" value="1.5" /></div>
+                      <div class="field"><label for="gtPvpIv">IVs totais (6-192)</label><input type="number" id="gtPvpIv" min="6" max="192" step="1" value="150" /></div>
+                    </div>
+                    <div class="sniper-top-row gt-act-row">
+                      <label class="toggle-item"><input type="checkbox" id="gtPvpShiny" /> Shiny</label>
+                      <label class="toggle-item"><input type="checkbox" id="gtPvpDesmoralizado" /> Desmoralizado (-10%)</label>
+                      <label class="toggle-item"><input type="checkbox" id="gtPvpSimEvo" /> Simular evolução final</label>
+                      <button type="button" class="btn sm primary" id="btnGtCalcPvp">Simular poder</button>
+                    </div>
+                    <div class="gt-result" id="gtPvpResult"><span class="hint-text">Escolha um Pokémon da conta ou do catálogo e informe o nível alvo X para projetar o poder PvE, Ginásio e Guerra.</span></div>
                   </div>
 
                   <div class="gt-pane hidden" id="gtPaneRadar">

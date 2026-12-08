@@ -342,6 +342,8 @@ export function motivosEspecial(pk) {
     if (!pk || typeof pk !== 'object') return [];
     const motivos = [];
     if (pk.shiny) motivos.push('shiny');
+    if (pk.starter === true) motivos.push('inicial');
+    if (Number(pk.heldItemId) === 70050) motivos.push('xpshare');
     const spId = Number(pk.speciesId);
     const dex = baseDexFromSpeciesId(spId);
     const isLend = Boolean(
@@ -650,21 +652,21 @@ export function getUpcomingEvents(nowMs = Date.now()) {
 
 // ---------- Bicicletas, Casas e Craft ----------
 export const BICICLETA_VELOCIDADE = Object.freeze({
-    comum: 0.10,
-    incomum: 0.20,
-    rara: 0.35,
-    epica: 0.50,
-    lendaria: 0.75,
-    mitica: 1.00,
+    comum: 1.0,
+    incomum: 1.2,
+    rara: 1.6,
+    epica: 1.8,
+    mitica: 2.0,
+    lendaria: 2.5,
 });
 
 export const CASA_XP_SHARE = Object.freeze({
-    comum: Object.freeze({ slots: 1, xpPct: 10 }),
-    incomum: Object.freeze({ slots: 2, xpPct: 15 }),
-    rara: Object.freeze({ slots: 3, xpPct: 22 }),
-    epica: Object.freeze({ slots: 4, xpPct: 30 }),
-    lendaria: Object.freeze({ slots: 5, xpPct: 40 }),
-    mitica: Object.freeze({ slots: 6, xpPct: 55 }),
+    comum: Object.freeze({ slots: 1, xpPct: 25 }),
+    incomum: Object.freeze({ slots: 1, xpPct: 40 }),
+    rara: Object.freeze({ slots: 1, xpPct: 75 }),
+    epica: Object.freeze({ slots: 1, xpPct: 85 }),
+    mitica: Object.freeze({ slots: 1, xpPct: 100 }),
+    lendaria: Object.freeze({ slots: 2, xpPct: 100 }),
 });
 
 export const MAX_CASAS_EM_USO = 5;

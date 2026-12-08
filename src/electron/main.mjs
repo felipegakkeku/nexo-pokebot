@@ -2575,6 +2575,7 @@ function registerIpcHandlers() {
     ipcMain.handle('hub:get-advisor', (_ev, { account } = {}) => servers.get(Number(account))?.instance?.controller?.getAdvisor?.() || null);
     ipcMain.handle('hub:price-pokemon', (_ev, { account, query } = {}) => servers.get(Number(account))?.instance?.controller?.pricePokemon?.(query) || null);
     ipcMain.handle('hub:compare-pokemon', (_ev, { account, candidate } = {}) => servers.get(Number(account))?.instance?.controller?.comparePokemon?.(candidate) || null);
+    ipcMain.handle('hub:guide-pvp-sim', (_ev, { account, query } = {}) => servers.get(Number(account))?.instance?.controller?.simulatePvpLevel?.(query) || null);
     ipcMain.handle('hub:get-demand-radar', (_ev, { account } = {}) => servers.get(Number(account))?.instance?.controller?.getDemandRadar?.() || null);
     ipcMain.handle('hub:auto-col-preview', (_ev, { account, rule } = {}) => servers.get(Number(account))?.instance?.controller?.previewAutoCollection(rule) ?? null);
 

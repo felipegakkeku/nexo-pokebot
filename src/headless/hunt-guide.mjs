@@ -150,7 +150,8 @@ function buildEvalCacheKey(welcome, state, activePk, metric, region) {
         Number(kkBonus.captura) > now ? 1 : 0,
         Number(kkBonus.shiny) > now ? 1 : 0,
         state?.loja?.vip ? 1 : 0,
-        state?.sacrificio?.boostAte > now ? 1 : 0,
+        Number(state?.automation?.sacrificio?.ate ?? state?.sacrificio?.boostAte ?? 0) > now ? 1 : 0,
+        Number(state?.automation?.sacrificioShiny?.ate ?? 0) > now ? 1 : 0,
     ].join('');
     return JSON.stringify([
         metric,
@@ -159,6 +160,8 @@ function buildEvalCacheKey(welcome, state, activePk, metric, region) {
         state?.level || 0,
         state?.diaSazonal?.tipo || '',
         activeFlags,
+        state?.bicicletas?.equipadaId ?? state?.bicicleta?.id ?? '',
+        state?.outland?.tier ?? '',
         welcome?.hunts?.length || 0,
         Array.isArray(state?.huntsLiberadas) ? state.huntsLiberadas.length : 0,
         state?.automation?.prey?.dia || '',
@@ -172,6 +175,7 @@ function buildEvalCacheKey(welcome, state, activePk, metric, region) {
         activePk.stats,
         activePk.ivs || null,
         activePk.tmAoe || null,
+        activePk.desmoralizado ? 1 : 0,
         activePk.tipos || null,
         activePk.golpes || activePk.moves || null,
     ]);
@@ -509,6 +513,20 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
             || null;
         const bikeRarity = equippedBike?.rar ?? equippedBike?.raridade ?? equippedBike?.rarity ?? null;
 
+        const preySpawnExtra = {};
+        const cartelas = state?.automation?.prey?.cartelas;
+        if (Array.isArray(cartelas)) {
+            const spawnByEst = [1, 2, 3, 4, 5];
+            for (const c of cartelas) {
+                if (!c || c.bonus !== 'spawn' || c.pk == null) continue;
+                const est = Math.max(1, Math.min(5, Math.floor(Number(c.est ?? c.estrelas ?? 1) || 1)));
+                const pkId = Number(c.pk);
+                if (Number.isFinite(pkId)) {
+                    preySpawnExtra[pkId] = (preySpawnExtra[pkId] || 0) + (spawnByEst[est - 1] || 1);
+                }
+            }
+        }
+
         const raw = analyser({
             hunts: eligibleHunts,
             activePokemon: activePk,
@@ -517,6 +535,7 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
             typeChart: welcome.tabelaTipos ?? null,
             diaSazonal: state.diaSazonal ?? null,
             bikeRarity,
+            preySpawnExtra,
         });
         return normalizeNativeResult(raw, { activePk, metric, region, huntsBySlug });
     };

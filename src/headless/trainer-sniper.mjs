@@ -598,6 +598,7 @@ export function evaluateSniperItemListings({
                 qtd: buyQty,
                 preco: price,
                 moeda: currency,
+                sorteioUi: 1,
             });
             const purchase = {
                 ts: syncedNowMs,
@@ -917,6 +918,7 @@ export function evaluateSniperPokemonListings({
             qtd: 1,
             preco: price,
             moeda: currency,
+            sorteioUi: 1,
         });
         const purchase = {
             ts: syncedNowMs,
@@ -980,14 +982,26 @@ export function evaluateOwnListingsExtension(listings = [], nowMs = Date.now(), 
     return actions;
 }
 
+const HOUSE_RARITY_ALIAS = Object.freeze({
+    common: 'comum',
+    uncommon: 'incomum',
+    rare: 'rara',
+    epic: 'epica',
+    legendary: 'lendaria',
+    mythic: 'mitica',
+});
+
 function getHouseRankScore(casa) {
-    const rar = String(casa?.rar || '').toLowerCase();
+    const rawRar = String(casa?.rar ?? casa?.raridade ?? casa?.rarity ?? '').trim().toLowerCase();
+    const rar = HOUSE_RARITY_ALIAS[rawRar] || rawRar;
     const meta = CASA_XP_SHARE?.[rar];
     if (typeof meta === 'number') return meta;
     if (meta && typeof meta === 'object') {
-        return Number(meta.xp ?? meta.bonus ?? meta.slots ?? meta.postos ?? 0) || 0;
+        const slots = Number(meta.slots ?? meta.postos ?? casa?.slots ?? casa?.postosQtd ?? casa?.postos?.length ?? 1) || 1;
+        const xpPct = Number(meta.xpPct ?? meta.xp ?? meta.bonus ?? 0) || 0;
+        if (xpPct > 0) return slots * xpPct;
     }
-    const order = { mitica: 5, lendaria: 4, epica: 3, rara: 2, incomum: 1, comum: 0 };
+    const order = { lendaria: 5, mitica: 4, epica: 3.5, rara: 3, incomum: 2, comum: 1 };
     return (order[rar] ?? 0) * 100 + Number(casa?.slots ?? casa?.postosQtd ?? casa?.postos?.length ?? 0);
 }
 
@@ -1026,21 +1040,32 @@ export function evaluateGearOptimization(state, nowMs = Date.now(), tracker = {}
         }
     }
 
-    // 2) Casas vagas (ate 5 casas ativas)
+    // 2) Casas vagas (ate 5 casas ativas) e troca de casas vazias inferiores
     const casas = Array.isArray(state?.casa?.lista) ? state.casa.lista : [];
     if (casas.length > 0 && nowMs - (tracker.lastHouseOptimizeAt || 0) >= 30_000) {
         const activeHouses = casas.filter((c) => c && !c.anunciada && c.emUso !== false);
         const freeSlots = Math.max(0, MAX_CASAS_ATIVAS - activeHouses.length);
+        const inactive = casas
+            .filter((c) => c && !c.anunciada && c.emUso === false && c.id != null)
+            .sort((a, b) => getHouseRankScore(b) - getHouseRankScore(a));
         if (freeSlots > 0) {
-            const inactive = casas
-                .filter((c) => c && !c.anunciada && c.emUso === false && c.id != null)
-                .sort((a, b) => getHouseRankScore(b) - getHouseRankScore(a));
             const toActivate = inactive.slice(0, freeSlots);
             if (toActivate.length > 0) {
                 tracker.lastHouseOptimizeAt = nowMs;
                 for (const casa of toActivate) {
                     actions.push({ t: 'casa.usar', casaId: casa.id, usar: true });
                 }
+            }
+        } else if (inactive.length > 0) {
+            const bestInactive = inactive[0];
+            const emptyActive = activeHouses
+                .filter((c) => c.id != null && (!Array.isArray(c.postos) || c.postos.filter((id) => id != null).length === 0))
+                .sort((a, b) => getHouseRankScore(a) - getHouseRankScore(b));
+            const worstEmptyActive = emptyActive[0];
+            if (worstEmptyActive && getHouseRankScore(worstEmptyActive) < getHouseRankScore(bestInactive)) {
+                tracker.lastHouseOptimizeAt = nowMs;
+                actions.push({ t: 'casa.usar', casaId: worstEmptyActive.id, usar: false });
+                actions.push({ t: 'casa.usar', casaId: bestInactive.id, usar: true });
             }
         }
     }

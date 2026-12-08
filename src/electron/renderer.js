@@ -2228,6 +2228,7 @@ function readConfigForm() {
         liveCustomKick: $('cLiveCustomKk').value.trim(),
         autoCraftShinyEgg: Boolean($('cAutoCraftShinyEgg')?.checked ?? true),
         autoSacrificeRedeem: Boolean($('cAutoSacrificeRedeem')?.checked),
+        autoSacrificeMinPts: Number($('cAutoSacrificeMinPts')?.value || 50) || 50,
         autoOferendaOnFull: Boolean($('cAutoOferendaOnFull')?.checked),
         autoRaidEnroll: Boolean($('cAutoRaidEnroll')?.checked),
         autoRaidTeam: Boolean($('cAutoRaidTeam')?.checked),
@@ -2244,6 +2245,7 @@ function readConfigForm() {
         autoTowerReserveTokens: Math.max(0, Math.min(999, Math.floor(Number($('cAutoTowerReserveTokens')?.value) || 0))),
         autoExtendListings: Boolean($('cAutoExtendListings')?.checked),
         autoOptimizeGear: Boolean($('cAutoOptimizeGear')?.checked),
+        autoOutlandTier: Boolean($('cAutoOutlandTier')?.checked),
     };
     return config;
 }
@@ -2631,6 +2633,9 @@ function renderAccountSettings() {
             $('cLiveCustomKk').value = values.liveCustomKick || '';
             if ($('cAutoCraftShinyEgg')) $('cAutoCraftShinyEgg').checked = values.autoCraftShinyEgg !== false;
             if ($('cAutoSacrificeRedeem')) $('cAutoSacrificeRedeem').checked = Boolean(values.autoSacrificeRedeem);
+            if ($('cAutoSacrificeMinPts') && document.activeElement !== $('cAutoSacrificeMinPts')) {
+                $('cAutoSacrificeMinPts').value = String(values.autoSacrificeMinPts || 50);
+            }
             if ($('cAutoOferendaOnFull')) $('cAutoOferendaOnFull').checked = Boolean(values.autoOferendaOnFull);
             if ($('cAutoRaidEnroll')) $('cAutoRaidEnroll').checked = Boolean(values.autoRaidEnroll);
             if ($('cAutoRaidTeam')) $('cAutoRaidTeam').checked = Boolean(values.autoRaidTeam);
@@ -2651,6 +2656,7 @@ function renderAccountSettings() {
             }
             if ($('cAutoExtendListings')) $('cAutoExtendListings').checked = Boolean(values.autoExtendListings);
             if ($('cAutoOptimizeGear')) $('cAutoOptimizeGear').checked = Boolean(values.autoOptimizeGear);
+            if ($('cAutoOutlandTier')) $('cAutoOutlandTier').checked = Boolean(values.autoOutlandTier);
 
             const prefPots = new Set(Array.isArray(values.preferredPotionIds) ? values.preferredPotionIds.map(Number) : []);
             document.querySelectorAll('#cfgChips input[data-potion]').forEach((el) => {
@@ -3301,7 +3307,7 @@ function refreshAdvisorLists({ force = false } = {}) {
 function syncGuideToolsCatalogs(acc) {
     const { marketSpecies: spList } = getSniperCatalogs(acc);
     if (!spList.length) return;
-    for (const id of ['gtPriceSpecies', 'gtCmpSpecies']) {
+    for (const id of ['gtPriceSpecies', 'gtCmpSpecies', 'gtPvpSpecies']) {
         const el = $(id);
         const sig = `${acc}:${spList.length}`;
         if (!el || el.dataset.catalog === sig) continue;
@@ -3309,6 +3315,40 @@ function syncGuideToolsCatalogs(acc) {
         window.nexoSearchPicker.update(el, spList.map(({ id: spId, name }) => ({
             id: spId, name, label: `${name} (#${spId})`,
         })));
+    }
+}
+
+function syncPvpSimulatorChoices(data) {
+    const accSel = $('gtPvpAccountPoke');
+    const cmpSel = $('gtPvpComparePoke');
+    if (!accSel && !cmpSel) return;
+    const merged = [];
+    const seen = new Set();
+    for (const p of [...getTeamChoices(data), ...(data?.xpTrainer?.availablePokemons || [])]) {
+        if (!p || p.id == null) continue;
+        const key = String(p.id);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        merged.push(p);
+    }
+    const sig = `${activeAccount}|${merged.map((p) => `${p.id}:${p.level}`).join(',')}`;
+    const updateSelect = (sel, emptyLabel) => {
+        if (!sel || document.activeElement === sel || sel.dataset.sig === sig) return;
+        const prev = sel.value;
+        sel.dataset.sig = sig;
+        const opts = [new Option(emptyLabel, '')];
+        for (const p of merged) {
+            opts.push(new Option(`${p.name || `#${p.id}`} (Nv ${fmtNum(p.level || 1)})`, String(p.id)));
+        }
+        sel.replaceChildren(...opts);
+        if (prev && seen.has(prev)) sel.value = prev;
+    };
+    updateSelect(accSel, 'Personalizado do catálogo');
+    updateSelect(cmpSel, 'Sem comparação');
+    if (accSel) {
+        const hasAcc = Boolean(accSel.value);
+        $('gtPvpManualFields')?.classList.toggle('hidden', hasAcc);
+        $('gtPvpShiny')?.closest('label')?.classList.toggle('hidden', hasAcc);
     }
 }
 
@@ -3355,6 +3395,7 @@ function renderAdvisorCard(data) {
     if (!lite) return;
     if (lite.enabled) refreshAdvisorLists();
     syncGuideToolsCatalogs(activeAccount);
+    syncPvpSimulatorChoices(data);
     if (!getSniperCatalogs(activeAccount).marketSpecies.length && data?.sniper?.catalogVersion) {
         void ensureSniperCatalogs(activeAccount, data.sniper.catalogVersion);
     }
@@ -7240,7 +7281,7 @@ function wireEvents() {
     });
 
     const setGuideToolsTab = (tabName) => {
-        const map = { price: 'gtPanePrice', compare: 'gtPaneCompare', radar: 'gtPaneRadar' };
+        const map = { price: 'gtPanePrice', compare: 'gtPaneCompare', pvp: 'gtPanePvp', radar: 'gtPaneRadar' };
         for (const [k, paneId] of Object.entries(map)) {
             $(paneId)?.classList.toggle('hidden', k !== tabName);
         }
@@ -7363,6 +7404,83 @@ function wireEvents() {
         }
     });
     $('btnGtCompare')?.addEventListener('click', () => void runCompareFromForm());
+    const renderPvpSimResult = (res) => {
+        const out = $('gtPvpResult');
+        if (!out) return;
+        if (!res?.current || !res?.target) {
+            setHtml(out, '<span class="hint-text">Selecione um Pokémon válido ou da conta para simular.</span>');
+            return;
+        }
+        const { current: cur, target: tgt, deltas } = res;
+        const fmtPct = (v) => (v >= 0 ? `+${v}%` : `${v}%`);
+        const evoTag = res.evolved ? ` -> ${escapeHtml(res.targetSpeciesName)}` : '';
+        const moveTxt = tgt.gymBestMove ? `${escapeHtml(tgt.gymBestMove.name)} (${fmtNum(tgt.gymBestMove.power)})` : '-';
+        const st = tgt.gymStats || {};
+        const statsLine = `HP ${fmtNum(st.hp || 0)} (${fmtNum(tgt.gymHp || 0)} arena) · Atk ${fmtNum(st.atk || 0)} · Def ${fmtNum(st.def || 0)} · SpA ${fmtNum(st.spAtk || 0)} · SpD ${fmtNum(st.spDef || 0)} · Spd ${fmtNum(st.speed || 0)}`;
+        let cmpHtml = '';
+        if (res.comparison?.b?.target) {
+            const cmp = res.comparison;
+            const bTgt = cmp.b.target;
+            const winLabel = cmp.winnerGym === 'A' ? escapeHtml(res.pokemonName || 'A')
+                : (cmp.winnerGym === 'B' ? escapeHtml(res.compareName || 'B') : 'Empate');
+            cmpHtml = `<div class="gt-pvp-cmp"><small>Comparação no Nv ${fmtNum(tgt.level)} · vs ${escapeHtml(res.compareName || cmp.b.speciesName)} · Ginásio: <b>${fmtNum(bTgt.gymPower)}</b> (${cmp.gymRatioPct}%) · Guerra: <b>${fmtNum(bTgt.warPower)}</b> (${cmp.warRatioPct}%) · Vencedor Ginásio: <b>${winLabel}</b></small></div>`;
+        }
+        setHtml(out,
+            `<div class="roi-head"><b>${escapeHtml(res.pokemonName || res.speciesName)}${evoTag} · Nv ${fmtNum(cur.level)} -> Nv ${fmtNum(tgt.level)}</b></div>` +
+            `<div class="price-band">` +
+            `<div class="price-tier"><small>Poder PvE (${fmtPct(deltas.pvePowerPct)})</small><b>${fmtNum(tgt.pvePower)}</b><small>atual: ${fmtNum(cur.pvePower)}</small></div>` +
+            `<div class="price-tier"><small>Poder Ginásio · Nv efet. ${fmtNum(tgt.gymLevel)} (${fmtPct(deltas.gymPowerPct)})</small><b>${fmtNum(tgt.gymPower)}</b><small>atual: ${fmtNum(cur.gymPower)}</small></div>` +
+            `<div class="price-tier"><small>Guerra de Guilda · Nv efet. ${fmtNum(tgt.warLevel)} (${fmtPct(deltas.warPowerPct)})</small><b>${fmtNum(tgt.warPower)}</b><small>atual: ${fmtNum(cur.warPower)}</small></div>` +
+            `<div class="price-tier"><small>Melhor golpe PvP</small><b>${moveTxt}</b><small>${escapeHtml(statsLine)}</small></div>` +
+            `</div>${cmpHtml}`);
+    };
+    $('gtPvpAccountPoke')?.addEventListener('change', (ev) => {
+        const hasAcc = Boolean(ev.target.value);
+        $('gtPvpManualFields')?.classList.toggle('hidden', hasAcc);
+        $('gtPvpShiny')?.closest('label')?.classList.toggle('hidden', hasAcc);
+    });
+    $('gtPvpPresets')?.addEventListener('click', (ev) => {
+        const btn = ev.target.closest('button');
+        const input = $('gtPvpTargetLevel');
+        if (!btn || !input) return;
+        if (btn.dataset.pvpDelta) {
+            const accId = $('gtPvpAccountPoke')?.value;
+            const curSnap = snapshots[activeAccount];
+            const accPoke = accId ? [...getTeamChoices(curSnap), ...(curSnap?.xpTrainer?.availablePokemons || [])].find((p) => String(p.id) === String(accId)) : null;
+            const baseLv = accPoke ? Number(accPoke.level || 1) : Number($('gtPvpCurrentLevel')?.value || 1);
+            input.value = String(Math.min(99999, Math.max(1, Math.floor((Number(input.value) || baseLv) + Number(btn.dataset.pvpDelta)))));
+        } else if (btn.dataset.pvpLevel) {
+            input.value = btn.dataset.pvpLevel;
+        }
+    });
+    $('btnGtCalcPvp')?.addEventListener('click', async () => {
+        const pokemonId = $('gtPvpAccountPoke')?.value || '';
+        const speciesId = pokemonId ? 0 : parseSpeciesIdInput($('gtPvpSpecies'));
+        if ((!pokemonId && !speciesId) || !window.pokeHub?.simulatePvpLevel) {
+            setHtml($('gtPvpResult'), '<span class="hint-text">Selecione um Pokémon válido ou da conta para simular.</span>');
+            return;
+        }
+        setHtml($('gtPvpResult'), '<span class="hint-text">Simulando poder PvP...</span>');
+        try {
+            const res = await window.pokeHub.simulatePvpLevel(activeAccount, {
+                pokemonId: pokemonId || undefined,
+                speciesId: speciesId || undefined,
+                level: Math.max(1, Number($('gtPvpCurrentLevel')?.value || 1)),
+                targetLevel: Math.max(1, Number($('gtPvpTargetLevel')?.value || 1000)),
+                potencia: Number($('gtPvpPot')?.value || 4),
+                quality: Number($('gtPvpQual')?.value || 1.5),
+                iv: Number($('gtPvpIv')?.value || 150),
+                shiny: pokemonId ? undefined : Boolean($('gtPvpShiny')?.checked),
+                desmoralizado: (pokemonId && !$('gtPvpDesmoralizado')?.checked) ? undefined : Boolean($('gtPvpDesmoralizado')?.checked),
+                simulateFinalEvo: Boolean($('gtPvpSimEvo')?.checked),
+                extraRefineAll: Math.max(0, Math.floor(Number($('gtPvpExtraRefine')?.value || 0))),
+                comparePokemonId: $('gtPvpComparePoke')?.value || undefined,
+            });
+            renderPvpSimResult(res);
+        } catch {
+            renderPvpSimResult(null);
+        }
+    });
     $('btnGtRadarRefresh')?.addEventListener('click', async () => {
         if (!window.pokeHub?.getDemandRadar) return;
         const r = await window.pokeHub.getDemandRadar(activeAccount).catch(() => null);

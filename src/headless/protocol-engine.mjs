@@ -3,6 +3,7 @@
 import { duracaoDoSafariMs, SAFARI_BONUS_A_CADA, selectBestAutoBoss } from './pvp-meta.mjs';
 import { recordPvpMatch, evaluatePvpMonitor } from './pvp-monitor.mjs';
 import { evaluateTowerTeamSwap } from './tower-engine.mjs';
+import { OUTLAND_TIERS } from './native-hunt-analyser.mjs';
 
 export const DEFAULT_WS_URL = 'wss://pokeidle.io';
 export const DEFAULT_ORIGIN = 'https://pokeidle.io';
@@ -1495,11 +1496,15 @@ export function evaluateHeadlessTick({
         actions.push({ t: 'ovoShiny.fabricar' });
     }
 
-    // Resgate opt-in de boost de sacrificio (>= 50 pts e sem boost ativo com folga)
+    // Resgate opt-in de boost de sacrificio (minPts configuravel e sem boost ativo com folga > 60s)
+    const validSacMinPts = [50, 125, 250, 500, 1000];
+    const rawSacMinPts = Number(config.autoSacrificeMinPts);
+    const sacMinPts = validSacMinPts.includes(rawSacMinPts) ? rawSacMinPts : 50;
+    const sacBoostAte = Number(state.automation?.sacrificio?.ate ?? state.sacrificio?.boostAte ?? 0);
     if (
         config.autoSacrificeRedeem === true &&
-        Number(state.automation?.sacrificio?.pts || 0) >= 50 &&
-        !(Number(state.automation?.sacrificio?.ate || 0) > nowMs + 60_000) &&
+        Number(state.automation?.sacrificio?.pts || 0) >= sacMinPts &&
+        !(sacBoostAte > nowMs + 60_000) &&
         nowMs - (tracker.lastSacrificeRedeemAt || 0) >= 60_000
     ) {
         tracker.lastSacrificeRedeemAt = nowMs;
@@ -1565,6 +1570,7 @@ export function evaluateHeadlessTick({
         actions.push(...evaluateAutoPokedexEvolve(state, evolutionReadyList, config, tracker, nowMs));
     }
     if (!inTower && !pendingTowerEntry) {
+        actions.push(...evaluateAutoOutlandTier(state, config, tracker, nowMs, catalog));
         if (bossRotation) {
             actions.push(...evaluateAutoBossRotation(state, bossRotation, config, tracker, nowMs));
         }
@@ -1765,16 +1771,32 @@ export function evaluateSeasonalTeamSwap(state, catalog = {}, config = {}, track
         return resolvePokemonTypesForSwap(p, catalog).includes(tipoDia);
     });
 
+    const seasonalCombatScore = (p) => {
+        if (!p) return 0;
+        const lv = Math.max(1, Number(p.level ?? p.nivel ?? 1) || 1);
+        const isLend = Boolean(p.lendario || p.mitico || p.legendary || p.mythic);
+        const pot = Math.max(1, Number(p.potencia || 1) || 1);
+        return lv
+            * (p.shiny ? 3 : 1)
+            * (isLend ? 4 : 1)
+            * (1 + (pot - 1) * 0.15)
+            * (p.desmoralizado ? 0.9 : 1)
+            + (p.tmAoe ? 50 : 0);
+    };
+
     if (candidates.length === 0) return [];
     candidates.sort((a, b) => {
-        const lvDiff = (Number(b.level ?? b.nivel ?? 1) || 1) - (Number(a.level ?? a.nivel ?? 1) || 1);
-        if (lvDiff !== 0) return lvDiff;
+        const diff = seasonalCombatScore(b) - seasonalCombatScore(a);
+        if (diff !== 0) return diff;
         const potDiff = (Number(b.potencia || 1) || 1) - (Number(a.potencia || 1) || 1);
         if (potDiff !== 0) return potDiff;
         return (Number(b.quality ?? b.qualidade ?? 1) || 1) - (Number(a.quality ?? a.qualidade ?? 1) || 1);
     });
 
     const chosen = candidates[0];
+    if (active && seasonalCombatScore(chosen) * 1.5 < seasonalCombatScore(active)) {
+        return [];
+    }
     if (tracker) {
         tracker.lastTeamSwapAt = nowMs;
         tracker.lastSeasonalSwapAt = nowMs;
@@ -1833,6 +1855,15 @@ export function evaluateTeamAutoManage(state, catalog = {}, config = {}, tracker
         }
     }
 
+    if (
+        strongDisadvantage &&
+        pokemonHpRatio(active) > 0.65 &&
+        Number(huntInfo?.nivel) > 0 &&
+        activeLv >= Number(huntInfo.nivel) * 1.4
+    ) {
+        strongDisadvantage = false;
+    }
+
     if (!hitLevelCap && !lowHpNoPotion && !deadNoRevive && !strongDisadvantage) return [];
 
     const candidates = state.pokemons.filter((p) => {
@@ -1862,11 +1893,15 @@ export function evaluateTeamAutoManage(state, catalog = {}, config = {}, tracker
             }
         }
         const hpScore = pokemonHpRatio(p) * 100;
+        const traitBonus = (p.desmoralizado === true ? -120 : 0)
+            + (p.shiny ? 120 : 0)
+            + (p.lendario || p.mitico || p.legendary || p.mythic ? 150 : 0)
+            + (p.tmAoe ? 80 : 0);
         if (hitLevelCap && !lowHpNoPotion && !deadNoRevive && !strongDisadvantage) {
             // Para treino, prioriza menor nivel abaixo do teto (ou melhor matchup)
-            return effBonus + hpScore - lv;
+            return effBonus + hpScore + traitBonus - lv;
         }
-        return effBonus + hpScore + lv + (Number(p.potencia || 1) * 10);
+        return effBonus + hpScore + traitBonus + lv + (Number(p.potencia || 1) * 10);
     };
 
     candidates.sort((a, b) => scoreCandidate(b) - scoreCandidate(a));
@@ -1984,6 +2019,33 @@ export function evaluateAutoBossRotation(state, bossRotation, config = {}, track
     return [{ t: 'boss.auto', ativo: true, key: best.key }];
 }
 
+/**
+ * Sobe automaticamente para o maior tier da Outland desbloqueado pelo nivel do treinador
+ * quando em contexto de Outland e `config.autoOutlandTier === true` (cooldown de 30s).
+ * @param {object} state Estado do jogador.
+ * @param {object} [config={}] Configuracao headless (autoOutlandTier).
+ * @param {object} [tracker={}] Rastreador mutavel de cooldowns.
+ * @param {number} [nowMs=Date.now()] Timestamp atual em ms.
+ * @param {object} [catalog={}] Catalogo opcional de hunts.
+ * @returns {Array<object>} Acoes WS (`outland.tier`).
+ */
+export function evaluateAutoOutlandTier(state, config = {}, tracker = {}, nowMs = Date.now(), catalog = {}) {
+    if (config?.autoOutlandTier !== true || !state) return [];
+    if (!isOutlandContext(state, catalog)) return [];
+    if (tracker && nowMs - Number(tracker.lastOutlandTierAt || 0) < 30_000) return [];
+
+    const level = Number(state.level || 0);
+    const unlocked = OUTLAND_TIERS.filter((t) => level >= t.nivel);
+    const bestTier = unlocked.at(-1) || null;
+    if (!bestTier) return [];
+
+    const currentTier = Number(state.outland?.tier ?? state.outlandTier ?? 101);
+    if (!(bestTier.tier > currentTier)) return [];
+
+    if (tracker) tracker.lastOutlandTierAt = nowMs;
+    return [{ t: 'outland.tier', tier: bestTier.tier }];
+}
+
 function canEnterTimedEvent(state, tracker, nowMs) {
     return !state.torre && !tracker?.towerPendingEntry && !state.noCentro &&
         !state.boss?.arena && !state.casa?.dentro && !state.safari?.dentro &&
@@ -2026,9 +2088,11 @@ export function evaluateAutoSafariSmart(state, liveBuffs = null, config = {}, tr
         pity?.lureExpiraEm ?? pity?.lureAte ?? pity?.expiraEm) || 0;
     const lureWindow = lureEndsAt > 0 ? Math.max(0, lureEndsAt - nowMs) : (state.loja?.lure ? Infinity : 0);
     const windows = [lureWindow, liveShinyWindow(liveBuffs, state, 'twitch', nowMs), liveShinyWindow(liveBuffs, state, 'kick', nowMs)];
-    if (windows.includes(0)) return [];
-    if (windows.includes(Infinity)) batch = SAFARI_BONUS_A_CADA;
-    const overlap = Math.min(...windows);
+    const minBuffs = config.autoSafariRequireAllBuffs === true ? 3 : 1;
+    const activeWindows = windows.filter((w) => w > 0);
+    if (activeWindows.length < minBuffs) return [];
+    if (activeWindows.every((w) => w === Infinity)) batch = SAFARI_BONUS_A_CADA;
+    const overlap = Math.min(...activeWindows);
     while (batch >= SAFARI_BONUS_A_CADA && duracaoDoSafariMs(batch) > overlap) {
         batch -= SAFARI_BONUS_A_CADA;
     }

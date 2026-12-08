@@ -19,6 +19,7 @@ import { fetchSpeciesCatalog, getSharedMarketBase, SPECIES_CACHE_VERSION } from 
 import { createAuctionMonitor } from './auction.mjs';
 import { adviseItems, advisePokemons, buildSpeciesIndex, capturedRollParts, estimatePokemonPrice, isLegendary, notaOf } from './economy-advisor.mjs';
 import { compareCandidatePokemon, computeDemandRadar, computeXpGoalProjection, pricePokemonDetailed } from './guide-tools.mjs';
+import { comparePokemonPvpAtLevel, simulatePokemonAtLevel } from './pvp-simulator.mjs';
 import { sanitizeAutoCollectionRule } from './auto-collection.mjs';
 import { findPokedexEvolutions, planFinalEvolution } from './evolution-plan.mjs';
 import { DROP_DEFAULTS, decideDrop, frameForDecision, marketRulesOf, netOfListing, normalizeDropPatch } from './drop-router.mjs';
@@ -252,12 +253,14 @@ const EDITABLE_CONFIG_KEYS = new Set([
     'incubatorFirst',
     'autoCraftShinyEgg',
     'autoSacrificeRedeem',
+    'autoSacrificeMinPts',
     'autoOferendaOnFull',
     'autoRaidEnroll',
     'autoShowdownEnroll',
     'autoMisticoEnter',
     'autoExtendListings',
     'autoOptimizeGear',
+    'autoOutlandTier',
     'autoSeasonalSwap',
     'autoTeamManage',
     'revivePotionCombo',
@@ -266,6 +269,7 @@ const EDITABLE_CONFIG_KEYS = new Set([
     'autoBossPrize',
     'topCatchPreferEasyStage',
     'autoSafariSmart',
+    'autoSafariRequireAllBuffs',
     'autoSafariReserveTickets',
     'autoRaidTeam',
     'raidPinnedIds',
@@ -505,12 +509,14 @@ function buildConfig(prefs = {}, saved = {}, overrides = {}, isolatedAccount = f
         incubatorFirst: INCUBATOR_EGGS.some((egg) => egg.id === p.incubatorFirst) ? p.incubatorFirst : 'shiny',
         autoCraftShinyEgg: p.autoCraftShinyEgg ?? true,
         autoSacrificeRedeem: Boolean(p.autoSacrificeRedeem ?? false),
+        autoSacrificeMinPts: [50, 125, 250, 500, 1000].includes(Number(p.autoSacrificeMinPts)) ? Number(p.autoSacrificeMinPts) : 50,
         autoOferendaOnFull: Boolean(p.autoOferendaOnFull ?? false),
         autoRaidEnroll: Boolean(p.autoRaidEnroll ?? false),
         autoShowdownEnroll: Boolean(p.autoShowdownEnroll ?? false),
         autoMisticoEnter: Boolean(p.autoMisticoEnter ?? false),
         autoExtendListings: Boolean(p.autoExtendListings ?? false),
         autoOptimizeGear: Boolean(p.autoOptimizeGear ?? false),
+        autoOutlandTier: Boolean(p.autoOutlandTier ?? false),
         autoSeasonalSwap: Boolean(p.autoSeasonalSwap ?? false),
         autoTeamManage: Boolean(p.autoTeamManage ?? false),
         revivePotionCombo: p.revivePotionCombo ?? true,
@@ -519,6 +525,7 @@ function buildConfig(prefs = {}, saved = {}, overrides = {}, isolatedAccount = f
         autoBossPrize: ['mega', 'tm', 'tickets', 'any'].includes(p.autoBossPrize) ? p.autoBossPrize : 'mega',
         topCatchPreferEasyStage: p.topCatchPreferEasyStage ?? true,
         autoSafariSmart: Boolean(p.autoSafariSmart ?? false),
+        autoSafariRequireAllBuffs: Boolean(p.autoSafariRequireAllBuffs ?? false),
         autoSafariReserveTickets: Math.max(0, Math.min(9999, Math.floor(Number(p.autoSafariReserveTickets) || 0))),
         autoRaidTeam: Boolean(p.autoRaidTeam ?? false),
         raidPinnedIds: [...new Set((Array.isArray(p.raidPinnedIds) ? p.raidPinnedIds : []).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))].slice(0, 5),
@@ -684,12 +691,16 @@ function normalizeConfigPatch(current, patch = {}) {
     if (patch.incubatorFirst !== undefined) next.incubatorFirst = INCUBATOR_EGGS.some((egg) => egg.id === patch.incubatorFirst) ? patch.incubatorFirst : 'shiny';
     if (patch.autoCraftShinyEgg !== undefined) next.autoCraftShinyEgg = Boolean(patch.autoCraftShinyEgg);
     if (patch.autoSacrificeRedeem !== undefined) next.autoSacrificeRedeem = Boolean(patch.autoSacrificeRedeem);
+    if (patch.autoSacrificeMinPts !== undefined && [50, 125, 250, 500, 1000].includes(Number(patch.autoSacrificeMinPts))) {
+        next.autoSacrificeMinPts = Number(patch.autoSacrificeMinPts);
+    }
     if (patch.autoOferendaOnFull !== undefined) next.autoOferendaOnFull = Boolean(patch.autoOferendaOnFull);
     if (patch.autoRaidEnroll !== undefined) next.autoRaidEnroll = Boolean(patch.autoRaidEnroll);
     if (patch.autoShowdownEnroll !== undefined) next.autoShowdownEnroll = Boolean(patch.autoShowdownEnroll);
     if (patch.autoMisticoEnter !== undefined) next.autoMisticoEnter = Boolean(patch.autoMisticoEnter);
     if (patch.autoExtendListings !== undefined) next.autoExtendListings = Boolean(patch.autoExtendListings);
     if (patch.autoOptimizeGear !== undefined) next.autoOptimizeGear = Boolean(patch.autoOptimizeGear);
+    if (patch.autoOutlandTier !== undefined) next.autoOutlandTier = Boolean(patch.autoOutlandTier);
     if (patch.autoSeasonalSwap !== undefined) next.autoSeasonalSwap = Boolean(patch.autoSeasonalSwap);
     if (patch.autoTeamManage !== undefined) next.autoTeamManage = Boolean(patch.autoTeamManage);
     if (patch.revivePotionCombo !== undefined) next.revivePotionCombo = Boolean(patch.revivePotionCombo);
@@ -701,6 +712,7 @@ function normalizeConfigPatch(current, patch = {}) {
     }
     if (patch.topCatchPreferEasyStage !== undefined) next.topCatchPreferEasyStage = Boolean(patch.topCatchPreferEasyStage);
     if (patch.autoSafariSmart !== undefined) next.autoSafariSmart = Boolean(patch.autoSafariSmart);
+    if (patch.autoSafariRequireAllBuffs !== undefined) next.autoSafariRequireAllBuffs = Boolean(patch.autoSafariRequireAllBuffs);
     if (patch.autoSafariReserveTickets !== undefined) next.autoSafariReserveTickets = Math.max(0, Math.min(9999, Math.floor(Number(patch.autoSafariReserveTickets) || 0)));
     if (patch.autoRaidTeam !== undefined) next.autoRaidTeam = Boolean(patch.autoRaidTeam);
     if (Array.isArray(patch.raidPinnedIds)) next.raidPinnedIds = [...new Set(patch.raidPinnedIds.map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))].slice(0, 5);
@@ -5021,17 +5033,23 @@ export function createHeadlessController(options = {}) {
                 const busy = advisorBusyIds(state);
                 const protectedIds = new Set([...travadosSet, ...busy]);
                 const depotPokes = (state?.pokemons || []).filter((pk) => pk && pk.slot == null && !isProtectedSpecial(pk) && !protectedIds.has(String(pk.id)));
-                const batches = selectOferendaBatches(depotPokes, protectedIds, { monoTypeOnly: true });
+                let batches = selectOferendaBatches(depotPokes, protectedIds, { monoTypeOnly: true });
+                let usedMixedFallback = false;
+                if (!batches.length && capSt.depot.pct >= 98) {
+                    batches = selectOferendaBatches(depotPokes, protectedIds, { monoTypeOnly: false });
+                    usedMixedFallback = batches.length > 0;
+                }
                 tracker.autoOferendaNote = 'Aguardando cinco Pokémon elegíveis do mesmo tipo.';
+                const oferendaCooldownMs = (capSt.depot.danger || capSt.depot.full) ? 15_000 : 60_000;
                 if (batches.length > 0 && batches[0].pokemonIds.length === 5) {
                     const batch = batches[0];
                     const byId = new Map(depotPokes.map((pk) => [String(pk.id), pk]));
                     const names = batch.pokemonIds.map((id) => byId.get(String(id))?.nome || `#${id}`).join(', ');
                     tracker.autoOferendaNote = `Lote ${batch.type}: ${names}.`;
-                    if (syncedNow - (tracker.lastAutoOferendaAt || 0) >= 60_000 && sendFrame({ t: 'oferenda.girar', pokemonIds: batch.pokemonIds })) {
+                    if (syncedNow - (tracker.lastAutoOferendaAt || 0) >= oferendaCooldownMs && sendFrame({ t: 'oferenda.girar', pokemonIds: batch.pokemonIds })) {
                         tracker.lastAutoOferendaAt = syncedNow;
                         tracker.autoOferendaNote = `Lote ${batch.type} enviado: ${names}.`;
-                        pushLog('info', `Auto-Oferenda: enviado lote de 5 (${batches[0].type}) com deposito em ${capSt.depot.pct}%.`);
+                        pushLog('info', `Auto-Oferenda: enviado lote de 5 (${usedMixedFallback ? 'misto' : batches[0].type}) com deposito em ${capSt.depot.pct}%.`);
                     }
                 }
             }
@@ -9126,6 +9144,88 @@ export function createHeadlessController(options = {}) {
             }
             ensureMarketBase();
             return computeDemandRadar(marketBase.salesBySpecies(), advisorSpecies, { nowMs: getSyncedNowMs(), limit: 20 });
+        },
+        simulatePvpLevel: (query = {}) => {
+            if (!advisorSpecies) {
+                try {
+                    const cached = marketBase.readSpeciesCache();
+                    if (cached) applySpeciesCatalog(cached);
+                } catch { /* sem cache */ }
+            }
+            const state = merger.getState();
+            const byId = advisorSpecies?.byId || lastWelcome?.especies || null;
+            const resolveSpec = (id) => {
+                const numId = Number(id);
+                if (!numId || !byId) return null;
+                return byId instanceof Map ? (byId.get(numId) || null) : (byId[numId] || byId[String(numId)] || null);
+            };
+            const accountPokes = Array.isArray(state?.pokemons) ? state.pokemons : [];
+            const findAccountPoke = (id) => accountPokes.find((p) => p && String(p.id) === String(id)) || null;
+            const pickedA = query?.pokemonId ? findAccountPoke(query.pokemonId) : null;
+            const basePoke = pickedA ? { ...pickedA } : {
+                speciesId: Number(query?.speciesId || 0),
+                level: Math.max(1, Number(query?.level || 1)),
+                potencia: Number(query?.potencia || 1),
+                quality: Number(query?.quality || 1),
+                iv: query?.ivs ? undefined : Number(query?.iv ?? 120),
+                ivs: query?.ivs || undefined,
+                shiny: Boolean(query?.shiny),
+                refino: query?.refino || null,
+                tmElemental: query?.tmElemental || null,
+                tmFisico: Boolean(query?.tmFisico),
+                desmoralizado: Boolean(query?.desmoralizado),
+            };
+            if (pickedA && query?.desmoralizado === true) {
+                basePoke.desmoralizado = true;
+            }
+            const speciesA = resolveSpec(basePoke.speciesId);
+            if (!speciesA) return null;
+
+            let evolveSpecies = null;
+            if (query?.simulateFinalEvo && advisorSpecies) {
+                const plan = planFinalEvolution(basePoke, advisorSpecies, { pedras: lastWelcome?.pedrasEvolucao || {}, stonePrice: stonePriceOf });
+                const finId = Number(plan?.best?.speciesId ?? 0);
+                if (finId > 0 && finId !== Number(basePoke.speciesId)) {
+                    evolveSpecies = resolveSpec(finId);
+                }
+            }
+            const extraRefVal = Math.max(0, Math.floor(Number(query?.extraRefineAll) || 0));
+            const extraRefine = extraRefVal > 0
+                ? { hp: extraRefVal, atk: extraRefVal, def: extraRefVal, spAtk: extraRefVal, spDef: extraRefVal }
+                : (query?.extraRefine || null);
+            const targetLevel = Math.max(1, Math.min(99999, Math.floor(Number(query?.targetLevel || basePoke.level || 100))));
+
+            const simulation = simulatePokemonAtLevel({
+                pokemon: basePoke,
+                species: speciesA,
+                targetLevel,
+                extraRefine,
+                evolveSpecies,
+            });
+            let comparison = null;
+            let compareName = null;
+            if (query?.comparePokemonId) {
+                const pickedB = findAccountPoke(query.comparePokemonId);
+                const speciesB = pickedB ? resolveSpec(pickedB.speciesId) : null;
+                if (pickedB && speciesB) {
+                    comparison = comparePokemonPvpAtLevel({
+                        pokemonA: basePoke,
+                        speciesA,
+                        evolveSpeciesA: evolveSpecies,
+                        extraRefineA: extraRefine,
+                        pokemonB: pickedB,
+                        speciesB,
+                        targetLevel,
+                    });
+                    compareName = pickedB?.nome || pickedB?.name || comparison.b.speciesName;
+                }
+            }
+            return {
+                ...simulation,
+                comparison,
+                pokemonName: pickedA?.nome || pickedA?.name || simulation.speciesName,
+                compareName,
+            };
         },
         previewAutoCollection,
         inspectShiny,
