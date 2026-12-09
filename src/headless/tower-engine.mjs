@@ -639,7 +639,7 @@ export function evaluateAutoTowerEntry(
 
     if (config?.autoTowerEnabled !== true) return [];
     if (!towerInfo?.ligada || towerInfo.ativa || towerInfo.usadaHoje) return [];
-    if (Number(tracker.pendingTimedEntryUntil) > nowMs) return [];
+    if (Number(tracker.pendingTimedEntryUntil) > nowMs || tracker.trainerTeamSwapPending) return [];
     if (state.boss?.arena || state.safari?.dentro || state.casa?.dentro || Number(state.mistico?.prazo || 0) > nowMs) {
         return [];
     }

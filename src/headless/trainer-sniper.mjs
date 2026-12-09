@@ -3,11 +3,16 @@
 // Motor puro para Treinador Automático (Exp. Share 70050 e Casas) e Sniper do Mercado da Comunidade (Gold/Gemas).
 import { taxaOrbDaVenda, findBestBikeUpgrade, CASA_XP_SHARE } from './pvp-meta.mjs';
 import { notaOf } from './economy-advisor.mjs';
+import { evolutionTargets, stoneTypeFor, OUTLAND_POKE_MIN, OUTLAND_POKE_MAX } from './evolution-plan.mjs';
 
 export const XP_SHARE_HELD_ID = 70050;
 export const XP_SHARE_HELD_COOLDOWN_MS = 60_000;
 export const TEAM_PASSIVE_XP_SHARE_PCT = 5;
 export const HELD_XP_SHARE_PCT = 5;
+export const MAX_TEAM_SLOTS = 5;
+export const TEAM_ROTATION_COOLDOWN_MS = 10_000;
+export const TEAM_MOVE_COOLDOWN_MS = 1_200;
+export const TRAINER_EVOLVE_COOLDOWN_MS = 8_000;
 export const HOUSE_SWAP_COOLDOWN_MS = 5_000;
 export const TAXA_GOLD_MERCADO = 0.15;
 export const MAX_CASAS_ATIVAS = 5;
@@ -320,6 +325,382 @@ export function evaluateTrainerPlan({
     };
 
     return { actions, logs, summary };
+}
+
+function trainerPokemonLabel(pk, catalog = {}) {
+    if (!pk) return '#?';
+    const spId = pk.speciesId ?? pk.pokeId ?? null;
+    return String(pk.apelido || pk.nome || pk.name || (spId != null ? catalog?.pokemonNames?.[spId] : '') || `#${pk.id}`);
+}
+
+/**
+ * Rotaciona automaticamente os ate 4 slots reservas da Equipe (5% XP passivo gratis; 10% com Exp. Share),
+ * puxando da fila ou da Colecao (travados): vai ao Centro/Depot, remove quem ja bateu a meta,
+ * preenche os slots livres, cura e retorna para a hunt anterior. Nunca toca no Pokemon ativo (`activeId`).
+ * @param {object} [params]
+ * @returns {{ actions: Array<object>, logs: Array<{kind: string, text: string}>, pending: boolean }}
+ */
+export function evaluateTrainerTeamRotation({
+    state = null,
+    config = {},
+    tracker = {},
+    nowMs = Date.now(),
+    catalog = {},
+    combatLockMs = 0,
+    hasCatchPriority = false,
+    manualCenter = false,
+} = {}) {
+    if (!state || config?.trainerEnabled !== true || config?.trainerUseTeamSlots !== true) {
+        if (tracker) tracker.trainerTeamSwapPending = null;
+        return { actions: [], logs: [], pending: false };
+    }
+
+    if (
+        state.torre ||
+        tracker?.towerPendingEntry ||
+        state.boss?.arena ||
+        state.safari?.dentro ||
+        state.casa?.dentro ||
+        Number(state.mistico?.prazo || 0) > nowMs
+    ) {
+        return { actions: [], logs: [], pending: Boolean(tracker?.trainerTeamSwapPending) };
+    }
+
+    if (tracker.trainerTeamSwapPending) {
+        const elapsedPending = nowMs - Number(tracker.trainerTeamSwapPending.requestedAt || 0);
+        const timeoutLimit = state.noCentro === true ? 120_000 : 60_000;
+        if (elapsedPending > timeoutLimit) {
+            tracker.trainerTeamSwapPending = null;
+        }
+    }
+
+    const pokemons = Array.isArray(state.pokemons) ? state.pokemons : [];
+    const activeId = state.activeId != null ? String(state.activeId) : null;
+    const activePk = activeId != null
+        ? pokemons.find((p) => p && p.id != null && p.slot != null && String(p.id) === activeId) || null
+        : null;
+    if (!activePk) {
+        return { actions: [], logs: [], pending: Boolean(tracker?.trainerTeamSwapPending) };
+    }
+
+    const byId = new Map();
+    for (const pk of pokemons) {
+        if (pk && pk.id != null) byId.set(String(pk.id), pk);
+    }
+
+    const inHouseIds = new Set();
+    for (const casa of getActiveHouses(state)) {
+        for (const rawOcc of getHouseSlots(casa, state)) {
+            const occId = rawOcc != null && typeof rawOcc === 'object' ? rawOcc.id : rawOcc;
+            if (occId != null) inHouseIds.add(String(occId));
+        }
+    }
+
+    const travadosSet = new Set(
+        (Array.isArray(state?.automation?.pokemonTravado) ? state.automation.pokemonTravado : []).map(Number),
+    );
+    const rawQueue = Array.isArray(config?.trainerQueue) ? config.trainerQueue : [];
+    const mode = config?.trainerMode === 'sequential' ? 'sequential' : 'step';
+    const stepLevels = Math.max(5, Math.min(1000, Math.floor(Number(config?.trainerStepLevels || 50) || 50)));
+    const teamTargetLv = Math.max(2, Math.min(10000, Math.floor(Number(config?.trainerTeamTargetLevel || 200) || 200)));
+
+    const queueEntries = [];
+    const queuedIdSet = new Set();
+    for (let idx = 0; idx < rawQueue.length; idx++) {
+        const raw = rawQueue[idx];
+        if (!raw || raw.pokemonId == null) continue;
+        const idStr = String(raw.pokemonId);
+        queuedIdSet.add(idStr);
+        const pk = byId.get(idStr) || null;
+        if (!pk || idStr === activeId || inHouseIds.has(idStr)) continue;
+        const level = Math.max(1, Number(pk.level ?? pk.nivel ?? 1) || 1);
+        const targetLevel = Math.max(2, Math.min(10000, Math.floor(Number(raw.targetLevel || 200) || 200)));
+        const done = level >= targetLevel;
+        queueEntries.push({
+            order: idx,
+            pokemonId: pk.id,
+            idStr,
+            name: trainerPokemonLabel(pk, catalog),
+            level,
+            targetLevel,
+            stepGoal: targetLevel,
+            done,
+            pk,
+        });
+    }
+
+    const pendingQueue = queueEntries.filter((q) => !q.done);
+    if (mode === 'step' && pendingQueue.length > 0) {
+        const minLvl = Math.min(...pendingQueue.map((q) => q.level));
+        const ceiling = (Math.floor(minLvl / stepLevels) + 1) * stepLevels;
+        for (const q of pendingQueue) {
+            q.stepGoal = Math.min(q.targetLevel, ceiling);
+        }
+    }
+
+    const activeQueueEntries = mode === 'step' && behindQueueExists
+        ? pendingQueue.filter((q) => q.level < q.stepGoal)
+        : pendingQueue;
+    const queueById = new Map(queueEntries.map((q) => [q.idStr, q]));
+
+    const prioritizedQueue = [...activeQueueEntries].sort((a, b) => a.order - b.order);
+
+    const collectionPool = [];
+    if (config.trainerTeamPullCollection === true) {
+        for (const pk of pokemons) {
+            if (!pk || pk.id == null) continue;
+            const idStr = String(pk.id);
+            if (idStr === activeId || inHouseIds.has(idStr) || queuedIdSet.has(idStr)) continue;
+            if (!travadosSet.has(Number(pk.id))) continue;
+            const level = Math.max(1, Number(pk.level ?? pk.nivel ?? 1) || 1);
+            if (level >= teamTargetLv) continue;
+            collectionPool.push({
+                pokemonId: pk.id,
+                idStr,
+                name: trainerPokemonLabel(pk, catalog),
+                level,
+                targetLevel: teamTargetLv,
+                fromCollection: true,
+                pk,
+            });
+        }
+        collectionPool.sort((a, b) => (a.level - b.level) || (Number(a.pokemonId) - Number(b.pokemonId)));
+    }
+
+    const eligiblePool = [...prioritizedQueue, ...collectionPool];
+    const desiredIds = new Set(eligiblePool.slice(0, MAX_TEAM_SLOTS - 1).map((c) => c.idStr));
+
+    const reserveTeam = pokemons
+        .filter((p) => p && p.id != null && p.slot != null && String(p.id) !== activeId)
+        .sort((a, b) => Number(a.slot) - Number(b.slot));
+
+    const keptReserves = [];
+    const finishedReserves = [];
+    const displaceableReserves = [];
+    const otherReserves = [];
+
+    for (const pk of reserveTeam) {
+        const idStr = String(pk.id);
+        const lv = Math.max(1, Number(pk.level ?? pk.nivel ?? 1) || 1);
+        const holdingXpShare = Number(pk.heldItemId) === XP_SHARE_HELD_ID;
+        const qEntry = queueById.get(idStr);
+        if (qEntry) {
+            const hitStep = mode === 'step' && behindQueueExists && lv >= qEntry.stepGoal;
+            if (qEntry.done || hitStep || inHouseIds.has(idStr)) {
+                finishedReserves.push(pk);
+            } else if (desiredIds.has(idStr) || holdingXpShare) {
+                keptReserves.push(pk);
+            } else {
+                displaceableReserves.push(pk);
+            }
+            continue;
+        }
+        if (desiredIds.has(idStr)) {
+            keptReserves.push(pk);
+            continue;
+        }
+        if (config.trainerTeamPullCollection === true && travadosSet.has(Number(pk.id)) && lv < teamTargetLv && !inHouseIds.has(idStr)) {
+            if (holdingXpShare) keptReserves.push(pk);
+            else displaceableReserves.push(pk);
+            continue;
+        }
+        if (config.trainerTeamPullCollection === true && travadosSet.has(Number(pk.id)) && lv >= teamTargetLv) {
+            finishedReserves.push(pk);
+            continue;
+        }
+        if (holdingXpShare) keptReserves.push(pk);
+        else otherReserves.push(pk);
+    }
+
+    const keptIds = new Set(keptReserves.map((p) => String(p.id)));
+    const offTeamCandidates = eligiblePool.filter(
+        (c) => desiredIds.has(c.idStr) && !keptIds.has(c.idStr) && !reserveTeam.some((p) => String(p.id) === c.idStr),
+    );
+
+    const occupiedSlotsAfterFinish = new Set([Number(activePk.slot)]);
+    for (const p of keptReserves) occupiedSlotsAfterFinish.add(Number(p.slot));
+    for (const p of displaceableReserves) occupiedSlotsAfterFinish.add(Number(p.slot));
+    for (const p of otherReserves) occupiedSlotsAfterFinish.add(Number(p.slot));
+
+    const evictablePool = [...displaceableReserves, ...otherReserves];
+    const toRemove = [...finishedReserves];
+    const currentOpenSlots = Math.max(0, MAX_TEAM_SLOTS - occupiedSlotsAfterFinish.size);
+    const neededForCandidates = Math.max(0, Math.min(offTeamCandidates.length, (MAX_TEAM_SLOTS - 1) - keptIds.size) - currentOpenSlots);
+    if (offTeamCandidates.length > 0 && neededForCandidates > 0 && evictablePool.length > 0) {
+        toRemove.push(...evictablePool.slice(0, neededForCandidates));
+    }
+
+    const freeSlots = [0, 1, 2, 3, 4].filter(
+        (s) => s !== Number(activePk.slot) && !reserveTeam.some((p) => Number(p.slot) === s),
+    );
+    const toAdd = offTeamCandidates.slice(0, freeSlots.length);
+    const needsSwap = toRemove.length > 0 || (freeSlots.length > 0 && offTeamCandidates.length > 0);
+
+    if (state.noCentro !== true) {
+        if (!needsSwap) {
+            tracker.trainerTeamSwapPending = null;
+            return { actions: [], logs: [], pending: false };
+        }
+        if (combatLockMs > 0 || hasCatchPriority || nowMs - Number(tracker.lastTeamRotationTripAt || 0) < TEAM_ROTATION_COOLDOWN_MS) {
+            return { actions: [], logs: [], pending: false };
+        }
+        const returnHuntSlug = state.huntSlug || config.targetHuntSlug || tracker.lastHuntSlug || null;
+        tracker.trainerTeamSwapPending = { returnHuntSlug, requestedAt: nowMs };
+        tracker.lastTeamRotationTripAt = nowMs;
+        return {
+            actions: [{ t: 'centro.ir' }],
+            logs: [{ kind: 'ok', text: 'Treinador: indo ao Centro/Depot para trocar a equipe de treino.' }],
+            pending: true,
+        };
+    }
+
+    if (manualCenter && !tracker.trainerTeamSwapPending) {
+        return { actions: [], logs: [], pending: false };
+    }
+
+    if (!needsSwap && !tracker.trainerTeamSwapPending) {
+        return { actions: [], logs: [], pending: false };
+    }
+
+    if (toRemove.length > 0) {
+        if (nowMs - Number(tracker.lastTeamMoveSentAt || 0) < TEAM_MOVE_COOLDOWN_MS) {
+            return { actions: [], logs: [], pending: true };
+        }
+        tracker.lastTeamMoveSentAt = nowMs;
+        const names = toRemove.map((p) => trainerPokemonLabel(p, catalog)).join(', ');
+        return {
+            actions: toRemove.map((p) => ({ t: 'team.move', pokemonId: p.id, slot: null })),
+            logs: [{ kind: 'ok', text: `Treinador: removendo ${names} da equipe para rotacao.` }],
+            pending: true,
+        };
+    }
+
+    if (toAdd.length > 0 && freeSlots.length > 0) {
+        if (nowMs - Number(tracker.lastTeamMoveSentAt || 0) < TEAM_MOVE_COOLDOWN_MS) {
+            return { actions: [], logs: [], pending: true };
+        }
+        tracker.lastTeamMoveSentAt = nowMs;
+        const actions = toAdd.map((c, idx) => ({ t: 'team.move', pokemonId: c.pokemonId, slot: freeSlots[idx] }));
+        const names = toAdd.map((c) => `${c.name} (Nv ${c.level})`).join(', ');
+        return {
+            actions,
+            logs: [{ kind: 'ok', text: `Treinador: colocando ${names} na equipe para upar (5% XP).` }],
+            pending: true,
+        };
+    }
+
+    if (nowMs < Number(state.centroLivreEm || 0)) {
+        return { actions: [], logs: [], pending: true };
+    }
+
+    const returnSlug = tracker.trainerTeamSwapPending?.returnHuntSlug || config.targetHuntSlug || tracker.lastHuntSlug || null;
+    tracker.trainerTeamSwapPending = null;
+    tracker.lastTeamRotationTripAt = nowMs;
+    const actions = [{ t: 'centro.curar' }];
+    if (returnSlug) actions.push({ t: 'hunt.select', slug: returnSlug });
+    return {
+        actions,
+        logs: [{
+            kind: 'ok',
+            text: returnSlug
+                ? 'Treinador: equipe trocada, voltando para a hunt.'
+                : 'Treinador: equipe de treino atualizada no Centro.',
+        }],
+        pending: false,
+    };
+}
+
+/**
+ * Evolui automaticamente Pokemons nao-shiny da fila ou dos slots reservas da equipe
+ * quando possuem evolucao linear unica, nivel minimo atingido e pedra disponivel na mochila.
+ * @param {object} [params]
+ * @returns {{ actions: Array<object>, logs: Array<{kind: string, text: string}> }}
+ */
+export function evaluateTrainerAutoEvolve({
+    state = null,
+    config = {},
+    tracker = {},
+    nowMs = Date.now(),
+    speciesIndex = null,
+    pedras = null,
+} = {}) {
+    if (!state || config?.trainerEnabled !== true || config?.trainerAutoEvolve !== true || !speciesIndex) {
+        return { actions: [], logs: [] };
+    }
+    if (nowMs - Number(tracker.lastTrainerEvolveAt || 0) < TRAINER_EVOLVE_COOLDOWN_MS) {
+        return { actions: [], logs: [] };
+    }
+
+    const byId = speciesIndex instanceof Map ? speciesIndex : speciesIndex?.byId;
+    if (!(byId instanceof Map)) return { actions: [], logs: [] };
+
+    const pedrasMap = pedras || speciesIndex?.pedras || null;
+    const bag = state.items && typeof state.items === 'object' ? state.items : {};
+    const bagEmpty = Object.keys(bag).length === 0;
+    const pokemons = Array.isArray(state.pokemons) ? state.pokemons : [];
+    const activeId = state.activeId != null ? String(state.activeId) : null;
+
+    const candidateIds = new Set(
+        (Array.isArray(config.trainerQueue) ? config.trainerQueue : [])
+            .map((q) => (q?.pokemonId != null ? String(q.pokemonId) : null))
+            .filter(Boolean),
+    );
+    if (config.trainerUseTeamSlots === true) {
+        for (const p of pokemons) {
+            if (p && p.id != null && p.slot != null && String(p.id) !== activeId) {
+                candidateIds.add(String(p.id));
+            }
+        }
+    }
+    if (candidateIds.size === 0) return { actions: [], logs: [] };
+
+    for (const pk of pokemons) {
+        if (!pk || pk.id == null || !candidateIds.has(String(pk.id))) continue;
+        if (activeId != null && String(pk.id) === activeId) continue;
+        if (pk.shiny === true) continue;
+
+        const rawSpId = Number(pk.speciesId) || 0;
+        if ((rawSpId >= OUTLAND_POKE_MIN && rawSpId <= OUTLAND_POKE_MAX) || (rawSpId > 3000 && rawSpId < 4000)) {
+            continue;
+        }
+        const esp = byId.get(rawSpId) || null;
+        if (!esp) continue;
+
+        const targets = evolutionTargets(esp, byId);
+        if (targets.length !== 1) continue;
+
+        const target = targets[0];
+        const reqLevel = Math.max(0, Number(target.nivel) || 0);
+        const curLevel = Math.max(1, Number(pk.level ?? pk.nivel ?? 1) || 1);
+        if (curLevel < reqLevel) continue;
+
+        const stoneType = stoneTypeFor(esp, target.esp);
+        if (stoneType) {
+            const pedraInfo = pedrasMap ? (pedrasMap[stoneType] ?? pedrasMap.NORMAL ?? null) : null;
+            const stoneItemId = pedraInfo?.itemId ?? target.esp?.stoneItemId ?? esp.stoneItemId ?? null;
+            let hasStone = false;
+            if (stoneItemId != null) {
+                hasStone = Number(bag[stoneItemId] ?? bag[String(stoneItemId)] ?? 0) >= 1;
+            } else if (bag[stoneType] !== undefined) {
+                hasStone = Number(bag[stoneType] || 0) >= 1;
+            } else if (bagEmpty) {
+                hasStone = false;
+            } else {
+                hasStone = false;
+            }
+            if (!hasStone) continue;
+        }
+
+        const fromName = String(pk.apelido || pk.nome || pk.name || esp.name || `#${rawSpId}`);
+        const toName = String(target.esp?.name || `#${target.pokeId}`);
+        tracker.lastTrainerEvolveAt = nowMs;
+        return {
+            actions: [{ t: 'pokemon.evoluir', pokemonId: pk.id, alvoId: Number(target.pokeId) }],
+            logs: [{ kind: 'ok', text: `Treinador: evoluindo ${fromName} (Nv ${curLevel}) para ${toName}.` }],
+        };
+    }
+
+    return { actions: [], logs: [] };
 }
 
 /**

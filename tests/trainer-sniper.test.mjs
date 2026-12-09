@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import {
     XP_SHARE_HELD_ID,
     evaluateTrainerPlan,
+    evaluateTrainerTeamRotation,
+    evaluateTrainerAutoEvolve,
     evaluateSniperSummary,
     evaluateSniperItemListings,
     buildSniperPokemonQueries,
@@ -483,4 +485,187 @@ test('webview-preload oculta popup Sorteio da Liberacao (#smk/.smk-janela) sem a
     assert.ok(preloadSrc.includes('pb-hide-smk-style'));
     assert.ok(preloadSrc.includes('.smk-janela'));
     assert.equal(preloadSrc.includes('\u2014'), false);
+});
+
+test('trainer: rotacao de equipe vai ao Centro, remove concluidos, puxa da Colecao (ate 4 vagas), espera centroLivreEm e volta para hunt', () => {
+    const tracker = {};
+    const state = {
+        activeId: 1,
+        noCentro: false,
+        huntSlug: 'kanto-10',
+        centroLivreEm: 0,
+        automation: { pokemonTravado: [10, 20, 30, 40] },
+        pokemons: [
+            { id: 1, nome: 'Carry', level: 5000, slot: 0 },
+            { id: 10, nome: 'DoneMon', level: 200, slot: 1 },
+            { id: 20, nome: 'MidCol', level: 80 },
+            { id: 30, nome: 'LowCol', level: 20 },
+            { id: 40, nome: 'QueueMon', level: 50 },
+        ],
+    };
+    const config = {
+        trainerEnabled: true,
+        trainerUseTeamSlots: true,
+        trainerTeamPullCollection: true,
+        trainerTeamTargetLevel: 200,
+        trainerMode: 'sequential',
+        trainerQueue: [{ pokemonId: 40, targetLevel: 150 }],
+    };
+
+    // Bloqueio em Torre / combate / captura pendente nao envia centro.ir
+    assert.deepEqual(evaluateTrainerTeamRotation({ state: { ...state, torre: { andar: 1 } }, config, tracker, nowMs: 10_000 }).actions, []);
+    assert.deepEqual(evaluateTrainerTeamRotation({ state, config, tracker, nowMs: 10_000, combatLockMs: 500 }).actions, []);
+    assert.deepEqual(evaluateTrainerTeamRotation({ state, config, tracker, nowMs: 10_000, hasCatchPriority: true }).actions, []);
+
+    // Passo 1: fora do Centro -> vai para o Centro
+    const step1 = evaluateTrainerTeamRotation({ state, config, tracker, nowMs: 20_000 });
+    assert.deepEqual(step1.actions, [{ t: 'centro.ir' }]);
+    assert.equal(step1.pending, true);
+    assert.equal(tracker.trainerTeamSwapPending?.returnHuntSlug, 'kanto-10');
+
+    // Passo 2: no Centro -> remove quem atingiu alvo (id 10), sem nunca tocar no activeId (id 1)
+    state.noCentro = true;
+    const step2 = evaluateTrainerTeamRotation({ state, config, tracker, nowMs: 25_000 });
+    assert.deepEqual(step2.actions, [{ t: 'team.move', pokemonId: 10, slot: null }]);
+    assert.equal(step2.pending, true);
+
+    // Passo 3: slot livre + fila primeiro (40) e Colecao ordenada do menor nivel para o maior (30, depois 20)
+    state.pokemons[1].slot = null;
+    const step3 = evaluateTrainerTeamRotation({ state, config, tracker, nowMs: 27_000 });
+    assert.deepEqual(step3.actions, [
+        { t: 'team.move', pokemonId: 40, slot: 1 },
+        { t: 'team.move', pokemonId: 30, slot: 2 },
+        { t: 'team.move', pokemonId: 20, slot: 3 },
+    ]);
+    assert.equal(step3.pending, true);
+
+    // Passo 4: equipe atualizada, mas centroLivreEm ainda nao liberou -> aguarda no Centro
+    state.pokemons[4].slot = 1;
+    state.pokemons[3].slot = 2;
+    state.pokemons[2].slot = 3;
+    state.centroLivreEm = 30_000;
+    const waitStep = evaluateTrainerTeamRotation({ state, config, tracker, nowMs: 29_000 });
+    assert.deepEqual(waitStep.actions, []);
+    assert.equal(waitStep.pending, true);
+
+    // Passo 5: centroLivreEm passou -> cura e volta para kanto-10
+    const step5 = evaluateTrainerTeamRotation({ state, config, tracker, nowMs: 30_500 });
+    assert.deepEqual(step5.actions, [{ t: 'centro.curar' }, { t: 'hunt.select', slug: 'kanto-10' }]);
+    assert.equal(step5.pending, false);
+    assert.equal(tracker.trainerTeamSwapPending, null);
+
+    // Sem loop infinito no modo step quando um membro atinge o degrau enquanto outro esta atras
+    const stepTracker = { trainerTeamSwapPending: { returnHuntSlug: 'kanto-10', requestedAt: 100_000 } };
+    const stepState = {
+        activeId: 1,
+        noCentro: true,
+        centroLivreEm: 0,
+        pokemons: [
+            { id: 1, nome: 'Carry', level: 5000, slot: 0 },
+            { id: 10, nome: 'StepDone', level: 100, slot: 1 },
+            { id: 20, nome: 'StepBehind', level: 60 },
+        ],
+    };
+    const stepCfg = {
+        trainerEnabled: true,
+        trainerUseTeamSlots: true,
+        trainerMode: 'step',
+        trainerStepLevels: 50,
+        trainerQueue: [
+            { pokemonId: 10, targetLevel: 500 },
+            { pokemonId: 20, targetLevel: 500 },
+        ],
+    };
+    const s1 = evaluateTrainerTeamRotation({ state: stepState, config: stepCfg, tracker: stepTracker, nowMs: 102_000 });
+    assert.deepEqual(s1.actions, [{ t: 'team.move', pokemonId: 10, slot: null }]);
+    stepState.pokemons[1].slot = null;
+    const s2 = evaluateTrainerTeamRotation({ state: stepState, config: stepCfg, tracker: stepTracker, nowMs: 104_000 });
+    assert.deepEqual(s2.actions, [{ t: 'team.move', pokemonId: 20, slot: 1 }]);
+    stepState.pokemons[2].slot = 1;
+    // Agora 10 nao volta a ser re-adicionado nem removido em loop: devolve para a hunt
+    const s3 = evaluateTrainerTeamRotation({ state: stepState, config: stepCfg, tracker: stepTracker, nowMs: 106_000 });
+    assert.deepEqual(s3.actions, [{ t: 'centro.curar' }, { t: 'hunt.select', slug: 'kanto-10' }]);
+    assert.equal(s3.pending, false);
+});
+
+test('trainer: evaluateTrainerAutoEvolve evolui linear com pedra e pula shiny, ramificado ou sem pedra', () => {
+    const tracker = {};
+    const speciesIndex = new Map([
+        [1, { pokeId: 1, name: 'Bulbasaur', type1: 'GRASS', type2: 'POISON', evolvesToId: 2, evolveLevel: 16 }],
+        [2, { pokeId: 2, name: 'Ivysaur', type1: 'GRASS', type2: 'POISON', evolvesToId: 3, evolveLevel: 32 }],
+        [133, { pokeId: 133, name: 'Eevee', type1: 'NORMAL', evolvesToId: null, evolveLevel: 80 }],
+    ]);
+    const pedras = { GRASS: { itemId: 103, nome: 'Leaf Stone' }, NORMAL: { itemId: 101, nome: 'Dawn Stone' } };
+    const baseCfg = {
+        trainerEnabled: true,
+        trainerAutoEvolve: true,
+        trainerUseTeamSlots: true,
+        trainerQueue: [{ pokemonId: 11, targetLevel: 100 }, { pokemonId: 12, targetLevel: 100 }],
+    };
+
+    // Sem pedra GRASS -> nada
+    const noStone = evaluateTrainerAutoEvolve({
+        state: {
+            activeId: 1,
+            items: { 101: 2 },
+            pokemons: [
+                { id: 1, speciesId: 2, level: 500, slot: 0 },
+                { id: 11, speciesId: 1, level: 20, slot: 1, shiny: false },
+                { id: 12, speciesId: 133, level: 90, slot: 2, shiny: false }, // Eevee ramificado
+            ],
+        },
+        config: baseCfg,
+        tracker,
+        nowMs: 10_000,
+        speciesIndex,
+        pedras,
+    });
+    assert.deepEqual(noStone.actions, []);
+
+    // Shiny mesmo com pedra nao evolui automaticamente; nao-shiny linear com pedra evolui
+    const res = evaluateTrainerAutoEvolve({
+        state: {
+            activeId: 1,
+            items: { 101: 2, 103: 1 },
+            pokemons: [
+                { id: 1, speciesId: 2, level: 500, slot: 0 },
+                { id: 10, speciesId: 1, level: 30, slot: 1, shiny: true },
+                { id: 11, speciesId: 1, level: 20, slot: 2, shiny: false },
+                { id: 12, speciesId: 133, level: 90, slot: 3, shiny: false },
+            ],
+        },
+        config: baseCfg,
+        tracker,
+        nowMs: 20_000,
+        speciesIndex,
+        pedras,
+    });
+    assert.deepEqual(res.actions, [{ t: 'pokemon.evoluir', pokemonId: 11, alvoId: 2 }]);
+    // Cooldown 8s bloqueia chamada imediata
+    assert.deepEqual(evaluateTrainerAutoEvolve({
+        state: { activeId: 1, items: { 103: 1 }, pokemons: [{ id: 11, speciesId: 1, level: 20, slot: 2 }] },
+        config: baseCfg,
+        tracker,
+        nowMs: 22_000,
+        speciesIndex,
+        pedras,
+    }).actions, []);
+});
+
+test('arquivos do Treinador e notificacao de Colecao nao contem em-dash (U+2014)', () => {
+    for (const rel of [
+        'src/headless/trainer-sniper.mjs',
+        'src/headless/protocol-engine.mjs',
+        'src/headless/gui-server.mjs',
+        'src/electron/main.mjs',
+        'src/electron/hub-ui.js',
+        'src/electron/renderer.html',
+        'src/electron/renderer.js',
+        'src/electron/i18n.js',
+        'tests/trainer-sniper.test.mjs',
+        'tests/captura-detalhe.test.mjs',
+    ]) {
+        const content = readFileSync(rel, 'utf8');
+        assert.equal(content.includes('\u2014'), false, `em-dash encontrado em ${rel}`);
+    }
 });

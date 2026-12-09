@@ -1125,15 +1125,18 @@
 
             <div class="card" id="trainerCard" data-card="trainer">
               <div class="card-head-row">
-                <h3>Treinador (Exp. Share e Casas)</h3>
+                <h3>Treinador (Exp. Share, Casas e Equipe)</h3>
                 <span class="scope-badge" id="trainerBadge">0 Exp. Share · 0 Casa</span>
               </div>
               <p class="hint-text" id="trainerNext"></p>
               <div class="toggle-list">
-                <label class="toggle-item with-sub"><input type="checkbox" id="cTrainerEnabled" /><span class="toggle-copy"><span>Ativar treinador automático</span><span class="toggle-sub">Equipa Exp. Share (5%) e preenche os postos das Casas seguindo a fila e metas de nível abaixo.</span></span></label>
+                <label class="toggle-item with-sub"><input type="checkbox" id="cTrainerEnabled" /><span class="toggle-copy"><span>Ativar treinador automático</span><span class="toggle-sub">Equipa Exp. Share, preenche Casas, rotaciona reservas da Equipe (5% XP) e evolui automaticamente.</span></span></label>
                 <div class="trainer-flags-row">
                   <label class="pill-chk"><input type="checkbox" id="cTrainerUseExpShare" checked /> Usar Exp. Share</label>
                   <label class="pill-chk"><input type="checkbox" id="cTrainerUseHouses" checked /> Usar Casas</label>
+                  <label class="pill-chk"><input type="checkbox" id="cTrainerUseTeamSlots" /> Rotacionar Equipe (5% XP)</label>
+                  <label class="pill-chk"><input type="checkbox" id="cTrainerTeamPullCollection" /> Puxar da Coleção</label>
+                  <label class="pill-chk"><input type="checkbox" id="cTrainerAutoEvolve" /> Auto-Evoluir</label>
                 </div>
               </div>
               <div class="form-grid" style="margin-top:8px;">
@@ -1144,6 +1147,7 @@
                   </select>
                 </div>
                 <div class="field"><label for="cTrainerStep">Degrau (níveis por rodada)</label><input type="number" id="cTrainerStep" min="5" max="1000" step="5" value="50" /></div>
+                <div class="field"><label for="cTrainerTeamTarget">Alvo da Coleção</label><input type="number" id="cTrainerTeamTarget" min="2" max="10000" step="10" value="200" /></div>
               </div>
               <div class="trainer-add-row">
                 <input type="text" id="trainerPokeSelect" list="trainerPokeOptions" autocomplete="off" spellcheck="false" placeholder="Buscar Pokémon" aria-label="Buscar Pokémon para treinar" />
@@ -1450,6 +1454,33 @@
                     <button type="button" class="btn sm" data-snd-act="reset" data-snd-event="capture" title="Voltar para o som padrão">Padrão</button>
                   </div>
                   <div class="sound-status hint-text" data-snd-status="capture"></div>
+                </details>
+              </div>
+              <div class="sound-event" data-sound-event="collectionCatch">
+                <div class="sound-event-head">
+                  <span class="alert-ev-name" data-icon="star">Pokémon na Coleção</span>
+                  <span class="alert-channels">
+                    <label class="ch-chk" title="Tocar som"><input type="checkbox" data-snd-toggle="collectionCatch" /> Som</label>
+                    <label class="ch-chk" title="Aviso dentro do Hub"><input type="checkbox" data-alert-ch="toast" data-alert-ev="collectionCatch" /> Hub</label>
+                    <label class="ch-chk" title="Aviso do Windows quando o Hub não está em foco"><input type="checkbox" data-alert-ch="os" data-alert-ev="collectionCatch" /> Windows</label>
+                  </span>
+                </div>
+                <div class="sound-event-sub">Quando um Pokémon capturado vai direto para a Coleção (Auto-Coleção).</div>
+                <div class="sound-event-vol" data-snd-vol-row="collectionCatch">
+                  <span class="sound-event-vol-lbl">Volume</span>
+                  <input type="range" min="0" max="100" step="5" value="100" data-snd-vol="collectionCatch" aria-label="Volume do alerta: Pokémon na Coleção" />
+                  <span class="sound-event-vol-val" data-snd-vol-val="collectionCatch">100%</span>
+                  <button type="button" class="btn sm" data-snd-act="test" data-snd-event="collectionCatch" data-icon="volume" title="Testar com este volume">Testar</button>
+                </div>
+                <details class="sound-more">
+                  <summary><span class="sound-current" data-snd-current="collectionCatch">Som padrão</span> · trocar som</summary>
+                  <div class="sound-link-row">
+                    <input type="text" data-snd-url="collectionCatch" placeholder="Cole um link do myinstants.com ou de um arquivo .mp3" spellcheck="false" aria-label="Link do som: Pokémon na Coleção" />
+                    <button type="button" class="btn sm primary" data-snd-act="save" data-snd-event="collectionCatch">Usar link</button>
+                    <button type="button" class="btn sm" data-snd-act="test" data-snd-event="collectionCatch" data-icon="volume">Testar</button>
+                    <button type="button" class="btn sm" data-snd-act="reset" data-snd-event="collectionCatch" title="Voltar para o som padrão">Padrão</button>
+                  </div>
+                  <div class="sound-status hint-text" data-snd-status="collectionCatch"></div>
                 </details>
               </div>
               <div class="sound-event" data-sound-event="rareDrop">

@@ -1607,6 +1607,7 @@ const DEFAULT_BEEPS = {
     shinyMiss: [880, 660, 440],
     shinyCaught: [523, 659, 784, 1047],
     capture: [1319, 1760],
+    collectionCatch: [587, 784, 988],
     rareDrop: [784, 988, 1175],
     error: [330, 262],
     chest: [659, 880],
@@ -2972,10 +2973,15 @@ function renderTrainerCard(data) {
     if ($('cTrainerEnabled')) $('cTrainerEnabled').checked = Boolean(cfg.trainerEnabled);
     if ($('cTrainerUseExpShare')) $('cTrainerUseExpShare').checked = cfg.trainerUseExpShare !== false;
     if ($('cTrainerUseHouses')) $('cTrainerUseHouses').checked = cfg.trainerUseHouses !== false;
+    if ($('cTrainerUseTeamSlots')) $('cTrainerUseTeamSlots').checked = Boolean(cfg.trainerUseTeamSlots);
+    if ($('cTrainerTeamPullCollection')) $('cTrainerTeamPullCollection').checked = Boolean(cfg.trainerTeamPullCollection);
+    if ($('cTrainerAutoEvolve')) $('cTrainerAutoEvolve').checked = Boolean(cfg.trainerAutoEvolve);
     const modeEl = $('cTrainerMode');
     if (modeEl && document.activeElement !== modeEl) modeEl.value = cfg.trainerMode === 'sequential' ? 'sequential' : 'step';
     const stepEl = $('cTrainerStep');
     if (stepEl && document.activeElement !== stepEl) stepEl.value = String(cfg.trainerStepLevels ?? 50);
+    const teamTargetEl = $('cTrainerTeamTarget');
+    if (teamTargetEl && document.activeElement !== teamTargetEl) teamTargetEl.value = String(cfg.trainerTeamTargetLevel ?? 200);
 
     const pokes = Array.isArray(tr.availablePokemons) ? tr.availablePokemons : [];
     const sel = $('trainerPokeSelect');
@@ -2996,7 +3002,7 @@ function renderTrainerCard(data) {
     }
 
     const qList = Array.isArray(tr.queue) ? tr.queue : [];
-    const trSig = `${activeAccount}|${tr.mode}|${tr.stepLevels}|${tr.currentStepCeiling}|${qList.map((q) => `${q.idStr}:${q.level}:${q.targetLevel}:${q.hasExpShare}:${q.inHouse}:${q.isActive}:${q.done}`).join(';')}`;
+    const trSig = `${activeAccount}|${tr.mode}|${tr.stepLevels}|${tr.currentStepCeiling}|${qList.map((q) => `${q.idStr}:${q.location}:${q.xpSharePct}:${q.level}:${q.targetLevel}:${q.hasExpShare}:${q.inHouse}:${q.isActive}:${q.done}`).join(';')}`;
     if (trSig !== lastTrainerSig) {
         lastTrainerSig = trSig;
         const ul = $('trainerQueueList');
@@ -3008,15 +3014,19 @@ function renderTrainerCard(data) {
                     const pct = q.level != null && q.targetLevel > 0 ? Math.min(100, Math.round((q.level / q.targetLevel) * 100)) : 0;
                     const locTxt = q.location === 'equipe' ? 'Equipe' : (q.location === 'colecao' ? 'Coleção' : (q.location === 'depot' ? 'Depot' : 'Fora'));
                     let tagHtml = '<span class="trainer-tag">Na fila</span>';
+                    const xpPct = Number(q.xpSharePct || 0);
                     if (q.done) tagHtml = '<span class="trainer-tag done">Concluído</span>';
-                    else if (q.inHouse) tagHtml = '<span class="trainer-tag house">Na Casa</span>';
+                    else if (q.inHouse) tagHtml = `<span class="trainer-tag house">Na Casa ${xpPct > 0 ? `${xpPct}%` : ''}</span>`;
+                    else if (q.location === 'equipe' && !q.isActive && q.hasExpShare) tagHtml = `<span class="trainer-tag">Equipe + Exp. Share ${xpPct || 10}%</span>`;
+                    else if (q.location === 'equipe' && !q.isActive) tagHtml = `<span class="trainer-tag">Equipe ${xpPct || 5}%</span>`;
                     else if (q.hasExpShare) tagHtml = '<span class="trainer-tag">Exp. Share 5%</span>';
                     else if (q.isActive) tagHtml = '<span class="trainer-tag">Ativo</span>';
                     const stepNote = tr.mode === 'step' && !q.done && q.stepGoal && q.stepGoal < q.targetLevel ? ` · degrau ${q.stepGoal}` : '';
                     let etaNote = '';
                     const sesXpH = Number(data?.stats?.xpPerHour || 0);
-                    if (!q.done && sesXpH > 0 && q.level > 0 && q.targetLevel > q.level && (q.isActive || q.hasExpShare || cfg.trainerUseExpShare !== false)) {
-                        const rate = q.isActive ? sesXpH : sesXpH * 0.05;
+                    const effShare = q.isActive ? 1 : ((xpPct > 0 ? xpPct : (cfg.trainerUseExpShare !== false ? 5 : 0)) / 100);
+                    if (!q.done && sesXpH > 0 && q.level > 0 && q.targetLevel > q.level && effShare > 0) {
+                        const rate = sesXpH * effShare;
                         const need = xpNeedRangeClient(q.level, q.targetLevel, null);
                         if (need > 0 && rate > 0) etaNote = ` · ~${formatEtaClient(need / rate)}`;
                     }
@@ -4245,10 +4255,11 @@ function toastVisualMeta({ kind = 'info', text = '', event = '', card = null } =
             cleanText: txt.replace(/^Lives:\s*/i, ''),
         };
     }
-    if (k === 'reward' || event === 'rareDrop' || event === 'vote') {
+    if (k === 'reward' || event === 'collectionCatch' || event === 'rareDrop' || event === 'vote') {
         let tag = 'BÔNUS';
         let icon = 'gift';
-        if (event === 'rareDrop' || /^Drop\b/i.test(txt)) tag = 'DROP RARO';
+        if (event === 'collectionCatch' || /^Cole[çc][ãa]o:/i.test(txt)) { tag = 'COLEÇÃO'; icon = 'star'; }
+        else if (event === 'rareDrop' || /^Drop\b/i.test(txt)) tag = 'DROP RARO';
         else if (/^Sniper/i.test(txt)) { tag = 'SNIPER'; icon = 'cart'; }
         else if (event === 'vote' || /voto|diamante/i.test(txt)) tag = 'VOTO';
         else if (/top catch/i.test(txt)) tag = 'TOP CATCH';
@@ -4495,6 +4506,7 @@ function isToastWorthyLog(entry, cfg = null) {
     const txt = String(entry.text || '');
     if (/exige clique no navegador/i.test(txt)) return false;
     if (/^Drop:/i.test(txt)) return false; // recentRare / recentDrops tratam drops com filtro personalizado
+    if (k === 'reward' && /^Cole[çc][ãa]o:/i.test(txt)) return false; // collectionCatches envia aviso rico com sprite
     if (k === 'reward' && /top catch: nova esp[eé]cie/i.test(txt) && cfg?.notifyCatchNewSpecies === false) return false;
     if (k === 'shiny' || k === 'shiny-miss' || k === 'reward' || k === 'error') return true;
     if (k === 'live') return /caixinha|ba[úu] \+\d+|resgatad|coletad|b[ôo]nus|cookies|sincronizad|429/i.test(txt);
@@ -4539,6 +4551,7 @@ function processActivityToasts(allSnaps) {
                 manualChests: initChests,
                 voteReady: Boolean(snap.vote?.available),
                 lastOwnShinyTs: Number(snap.ownShinies?.[0]?.ts || 0),
+                lastColCatchTs: Number(snap.collectionCatches?.[0]?.ts || 0),
             };
         } else {
             if (logs.length > 0) {
@@ -4645,6 +4658,31 @@ function processActivityToasts(allSnaps) {
                     },
                 });
                 base.lastOwnShinyTs = Math.max(base.lastOwnShinyTs, Number(sh.ts || 0));
+            }
+            const freshCol = (Array.isArray(snap.collectionCatches) ? snap.collectionCatches : [])
+                .filter((c) => Number(c?.ts || 0) > Number(base.lastColCatchTs || 0))
+                .reverse();
+            for (const c of freshCol) {
+                base.lastColCatchTs = Math.max(Number(base.lastColCatchTs || 0), Number(c.ts || 0));
+                if (c.shiny) continue;
+                const cDex = resolvePokemonSpriteDex(c.speciesId, c.name, c.spriteDex);
+                const cRollTxt = Array.isArray(c.rollParts) && c.rollParts.length ? ` · ${c.rollParts.join(' · ')}` : '';
+                showToast({
+                    kind: 'reward',
+                    title: `Coleção · ${accLabel}`,
+                    text: `Nv ${c.level ?? '?'}${cRollTxt}`,
+                    account: acc,
+                    event: 'collectionCatch',
+                    card: {
+                        speciesId: c.speciesId,
+                        spriteDex: cDex,
+                        sprite: pokemonSpriteUrl(c.speciesId, false, cDex, c.name),
+                        name: c.name,
+                        level: c.level,
+                        subtitle: [c.hunt ? `Hunt ${c.hunt}` : '', cDex ? `#${cDex}` : (c.speciesId ? `#${c.speciesId}` : '')].filter(Boolean).join(' · '),
+                        rows: c.details,
+                    },
+                });
             }
         }
 
@@ -7208,8 +7246,12 @@ function wireEvents() {
     $('cTrainerEnabled')?.addEventListener('change', (ev) => sendAction('set-config', { config: { trainerEnabled: ev.target.checked } }));
     $('cTrainerUseExpShare')?.addEventListener('change', (ev) => sendAction('set-config', { config: { trainerUseExpShare: ev.target.checked } }));
     $('cTrainerUseHouses')?.addEventListener('change', (ev) => sendAction('set-config', { config: { trainerUseHouses: ev.target.checked } }));
+    $('cTrainerUseTeamSlots')?.addEventListener('change', (ev) => sendAction('set-config', { config: { trainerUseTeamSlots: ev.target.checked } }));
+    $('cTrainerTeamPullCollection')?.addEventListener('change', (ev) => sendAction('set-config', { config: { trainerTeamPullCollection: ev.target.checked } }));
+    $('cTrainerAutoEvolve')?.addEventListener('change', (ev) => sendAction('set-config', { config: { trainerAutoEvolve: ev.target.checked } }));
     $('cTrainerMode')?.addEventListener('change', (ev) => sendAction('set-config', { config: { trainerMode: ev.target.value } }));
     $('cTrainerStep')?.addEventListener('change', (ev) => sendAction('set-config', { config: { trainerStepLevels: Number(ev.target.value) || 50 } }));
+    $('cTrainerTeamTarget')?.addEventListener('change', (ev) => sendAction('set-config', { config: { trainerTeamTargetLevel: Number(ev.target.value) || 200 } }));
     $('btnTrainerAdd')?.addEventListener('click', async () => {
         const idRaw = window.nexoSearchPicker.value($('trainerPokeSelect'), true);
         const targetLvl = Math.max(2, Math.floor(Number($('trainerTargetLvl')?.value || 200) || 200));

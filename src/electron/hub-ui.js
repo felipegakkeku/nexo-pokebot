@@ -842,6 +842,7 @@
         shinyMiss: { label: 'Shiny escapou', sev: 'shiny', icon: 'sparkles' },
         shinyCaught: { label: 'Shiny capturado', sev: 'shiny', icon: 'sparkles' },
         capture: { label: 'Capturas', sev: 'info', icon: 'pokeball' },
+        collectionCatch: { label: 'Coleção', sev: 'reward', icon: 'star' },
         rareDrop: { label: 'Drop', sev: 'reward', icon: 'gift' },
         error: { label: 'Erro na conta', sev: 'danger', icon: 'x' },
         chest: { label: 'Caixinha +50', sev: 'reward', icon: 'gift' },
@@ -855,7 +856,7 @@
         gymLost: { label: 'Ginásio perdido', sev: 'warn', icon: 'alert' },
     };
     // Estes chegam do processo principal (mesma fonte do som); os demais nascem dos avisos do Hub.
-    const BELL_FROM_MAIN = new Set(['shinyMiss', 'shinyCaught', 'capture', 'rareDrop', 'error', 'chest', 'vote', 'eventClosing', 'depotCapDanger', 'pityShiny', 'gymLost']);
+    const BELL_FROM_MAIN = new Set(['shinyMiss', 'shinyCaught', 'capture', 'collectionCatch', 'rareDrop', 'error', 'chest', 'vote', 'eventClosing', 'depotCapDanger', 'pityShiny', 'gymLost']);
     const BELL_DEFAULT_OFF = new Set(['routine', 'liveInfo']);
     let bellChan = {}; // evento -> true/false, vindo da configuração de sons
     const bellOn = (ev) => (typeof bellChan[ev] === 'boolean' ? bellChan[ev] : !BELL_DEFAULT_OFF.has(ev));

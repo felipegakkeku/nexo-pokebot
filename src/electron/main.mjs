@@ -1795,7 +1795,7 @@ const SOUND_CFG_PATH = join(SOUND_DIR, 'sounds.json');
 // Os 7 últimos são só avisos (sem som próprio): routine/accWarn/liveInfo são os toasts do Hub e
 // os demais são avisos do Windows. Entram aqui para usar o mesmo arquivo e os mesmos botões Hub/Windows.
 const SOUND_EVENTS = [
-    'shinyMiss', 'shinyCaught', 'capture', 'rareDrop', 'error', 'chest', 'vote',
+    'shinyMiss', 'shinyCaught', 'capture', 'collectionCatch', 'rareDrop', 'error', 'chest', 'vote',
     'routine', 'accWarn', 'liveInfo', 'eventClosing', 'depotCapDanger', 'pityShiny', 'gymLost',
 ];
 // canais padrão por evento: som, aviso no Hub (toast), aviso do Windows e lista do sino (bell)
@@ -1805,6 +1805,7 @@ const ALERT_DEFAULTS = {
     shinyCaught: { enabled: true, toast: true, os: true, bell: true },
     // capture entra no sino agrupada por conta ("+N capturas"), então não polui
     capture: { enabled: true, toast: false, os: false, bell: true, volume: 0.35 },
+    collectionCatch: { enabled: true, toast: true, os: true, bell: true },
     rareDrop: { enabled: false, toast: true, os: false, bell: true },
     error: { enabled: false, toast: true, os: true, bell: true },
     chest: { enabled: false, toast: true, os: false, bell: true },
@@ -2150,6 +2151,7 @@ function alertTick() {
         const pityNoticeTs = Number(snap.gameIntel?.pityShiny?.notice?.ts || 0);
         const gymLoss = snap.gameIntel?.gyms?.lastLoss;
         const captures = Number(snap.stats?.captures || 0);
+        const colCatches = Array.isArray(snap.collectionCatches) ? snap.collectionCatches : [];
 
         const base = alertBase.get(acc);
         if (!base) {
@@ -2157,6 +2159,7 @@ function alertTick() {
             alertBase.set(acc, {
                 missTs: Math.max(soundStartedAt, ...missed.map((e) => Number(e?.ts) || 0)),
                 ownTs: Math.max(0, ...own.map((e) => Number(e?.ts) || 0)),
+                colCatchTs: Math.max(0, ...colCatches.map((e) => Number(e?.ts) || 0)),
                 lastRareKey: maxRareKey,
                 chests,
                 chestsClaimed,
@@ -2188,6 +2191,15 @@ function alertTick() {
         }
         // o shiny já tem som próprio: não soma o de captura por cima
         if (freshCaptures > 0 && !freshOwn.length) fireCaptureSound(acc, freshCaptures);
+        const freshCol = colCatches.filter((e) => Number(e?.ts) > Number(base.colCatchTs || 0));
+        if (freshCol.length) {
+            base.colCatchTs = Math.max(Number(base.colCatchTs || 0), ...freshCol.map((e) => Number(e?.ts) || 0));
+            const nonShinyCol = freshCol.filter((e) => !e.shiny);
+            for (const c of nonShinyCol.slice().reverse()) {
+                const rollStr = Array.isArray(c.rollParts) && c.rollParts.length ? ` · ${c.rollParts.join(' · ')}` : '';
+                fireAlert('collectionCatch', acc, `Coleção · Conta ${acc}`, `${nick} pegou ${c.name || 'um Pokémon'} (Nv ${c.level ?? '?'}) para a Coleção${rollStr}.`, { name: c.name || '', count: 1 });
+            }
+        }
         const freshRare = rareList.filter((d) => dropKeyOf(d) > base.lastRareKey);
         if (freshRare.length) {
             base.lastRareKey = Math.max(base.lastRareKey, ...freshRare.map(dropKeyOf));
@@ -2199,7 +2211,7 @@ function alertTick() {
         if (freshErr.length) {
             fireAlert('error', acc, `Erro · Conta ${acc}`, `${nick}: ${String(freshErr[freshErr.length - 1].text || '').slice(0, 180)}`);
         }
-        const freshPityLog = freshLogs.some((l) => /garantia de Lure ativada/i.test(String(l.text || '')));
+        const freshPityLog = freshLogs.some((l) => /garantia (?:de Lure|do Shiny Boost) ativada/i.test(String(l.text || '')));
         base.lastLogId = lastLogId;
         if (chestsClaimed > Number(base.chestsClaimed || 0)) {
             fireAlert('chest', acc, `Caixinha +50 · Conta ${acc}`, `${nick} resgatou +50 pontos na Twitch.`);

@@ -1178,6 +1178,7 @@ export function evaluateHeadlessTick({
     const actions = [];
     const inTower = Boolean(state.torre);
     const pendingTowerEntry = Boolean(tracker?.towerPendingEntry);
+    const pendingTrainerSwap = Boolean(tracker?.trainerTeamSwapPending);
     const collectionMode = config.farmObjective === 'pokedex' || config.farmObjective === 'topcatch';
 
     const currentPotionIds = Array.isArray(state.automation?.potionIds)
@@ -1405,7 +1406,7 @@ export function evaluateHeadlessTick({
         if (!tracker.centerHealSinceAt) tracker.centerHealSinceAt = nowMs;
         tracker.lastHealAt = nowMs;
         actions.push({ t: 'centro.curar' });
-        if (!pendingTowerEntry && !tracker.manualCenter && config.ensureNativeAutoHeal !== false) {
+        if (!pendingTowerEntry && !pendingTrainerSwap && !tracker.manualCenter && config.ensureNativeAutoHeal !== false) {
             const huntSlug = config.targetHuntSlug || tracker.lastHuntSlug;
             const stuckInCenter = nowMs - tracker.centerHealSinceAt >= 4_000;
             if (huntSlug && (!state.automation?.autoVoltarHunt || stuckInCenter)) {
