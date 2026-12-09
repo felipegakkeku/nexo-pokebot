@@ -4,6 +4,17 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+- **Treinador puxa só da Coleção**: com "puxar da Coleção" ligado, a rotação de equipe ignora Pokémon do Depósito na fila de reservas (antes um Pokémon do Depósito podia entrar no time).
+- **Resumo da conta em quadros**: o resumo de cada conta mostra todo o desempenho (XP, lucro, capturas, shinies, abates, tempo ativo, bolas e estoque). Cada quadro tem ✕ para fechar, há botão Reorganizar (arrastar), Gráficos para mostrar ou esconder as curvas e Fechados para reabrir. Os gráficos ficam ancorados no rodapé do cartão, sem flutuar.
+- **Conta parada sem quadro vazio**: no lugar do aviso vazio, a tela da conta mostra os recordes guardados (XP/h, lucro/h, captura por abate, sequência sem morte) e a última leitura.
+- **Buffs das lives em uma linha**: na tela grande, Kick e Twitch ficam lado a lado, cada um com XP, Captura e Shiny em colunas (ponto, barra fina e tempo), liberando espaço para os Drops da sessão. Em coluna estreita as plataformas empilham.
+- **Abas das contas enxutas**: só a aba ativa mostra nome e status; as outras ficam com número e foto do Pokémon (o nome vem na dica). Nenhuma aba muda de tamanho ao passar o mouse. O som da aba virou um botão próprio, acessível por teclado.
+- **Cor de identidade por conta e 6 cores novas**: notificações, sino, toasts e atividades usam uma cor que não repete entre as contas, mesmo com "mesma cor para todas" na interface. Novas cores de destaque: vermelho, amarelo, lima, turquesa, magenta e ardósia.
+- **Confirmação antes de ações destrutivas**: um diálogo único (`nexoConfirm`) substitui o `window.confirm` e protege limpar o jogo embutido, zerar estatísticas e recordes, limpar o sino, excluir perfil e excluir layout. O foco começa em Cancelar.
+- **Cartões de configuração seguem a conta escolhida**: Treinador, Sniper, Leilão e Utilidades leem e gravam na conta selecionada em "Editar conta", e não mais na conta ativa da tela.
+- **Leitura e visual**: fonte pixel só em títulos, abas e números grandes (texto pequeno usa a fonte do sistema), cartões sobre o papel de parede mais opacos (88 a 96%), fundo antigo respeitando Efeitos desligados, CSS morto removido. Nada muda de tamanho no hover, o HUD do jogo não prende mais o clique e as animações contínuas só rodam em Efeitos completos.
+- **Janelas e acessibilidade**: pop-out, Mini-HUD e janela principal abrem já com o fundo do tema salvo (sem piscar); linhas do Mini-HUD navegáveis por teclado e com a cor da conta; dicas ("i") agora irmãs do rótulo, sem poluir o nome do campo.
+
 ## 1.0.27
 
 - **Idioma English (PT-BR / English ao vivo)**: seletor de idioma no menu e nas Configurações traduzindo todo o Hub, Mini-HUD, pop-outs, tooltips e diálogos nativos, com restauração completa ao voltar para PT-BR.
