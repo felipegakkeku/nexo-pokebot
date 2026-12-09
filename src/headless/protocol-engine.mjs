@@ -1647,9 +1647,10 @@ function isPokemonHealthy(pk) {
 function isOutlandContext(state, catalog) {
     const slug = String(state?.huntSlug || '').toLowerCase();
     if (state?.outland?.dentro) return true;
-    if (slug.startsWith('outland')) return true;
+    if (slug.startsWith('outland') || slug.includes('outland')) return true;
     const huntInfo = catalog?.huntsBySlug?.[state?.huntSlug];
-    return huntInfo?.area === 'outland';
+    return String(huntInfo?.area || '').toLowerCase() === 'outland'
+        || String(huntInfo?.regiao || '').toLowerCase() === 'outland';
 }
 
 function getTypeEffectiveness(atk, def1, def2, typeChart) {
@@ -2040,7 +2041,8 @@ export function evaluateAutoOutlandTier(state, config = {}, tracker = {}, nowMs 
     const bestTier = unlocked.at(-1) || null;
     if (!bestTier) return [];
 
-    const currentTier = Number(state.outland?.tier ?? state.outlandTier ?? 101);
+    const rawCurrent = Number(state.outland?.tier ?? state.outlandTier ?? state.automation?.outlandTier ?? 101);
+    const currentTier = (rawCurrent >= 1 && rawCurrent <= 40) ? (100 + rawCurrent) : (rawCurrent || 101);
     if (!(bestTier.tier > currentTier)) return [];
 
     if (tracker) tracker.lastOutlandTierAt = nowMs;

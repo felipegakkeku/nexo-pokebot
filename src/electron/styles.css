@@ -2816,7 +2816,7 @@ kbd {
 .sl-events, .pcard-events { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .ev { --ec: var(--muted); display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 7px; align-items: center; font-size: var(--fs-sm); color: var(--text-soft); }
 .ev .ico { width: 14px; height: 14px; color: var(--ec); }
-.ev-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.45; padding-block: 1px; }
 .ev time { font-size: var(--fs-xs); color: var(--dim); white-space: nowrap; }
 .ev[data-acc-color] { border-left: 2px solid color-mix(in srgb, var(--acc-c) 65%, transparent); padding-left: 6px; border-radius: 2px; }
 .ev.shiny { --ec: var(--shiny); }
@@ -7093,7 +7093,7 @@ body.is-popout .monitor-display,
 /* Eventos: dados do Pokémon coloridos */
 .ev-text b { font-weight: 700; }
 .ev-text .ev-gold { color: var(--ev-gold); }
-.ev-text .ev-pot { padding: 0 4px; border: 1px solid currentColor; border-radius: 2px; font-size: .92em; }
+.ev-text .ev-pot { display: inline-block; line-height: 1.15; vertical-align: 1px; padding: 0 4px; border: 1px solid currentColor; border-radius: 2px; font-size: .88em; }
 .ev-text .ev-p1 { color: var(--ev-pot-1); } .ev-text .ev-p2 { color: var(--ev-pot-2); } .ev-text .ev-p3 { color: var(--ev-pot-3); }
 .ev-text .ev-p4 { color: var(--ev-pot-4); } .ev-text .ev-p5, .ev-text .ev-p6 { color: var(--ev-pot-5); }
 .ev-text .ev-iv.top { color: var(--ev-iv-top); } .ev-text .ev-iv.hi { color: var(--ev-iv-hi); }

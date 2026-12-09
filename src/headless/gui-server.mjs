@@ -5145,6 +5145,9 @@ export function createHeadlessController(options = {}) {
                 pushLog('ok', `Torre Eterna: entrando rumo ao Andar ${a.alvo}...`);
             } else if (a?.t === 'torre.sair') {
                 pushLog('warn', 'Torre Eterna: solicitando saida da subida.');
+            } else if (a?.t === 'outland.tier') {
+                const info = outlandTier(a.tier);
+                pushLog('ok', `Outland: subindo para ${info ? `${info.rotulo} (${info.mult}x)` : `tier ${a.tier}`}.`);
             } else if (a?.t === 'torre.escolher') {
                 const pkSuffix = a.pokemonId != null ? ` (#${a.pokemonId})` : '';
                 pushLog('ok', `Torre Eterna: vantagem selecionada (${a.opcao}${pkSuffix}).`);
@@ -8562,7 +8565,8 @@ export function createHeadlessController(options = {}) {
             : (latestPityNotice ? { ...resumoPityShiny(null, serverNowSnap), notice: latestPityNotice } : null);
 
         const trainerLevel = Number(state?.level || 0);
-        const rawOutlandTier = Number(state?.outlandTier ?? state?.outland?.tier ?? state?.automation?.outlandTier ?? 0) || null;
+        const rawOutlandNum = Number(state?.outlandTier ?? state?.outland?.tier ?? state?.automation?.outlandTier ?? 0) || 0;
+        const rawOutlandTier = rawOutlandNum >= 1 && rawOutlandNum <= 40 ? (100 + rawOutlandNum) : (rawOutlandNum || null);
         const curOutland = rawOutlandTier ? outlandTier(rawOutlandTier) : null;
         const unlockedOutland = OUTLAND_TIERS.filter((t) => tierOutlandValido(t.tier, trainerLevel));
         const suggestedOutland = unlockedOutland.length ? unlockedOutland[unlockedOutland.length - 1] : null;
