@@ -25,6 +25,22 @@ test('O sino recebe eventos do renderer mesmo com o aviso flutuante desligado', 
     assert.deepEqual(calls.map(([hook]) => hook), ['recordEvent']);
 });
 
+test('Aviso de Coleção com card não ganha o selo SHINY; só o kind shiny ganha', () => {
+    const renderer = source('renderer.js');
+    const context = { TOAST_LIVE_RE: /^(?:Lives:|Twitch\b|Kick\b|Cookies Twitch)/i };
+    const ini = renderer.indexOf('function toastVisualMeta(');
+    runInNewContext(renderer.slice(ini, renderer.indexOf('\n}', ini) + 2), context);
+    const card = { name: 'Buizel', level: 40 };
+
+    const colecao = context.toastVisualMeta({ kind: 'reward', event: 'collectionCatch', text: 'Nv 40', card });
+    assert.equal(colecao.tag, 'COLEÇÃO');
+    assert.equal(colecao.tone, 'reward');
+
+    const shiny = context.toastVisualMeta({ kind: 'shiny', event: 'shinyCaught', card });
+    assert.equal(shiny.tag, 'SHINY');
+    assert.equal(shiny.tone, 'shiny');
+});
+
 test('O preload mantém eventos do sino, estado e alertas da Jornada em canais separados', () => {
     const ipcRenderer = new EventEmitter();
     let bridge;

@@ -4224,7 +4224,8 @@ const TOAST_LIVE_RE = /^(?:Lives:|Twitch\b|Kick\b|Cookies Twitch)/i;
 function toastVisualMeta({ kind = 'info', text = '', event = '', card = null } = {}) {
     const k = String(kind || 'info');
     const txt = String(text || '');
-    if (k === 'shiny' || card) {
+    // So o kind 'shiny' e shiny: ter card (ficha do Pokemon) nao quer dizer nada, o aviso de Coleção tambem leva card.
+    if (k === 'shiny') {
         return { tone: 'shiny', cat: 'shiny', tag: 'SHINY', icon: 'sparkles', cleanText: txt };
     }
     if (k === 'shiny-miss' || event === 'shinyMiss') {
