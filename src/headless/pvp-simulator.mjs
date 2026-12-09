@@ -59,6 +59,9 @@ export const REF_BASE = Object.freeze({
 export const TM_ELEMENTAL_POWER = 2800;
 export const TM_ELEMENTAL_POWER_PVP = 1800;
 export const TM_ELEMENTAL_CD_MS = 60_000;
+export const ABATES_AOE_INICIAL = 150_000;
+export const ABATES_ZMOVE_INICIAL = 300_000;
+export const FATOR_ZMOVE_INICIAL = 0.5;
 export const DANO_DESMORALIZADO = 0.9;
 
 const STAT_KEYS = Object.freeze(['hp', 'atk', 'def', 'spAtk', 'spDef', 'speed']);
@@ -308,6 +311,18 @@ export function scoreForca(pk, esp) {
     return Math.min(1, Math.max(0, Math.round(raw * 10000) / 10000));
 }
 
+export function resolveEffectiveTm(pk, esp = null) {
+    if (pk?.tmElemental) {
+        return { tmElemental: pk.tmElemental, inicial: pk.zmoveInicial === true };
+    }
+    const starterKills = Math.floor(Number(pk?.abatesInicial) || 0);
+    if (pk?.starter === true && (pk?.zmoveInicial === true || starterKills >= ABATES_ZMOVE_INICIAL)) {
+        const tmElemental = extractSpeciesTypes(esp || pk)[0] || null;
+        return { tmElemental, inicial: Boolean(tmElemental) };
+    }
+    return { tmElemental: null, inicial: false };
+}
+
 /**
  * Seleciona o melhor golpe disponivel no nivel para combate de ginasio/guerra (incluindo Z-Move TM elemental).
  * @param {object|null} esp Especie do catalogo.
@@ -315,7 +330,7 @@ export function scoreForca(pk, esp) {
  * @param {object|null} [stats=null] Stats calculados no nivel.
  * @param {string|null} [tmElemental=null] Tipo do TM elemental equipado.
  * @param {boolean} [tmFisico=false] Se o TM elemental usa ataque fisico.
- * @param {{ pvp?: boolean }} [opts]
+ * @param {{ pvp?: boolean, inicial?: boolean }} [opts]
  * @returns {object} Melhor golpe selecionado.
  */
 export function melhorGolpeDoGinasio(
@@ -324,15 +339,16 @@ export function melhorGolpeDoGinasio(
     stats = null,
     tmElemental = null,
     tmFisico = false,
-    { pvp = false } = {}
+    { pvp = false, inicial = false } = {}
 ) {
     const lv = Math.max(1, Number(nivel) || 1);
     const golpes = (esp?.attacks ?? []).filter((a) => a && (a.learnLevel ?? 1) <= lv);
     if (tmElemental) {
         const tmType = String(tmElemental).toUpperCase();
+        const fullPower = pvp ? TM_ELEMENTAL_POWER_PVP : TM_ELEMENTAL_POWER;
         golpes.push({
-            name: `Z-Move ${tmElemental}`,
-            power: pvp ? TM_ELEMENTAL_POWER_PVP : TM_ELEMENTAL_POWER,
+            name: `${inicial === true ? 'TM' : 'Z-Move'} ${tmElemental}`,
+            power: inicial === true ? Math.round(fullPower * FATOR_ZMOVE_INICIAL) : fullPower,
             type: tmType,
             category: tmFisico ? 'PHYSICAL' : 'SPECIAL',
             cooldownMs: TM_ELEMENTAL_CD_MS,
@@ -380,7 +396,8 @@ export function ratingNoNivel(pk, esp, nivelBruto, pvp = false) {
     if (!esp) return 0;
     const nivel = Math.max(1, Number(nivelBruto ?? pk?.level ?? pk?.nivel ?? 1) || 1);
     const st = statsNoNivel(pk, esp, nivel);
-    const g = melhorGolpeDoGinasio(esp, nivel, st, pk?.tmElemental ?? null, Boolean(pk?.tmFisico), { pvp });
+    const tmInfo = resolveEffectiveTm(pk, esp);
+    const g = melhorGolpeDoGinasio(esp, nivel, st, tmInfo.tmElemental, Boolean(pk?.tmFisico), { pvp, inicial: tmInfo.inicial });
     const atk = Math.max(st.atk, st.spAtk);
     const def = (st.def + st.spDef) / 2;
     const multDesm = pk?.desmoralizado ? DANO_DESMORALIZADO : 1;
@@ -445,13 +462,14 @@ function buildSnapshot(pk, esp, level) {
     const gymLevel = nivelNoGinasio(lv);
     const gymStats = statsNoNivel(pkAtLv, esp, gymLevel);
     const gymHp = hpDeCombateGinasio(gymStats.hp);
+    const tmInfo = resolveEffectiveTm(pkAtLv, esp);
     const gymBestMove = melhorGolpeDoGinasio(
         esp,
         gymLevel,
         gymStats,
-        pkAtLv.tmElemental ?? null,
+        tmInfo.tmElemental,
         Boolean(pkAtLv.tmFisico),
-        { pvp: true }
+        { pvp: true, inicial: tmInfo.inicial }
     );
     const gymPower = poderNoNivel(pkAtLv, esp, gymLevel, { pvp: true });
 
@@ -528,6 +546,8 @@ export function simulatePokemonAtLevel({
         level: projLv,
         refino: mergeRefino(pk.refino, extraRefine),
         tmElemental: tmElemental !== undefined ? tmElemental : pk.tmElemental,
+        ...(tmElemental !== undefined ? { zmoveInicial: false } : {}),
+        ...(tmElemental === null ? { abatesInicial: 0 } : {}),
         tmFisico: tmFisico !== undefined ? Boolean(tmFisico) : Boolean(pk.tmFisico),
         desmoralizado: desmoralizado !== undefined ? Boolean(desmoralizado) : Boolean(pk.desmoralizado),
     };

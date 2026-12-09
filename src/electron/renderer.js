@@ -5948,7 +5948,7 @@ function renderEventsMetaCard(data) {
         } else if (tower.enabled) {
             statusBadge = tower.usedToday
                 ? '<span class="tower-badge used">Entrada usada hoje</span>'
-                : '<span class="tower-badge ready">Entrada livre hoje</span>';
+                : '<span class="tower-badge ready">Entrada disponível hoje</span>';
         }
 
         const canEnter = Boolean(

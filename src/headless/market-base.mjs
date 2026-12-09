@@ -255,7 +255,7 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
     };
 }
 
-export const SPECIES_CACHE_VERSION = 4;
+export const SPECIES_CACHE_VERSION = 5;
 const sharedBases = new Map();
 /**
  * Uma base só por pasta dentro do mesmo processo: as 4 contas do Hub rodam juntas no processo principal,

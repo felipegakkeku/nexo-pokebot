@@ -8,9 +8,26 @@ export const TORRE_ALVOS = Object.freeze([10, 20, 30, 40, 50, 60, 100]);
 export const TORRE_TOKEN_ID = 70000;
 export const TORRE_ACOMPANHANTES = 10;
 export const TORRE_CONFIRMAR_ANTES_DO_RESET_MS = 30 * 60_000;
-export const MULT_XP_TORRE = 3;
+export const MULT_XP_TORRE = 5;
 export const MULT_XP_CHEFE = 10;
 export const MULT_HP_CHEFE = 2;
+
+export const TORRE_CURA_PCT = 15;
+export const TORRE_REVIVE_PCT = 5;
+export const TORRE_AOE_RAIO = 1;
+export const TORRE_BONUS_DANO_PCT = 10;
+export const TORRE_BONUS_DEFESA_PCT = 10;
+export const TORRE_BONUS_CAPTURA_PCT = 5;
+export const MULT_CAPTURA_TORRE = 1 + TORRE_BONUS_CAPTURA_PCT / 100;
+export const MULT_SHINY_TORRE = 1 + TORRE_BONUS_CAPTURA_PCT / 100;
+
+export const TORRE_ESCOLHA_MS = Object.freeze({ chefe: 30_000, comum: 15_000 });
+export const OPCOES_ESCOLHA_TORRE = Object.freeze({
+    chefe: Object.freeze(['cura', 'reviver', 'aoe']),
+    comum: Object.freeze(['dano', 'defesa']),
+});
+export const ESCOLHA_PADRAO_TORRE = Object.freeze({ chefe: 'cura', comum: 'dano' });
+export const opcaoPedePokemonTorre = (opcao) => opcao === 'reviver' || opcao === 'aoe';
 
 export const MOTIVOS_FIM_TORRE = Object.freeze([
     'alvo',
@@ -82,16 +99,16 @@ export function quantidadeDoAndar(andar) {
 }
 
 export const CHANCES_DROP_TORRE = Object.freeze({
-    10: Object.freeze({ aoe: 0.005, zmove: 0.005, megaStone: 0.005, megaShiny: 0.0025, mystic: 0.000005 }),
-    20: Object.freeze({ aoe: 0.015, zmove: 0.015, megaStone: 0.015, megaShiny: 0.005, mystic: 0.00001 }),
-    30: Object.freeze({ aoe: 0.02, zmove: 0.02, megaStone: 0.02, megaShiny: 0.0075, mystic: 0.000015 }),
-    40: Object.freeze({ aoe: 0.025, zmove: 0.025, megaStone: 0.025, megaShiny: 0.01, mystic: 0.00002 }),
-    50: Object.freeze({ aoe: 0.03, zmove: 0.03, megaStone: 0.03, megaShiny: 0.015, mystic: 0.000025 }),
-    60: Object.freeze({ aoe: 0.04, zmove: 0.04, megaStone: 0.04, megaShiny: 0.02, mystic: 0.00003 }),
-    70: Object.freeze({ aoe: 0.05, zmove: 0.05, megaStone: 0.05, megaShiny: 0.025, mystic: 0.00004 }),
-    80: Object.freeze({ aoe: 0.06, zmove: 0.06, megaStone: 0.06, megaShiny: 0.03, mystic: 0.00005 }),
-    90: Object.freeze({ aoe: 0.07, zmove: 0.07, megaStone: 0.07, megaShiny: 0.04, mystic: 0.0001 }),
-    100: Object.freeze({ aoe: 0.1, zmove: 0.1, megaStone: 0.1, megaShiny: 0.075, mystic: 0.0005 }),
+    10: Object.freeze({ aoe: 0.01, zmove: 0.01, megaStone: 0.01, megaShiny: 0.005, mystic: 0.000005 }),
+    20: Object.freeze({ aoe: 0.02, zmove: 0.02, megaStone: 0.02, megaShiny: 0.0075, mystic: 0.00001 }),
+    30: Object.freeze({ aoe: 0.025, zmove: 0.025, megaStone: 0.025, megaShiny: 0.01, mystic: 0.000015 }),
+    40: Object.freeze({ aoe: 0.03, zmove: 0.03, megaStone: 0.03, megaShiny: 0.0125, mystic: 0.00002 }),
+    50: Object.freeze({ aoe: 0.035, zmove: 0.035, megaStone: 0.035, megaShiny: 0.0175, mystic: 0.000025 }),
+    60: Object.freeze({ aoe: 0.045, zmove: 0.045, megaStone: 0.045, megaShiny: 0.0225, mystic: 0.00003 }),
+    70: Object.freeze({ aoe: 0.055, zmove: 0.055, megaStone: 0.055, megaShiny: 0.0275, mystic: 0.00004 }),
+    80: Object.freeze({ aoe: 0.065, zmove: 0.065, megaStone: 0.065, megaShiny: 0.0325, mystic: 0.00005 }),
+    90: Object.freeze({ aoe: 0.075, zmove: 0.075, megaStone: 0.075, megaShiny: 0.0425, mystic: 0.0001 }),
+    100: Object.freeze({ aoe: 0.105, zmove: 0.105, megaStone: 0.105, megaShiny: 0.0775, mystic: 0.0005 }),
 });
 
 export const ITENS_DROP_TORRE = Object.freeze({
@@ -104,6 +121,7 @@ export const ITENS_DROP_TORRE = Object.freeze({
 });
 
 export const CHANCE_SAFARI_TICKET_TORRE = 0.005;
+export const chanceSafariTicketDoAndar = (andar) => CHANCES_DROP_TORRE[andar]?.megaShiny ?? 0;
 const COLUNAS_DROP = Object.freeze(['aoe', 'zmove', 'megaStone', 'megaShiny', 'mystic', 'safari']);
 
 export const DROPS_CHEFE_TORRE = Object.freeze(
@@ -113,7 +131,7 @@ export const DROPS_CHEFE_TORRE = Object.freeze(
             Object.freeze(
                 COLUNAS_DROP.map((col) => Object.freeze({
                     ...ITENS_DROP_TORRE[col],
-                    chance: col === 'safari' ? CHANCE_SAFARI_TICKET_TORRE : c[col],
+                    chance: col === 'safari' ? chanceSafariTicketDoAndar(andar) : c[col],
                 })),
             ),
         ]),
@@ -653,4 +671,66 @@ export function evaluateAutoTowerEntry(
     tracker.lastTowerCenterAt = nowMs;
     tracker.towerPendingEntry = { target, manual: false, requestedAt: nowMs };
     return [{ t: 'centro.ir' }];
+}
+
+/**
+ * Seleciona e confirma automaticamente a vantagem apos limpar um andar da Torre Eterna.
+ * Em andares comuns escolhe entre +10% dano ou -10% dano recebido; apos chefes entre cura, reviver ou AoE 3x3.
+ * @param {object|null} state Estado atual do jogador.
+ * @param {object} [opts={}] config, tracker e nowMs.
+ * @returns {Array<object>} Acao WS (`torre.escolher`) ou lista vazia.
+ */
+export function evaluateTowerChoice(state, { config = {}, tracker = {}, nowMs = Date.now() } = {}) {
+    if (!state?.torre?.escolha || state.noCentro === true || config?.autoTowerChoice === false) return [];
+    const esc = state.torre.escolha;
+    if (!esc || (esc.tipo !== 'comum' && esc.tipo !== 'chefe')) return [];
+
+    const andar = Number(state.torre.andar) || 0;
+    const ate = Number(esc.ate) || 0;
+    if (ate > 0 && Number.isFinite(Number(nowMs)) && Number(nowMs) >= ate) return [];
+    const key = `${andar}:${ate}`;
+    if (tracker && tracker.lastTowerChoiceKey === key) return [];
+
+    const team = (Array.isArray(state.pokemons) ? state.pokemons : [])
+        .filter((p) => p && p.id != null && p.slot != null);
+    const alive = team.filter((p) => hpRatioOf(p) > 0);
+    const dead = team.filter((p) => hpRatioOf(p) <= 0);
+    const avgAliveHp = alive.length > 0
+        ? alive.reduce((s, p) => s + hpRatioOf(p), 0) / alive.length
+        : 0;
+    const active = alive.find((p) => String(p.id) === String(state.activeId)) || alive[0] || null;
+
+    if (esc.tipo === 'comum') {
+        const opcao = avgAliveHp < 0.55 || (active && hpRatioOf(active) < 0.45) ? 'defesa' : 'dano';
+        if (tracker) tracker.lastTowerChoiceKey = key;
+        return [{ t: 'torre.escolher', opcao }];
+    }
+
+    const aoeIds = new Set((Array.isArray(state.torre.aoe) ? state.torre.aoe : []).map(String));
+    const sortByPower = (arr) => [...arr].sort(
+        (a, b) => (Number(b.level ?? b.nivel ?? 0) - Number(a.level ?? a.nivel ?? 0))
+            || ((Number(b.potencia) || 1) - (Number(a.potencia) || 1)),
+    );
+    const aliveSorted = sortByPower(alive);
+    const aoeCandidates = aliveSorted.filter((p) => !aoeIds.has(String(p.id)));
+    const deadCandidates = sortByPower(dead);
+
+    let action;
+    if (aoeCandidates.length > 0 && deadCandidates.length === 0 && avgAliveHp >= 0.65) {
+        action = { t: 'torre.escolher', opcao: 'aoe', pokemonId: aoeCandidates[0].id };
+    } else if (deadCandidates.length > 0 && (
+        alive.length <= 2
+        || Number(deadCandidates[0].level ?? deadCandidates[0].nivel ?? 0) >= Number(aliveSorted[0]?.level ?? aliveSorted[0]?.nivel ?? 0)
+    )) {
+        action = { t: 'torre.escolher', opcao: 'reviver', pokemonId: deadCandidates[0].id };
+    } else if (avgAliveHp < 0.85 && alive.length > 0) {
+        action = { t: 'torre.escolher', opcao: 'cura' };
+    } else if (aoeCandidates.length > 0) {
+        action = { t: 'torre.escolher', opcao: 'aoe', pokemonId: aoeCandidates[0].id };
+    } else {
+        action = { t: 'torre.escolher', opcao: 'cura' };
+    }
+
+    if (tracker) tracker.lastTowerChoiceKey = key;
+    return [action];
 }

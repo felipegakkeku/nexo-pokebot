@@ -69,3 +69,35 @@ test('leilão: não repete oferta sem confirmação e invalida o plano se a cont
         auction.stop();
     }
 });
+
+test('leilão dos banidos: aceita lotes de casa, bicicleta e Mystic Ticket sem ficha completa', () => {
+    let now = 200_000;
+    const endsAt = now + 72 * 3_600_000;
+    const frames = [];
+    const auction = createAuctionMonitor({
+        now: () => now,
+        account: () => ({ nick: 'Treinador', orbs: 1000 }),
+        log() {},
+        send(frame) { frames.push(frame); return true; },
+    });
+    auction.onMarket({
+        aba: 'leilao',
+        linhas: [
+            { id: 10, tipo: 'casa', fechaEm: endsAt, ficha: { nome: 'Casa Lendaria', raridade: 'lendaria', numero: 42 }, minimo: 50, souLider: false },
+            { id: 11, tipo: 'bicicleta', fechaEm: endsAt, ficha: { nome: 'Bicicleta Mitica', raridade: 'mitica', numero: 7 }, minimo: 30, souLider: false },
+            { id: 12, tipo: 'item', fechaEm: endsAt, ficha: { nome: 'Mystic Ticket', itemId: 70090 }, minimo: 20, souLider: true },
+        ],
+    });
+    const snap = auction.snapshot();
+    assert.equal(snap.lots.length, 3);
+    assert.equal(snap.lots[0].name, 'Casa Lendaria #42');
+    assert.equal(snap.lots[0].kind, 'casa');
+    assert.equal(snap.lots[1].name, 'Bicicleta Mitica #7');
+    assert.equal(snap.lots[1].kind, 'bicicleta');
+    assert.equal(snap.lots[2].name, 'Mystic Ticket');
+    assert.equal(snap.lots[2].kind, 'item');
+    assert.equal(auction.arm({ id: 10, cap: 80 }), true);
+    auction.onMarket({ aba: 'leilaoLote', lote: { id: 10, tipo: 'casa', fechaEm: endsAt, minimo: 50, souLider: false } });
+    assert.deepEqual(frames.filter((f) => f.t === 'leilao.lance'), [{ t: 'leilao.lance', id: 10, valor: 50 }]);
+    auction.stop();
+});

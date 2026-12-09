@@ -163,7 +163,10 @@ import {
     computeTowerElapsedMs,
     suggestSafeTowerTarget,
     evaluateAutoTowerEntry,
+    evaluateTowerChoice,
 } from './tower-engine.mjs';
+
+const TERMOS_VERSAO_ATUAL = '2026-12-03';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '..', '..');
@@ -275,6 +278,7 @@ const EDITABLE_CONFIG_KEYS = new Set([
     'raidPinnedIds',
     'autoTowerEnabled',
     'autoTowerTarget',
+    'autoTowerChoice',
     'autoTowerTeamSwap',
     'autoTowerReserveTokens',
     'autoTowerAvoidNearReset',
@@ -390,7 +394,7 @@ function appendShinyHistoryRecord(cwd, record) {
 }
 
 export const SESSION_DROP_CATALOG = Object.freeze([
-    { key: 'bossTokens', id: 70000, name: 'Bronze Boss Token', area: 'outland', rare: true },
+    { key: 'bossTokens', id: 70000, name: 'Boss Token', area: 'outland', rare: true },
     { key: 'fragChave', id: 70011, name: 'Key Fragment', area: 'outland', rare: true },
     { key: 'fragShiny', id: 70012, name: 'Shiny Stone Fragment', area: 'outland', rare: true },
     { key: 'fragBicicleta', id: 70013, name: 'Bicycle Fragment', area: 'outland', rare: true },
@@ -533,6 +537,7 @@ function buildConfig(prefs = {}, saved = {}, overrides = {}, isolatedAccount = f
         autoTowerTarget: p.autoTowerTarget === 'auto'
             ? 'auto'
             : (alvoTorreValido(Number(p.autoTowerTarget)) ? Number(p.autoTowerTarget) : 'auto'),
+        autoTowerChoice: p.autoTowerChoice ?? true,
         autoTowerTeamSwap: p.autoTowerTeamSwap ?? true,
         autoTowerReserveTokens: Math.max(0, Math.min(999, Math.floor(Number(p.autoTowerReserveTokens) || 0))),
         autoTowerAvoidNearReset: p.autoTowerAvoidNearReset ?? true,
@@ -725,6 +730,7 @@ function normalizeConfigPatch(current, patch = {}) {
             if (alvoTorreValido(parsedTarget)) next.autoTowerTarget = parsedTarget;
         }
     }
+    if (patch.autoTowerChoice !== undefined) next.autoTowerChoice = Boolean(patch.autoTowerChoice);
     if (patch.autoTowerTeamSwap !== undefined) next.autoTowerTeamSwap = Boolean(patch.autoTowerTeamSwap);
     if (patch.autoTowerReserveTokens !== undefined && Number.isFinite(Number(patch.autoTowerReserveTokens))) {
         next.autoTowerReserveTokens = Math.max(0, Math.min(999, Math.floor(Number(patch.autoTowerReserveTokens))));
@@ -3904,6 +3910,7 @@ export function createHeadlessController(options = {}) {
     let towerSession = { active: false, startedAt: 0, bossesDefeated: 0, drops: [], lastSummary: null };
     let lastTowerInfoReqAt = 0;
     let lastTowerRankReqAt = 0;
+    let accountTermsVersion;
 
     const recordCapturedRoll = (pk) => {
         if (!pk || typeof pk !== 'object') return;
@@ -4412,6 +4419,7 @@ export function createHeadlessController(options = {}) {
         towerSession = { active: false, startedAt: 0, bossesDefeated: 0, drops: [], lastSummary: null };
         lastTowerInfoReqAt = 0;
         lastTowerRankReqAt = 0;
+        accountTermsVersion = undefined;
         tracker.towerPendingEntry = null;
     };
 
@@ -4874,6 +4882,9 @@ export function createHeadlessController(options = {}) {
                 pushLog('ok', `Torre Eterna: entrando rumo ao Andar ${a.alvo}...`);
             } else if (a?.t === 'torre.sair') {
                 pushLog('warn', 'Torre Eterna: solicitando saida da subida.');
+            } else if (a?.t === 'torre.escolher') {
+                const pkSuffix = a.pokemonId != null ? ` (#${a.pokemonId})` : '';
+                pushLog('ok', `Torre Eterna: vantagem selecionada (${a.opcao}${pkSuffix}).`);
             }
         }
         return sentCount;
@@ -4972,6 +4983,12 @@ export function createHeadlessController(options = {}) {
             hasCatchPriority: hasFieldCatchPriority(state),
         });
         if (towerActions.length > 0) sendActions(towerActions);
+        const towerChoiceActions = evaluateTowerChoice(state, {
+            config,
+            tracker,
+            nowMs: syncedNow,
+        });
+        if (towerChoiceActions.length > 0) sendActions(towerChoiceActions);
         if (config.autoRaidTeam === true && state) {
             const brtNow = new Date(Number(syncedNow) - 3 * 3600_000);
             const raidEnrolled = Boolean(raid?.eu?.inscrito ?? raid?.inscrito);
@@ -5312,8 +5329,8 @@ export function createHeadlessController(options = {}) {
                 pushLog('reward', `+${qtd} diamante${qtd === 1 ? '' : 's'} creditado${qtd === 1 ? '' : 's'} pelo voto no IdleHub.io!`);
                 void refreshVoteStatus({ force: true });
             } else if (kind === 'garantiaLure') {
-                latestPityNotice = { ts, message: 'Pity Shiny: garantia de Lure ativada!', data: e };
-                pushLog('shiny', 'Pity Shiny: garantia de Lure ativada!');
+                latestPityNotice = { ts, message: 'Pity Shiny: garantia do Shiny Boost ativada!', data: e };
+                pushLog('shiny', 'Pity Shiny: garantia do Shiny Boost ativada!');
             } else if (kind === 'bestiarioDegrau') {
                 const spId = e.speciesId ?? e.pokeId ?? null;
                 const spName = e.nome || (spId != null ? catalog.pokemonNames?.[spId] : '') || (spId != null ? `#${spId}` : 'Especie');
@@ -5326,9 +5343,20 @@ export function createHeadlessController(options = {}) {
                     towerSession.active = true;
                 }
                 tracker.towerPendingEntry = null;
+                tracker.lastTowerChoiceKey = null;
                 pushLog('ok', `Torre Eterna: ${e.retomada ? 'retomada no' : 'subida iniciada no'} Andar ${Number(e.andar || 1)} (alvo ${Number(e.alvo || 10)}).`);
             } else if (kind === 'torreLimpo') {
                 pushLog('info', `Torre Eterna: Andar ${Number(e.andar || 1)} limpo.`);
+                if (!config.economyPingOnly && !e.ultimo && e.escolha && typeof e.escolha === 'object') {
+                    const stNow = merger.getState();
+                    if (stNow?.torre) {
+                        const escolhaState = { ...stNow, torre: { ...stNow.torre, andar: e.andar ?? stNow.torre.andar, escolha: e.escolha } };
+                        const instantChoice = evaluateTowerChoice(escolhaState, { config, tracker, nowMs: getSyncedNowMs() });
+                        if (instantChoice.length > 0) sendActions(instantChoice);
+                    }
+                }
+            } else if (kind === 'torreEscolha') {
+                pushLog('ok', `Torre Eterna: vantagem aplicada (${String(e.opcao || 'padrao')}).`);
             } else if (kind === 'torreAndar') {
                 pushLog('info', `Torre Eterna: Andar ${Number(e.andar || 1)} (Nv ${Number(e.nivel || 0)}).`);
             } else if (kind === 'torreChefe') {
@@ -5429,8 +5457,8 @@ export function createHeadlessController(options = {}) {
         }
 
         if (m.t === 'garantiaLure') {
-            latestPityNotice = { ts: lastMsgAt, message: 'Pity Shiny: garantia de Lure ativada!', data: m };
-            pushLog('shiny', 'Pity Shiny: garantia de Lure ativada!');
+            latestPityNotice = { ts: lastMsgAt, message: 'Pity Shiny: garantia do Shiny Boost ativada!', data: m };
+            pushLog('shiny', 'Pity Shiny: garantia do Shiny Boost ativada!');
             return;
         }
 
@@ -5751,8 +5779,16 @@ export function createHeadlessController(options = {}) {
             }
             liveBridge.ingestWsMessage(m);
             ingestWelcomeCatalog(m, catalog);
+            if (Object.hasOwn(m, 'termosVersao')) {
+                accountTermsVersion = m.termosVersao ?? null;
+            } else if (m.estado && Object.hasOwn(m.estado, 'termosVersao')) {
+                accountTermsVersion = m.estado.termosVersao ?? null;
+            }
             if (m.estado) merger.merge(m.estado);
             const state = merger.getState();
+            if (accountTermsVersion !== undefined && accountTermsVersion !== TERMOS_VERSAO_ATUAL) {
+                pushLog('warn', 'Termos de Uso pendentes: abra a conta no navegador do jogo para ler e aceitar a nova versao.');
+            }
             towerLigada = Boolean(m.torre?.ligada || state?.torre || towerLigada);
             if (m.diaSazonal || state?.diaSazonal) {
                 const ds = m.diaSazonal ?? state?.diaSazonal;
@@ -5837,6 +5873,11 @@ export function createHeadlessController(options = {}) {
         if (m.t === 'estado') {
             const prevNoCentro = merger.getState()?.noCentro === true;
             liveBridge.ingestWsMessage(m);
+            if (Object.hasOwn(m, 'termosVersao')) {
+                accountTermsVersion = m.termosVersao ?? null;
+            } else if (m.estado && Object.hasOwn(m.estado, 'termosVersao')) {
+                accountTermsVersion = m.estado.termosVersao ?? null;
+            }
             if (m.estado) merger.merge(m.estado);
             const state = merger.getState();
             if (state?.noCentro === true && !prevNoCentro) {
@@ -8378,11 +8419,20 @@ export function createHeadlessController(options = {}) {
 
         const teamBuilderSnap = (!lite && state) ? memoDerived('teamBuilder', derivedSig, () => computeTeamBuilderPlan(state), { background: true }) : null;
         const probAlerts = [];
+        const termsPending = accountTermsVersion !== undefined && accountTermsVersion !== TERMOS_VERSAO_ATUAL;
+        if (termsPending) {
+            probAlerts.push({
+                id: 'terms-pending',
+                level: 'danger',
+                title: 'Termos de Uso pendentes',
+                detail: 'Abra a conta no jogo para ler e aceitar os novos Termos antes que a sessão seja desconectada.',
+            });
+        }
         if (pityIntel?.ativo && !pityIntel.garantido && Number(pityIntel.restanteMs) > 0 && Number(pityIntel.restanteMs) <= 300_000) {
             probAlerts.push({
                 id: 'lure-pity',
                 level: 'good',
-                title: 'Garantia Lure quase pronta',
+                title: 'Garantia Shiny Boost quase pronta',
                 detail: '+50 Beast Balls ao fechar esta hora sem Shiny',
             });
         }
@@ -8391,7 +8441,7 @@ export function createHeadlessController(options = {}) {
             probAlerts.push({
                 id: 'lure-fraction-risk',
                 level: 'warn',
-                title: 'Risco de perda de fração do Shiny Lure',
+                title: 'Risco de perda de fração do Shiny Boost',
                 detail: lureRisk.message,
             });
         }
@@ -8585,8 +8635,27 @@ export function createHeadlessController(options = {}) {
             history: undefined,
         };
 
+        const starterPoke = (Array.isArray(state?.pokemons) ? state.pokemons : []).find((p) => p && p.starter === true) || null;
+        const starterProgress = starterPoke ? (() => {
+            const kills = Math.max(0, Math.floor(Number(starterPoke.abatesInicial) || 0));
+            const ao2Ready = kills >= 150_000;
+            const tmReady = kills >= 300_000;
+            const nextTarget = ao2Ready ? (tmReady ? null : 300_000) : 150_000;
+            return {
+                id: starterPoke.id,
+                name: starterPoke.apelido || starterPoke.nome || starterPoke.name || catalog.pokemonNames?.[starterPoke.speciesId] || `#${starterPoke.speciesId ?? '?'}`,
+                kills,
+                ao2Ready,
+                tmReady,
+                nextTarget,
+                remaining: nextTarget != null ? Math.max(0, nextTarget - kills) : 0,
+            };
+        })() : null;
+
         const gameIntel = lite
             ? {
+                termsPending,
+                starterProgress,
                 serverHealth: serverHealthIntel,
                 blackFriday: blackFridayIntel,
                 diaSazonal: diaSazonalIntel,
@@ -8625,6 +8694,8 @@ export function createHeadlessController(options = {}) {
                 probAlerts,
             }
             : {
+                termsPending,
+                starterProgress,
                 serverHealth: serverHealthIntel,
                 blackFriday: blackFridayIntel,
                 diaSazonal: diaSazonalIntel,

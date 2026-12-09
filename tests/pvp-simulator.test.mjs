@@ -29,6 +29,7 @@ import {
     TM_ELEMENTAL_POWER,
     TM_ELEMENTAL_POWER_PVP,
     TM_ELEMENTAL_CD_MS,
+    ABATES_ZMOVE_INICIAL,
     DANO_DESMORALIZADO,
     nivelNoGinasio,
     nivelNaGuerra,
@@ -406,6 +407,56 @@ test('comparePokemonPvpAtLevel compara dois Pokemon e calcula vencedores e razoe
     assert.equal(cmpTie.pvpRatioPct, 100);
     assert.equal(cmpTie.gymRatioPct, 100);
     assert.equal(cmpTie.warRatioPct, 100);
+});
+
+test('habilidade TM do inicial (300k abates) usa metade do dano e disco Z-Move mantem dano cheio', () => {
+    const starter300k = {
+        speciesId: 6,
+        level: 200,
+        iv: 162,
+        quality: 1.6,
+        potencia: 2,
+        starter: true,
+        abatesInicial: ABATES_ZMOVE_INICIAL,
+    };
+    const simHalf = simulatePokemonAtLevel({
+        pokemon: starter300k,
+        species: CHARIZARD,
+        targetLevel: 500,
+    });
+    assert.equal(simHalf.target.gymBestMove.name, 'TM FIRE');
+    assert.equal(simHalf.target.gymBestMove.power, 900);
+
+    const starterWithDisk = {
+        ...starter300k,
+        tmElemental: 'FIRE',
+    };
+    const simFull = simulatePokemonAtLevel({
+        pokemon: starterWithDisk,
+        species: CHARIZARD,
+        targetLevel: 500,
+    });
+    assert.equal(simFull.target.gymBestMove.name, 'Z-Move FIRE');
+    assert.equal(simFull.target.gymBestMove.power, 1800);
+    assert.ok(simFull.target.pvpPower > simHalf.target.pvpPower);
+
+    const starterDiskOverride = simulatePokemonAtLevel({
+        pokemon: { ...starter300k, zmoveInicial: true },
+        species: CHARIZARD,
+        targetLevel: 500,
+        tmElemental: 'DRAGON',
+    });
+    assert.equal(starterDiskOverride.target.gymBestMove.name, 'Z-Move DRAGON');
+    assert.equal(starterDiskOverride.target.gymBestMove.power, 1800);
+
+    const starterNoTm = simulatePokemonAtLevel({
+        pokemon: { ...starter300k, zmoveInicial: true },
+        species: CHARIZARD,
+        targetLevel: 500,
+        tmElemental: null,
+    });
+    assert.notEqual(starterNoTm.target.gymBestMove.name, 'TM FIRE');
+    assert.ok(starterNoTm.target.gymBestMove.power < 900);
 });
 
 test('arquivos do simulador e testes nao contem em-dash (U+2014)', () => {

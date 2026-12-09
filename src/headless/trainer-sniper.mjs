@@ -6,6 +6,8 @@ import { notaOf } from './economy-advisor.mjs';
 
 export const XP_SHARE_HELD_ID = 70050;
 export const XP_SHARE_HELD_COOLDOWN_MS = 60_000;
+export const TEAM_PASSIVE_XP_SHARE_PCT = 5;
+export const HELD_XP_SHARE_PCT = 5;
 export const HOUSE_SWAP_COOLDOWN_MS = 5_000;
 export const TAXA_GOLD_MERCADO = 0.15;
 export const MAX_CASAS_ATIVAS = 5;
@@ -115,7 +117,7 @@ export function evaluateTrainerPlan({
             const occupantStr = occupantId != null ? String(occupantId) : null;
             if (occupantStr) {
                 inHouseIds.add(occupantStr);
-                houseByPokemonId.set(occupantStr, { casaId: casa.id, slot: slotIdx });
+                houseByPokemonId.set(occupantStr, { casaId: casa.id, slot: slotIdx, rarity: casa.rar || 'comum' });
             }
             houseSlots.push({
                 casaId: casa.id,
@@ -142,10 +144,14 @@ export function evaluateTrainerPlan({
         const level = pk ? Math.max(1, Number(pk.level ?? pk.nivel ?? 1) || 1) : null;
         const targetLevel = Math.max(2, Math.min(10000, Math.floor(Number(raw.targetLevel || 200) || 200)));
         const hasExpShare = pk ? Number(pk.heldItemId) === XP_SHARE_HELD_ID : false;
+        const houseSlot = houseByPokemonId.get(idStr) || null;
         const inHouse = Boolean(pk && inHouseIds.has(idStr));
         const isActive = Boolean(pk && activeIdStr === idStr);
         const done = pk ? level >= targetLevel : false;
         const location = pk ? getPokemonLocation(pk, state) : 'missing';
+        const xpSharePct = inHouse
+            ? (Number(CASA_XP_SHARE?.[houseSlot?.rarity]?.xpPct) || 25)
+            : ((location === 'equipe' && !isActive ? TEAM_PASSIVE_XP_SHARE_PCT : 0) + (hasExpShare ? HELD_XP_SHARE_PCT : 0));
 
         queueItems.push({
             order: idx,
@@ -159,7 +165,8 @@ export function evaluateTrainerPlan({
             location,
             hasExpShare,
             inHouse,
-            houseSlot: houseByPokemonId.get(idStr) || null,
+            houseSlot,
+            xpSharePct,
             isActive,
             done,
             missing: !pk,

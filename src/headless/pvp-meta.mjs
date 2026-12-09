@@ -151,9 +151,9 @@ export const PVP_PASSIVAS = Object.freeze([
         tipo: 'DRAGON',
         gatilho: 'inicio',
         icone: '/img/tipos/dragon.svg',
-        resumo: '-20% dano inimigo',
-        reducaoDanoInimigoPct: 20,
-        reducaoDanoPct: 20,
+        resumo: '-10% dano inimigo',
+        reducaoDanoInimigoPct: 10,
+        reducaoDanoPct: 10,
     }),
     Object.freeze({
         id: 'assurance',
@@ -186,25 +186,99 @@ export const PVP_PASSIVAS = Object.freeze([
 
 const PASSIVA_POR_TIPO = new Map(PVP_PASSIVAS.map((p) => [p.tipo, p]));
 
+export const MEGA_CAPABLE_DEX = new Set([
+    3, 6, 9, 15, 18, 26, 36, 65, 71, 80, 94, 115,
+    121, 127, 130, 142, 149, 150, 154, 160, 181, 208, 212, 214,
+    227, 229, 248, 254, 257, 260, 282, 302, 303, 306, 308, 310,
+    319, 323, 334, 354, 358, 359, 362, 373, 376, 380, 381, 382,
+    383, 384, 398, 428, 445, 448, 460, 475, 478, 485, 491, 500,
+    530, 531, 545, 560, 604, 609, 623, 652, 655, 658, 668, 670,
+    678, 687, 689, 691, 701, 718, 719, 740, 768, 780, 801, 807,
+    870, 952, 970, 978, 998,
+]);
+
+const MEGA_SEGUNDA_POKE_IDS = new Set([9006, 9026, 9150, 9359, 9445, 9448]);
+
+function isMegaSpeciesId(speciesId) {
+    const id = Number(speciesId);
+    if (!Number.isFinite(id) || id <= 0) return false;
+    return (id > 3000 && id < 4000) || MEGA_SEGUNDA_POKE_IDS.has(id);
+}
+
 /**
- * Retorna a passiva PvP do tipo primario da especie quando seu BST <= 500.
+ * Indica se a especie e uma Mega Evolucao ou possui forma Mega conhecida.
  * @param {object|null} esp Especie do catalogo.
- * @returns {object|null} Passiva ou null se BST > 500 ou invalido.
+ * @param {Map|object|null} [speciesCatalog=null] Catalogo opcional para detectar megas adicionais.
+ * @returns {boolean}
  */
-export function passivaParaEspecie(esp) {
-    if (!esp || typeof esp !== 'object') return null;
-    const bstRaw = Number(esp.bst);
-    const bst = Number.isFinite(bstRaw)
+export function ehOuTemMega(esp, speciesCatalog = null) {
+    if (!esp || typeof esp !== 'object') return false;
+    const id = Number(esp.pokeId ?? esp.speciesId);
+    if (
+        esp.mega
+        || esp.isMega
+        || esp.megaDeDex != null
+        || isMegaSpeciesId(id)
+        || /^Mega /i.test(String(esp.name ?? esp.nome ?? ''))
+    ) {
+        return true;
+    }
+    const dexForMega = (id >= 13000 && id < 14000)
+        ? id - 13000
+        : (Number.isFinite(id) && id > 0 && id < 2000 ? id : null);
+    if (dexForMega != null && MEGA_CAPABLE_DEX.has(dexForMega)) return true;
+    if (dexForMega != null && speciesCatalog) {
+        const list = speciesCatalog instanceof Map ? speciesCatalog.values() : Object.values(speciesCatalog);
+        for (const item of list) {
+            if (!item || typeof item !== 'object') continue;
+            const mId = Number(item.pokeId ?? item.speciesId);
+            if (!isMegaSpeciesId(mId)) continue;
+            const targetDex = Number(item.megaDeDex ?? baseDexFromSpeciesId(mId));
+            if (targetDex === dexForMega) return true;
+        }
+    }
+    return false;
+}
+
+function bstOfSpecies(esp) {
+    const bstRaw = Number(esp?.bst);
+    return Number.isFinite(bstRaw)
         ? bstRaw
-        : (Number(esp.baseHp) || 0)
-            + (Number(esp.baseAtk) || 0)
-            + (Number(esp.baseDef) || 0)
-            + (Number(esp.baseSpAtk) || 0)
-            + (Number(esp.baseSpDef) || 0)
-            + (Number(esp.baseSpeed) || 0);
+        : (Number(esp?.baseHp) || 0)
+            + (Number(esp?.baseAtk) || 0)
+            + (Number(esp?.baseDef) || 0)
+            + (Number(esp?.baseSpAtk) || 0)
+            + (Number(esp?.baseSpDef) || 0)
+            + (Number(esp?.baseSpeed) || 0);
+}
+
+/**
+ * Indica se a especie recebe buffs aliados de Rain Dance e Recover (BST <= 500 e sem Mega).
+ * @param {object|null} esp Especie do catalogo.
+ * @param {Map|object|null} [speciesCatalog=null] Catalogo opcional.
+ * @returns {boolean}
+ */
+export function recebeDoAliado(esp, speciesCatalog = null) {
+    if (!esp || typeof esp !== 'object') return false;
+    const bst = bstOfSpecies(esp);
+    return bst > 0 && bst <= BST_MAX_PASSIVA && !ehOuTemMega(esp, speciesCatalog);
+}
+
+/**
+ * Retorna a passiva PvP do tipo primario da especie quando seu BST <= 500
+ * (Recover nao se aplica a Megas ou especies que possuem Mega).
+ * @param {object|null} esp Especie do catalogo.
+ * @param {Map|object|null} [speciesCatalog=null] Catalogo opcional.
+ * @returns {object|null} Passiva ou null se BST > 500, invalido ou bloqueado por Mega.
+ */
+export function passivaParaEspecie(esp, speciesCatalog = null) {
+    if (!esp || typeof esp !== 'object') return null;
+    const bst = bstOfSpecies(esp);
     if (!(bst > 0) || bst > BST_MAX_PASSIVA) return null;
     const tipo = String(esp.type1 ?? esp.tipo1 ?? esp.tipos?.[0] ?? '').toUpperCase();
-    return PASSIVA_POR_TIPO.get(tipo) ?? null;
+    const passiva = PASSIVA_POR_TIPO.get(tipo) ?? null;
+    if (passiva && passiva.id === 'recover' && ehOuTemMega(esp, speciesCatalog)) return null;
+    return passiva;
 }
 
 // ---------- Arena e Guerra de Guilda ----------
@@ -327,7 +401,8 @@ const LENDARIO_OU_MITICO_DEX = new Set([
 function baseDexFromSpeciesId(speciesId) {
     const id = Number(speciesId);
     if (!Number.isFinite(id) || id <= 0) return null;
-    if (id >= 13000) return id % 1000;
+    if (id >= 13000 && id < 14000) return id - 13000;
+    if (id > 9000 && id < 10000) return id - 9000;
     if (id >= 3000 && id < 4000) return id - 3000;
     if (id >= 4000 && id < 13000) return id % 1000;
     return id;
@@ -356,7 +431,7 @@ export function motivosEspecial(pk) {
         || (dex != null && LENDARIO_OU_MITICO_DEX.has(dex))
     );
     if (isLend) motivos.push('lendario');
-    const isMega = Boolean(pk.mega || pk.isMega || pk.megaDeDex != null || (spId >= 3000 && spId < 4000));
+    const isMega = Boolean(pk.mega || pk.isMega || pk.megaDeDex != null || isMegaSpeciesId(spId));
     if (isMega) motivos.push('mega');
     const level = Number(pk.level ?? pk.nivel) || 1;
     if (level > 100) motivos.push('nivel > 100');
@@ -1021,7 +1096,7 @@ export function evaluateLureFractionRisk(pityShiny, nowMs = Date.now()) {
 
     const minutesLost = Math.max(1, Math.round(trailingMs / 60_000));
     const nextHourShortByMin = Math.max(1, Math.round((PITY_SHINY_HORA_MS - trailingMs) / 60_000));
-    const message = `Fracao de Lure de ${minutesLost} min sera descartada por cortarGarantiaNoFim (faltam ${nextHourShortByMin} min para fechar 1h; +50 Beast Balls em risco).`;
+    const message = `Fracao de Shiny Boost de ${minutesLost} min sera descartada por cortarGarantiaNoFim (faltam ${nextHourShortByMin} min para fechar 1h; +50 Beast Balls em risco).`;
 
     return {
         atRisk: true,
@@ -1556,7 +1631,7 @@ export function selectBestRaidTeam(pokemons = [], speciesCatalog = null, maxSlot
         const potMult = POTENCIA_MULTS[pot - 1] ?? 1;
         const q = Math.max(0.8, Number(pk.quality ?? pk.qualidade) || 1);
         const ivSum = ivTotalOf(pk) ?? 96;
-        const isMega = Boolean(pk.mega || pk.isMega || pk.megaDeDex != null || (spId >= 3000 && spId < 4000));
+        const isMegaForRaid = Boolean(pk.mega || pk.isMega || pk.megaDeDex != null || isMegaSpeciesId(spId));
         const hasZMove = Boolean(pk.tmElemental || pk.zmove || pk.zMove);
         const bstRaw = Number(esp?.bst);
         const bst = Number.isFinite(bstRaw) && bstRaw > 0
@@ -1570,7 +1645,7 @@ export function selectBestRaidTeam(pokemons = [], speciesCatalog = null, maxSlot
             * (pk.shiny ? 1.5 : 1)
             * (1 + Math.min(192, Math.max(0, ivSum)) / 384)
             * (1 + bst / 2000)
-            * (isMega ? 1.25 : 1)
+            * (isMegaForRaid ? 1.25 : 1)
             * (hasZMove ? 1.15 : 1);
 
         scored.push({
@@ -1582,7 +1657,7 @@ export function selectBestRaidTeam(pokemons = [], speciesCatalog = null, maxSlot
             potMult,
             quality: q,
             ivTotal: ivSum,
-            isMega,
+            isMega: isMegaForRaid,
             hasZMove,
             shiny: Boolean(pk.shiny),
             score: Number(score.toFixed(2)),
@@ -1640,9 +1715,11 @@ export function buildPvpFormationForMode(state = {}, mode = 'padrao', speciesCat
         const ivSum = ivTotalOf(pk) ?? 96;
         const ref = parseRefinoObj(pk.refino);
         const refSum = STATS_REFINAVEIS.reduce((s, k) => s + ref[k], 0);
-        const isMega = Boolean(pk.mega || pk.isMega || pk.megaDeDex != null || (spId >= 3000 && spId < 4000));
+        const isMega = Boolean(pk.mega || pk.isMega || pk.megaDeDex != null || isMegaSpeciesId(spId));
         const hasZMove = Boolean(pk.tmElemental || pk.zmove || pk.zMove);
-        const passive = passivaParaEspecie(esp || pk);
+        const espObj = esp || pk;
+        const passive = passivaParaEspecie(espObj, speciesCatalog);
+        const canReceiveAlly = recebeDoAliado(espObj, speciesCatalog);
         const defensivePassive = Boolean(
             passive && (
                 PVP_DEFENSIVE_PASSIVE_SET.has(passive.id)
@@ -1677,6 +1754,7 @@ export function buildPvpFormationForMode(state = {}, mode = 'padrao', speciesCat
                 + (isMega ? 45 : 0)
                 + (hasZMove ? 45 : 0)
                 + (passive ? (defensivePassive ? 65 : 40) : 0)
+                + (canReceiveAlly ? 10 : 0)
                 + (statCore * 0.15);
         } else if (normMode === 'ginasio') {
             score = (arenaLevel * 1.1)
@@ -1687,7 +1765,8 @@ export function buildPvpFormationForMode(state = {}, mode = 'padrao', speciesCat
                 + (pk.shiny ? 25 : 0)
                 + (isMega ? 30 : 0)
                 + (hasZMove ? 25 : 0)
-                + (passive ? 30 : 0);
+                + (passive ? 30 : 0)
+                + (canReceiveAlly ? 6 : 0);
         } else {
             score = (arenaLevel * 0.85)
                 + (potMult * 90)
@@ -1697,7 +1776,8 @@ export function buildPvpFormationForMode(state = {}, mode = 'padrao', speciesCat
                 + (pk.shiny ? 25 : 0)
                 + (isMega ? 30 : 0)
                 + (hasZMove ? 30 : 0)
-                + (passive ? 35 : 0);
+                + (passive ? 35 : 0)
+                + (canReceiveAlly ? 8 : 0);
         }
 
         candidates.push({

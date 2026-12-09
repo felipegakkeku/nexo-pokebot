@@ -56,7 +56,9 @@ export const OUTLAND_TIERS = Object.freeze(
 export const AJUSTE_HUNT_LEVEL = Object.freeze({
     112: 100,
     219: 100,
+    447: 1000,
     13447: 1000,
+    448: 1250,
     13448: 1250,
     297: 700,
     13297: 700,
@@ -353,10 +355,16 @@ export function killsPorHora(hunt, { bikeSpeed = 0, preySpawnExtra = 0 } = {}) {
 function getSpecies(speciesById, pokeId) {
     if (!speciesById || pokeId == null) return null;
     const id = Number(pokeId);
-    const raw = speciesById instanceof Map ? speciesById.get(id) : (speciesById[id] ?? speciesById[String(id)]);
+    let raw = speciesById instanceof Map ? speciesById.get(id) : (speciesById[id] ?? speciesById[String(id)]);
+    let lookupId = id;
+    if (!raw && id >= 13000 && id < 14000) {
+        const modernId = id - 13000;
+        raw = speciesById instanceof Map ? speciesById.get(modernId) : (speciesById[modernId] ?? speciesById[String(modernId)]);
+        if (raw) lookupId = modernId;
+    }
     if (!raw) return null;
-    const tiposAdj = AJUSTE_TIPOS[id];
-    const levelAdj = AJUSTE_HUNT_LEVEL[id];
+    const tiposAdj = AJUSTE_TIPOS[lookupId] ?? AJUSTE_TIPOS[id];
+    const levelAdj = AJUSTE_HUNT_LEVEL[lookupId] ?? AJUSTE_HUNT_LEVEL[id];
     if (!tiposAdj && levelAdj == null) return raw;
     return {
         ...raw,
@@ -485,8 +493,9 @@ function computeXpAndLootMultipliers(trainer, nowMs) {
             if (Number(ev.xpPokemonPct) > 0) eventPk = 1 + Number(ev.xpPokemonPct) / 100;
             if (Number(ev.xpTreinadorPct) > 0) eventTr = 1 + Number(ev.xpTreinadorPct) / 100;
         }
-        const atrasados = loja.atrasados && Number(loja.atrasados.mult) > 1 && (Number(trainer.level) || 0) < (Number(loja.atrasados.alvo) || 0)
-            ? Number(loja.atrasados.mult)
+        const trainerLv = Math.floor(Number(trainer.level) || 0);
+        const atrasados = loja.atrasados && (loja.atrasados.mult == null || Number(loja.atrasados.mult) > 1) && trainerLv < (Number(loja.atrasados.alvo) || 0)
+            ? (trainerLv < 3000 ? (Number(loja.atrasados.mult) || 500) : (Number(loja.atrasados.multDepoisDoTeto) || 10))
             : 1;
         const sacMult = Number(trainer.automation?.sacrificio?.ate ?? trainer.sacrificio?.boostAte ?? 0) > nowMs ? 1.2 : 1;
         const sacShinyMult = sacShinyOn ? 1.2 : 1;
@@ -584,6 +593,7 @@ function estimateCombatMsPerKill({
     pkTipos,
     typeChart,
     tipoDia,
+    isOutland = false,
 }) {
     const stats = activePokemon?.stats;
     if (!stats || typeof stats !== 'object') return null;
@@ -594,7 +604,8 @@ function estimateCombatMsPerKill({
     const speedBase = Number(activeSpecies?.baseSpeed ?? stats.speed ?? 60) || 60;
     const ivSpeed = Number(activePokemon.ivs?.speed ?? activePokemon.ivSpeed ?? 16) || 16;
     const desmMult = activePokemon.desmoralizado ? 0.9 : 1;
-    const aoeMult = activePokemon.tmAoe ? 0.65 : 1;
+    const hasStarterAo2 = !isOutland && !activePokemon.tmAoe && activePokemon.starter === true && Math.floor(Number(activePokemon.abatesInicial) || 0) >= 150_000;
+    const aoeMult = activePokemon.tmAoe ? 0.65 : (hasStarterAo2 ? 0.72 : 1);
     const moves = resolveActiveMoves(activePokemon, activeSpecies, pkLevel, pkTipos, pkAtk, pkSpAtk);
 
     const bestCombatForMob = (esp, espTipos) => {
@@ -690,6 +701,7 @@ export function analyzeNativeHunts({
             ? especiesHunt.reduce((acc, e) => acc + (Number(preySpawnExtra[e.pokeId]) || 0), 0)
             : (Number(preySpawnExtra) || 0);
 
+        const isOutland = h.area === 'outland';
         const combatMs = estimateCombatMsPerKill({
             huntLevel: level,
             especiesHunt,
@@ -699,6 +711,7 @@ export function analyzeNativeHunts({
             pkTipos,
             typeChart,
             tipoDia,
+            isOutland,
         });
         const killsH = estimateKillsPerHourWithTtk(h, { bikeSpeed, preySpawnExtra: extraForHunt, combatMs });
 
@@ -728,7 +741,6 @@ export function analyzeNativeHunts({
             capChance = 0.02;
         }
 
-        const isOutland = h.area === 'outland';
         const outlandMult = isOutland ? (outlandTier(trainer?.outland?.tier ?? trainer?.outlandTier)?.mult || 1) : 1;
         xpKill *= outlandMult;
         ouroKill *= outlandMult;

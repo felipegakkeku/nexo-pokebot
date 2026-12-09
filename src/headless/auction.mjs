@@ -16,6 +16,26 @@ function integer(value) {
     return Number.isSafeInteger(n) && n >= 0 ? n : null;
 }
 
+function formatLotName(lot, id) {
+    const tipo = typeof lot?.tipo === 'string' && lot.tipo ? lot.tipo : 'pokemon';
+    const f = lot?.ficha || {};
+    const num = integer(f.numero);
+    const numSuffix = num > 0 ? ` #${num}` : '';
+    if (tipo === 'casa') {
+        const base = f.nome || (f.raridade ? `Casa ${f.raridade}` : 'Casa');
+        return numSuffix && !String(base).includes(`#${num}`) ? `${base}${numSuffix}` : String(base);
+    }
+    if (tipo === 'bicicleta') {
+        const base = f.nome || (f.raridade ? `Bicicleta ${f.raridade}` : 'Bicicleta');
+        return numSuffix && !String(base).includes(`#${num}`) ? `${base}${numSuffix}` : String(base);
+    }
+    if (tipo === 'item') {
+        const itemId = integer(f.itemId);
+        return String(f.nome || f.name || (itemId ? `Item #${itemId}` : `Lote #${id}`));
+    }
+    return String(f.nome || f.name || `Lote #${id}`);
+}
+
 function currentMinimum(lot) {
     const quote = integer(lot.minimo);
     if (quote >= MIN_BID) return quote;
@@ -100,10 +120,13 @@ export function createAuctionMonitor({ send, account, now = Date.now, log }) {
             lots = (Array.isArray(message.linhas) ? message.linhas : []).flatMap((lot) => {
                 const id = integer(lot?.id);
                 const endsAt = integer(lot?.fechaEm);
-                return id && endsAt && lot?.ficha ? [{
-                    id, endsAt,
-                    name: String(lot.ficha.nome || lot.ficha.name || `Lote #${id}`),
-                    shiny: lot.ficha.shiny === true,
+                const tipo = typeof lot?.tipo === 'string' && lot.tipo ? lot.tipo : 'pokemon';
+                return id && endsAt && (lot?.ficha || tipo !== 'pokemon') ? [{
+                    id,
+                    endsAt,
+                    kind: tipo,
+                    name: formatLotName(lot, id),
+                    shiny: tipo === 'pokemon' && lot.ficha?.shiny === true,
                     minimum: currentMinimum(lot),
                     leading: lot.souLider === true,
                 }] : [];

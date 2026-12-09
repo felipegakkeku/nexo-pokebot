@@ -236,3 +236,42 @@ test('analyzeNativeHunts ordena por XP, ouro e shiny com ajustes, sazonal, eggSt
     assert.ok(outland.xpPokemonH > snorlax.xpPokemonH);
     assert.ok(snorlax.shinyH > 0);
 });
+
+test('Hoenn ID fallback, Ao2 do inicial (150k) fora da Outland e Boost dos Atrasados em 2 degraus', () => {
+    const speciesById = new Map([
+        [6, { pokeId: 6, name: 'Charizard', type1: 'FIRE', type2: 'FLYING', baseHp: 78, baseAtk: 84, baseDef: 78, baseSpAtk: 109, baseSpDef: 85, baseSpeed: 100, catchRate: 45, attacks: [{ name: 'Flamethrower', power: 90, type: 'FIRE', category: 'SPECIAL', learnLevel: 1, cooldownMs: 1500 }] }],
+        [448, { pokeId: 448, name: 'Lucario', type1: 'FIGHTING', type2: 'STEEL', baseHp: 70, baseAtk: 110, baseDef: 70, baseSpAtk: 115, baseSpDef: 70, baseSpeed: 90, catchRate: 45 }],
+        [2001, { pokeId: 2001, name: 'Brave Blastoise', type1: 'WATER', baseHp: 79, baseAtk: 83, baseDef: 100, baseSpAtk: 85, baseSpDef: 105, baseSpeed: 78, catchRate: 45 }],
+    ]);
+    const typeChart = { FIRE: { STEEL: 2, WATER: 0.5 }, FIGHTING: { FIRE: 1 } };
+    const hunts = [
+        { slug: 'lucario-old', nome: 'Lucario Antigo', nivel: 1250, area: 'hoenn', especies: [{ pokeId: 13448, pontos: 10 }] },
+        { slug: 'outland', nome: 'Brave Blastoise', nivel: 150, area: 'outland', especies: [{ pokeId: 2001, pontos: 10 }] },
+    ];
+    const baseStarter = { id: 1, speciesId: 6, starter: true, level: 2000, abatesInicial: 0, stats: { hp: 2000, atk: 5000, def: 1000, spAtk: 5000, spDef: 1000, speed: 1000 } };
+    const ao2Starter = { ...baseStarter, abatesInicial: 150_000 };
+
+    const lowTr = { level: 2500, loja: { atrasados: { mult: 500, multDepoisDoTeto: 10, alvo: 6000 } } };
+    const midTr = { level: 3500, loja: { atrasados: { mult: 500, multDepoisDoTeto: 10, alvo: 6000 } } };
+
+    const resBase = analyzeNativeHunts({ hunts, activePokemon: baseStarter, trainer: lowTr, speciesById, typeChart });
+    const resAo2 = analyzeNativeHunts({ hunts, activePokemon: ao2Starter, trainer: lowTr, speciesById, typeChart });
+    const resMid = analyzeNativeHunts({ hunts, activePokemon: baseStarter, trainer: midTr, speciesById, typeChart });
+
+    const hoennBase = resBase.ranked.find((h) => h.slug === 'lucario-old');
+    const hoennAo2 = resAo2.ranked.find((h) => h.slug === 'lucario-old');
+    const outBase = resBase.ranked.find((h) => h.slug === 'outland');
+    const outAo2 = resAo2.ranked.find((h) => h.slug === 'outland');
+    const hoennMid = resMid.ranked.find((h) => h.slug === 'lucario-old');
+
+    assert.ok(hoennAo2.killsH > hoennBase.killsH);
+    assert.equal(outAo2.killsH, outBase.killsH);
+    assert.ok(hoennBase.xpTreinadorH > hoennMid.xpTreinadorH * 40);
+
+    const noMultLow = analyzeNativeHunts({ hunts, activePokemon: baseStarter, trainer: { level: 2500, loja: { atrasados: { alvo: 6000 } } }, speciesById, typeChart });
+    const noMultMid = analyzeNativeHunts({ hunts, activePokemon: baseStarter, trainer: { level: 3500, loja: { atrasados: { alvo: 6000 } } }, speciesById, typeChart });
+    assert.ok(
+        noMultLow.ranked.find((h) => h.slug === 'lucario-old').xpTreinadorH
+        > noMultMid.ranked.find((h) => h.slug === 'lucario-old').xpTreinadorH * 40,
+    );
+});

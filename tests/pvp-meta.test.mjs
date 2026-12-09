@@ -4,7 +4,9 @@ import {
     PASSIVAS_DESDE_MS,
     BST_MAX_PASSIVA,
     PVP_PASSIVAS,
+    ehOuTemMega,
     passivaParaEspecie,
+    recebeDoAliado,
     ARENA_NIVEL_CHEIO,
     ARENA_EXPO_GINASIO,
     ARENA_EXPO_GUERRA,
@@ -89,9 +91,25 @@ test('passivas PvP: 18 tipos reais v1.492.0 e filtro por BST <= 500', () => {
 
     const raticate = { pokeId: 20, type1: 'NORMAL', baseHp: 55, baseAtk: 81, baseDef: 60, baseSpAtk: 50, baseSpDef: 70, baseSpeed: 97 };
     const charizard = { pokeId: 6, type1: 'FIRE', type2: 'FLYING', baseHp: 78, baseAtk: 84, baseDef: 78, baseSpAtk: 109, baseSpDef: 85, baseSpeed: 100 };
+    const kadabra = { pokeId: 64, type1: 'PSYCHIC', baseHp: 40, baseAtk: 35, baseDef: 30, baseSpAtk: 120, baseSpDef: 70, baseSpeed: 105 };
+    const alakazam = { pokeId: 65, type1: 'PSYCHIC', baseHp: 55, baseAtk: 50, baseDef: 45, baseSpAtk: 135, baseSpDef: 95, baseSpeed: 120 };
+    const lopunny = { pokeId: 428, name: 'Lopunny', type1: 'NORMAL', baseHp: 65, baseAtk: 76, baseDef: 84, baseSpAtk: 54, baseSpDef: 96, baseSpeed: 105 };
+    const megaBeedrill = { pokeId: 3015, name: 'Mega Beedrill', type1: 'BUG', type2: 'POISON', bst: 495 };
+    const alolanRaichu = { pokeId: 4026, name: 'Alolan Raichu', type1: 'ELECTRIC', type2: 'PSYCHIC', bst: 485 };
     assert.equal(passivaParaEspecie(raticate)?.nome, 'Recover');
     assert.equal(passivaParaEspecie(charizard), null);
-    assert.equal(passivaParaEspecie({ type1: 'DRAGON', bst: 500 })?.nome, 'Intimidate');
+    assert.equal(passivaParaEspecie(lopunny), null);
+    assert.equal(ehOuTemMega(alakazam), true);
+    assert.equal(ehOuTemMega(kadabra), false);
+    assert.equal(ehOuTemMega(megaBeedrill), true);
+    assert.equal(ehOuTemMega(alolanRaichu), false);
+    assert.equal(recebeDoAliado(kadabra), true);
+    assert.equal(recebeDoAliado(alakazam), false);
+    assert.equal(recebeDoAliado(megaBeedrill), false);
+    assert.equal(recebeDoAliado(alolanRaichu), true);
+    const dragonPassiva = passivaParaEspecie({ type1: 'DRAGON', bst: 500 });
+    assert.equal(dragonPassiva?.nome, 'Intimidate');
+    assert.equal(dragonPassiva?.reducaoDanoInimigoPct, 10);
     assert.equal(passivaParaEspecie({ type1: 'DRAGON', bst: 501 }), null);
 });
 

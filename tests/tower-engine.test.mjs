@@ -6,12 +6,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
     ANDAR_100_TORRE,
+    MULT_XP_TORRE,
     NIVEL_DO_ANDAR,
     TORRE_TOKEN_ID,
+    chanceSafariTicketDoAndar,
     chaveDoDiaTorre,
     custoDaTorre,
     dropsDoChefeTorre,
     evaluateAutoTowerEntry,
+    evaluateTowerChoice,
     evaluateTowerTeamSwap,
     getTowerRotationSummary,
     nivelDoAndar,
@@ -62,8 +65,14 @@ test('regras oficiais da Torre: niveis, custos, rotacao as 18h BRT e drops/premi
 
     const drops10 = dropsDoChefeTorre(10);
     const drops100 = dropsDoChefeTorre(100);
+    assert.equal(MULT_XP_TORRE, 5);
     assert.equal(drops10.length, 6);
-    assert.ok(drops100.find((d) => d.itemId === 70014).chance > drops10.find((d) => d.itemId === 70014).chance);
+    assert.equal(drops10.find((d) => d.itemId === 70014).chance, 0.01);
+    assert.equal(drops10.find((d) => d.itemId === 70015).chance, 0.005);
+    assert.equal(drops10.find((d) => d.itemId === 70095).chance, chanceSafariTicketDoAndar(10));
+    assert.equal(drops100.find((d) => d.itemId === 70014).chance, 0.105);
+    assert.equal(drops100.find((d) => d.itemId === 70015).chance, 0.0775);
+    assert.equal(drops100.find((d) => d.itemId === 70095).chance, 0.0775);
     assert.deepEqual(dropsDoChefeTorre(15), []);
 
     assert.deepEqual(premioDaSemanaTorre(1), { diamantes: 50, selo: true });
@@ -406,6 +415,61 @@ test('gui-server ingere mensagens da Torre, normaliza config e expoe snapshot co
         await ctrl.stop();
         rmSync(tempDir, { recursive: true, force: true });
     }
+});
+
+test('evaluateTowerChoice escolhe vantagens de andares comuns e chefes sem repetir', () => {
+    const tracker = {};
+    const commonHighHp = {
+        activeId: 1,
+        torre: { andar: 3, escolha: { tipo: 'comum', ate: 50_000 } },
+        pokemons: [{ id: 1, slot: 0, hp: 900, maxHp: 1000, level: 200 }],
+    };
+    assert.deepEqual(evaluateTowerChoice(commonHighHp, { tracker, nowMs: 40_000 }), [{ t: 'torre.escolher', opcao: 'dano' }]);
+    assert.deepEqual(evaluateTowerChoice(commonHighHp, { tracker, nowMs: 40_000 }), []);
+
+    const commonLowHp = {
+        activeId: 1,
+        torre: { andar: 4, escolha: { tipo: 'comum', ate: 80_000 } },
+        pokemons: [{ id: 1, slot: 0, hp: 300, maxHp: 1000, level: 200 }],
+    };
+    assert.deepEqual(evaluateTowerChoice(commonLowHp, { tracker, nowMs: 70_000 }), [{ t: 'torre.escolher', opcao: 'defesa' }]);
+
+    const bossAoe = {
+        activeId: 1,
+        torre: { andar: 10, aoe: [], escolha: { tipo: 'chefe', ate: 120_000 } },
+        pokemons: [
+            { id: 1, slot: 0, hp: 900, maxHp: 1000, level: 500, potencia: 3 },
+            { id: 2, slot: 1, hp: 850, maxHp: 1000, level: 300, potencia: 2 },
+        ],
+    };
+    assert.deepEqual(evaluateTowerChoice(bossAoe, { tracker, nowMs: 100_000 }), [{ t: 'torre.escolher', opcao: 'aoe', pokemonId: 1 }]);
+
+    const bossRevive = {
+        activeId: 2,
+        torre: { andar: 20, aoe: [1], escolha: { tipo: 'chefe', ate: 150_000 } },
+        pokemons: [
+            { id: 1, slot: 0, hp: 0, maxHp: 1000, level: 800, potencia: 5 },
+            { id: 2, slot: 1, hp: 900, maxHp: 1000, level: 400, potencia: 2 },
+        ],
+    };
+    assert.deepEqual(evaluateTowerChoice(bossRevive, { tracker, nowMs: 130_000 }), [{ t: 'torre.escolher', opcao: 'reviver', pokemonId: 1 }]);
+    assert.deepEqual(evaluateTowerChoice(bossRevive, { config: { autoTowerChoice: false }, tracker: {}, nowMs: 130_000 }), []);
+
+    assert.deepEqual(evaluateTowerChoice(bossRevive, { tracker: {}, nowMs: 150_000 }), []);
+    const unsortedStrongAlive = {
+        activeId: 1,
+        torre: { andar: 20, aoe: [1, 2, 3], escolha: { tipo: 'chefe', ate: 200_000 } },
+        pokemons: [
+            { id: 1, slot: 0, hp: 900, maxHp: 1000, level: 200, potencia: 1 },
+            { id: 2, slot: 1, hp: 900, maxHp: 1000, level: 900, potencia: 5 },
+            { id: 3, slot: 2, hp: 900, maxHp: 1000, level: 300, potencia: 1 },
+            { id: 4, slot: 3, hp: 0, maxHp: 1000, level: 500, potencia: 2 },
+        ],
+    };
+    assert.deepEqual(
+        evaluateTowerChoice(unsortedStrongAlive, { tracker: {}, nowMs: 190_000 }),
+        [{ t: 'torre.escolher', opcao: 'cura' }],
+    );
 });
 
 test('arquivos novos e alterados da Torre nao contem travessao (em-dash U+2014)', () => {

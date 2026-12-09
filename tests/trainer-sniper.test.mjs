@@ -94,6 +94,38 @@ test('trainer: Casa prioriza Equipe/Colecao, rejeita Depot e preserva Pokemon fo
     ]);
 });
 
+test('trainer: xpSharePct soma 5% da equipe com 5% Exp. Share (10%), mas casa nao soma equipe', () => {
+    const state = {
+        activeId: 1,
+        items: {},
+        casa: { lista: [{ id: 5, rar: 'lendaria', emUso: true, postos: [40] }] },
+        pokemons: [
+            { id: 1, nome: 'Charizard', level: 500, slot: 0 },
+            { id: 10, nome: 'Garchomp', level: 100, slot: 1, heldItemId: null },
+            { id: 20, nome: 'Lucario', level: 100, slot: 2, heldItemId: XP_SHARE_HELD_ID },
+            { id: 30, nome: 'Snorlax', level: 100, heldItemId: XP_SHARE_HELD_ID },
+            { id: 40, nome: 'Dragonite', level: 100, slot: 3, heldItemId: null },
+        ],
+    };
+    const res = evaluateTrainerPlan({
+        state,
+        config: {
+            trainerEnabled: false,
+            trainerQueue: [
+                { pokemonId: 10, targetLevel: 200 },
+                { pokemonId: 20, targetLevel: 200 },
+                { pokemonId: 30, targetLevel: 200 },
+                { pokemonId: 40, targetLevel: 200 },
+            ],
+        },
+    });
+    const byId = new Map(res.summary.queue.map((q) => [q.pokemonId, q.xpSharePct]));
+    assert.equal(byId.get(10), 5);
+    assert.equal(byId.get(20), 10);
+    assert.equal(byId.get(30), 5);
+    assert.equal(byId.get(40), 100);
+});
+
 test('sniper: consulta somente itens abaixo do teto, respeita reservas, retencao e vendedor proprio', () => {
     const tracker = {};
     const rules = [

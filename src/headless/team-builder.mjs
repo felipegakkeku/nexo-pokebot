@@ -396,7 +396,7 @@ export function buildRecommendedPvpTeam({
         // Se a cadeia ja tem um exemplar pronto, usa a especie do exemplar; senao, a especie avaliada.
         const repEsp = ownedEntry?.ready ? ownedEntry.esp : esp;
         const types = speciesTypes(repEsp, ownedEntry?.pk);
-        const passive = passivaParaEspecie(repEsp);
+        const passive = passivaParaEspecie(repEsp, byId);
         const speciesScore = computeSpeciesScore(repEsp, passive, nowMs);
         const ownedScore = ownedEntry ? ownedEntry.score : 0;
         const totalScore = speciesScore + ownedScore;

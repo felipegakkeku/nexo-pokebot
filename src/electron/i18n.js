@@ -1114,7 +1114,7 @@
         'Atualizar Torre Eterna': 'Refresh Eternal Tower',
         'Entrar': 'Enter',
         'Entrada usada hoje': 'Today entry used',
-        'Entrada livre hoje': 'Free entry today',
+        'Entrada disponível hoje': 'Entry available today',
         'Alvo recomendado para sua equipe': 'Recommended target for your team',
         'Sem recorde semanal registrado ainda.': 'No weekly record yet.',
         'Clique em Atualizar para carregar o ranking semanal.': 'Click Refresh to load weekly ranking.',
