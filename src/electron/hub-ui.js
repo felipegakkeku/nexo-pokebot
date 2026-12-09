@@ -732,11 +732,13 @@
         const ringClass = `sl-ring ${hp > 50 ? 'ok' : hp > 20 ? 'mid' : 'low'}`;
         if (ring.style.getPropertyValue('--hp') !== String(hp)) ring.style.setProperty('--hp', String(hp));
         if (ring.className !== ringClass) ring.className = ringClass;
-        const name = poke ? `${poke.name}${poke.shiny ? ' ★' : ''} · Nv ${poke.level}` : 'Aguardando Pokémon';
+        const name = poke ? `${poke.name}${poke.shiny ? ' ★' : ''}` : 'Aguardando Pokémon';
+        const lvTxt = poke ? `Nv ${poke.level}` : '';
         const hpText = poke ? `${fmtNum(poke.hp)} / ${fmtNum(poke.maxHp)} HP` : '';
         const nameEl = q('.sl-poke-name');
         const hpEl = q('.sl-poke-hp');
-        if (nameEl.textContent !== name) nameEl.textContent = name;
+        const nameHtml = lvTxt ? `${escapeHtml(name)}<span class="sl-poke-lv">${escapeHtml(lvTxt)}</span>` : escapeHtml(name);
+        if (nameEl.__h !== nameHtml) { nameEl.__h = nameHtml; nameEl.innerHTML = nameHtml; }
         if (hpEl.textContent !== hpText) hpEl.textContent = hpText;
         const slXpd = poke ? (window.nexoPkXp?.[acc] || null) : null;
         const slXpPct = slXpd && Number.isFinite(slXpd.pct) ? Math.max(0, Math.min(100, slXpd.pct)) : null;
@@ -839,13 +841,9 @@
         setHtml('killsHour', slKillsPerHour > 0 ? `<b>${fmtCompact(slKillsPerHour)}/h</b>` : '');
         setText('killsSub', `${String(m.killsPerMin || 0).replace('.', ',')}/min · ${st.avgKillSec ? `${String(st.avgKillSec).replace('.', ',')}s` : '-'}`);
         const ballPerCapTxt = Number(st.ballsPerCapture || 0) > 0 ? `${String(st.ballsPerCapture).replace('.', ',')}` : '-';
-        const invTotals = inventoryTotals(s);
         setHtml('metaStrip',
             `<span title="Bolas lançadas na sessão">Bolas lançadas: <b>${fmtNum(st.ballsThrown || 0)}</b></span>` +
             `<span title="Média de bolas lançadas por captura">Bolas por captura: <b>${ballPerCapTxt}</b></span>` +
-            `<span title="Bolas em estoque na mochila">Bolas: <b>${fmtCompact(invTotals.balls)}</b></span>` +
-            `<span title="Poções de cura em estoque">Poções: <b>${fmtCompact(invTotals.potions)}</b></span>` +
-            `<span title="Revives em estoque">Revives: <b>${fmtCompact(invTotals.revives)}</b></span>` +
             `<span title="Tempo ativo nesta sessão">Ativo: <b>${fmtSlUptime(st.uptimeSec)}</b></span>`
         );
         syncBuffViewButtons(host);
@@ -871,7 +869,7 @@
                 }).join('')
                 : '<span class="hint-text">Nenhum drop ainda nesta sessão.</span>';
         }
-        const evs = recentEvents(acc, 4);
+        const evs = recentEvents(acc, 8);
         const evSig = evs.map((e) => e.id).join(',') + Math.floor(Date.now() / 30_000);
         const ul = q('.sl-events');
         const accColor = window.nexoIcons?.accountIdentity?.(acc) || 'azul';
@@ -3355,6 +3353,11 @@
 
             if (density === 'compact') {
                 const shinyChip = `<span class="compact-shiny" title="Shinies capturados">${IC('sparkles')}${fmtNum(m.shiniesCaptured)}</span>`;
+                const cKillsPerMin = Number(st.uptimeSec || 0) > 0 ? (m.kills / (Number(st.uptimeSec) / 60)) : m.killsPerMin;
+                const cPace = [
+                    cKillsPerMin > 0 ? `${cKillsPerMin.toFixed(1).replace('.', ',')}/min` : '',
+                    Number(st.avgKillSec || 0) > 0 ? `${String(st.avgKillSec).replace('.', ',')}s` : '',
+                ].filter(Boolean).join(' · ');
                 const compactTiles = [
                     ['XP/h', escapeHtml(fmtCompact(m.xpPerHour)), '', ''],
                     ['Lucro/h', escapeHtml(signed(profitH)), profitH < 0 ? 'neg' : '', ''],
@@ -3365,7 +3368,8 @@
                     sparkSvg(list.map((point) => point.xpRate), 'xp'),
                     sparkSvg(list.map((point) => point.goldRate), profitH < 0 ? 'neg' : 'gold'),
                     sparkSvg(list.map((point) => point.capPerKill), 'catch'),
-                ] : [];
+                    cPace ? `<span class="compact-sub">${escapeHtml(cPace)}</span>` : '',
+                ] : (cPace ? ['', '', '', `<span class="compact-sub">${escapeHtml(cPace)}</span>`] : []);
                 const kpisHtml = `<dl class="wv-sum-kpis compact-metrics" data-monitor-block="kpis">${compactTiles.map(([k, v, cls, dtExtra], index) =>
                     `<div${cls ? ` class="${cls}"` : ''}><dt>${escapeHtml(k)}${dtExtra}</dt><dd>${v}${curves[index] || ''}</dd></div>`
                 ).join('')}</dl>`;
