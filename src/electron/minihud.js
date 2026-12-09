@@ -38,13 +38,44 @@
         const dex = resolveDex(poke);
         return spriteUrls(dex, Boolean(poke?.shiny))[0] || '';
     };
-    const fmt = (n) => {
-        const v = Number(n || 0);
-        const a = Math.abs(v);
-        if (a >= 1e6) return `${(v / 1e6).toFixed(1).replace('.', ',')} mi`;
-        if (a >= 1e3) return `${(v / 1e3).toFixed(a >= 1e4 ? 0 : 1).replace('.', ',')} mil`;
-        return String(Math.round(v));
-    };
+    const metrics = window.nexoMetrics;
+    const fmt = (n) => (metrics ? metrics.fmtCompact(n) : String(Math.round(Number(n || 0))));
+    const fmtSigned = (n) => (metrics ? metrics.signedCompact(n) : `${Number(n || 0) >= 0 ? '+' : ''}${fmt(n)}`);
+    const normMetrics = (st) => (metrics ? metrics.normalizeAccountMetrics(st) : {
+        xpPerHour: Number(st?.xpPerHour || 0),
+        netGoldPerHour: Number(st?.netGoldPerHour ?? st?.goldPerHour ?? 0),
+        captures: Number(st?.captures || 0),
+        kills: Number(st?.kills || 0),
+        capturePerKillPct: 0,
+        shiniesCaptured: Number(st?.shiniesCaptured || 0),
+        shiniesSeen: Number(st?.shiniesSeen || 0),
+        shiniesMissed: 0,
+        killsPerMin: Number(st?.killsPerMin || 0),
+        secPerKill: Number(st?.secPerKill || 0),
+    });
+    const DEFAULT_ORDER = [1, 2, 3, 4];
+    function readAccountOrder() {
+        for (const key of ['nexo.gridState', 'nexo.gridLayout']) {
+            try {
+                const raw = localStorage.getItem(key);
+                if (!raw) continue;
+                const parsed = JSON.parse(raw);
+                if (!Array.isArray(parsed?.order)) continue;
+                const valid = [];
+                for (const item of parsed.order) {
+                    const acc = Number(item);
+                    if (DEFAULT_ORDER.includes(acc) && !valid.includes(acc)) valid.push(acc);
+                }
+                if (valid.length > 0) {
+                    for (const acc of DEFAULT_ORDER) {
+                        if (!valid.includes(acc)) valid.push(acc);
+                    }
+                    return valid;
+                }
+            } catch { /* ignore */ }
+        }
+        return DEFAULT_ORDER;
+    }
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const STATE = {
         connected: ['ok', 'Farmando'], bridge: ['ok', 'Embutido'], connecting: ['info', 'Conectando'],
@@ -70,7 +101,7 @@
         let totalGold = 0;
         let activeCount = 0;
         let totalShinies = 0;
-        for (const acc of [1, 2, 3, 4]) {
+        for (const acc of readAccountOrder()) {
             const s = snaps[acc];
             if (!s) continue;
             const hasSession = Boolean(s.session) || s.status === 'connected' || s.status === 'bridge';
@@ -81,18 +112,18 @@
             const cls = hasDanger ? 'err' : (warns.length > 0 && baseCls === 'ok' ? 'warn' : baseCls);
             const nick = s.trainer?.nick && s.trainer.nick !== '-' ? s.trainer.nick : (s.session?.nick || `Conta ${acc}`);
             const huntName = s.trainer?.huntName && s.trainer.huntName !== '-' ? s.trainer.huntName : '';
-            const st = s.stats || {};
+            const m = normMetrics(s.stats);
             const running = s.status === 'connected' || s.status === 'bridge';
-            totalShinies += Number(st.shiniesCaptured || 0);
+            totalShinies += m.shiniesCaptured;
             if (running) {
                 activeCount += 1;
-                totalXp += Number(st.xpPerHour || 0);
-                totalGold += Number(st.netGoldPerHour || 0);
+                totalXp += m.xpPerHour;
+                totalGold += m.netGoldPerHour;
             }
             const poke = s.activePokemon;
             const hp = poke ? Math.max(0, Math.min(100, Number(poke.hpPercent || 0))) : 0;
             const hpCls = hp > 50 ? 'ok' : hp > 20 ? 'mid' : 'low';
-            const gold = Number(st.netGoldPerHour || 0);
+            const gold = m.netGoldPerHour;
             const dex = resolveDex(poke);
             const spUrl = SPRITE(poke);
             const inTower = Boolean(s.trainer?.inTower || s.gameIntel?.tower?.inTower);
@@ -110,14 +141,17 @@
                 ? `<button type="button" class="mh-act" data-mh-act="focus" data-acc="${acc}" title="Mostrar jogo no Hub" aria-label="Mostrar Conta ${acc} no Hub">↗</button>`
                 : `<button type="button" class="mh-act" data-mh-act="${running ? 'pause' : 'start'}" data-acc="${acc}" title="${running ? 'Pausar automação' : 'Retomar automação'}" aria-label="${running ? 'Pausar' : 'Retomar'} Conta ${acc}">${running ? 'Ⅱ' : '▶'}</button>`;
             const accColor = window.nexoIcons?.accountIdentity?.(acc) || window.nexoIcons?.accountAccent?.(acc) || 'azul';
-            rows.push(`<li class="mh-row ${cls}" data-acc="${acc}" data-acc-color="${esc(accColor)}" role="button" tabindex="0" aria-label="Mostrar Conta ${acc} no Hub" title="${esc(tipParts.join('\n'))}">
-                <span class="mh-num">${acc}</span>
+            const metricsHtml = running
+                ? `<span class="mh-val" title="XP por hora">${fmt(m.xpPerHour)}</span>
+                <span class="mh-val mh-gold ${gold < 0 ? 'neg' : ''}" title="Lucro por hora">${fmtSigned(gold)}</span>
+                <span class="mh-val shiny" title="Shinies capturados">${m.shiniesCaptured ? `★${m.shiniesCaptured}` : ''}</span>`
+                : `<span class="mh-status-pill ${cls}" title="${esc(label)}">${esc(label)}</span>`;
+            rows.push(`<li class="mh-row ${cls}${running ? '' : ' is-idle'}" data-acc="${acc}" data-acc-color="${esc(accColor)}" role="button" tabindex="0" aria-label="Mostrar Conta ${acc} no Hub" title="${esc(tipParts.join('\n'))}">
+                <span class="mh-num" data-acc-color="${esc(accColor)}">${acc}</span>
                 ${poke && spUrl ? `<img class="mh-sprite" alt="" src="${spUrl}" data-sprite-dex="${dex}" data-sprite-shiny="${poke.shiny ? '1' : '0'}" />` : '<span class="mh-sprite"></span>'}
                 <span class="mh-main"><span class="mh-nick-row"><span class="mh-nick">${esc(nick)}</span>${warns.length > 0 ? `<span class="mh-warn${hasDanger ? ' danger' : ''}" title="${esc(warnTitles || 'Avisos da conta')}">!</span>` : ''}</span>
                   <span class="mh-hp"><i class="${hpCls}" style="width:${hp}%"></i></span></span>
-                <span class="mh-val" title="XP por hora">${running ? fmt(st.xpPerHour) : label}</span>
-                <span class="mh-val mh-gold ${gold < 0 ? 'neg' : ''}" title="Lucro por hora">${running ? `${gold >= 0 ? '+' : ''}${fmt(gold)}` : ''}</span>
-                <span class="mh-val shiny" title="Shinies capturados">${Number(st.shiniesCaptured || 0) ? `★${st.shiniesCaptured}` : ''}</span>
+                ${metricsHtml}
                 ${actBtn}
             </li>`);
         }
@@ -137,7 +171,7 @@
             }
         }
         $('mhTotal').textContent = activeCount > 0
-            ? `${activeCount}c · ${fmt(totalXp)} XP/h · ${totalGold >= 0 ? '+' : ''}${fmt(totalGold)} ouro/h${totalShinies > 0 ? ` · ★${totalShinies}` : ''}`
+            ? `${activeCount}c · ${fmt(totalXp)} XP/h · ${fmtSigned(totalGold)} ouro/h${totalShinies > 0 ? ` · ★${totalShinies}` : ''}`
             : '';
     }
 
@@ -187,6 +221,9 @@
     $('mhOpen').addEventListener('click', () => void window.pokeHub.showMain());
     $('mhClose').addEventListener('click', () => void window.pokeHub.closeMiniHud());
     window.addEventListener('nexo:accent-change', () => void tick());
+    window.addEventListener('storage', (ev) => {
+        if (ev.key === 'nexo.gridState' || ev.key === 'nexo.gridLayout') void tick();
+    });
     void tick();
     setInterval(tick, 2000);
 })();

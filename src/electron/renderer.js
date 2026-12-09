@@ -619,6 +619,15 @@ function getSlotSidebarCfg(acc) {
     return slotSidebarState[bucket]?.[acc] || { dock: bucket === 'grid' ? 'right' : 'off', density: 'compact' };
 }
 
+const SUMMARY_AUTO_COLLAPSE_WIDTH = 520;
+
+function getEffectiveSummaryDock(slot, dock) {
+    if (dock === 'off' || dock === 'bottom') return dock;
+    const slotW = slot ? slot.getBoundingClientRect().width : 0;
+    if (slotW > 0 && slotW <= SUMMARY_AUTO_COLLAPSE_WIDTH) return 'bottom';
+    return dock;
+}
+
 function applySummaryLayout() {
     const bucket = getSlotSidebarBucket();
     const map = slotSidebarState[bucket] || {};
@@ -639,9 +648,16 @@ function applySummaryLayout() {
         const embedded = webviews.has(acc);
         const show = embedded && viewMode !== 'panel-only' && viewMode !== 'panels-grid' && cfg.dock !== 'off';
         const slot = $(`wv-slot-${acc}`);
-        if (slot) slot.dataset.summaryDock = show ? cfg.dock : 'off';
+        const effectiveDock = show ? getEffectiveSummaryDock(slot, cfg.dock) : 'off';
+        if (slot) {
+            slot.dataset.summaryDock = show ? cfg.dock : 'off';
+            slot.dataset.summaryEffectiveDock = effectiveDock;
+        }
         const resizer = slot?.querySelector('.wv-sum-resizer');
-        if (resizer) resizer.hidden = !show;
+        if (resizer) {
+            resizer.hidden = !show;
+            resizer.dataset.orient = effectiveDock === 'bottom' ? 'h' : 'v';
+        }
         const sumEl = $(`wv-summary-${acc}`);
         if (sumEl) {
             sumEl.hidden = !show;
@@ -650,7 +666,7 @@ function applySummaryLayout() {
             if (!show || sz <= 0) {
                 sumEl.style.width = '';
                 sumEl.style.height = '';
-            } else if (cfg.dock === 'bottom') {
+            } else if (effectiveDock === 'bottom') {
                 sumEl.style.width = '';
                 sumEl.style.height = `${Math.max(86, Math.min(380, sz))}px`;
             } else {
@@ -1047,10 +1063,11 @@ function wireSummaryResizers() {
             ev.preventDefault();
             const bucket = getSlotSidebarBucket();
             const cfg = slotSidebarState[bucket]?.[acc];
+            const slot = $(`wv-slot-${acc}`);
             const sumEl = $(`wv-summary-${acc}`);
             const stage = $('browserStage');
             if (!cfg || !sumEl || cfg.dock === 'off') return;
-            const dock = cfg.dock;
+            const dock = getEffectiveSummaryDock(slot, cfg.dock);
             const rect = sumEl.getBoundingClientRect();
             const startX = ev.clientX;
             const startY = ev.clientY;
@@ -1424,15 +1441,25 @@ function renderPanelsGrid() {
         fill.style.background = pct > 55 ? 'var(--green)' : pct > 25 ? 'var(--amber)' : 'var(--red)';
         setText(card.querySelector('.pcard-hp-txt'), pk ? `${fmtNum(pk.hp)} / ${fmtNum(pk.maxHp)} HP (${pct}%)` : '');
 
-        const profitH = Number(st.netGoldPerHour ?? st.goldPerHour ?? 0);
+        const metricsApi = getMetricsApi();
+        const m = metricsApi.normalizeAccountMetrics(st);
+        const shinyVal = m.shiniesSeen > m.shiniesCaptured
+            ? `${fmtNum(m.shiniesCaptured)}/${fmtNum(m.shiniesSeen)}`
+            : fmtNum(m.shiniesCaptured);
+        const avgKillVal = st.avgKillSec > 0
+            ? `${String(st.avgKillSec).replace('.', ',')}s`
+            : (m.secPerKill > 0 ? `${m.secPerKill.toFixed(1).replace('.', ',')}s` : '-');
+        const capPctVal = m.kills > 0
+            ? `${m.capturePerKillPct.toFixed(1).replace(/\.0$/, '').replace('.', ',')}%`
+            : '-';
         const tiles = [
-            ['XP/h', fmtShortNum(st.xpPerHour), ''],
-            ['Lucro/h', `${profitH < 0 ? '-' : '+'}${fmtShortNum(Math.abs(profitH))}`, profitH < 0 ? 'neg' : ''],
-            ['Abates', fmtNum(st.kills), ''],
-            ['Capturas', fmtNum(st.captures), ''],
-            ['Shinies', fmtNum(st.shiniesCaptured), ''],
-            ['Tempo por abate', st.avgKillSec > 0 ? `${String(st.avgKillSec).replace('.', ',')}s` : '-', ''],
-            ['Capturas por abate', st.kills > 0 ? `${String(st.capturePerKillPct || 0).replace('.', ',')}%` : '-', ''],
+            ['XP/h', metricsApi.fmtCompact(m.xpPerHour), ''],
+            ['Lucro/h', metricsApi.signedCompact(m.netGoldPerHour), m.netGoldPerHour < 0 ? 'neg' : ''],
+            ['Abates', fmtNum(m.kills), ''],
+            ['Capturas', fmtNum(m.captures), ''],
+            ['Shinies', shinyVal, ''],
+            ['Tempo por abate', avgKillVal, ''],
+            ['Capturas por abate', capPctVal, ''],
             ['Tempo ativo', fmtUptime(st.uptimeSec), ''],
         ];
         const statsHtml = tiles.map(([k, v, cls]) => `<div${cls ? ` class="${cls}"` : ''}><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(String(v))}</dd></div>`).join('');
@@ -1455,15 +1482,54 @@ function renderPanelsGrid() {
     }
 }
 
-function fmtShortNum(n) {
-    const v = Number(n);
-    if (!Number.isFinite(v)) return '0';
-    const a = Math.abs(v);
-    const one = (x) => String(Math.round(x * 10) / 10).replace('.', ',');
-    if (a >= 1e9) return `${one(v / 1e9)} bi`;
-    if (a >= 1e6) return `${one(v / 1e6)} mi`;
-    if (a >= 1e4) return `${one(v / 1e3)} mil`;
-    return fmtNum(v);
+function getMetricsApi() {
+    const m = typeof window !== 'undefined' ? window.nexoMetrics : null;
+    if (m && typeof m.fmtCompact === 'function' && typeof m.signedCompact === 'function' && typeof m.normalizeAccountMetrics === 'function') {
+        return m;
+    }
+    const toFinite = (val, fb) => {
+        const n = Number(val);
+        return Number.isFinite(n) ? n : fb;
+    };
+    const fmtCompact = (n) => {
+        const raw = Number(n);
+        if (!Number.isFinite(raw) || raw === 0) return '0';
+        const a = Math.abs(raw);
+        if (a >= 1e12) return `${(raw / 1e12).toFixed(2).replace('.', ',')} tri`;
+        if (a >= 1e9) return `${(raw / 1e9).toFixed(2).replace('.', ',')} bi`;
+        if (a >= 1e6) return `${(raw / 1e6).toFixed(a >= 1e7 ? 1 : 2).replace('.', ',')} mi`;
+        if (a >= 1e4) return `${Math.round(raw / 1e3)} mil`;
+        if (a >= 1e3) return `${(raw / 1e3).toFixed(1).replace('.', ',')} mil`;
+        const rounded = Math.round(raw);
+        return rounded === 0 ? '0' : String(rounded);
+    };
+    const signedCompact = (n) => {
+        const raw = Number(n);
+        if (!Number.isFinite(raw) || raw === 0) return '+0';
+        const f = fmtCompact(raw);
+        if (f === '0') return '+0';
+        return raw > 0 ? `+${f}` : (f.startsWith('-') ? f : `-${f}`);
+    };
+    const normalizeAccountMetrics = (st) => {
+        const src = st && typeof st === 'object' ? st : {};
+        const xpPerHour = toFinite(src.xpPerHour, 0);
+        const netGoldPerHour = src.netGoldPerHour != null && Number.isFinite(Number(src.netGoldPerHour))
+            ? Number(src.netGoldPerHour)
+            : toFinite(src.goldPerHour, 0);
+        const captures = Math.max(0, toFinite(src.captures, 0));
+        const kills = Math.max(0, toFinite(src.kills, 0));
+        const capturePerKillPct = src.capturePerKillPct != null && Number.isFinite(Number(src.capturePerKillPct))
+            ? Number(src.capturePerKillPct)
+            : (kills > 0 ? (captures / kills) * 100 : 0);
+        const shiniesCaptured = Math.max(0, toFinite(src.shiniesCaptured, 0));
+        const shiniesSeen = Math.max(shiniesCaptured, toFinite(src.shiniesSeen, shiniesCaptured));
+        const killsPerMin = Math.max(0, toFinite(src.killsPerMin, 0));
+        const secPerKill = src.secPerKill != null && Number.isFinite(Number(src.secPerKill))
+            ? Math.max(0, Number(src.secPerKill))
+            : (killsPerMin > 0 ? 60 / killsPerMin : 0);
+        return { xpPerHour, netGoldPerHour, captures, kills, capturePerKillPct, shiniesCaptured, shiniesSeen, shiniesMissed: Math.max(0, shiniesSeen - shiniesCaptured), killsPerMin, secPerKill };
+    };
+    return { fmtCompact, signedCompact, normalizeAccountMetrics };
 }
 
 async function handlePanelCardAction(acc, act) {
@@ -1523,16 +1589,23 @@ function renderAccountSummary(host, snapshot = {}) {
     if (!host) return;
     const state = snapshot.status || 'disconnected';
     const stats = snapshot.stats || {};
+    const metricsApi = getMetricsApi();
+    const m = metricsApi.normalizeAccountMetrics(stats);
     const objective = snapshot.collection?.mode || snapshot.config?.farmObjective;
     const guide = snapshot.config?.huntGuideMetric;
-    let metric = ['XP por hora', fmtNum(stats.xpPerHour)];
+    let metric = ['XP por hora', metricsApi.fmtCompact(m.xpPerHour)];
     if (objective === 'pokedex') metric = ['Pokédex', 'Completar espécies'];
     else if (objective === 'topcatch') metric = ['Top Catch', snapshot.collection?.topCatch?.loaded
-        ? `${fmtNum(snapshot.collection.topCatch.count)} espécies na semana` : `${fmtNum(stats.captures)} capturas na sessão`];
-    else if (objective === 'bestiary') metric = ['Bestiário', `${fmtNum(stats.kills)} abates na sessão`];
+        ? `${fmtNum(snapshot.collection.topCatch.count)} espécies na semana` : `${fmtNum(m.captures)} capturas na sessão`];
+    else if (objective === 'bestiary') metric = ['Bestiário', `${fmtNum(m.kills)} abates na sessão`];
     else if (objective === 'team-pvp') metric = ['Time PvP', snapshot.collection?.targetName || 'Preparando equipe'];
-    else if (guide === 'ouro') metric = ['Lucro por hora', `${fmtNum(stats.netGoldPerHour ?? stats.goldPerHour)} gold`];
-    else if (guide === 'shiny') metric = ['Shinies na sessão', fmtNum(stats.shiniesCaptured)];
+    else if (guide === 'ouro') metric = ['Lucro por hora', `${metricsApi.signedCompact(m.netGoldPerHour)} gold`];
+    else if (guide === 'shiny') {
+        const shinyVal = m.shiniesSeen > m.shiniesCaptured
+            ? `${fmtNum(m.shiniesCaptured)}/${fmtNum(m.shiniesSeen)}`
+            : fmtNum(m.shiniesCaptured);
+        metric = ['Shinies na sessão', shinyVal];
+    }
     const pokemon = snapshot.activePokemon;
     const hunt = snapshot.trainer?.huntName;
     const entries = [

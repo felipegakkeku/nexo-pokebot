@@ -7,8 +7,9 @@
    Contrato: tudo atrás de :root:not([data-fx="off"]). Sem animação, sem JS por quadro.
    Pixel de 3 px nos fundos (tile 48 px, detalhe 168 px, horizonte 48 px de altura), 2 px nas amostras. */
 
+@layer fx {
 /* ---- Intensidade: quanto o desenho aparece e quanto os painéis deixam passar ---- */
-:root:not([data-fx="off"])[data-bg] { --px-op: .64; --bt-a-bg: 10%; --bt-a-card: 94%; }
+:root:not([data-fx="off"])[data-bg] { --px-op: .64; --px-op-scale: 1; --bt-a-bg: 10%; --bt-a-card: 94%; }
 :root:not([data-fx="off"])[data-bg][data-bg-int="sutil"] { --px-op: .38; --bt-a-bg: 28%; --bt-a-card: 98%; }
 :root:not([data-fx="off"])[data-bg][data-bg-int="forte"] { --px-op: .86; --bt-a-bg: 4%; --bt-a-card: 91%; }
 
@@ -23,7 +24,7 @@
 }
 :root:not([data-fx="off"])[data-bg] body:not(.minihud-body)::before {
   content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  opacity: var(--px-op);
+  opacity: calc(var(--px-op) * var(--px-op-scale, 1));
   background-image: var(--px-det, none), var(--px-tile, none);
   background-repeat: repeat, repeat;
   background-size: 168px 168px, 48px 48px;
@@ -32,7 +33,7 @@
 }
 :root:not([data-fx="off"])[data-bg] body:not(.minihud-body)::after {
   content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: 48px; z-index: -1; pointer-events: none;
-  opacity: var(--px-op);
+  opacity: calc(var(--px-op) * var(--px-op-scale, 1));
   background: var(--px-hor, none) repeat-x left bottom / 96px 48px;
   image-rendering: pixelated;
 }
@@ -51,10 +52,10 @@
 }
 
 :root:not([data-fx="off"])[data-theme="contraste"][data-bg] {
-  --px-op: .18; --bt-a-bg: 88%; --bt-a-card: 100%; --card: #0f0f12; --tile: #08080a;
+  --px-op-scale: 0.35; --bt-a-bg: 88%; --bt-a-card: 100%; --card: #0f0f12; --tile: #08080a;
 }
 :root:not([data-fx="off"])[data-theme="oled"][data-bg] {
-  --px-op: .32; --bt-a-bg: 72%; --bt-a-card: 98%;
+  --px-op-scale: 0.55; --bt-a-bg: 72%; --bt-a-card: 98%;
 }
 
 /* ---- Ícones pixel: máscara 12x12 pintada com currentColor; o <use> vetorial fica escondido ----
@@ -72,4 +73,5 @@
 /* contextos grandes: dobro, ainda em múltiplo inteiro */
 :root:not([data-fx="off"])[data-px] .ov-head h2 svg.ico[data-pxi] {
   width: 24px; height: 24px; -webkit-mask-size: 24px 24px; mask-size: 24px 24px;
+}
 }

@@ -44,7 +44,9 @@
         'Link copiado ✓': 'Link copied ✓',
         'Selecione a chave para copiar.': 'Select the key to copy.',
         'Selecione o link para copiar.': 'Select the link to copy.',
-        'Ou se preferir envie gold para "gake" no jogo kkkkkkk': 'Or send Gold/Orbs to "gake" in-game :)',
+        'Ou se preferir envie gold para "gake" no jogo': 'Or send Gold/Orbs to "gake" in-game',
+        'Auto-ocultar barras no topo': 'Auto-hide top bars',
+        'Opções avançadas': 'Advanced options',
         'Mais opções': 'More options',
         'Idioma / Language': 'Language / Idioma',
         'Configurações de automação': 'Automation settings',
@@ -98,10 +100,6 @@
         'Aplica esta cor a todas as contas': 'Apply this color to all accounts',
         'Cor de destaque da conta': 'Account accent color',
         'Cor da conta': 'Account color',
-        'Cenário do Pokémon': 'Pokémon backdrop',
-        'Desempenho · sem cenário': 'Performance · no scene',
-        'Ilustrado · cenário estático': 'Illustrated · static scene',
-        'Animado · cenário com partículas': 'Animated · particle scene',
         'Efeitos visuais': 'Visual effects',
         'Brilhos, bordas, camadas dos fundos e animações. Desligados deixa o visual simples e mais leve.': 'Glows, borders, background layers and animations. Off keeps the look plain and lighter.',
         'Ligados · brilhos e animações lentas': 'On · glows and slow animations',
@@ -1057,8 +1055,8 @@
         'Colar sessão': 'Paste session',
         'Recarregar sessão': 'Reload session',
         'Limpar cache embutido': 'Clear embedded cache',
-        'F12 -> Application -> Cookies: cole auth-token (twitch.tv) e/ou session_token (kick.com):': 'F12 -> Application -> Cookies: paste auth-token (twitch.tv) and/or session_token (kick.com):',
-        'Cole o JSON de "Copiar Sessão Headless" ou localStorage.getItem(\'sessao\'):': 'Paste JSON from "Copy Headless Session" or localStorage.getItem(\'sessao\'):',
+        'Cole abaixo o token de sessão da Twitch (auth-token) e/ou da Kick (session_token):': 'Paste your Twitch (auth-token) and/or Kick (session_token) session token below:',
+        'Cole abaixo o código da sessão copiado do navegador ou de outro computador:': 'Paste the session code copied from your browser or another computer below:',
         'Escolha um buff diferente por live abaixo (salva na hora):': 'Pick a custom buff per stream below (saves immediately):',
         'Lembrar de visitar o chat a cada 20 min': 'Remind me to visit chat every 20 min',
         'Conectar Twitch': 'Connect Twitch',
@@ -1662,10 +1660,12 @@
 
     const origText = new WeakMap();
     const origAttrs = new WeakMap();
+    const origDataI18n = new WeakMap();
     let origDocTitle = null;
     const TRACK_ATTRS = ['title', 'placeholder', 'aria-label'];
-    const SKIP_CONTENT_TAGS = new Set(['SCRIPT', 'STYLE', 'CODE', 'KBD', 'TEXTAREA', 'WEBVIEW']);
+    const SKIP_CONTENT_TAGS = new Set(['SCRIPT', 'STYLE', 'CODE', 'KBD', 'TEXTAREA', 'WEBVIEW', 'SVG', 'CANVAS']);
     const SKIP_ATTR_TAGS = new Set(['SCRIPT', 'STYLE', 'WEBVIEW']);
+    const TELEMETRY_ONLY_SELECTOR = '.spark, svg.spark';
 
     let currentLang = 'pt-BR';
     try {
@@ -1780,11 +1780,31 @@
     const isTextSkippedEl = (el) => {
         if (!el || el.nodeType !== 1) return false;
         if (SKIP_CONTENT_TAGS.has(el.tagName)) return true;
-        return Boolean(el.closest?.('[data-no-i18n], code, kbd, textarea, webview'));
+        return Boolean(el.closest?.(`[data-no-i18n], code, kbd, textarea, webview, ${TELEMETRY_ONLY_SELECTOR}`));
     };
 
     const touchedTexts = new Set();
     const touchedEls = new Set();
+    const touchedDataI18n = new Set();
+
+    function applyDataI18n(el) {
+        if (!el || el.nodeType !== 1) return false;
+        const key = el.getAttribute('data-i18n');
+        if (!key) return false;
+        if (currentLang === 'pt-BR') {
+            if (origDataI18n.has(el)) {
+                const orig = origDataI18n.get(el);
+                if (el.textContent !== orig) el.textContent = orig;
+                origDataI18n.delete(el);
+            }
+            return true;
+        }
+        if (!origDataI18n.has(el)) origDataI18n.set(el, el.textContent || '');
+        const target = Object.hasOwn(EXACT_EN, key) ? EXACT_EN[key] : translateString(origDataI18n.get(el));
+        if (el.textContent !== target) el.textContent = target;
+        touchedDataI18n.add(el);
+        return true;
+    }
 
     function applyTextNode(node) {
         if (!node || node.nodeType !== 3) return;
@@ -1851,7 +1871,10 @@
             return;
         }
         if (node.nodeType !== 1 || isAttrSkippedEl(node)) return;
+        if (currentLang === 'pt-BR' && node.matches?.('.wv-summary, .spark')) return;
+        if (node.matches?.(TELEMETRY_ONLY_SELECTOR)) return;
         applyElementAttrs(node);
+        if (applyDataI18n(node)) return;
         if (SKIP_CONTENT_TAGS.has(node.tagName)) return;
         for (let child = node.firstChild; child; child = child.nextSibling) {
             walkSubtree(child);
@@ -1860,10 +1883,12 @@
 
     let observer = null;
     let queued = false;
+    let rafId = null;
     const pendingNodes = new Set();
 
     function flushQueue() {
         queued = false;
+        rafId = null;
         if (currentLang !== 'en') {
             pendingNodes.clear();
             return;
@@ -1875,23 +1900,41 @@
         }
     }
 
+    function scheduleFlush() {
+        if (queued) return;
+        queued = true;
+        if (typeof requestAnimationFrame === 'function') {
+            rafId = requestAnimationFrame(flushQueue);
+        } else {
+            rafId = setTimeout(flushQueue, 0);
+        }
+    }
+
+    function shouldSkipMutationTarget(target) {
+        if (!target) return true;
+        const el = target.nodeType === 1 ? target : target.parentElement;
+        if (!el) return true;
+        if (currentLang !== 'en') return true;
+        return Boolean(el.closest?.(TELEMETRY_ONLY_SELECTOR));
+    }
+
     function ensureObserver() {
         if (observer || !document.body || typeof MutationObserver !== 'function') return;
         observer = new MutationObserver((mutations) => {
             if (currentLang !== 'en') return;
             for (const m of mutations) {
+                if (shouldSkipMutationTarget(m.target)) continue;
                 if (m.type === 'characterData') {
                     pendingNodes.add(m.target);
                 } else if (m.type === 'attributes') {
                     applyElementAttrs(m.target);
                 } else if (m.type === 'childList') {
-                    for (const added of m.addedNodes) pendingNodes.add(added);
+                    for (const added of m.addedNodes) {
+                        if (!shouldSkipMutationTarget(added)) pendingNodes.add(added);
+                    }
                 }
             }
-            if (pendingNodes.size > 0 && !queued) {
-                queued = true;
-                queueMicrotask(flushQueue);
-            }
+            if (pendingNodes.size > 0) scheduleFlush();
         });
         observer.observe(document.body, {
             childList: true,
@@ -1907,11 +1950,18 @@
             observer.disconnect();
             observer = null;
         }
+        if (rafId !== null) {
+            if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+            else clearTimeout(rafId);
+            rafId = null;
+        }
         pendingNodes.clear();
         queued = false;
     }
 
     function restoreAll() {
+        for (const el of touchedDataI18n) applyDataI18n(el);
+        touchedDataI18n.clear();
         for (const node of touchedTexts) applyTextNode(node);
         touchedTexts.clear();
         for (const el of touchedEls) applyElementAttrs(el);

@@ -407,6 +407,9 @@
         aurora: [[5, 9, 1, 't'], [15, 12, 1.1, 't'], [25, 8, 0.9, 't']],
         nebulosa: [[8, 6, 12, 'round'], [22, 8, 14, 'round']],
         crepusculo: [[6, 7, 14, 'round'], [18, 9, 16, 'round'], [28, 5, 8, 'round']],
+        lutador: [[3, 9, 2, 'rect'], [10, 12, 2, 'rect'], [18, 8, 2, 'rect'], [25, 13, 2, 'rect']],
+        venenoso: [[4, 7, 5, 'round'], [11, 10, 7, 'round'], [19, 6, 4, 'round'], [26, 9, 6, 'round']],
+        pokebola: [[6, 9, 6, 'round'], [16, 11, 8, 'round'], [26, 9, 6, 'round']],
         oceano: [[3, 5, 3, 'round'], [9, 4, 3, 'round'], [16, 6, 4, 'round'], [23, 4, 3, 'round'], [29, 5, 3, 'round']],
     };
 
@@ -1280,12 +1283,49 @@
             .##########.
             ............
         `,
+        palette: `
+            ...######...
+            ..########..
+            .##.#..#.##.
+            ##..####..##
+            #.#.####.#.#
+            ############
+            #.#.#####...
+            ##..####....
+            .#######....
+            ..######....
+            ...####.....
+            ............
+        `,
+        eyeoff: `
+            ##..........
+            .##.........
+            ..####.##...
+            ..##....##..
+            .#..###..##.
+            #..#.###..##
+            #..###.#..#.
+            .##..###..#.
+            ..##....##..
+            ...##.####..
+            .........##.
+            ..........##
+        `,
+        heartpulse: `
+            ............
+            ..###..###..
+            .#####.#####
+            ######.#####
+            #####...####
+            ..###.#.###.
+            .##.#.#.#...
+            ..###...##..
+            ...######...
+            ....####....
+            .....##.....
+            ............
+        `,
     };
-    { // olho riscado: o olho com uma diagonal
-        const er = PXI_SRC.eye.split(/\s+/).filter(Boolean).map((r) => r.split(''));
-        for (let i = 0; i < 12; i += 1) { er[i][i] = '#'; if (i + 1 < 12) er[i][i + 1] = '#'; }
-        PXI_SRC.eyeoff = er.map((r) => r.join('')).join('\n');
-    }
 
 
     // ---- conversão única: grade de letras -> data URI SVG (trechos horizontais iguais em linhas seguidas viram um <rect> só) ----
@@ -1359,7 +1399,8 @@
     }
     // fundo "Seu": mesma arte do tipo escolhido (ou ondas), recolorida com as duas cores do usuário
     function pxSyncCustom(cus) {
-        const key = `${cus.c1}|${cus.c2}|${cus.elem}`;
+        const themeKey = root.dataset.theme || 'marinho';
+        const key = `${themeKey}|${cus.c1}|${cus.c2}|${cus.elem}`;
         if (key === pxCustomKey) return;
         pxCustomKey = key;
         if (!pxCustomEl) pxCustomEl = pxEl('nexoPixelCustom');
@@ -1564,6 +1605,7 @@
     function setTheme(theme) {
         const t = applyThemeDom(theme);
         try { localStorage.setItem('nexo.theme', t); } catch { /* ignore */ }
+        pxSync();
         syncThemePref(t);
     }
     // O processo principal guarda o tema para pintar o fundo das janelas antes de o CSS carregar.
@@ -1655,7 +1697,10 @@
 
     // Outras janelas (pop-out e mini-HUD) acompanham a troca de tema e cores
     window.addEventListener('storage', (ev) => {
-        if (ev.key === 'nexo.theme') applyThemeDom(ev.newValue || 'marinho');
+        if (ev.key === 'nexo.theme') {
+            applyThemeDom(ev.newValue || 'marinho');
+            pxSync();
+        }
         if (ev.key === 'nexo.accent' && !document.querySelector('.acc-tab, .popout-acc')) setAccent(ev.newValue || 'azul');
         if (ev.key === 'nexo.accentByAcc') {
             accMap = readAccMap();
