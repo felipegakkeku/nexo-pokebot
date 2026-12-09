@@ -54,11 +54,12 @@
     const mixHex = (a, b, t) => { const x = hex2rgb(a); const y = hex2rgb(b); return rgb2hex(x.map((v, i) => v + (y[i] - v) * t)); };
     // paleta escura derivada das duas cores do fundo "Seu"
     function customPal(c1, c2) {
-        const ink = '#080d17';
+        const ink = getComputedStyle(root).getPropertyValue('--bt-ink').trim() || '#0c1420';
+        const baseInk = /^#[0-9a-f]{6}$/i.test(ink) ? ink : '#0c1420';
         const mid = mixHex(c1, c2, 0.5);
         return {
-            o: mixHex(ink, c1, 0.05), d: mixHex(ink, c1, 0.12), b: mixHex(ink, c1, 0.2), m: mixHex(ink, c1, 0.34),
-            l: mixHex(ink, mid, 0.55), h: mixHex(mid, '#ffffff', 0.6), a: mixHex(ink, c2, 0.55), c: mixHex(ink, c1, 0.45),
+            o: mixHex(baseInk, c1, 0.05), d: mixHex(baseInk, c1, 0.12), b: mixHex(baseInk, c1, 0.2), m: mixHex(baseInk, c1, 0.34),
+            l: mixHex(baseInk, mid, 0.55), h: mixHex(mid, '#ffffff', 0.6), a: mixHex(baseInk, c2, 0.55), c: mixHex(baseInk, c1, 0.45),
         };
     }
 
@@ -1555,10 +1556,14 @@
         }
     }
 
-    function setTheme(theme) {
+    function applyThemeDom(theme) {
         const t = THEMES.includes(theme) ? theme : 'marinho';
         if (t === 'marinho') delete root.dataset.theme;
         else root.dataset.theme = t;
+        return t;
+    }
+    function setTheme(theme) {
+        const t = applyThemeDom(theme);
         try { localStorage.setItem('nexo.theme', t); } catch { /* ignore */ }
         syncThemePref(t);
     }
@@ -1598,16 +1603,27 @@
     const saveAccMap = () => { try { localStorage.setItem('nexo.accentByAcc', JSON.stringify(accMap)); } catch { /* ignore */ } };
     const accountAccent = (acc) => accMap[String(acc)] || 'azul';
     // Cor de identidade da conta em notificações e atividades: nunca repete entre contas, mesmo com "mesma cor para todas".
-    // A primeira conta com a cor fica com ela; as seguintes que repetirem pegam a próxima cor livre da paleta.
+    // Passada 1 reserva a cor explícita de quem não colidiu ainda (evita roubar a escolha da Conta 3 quando 1 e 2 repetem);
+    // Passada 2 preenche apenas as colisões com as próximas cores livres da paleta.
     function accountIdentity(acc) {
+        const assigned = {};
         const used = new Set();
-        for (const k of ['1', '2', '3', '4']) {
-            let c = accMap[k] || 'azul';
-            if (used.has(c)) c = ACC_DEFAULT.concat(ACCENTS).find((x) => !used.has(x)) || c;
-            used.add(c);
-            if (k === String(acc)) return c;
+        const keys = ['1', '2', '3', '4'];
+        for (const k of keys) {
+            const c = accMap[k] || 'azul';
+            if (!used.has(c)) {
+                assigned[k] = c;
+                used.add(c);
+            }
         }
-        return accMap[String(acc)] || 'azul';
+        const pool = ACC_DEFAULT.concat(ACCENTS);
+        for (const k of keys) {
+            if (assigned[k]) continue;
+            const free = pool.find((x) => !used.has(x)) || accMap[k] || 'azul';
+            assigned[k] = free;
+            used.add(free);
+        }
+        return assigned[String(acc)] || accMap[String(acc)] || 'azul';
     }
     function setAccountAccent(acc, accent, all = false) {
         const a = ACCENTS.includes(accent) ? accent : 'azul';
@@ -1638,11 +1654,15 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready, { once: true });
     else ready();
 
-    // Outras janelas (pop-out e mini-HUD) acompanham a troca de tema
+    // Outras janelas (pop-out e mini-HUD) acompanham a troca de tema e cores
     window.addEventListener('storage', (ev) => {
-        if (ev.key === 'nexo.theme') setTheme(ev.newValue || 'marinho');
+        if (ev.key === 'nexo.theme') applyThemeDom(ev.newValue || 'marinho');
         if (ev.key === 'nexo.accent' && !document.querySelector('.acc-tab, .popout-acc')) setAccent(ev.newValue || 'azul');
-        if (ev.key === 'nexo.accentByAcc') accMap = readAccMap();
+        if (ev.key === 'nexo.accentByAcc') {
+            accMap = readAccMap();
+            if (!document.querySelector('.acc-tab, .popout-acc')) paintAccent(accMap['1']);
+            window.dispatchEvent(new Event('nexo:accent-change'));
+        }
         if (ev.key === 'nexo.fx') applyFx();
         if (ev.key === 'nexo.font') applyFont();
         if (ev.key === 'nexo.backdrop' || ev.key === 'nexo.backdropCustom' || ev.key === 'nexo.backdropInt') applyBackdrop();

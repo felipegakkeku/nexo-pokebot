@@ -379,6 +379,7 @@
         <summary class="grid-tb-btn">Exibir</summary>
         <div class="monitor-display-options">
           <fieldset id="monitorDisplayOptions"><legend>Dados nas telas das contas</legend></fieldset>
+          <fieldset id="monitorTilesOptions"><legend>Quadros do resumo</legend></fieldset>
           <fieldset class="monitor-sort-fieldset">
             <legend>Ordem das contas</legend>
             <select id="accSortSelect" class="acc-sort-sel" aria-label="Ordenar contas" title="Organiza a ordem visual das contas sem alterar os vínculos 1 a 4">
@@ -765,7 +766,7 @@
                   <label class="toggle-item with-sub"><input type="checkbox" id="cCaidos" /><span class="toggle-copy"><span>Capturar Pokémon caídos</span><span class="toggle-sub">O shiny é sorteado no arremesso: toda bola jogada é uma chance (funciona também no Modo Economia do jogo com 0% GPU)</span></span></label>
                   <label class="toggle-item with-sub"><input type="checkbox" id="cBallEconomy" /><span class="toggle-copy"><span>Economizar Pokébolas</span><span class="toggle-sub warn">Pode deixar escapar shiny: o shiny é sorteado no arremesso e bola mais fraca segura menos. Desligado, todo Pokémon de nível alto recebe Ultra Ball.</span></span></label>
                   <label class="toggle-item"><input type="checkbox" id="cNativeHeal" /> Usar cura e Revive do jogo</label>
-                  <label class="toggle-item"><input type="checkbox" id="cRevivePotionCombo" checked /> Usar Poção logo após Revive normal (205 = 10% HP)</label>
+                  <label class="toggle-item"><input type="checkbox" id="cRevivePotionCombo" checked /> Poção após Revive comum</label>
                 </div>
                 <div class="form-grid cfg-block">
                   <div class="field"><label for="cBall">Bola dos arremessos</label>
@@ -778,7 +779,7 @@
                       <option value="beast">Beast Ball</option>
                     </select>
                   </div>
-                  <div class="field"><label for="cBallMaxGoldPerThrow">Teto de gold por arremesso comum (0 = sem limite)</label><input type="number" id="cBallMaxGoldPerThrow" min="0" max="1000000" value="0" /></div>
+                  <div class="field"><label for="cBallMaxGoldPerThrow">Teto por arremesso</label><input type="number" id="cBallMaxGoldPerThrow" min="0" max="1000000" value="0" /></div>
                 </div>
                 <div class="chip-section" id="cfgChips">
                   <div class="chip-group">
@@ -909,7 +910,7 @@
               <div class="cfg-zone">
                 <div class="cfg-group-title">Equipe</div>
                 <div class="toggle-list">
-                  <label class="toggle-item"><input type="checkbox" id="cAutoTeamManage" /> Auto-gestão da equipe (teto Nv+5 exceto Starter / HP baixo / fraqueza)</label>
+                  <label class="toggle-item"><input type="checkbox" id="cAutoTeamManage" /> Auto-gestão da equipe</label>
                   <label class="toggle-item"><input type="checkbox" id="cAutoSeasonalSwap" /> Auto-troca para Pokémon do Dia Sazonal (Mapa)</label>
                 </div>
                 <div class="cfg-group-title">PvP ranqueado</div>
@@ -947,7 +948,7 @@
                       </select>
                     </label>
                   </div>
-                  <label class="toggle-item"><input type="checkbox" id="cAutoOferendaOnFull" /> Girar Oferenda com 5 Pokémon elegíveis do mesmo tipo quando o Depot estiver em alerta</label>
+                  <label class="toggle-item"><input type="checkbox" id="cAutoOferendaOnFull" /> Auto-Oferenda se Depot lotar</label>
                   <div class="dep-block">
                     <p class="hint-text" id="autoOferendaActivity"></p>
                   </div>
@@ -1022,7 +1023,7 @@
                   </div>
                 </div>
                 <div class="cfg-group-title">Canais</div>
-                <div class="form-grid">
+                <div class="form-grid cfg-block">
                   <div class="field"><label for="cLiveMaxTw">Lives Twitch</label><input type="number" id="cLiveMaxTw" min="1" max="12" /></div>
                   <div class="field"><label for="cLiveMaxKk">Lives Kick</label><input type="number" id="cLiveMaxKk" min="1" max="12" /></div>
                   <div class="field"><label for="cLiveCustomTw">Canais extras Twitch</label><input type="text" id="cLiveCustomTw" placeholder="ex: canal1, canal2" /></div>
@@ -1035,7 +1036,7 @@
               <h3>Conexão e modo economia</h3>
               <div class="cfg-zone">
                 <div class="toggle-list">
-                  <label class="toggle-item with-sub" title="Corta o feed de campo no servidor no modo Headless (economiza banda, mas o bot passa a achar os caídos pelos eventos de batalha e pode perder alguns; no jogo embutido o Modo Economia visual já preserva a captura com 0% GPU)"><input type="checkbox" id="cEconomy" /><span class="toggle-copy"><span>Ativar economia do servidor</span><span class="toggle-sub warn">Limita: corta o feed de campo no Headless e acha os caídos pelo fallback de batalha (pode perder alguns)</span></span></label>
+                  <label class="toggle-item with-sub"><input type="checkbox" id="cEconomy" /><span class="toggle-copy"><span>Ativar economia do servidor</span><span class="toggle-sub warn">Limita: corta o feed de campo no Headless e acha os caídos pelo fallback de batalha (pode perder alguns)</span></span></label>
                   <label class="toggle-item with-sub"><input type="checkbox" id="cEconomyPingOnly" /><span class="toggle-copy"><span>Só enviar ping no modo economia</span><span class="toggle-sub warn">Limita: pausa captura, restock, passe, prey e /hunt (mantém só a conexão viva e as lives)</span></span></label>
                   <label class="toggle-item"><input type="checkbox" id="cStandby" /> Entrar em espera no erro 4001</label>
                 </div>
@@ -1091,7 +1092,7 @@
                       <option value="1.6">1.6</option>
                     </select>
                   </div>
-                  <div class="field"><label for="acNotaMin">Nota mín. (0 desliga)</label><input type="number" id="acNotaMin" min="0" max="10" step="any" value="0" /></div>
+                  <div class="field"><label for="acNotaMin">Nota mín.</label><input type="number" id="acNotaMin" min="0" max="10" step="any" value="0" /></div>
                 </div>
                 <details>
                   <summary>IV mínimo por atributo</summary>
@@ -1307,7 +1308,7 @@
                     <button type="button" class="btn sm" id="btnSniperScanNow" data-icon="refresh">Buscar agora</button>
                   </div>
                 </div>
-                <label class="toggle-item"><input type="checkbox" id="cSniperHideLotteryPopup" checked /> Ocultar janela de "Sorteio da Liberação" na tela do jogo</label>
+                <label class="toggle-item"><input type="checkbox" id="cSniperHideLotteryPopup" checked /> Ocultar popup de Sorteio no jogo</label>
               </div>
               <div class="form-grid" style="margin-top:8px;">
                 <div class="field"><label for="cSniperInterval">Varredura (seg)</label><input type="number" id="cSniperInterval" min="10" max="300" step="5" value="30" /></div>
@@ -1501,14 +1502,13 @@
               </div>
               <div class="sound-event" data-sound-event="shinyMiss">
                 <div class="sound-event-head">
-                  <span class="alert-ev-name" data-icon="sparkles">Shiny visto e não capturado</span>
+                  <span class="alert-ev-name" data-icon="sparkles" title="Uma bola revelou um shiny, mas não fechou a captura e ele saiu do campo.">Shiny visto e não capturado</span>
                   <span class="alert-channels">
                     <label class="ch-chk" title="Tocar som"><input type="checkbox" data-snd-toggle="shinyMiss" /> Som</label>
                     <label class="ch-chk" title="Aviso dentro do Hub"><input type="checkbox" data-alert-ch="toast" data-alert-ev="shinyMiss" /> Hub</label>
                     <label class="ch-chk" title="Aviso do Windows quando o Hub não está em foco"><input type="checkbox" data-alert-ch="os" data-alert-ev="shinyMiss" /> Windows</label>
                   </span>
                 </div>
-                <div class="sound-event-sub">Uma bola revelou um shiny, mas não fechou a captura e ele saiu do campo com o corpo.</div>
                 <div class="sound-event-vol" data-snd-vol-row="shinyMiss">
                   <span class="sound-event-vol-lbl">Volume</span>
                   <input type="range" min="0" max="100" step="5" value="100" data-snd-vol="shinyMiss" aria-label="Volume do alerta: Shiny visto e não capturado" />
@@ -1535,7 +1535,6 @@
                     <label class="ch-chk" title="Aviso do Windows quando o Hub não está em foco"><input type="checkbox" data-alert-ch="os" data-alert-ev="shinyCaught" /> Windows</label>
                   </span>
                 </div>
-                <div class="sound-event-sub">Uma das contas capturou um shiny.</div>
                 <div class="sound-event-vol" data-snd-vol-row="shinyCaught">
                   <span class="sound-event-vol-lbl">Volume</span>
                   <input type="range" min="0" max="100" step="5" value="100" data-snd-vol="shinyCaught" aria-label="Volume do alerta: Shiny capturado" />
@@ -1555,14 +1554,13 @@
               </div>
               <div class="sound-event" data-sound-event="capture">
                 <div class="sound-event-head">
-                  <span class="alert-ev-name" data-icon="pokeball">Captura</span>
+                  <span class="alert-ev-name" data-icon="pokeball" title="Som suave em capturas comuns (no máximo 1 a cada 0,7 s).">Captura</span>
                   <span class="alert-channels">
                     <label class="ch-chk" title="Tocar som"><input type="checkbox" data-snd-toggle="capture" /> Som</label>
                     <label class="ch-chk" title="Aviso dentro do Hub"><input type="checkbox" data-alert-ch="toast" data-alert-ev="capture" /> Hub</label>
                     <label class="ch-chk" title="Aviso do Windows quando o Hub não está em foco"><input type="checkbox" data-alert-ch="os" data-alert-ev="capture" /> Windows</label>
                   </span>
                 </div>
-                <div class="sound-event-sub">Um "plim" baixinho a cada captura comum (no máximo um a cada 0,7 s). Shiny tem som próprio.</div>
                 <div class="sound-event-vol" data-snd-vol-row="capture">
                   <span class="sound-event-vol-lbl">Volume</span>
                   <input type="range" min="0" max="100" step="5" value="35" data-snd-vol="capture" aria-label="Volume do alerta: Captura" />
@@ -1582,14 +1580,13 @@
               </div>
               <div class="sound-event" data-sound-event="collectionCatch">
                 <div class="sound-event-head">
-                  <span class="alert-ev-name" data-icon="star">Pokémon na Coleção</span>
+                  <span class="alert-ev-name" data-icon="star" title="Quando uma captura vai direto para a Coleção (Auto-Coleção).">Pokémon na Coleção</span>
                   <span class="alert-channels">
                     <label class="ch-chk" title="Tocar som"><input type="checkbox" data-snd-toggle="collectionCatch" /> Som</label>
                     <label class="ch-chk" title="Aviso dentro do Hub"><input type="checkbox" data-alert-ch="toast" data-alert-ev="collectionCatch" /> Hub</label>
                     <label class="ch-chk" title="Aviso do Windows quando o Hub não está em foco"><input type="checkbox" data-alert-ch="os" data-alert-ev="collectionCatch" /> Windows</label>
                   </span>
                 </div>
-                <div class="sound-event-sub">Quando um Pokémon capturado vai direto para a Coleção (Auto-Coleção).</div>
                 <div class="sound-event-vol" data-snd-vol-row="collectionCatch">
                   <span class="sound-event-vol-lbl">Volume</span>
                   <input type="range" min="0" max="100" step="5" value="100" data-snd-vol="collectionCatch" aria-label="Volume do alerta: Pokémon na Coleção" />
@@ -1609,14 +1606,13 @@
               </div>
               <div class="sound-event" data-sound-event="rareDrop">
                 <div class="sound-event-head">
-                  <span class="alert-ev-name" data-icon="gift">Drop raro</span>
+                  <span class="alert-ev-name" data-icon="gift" title="Outland, ovo shiny, boss e outros itens raros.">Drop raro</span>
                   <span class="alert-channels">
                     <label class="ch-chk" title="Tocar som"><input type="checkbox" data-snd-toggle="rareDrop" /> Som</label>
                     <label class="ch-chk" title="Aviso dentro do Hub"><input type="checkbox" data-alert-ch="toast" data-alert-ev="rareDrop" /> Hub</label>
                     <label class="ch-chk" title="Aviso do Windows quando o Hub não está em foco"><input type="checkbox" data-alert-ch="os" data-alert-ev="rareDrop" /> Windows</label>
                   </span>
                 </div>
-                <div class="sound-event-sub">Item raro caiu (Outland, ovo shiny, boss e parecidos).</div>
                 <div class="sound-event-vol" data-snd-vol-row="rareDrop">
                   <span class="sound-event-vol-lbl">Volume</span>
                   <input type="range" min="0" max="100" step="5" value="100" data-snd-vol="rareDrop" aria-label="Volume do alerta: Drop raro" />
@@ -1636,14 +1632,13 @@
               </div>
               <div class="sound-event" data-sound-event="error">
                 <div class="sound-event-head">
-                  <span class="alert-ev-name" data-icon="alert">Erro na conta</span>
+                  <span class="alert-ev-name" data-icon="alert" title="Falha de sessão, desconexão ou erro do bot.">Erro na conta</span>
                   <span class="alert-channels">
                     <label class="ch-chk" title="Tocar som"><input type="checkbox" data-snd-toggle="error" /> Som</label>
                     <label class="ch-chk" title="Aviso dentro do Hub"><input type="checkbox" data-alert-ch="toast" data-alert-ev="error" /> Hub</label>
                     <label class="ch-chk" title="Aviso do Windows quando o Hub não está em foco"><input type="checkbox" data-alert-ch="os" data-alert-ev="error" /> Windows</label>
                   </span>
                 </div>
-                <div class="sound-event-sub">Falha de sessão, desconexão ou erro do bot.</div>
                 <div class="sound-event-vol" data-snd-vol-row="error">
                   <span class="sound-event-vol-lbl">Volume</span>
                   <input type="range" min="0" max="100" step="5" value="100" data-snd-vol="error" aria-label="Volume do alerta: Erro na conta" />
@@ -1670,7 +1665,6 @@
                     <label class="ch-chk" title="Aviso do Windows quando o Hub não está em foco"><input type="checkbox" data-alert-ch="os" data-alert-ev="chest" /> Windows</label>
                   </span>
                 </div>
-                <div class="sound-event-sub">Caixinha da Twitch liberada para resgatar.</div>
                 <div class="sound-event-vol" data-snd-vol-row="chest">
                   <span class="sound-event-vol-lbl">Volume</span>
                   <input type="range" min="0" max="100" step="5" value="100" data-snd-vol="chest" aria-label="Volume do alerta: Caixinha +50 na live" />
@@ -1697,7 +1691,6 @@
                     <label class="ch-chk" title="Aviso do Windows quando o Hub não está em foco"><input type="checkbox" data-alert-ch="os" data-alert-ev="vote" /> Windows</label>
                   </span>
                 </div>
-                <div class="sound-event-sub">O Vote & Ganhe do IdleHub.io liberou.</div>
                 <div class="sound-event-vol" data-snd-vol-row="vote">
                   <span class="sound-event-vol-lbl">Volume</span>
                   <input type="range" min="0" max="100" step="5" value="100" data-snd-vol="vote" aria-label="Volume do alerta: Voto diário liberado" />

@@ -688,27 +688,36 @@ test('maximiza pelo cabeçalho e permite ocultar e restaurar os controles da Gra
     assert.ok(!window.document.documentElement.hasAttribute('data-hide-grid-actions'));
 });
 
-test('a faixa compacta de PvP aparece e some com a fila mesmo quando o PR fica igual', async (t) => {
+test('a barra de PvP fica fixa no resumo, atualiza a fila sem sumir e pode ser ocultada', async (t) => {
     const accounts = savedAccounts();
     accounts[1].gameIntel = { pvpMeta: { rankIntel: { pr: 1759, inQueue: false }, monitor: { rankLabel: 'diamante', queued: false } } };
-    const { element, click, waitFor, snapshots } = await mountHub(t, accounts);
+    const { window, element, click, change, waitFor, snapshots } = await mountHub(t, accounts);
     await click('#btnToggleEmbedded');
     await click('[data-view="grid"]');
     await click('#btnGridSummaryDensity');
     const summary = element('#wv-summary-1');
     assert.equal(summary.hidden, false);
     assert.equal(summary.dataset.sumDensity, 'full');
-    assert.equal(summary.querySelector('.wv-sum-pvp'), null);
 
-    snapshots[1].gameIntel.pvpMeta.rankIntel.inQueue = true;
-    await waitFor(() => summary.querySelector('.wv-sum-pvp'), 'faixa exibida ao entrar na fila');
-    const strip = summary.querySelector('.wv-sum-pvp');
-    assert.match(strip.textContent, /diamante.*1\.759 PR.*Na fila/s);
+    let strip = summary.querySelector('.wv-sum-pvp');
+    assert.ok(strip, 'faixa exibida de forma estável quando há dados de PvP');
+    assert.match(strip.textContent, /diamante.*1\.759 PR.*Fora da fila/s);
     assert.doesNotMatch(strip.textContent, /sem partidas/);
     assert.equal(strip.querySelector('.pvp-row'), null);
 
+    snapshots[1].gameIntel.pvpMeta.rankIntel.inQueue = true;
+    await waitFor(() => /Na fila/.test(summary.querySelector('.wv-sum-pvp')?.textContent || ''), 'status atualizado ao entrar na fila');
     snapshots[1].gameIntel.pvpMeta.rankIntel.inQueue = false;
-    await waitFor(() => !summary.querySelector('.wv-sum-pvp'), 'faixa removida ao sair da fila');
+    await waitFor(() => /Fora da fila/.test(summary.querySelector('.wv-sum-pvp')?.textContent || ''), 'faixa permanece estável ao sair da fila');
+
+    // Pode ocultar direto pelo X da barra de PvP e restaurar pelo Exibir
+    await click('#wv-summary-1 [data-monitor-hide="pvp"]');
+    assert.match(window.document.documentElement.dataset.monitorHidden || '', /\bpvp\b/);
+    assert.equal(element('[data-monitor-section="pvp"]').checked, false);
+    await click('#monitorDisplay summary');
+    await change('[data-monitor-section="pvp"]', true);
+    assert.doesNotMatch(window.document.documentElement.dataset.monitorHidden || '', /\bpvp\b/);
+    assert.ok(summary.querySelector('.wv-sum-pvp'));
 });
 
 test('Grade mostra mais eventos e destaca apenas o último entre as contas visíveis', async (t) => {
@@ -1008,6 +1017,7 @@ test('cartões ocultam, recolhem, alternam resumo e registro preserva cores dist
     const now = Date.now();
     accounts[1].logs = [{ id: 1, ts: now - 10, kind: 'catch', text: 'Capturado: Pikachu' }];
     accounts[2].logs = [{ id: 2, ts: now - 5, kind: 'catch', text: 'Capturado: Snover' }];
+    accounts[1].stats = { kills: 5, captures: 0 };
     const { window, element, click, change } = await mountHub(t, accounts);
     const doc = window.document;
 
@@ -1035,21 +1045,42 @@ test('cartões ocultam, recolhem, alternam resumo e registro preserva cores dist
     await click('#tab-activity [data-card-show="activityLog"]');
     assert.ok(!actCard.classList.contains('card-off'));
 
-    // Grade: modo compacto e completo mostram gráficos de XP, Lucro e Capturas; sum-x fecha quadro
+    // Grade: modo compacto e completo mostram gráficos de XP, Lucro e Capturas; ferramentas dos quadros ficam em Exibir
     await click('#btnToggleEmbedded');
     await click('[data-view="grid"]');
     const compactSparks = doc.querySelectorAll('#wv-summary-1 .compact-metrics .spark');
     assert.equal(compactSparks.length, 3);
     await click('#btnGridSummaryDensity');
+    assert.equal(doc.querySelector('#wv-summary-1 .sum-tools'), null);
+    assert.equal(doc.querySelector('#wv-summary-1 .sum-closed'), null);
     assert.equal(doc.querySelectorAll('#wv-summary-1 .sum-tile .spark').length, 3);
+    const capTileText = element('#wv-summary-1 .sum-tile[data-sum-tile="catch"]').textContent;
+    assert.equal((capTileText.match(/sem capturas ainda/gi) || []).length, 1);
+
     await click('#wv-summary-1 .sum-x[data-sum-id="xp"]');
     assert.equal(doc.querySelector('#wv-summary-1 .sum-tile[data-sum-tile="xp"]'), null);
-    await click('#wv-summary-1 [data-sum-act="show"][data-sum-id="xp"]');
+    await click('#monitorDisplay summary');
+    assert.equal(element('#monitorTilesOptions [data-sum-tile-toggle="xp"]').checked, false);
+    await change('#monitorTilesOptions [data-sum-tile-toggle="xp"]', true);
     assert.ok(doc.querySelector('#wv-summary-1 .sum-tile[data-sum-tile="xp"]'));
+    await click('#monitorTilesOptions [data-sum-act="edit"]');
+    assert.equal(element('#monitorDisplay').open, false);
+    assert.ok(doc.querySelector('#wv-summary-1 .sum-edit-bar'));
+    await click('#wv-summary-1 .sum-edit-bar [data-sum-act="edit"]');
+    assert.equal(doc.querySelector('#wv-summary-1 .sum-edit-bar'), null);
 
     // Resumo das contas mostra os 3 gráficos (XP/h, Lucro/h, Capturas)
     await click('[data-view="panels-grid"]');
     assert.equal(doc.querySelectorAll('.pcard[data-acc="1"] .pcard-spark .spark').length, 3);
+
+    // RESUMO_CARDS inclui hunt/sniper e exclui link; clicar em <h3> dentro de Configurações não recolhe o cartão
+    assert.ok(doc.querySelector('.card[data-card="hunt"] [data-card-act="dense"]'));
+    assert.ok(doc.querySelector('.card[data-card="sniper"] [data-card-act="dense"]'));
+    assert.equal(doc.querySelector('.card[data-card="link"] [data-card-act="dense"]'), null);
+    await click('#btnSettings');
+    await click('#automationSettingsBody .card[data-card="hunt"] h3');
+    assert.equal(element('#automationSettingsBody .card[data-card="hunt"]').classList.contains('is-collapsed'), false);
+    await click('#automationSettings button[aria-label="Fechar configurações"]');
 
     // Ordem fica dentro de Exibir e seletor de fonte funciona independente de efeitos
     assert.ok(element('#monitorDisplay').contains(element('#accSortSelect')));
@@ -1061,4 +1092,19 @@ test('cartões ocultam, recolhem, alternam resumo e registro preserva cores dist
     assert.notEqual(doc.documentElement.dataset.fx, 'off');
     await change('#fontMode', 'pixel');
     assert.equal(doc.documentElement.dataset.font, undefined);
+
+    // accountIdentity preserva a cor explícita de uma conta posterior quando anteriores colidem
+    await change('#automationSettingsAccount', '1');
+    await click('[data-accent-pick="esmeralda"]');
+    await change('#automationSettingsAccount', '2');
+    await click('[data-accent-pick="esmeralda"]');
+    await change('#automationSettingsAccount', '3');
+    await click('[data-accent-pick="azul"]');
+    await change('#automationSettingsAccount', '4');
+    await click('[data-accent-pick="violeta"]');
+    assert.equal(window.nexoIcons.accountIdentity(1), 'esmeralda');
+    assert.notEqual(window.nexoIcons.accountIdentity(2), 'esmeralda');
+    assert.notEqual(window.nexoIcons.accountIdentity(2), 'azul');
+    assert.equal(window.nexoIcons.accountIdentity(3), 'azul');
+    assert.equal(window.nexoIcons.accountIdentity(4), 'violeta');
 });

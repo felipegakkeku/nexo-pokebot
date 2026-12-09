@@ -109,7 +109,7 @@
             const actBtn = s.status === 'bridge'
                 ? `<button type="button" class="mh-act" data-mh-act="focus" data-acc="${acc}" title="Mostrar jogo no Hub" aria-label="Mostrar Conta ${acc} no Hub">↗</button>`
                 : `<button type="button" class="mh-act" data-mh-act="${running ? 'pause' : 'start'}" data-acc="${acc}" title="${running ? 'Pausar automação' : 'Retomar automação'}" aria-label="${running ? 'Pausar' : 'Retomar'} Conta ${acc}">${running ? 'Ⅱ' : '▶'}</button>`;
-            const accColor = window.nexoIcons?.accountAccent?.(acc) || 'azul';
+            const accColor = window.nexoIcons?.accountIdentity?.(acc) || window.nexoIcons?.accountAccent?.(acc) || 'azul';
             rows.push(`<li class="mh-row ${cls}" data-acc="${acc}" data-acc-color="${esc(accColor)}" role="button" tabindex="0" aria-label="Mostrar Conta ${acc} no Hub" title="${esc(tipParts.join('\n'))}">
                 <span class="mh-num">${acc}</span>
                 ${poke && spUrl ? `<img class="mh-sprite" alt="" src="${spUrl}" data-sprite-dex="${dex}" data-sprite-shiny="${poke.shiny ? '1' : '0'}" />` : '<span class="mh-sprite"></span>'}
@@ -186,6 +186,7 @@
     });
     $('mhOpen').addEventListener('click', () => void window.pokeHub.showMain());
     $('mhClose').addEventListener('click', () => void window.pokeHub.closeMiniHud());
+    window.addEventListener('nexo:accent-change', () => void tick());
     void tick();
     setInterval(tick, 2000);
 })();

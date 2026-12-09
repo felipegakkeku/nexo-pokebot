@@ -330,7 +330,7 @@
         ['events', 'Eventos'],
         ['buffs', 'Buffs das lives'],
         ['drops', 'Drops'],
-        ['pvp', 'Fila de PvP'],
+        ['pvp', 'Barra de PvP'],
     ];
 
     function syncMonitorVisibility() {
@@ -432,8 +432,28 @@
             renderPcardsExtra();
             renderWvSummaries();
         });
+        renderMonitorTilesMenu();
+        $('monitorTilesOptions')?.addEventListener('change', (event) => {
+            const tileId = event.target?.dataset?.sumTileToggle;
+            if (!tileId) return;
+            if (event.target.checked) sumPrefs.hidden = sumPrefs.hidden.filter((x) => x !== tileId);
+            else if (!sumPrefs.hidden.includes(tileId)) sumPrefs.hidden = [...sumPrefs.hidden, tileId];
+            saveSumPrefs();
+            renderMonitorTilesMenu();
+            renderWvSummaries();
+        });
         document.addEventListener('click', (event) => {
-            if (menu.open && !menu.contains(event.target)) menu.open = false;
+            const hideBtn = event.target.closest?.('[data-monitor-hide]');
+            if (!hideBtn) return;
+            const id = hideBtn.dataset.monitorHide;
+            const inp = document.querySelector(`#monitorDisplayOptions [data-monitor-section="${id}"]`);
+            if (inp?.checked) inp.click();
+        });
+        document.addEventListener('click', (event) => {
+            if (!menu.open) return;
+            const path = event.composedPath?.();
+            if (path ? path.includes(menu) : (!event.target?.isConnected || menu.contains(event.target))) return;
+            menu.open = false;
         });
         menu.addEventListener('keydown', (event) => {
             if (event.key !== 'Escape' || !menu.open) return;
@@ -629,21 +649,19 @@
         }
         if (!stagePrefs.hidden.includes('graphs') && !stagePrefs.hidden.includes('kpis')) {
             set('xpSpark', sparkSvg(hist[acc].map((p) => p.xpRate), 'xp'));
-            set('goldSpark', sparkSvg(hist[acc].map((p) => p.goldRate), 'gold'));
+            const goldTone = Number(st.netGoldPerHour ?? st.goldPerHour ?? 0) < 0 ? 'neg' : 'gold';
+            set('goldSpark', sparkSvg(hist[acc].map((p) => p.goldRate), goldTone));
             set('capSpark', sparkSvg(hist[acc].map((p) => p.capPerKill), 'catch'));
         }
         set('kills', fmtCompact(st.kills));
         set('killsSub', `${String(st.killsPerMin || 0).replace('.', ',')}/min · ${st.avgKillSec ? `${String(st.avgKillSec).replace('.', ',')}s cada` : '-'}`);
         set('shiny', `${Number(st.shiniesCaptured || 0)}<small> / ${Number(st.shiniesSeen || 0)}</small>`);
-        set('shinySub', Number(st.shiniesMissed || 0)
-            ? `${st.shiniesMissed} escaparam`
-            : `${fmtNum(st.ballsThrown || 0)} bolas`);
-        const avgKillTxt = st.avgKillSec > 0 ? `${String(st.avgKillSec).replace('.', ',')}s` : '-';
+        const slMissed = Number(st.shiniesMissed || 0);
+        set('shinySub', slMissed ? `${slMissed} escap${slMissed > 1 ? 'aram' : 'ou'}` : '');
         const ballPerCapTxt = Number(st.ballsPerCapture || 0) > 0 ? `${String(st.ballsPerCapture).replace('.', ',')}` : '-';
         const invTotals = inventoryTotals(s);
         set('metaStrip',
-            `<span title="Tempo médio por abate">Abate: <b>${avgKillTxt}</b></span>` +
-            `<span title="Taxa de capturas por abate">Cap/ab: <b>${slCapPctVal}</b></span>` +
+            `<span title="Bolas lançadas na sessão">Bolas lançadas: <b>${fmtNum(st.ballsThrown || 0)}</b></span>` +
             `<span title="Média de bolas lançadas por captura">Bolas/cap: <b>${ballPerCapTxt}</b></span>` +
             `<span title="Bolas em estoque na mochila">Bolas: <b>${fmtCompact(invTotals.balls)}</b></span>` +
             `<span title="Poções de cura em estoque">Poções: <b>${fmtCompact(invTotals.potions)}</b></span>` +
@@ -1579,7 +1597,7 @@
                 for (const p of PANELS) scroll.append(panelEl(p));
                 holder.remove();
                 pane.classList.remove('docked');
-                const active = document.querySelector('.subtab.active')?.dataset.subtab || 'overview';
+                const active = dockCols[focusCol] || document.querySelector('.subtab.active')?.dataset.subtab || 'overview';
                 document.querySelectorAll('.tab-panel').forEach((el) => el.classList.toggle('hidden', el.id !== `tab-${active}`));
                 document.querySelectorAll('.subtab').forEach((b) => b.classList.toggle('active', b.dataset.subtab === active));
             }
@@ -1746,11 +1764,12 @@
         if (Array.isArray(l.dockCols)) { dockCols = [...l.dockCols]; dockWeights = [...(l.dockWeights || [])]; sanitizeCols(); saveDock(); }
         if (l.dockWidth) { dockWidth = l.dockWidth; LS.set('nexo.activityDockW', dockWidth); }
         if (l.hudPos) setHudPos(l.hudPos);
-        if (l.cards) { cardState = l.cards; sanitizeCards(); saveCards(); applyCards(); }
+        if (l.cards) { cardState = l.cards; sanitizeCards(); saveCards(); }
         if (l.paneW != null) { paneW = Number(l.paneW) || 0; LS.set('nexo.paneW', paneW); applyPaneWidth(); }
         setActivityPinned(Boolean(l.activityPinned));
         if (l.viewMode && l.viewMode !== viewMode) setViewMode(l.viewMode);
         else { applyGridLayout(); renderGridToolbar(); buildDock(); }
+        if (l.cards) applyCards();
         renderAll();
     }
     function renderLayoutSelect() {
@@ -2060,10 +2079,9 @@
         cRestockPotion: 'Qual poção comprar no restock. "Mais econômica" calcula o gold por HP que cada poção cura de verdade no Pokémon ativo e compra e usa a que rende mais: em Pokémon de muito HP a Small vira uma por segundo e sai mais cara que uma Hyper ou Ultimate. Automático usa a primeira marcada no Auto-Heal.',
         cReserve: 'O restock nunca deixa o gold abaixo deste valor.',
         cTargetRevives: 'Quantos revives manter. 0 desliga a compra.',
-        cGuideMode: 'Acompanha a recomendação do /hunt: só avisa ou troca de hunt sozinho, sempre no tempo exato de saída de combate.',
+        cBallEconomy: 'Escolhe Poké/Great/Super Ball para poupar ouro em Pokémon comuns; desligue para arremessar sempre a bola máxima e maximizar shinies.',
         cGuideMetric: 'O que o /hunt deve priorizar ao recomendar hunt. "Otimizado" junta o melhor XP/h com a maior captura/h (média das duas, de 0 a 100).',
-        cFarmObjective: 'Alterna entre farm normal, Completar Pokédex, Modo Top Catch e Bestiário (degraus 25k/50k/100k).',
-        cFarmObjectiveFocus: 'Define qual trajeto do /hunt priorizar ao escolher o próximo mapa da Pokédex ou Top Catch (XP/h, Ouro/h, Shiny/h, Otimizado: XP + captura, ou menor nível).',
+        colFocusSelect: 'Define qual trajeto do /hunt priorizar ao escolher o próximo mapa da Pokédex ou Top Catch (XP/h, Ouro/h, Shiny/h, Otimizado: XP + captura, ou menor nível).',
         cAutoCraftShinyEgg: 'Fabrica automaticamente um Ovo Shiny sempre que juntar 10 fragmentos.',
         cAutoSacrificeRedeem: 'Resgata automaticamente a barra de Sacrifício ao atingir >= 50 pontos (sem boost ativo).',
         cAutoOferendaOnFull: 'Gira com cinco Pokémon elegíveis do mesmo tipo quando o Depot estiver em alerta ou cheio.',
@@ -2083,20 +2101,31 @@
         cTrainerAutoEvolve: 'Evolui automaticamente Pokémon em treino na fila ou Coleção apenas em evoluções lineares seguras (nunca evolui shinies).',
         cAdvisorEnabled: 'Junta as vendas do histórico global do mercado numa base local (compartilhada entre as contas) e compara com depot, sacrifício e evolução. Só sugere: nada é vendido sozinho.',
         cDropRoute: 'Decide o destino dos drops que caírem após ligar, considerando evolução final sem mega até o nível 2.500. Nunca mexe em equipe, coleção, casa, Exp. Share, fila do Treinador ou inicial.',
-        acAutoVendaDepot: 'A Auto-Coleção guarda Pokémon que atendem a pelo menos um critério e pode mover do Depot. Com Auto-Venda ligada, capturas fora da regra podem ser vendidas automaticamente pelo jogo.',
+        acAutoVendaDepot: 'Com Auto-Venda ligada, capturas que não atendem às regras da Auto-Coleção podem ser vendidas automaticamente ao entrar no Depot.',
     };
+    const GROUP_TIPS = [
+        ['#colModeRow', 'Alterna entre farm normal, Completar Pokédex, Modo Top Catch, Bestiário e Time PvP.'],
+        ['#huntGuideRow', 'Acompanha a recomendação do /hunt: só avisa ou troca de hunt sozinho fora de combate.'],
+        ['#preyCollectCard .auto-col-intro', 'A Auto-Coleção guarda Pokémon que atendem a pelo menos um critério e pode mover do Depot.'],
+    ];
+    function addTipBtn(tip) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'tip tip-after';
+        b.dataset.tip = tip;
+        b.setAttribute('aria-label', `Sobre esta opção: ${tip}`);
+        b.innerHTML = IC('info');
+        return b;
+    }
     function installTips() {
         for (const [id, tip] of Object.entries(TIPS)) {
             const input = $(id);
             if (!input) continue;
-            const host = input.closest('.toggle-item') || input.closest('.pill-chk') || input.closest('.field')?.querySelector('label');
+            const host = input.closest('.toggle-item') || input.closest('.pill-chk')
+                || input.closest('.col-focus-row')?.querySelector('label')
+                || input.closest('.field')?.querySelector('label');
             if (!host || host.nextElementSibling?.classList.contains('tip') || host.parentElement?.classList.contains('tip-row')) continue;
-            const b = document.createElement('button');
-            b.type = 'button';
-            b.className = 'tip tip-after';
-            b.dataset.tip = tip;
-            b.setAttribute('aria-label', `Sobre esta opção: ${tip}`);
-            b.innerHTML = IC('info');
+            const b = addTipBtn(tip);
             // Label e dica ficam num par (.tip-row): a dica é irmã do label, não filha (botão dentro de label vira nome
             // acessível do campo e alvo de clique duplo), e o par continua sendo um item só da grade e do .dep-block.
             const row = document.createElement('div');
@@ -2105,6 +2134,15 @@
             row.append(host, b);
             const label = input.closest('.toggle-item');
             if (label) label.removeAttribute('title');
+        }
+        for (const [selector, tip] of GROUP_TIPS) {
+            const target = document.querySelector(selector);
+            if (!target) continue;
+            const title = target.classList.contains('auto-col-intro')
+                ? target.previousElementSibling?.querySelector('b')
+                : target.previousElementSibling;
+            if (!title || title.querySelector('.tip') || title.nextElementSibling?.classList.contains('tip')) continue;
+            title.append(addTipBtn(tip));
         }
         // texto auxiliar que não é aviso vira só dica; aviso aparece quando a opção está ligada
         document.querySelectorAll('.cfg-zone .toggle-sub:not(.warn), #trainerCard .toggle-sub:not(.warn), #advisorCard .adv-intro, #preyCollectCard .auto-col-intro').forEach((el) => el.classList.add('moved-to-tip'));
@@ -2115,22 +2153,30 @@
             tipPop = document.createElement('div');
             tipPop.className = 'tip-pop';
             tipPop.setAttribute('role', 'tooltip');
+            tipPop.setAttribute('popover', 'manual');
             document.body.append(tipPop);
         }
-        (btn.closest('dialog') || document.body).append(tipPop);
+        if (tipPop.parentElement !== document.body) document.body.append(tipPop);
         tipPop.textContent = btn.dataset.tip;
         tipPop.hidden = false;
+        try { tipPop.showPopover?.(); } catch { /* popover unsupported */ }
         const r = btn.getBoundingClientRect();
-        const w = Math.min(320, window.innerWidth - 24);
-        tipPop.style.maxWidth = `${w}px`;
-        const left = Math.min(window.innerWidth - w - 12, Math.max(12, r.left - 12));
+        const maxW = Math.min(320, window.innerWidth - 24);
+        tipPop.style.maxWidth = `${maxW}px`;
+        const pr = tipPop.getBoundingClientRect();
+        const pw = pr.width || maxW;
+        const left = Math.min(window.innerWidth - pw - 12, Math.max(12, r.left - 12));
         tipPop.style.left = `${left}px`;
         const below = r.bottom + 8;
         tipPop.style.top = `${below}px`;
         const h = tipPop.getBoundingClientRect().height;
         if (below + h > window.innerHeight - 8) tipPop.style.top = `${Math.max(8, r.top - h - 8)}px`;
     }
-    const hideTip = () => { if (tipPop) tipPop.hidden = true; };
+    const hideTip = () => {
+        if (!tipPop) return;
+        try { tipPop.hidePopover?.(); } catch { /* popover unsupported */ }
+        tipPop.hidden = true;
+    };
 
     // ===== S4: "Enquanto você estava fora" =====
     const AWAY_MIN_MS = 30 * 60_000;
@@ -2514,6 +2560,7 @@
         dialog.addEventListener('close', () => {
             void flushSave();
             restoreSettingsContent();
+            applyCards();
             if (settingsAccount !== activeAccount) resetConnectionImports();
             settingsAccount = null;
             buildDock();
@@ -2533,6 +2580,10 @@
         const theme = window.nexoIcons?.getTheme() || 'marinho';
         const accent = window.nexoIcons?.accountAccent?.(editingAccount()) || window.nexoIcons?.getAccent() || 'azul';
         document.querySelectorAll('[data-theme-pick]').forEach((b) => b.setAttribute('aria-checked', b.dataset.themePick === theme ? 'true' : 'false'));
+        const fx = window.nexoIcons?.getFx?.() || 'on';
+        if ($('fxMode') && $('fxMode').value !== fx) $('fxMode').value = fx;
+        const font = window.nexoIcons?.getFont?.() || 'pixel';
+        if ($('fontMode') && $('fontMode').value !== font) $('fontMode').value = font;
         const bg = window.nexoIcons?.getBackdrop?.() || 'liso';
         document.querySelectorAll('[data-bg-pick]').forEach((b) => b.setAttribute('aria-checked', b.dataset.bgPick === bg ? 'true' : 'false'));
         $('bgCustom')?.classList.toggle('hidden', bg !== 'custom');
@@ -2585,6 +2636,7 @@
         if (ev.key === 'Escape') {
             if ($('hubOverlay')) { closeOverlay(); return; }
             for (const name of Object.keys(POPOVERS)) setPopover(name, false);
+            document.querySelectorAll('.card-move[open]').forEach((d) => { d.open = false; });
             hideTip();
             return;
         }
@@ -2657,11 +2709,13 @@
             }
             const list = hist[acc];
             const spark = extra.querySelector('.pcard-spark');
-            const sparkSig = `${list.length}|${list[list.length - 1]?.t || 0}`;
+            const pGoldRate = Number(list[list.length - 1]?.goldRate ?? snapshots[acc]?.stats?.netGoldPerHour ?? 0);
+            const pGoldTone = pGoldRate < 0 ? 'neg' : 'gold';
+            const sparkSig = `${list.length}|${list[list.length - 1]?.t || 0}|${pGoldTone}`;
             if (!stagePrefs.hidden.includes('graphs') && !stagePrefs.hidden.includes('kpis') && spark.dataset.sig !== sparkSig) {
                 spark.dataset.sig = sparkSig;
                 spark.innerHTML = `<div class="pcard-spark-item"><span>${IC('zap')}XP/h</span>${sparkSvg(list.map((p) => p.xpRate), 'xp')}</div>`
-                    + `<div class="pcard-spark-item"><span>${IC('coins')}Lucro/h</span>${sparkSvg(list.map((p) => p.goldRate), 'gold')}</div>`
+                    + `<div class="pcard-spark-item"><span>${IC('coins')}Lucro/h</span>${sparkSvg(list.map((p) => p.goldRate), pGoldTone)}</div>`
                     + `<div class="pcard-spark-item"><span>${IC('pokeball')}Capturas</span>${sparkSvg(list.map((p) => p.capPerKill), 'catch')}</div>`;
             }
             const buffs = flatBuffsHtml(acc);
@@ -2669,10 +2723,10 @@
             if (bbox.innerHTML !== buffs) bbox.innerHTML = buffs;
             const evs = recentEvents(acc, 6);
             const ul = extra.querySelector('.pcard-events');
-            const sig = evs.map((e) => e.id).join(',') + Math.floor(Date.now() / 30_000);
+            const accColor = window.nexoIcons?.accountIdentity?.(acc) || 'azul';
+            const sig = `${accColor}|${evFilter.join(',')}|${evs.map((e) => e.id).join(',')}|${Math.floor(Date.now() / 30_000)}`;
             if (ul.dataset.sig !== sig) {
                 ul.dataset.sig = sig;
-                const accColor = window.nexoIcons?.accountIdentity?.(acc) || 'azul';
                 ul.innerHTML = evs.map((e) => {
                     const meta = classifyLogEntry(e);
                     return `<li class="ev ${esc(meta.vKind)}" data-acc="${acc}" data-acc-color="${esc(accColor)}">${IC(meta.icon)}<span class="ev-text">${evTextHtml(meta.cleanText)}</span><time>${relTime(e.ts)}</time></li>`;
@@ -2730,9 +2784,24 @@
     let sumDragId = null;
     const saveSumPrefs = () => LS.set('nexo.sumTiles', sumPrefs);
 
+    function renderMonitorTilesMenu() {
+        const box = $('monitorTilesOptions');
+        if (!box) return;
+        const hasDiff = sumPrefs.hidden.length > 0 || sumPrefs.order.some((id, i) => SUM_TILE_IDS[i] !== id);
+        box.innerHTML = `<legend>Quadros do resumo</legend>
+          <div class="monitor-tiles-actions">
+            <button type="button" class="sum-tool${sumEdit ? ' on' : ''}" data-sum-act="edit" aria-pressed="${sumEdit}" title="Arraste os quadros para mudar a ordem">${sumEdit ? 'Concluir reorganização' : 'Reorganizar quadros'}</button>
+            ${hasDiff ? '<button type="button" class="sum-tool" data-sum-act="reset" title="Voltar à ordem e aos quadros padrão">Padrão</button>' : ''}
+          </div>
+          <div class="monitor-tiles-grid">${sumPrefs.order.map((id) => {
+              const checked = !sumPrefs.hidden.includes(id);
+              return `<label><input type="checkbox" data-sum-tile-toggle="${id}"${checked ? ' checked' : ''} /> ${esc(sumTileLabel(id))}</label>`;
+          }).join('')}</div>`;
+    }
+
     function sumTileHtml(id, c) {
         const { acc, st, hd, graphs, uptimeTxt, killsPerMin, inv } = c;
-        const top = (icon, text, trend = '') => `<div class="hero-top"><span class="hero-lbl">${IC(icon)}${text}</span>${trend}</div>`;
+        const top = (icon, text, extra = '') => `<div class="hero-top"><span class="hero-lbl">${IC(icon)}${text}</span>${extra}</div>`;
         const val = (v, attr = '') => `<div class="hero-vbox"><div class="hero-val"${attr}>${v}</div></div>`;
         const sub = (t) => (t ? `<div class="hero-sub">${t}</div>` : '');
         const sess = (t) => (t ? `<div class="hero-sub hero-sess">${t}</div>` : '');
@@ -2742,23 +2811,27 @@
         let title = '';
         let body = '';
         if (id === 'xp') {
-            title = 'XP do Pokémon por hora desde o início da sessão.';
+            title = `XP do Pokémon por hora desde o início da sessão. Treinador: +${fmtCompact(st.xpTrainerGained || 0)} (${fmtCompact(st.xpTrainerPerHour)}/h).`;
             body = top('zap', 'XP/h', trendHtml(trendOf(acc, 'xpRate'))) + val(fmtCompact(st.xpPerHour))
-                + sub(`Treinador ${fmtCompact(st.xpTrainerPerHour)}/h`)
-                + sess(`Sessão <b>${fmtCompact(st.xpGained)}</b> · treinador +${fmtCompact(st.xpTrainerGained || 0)}`)
+                + sub(`Trein. ${fmtCompact(st.xpTrainerPerHour)}/h`)
+                + sess(`Sessão <b>${fmtCompact(st.xpGained)}</b>`)
                 + graph('xpRate', 'xp');
         } else if (id === 'gold') {
             tone = `gold ${hd.gold < 0 ? 'neg' : 'pos'}`;
-            title = 'Ouro ganho menos o gasto em itens, por hora.';
+            title = `Ouro ganho menos o gasto em itens, por hora. Bruto: +${fmtCompact(st.goldGained || 0)} · Gasto: ${fmtCompact(st.spentGold || 0)}.`;
             body = top('coins', 'Lucro/h', trendHtml(trendOf(acc, 'goldRate'))) + val(signed(hd.gold))
-                + sess(`Sessão <b>${signed(Number(st.netGold ?? st.goldGained ?? 0))}</b> · bruto +${fmtCompact(st.goldGained || 0)} · gasto ${fmtCompact(st.spentGold || 0)}`)
+                + sess(`Sessão <b>${signed(Number(st.netGold ?? st.goldGained ?? 0))}</b>`)
                 + graph('goldRate', hd.gold < 0 ? 'neg' : 'gold');
         } else if (id === 'catch') {
-            title = 'Capturas na sessão e taxa de capturas por abate.';
-            body = top('pokeball', 'Capturas', trendHtml(trendOf(acc, 'capPerKill')))
-                + val(`${fmtCompact(hd.caps)}<span class="hero-rate-pill" title="Capturas por abate">${hd.capPctTxt} / abate</span>`)
-                + sub(`${hd.kpcTxt}${hd.capPerHour > 0 ? ` · ${fmtCompact(hd.capPerHour)}/h` : ''}`)
-                + sess(hd.timePerCapTxt ? `Tempo por captura ${hd.timePerCapTxt}` : 'Sem capturas ainda')
+            title = `Capturas na sessão e taxa por abate (${hd.capPctTxt}).${hd.timePerCapTxt ? ` Tempo por captura: ${hd.timePerCapTxt}.` : ''}`;
+            const kpcShort = Number(st.killsPerCapture || 0) > 0
+                ? `~${String(st.killsPerCapture).replace('.', ',')} ab/cap${hd.capPerHour > 0 ? ` · ${fmtCompact(hd.capPerHour)}/h` : ''}`
+                : hd.kpcTxt;
+            const ratePill = `<span class="hero-rate-pill" title="Capturas por abate">${hd.capPctTxt}</span>`;
+            body = top('pokeball', 'Capturas', `${ratePill}${trendHtml(trendOf(acc, 'capPerKill'))}`)
+                + val(fmtCompact(hd.caps))
+                + sub(kpcShort)
+                + sess(hd.timePerCapTxt ? `Tempo/cap ${hd.timePerCapTxt}` : '')
                 + graph('capPerKill', 'catch');
         } else if (id === 'shiny') {
             tone = `shiny${hd.missed ? ' has-miss' : ''}`;
@@ -2768,27 +2841,27 @@
                 const url = pokemonSpriteUrl(o.speciesId, true, dex, o.name);
                 return url ? `<img src="${url}" data-sprite-dex="${dex}" data-sprite-shiny="1" alt="${esc(o.name)}" title="${esc(o.name)} · ${relTime(o.ts)}" loading="lazy" />` : '';
             }).join('');
+            const missTag = hd.missed ? `<span class="miss-tag" title="Vistos e não capturados">${hd.missed} escap${hd.missed > 1 ? 'aram' : 'ou'}</span>` : '';
             body = top('sparkles', 'Shinies') + val(`${Number(st.shiniesCaptured || 0)}<small> / ${Number(st.shiniesSeen || 0)} vistos</small>`)
-                + (sprites ? `<div class="hero-sprites">${sprites}</div>` : sub('Nenhum capturado ainda'))
-                + (hd.missed ? `<span class="miss-tag" title="Vistos e não capturados">${hd.missed} escap${hd.missed > 1 ? 'aram' : 'ou'}</span>` : '');
+                + (sprites ? `<div class="hero-sprites">${sprites}${missTag}</div>` : `<div class="hero-sub hero-miss-row"><span>Nenhum capturado</span>${missTag}</div>`);
         } else if (id === 'kills') {
             body = top('swords', 'Abates') + val(fmtNum(st.kills))
-                + sub(killsPerMin > 0 ? `${killsPerMin.toFixed(1).replace('.', ',')}/min` : 'aguardando abates')
-                + sess(avgKill !== '-' ? `${avgKill} por abate` : '');
+                + sub(killsPerMin > 0 ? `${killsPerMin.toFixed(1).replace('.', ',')}/min` : 'aguardando')
+                + sess(avgKill !== '-' ? `${avgKill}/abate` : '');
         } else if (id === 'time') {
-            body = top('activity', 'Tempo por abate') + val(avgKill)
-                + sub(`Capturas por abate ${hd.capPctTxt}`)
-                + sess(Number(st.killsPerCapture || 0) > 0 ? `${String(st.killsPerCapture).replace('.', ',')} abates por captura` : '');
+            const kpc = Number(st.killsPerCapture || 0);
+            body = top('activity', 'Tempo/abate') + val(avgKill)
+                + sub(`Cap/abate ${hd.capPctTxt}`)
+                + sess(kpc > 0 ? `${String(kpc).replace('.', ',')} ab/cap` : '');
         } else if (id === 'uptime') {
-            body = top('clock', 'Ativo') + val(uptimeTxt, ' data-sum-uptime') + sub('nesta sessão');
+            body = top('clock', 'Ativo') + val(uptimeTxt, ' data-sum-uptime');
         } else if (id === 'balls') {
             const bpc = Number(st.ballsPerCapture || 0);
             body = top('pokeball', 'Bolas') + val(fmtCompact(st.ballsThrown || 0))
-                + sub(bpc > 0 ? `${String(st.ballsPerCapture).replace('.', ',')} por captura` : 'sem capturas ainda')
-                + sess('lançadas na sessão');
+                + sub(bpc > 0 ? `${String(st.ballsPerCapture).replace('.', ',')}/cap` : '-');
         } else if (id === 'stock') {
             body = top('package', 'Estoque') + val(`${fmtCompact(inv.balls)}<small> bolas</small>`)
-                + sub(`Poções <b>${fmtCompact(inv.potions)}</b>`) + sess(`Revives <b>${fmtCompact(inv.revives)}</b>`);
+                + sub(`Poções <b>${fmtCompact(inv.potions)}</b> · Revives <b>${fmtCompact(inv.revives)}</b>`);
         }
         return `<div class="hero sum-tile ${tone}" data-sum-tile="${id}"${sumEdit ? ' draggable="true"' : ''}${title ? ` title="${esc(title)}"` : ''}>`
             + `${body}<button type="button" class="sum-x" data-sum-act="hide" data-sum-id="${id}" title="Fechar este quadro" aria-label="Fechar o quadro ${esc(sumTileLabel(id))}">×</button></div>`;
@@ -2797,14 +2870,17 @@
     function sumPanelHtml(c) {
         const visible = sumPrefs.order.filter((id) => !sumPrefs.hidden.includes(id));
         const closed = sumPrefs.order.filter((id) => sumPrefs.hidden.includes(id));
+        const editBar = sumEdit
+            ? `<div class="sum-edit-bar">
+                <span class="sum-edit-hint">Arraste os quadros</span>
+                <button type="button" class="sum-tool on" data-sum-act="edit" aria-pressed="true">Concluir</button>
+                <button type="button" class="sum-tool" data-sum-act="reset" title="Voltar à ordem e aos quadros padrão">Padrão</button>
+              </div>
+              ${closed.length ? `<div class="sum-closed"><span>Fechados:</span>${closed.map((id) => `<button type="button" data-sum-act="show" data-sum-id="${id}" title="Trazer o quadro de volta">+ ${esc(sumTileLabel(id))}</button>`).join('')}</div>` : ''}`
+            : '';
         return `<div class="sum-tilebox${sumEdit ? ' editing' : ''}" data-monitor-block="kpis">
-          <div class="sum-tools"><span class="sum-tools-ttl">Desempenho</span>
-            <button type="button" class="sum-tool${sumEdit ? ' on' : ''}" data-sum-act="edit" aria-pressed="${sumEdit}" title="Arraste os quadros para mudar a ordem">${sumEdit ? 'Concluir' : 'Reorganizar'}</button>
-            <button type="button" class="sum-tool${c.graphs ? ' on' : ''}" data-sum-act="graphs" aria-pressed="${c.graphs}" title="Mostrar ou ocultar os gráficos">Gráficos</button>
-            ${sumEdit ? '<button type="button" class="sum-tool" data-sum-act="reset" title="Voltar à ordem e aos quadros padrão">Padrão</button>' : ''}
-          </div>
-          ${closed.length ? `<div class="sum-closed"><span>Fechados:</span>${closed.map((id) => `<button type="button" data-sum-act="show" data-sum-id="${id}" title="Trazer o quadro de volta">+ ${esc(sumTileLabel(id))}</button>`).join('')}</div>` : ''}
-          <div class="sum-tiles">${visible.map((id) => sumTileHtml(id, c)).join('') || '<div class="sum-empty">Todos os quadros estão fechados.</div>'}</div>
+          ${editBar}
+          <div class="sum-tiles">${visible.map((id) => sumTileHtml(id, c)).join('') || '<div class="sum-empty">Todos os quadros estão ocultos. Reative em Exibir.</div>'}</div>
         </div>`;
     }
 
@@ -2817,13 +2893,18 @@
         if (act === 'hide' && id) { if (!sumPrefs.hidden.includes(id)) sumPrefs.hidden = [...sumPrefs.hidden, id]; }
         else if (act === 'show' && id) sumPrefs.hidden = sumPrefs.hidden.filter((x) => x !== id);
         else if (act === 'reset') sumPrefs = { order: [...SUM_TILE_IDS], hidden: [] };
-        else if (act === 'edit') sumEdit = !sumEdit;
-        else if (act === 'graphs') {
-            // o mesmo interruptor do menu Exibir: um só lugar decide se os gráficos aparecem
+        else if (act === 'edit') {
+            sumEdit = !sumEdit;
+            if (sumEdit && a.closest('#monitorDisplay')) {
+                const menu = $('monitorDisplay');
+                if (menu) menu.open = false;
+            }
+        } else if (act === 'graphs') {
             document.querySelector('#monitorDisplayOptions [data-monitor-section="graphs"]')?.click();
             return;
         } else return;
         saveSumPrefs();
+        renderMonitorTilesMenu();
         renderWvSummaries();
     });
     document.addEventListener('dragstart', (ev) => {
@@ -2861,6 +2942,7 @@
         sumDragId = null;
         document.querySelectorAll('.sum-tile.dragging, .sum-tile.drop-target').forEach((el) => el.classList.remove('dragging', 'drop-target'));
         for (const acc of ACCOUNTS) { const b = $(`wv-summary-${acc}`); if (b) delete b.dataset.sig; }
+        renderMonitorTilesMenu();
         renderWvSummaries();
     });
 
@@ -2896,8 +2978,11 @@
             const hd = density === 'full' ? heroData(acc) : null;
             const pvpm = s.gameIntel?.pvpMeta;
             const pvpMon = pvpm?.monitor;
+            const pvpPr = Number(pvpm?.rankIntel?.pr || 0);
             const pvpQueued = Boolean(pvpMon?.queued || pvpm?.rankIntel?.inQueue);
-            const showPvp = density === 'full' && pvpQueued;
+            const pvpQueueCfg = Boolean(s.config?.pvpQueueEnabled);
+            const hasPvpData = Boolean(pvpQueued || pvpPr > 0 || pvpMon?.rankLabel || pvpMon?.games > 0 || pvpQueueCfg);
+            const showPvp = density === 'full' && hasPvpData;
 
             let content = box.querySelector('.monitor-summary');
             if (!content) {
@@ -2937,7 +3022,7 @@
                 hd ? hd.sig : '',
                 showPvp,
                 density === 'full' ? [sumPrefs.order.join(','), sumPrefs.hidden.join(','), sumEdit, inventoryTotals(s).balls, inventoryTotals(s).potions, inventoryTotals(s).revives, st.ballsThrown, st.ballsPerCapture, st.netGold, st.goldGained].join(':') : '',
-                showPvp ? [pvpm?.rankIntel?.pr, pvpMon?.rankLabel, pvpMon?.games, pvpMon?.wins, pvpMon?.losses, pvpMon?.netPr, (pvpMon?.recent || []).join('')].join(':') : '',
+                showPvp ? [pvpQueued, pvpQueueCfg, pvpPr, pvpMon?.rankLabel, pvpMon?.games, pvpMon?.wins, pvpMon?.losses, pvpMon?.netPr, (pvpMon?.recent || []).join('')].join(':') : '',
             ].join('|');
             // O tempo ativo muda todo segundo: fica fora da assinatura e é trocado só no próprio
             // texto, em vez de redesenhar o resumo inteiro (4 telas x 1 vez por segundo).
@@ -3003,7 +3088,7 @@
 
             const dropsHtml = `<div class="wv-sum-drops" data-monitor-block="drops">${hitDrops.length
                 ? `Drops: ${hitDrops.map((d) => `${escapeHtml(d.name)} x${d.qty}`).join(' · ')}`
-                : 'Drops da sessão: nenhum ainda'}</div>`;
+                : 'Drops: nenhum'}</div>`;
 
             const buffsSection = buffs
                 ? `<div class="pcard-buffs wv-sum-buffs" data-monitor-block="buffs">${buffs}</div>`
@@ -3015,14 +3100,16 @@
 
             let pvpHtml = '';
             if (showPvp) {
-                const pvpPr = Number(pvpm?.rankIntel?.pr || 0);
                 const recent = (pvpMon?.recent || []).map((win) => win ? 'Vitória' : 'Derrota').join(', ');
                 const net = Number(pvpMon?.netPr || 0);
                 const score = pvpMon?.games > 0
                     ? `<span class="pvp-score" title="${recent ? `Últimas partidas: ${recent}. ` : ''}Saldo: ${net >= 0 ? '+' : ''}${Math.round(net)} PR"><span class="pvp-w" aria-label="vitórias">✓ ${fmtNum(pvpMon.wins)}</span> <span class="pvp-l" aria-label="derrotas">✗ ${fmtNum(pvpMon.losses)}</span></span>`
                     : '';
+                const pill = pvpQueued
+                    ? '<span class="pvp-pill on">Na fila</span>'
+                    : (pvpQueueCfg ? '<span class="pvp-pill wait">Aguardando</span>' : '<span class="pvp-pill off">Fora da fila</span>');
                 pvpHtml = `<div class="wv-sum-pvp" data-monitor-block="pvp">
-                  <span class="pvp-ttl">${IC('swords')}PvP</span>${pvpMon?.rankLabel ? `<b class="pvp-rank" data-liga="${String(pvpMon.rankLabel).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '')}">${escapeHtml(pvpMon.rankLabel)}</b>` : ''}${pvpPr > 0 ? `<b class="pvp-pr">${fmtNum(pvpPr)} PR</b>` : ''}${score}<span class="pvp-pill on">Na fila</span>
+                  <span class="pvp-ttl">${IC('swords')}PvP</span>${pvpMon?.rankLabel ? `<b class="pvp-rank" data-liga="${String(pvpMon.rankLabel).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '')}">${escapeHtml(pvpMon.rankLabel)}</b>` : ''}${pvpPr > 0 ? `<b class="pvp-pr">${fmtNum(pvpPr)} PR</b>` : ''}${score}${pill}<button type="button" class="wv-pvp-hide" data-monitor-hide="pvp" title="Ocultar barra de PvP (reative em Exibir)" aria-label="Ocultar barra de PvP">×</button>
                 </div>`;
             }
 
@@ -3397,7 +3484,7 @@
     }
     const DEFAULT_ORDER = {};
     // Cards com versão resumida: o CSS esconde o que é detalhe em .card.is-resumo.
-    const RESUMO_CARDS = new Set(['poke', 'buffs', 'collection', 'perf', 'events', 'drops', 'inv', 'capture', 'buy', 'daily', 'autoEvents', 'team', 'econ', 'lives', 'link', 'prey', 'utilities', 'trainer', 'advisor', 'alerts', 'conn', 'liveStats', 'channels', 'activityLog', 'shinyFeed']);
+    const RESUMO_CARDS = new Set(['poke', 'buffs', 'collection', 'perf', 'events', 'drops', 'inv', 'presets', 'hunt', 'capture', 'buy', 'daily', 'autoEvents', 'team', 'econ', 'lives', 'prey', 'utilities', 'trainer', 'auction', 'sniper', 'advisor', 'alerts', 'conn', 'liveStats', 'channels', 'activityLog', 'shinyFeed']);
     const dockCardAnchors = new Map();
     const cardAtAnchor = new Map();
     function panelCards(panel) {
@@ -3415,8 +3502,9 @@
         const groups = new Map();
         for (const source of dockCols) {
             for (const card of panelCards(panelEl(source))) {
+                const isHidden = cardState.hidden.includes(card.dataset.card);
                 const panel = cardState.columns[card.dataset.card];
-                const body = panel !== source && dockCols.includes(panel) ? panelEl(panel)?.closest('.dock-col-body') : null;
+                const body = !isHidden && panel !== source && dockCols.includes(panel) ? panelEl(panel)?.closest('.dock-col-body') : null;
                 const anchor = dockCardAnchors.get(card);
                 if (!body) {
                     if (anchor) {
@@ -3484,17 +3572,20 @@
             document.body.classList.remove('dragging-card');
             dragCard = null;
         };
+        const clearDrag = () => {
+            if (!dragCard) document.querySelectorAll('.card[draggable="true"]').forEach((c) => { c.draggable = false; });
+        };
         document.addEventListener('pointerdown', (ev) => {
             const grip = ev.target.closest('[data-card-act="drag"]');
             const card = grip?.closest('.card[data-card]');
-            if (card) card.draggable = true;
+            if (card && !card.closest('#automationSettings')) card.draggable = true;
         });
-        document.addEventListener('pointerup', () => {
-            if (!dragCard) document.querySelectorAll('.card[draggable="true"]').forEach((c) => { c.draggable = false; });
-        });
+        document.addEventListener('pointerup', clearDrag);
+        document.addEventListener('pointercancel', clearDrag);
         document.addEventListener('dragstart', (ev) => {
+            if (ev.target.closest?.('input, textarea, select')) return;
             const card = ev.target.closest?.('.card[data-card][draggable="true"]');
-            if (!card) return;
+            if (!card || card.closest('#automationSettings')) return;
             dragCard = card;
             ev.dataTransfer.effectAllowed = 'move';
             try { ev.dataTransfer.setData('text/plain', card.dataset.card); } catch { /* ignore */ }
@@ -3577,6 +3668,7 @@
         const collapsed = new Set(cardState.collapsed);
         const resumo = new Set(cardState.resumo);
         document.querySelectorAll('.card[data-card]').forEach((card) => {
+            if (card.classList.contains('settings-mounted')) return;
             const k = card.dataset.card;
             const short = RESUMO_CARDS.has(k) && resumo.has(k);
             card.classList.toggle('is-resumo', short);
@@ -3590,13 +3682,16 @@
             card.querySelector('[data-card-act="collapse"]')?.setAttribute('aria-expanded', String(!collapsed.has(k)));
         });
         document.querySelectorAll('.tab-panel > .cards-restore').forEach((bar) => {
-            const keys = panelCards(bar.parentElement).filter((card) => card.classList.contains('card-off')).map((card) => card.dataset.card);
+            const pCards = panelCards(bar.parentElement);
+            const keys = pCards.filter((card) => card.classList.contains('card-off')).map((card) => card.dataset.card);
             const custom = Boolean(cardState.order[bar.parentElement.id]);
-            bar.classList.toggle('hidden', !keys.length && !custom);
+            const panelKey = bar.parentElement.id.slice('tab-'.length);
+            const moved = pCards.some((card) => cardState.columns[card.dataset.card] && cardState.columns[card.dataset.card] !== panelKey);
+            bar.classList.toggle('hidden', !keys.length && !custom && !moved);
             const html = (keys.length
                 ? `<span>${IC('eyeoff')}Cards fechados:</span>${keys.map((k) => `<button type="button" class="filter-pill" data-card-show="${esc(k)}" title="Mostrar de novo">${escapeHtml(CARD_LABEL[k] || k)}</button>`).join('')}`
                 : '')
-                + (custom ? `<button type="button" class="link-btn cards-reset" data-card-reset="${esc(bar.parentElement.id)}" title="Volta os cards desta aba para a ordem original">Ordem padrão</button>` : '');
+                + (custom || moved ? `<button type="button" class="link-btn cards-reset" data-card-reset="${esc(bar.parentElement.id)}" title="Volta os cards desta aba para a ordem original">Ordem padrão</button>` : '');
             if (bar.dataset.sig !== html) { bar.dataset.sig = html; bar.innerHTML = html; }
         });
         updateCardMoves();
@@ -3619,6 +3714,8 @@
             const source = cardSource(card);
             const destinations = dockActive() && dockCols.includes(source) ? dockCols : [];
             move.hidden = siblings.length < 2 && destinations.length < 2;
+            const grip = card.querySelector('.card-grip');
+            if (grip) grip.hidden = siblings.length < 2;
             move.querySelector('[data-card-act="up"]').disabled = index < 1;
             move.querySelector('[data-card-act="down"]').disabled = index < 0 || index === siblings.length - 1;
             const select = move.querySelector('[data-card-column]');
@@ -3641,12 +3738,16 @@
         if (direction < 0) position.before(anchor || card);
         else position.after(anchor || card);
         saveCardOrder(source);
+        const move = card.querySelector('.card-move');
+        if (move) move.open = false;
         card.querySelector('.card-move summary')?.focus();
     }
     function moveCardToColumn(select) {
         const card = select.closest('.card[data-card]');
         const panel = select.value;
         if (select.hidden || !card || !dockCols.includes(panel)) return;
+        const move = card.querySelector('.card-move');
+        if (move) move.open = false;
         if (panel === cardSource(card)) delete cardState.columns[card.dataset.card];
         else cardState.columns[card.dataset.card] = panel;
         saveCards();
@@ -3662,12 +3763,19 @@
     }
     function onCardClick(ev) {
         const reset = ev.target.closest('[data-card-reset]');
-        if (reset) { delete cardState.order[reset.dataset.cardReset]; saveCards(); applyCards(); return; }
+        if (reset) {
+            const panel = $(reset.dataset.cardReset);
+            delete cardState.order[reset.dataset.cardReset];
+            if (panel) for (const c of panelCards(panel)) delete cardState.columns[c.dataset.card];
+            saveCards();
+            applyCards();
+            return;
+        }
         const show = ev.target.closest('[data-card-show]');
         if (show) { toggleCardKey('hidden', show.dataset.cardShow, false); return; }
         const act = ev.target.closest('[data-card-act]');
         const card = ev.target.closest('.card[data-card]');
-        if (!card) return;
+        if (!card || card.closest('#automationSettings')) return;
         const k = card.dataset.card;
         if (act?.dataset.cardAct === 'hide') { toggleCardKey('hidden', k, true); return; }
         if (act?.dataset.cardAct === 'drag') return;
@@ -3789,14 +3897,25 @@
             hideTip();
             if (!ev.target.closest('#bellWrap')) setPopover('bell', false);
             if (!ev.target.closest('#moreWrap')) setPopover('more', false);
+            const activeMove = ev.target.closest('.card-move');
+            document.querySelectorAll('.card-move[open]').forEach((d) => { if (d !== activeMove) d.open = false; });
         }, true);
         document.addEventListener('mouseover', (ev) => {
             const tip = ev.target.closest?.('.tip');
             if (tip) showTip(tip);
         });
-        document.addEventListener('mouseout', (ev) => { if (ev.target.closest?.('.tip')) hideTip(); });
+        document.addEventListener('mouseout', (ev) => {
+            const tip = ev.target.closest?.('.tip');
+            if (tip && ev.relatedTarget?.closest?.('.tip') !== tip) hideTip();
+        });
         document.addEventListener('focusin', (ev) => { if (ev.target.classList?.contains('tip')) showTip(ev.target); });
         document.addEventListener('focusout', (ev) => { if (ev.target.classList?.contains('tip')) hideTip(); });
+        document.addEventListener('scroll', hideTip, true);
+        window.addEventListener('resize', hideTip);
+        window.addEventListener('nexo:accent-change', () => { accColorsSig = ''; applyAccountColors(); });
+        window.addEventListener('storage', (ev) => {
+            if (['nexo.fx', 'nexo.font', 'nexo.theme', 'nexo.backdrop', 'nexo.backdropInt', 'nexo.backdropCustom'].includes(ev.key)) syncMenuState();
+        });
 
         $('btnBell')?.addEventListener('click', () => setPopover('bell', $('bellPopover').classList.contains('hidden')));
         $('btnMore')?.addEventListener('click', () => setPopover('more', $('moreMenu').classList.contains('hidden')));

@@ -8,19 +8,20 @@
    Pixel de 3 px nos fundos (tile 48 px, detalhe 168 px, horizonte 48 px de altura), 2 px nas amostras. */
 
 /* ---- Intensidade: quanto o desenho aparece e quanto os painéis deixam passar ---- */
-:root:not([data-fx="off"])[data-bg] { --px-op: .64; --bt-a-bg: 10%; --bt-a-card: 91%; }
-:root:not([data-fx="off"])[data-bg][data-bg-int="sutil"] { --px-op: .38; --bt-a-bg: 28%; --bt-a-card: 96%; }
-:root:not([data-fx="off"])[data-bg][data-bg-int="forte"] { --px-op: .86; --bt-a-bg: 4%; --bt-a-card: 87%; }
+:root:not([data-fx="off"])[data-bg] { --px-op: .64; --bt-a-bg: 10%; --bt-a-card: 94%; }
+:root:not([data-fx="off"])[data-bg][data-bg-int="sutil"] { --px-op: .38; --bt-a-bg: 28%; --bt-a-card: 98%; }
+:root:not([data-fx="off"])[data-bg][data-bg-int="forte"] { --px-op: .86; --bt-a-bg: 4%; --bt-a-card: 91%; }
 
 /* ---- Fundo: atmosfera em duas cores do tema, tile pixel por cima e horizonte fixo no rodapé ---- */
 :root:not([data-fx="off"])[data-bg] {
   background-image:
-    radial-gradient(ellipse 70% 55% at 15% 10%, color-mix(in srgb, var(--bt1) 18%, transparent), transparent 68%),
-    radial-gradient(ellipse 65% 55% at 88% 92%, color-mix(in srgb, var(--bt2) 16%, transparent), transparent 70%),
+    linear-gradient(180deg, rgb(0 0 0 / .28), transparent 140px),
+    radial-gradient(ellipse 70% 55% at 15% 10%, color-mix(in srgb, var(--bt1) var(--bt-glow, 22%), transparent), transparent 68%),
+    radial-gradient(ellipse 65% 55% at 88% 92%, color-mix(in srgb, var(--bt2) calc(var(--bt-glow, 22%) * .88), transparent), transparent 70%),
     linear-gradient(175deg, color-mix(in srgb, var(--bt1) 10%, var(--bt-ink)), var(--bt-ink) 55%, color-mix(in srgb, var(--bt2) 8%, var(--bt-ink)));
   background-attachment: fixed;
 }
-:root:not([data-fx="off"])[data-bg] body::before {
+:root:not([data-fx="off"])[data-bg] body:not(.minihud-body)::before {
   content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
   opacity: var(--px-op);
   background-image: var(--px-det, none), var(--px-tile, none);
@@ -29,21 +30,31 @@
   background-position: 0 0, 0 0;
   image-rendering: pixelated;
 }
-:root:not([data-fx="off"])[data-bg] body::after {
+:root:not([data-fx="off"])[data-bg] body:not(.minihud-body)::after {
   content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: 48px; z-index: -1; pointer-events: none;
   opacity: var(--px-op);
   background: var(--px-hor, none) repeat-x left bottom / 96px 48px;
   image-rendering: pixelated;
 }
 
-/* ---- Amostras do menu de fundos: o tile real, em dobro ---- */
+/* ---- Amostras do menu de fundos: o tile real, em dobro (fallback gradiente antes de hidratar) ---- */
 :root:not([data-fx="off"]) .bg-sw:not([data-bg-pick="liso"]) {
-  background-image: var(--px-tile, none);
-  background-repeat: repeat;
-  background-size: 32px 32px;
-  background-position: 0 0;
+  background-image:
+    var(--px-tile, none),
+    radial-gradient(circle at 85% 0%, color-mix(in srgb, var(--bt1, #334155) 70%, transparent), transparent 70%),
+    radial-gradient(circle at 0% 100%, color-mix(in srgb, var(--bt2, #1e293b) 60%, transparent), transparent 70%);
+  background-repeat: repeat, no-repeat, no-repeat;
+  background-size: 32px 32px, auto, auto;
+  background-position: 0 0, 0 0, 0 0;
   image-rendering: pixelated;
   text-shadow: 1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000;
+}
+
+:root:not([data-fx="off"])[data-theme="contraste"][data-bg] {
+  --px-op: .18; --bt-a-bg: 88%; --bt-a-card: 100%; --card: #0f0f12; --tile: #08080a;
+}
+:root:not([data-fx="off"])[data-theme="oled"][data-bg] {
+  --px-op: .32; --bt-a-bg: 72%; --bt-a-card: 98%;
 }
 
 /* ---- Ícones pixel: máscara 12x12 pintada com currentColor; o <use> vetorial fica escondido ----

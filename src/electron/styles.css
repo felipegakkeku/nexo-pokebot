@@ -60,7 +60,9 @@
   --shadow-2: 0 6px 18px color-mix(in srgb, var(--shadow) 45%, transparent);
   --shadow-3: 0 18px 48px color-mix(in srgb, var(--shadow) 60%, transparent);
   --font: 'Segoe UI Variable Text', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  --font-support: var(--font);
   --font-display: 'Bahnschrift', 'Segoe UI Variable Display', 'Segoe UI', sans-serif;
+  --bt-ink: var(--bg);
   /* escala de texto: 11 é o piso de leitura; nada abaixo disso */
   --fs-xs: 11px;
   --fs-sm: 12px;
@@ -2289,19 +2291,19 @@ body:has(#activityDock) .toast-stack.pos-top-center {
   --bg: #191517; --bg-deep: #100e10; --bg-elev: #231c1e; --card: #2b2325; --card-hi: #392e30;
   --raise: #443639; --hover: #4b3a3c; --tile: #211b1d; --input: #171315;
   --border: #49393c; --border-hi: #705858; --border-hover: #94716a; --scroll: #624b4c;
-  --text: #fff5ef; --text-soft: #ebd6cb; --muted: #c3aaa1; --dim: #ac9993; --bt-ink: #191517;
+  --text: #fff5ef; --text-soft: #ebd6cb; --muted: #c3aaa1; --dim: #ac9993;
 }
 :root[data-theme="meia-noite"] {
-  --bg: #070a12; --bg-deep: #03050a; --bg-elev: #0c1120; --card: #11182b; --card-hi: #17213a;
-  --raise: #1d2948; --hover: #223054; --tile: #0a0f1c; --input: #060911;
-  --border: #202d4a; --border-hi: #334670; --border-hover: #4b649c; --scroll: #28385c;
-  --text: #f3f6ff; --text-soft: #cbd5f0; --muted: #92a0c4; --dim: #7987ad; --bt-ink: #070a12;
+  --bg: #070a12; --bg-deep: #03050a; --bg-elev: #0c1120; --card: #121b31; --card-hi: #182340;
+  --raise: #1e2b4d; --hover: #24335a; --tile: #0a0f1c; --input: #060911;
+  --border: #233154; --border-hi: #3b5285; --border-hover: #5270b3; --scroll: #2c3e68;
+  --text: #f3f6ff; --text-soft: #cbd5f0; --muted: #98a7ce; --dim: #8291b8;
 }
 :root[data-theme="vulcao"] {
-  --bg: #110b0c; --bg-deep: #090607; --bg-elev: #191012; --card: #221618; --card-hi: #2e1d20;
-  --raise: #392427; --hover: #42292d; --tile: #160e10; --input: #0e090a;
-  --border: #3d272a; --border-hi: #5c3a3f; --border-hover: #7d4f56; --scroll: #4c3135;
-  --text: #fff2ee; --text-soft: #ead0c9; --muted: #bf9d96; --dim: #9e7f79; --bt-ink: #110b0c;
+  --bg: #110b0c; --bg-deep: #090607; --bg-elev: #191012; --card: #221618; --card-hi: #2f1e21;
+  --raise: #3b2529; --hover: #452b30; --tile: #160e10; --input: #0e090a;
+  --border: #442b2f; --border-hi: #6b3f44; --border-hover: #8f555d; --scroll: #543539;
+  --text: #fff2ee; --text-soft: #ead0c9; --muted: #c8a69f; --dim: #a88780;
 }
 /* --accent é fundo de botão com texto branco: todos ficam acima de 4,5:1. --accent-hi é borda e brilho. */
 :root[data-accent="ciano"] { --accent: #0e7490; --accent-hi: #06b6d4; --accent-deep: #155e75; --accent-text: #67e8f9; }
@@ -2363,7 +2365,6 @@ kbd {
 .acc-tab.st-error .acc-sub { color: var(--err-text); }
 .acc-tab.st-paused .acc-sub, .acc-tab.st-warn .acc-sub { color: var(--warn-text); }
 .acc-tab.active.st-ok, .acc-tab.active.st-idle, .acc-tab.active.st-busy { border-color: var(--accent-hi); }
-@media (max-width: 1360px) { .acc-sub { display: none; } }
 @media (max-width: 1180px) { .acc-meta { display: none; } .acc-tab { padding-right: 6px; } }
 
 /* modos de exibição: ícone sempre, rótulo em telas largas */
@@ -2456,12 +2457,11 @@ kbd {
 }
 .swatch:hover { transform: scale(1.08); }
 .swatch[aria-checked="true"] { border-color: var(--text-strong); box-shadow: 0 0 0 2px var(--accent-hi); }
-.theme-sw { border-radius: var(--r-md); width: 44px; }
-.theme-sw[data-theme-pick="marinho"] { background: linear-gradient(135deg, #080d17 50%, #17233b 50%); }
-.theme-sw[data-theme-pick="grafite"] { background: linear-gradient(135deg, #0e0f12 50%, #25262d 50%); }
-.theme-sw[data-theme-pick="oled"] { background: linear-gradient(135deg, #000 50%, #111113 50%); }
-.theme-sw[data-theme-pick="contraste"] { background: linear-gradient(135deg, #000 50%, #000 50%); border-color: #a3adc2; }
-.theme-sw[data-theme-pick="contraste"]::after { content: 'Aa'; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 11px; font-weight: 700; }
+.theme-sw { border-radius: var(--r-md); width: 44px; position: relative; overflow: hidden; }
+.theme-sw[data-theme-pick="marinho"] { --tsw-bg: #0c1420; --tsw-card: #17233b; --tsw-rim: #33486e; }
+.theme-sw[data-theme-pick="grafite"] { --tsw-bg: #0e0f12; --tsw-card: #212228; --tsw-rim: #3a3d47; }
+.theme-sw[data-theme-pick="oled"] { --tsw-bg: #000000; --tsw-card: #111113; --tsw-rim: #2a2a2f; }
+.theme-sw[data-theme-pick="contraste"] { --tsw-bg: #000000; --tsw-card: #18181d; --tsw-rim: #a3adc2; border-color: #a3adc2; }
 .accent-sw[data-accent-pick="azul"] { background: #3b82f6; }
 .accent-sw[data-accent-pick="ciano"] { background: #06b6d4; }
 .accent-sw[data-accent-pick="violeta"] { background: #8b5cf6; }
@@ -2572,8 +2572,7 @@ kbd {
 }
 
 /* ===== S15: números grandes ===== */
-.hero-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.hero-kpis { container-type: inline-size; }
+.hero-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; container: herokpis / inline-size; }
 .hero-kpis:empty { display: none; }
 .hero {
   --hc: var(--accent-hi);
@@ -2617,10 +2616,10 @@ kbd {
 .spark.neg { --sc: var(--red); }
 .eff-chip.catch-hi { border-color: color-mix(in srgb, var(--teal) 40%, var(--border)); background: color-mix(in srgb, var(--teal) 7%, var(--tile)); }
 .eff-chip.catch-hi b { color: color-mix(in srgb, var(--teal) 75%, #ffffff); }
-@container (max-width: 680px) {
+@container herokpis (max-width: 680px) {
   .hero-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@container (max-width: 560px) {
+@container herokpis (max-width: 560px) {
   .hero { padding: 9px 10px 7px; }
   .hero-val { font-size: 20px; }
   .hero-sub { display: none; }
@@ -2871,7 +2870,7 @@ body.hud-dragging { cursor: grabbing; user-select: none; }
 .log-text mark { background: color-mix(in srgb, var(--shiny) 35%, transparent); color: var(--text-strong); border-radius: 2px; }
 .log-time { font-size: var(--fs-xs); color: var(--dim); white-space: nowrap; padding-top: 1px; }
 .log-count { margin-left: 6px; font-size: var(--fs-xs); font-weight: 700; color: var(--dim); background: var(--raise); padding: 0 5px; border-radius: var(--r-pill); }
-.log-acc { min-width: 18px; height: 17px; padding: 0 4px; border-radius: 5px; display: grid; place-items: center; font-size: var(--fs-xs); font-weight: 700; color: #fff; background: var(--acc-c, var(--accent)); box-shadow: 0 1px 3px color-mix(in srgb, var(--acc-c, #000) 40%, transparent); margin-top: 1px; }
+.log-acc { min-width: 18px; height: 17px; padding: 0 4px; border-radius: 5px; display: grid; place-items: center; font-size: var(--fs-xs); font-weight: 700; color: #fff; background: var(--acc-fill, var(--acc-c, var(--accent))); box-shadow: 0 1px 3px color-mix(in srgb, var(--acc-c, #000) 40%, transparent); margin-top: 1px; }
 .log-row.ok { --lc: var(--green-hi); }
 .log-row.live { --lc: var(--purple); }
 .log-row.live .log-text { color: #ddd6fe; }
@@ -2928,8 +2927,8 @@ body.is-resizing webview { pointer-events: none; }
 .dock-col-gutter { width: 10px; flex-shrink: 0; cursor: col-resize; position: relative; }
 .dock-col-gutter::after { content: ''; position: absolute; left: 4px; top: 50%; height: 46px; width: 2px; transform: translateY(-50%); border-radius: 2px; background: var(--border-hi); opacity: 0.5; }
 .dock-col-gutter:hover::after { opacity: 1; background: var(--accent-hi); }
-.workspace.mode-panel-only .dock-col .form-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
-.workspace.mode-panel-only .dock-col .toggle-list { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.workspace.mode-panel-only .dock-col .form-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); }
+.workspace.mode-panel-only .dock-col .toggle-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
 body.dragging-panel .dock-col { border-style: dashed; }
 
 /* ===== S13: janela solta ===== */
@@ -2985,9 +2984,8 @@ body.is-popout[data-popout="activity"] .log-list { max-height: calc(100vh - 200p
 /* ===== S21: dicas no lugar do guia longo ===== */
 .tip { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: 4px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--dim); cursor: help; flex-shrink: 0; vertical-align: middle; }
 .tip:hover, .tip:focus-visible { color: var(--accent-text); background: color-mix(in srgb, var(--accent) 14%, transparent); }
-.tip .ico { width: 13px; height: 13px; }
-.toggle-item .tip { margin-left: auto; }
-.tip-pop { position: fixed; z-index: 140; padding: 8px 10px; border-radius: var(--r-md); background: var(--raise); border: 1px solid var(--border-hi); color: var(--text-soft); font-size: var(--fs-sm); line-height: 1.45; box-shadow: 0 12px 30px color-mix(in srgb, var(--shadow) 60%, transparent); pointer-events: none; }
+.tip .ico { width: 13px; height: 13px; pointer-events: none; }
+.tip-pop { position: fixed; z-index: 10000; inset: auto; margin: 0; padding: 8px 10px; border-radius: var(--r-md); background: var(--raise); border: 1px solid var(--border-hi); color: var(--text-soft); font-size: var(--fs-sm); line-height: 1.45; box-shadow: 0 12px 30px color-mix(in srgb, var(--shadow) 60%, transparent); pointer-events: none; }
 .tip-pop[hidden] { display: none; }
 .toggle-sub.moved-to-tip, .hint-text.moved-to-tip { display: none; }
 .toggle-item:not(:has(input:checked)) .toggle-sub.warn { display: none; }
@@ -3288,31 +3286,40 @@ body.mh-compact .mh-row { grid-template-columns: 14px minmax(0, 1fr) 50px 28px 2
 .card.is-resumo .tc-stat small,
 .card.is-resumo .tc-milestone,
 .card.is-resumo .col-dex-line,
-.card.is-resumo .kpis .sub,
 .card.is-resumo .eff-grid,
 .card.is-resumo .drop-filter-bar,
 .card.is-resumo .recent-drops,
 .card.is-resumo .conn-tools,
 .card.is-resumo #livesHead { display: none !important; }
 .card[data-card="poke"].is-resumo :is(.hunt-rank-acc, .active-stats-row, .hunt-intel-box, .incubator-box, .hunt-row) { display: none !important; }
-.card[data-card="buffs"].is-resumo :is(.lb-foot, .pbuff small, .bview-seg) { display: none !important; }
+.card:is([data-card="buffs"], [data-card="liveStats"]).is-resumo :is(.lb-foot, .pbuff small, .bview-seg) { display: none !important; }
 .card[data-card="collection"].is-resumo :is(.col-status, .evo-dex-box) { display: none !important; }
 .card[data-card="perf"].is-resumo :is(.hero-sub, .session-rolls-strip, .records-strip) { display: none !important; }
-.card[data-card="events"].is-resumo :is(.tower-boss-grid, .tower-rank-list, .pvp-formations-box, .pvp-treino-box, .intel-pane > :nth-child(n+4)) { display: none !important; }
+.card[data-card="events"].is-resumo :is(.tower-boss-grid, .tower-rank-list, .pvp-formations-box, .pvp-treino-box, .raid-team-box, .guild-raid-box, .intel-pane > :nth-child(n+4)) { display: none !important; }
 .card[data-card="drops"].is-resumo .drops-grid > :nth-child(n+7) { display: none !important; }
 .card[data-card="inv"].is-resumo :is(.inv-grid > :nth-child(n+9), .util-acc) { display: none !important; }
-.card:is([data-card="capture"],[data-card="buy"],[data-card="daily"],[data-card="autoEvents"],[data-card="team"],[data-card="econ"],[data-card="lives"],[data-card="link"]).is-resumo :is(.dep-block, .cfg-group-title, .chip-section, .cfg-block) { display: none !important; }
-.card[data-card="prey"].is-resumo :is(.prey-regions-grid, details, .form-grid) { display: none !important; }
-.card[data-card="utilities"].is-resumo .util-acc:not([open]) { display: none !important; }
+.card[data-card="presets"].is-resumo :is(.preset-custom-row, .preset-custom-list) { display: none !important; }
+.card[data-card="hunt"].is-resumo :is(.cfg-group-title, .col-focus-row, .cfg-zone) { display: none !important; }
+.card[data-card="auction"].is-resumo :is(#auctionSearchForm, #auctionLotDetails) { display: none !important; }
+.card[data-card="sniper"].is-resumo :is(.sniper-add-row, #sniperRulesAcc, #ownListingsAcc, .form-grid) { display: none !important; }
+.card:is([data-card="capture"],[data-card="buy"],[data-card="daily"],[data-card="autoEvents"],[data-card="team"],[data-card="econ"],[data-card="lives"]).is-resumo :is(.dep-block, .cfg-group-title, .chip-section, .cfg-block, .form-grid) { display: none !important; }
+.card:is([data-card="capture"],[data-card="buy"],[data-card="daily"],[data-card="autoEvents"],[data-card="team"],[data-card="econ"],[data-card="lives"]).is-resumo .toggle-list { gap: 4px; }
+.card:is([data-card="capture"],[data-card="buy"],[data-card="daily"],[data-card="autoEvents"],[data-card="team"],[data-card="econ"],[data-card="lives"]).is-resumo .toggle-item { padding-top: 3px; padding-bottom: 3px; }
+.card[data-card="prey"].is-resumo :is(.prey-regions-grid, .prey-cartela-seg, #btnApplyPreyRegions, #preyRegionCount, details, .form-grid) { display: none !important; }
+.card[data-card="utilities"].is-resumo .util-acc:nth-of-type(n+2) { display: none !important; }
 .card[data-card="trainer"].is-resumo :is(.form-grid, .trainer-add-row, .trainer-row-sub, .trainer-bar, .trainer-queue > li:nth-child(n+5)) { display: none !important; }
 .card[data-card="advisor"].is-resumo :is(.adv-drop-grid, .adv-sub-toggle, #dropFeeHint, #dropRecentList, #guideToolsAcc, .adv-list > li:nth-child(n+4)) { display: none !important; }
 .card[data-card="alerts"].is-resumo :is(.sound-event-vol, .sound-more, #notifyKindsBox, #notifyPrefsBox) { display: none !important; }
 .card[data-card="conn"].is-resumo .field { display: none !important; }
-.card[data-card="liveStats"].is-resumo :is(.bview-row, .bm-time small) { display: none !important; }
-.card[data-card="channels"].is-resumo :is(#chatReminderNote, .live-chan-list > :nth-child(n+5)) { display: none !important; }
+.card[data-card="liveStats"].is-resumo :is(.bview-row, .bm-time small, .bm-legend, .bm-plat-head, .live-metrics) { display: none !important; }
+.card[data-card="channels"].is-resumo :is(#chatReminderNote, .live-chan-list > :nth-child(n+4)) { display: none !important; }
+.card[data-card="channels"].is-resumo .live-chan-row { padding-top: 3px; padding-bottom: 3px; }
 .card[data-card="activityLog"].is-resumo :is(.log-tools, .log-list > li:nth-child(n+8)) { display: none !important; }
 .card.is-resumo .toggle-item.with-sub { padding-top: 4px; padding-bottom: 4px; }
-.card.is-resumo .shiny-feed > li:nth-child(n+6) { display: none !important; }
+.card.is-resumo .shiny-feed > li:nth-child(n+5) { display: none !important; }
+.card[data-card="shinyFeed"].is-resumo .shiny-feed-sprite,
+.card[data-card="shinyFeed"].is-resumo .shiny-feed-text small { display: none !important; }
+.card[data-card="shinyFeed"].is-resumo .shiny-feed li.shiny-feed-item { padding: 3px 8px; }
 .card.card-off { display: none !important; }
 .cards-restore { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: var(--radius); font-size: var(--fs-sm); color: var(--muted); }
 .cards-restore > span { display: inline-flex; align-items: center; gap: 5px; margin-right: 2px; }
@@ -3350,18 +3357,21 @@ body.mh-compact .mh-row { grid-template-columns: 14px minmax(0, 1fr) 50px 28px 2
 
 /* o painel se ajusta à largura: cards lado a lado quando sobra espaço e expandem quando há poucos visíveis */
 .pane-scroll, .dock-col-body { container: pane / inline-size; }
-.tab-panel > .card { container: card / inline-size; min-width: 0; }
+:is(.tab-panel, .dock-extra-cards) > .card { container: card / inline-size; min-width: 0; }
 @container pane (min-width: 860px) {
-  :is(#tab-overview, #tab-automation, #tab-lives, #tab-connections, #tab-activity):not(.hidden) {
+  :is(#tab-overview, #tab-automation, #tab-lives, #tab-connections, #tab-activity):not(.hidden),
+  .dock-extra-cards {
     display: grid !important;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr));
     gap: 10px;
     align-items: start;
   }
   :is(#tab-overview, #tab-automation, #tab-lives, #tab-connections, #tab-activity) > :is(.cards-restore, .mode-warn-banner, .cfg-scope-bar, .overview-summary) { grid-column: 1 / -1; }
+  :is(#tab-overview, #tab-automation, #tab-lives, #tab-connections, #tab-activity, .dock-extra-cards) > .card:is([data-card="alerts"], [data-card="advisor"], [data-card="sniper"], [data-card="events"], [data-card="hunt"]):not(.is-collapsed):not(.is-resumo) { grid-column: 1 / -1; }
 }
 @container pane (min-width: 1380px) {
-  :is(#tab-overview, #tab-automation, #tab-lives, #tab-connections, #tab-activity):not(.hidden) {
+  :is(#tab-overview, #tab-automation, #tab-lives, #tab-connections, #tab-activity):not(.hidden),
+  .dock-extra-cards {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
   }
 }
@@ -3408,8 +3418,8 @@ body.mh-compact .mh-row { grid-template-columns: 14px minmax(0, 1fr) 50px 28px 2
 .card-grip { cursor: grab; }
 .card-grip:active { cursor: grabbing; }
 .card.card-dragging { opacity: 0.45; outline: 2px dashed var(--accent-hi); outline-offset: -2px; }
-body.dragging-card .tab-panel > .card:not(.card-dragging) { transition: transform var(--t-fast) ease; }
-.tab-panel > .card.card-drop-target { outline: 2px solid var(--accent); outline-offset: -2px; }
+body.dragging-card :is(.tab-panel, .dock-extra-cards) > .card:not(.card-dragging) { transition: transform var(--t-fast) ease; }
+:is(.tab-panel, .dock-extra-cards) > .card.card-drop-target { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .automation-settings {
   width: min(1040px, calc(100% - 24px));
@@ -3465,6 +3475,7 @@ body.dragging-card .tab-panel > .card:not(.card-dragging) { transition: transfor
 .automation-settings-body #settingsToast > label { margin: 8px 0; }
 .automation-settings-body .cfg-scope-bar { position: static; }
 .automation-settings-body .settings-mounted .card-tools { display: none; }
+.automation-settings-body .settings-mounted .card-head-row > h3 { cursor: default; }
 .automation-settings-body[data-config-group="farm"] > [data-config-group]:not([data-config-group="farm"]),
 .automation-settings-body[data-config-group="purchases"] > [data-config-group]:not([data-config-group="purchases"]),
 .automation-settings-body[data-config-group="routines"] > [data-config-group]:not([data-config-group="routines"]),
@@ -3521,8 +3532,9 @@ body.dragging-card .tab-panel > .card:not(.card-dragging) { transition: transfor
 .pane-scroll > .tab-panel:not(.hidden), .dock-col-body > .tab-panel:not(.hidden) { animation: panel-in 140ms ease-out; }
 @keyframes panel-in { from { opacity: 0; } to { opacity: 1; } }
 /* Cards fora da tela não são desenhados até rolar até eles; menus abertos ficam visíveis. */
-.tab-panel > .card { content-visibility: auto; contain-intrinsic-size: auto 200px; }
-.tab-panel > .card:is(.card-dragging, :has(details[open])) { content-visibility: visible; }
+:is(.tab-panel, .dock-extra-cards) > .card { content-visibility: auto; contain-intrinsic-size: auto 200px; }
+:is(.tab-panel, .dock-extra-cards) > .card:is(.card-dragging, :has(details[open])) { content-visibility: visible; }
+.card:has(.card-move[open]) { position: relative; z-index: 25; }
 @media (prefers-reduced-motion: reduce) {
   .pane-scroll > .tab-panel:not(.hidden), .dock-col-body > .tab-panel:not(.hidden) { animation: none; }
 }
@@ -3801,23 +3813,14 @@ body:has(.dock-col[data-panel="activity"]) #activityDock { display: none; }
 :root[data-bg="custom"][data-bg-elem="estrelas"] { --bt-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60' viewBox='0 0 60 60'%3E%3Cg fill='%23ffffff'%3E%3Ccircle cx='8' cy='12' r='.9' fill-opacity='.7'/%3E%3Ccircle cx='41' cy='6' r='.6' fill-opacity='.5'/%3E%3Ccircle cx='26' cy='31' r='1.2' fill-opacity='.8'/%3E%3Ccircle cx='53' cy='38' r='.7' fill-opacity='.5'/%3E%3Ccircle cx='14' cy='51' r='.6' fill-opacity='.45'/%3E%3Ccircle cx='45' cy='54' r='1' fill-opacity='.65'/%3E%3Ccircle cx='34' cy='45' r='.5' fill-opacity='.4'/%3E%3C/g%3E%3C/svg%3E"); }
 .bg-sw[data-bg-pick="custom"] { --bt1: var(--bgc1, #8b5cf6); --bt2: var(--bgc2, #0ea5e9); }
 
-/* tinta de cada tema: o fundo colorido nasce dela, então tema e fundo se combinam */
-:root { --bt-ink: #080d17; }
-:root[data-theme="grafite"] { --bt-ink: #0e0f12; }
-:root[data-theme="oled"], :root[data-theme="contraste"] { --bt-ink: #000000; }
-:root[data-theme="indigo"] { --bt-ink: #0a0a18; }
-:root[data-theme="floresta"] { --bt-ink: #08110d; }
-:root[data-theme="meia-noite"] { --bt-ink: #070a12; }
-:root[data-theme="vulcao"] { --bt-ink: #110b0c; }
-
 /* intensidade: brilho das cores, força do desenho e quanto os painéis deixam passar */
 /* O fundo aparece nas margens e no espaço vazio; cartões ficam quase opacos para o texto
    não brigar com o desenho (antes 70 a 90%, o padrão atravessava números e rótulos). */
-:root:not([data-fx="off"])[data-bg] { --bt-glow: 30%; --bt-pat: .5; --bt-a-bg: 35%; --bt-a-card: 95%; }
-:root:not([data-fx="off"])[data-bg][data-bg-int="sutil"] { --bt-glow: 16%; --bt-pat: .28; --bt-a-bg: 62%; --bt-a-card: 100%; }
-:root:not([data-fx="off"])[data-bg][data-bg-int="forte"] { --bt-glow: 46%; --bt-pat: .8; --bt-a-bg: 16%; --bt-a-card: 90%; }
+:root[data-bg] { --bt-glow: 30%; --bt-pat: .5; --bt-a-bg: 35%; --bt-a-card: 95%; }
+:root[data-bg][data-bg-int="sutil"] { --bt-glow: 16%; --bt-pat: .28; --bt-a-bg: 62%; --bt-a-card: 100%; }
+:root[data-bg][data-bg-int="forte"] { --bt-glow: 46%; --bt-pat: .8; --bt-a-bg: 16%; --bt-a-card: 90%; }
 
-:root:not([data-fx="off"])[data-bg] {
+:root[data-bg] {
   --bt-base: color-mix(in srgb, var(--bt1) 6%, var(--bt-ink));
   --bg: color-mix(in srgb, var(--bt-base) var(--bt-a-bg), transparent);
   --bg-deep: color-mix(in srgb, color-mix(in srgb, var(--bt1) 4%, var(--bt-ink)) 72%, transparent);
@@ -3839,10 +3842,10 @@ body:has(.dock-col[data-panel="activity"]) #activityDock { display: none; }
     linear-gradient(160deg, color-mix(in srgb, var(--bt1) 9%, var(--bt-ink)), var(--bt-ink) 55%, color-mix(in srgb, var(--bt2) 9%, var(--bt-ink)));
   background-attachment: fixed;
 }
-:root:not([data-fx="off"])[data-theme="contraste"][data-bg] { --border: #5b6478; --border-hi: #7c879e; --border-hover: #a3adc2; }
-:root:not([data-fx="off"])[data-bg] body { background: transparent; }
+:root[data-theme="contraste"][data-bg] { --border: #5b6478; --border-hi: #7c879e; --border-hover: #a3adc2; --bt-a-card: 100%; --card: #0f0f12; --tile: #08080a; }
+:root[data-bg] body:not(.minihud-body) { background: transparent; }
 /* desenho do elemento: padrão miúdo + emblema grande no canto, numa camada própria para a intensidade valer */
-:root:not([data-fx="off"])[data-bg] body::before {
+:root:not([data-fx="off"])[data-bg] body:not(.minihud-body)::before {
   content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: var(--bt-pat);
   background-image: var(--bt-emblem, none), var(--bt-pattern, none);
   background-repeat: no-repeat, repeat;
@@ -3850,10 +3853,9 @@ body:has(.dock-col[data-panel="activity"]) #activityDock { display: none; }
   background-position: right -70px bottom -70px, 0 0;
 }
 /* menus e janelas por cima ficam sólidos: o fundo decorado não pode passar por trás de texto */
-:root:not([data-fx="off"])[data-bg] :is(.top-popover, .ov-card, .shiny-modal-backdrop > *, .update-popover, .pix-popover) {
+:root[data-bg] :is(.top-popover, .ov-card, .shiny-modal-backdrop > *, .update-popover, .pix-popover, .automation-settings, .nx-confirm) {
   background-color: color-mix(in srgb, var(--bt1) 7%, color-mix(in srgb, var(--bt-ink), #ffffff 5%));
 }
-:root:not([data-fx="off"])[data-bg] .top-popover { background: color-mix(in srgb, var(--bt1) 5%, color-mix(in srgb, var(--bt-ink), #ffffff 4%)); }
 
 /* escolha no menu */
 .bg-group { font-size: var(--fs-xs); color: var(--dim); margin-top: 2px; }
@@ -3885,15 +3887,23 @@ body:has(.dock-col[data-panel="activity"]) #activityDock { display: none; }
 .bg-int.hidden { display: none; }
 .menu-hint { font-size: var(--fs-xs); color: var(--dim); }
 
-/* temas com nome no botão */
+/* temas com nome no botão: mini prévia 3 camadas (fundo + cartão + borda) */
 #themeSwatches { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
-.theme-sw { width: auto; height: 30px; border-radius: var(--r-md); color: #e5e7eb; font: inherit; font-size: var(--fs-xs); font-weight: 500; display: flex; align-items: center; justify-content: center; text-shadow: 0 1px 2px #000; }
+.theme-sw {
+  width: auto; height: 30px; border-radius: var(--r-md); color: #e5e7eb; font: inherit; font-size: var(--fs-xs); font-weight: 600;
+  display: flex; align-items: center; justify-content: center; text-shadow: 0 1px 2px #000;
+  border-color: var(--tsw-rim, var(--border-hi));
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / .07), transparent 45%),
+    linear-gradient(135deg, var(--tsw-bg, #0c1420) 48%, var(--tsw-card, #17233b) 48%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tsw-rim, #33486e) 35%, transparent);
+}
 .theme-sw[data-theme-pick="contraste"]::after { content: none; }
-.theme-sw[data-theme-pick="indigo"] { background: linear-gradient(135deg, #0a0a18 50%, #1c1c3a 50%); }
-.theme-sw[data-theme-pick="floresta"] { background: linear-gradient(135deg, #08110d 50%, #162a21 50%); }
-.theme-sw[data-theme-pick="cobre"] { background: linear-gradient(135deg, #191517 50%, #644746 50%); }
-.theme-sw[data-theme-pick="meia-noite"] { background: linear-gradient(135deg, #070a12 50%, #1d2948 50%); }
-.theme-sw[data-theme-pick="vulcao"] { background: linear-gradient(135deg, #110b0c 50%, #5c2a2e 50%); }
+.theme-sw[data-theme-pick="indigo"] { --tsw-bg: #0a0a18; --tsw-card: #1c1c3a; --tsw-rim: #4a4a8c; }
+.theme-sw[data-theme-pick="floresta"] { --tsw-bg: #08110d; --tsw-card: #162a21; --tsw-rim: #3d6450; }
+.theme-sw[data-theme-pick="cobre"] { --tsw-bg: #191517; --tsw-card: #4b3a3c; --tsw-rim: #94716a; }
+.theme-sw[data-theme-pick="meia-noite"] { --tsw-bg: #070a12; --tsw-card: #182340; --tsw-rim: #3b5285; }
+.theme-sw[data-theme-pick="vulcao"] { --tsw-bg: #110b0c; --tsw-card: #3b2529; --tsw-rim: #8f555d; }
 
 /* tela grande: buffs das lives e drops ao lado dos eventos */
 .sl-side h4 { margin: 10px 0 6px; }
@@ -4377,17 +4387,6 @@ button.btn.claim-btn.claim-ready {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.wv-sum-spark {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: 4px 6px;
-  font-size: var(--fs-xs);
-  color: var(--muted);
-}
-.wv-sum-spark span { display: inline-flex; align-items: center; gap: 3px; }
-.wv-sum-spark .ico { width: 11px; height: 11px; }
-.wv-sum-spark .spark { height: 18px; width: 100%; }
 .wv-sum-sec {
   font-size: var(--fs-xs);
   font-weight: 700;
@@ -4535,29 +4534,14 @@ button.btn.claim-btn.claim-ready {
 .wv-sum-kpis > div { display: flex; flex-direction: column; gap: 1px; }
 .wv-sum-kpis dd { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wv-sum-poke-name { font-size: var(--fs-sm); }
-.wv-sum-spark .spark, .wv-sum-spark svg { min-width: 0; width: 100%; height: 20px; }
 .wv-sum-events .ev-text { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 @container wvsum (max-width: 230px) {
   .wv-sum-sprite { width: 28px; height: 28px; }
   .wv-sum-sprite img { width: 26px; height: 26px; }
   .wv-sum-buffs { grid-template-columns: minmax(0, 1fr); }
-  .wv-sum-spark { grid-template-columns: minmax(0, 1fr); }
-  .wv-sum-spark > span { display: none; }
 }
 
-/* Embaixo: layout horizontal que aproveita a largura inteira da tela */
-@container wvslot (min-width: 480px) {
-  .wv-slot[data-summary-dock="bottom"] .wv-summary { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 1.9fr) minmax(130px, 1fr); align-items: start; column-gap: 10px; row-gap: 5px; }
-  .wv-slot[data-summary-dock="bottom"] .wv-summary > .wv-sum-sec,
-  .wv-slot[data-summary-dock="bottom"] .wv-summary > .wv-sum-events,
-  .wv-slot[data-summary-dock="bottom"] .wv-summary > .wv-sum-buffs,
-  .wv-slot[data-summary-dock="bottom"] .wv-summary > .wv-sum-drops { grid-column: 1 / -1; }
-  .wv-slot[data-summary-dock="bottom"] .wv-summary > .wv-sum-poke { grid-column: 1; grid-row: 1; }
-  .wv-slot[data-summary-dock="bottom"] .wv-summary > .wv-sum-kpis { grid-column: 2; grid-row: 1 / span 2; }
-  .wv-slot[data-summary-dock="bottom"] .wv-summary > .wv-sum-spark { grid-column: 3; grid-row: 1; }
-  .wv-slot[data-summary-dock="bottom"] .wv-summary > .wv-sum-compact-meta { grid-column: 1; grid-row: 2; }
-}
 @container wvslot (max-width: 479px) {
   .wv-slot[data-summary-dock="bottom"] .wv-sum-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -5098,41 +5082,6 @@ button.btn.claim-btn.claim-ready {
 /* Tela baixa e estreita com o resumo embaixo: só o Pokémon e 4 números; o resto fica no Detalhes
    da tela maior ou no painel. Abaixo de 290px de altura o resumo some e o jogo fica com tudo
    (o balão sobre o jogo já mostra XP/h, lucro, abates e shinies). */
-@container wvslot (max-width: 799px) and (max-height: 519px) {
-  .wv-slot[data-summary-dock="bottom"] .wv-summary {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-    align-items: center;
-    height: auto !important;
-    max-height: none;
-    overflow: hidden;
-    padding: 6px 8px;
-    gap: 6px 8px;
-  }
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density] > :is(.wv-sum-poke, .wv-sum-kpis) { grid-column: auto; grid-row: auto; }
-  .wv-slot[data-summary-dock="bottom"] .wv-sum-kpis > div:nth-child(n+5) { display: none; }
-  .wv-slot[data-summary-dock="bottom"] .wv-sum-resizer { display: none; }
-}
-@container wvslot (max-width: 600px) and (max-height: 519px) {
-  .wv-slot:is([data-summary-dock="right"], [data-summary-dock="left"]) .wv-summary {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-    align-items: center;
-    max-height: none;
-    overflow: hidden;
-    padding: 6px 8px;
-    gap: 6px 8px;
-  }
-  .wv-slot:is([data-summary-dock="right"], [data-summary-dock="left"]) .wv-sum-kpis > div:nth-child(n+5) { display: none; }
-}
-@container wvslot (max-width: 799px) and (max-height: 289px) {
-  .wv-slot[data-summary-dock="bottom"] .wv-summary,
-  .wv-slot[data-summary-dock="bottom"] .wv-sum-resizer { display: none; }
-}
-@container wvslot (max-width: 600px) and (max-height: 289px) {
-  .wv-slot:is([data-summary-dock="right"], [data-summary-dock="left"]) .wv-summary { display: none; }
-}
-
 /* Barra da grade: em janela estreita os títulos óbvios saem e o "Som em todas" fica só no ícone,
    para tudo caber em uma linha. */
 @media (max-width: 1180px) {
@@ -5148,8 +5097,6 @@ button.btn.claim-btn.claim-ready {
   .acc-meta { display: flex; }
   .acc-name { max-width: 72px; font-size: var(--fs-sm); }
   .acc-tab { padding-right: 8px; gap: 5px; flex-shrink: 0; }
-  /* o som já tem botão na barra de cada tela */
-  .acc-tab .acc-audio { display: none; }
   .acc-sort-sel { max-width: 112px; }
 }
 
@@ -5158,11 +5105,10 @@ button.btn.claim-btn.claim-ready {
   .acc-tab:not(.active) .acc-avatar { display: none; }
 }
 
-/* Entre 1181 e 1700 px o topo ainda aperta as abas ("1. F."): rótulos dos modos e som da aba saem, o nome da conta fica inteiro. */
+/* Entre 1181 e 1700 px: rótulos dos modos cedem espaço para as abas e ações caberem. */
 @media (min-width: 1181px) and (max-width: 1700px) {
   .seg-label { display: none; }
   .seg-btn { padding: 6px 8px; }
-  .acc-tab .acc-audio { display: none; }
   .acc-tab { flex-shrink: 0; }
 }
 
@@ -5179,24 +5125,6 @@ button.btn.claim-btn.claim-ready {
   border-color: color-mix(in srgb, var(--hc) 30%, var(--border));
 }
 .wv-sum-sprite { box-shadow: 0 0 10px color-mix(in srgb, var(--hc) 35%, transparent); }
-
-/* Embaixo, visão completa: buffs das lives ao lado do Pokémon; os cards coloridos e os chips
-   ocupam a faixa larga logo acima dos eventos. */
-@container wvslot (min-width: 480px) {
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] > .wv-sum-poke { grid-column: 1; grid-row: 2; }
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] > .wv-sum-drops { grid-column: 1; grid-row: 3; white-space: normal; }
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] > .wv-sum-buffs { grid-column: 2 / -1; grid-row: 2 / span 2; align-self: center; }
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] > .wv-sum-events { grid-column: 1 / -1; grid-row: 7; }
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] > .wv-sum-pvp { grid-column: 1 / -1; grid-row: 6; }
-}
-
-/* Modo mini (tela baixa): só o Pokémon e os KPIs miúdos; cards e chips saem. */
-@container wvslot (max-width: 799px) and (max-height: 519px) {
-  .wv-slot[data-summary-dock="bottom"] .wv-summary .wv-sum-kpis.wv-sum-kpis-mini { display: grid; }
-}
-@container wvslot (max-width: 600px) and (max-height: 519px) {
-  .wv-slot:is([data-summary-dock="right"], [data-summary-dock="left"]) .wv-summary .wv-sum-kpis.wv-sum-kpis-mini { display: grid; }
-}
 /* Tela larga e baixa: o resumo vira lateral e os cards ficam em coluna única */
 
 /* Botão de escala do jogo na barra da conta */
@@ -5217,7 +5145,7 @@ button.btn.claim-btn.claim-ready {
 .hero:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--hc) 55%, var(--border)); box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--hc) 60%, transparent); }
 .hero-val { text-shadow: 0 0 18px color-mix(in srgb, var(--hc) 32%, transparent); }
 .hero-lbl .ico { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--hc) 60%, transparent)); }
-.card[data-card="perf"] { container: perfcard / inline-size; }
+.card[data-card="perf"] { container: card perfcard / inline-size; }
 .eff-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @container perfcard (min-width: 760px) {
   .eff-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -5263,13 +5191,14 @@ button.btn.claim-btn.claim-ready {
 .wv-sum-pvp .pvp-pill { margin-left: auto; font-size: 10px; font-weight: 700; padding: 1px 7px; border-radius: var(--r-pill); }
 .wv-sum-pvp .pvp-pill.on { color: color-mix(in srgb, var(--teal) 70%, #ffffff); background: color-mix(in srgb, var(--teal) 16%, transparent); border: 1px solid color-mix(in srgb, var(--teal) 36%, transparent); }
 .wv-sum-pvp .pvp-score { font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-
-/* Embaixo, visão completa: linhas com a altura do conteúdo (o resumo rola em vez de sobrepor)
-   e o PvP ao lado dos chips de apoio. */
-@container wvslot (min-width: 480px) {
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] { grid-auto-rows: max-content; align-content: start; }
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] > .wv-sum-pvp { grid-column: 3; grid-row: 5; }
+.wv-sum-pvp .pvp-pill.wait { color: var(--warn-text); background: color-mix(in srgb, var(--amber) 14%, transparent); border: 1px solid color-mix(in srgb, var(--amber) 35%, transparent); }
+.wv-sum-pvp .pvp-pill.off { color: var(--dim); background: color-mix(in srgb, var(--muted) 10%, transparent); border: 1px solid var(--border); }
+.wv-pvp-hide {
+  flex: 0 0 auto; width: 16px; height: 16px; padding: 0; margin-left: 2px; border: 0; border-radius: 50%;
+  display: grid; place-items: center; background: transparent; color: var(--dim); cursor: pointer;
+  font: inherit; font-size: 13px; line-height: 1; opacity: 0.7;
 }
+.wv-pvp-hide:hover, .wv-pvp-hide:focus-visible { opacity: 1; color: var(--text-strong); background: color-mix(in srgb, var(--red) 28%, transparent); }
 
 /* A borda e os cartões identificam a conta, com uma base neutra para comparar dados. */
 .wv-slot[data-acc-color] .wv-summary {
@@ -5310,18 +5239,6 @@ button.btn.claim-btn.claim-ready {
   .wv-sum-buffs .pbuff b { font-size: 9px; }
 }
 
-/* Embaixo: Pokémon na coluna da esquerda, ocupando a altura toda; cards, buffs e chips à direita. */
-@container wvslot (min-width: 480px) {
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] { --sum-drops-row: 5; }
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"]:has(> .wv-sum-pvp) { --sum-drops-row: 6; }
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] > .wv-sum-poke { grid-column: 1; grid-row: 2 / span 3; align-self: stretch; }
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] > .wv-sum-buffs { grid-column: 2 / -1; grid-row: 3; align-self: start; }
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] > .wv-sum-pvp { grid-column: 1 / -1; grid-row: 5; }
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] > .wv-sum-drops { grid-column: 1 / -1; grid-row: var(--sum-drops-row); white-space: normal; }
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] > .wv-sum-events { grid-column: 1 / -1; grid-row: calc(var(--sum-drops-row) + 2); }
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] > .wv-sum-sec { grid-row: calc(var(--sum-drops-row) + 1); }
-}
-
 /* Sprite do Pokémon solto, sem o quadrado em volta: só o desenho com um brilho suave na cor da conta. */
 .wv-sum-sprite,
 .wv-summary[data-sum-density="full"] .wv-sum-sprite,
@@ -5337,36 +5254,8 @@ button.btn.claim-btn.claim-ready {
   .wv-summary[data-sum-density="full"] .wv-sum-sprite img { width: 52px; height: 52px; }
 }
 
-/* Embaixo (completo): duas colunas, com o Pokémon numa coluna larga o bastante para o nome inteiro. */
-@container wvslot (min-width: 480px) {
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] { grid-template-columns: minmax(235px, 0.9fr) minmax(0, 1.6fr); }
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] > .wv-sum-poke { padding: 12px; }
-}
-
 /* Nome do Pokémon pode quebrar em duas linhas em vez de ser cortado com reticências. */
 .wv-summary[data-sum-density="full"] .wv-sum-poke-name { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.2; overflow-wrap: anywhere; }
-/* Embaixo a coluna dos cards é estreita: dois por linha; com a tela da conta bem larga voltam a quatro. */
-
-/* Embaixo (completo): o cartão do Pokémon ocupa a coluna inteira, com o desenho grande no topo. */
-@container wvslot (min-width: 480px) {
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] > .wv-sum-poke { flex-direction: column; justify-content: center; text-align: center; gap: 8px; }
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] > .wv-sum-poke .wv-sum-sprite,
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] > .wv-sum-poke .wv-sum-sprite img { width: 96px; height: 96px; }
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] > .wv-sum-poke .wv-sum-poke-info { flex: 0 0 auto; width: 100%; }
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] > .wv-sum-poke .wv-sum-poke-name { font-size: 17px; }
-}
-@container wvslot (min-width: 480px) {
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] > .wv-sum-poke { gap: 5px; padding: 8px 12px; }
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] > .wv-sum-poke .wv-sum-sprite,
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] > .wv-sum-poke .wv-sum-sprite img { width: 80px; height: 80px; }
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] > .wv-sum-poke .wv-sum-hp { margin-top: 3px; }
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] > .wv-sum-poke .wv-sum-xp { margin-top: 3px; }
-}
-@container wvslot (min-width: 480px) and (max-height: 700px) {
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] > .wv-sum-poke .wv-sum-sprite,
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] > .wv-sum-poke .wv-sum-sprite img { width: 62px; height: 62px; }
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"] > .wv-sum-poke { padding: 6px 12px; gap: 3px; }
-}
 
 /* Shiny é raro: no resumo vira uma pastilha pequena ao lado dos outros números, sem card próprio. */
 
@@ -5451,11 +5340,14 @@ button.btn.claim-btn.claim-ready {
   border: 1px solid var(--border-hi);
   border-radius: var(--r-md);
 }
+@container card (max-width: 360px) {
+  .card-move-options { left: 0; right: auto; }
+}
 .dock-extra-cards { display: grid; gap: 10px; }
 @media (max-width: 1280px) {
   .window-bar .view-mode-buttons { display: none; }
   .window-bar .view-mode-select { display: block; }
-  .account-tabs .acc-tab { gap: 5px; padding-inline: 5px; }
+  .account-tabs .acc-tab { gap: 5px; }
   .account-tabs .acc-avatar { display: none; }
   .top-actions .eco-btn { font-size: var(--fs-sm); gap: 5px; }
 }
@@ -5795,13 +5687,16 @@ body.is-popout .window-bar { display: none !important; }
 .monitor-display > summary { cursor: pointer; }
 .monitor-display-options {
   position: absolute;
-  inset: calc(100% + 5px) 0 auto auto;
-  z-index: 10;
+  inset: calc(100% + 5px) auto auto 0;
+  z-index: 60;
   display: grid;
-  gap: 6px;
+  gap: 8px;
   min-width: max-content;
+  max-width: min(380px, calc(100vw - 24px));
+  max-height: calc(100vh - 110px);
+  overflow-y: auto;
   margin: 0;
-  padding: 6px 10px 8px;
+  padding: 8px 10px 10px;
   background: var(--bg-elev);
   color: var(--text);
   border: 1px solid var(--border-hi);
@@ -5816,10 +5711,14 @@ body.is-popout .window-bar { display: none !important; }
   border: none;
 }
 .monitor-display-options legend { margin-bottom: 3px; color: var(--muted); font-size: var(--fs-sm); }
+.monitor-tiles-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 4px; }
+.monitor-tiles-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; }
 .monitor-sort-fieldset select { width: 100%; max-width: none; }
 .activity-head.card-head-row { gap: 8px; margin-bottom: 8px; }
 .monitor-display label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .app-shell:has(.mode-panel-only) #monitorDisplayOptions,
+.app-shell:has(.mode-panel-only) #monitorTilesOptions,
+.app-shell:has(.mode-panels-grid) #monitorTilesOptions,
 body.is-popout .monitor-display,
 .topbar[hidden], .window-bar[hidden], .window-bar-restore[hidden] { display: none; }
 .window-bar-restore {
@@ -5832,7 +5731,7 @@ body.is-popout .monitor-display,
 
 :root[data-monitor-hidden~="poke"] :is([data-monitor-block~="poke"], .pcard-poke, .sl-account-summary > :nth-child(3)),
 :root[data-monitor-hidden~="kpis"] :is([data-monitor-block~="kpis"], .pcard-stats, .pcard-spark, .sl-account-summary > :nth-child(4), .wv-placeholder-stats > .mini-stat:not(:first-child):not(:last-child)),
-:root[data-monitor-hidden~="graphs"] :is([data-monitor-block~="graphs"], .pcard-spark, .sl-kpi .spark, .monitor-summary .hero .spark),
+:root[data-monitor-hidden~="graphs"] :is([data-monitor-block~="graphs"], .pcard-spark, .sl-kpi .spark, .monitor-summary .hero .spark, .monitor-summary .compact-metrics .spark),
 :root[data-monitor-hidden~="events"] :is([data-monitor-block~="events"], .pcard-events, .pcard-sec-title:has(+ .pcard-events)),
 :root[data-monitor-hidden~="buffs"] :is([data-monitor-block~="buffs"], .pcard-buffs, .pcard-sec-title:has(+ .pcard-buffs)),
 :root[data-monitor-hidden~="drops"] :is([data-monitor-block~="drops"], .pcard-drops, .wv-placeholder-stats > .mini-stat:last-child),
@@ -5843,7 +5742,8 @@ body.is-popout .monitor-display,
 .wv-slot .wv-summary:not([hidden]) {
   display: block;
   container: wvsum / size;
-  overflow: clip;
+  overflow-y: auto;
+  overflow-x: hidden;
   padding: 5px 7px;
 }
 .wv-slot[data-summary-dock="bottom"] .wv-summary:not([hidden]) {
@@ -5860,27 +5760,27 @@ body.is-popout .monitor-display,
 .wv-slot:is([data-summary-dock="left"], [data-summary-dock="right"]) .wv-summary:not([hidden]) { max-width: 38%; }
 .wv-slot:is([data-summary-dock="left"], [data-summary-dock="right"]) .wv-summary[data-sum-density="full"]:not([hidden]) { max-width: 45%; }
 .monitor-summary { display: grid; gap: 5px; grid-template-columns: minmax(0, 1fr); align-items: start; }
-:root:is([data-monitor-hidden~="poke"], [data-monitor-hidden~="kpis"]) .wv-slot[data-summary-dock="bottom"] .monitor-summary {
+:root:is([data-monitor-hidden~="poke"], [data-monitor-hidden~="kpis"]) .monitor-summary {
   grid-template-columns: minmax(0, 1fr);
 }
 .monitor-summary > * { min-width: 0; margin: 0; }
-.wv-summary .monitor-summary .wv-sum-poke { flex-direction: row; justify-content: flex-start; text-align: left; padding: 3px 5px; gap: 6px; }
-.wv-summary .monitor-summary .wv-sum-sprite,
-.wv-summary .monitor-summary .wv-sum-sprite img { width: 36px; height: 36px; }
-.wv-summary .monitor-summary .wv-sum-poke-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--fs-sm); }
-.wv-summary .monitor-summary .wv-sum-hp { margin-top: 2px; height: 4px; }
-.wv-summary .monitor-summary .wv-sum-hp-txt {
+.wv-summary[data-sum-density="compact"] .monitor-summary .wv-sum-poke { flex-direction: row; justify-content: flex-start; text-align: left; padding: 3px 5px; gap: 6px; }
+.wv-summary[data-sum-density="compact"] .monitor-summary .wv-sum-sprite,
+.wv-summary[data-sum-density="compact"] .monitor-summary .wv-sum-sprite img { width: 36px; height: 36px; }
+.wv-summary[data-sum-density="compact"] .monitor-summary .wv-sum-poke-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--fs-sm); }
+.wv-summary[data-sum-density="compact"] .monitor-summary .wv-sum-hp { margin-top: 2px; height: 4px; }
+.wv-summary[data-sum-density="compact"] .monitor-summary .wv-sum-hp-txt {
   margin-top: 1px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
 .wv-slot .wv-summary .monitor-summary .wv-sum-kpis { display: grid; gap: 3px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .monitor-summary .wv-sum-kpis > div { min-width: 0; padding: 3px 5px; }
 .monitor-summary .wv-sum-kpis :is(dt, dd) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.monitor-summary .wv-sum-kpis > div:nth-child(n+5), .monitor-summary .wv-sum-spark, .monitor-summary .wv-sum-compact-meta, .monitor-summary .wv-sum-buffs, .monitor-summary .wv-sum-drops, .monitor-summary-frame > .monitor-events, .monitor-summary .wv-sum-xp, .monitor-summary .wv-sum-xp + .wv-sum-hp-txt { display: none; }
+.monitor-summary .wv-sum-kpis > div:nth-child(n+5), .monitor-summary .wv-sum-compact-meta, .monitor-summary .wv-sum-buffs, .monitor-summary .wv-sum-drops, .monitor-summary-frame > .monitor-events, .monitor-summary .wv-sum-xp, .monitor-summary .wv-sum-xp + .wv-sum-hp-txt { display: none; }
 .monitor-summary .wv-sum-pvp { padding: 2px 5px; }
 .monitor-summary .wv-sum-drops { white-space: nowrap; text-overflow: ellipsis; }
 
 @container wvslot (max-height: 519px) {
-  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="compact"]:not([hidden]) { height: clamp(64px, 24%, 108px) !important; }
+  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="compact"]:not([hidden]) { height: clamp(64px, 24%, 108px); }
 }
 @container wvslot (max-width: 600px) {
   .wv-slot:is([data-summary-dock="left"], [data-summary-dock="right"]) .wv-summary:not([hidden]) {
@@ -5901,34 +5801,29 @@ body.is-popout .monitor-display,
 }
 @container wvsum (min-width: 330px) {
   .monitor-summary { grid-template-columns: minmax(90px, 1fr) minmax(0, 2.5fr); }
+  .wv-summary[data-sum-density="full"] .monitor-summary { grid-template-columns: minmax(0, 1fr); }
   .monitor-summary > :is(.wv-sum-pvp, .wv-sum-buffs, .wv-sum-drops) { grid-column: 1 / -1; }
 }
-@container wvsum (min-width: 400px) {
+@container wvsum (min-width: 340px) {
   .wv-slot .wv-summary .monitor-summary .wv-sum-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @container wvsum (max-height: 135px) and (max-width: 329px) {
   .monitor-summary { grid-template-columns: minmax(80px, 1fr) minmax(0, 1.3fr); }
-  .monitor-summary .wv-sum-sprite { display: none; }
-  .monitor-summary .wv-sum-pvp { display: none; }
+  .wv-summary[data-sum-density="full"] .monitor-summary { grid-template-columns: minmax(0, 1fr); }
+  .wv-summary[data-sum-density="compact"] .monitor-summary .wv-sum-sprite { display: none; }
 }
 @container wvsum (max-height: 82px) {
   .monitor-summary { gap: 3px; }
-  .wv-summary .monitor-summary .wv-sum-poke { padding: 2px 3px; }
-  .wv-summary .monitor-summary .wv-sum-sprite,
-  .wv-summary .monitor-summary .wv-sum-sprite img { width: 24px; height: 24px; }
+  .wv-summary[data-sum-density="compact"] .monitor-summary .wv-sum-poke { padding: 2px 3px; }
+  .wv-summary[data-sum-density="compact"] .monitor-summary .wv-sum-sprite,
+  .wv-summary[data-sum-density="compact"] .monitor-summary .wv-sum-sprite img { width: 24px; height: 24px; }
   .wv-summary .monitor-summary .wv-sum-kpis > div { padding: 2px 3px; }
   .wv-summary .monitor-summary .wv-sum-kpis :is(dt, dd) { margin: 0; font-size: var(--fs-xs); line-height: 1.15; }
 }
 @container wvsum (max-height: 55px) {
-  :root:not([data-monitor-hidden~="kpis"]) .monitor-summary .wv-sum-poke { display: none; }
+  :root:not([data-monitor-hidden~="kpis"]) .wv-summary[data-sum-density="compact"] .monitor-summary .wv-sum-poke { display: none; }
   .monitor-summary { grid-template-columns: minmax(0, 1fr); }
   .wv-slot .wv-summary .monitor-summary .wv-sum-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
-@container wvsum ((max-width: 214px) and (max-height: 235px)) or
-  ((min-width: 215px) and (max-width: 329px) and (max-height: 292px)) or
-  ((min-width: 330px) and (max-width: 409px) and (max-height: 130px)) or
-  ((min-width: 410px) and (max-height: 150px)) {
-  .monitor-summary .wv-sum-pvp { display: none; }
 }
 @container wvsum ((min-width: 400px) and (min-height: 178px)) or (min-height: 280px) {
   .monitor-summary .wv-sum-buffs { display: grid; }
@@ -6004,7 +5899,10 @@ body.is-popout .monitor-display,
 .monitor-events-space .wv-sum-events {
   gap: 0;
   max-height: max(0px, round(down, calc(100cqh - var(--event-heading-height)), var(--event-row-height)));
-  overflow: clip;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-hi) transparent;
 }
 @container monitor-event-list (height < 35px) {
   .monitor-events-space .wv-sum-sec-events { visibility: hidden; }
@@ -6030,15 +5928,8 @@ body.is-popout .monitor-display,
 @container monitor-event-list (min-width: 341px) {
   .ev-most-recent > .ev-latest-label { display: inline; }
 }
-@container wvsum (min-width: 140px) and (min-height: 60px) {
+@container wvsum (min-width: 140px) and (min-height: 48px) {
   .wv-slot .wv-summary[data-sum-density="full"] .monitor-summary .wv-sum-kpis { display: none; }
-}
-@container wvsum ((min-width: 330px) and (min-height: 100px)) or (min-height: 170px) {
-  .monitor-summary .wv-sum-spark { display: grid; grid-column: 1 / -1; }
-}
-@container wvsum (min-width: 330px) {
-  .monitor-summary .wv-sum-spark { grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); }
-  .monitor-summary .wv-sum-spark > span { display: inline-flex; }
 }
 
 .wv-placeholder.has-live, .stage-live .sl-bottom .sl-col { overflow: clip; }
@@ -6052,7 +5943,7 @@ body.is-popout .monitor-display,
 @container wvslot (max-height: 600px) {
   .stage-live .sl-col { padding: 5px 7px; }
   .stage-live .sl-ring, .stage-live .sl-sprite { width: 52px; height: 52px; }
-  .stage-live .sl-kpis { grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 4px; }
+  .stage-live .sl-kpis { grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr)); gap: 4px; }
   .stage-live .sl-kpi { padding: 3px 5px; }
   .stage-live .sl-kpi b { font-size: var(--fs-md); }
   .stage-live .sl-kpi .spark { display: block; height: 15px; }
@@ -6080,7 +5971,7 @@ body.is-popout .monitor-display,
   padding: 8px;
 }
 .panels-grid .pcard { container: account-card / size; overflow: clip; min-height: 0; gap: 6px; padding: 8px; }
-.panels-grid .pcard-extra { overflow: clip; min-height: 0; flex: 1 1 auto; }
+.panels-grid .pcard-extra { container-type: inline-size; overflow-y: auto; overflow-x: hidden; min-height: 0; flex: 1 1 auto; scrollbar-width: thin; scrollbar-color: var(--border-hi) transparent; }
 .panels-grid .pcard-actions { flex: 0 0 auto; }
 .panels-grid .pcard-events .ev:nth-child(n+4) { display: none; }
 @container account-card (max-height: 355px) {
@@ -6131,7 +6022,7 @@ body.is-popout .monitor-display,
   :root:is([data-monitor-hidden~="poke"],[data-monitor-hidden~="kpis"]) .pcard-overview { grid-template-columns: minmax(0,1fr); }
 }
 .monitor-summary .compact-metrics .spark { display: block; margin: 2px 0 0; height: clamp(14px, 1.9vh, 22px); }
-@container wvsum (max-height: 55px) {
+@container wvsum (max-height: 40px) {
   .monitor-summary .compact-metrics .spark { display: none; }
 }
 .habitat-setting { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: space-between; margin-top: 12px; }
@@ -6811,36 +6702,33 @@ body.is-popout .monitor-display,
 }
 /* Pixel só onde ele lê bem (títulos, rótulos de aba e números grandes); texto pequeno e corrido usa a fonte de apoio
    do sistema, porque letras pixel abaixo de 14 px confundem C/G com O/B e a/o. */
-:root:not([data-fx="off"]) {
+:root {
   --font-support: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   --font: var(--font-support);
+}
+:root:not([data-font="clean"]):not([data-font="modern"]) {
   --font-display: 'Nexo UI', var(--font-support);
 }
 :root:not([data-fx="off"]) :is(.hero-val, .sl-kpi b, .eff-chip b, .pcard-stats dd, .kpi .val) { font-variant-numeric: tabular-nums; }
-:root:not([data-fx="off"]) {
-  /* Pixel em fonte pequena perde legibilidade: sobe 1 px nos dois menores tamanhos */
-  --fs-xs: 12px;
-  --fs-sm: 13px;
-}
 /* Controles herdam a fonte do app (antes o navegador usava a fonte do sistema neles) */
-:root:not([data-fx="off"]) :is(button, input, select, textarea, optgroup, option, label, summary) {
+:where(button, input, select, textarea, optgroup, option, label, summary) {
   font-family: var(--font);
 }
-:root:not([data-fx="off"]) :is(.card > h3, .card-head-row h3, .cfg-group-title, .settings-section-head h3, .subtabs button, .settings-nav button, .acc-tab .acc-name, .wv-title, .pcard-nick, .sl-hero h2, .sl-poke-name, .wv-placeholder-title, .ov-head h2, .hero-val, .sl-kpi b, .kpi .val, .acc-num, .wv-account-number) {
+:where(.card h3, .cfg-group-title, .settings-section-head h3, .subtabs button, .subtab, .settings-nav button, .acc-tab .acc-name, .wv-title, .pcard-nick, .sl-hero h2, .sl-poke-name, .wv-placeholder-title, .ov-head h2, .hero-val, .sl-kpi b, .kpi .val, .acc-num, .wv-account-number) {
   font-family: var(--font-display);
 }
 /* Fonte de apoio só onde há texto corrido ou técnico */
-:root:not([data-fx="off"]) :is(.tip-pop, .toast, .log-line, #logBox, .field-hint, .hint, .hint-text, .hero-sub, pre, code, kbd) {
+:where(.tip-pop, .toast, .log-line, #logBox, .field-hint, .hint, .hint-text, .hero-sub, pre, code, kbd) {
   font-family: var(--font-support);
 }
-:root:not([data-fx="off"]) :is(
-  .card > h3, .card-head-row h3, .cfg-group-title, .menu-label, .settings-section-head h3,
+:root:not([data-fx="off"]):not([data-font="clean"]):not([data-font="modern"]) :where(
+  .card h3, .cfg-group-title, .menu-label, .settings-section-head h3,
   .subtabs button, .settings-nav button, .acc-tab .acc-name, .wv-title, .pcard-nick, .hero-lbl, .hero-val, .sl-kpi > span
 ) {
   letter-spacing: 0.3px;
 }
 /* Contorno escuro de 1 px nos valores numéricos (legibilidade). text-shadow não tem blur, então é barato. */
-:root:not([data-fx="off"]) :is(
+:root:not([data-fx="off"]):not([data-font="clean"]):not([data-font="modern"]) :where(
   .hero-val, .sl-kpi b, .acc-num, .wv-account-number
 ) {
   text-shadow: -1px 0 var(--bg, #0b0d12), 1px 0 var(--bg, #0b0d12), 0 -1px var(--bg, #0b0d12), 0 1px var(--bg, #0b0d12),
@@ -6852,15 +6740,25 @@ body.is-popout .monitor-display,
   --font-support: var(--font);
   --font-display: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
 }
-:root[data-font="clean"] :is(
-  .card > h3, .card-head-row h3, .cfg-group-title, .menu-label, .settings-section-head h3,
-  .subtabs button, .settings-nav button, .acc-tab .acc-name, .wv-title, .pcard-nick,
-  .hero-lbl, .hero-val, .sl-kpi > span, .sl-kpi b, .acc-num, .wv-account-number,
-  .automation-settings-head h2, .ov-head h2, .pcard-sec-title, .shiny-stats-title,
-  .util-acc > summary, .trainer-tag, .status-pill
+:root[data-font="clean"] :where(
+  .card h3, .cfg-group-title, .settings-section-head h3,
+  .subtabs button, .subtab, .settings-nav button, .acc-tab .acc-name, .wv-title, .pcard-nick,
+  .hero-val, .sl-kpi b, .acc-num, .wv-account-number,
+  .automation-settings-head h2, .ov-head h2, .shiny-stats-title
 ) {
   font-family: var(--font-display);
   letter-spacing: 0.01em;
+  text-transform: none;
+  text-shadow: none;
+}
+:root[data-font="clean"] :where(
+  .btn, .top-icon, .intel-tab, .st-act, .log-scope, .pop-title,
+  .menu-label, .hero-lbl, .sl-kpi > span, .pcard-sec-title, .util-acc > summary,
+  .trainer-tag, .status-pill, .ph-offline-head,
+  .shiny-modal-card :is(h2, h3, .pop-title), .ov-card :is(h2, h3, .pop-title), .top-popover :is(h2, h3, .pop-title)
+) {
+  font-family: var(--font);
+  letter-spacing: normal;
   text-transform: none;
   text-shadow: none;
 }
@@ -6869,7 +6767,11 @@ body.is-popout .monitor-display,
   --font-support: var(--font);
   --font-display: 'Bahnschrift', 'Segoe UI Variable Display', 'Segoe UI', sans-serif;
 }
-:root[data-font="modern"] :is(.hero-val, .sl-kpi b, .acc-num, .wv-account-number) {
+:root[data-font="modern"] :where(.btn, .top-icon, .intel-tab, .st-act, .log-scope, .card h3, .automation-settings-head h2, .ov-head h2, .pop-title, .shiny-modal-card :is(h2, h3), .ov-card :is(h2, h3), .top-popover :is(h2, h3)) {
+  letter-spacing: 0.02em;
+  text-shadow: none;
+}
+:root[data-font="modern"] :where(.hero-val, .sl-kpi b, .acc-num, .wv-account-number) {
   text-shadow: 0 1px 2px rgb(0 0 0 / .45);
 }
 /* Inverter / 1 coluna só fazem sentido quando há 2 colunas; em coluna estreita nada muda, então somem */
@@ -7004,13 +6906,13 @@ body.is-popout .monitor-display,
 }
 /* Papel de parede visível em Grade e Resumo das contas: o palco não pinta fundo e o desenho aparece nas margens e
    calhas. Telas e cartões ficam quase opacos (--bt-a-card, em pixel-backdrops.css) para a leitura vir primeiro. */
-:root:not([data-fx="off"])[data-bg] :is(.workspace.mode-grid .browser-stage, .workspace.mode-panels-grid .panels-grid, .workspace.mode-split .browser-stage, .workspace.mode-panel-only .browser-stage) { background: transparent; }
-:root:not([data-fx="off"])[data-bg] :is(.wv-slot, .pcard) { background-color: color-mix(in srgb, var(--bg-elev) var(--bt-a-card), transparent); }
-:root:not([data-fx="off"])[data-bg] .wv-placeholder { background: color-mix(in srgb, var(--bg-deep) var(--bt-a-card), transparent); }
-:root:not([data-fx="off"])[data-bg] :is(.wv-bar, .pcard-head) { background-color: color-mix(in srgb, var(--tile) var(--bt-a-card), transparent); }
-:root:not([data-fx="off"])[data-bg] .sl-hero { background: color-mix(in srgb, var(--card) var(--bt-a-card), transparent); }
-:root:not([data-fx="off"])[data-bg] .sl-col { background: color-mix(in srgb, var(--card) var(--bt-a-card), transparent); }
-:root:not([data-fx="off"])[data-bg] .workspace.mode-grid .browser-stage { gap: 14px; padding: 12px; }
+:root[data-bg] :is(.workspace.mode-grid .browser-stage, .workspace.mode-panels-grid .panels-grid, .workspace.mode-split .browser-stage, .workspace.mode-panel-only .browser-stage) { background: transparent; }
+:root[data-bg] :is(.wv-slot, .pcard) { background-color: color-mix(in srgb, var(--bg-elev) var(--bt-a-card), transparent); }
+:root[data-bg] .wv-placeholder { background-color: color-mix(in srgb, var(--bg-deep) var(--bt-a-card), transparent); }
+:root[data-bg] :is(.wv-bar, .pcard-head) { background-color: color-mix(in srgb, var(--tile) var(--bt-a-card), transparent); }
+:root[data-bg] .sl-hero { background-color: color-mix(in srgb, var(--card) var(--bt-a-card), transparent); }
+:root[data-bg] .sl-col { background-color: color-mix(in srgb, var(--card) var(--bt-a-card), transparent); }
+:root[data-bg] .workspace.mode-grid .browser-stage { gap: 14px; padding: 12px; }
 /* Fontes: restos de tamanhos quebrados (9 a 12,5 px, 14,5 px) e de fonte monoespaçada voltam à escala do app */
 #pokeName { font-size: var(--fs-md); }
 #pokeHpTxt { font-size: var(--fs-xs); color: var(--muted); }
@@ -7032,16 +6934,12 @@ body.is-popout .monitor-display,
 .pcard-buffs { gap: 3px 10px; }
 .panels-grid .pcard-extra { gap: 4px; }
 .panels-grid .pcard-extra .pcard-sec-title { margin: 0; line-height: 1.1; }
-.wv-sum-events { gap: 2px; max-height: 66px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--border-hi) transparent; }
-.wv-slot:is(:hover, :focus-within) .wv-sum-events { max-height: 132px; }
-.wv-sum-events .ev-text { -webkit-line-clamp: 1; }
 @container account-card (min-width: 620px) {
   .panels-grid .pcard .pcard-events .ev:nth-child(n+1) { display: grid; }
   .panels-grid .pcard .pcard-events {
-    gap: 2px; max-height: 66px; overflow-y: auto; overscroll-behavior: contain;
+    flex: 1 1 auto; gap: 2px; max-height: none; overflow-y: auto; overscroll-behavior: contain;
     scrollbar-width: thin; scrollbar-color: var(--border-hi) transparent;
   }
-  .panels-grid .pcard:is(:hover, :focus-within) .pcard-events { max-height: 132px; }
 }
 /* ===== fim Painéis multi-conta ===== */
 
@@ -7058,7 +6956,7 @@ body.is-popout .monitor-display,
   --fs-3xl: clamp(26px, 0.7vw + 17px, 32px);
 }
 /* Pixelify Sans em peso 400 fica fino em tamanho pequeno: o peso 500 e um respiro entre as letras ajudam a leitura */
-:root:not([data-fx="off"]) body {
+:root:not([data-fx="off"]):not([data-font="clean"]):not([data-font="modern"]) body {
   font-weight: 500;
   letter-spacing: 0.15px;
   text-rendering: optimizeLegibility;
@@ -7090,11 +6988,10 @@ body.is-popout .monitor-display,
 /* Gráficos (sparklines): a altura acompanha a altura da janela; a largura já é 100% do espaço */
 .spark { height: clamp(28px, 3.4vh, 46px); }
 .pcard-spark .spark { height: clamp(22px, 2.6vh, 34px); }
-.wv-sum-spark .spark { height: clamp(18px, 2.2vh, 28px); }
-.spark, .pcard-spark > *, .wv-sum-spark > * { min-width: 0; }
-/* Janela estreita: gráficos do cartão cabem mesmo em largura menor */
-@container account-card (max-width: 340px) {
-  .pcard-spark { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.spark, .pcard-spark > * { min-width: 0; }
+/* Janela estreita: gráficos do cartão acompanham a largura útil da área direita */
+@container (max-width: 300px) {
+  .pcard-extra .pcard-spark { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* Cartões e colunas nunca forçam a largura da tela */
 .card, .pcard, .sl-col, .hero { min-width: 0; }
@@ -7102,16 +6999,19 @@ body.is-popout .monitor-display,
 
 /* ===== Resumo da conta: quadros de desempenho (fechar com X, reorganizar, gráficos) ===== */
 .monitor-summary .sum-tilebox { display: none; min-width: 0; }
-@container wvsum (min-width: 140px) and (min-height: 60px) {
+@container wvsum (min-width: 140px) and (min-height: 48px) {
   .monitor-summary .sum-tilebox { display: flex; flex-direction: column; gap: 5px; grid-column: 1 / -1; }
 }
-/* com os quadros à mostra o resumo rola em vez de cortar informação */
+/* com os quadros à mostra o resumo rola e ainda reserva espaço para eventos recentes */
 .monitor-summary-frame > .monitor-summary:has(.sum-tilebox) {
-  flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: clip;
+  flex: 1 1 68%; min-height: 0; overflow-y: auto; overflow-x: clip;
   scrollbar-width: thin; scrollbar-color: var(--border-hi) transparent;
 }
-.sum-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.sum-tools-ttl { margin-right: auto; font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.4px; color: var(--muted); text-transform: uppercase; }
+.monitor-summary-frame:has(.sum-tilebox) > .monitor-events {
+  flex: 0 1 32%; min-height: 54px;
+}
+.sum-edit-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 2px 0; }
+.sum-edit-hint { margin-right: auto; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
 .sum-tool, .sum-closed button {
   font: inherit; font-size: var(--fs-xs); font-weight: 600; line-height: 1.2; padding: 2px 8px; cursor: pointer;
   color: var(--muted); background: transparent; border: 1px solid var(--border-hi); border-radius: var(--r-pill);
@@ -7124,9 +7024,11 @@ body.is-popout .monitor-display,
 .sum-tile { padding: 7px 9px 6px; gap: 1px; }
 .sum-tile .hero-top { padding-right: 18px; }
 .sum-tile .hero-lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.sum-tile .hero-val { font-size: clamp(17px, 12cqi, 24px); letter-spacing: -0.3px; }
+.sum-tile .hero-rate-pill { margin-left: auto; padding: 1px 6px; font-size: var(--fs-xs); white-space: nowrap; }
+.sum-tile .hero-val { font-size: clamp(17px, 12cqi, 24px); letter-spacing: -0.3px; flex-wrap: wrap; }
 .sum-tile .hero-sub { display: block; white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.3; }
 .sum-tile .hero-sub.hero-sess { margin-top: 2px; padding-top: 3px; }
+.sum-tile .hero-miss-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
 .sum-tile .hero-sprites { min-height: 26px; flex-wrap: wrap; }
 .sum-tile .spark { height: clamp(18px, 2.4vh, 30px); margin-top: 3px; }
 .sum-tile.kills { --hc: var(--green-hi); }
@@ -7175,16 +7077,17 @@ body.is-popout .monitor-display,
 /* Números pequenos dos cartões usam a fonte de apoio (pixel só em número grande) */
 :root:not([data-fx="off"]) .pcard-stats dd { font-family: var(--font-support); }
 
-/* Abas das contas enxutas: todas ficam compactas quando sem o mouse; passar o mouse (ou foco) revela nome e status */
-.account-tabs { display: flex; grid-template-columns: none; gap: 6px; max-width: none; align-items: stretch; }
-.account-tabs > .acc-tab-wrap { position: relative; display: flex; flex: 0 0 auto; min-width: 0; }
+/* Abas das contas enxutas: todas ficam compactas quando sem o mouse; passar o mouse (ou foco de teclado) revela nome e status */
+.account-tabs { display: flex; grid-template-columns: none; gap: 6px; max-width: none; align-items: center; overflow-x: auto; overflow-y: visible; scrollbar-width: none; min-width: 0; }
+.account-tabs > .acc-tab-wrap { position: relative; display: flex; align-items: center; flex: 0 0 auto; min-width: 0; }
 .account-tabs .acc-tab { width: auto; flex: 1 1 auto; min-width: 0; padding-right: 8px; gap: 5px; }
+.account-tabs > .acc-tab-wrap:has(.acc-tab.active):has(.acc-audio:not([hidden])) .acc-tab.active { padding-right: 30px; }
 .account-tabs .acc-tab .acc-meta {
-  display: flex; flex: 0 1 auto; max-width: 0; opacity: 0; overflow: hidden;
-  transition: max-width .18s ease, opacity .12s ease;
+  display: flex; flex: 0 1 auto; max-width: 0; opacity: 0; margin-left: 0; overflow: hidden;
+  transition: max-width .18s ease, opacity .12s ease, margin-left .18s ease;
 }
-.account-tabs .acc-tab-wrap:is(:hover, :focus-within) .acc-tab .acc-meta,
-.account-tabs .acc-tab.has-mode-warn .acc-meta { max-width: 220px; opacity: 1; margin-left: 2px; }
+.account-tabs .acc-tab-wrap:is(:hover, :has(:focus-visible)) .acc-tab .acc-meta,
+.account-tabs .acc-tab.has-mode-warn .acc-meta { max-width: 260px; opacity: 1; margin-left: 2px; }
 .account-tabs .acc-tab .acc-avatar { display: inline-flex; }
 .account-tabs .acc-tab::after { display: none; }
 @media (max-width: 1000px) { .account-tabs .acc-tab:not(.active) .acc-avatar { display: none; } }
@@ -7194,15 +7097,10 @@ body.is-popout .monitor-display,
 .window-bar .view-mode-buttons:is(:hover, :focus-within) .seg-btn:not(.active) .seg-label { max-width: 0; opacity: 0; margin-left: 0; }
 /* Hunt do cabeçalho da Grade fica visível quando há largura (o container já o esconde quando falta) */
 .workspace.mode-grid .wv-slot .wv-hunt { max-width: 260px; opacity: 1; }
-/* Eventos do resumo e do cartão: altura fixa, sem crescer no hover */
-.wv-slot:is(:hover, :focus-within) .wv-sum-events { max-height: 66px; }
-@container account-card (min-width: 620px) {
-  .panels-grid .pcard:is(:hover, :focus-within) .pcard-events { max-height: 66px; }
-}
 /* Status completo aparece só quando o mouse/foco passa na aba da conta */
-.acc-tab:hover, .acc-tab:focus-visible { max-width: none; }
-.acc-tab .acc-sub { max-width: 0; opacity: 0; }
-.acc-tab-wrap:is(:hover, :focus-within) .acc-sub,
+.acc-tab:hover, .acc-tab:has(:focus-visible) { max-width: none; }
+.acc-tab .acc-sub { display: inline; max-width: 0; opacity: 0; }
+.acc-tab-wrap:is(:hover, :has(:focus-visible)) .acc-sub,
 .acc-tab.has-mode-warn .acc-sub { max-width: 190px; opacity: 1; }
 /* HUD do jogo: não captura clique fora dos próprios botões, então não bloqueia o jogo por baixo */
 .wv-hud { pointer-events: none; }
@@ -7218,6 +7116,8 @@ body.is-popout .monitor-display,
 
 /* ===== Par label + dica (.tip-row): a dica é irmã do label, não filha ===== */
 .tip-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.tip-row:has(> .pill-chk) { display: inline-flex; flex: 0 0 auto; gap: 2px; }
+.col-focus-row > .tip-row { flex: 0 0 auto; }
 .tip-row > .toggle-item, .tip-row > label { flex: 1 1 auto; min-width: 0; }
 .tip-row > .tip { margin-left: 0; flex: 0 0 auto; }
 .tip-row:not(:has(input:checked)) + .dep-block { display: none; }
@@ -7237,11 +7137,17 @@ body.is-popout .monitor-display,
 .nx-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .nx-confirm-actions .btn.danger { background: color-mix(in srgb, var(--red) 80%, #000); border-color: var(--red); color: #fff; }
 
-/* ===== Som da aba: botão real ao lado da aba ativa; some nas outras para a barra ficar enxuta ===== */
-.acc-tab-wrap .acc-audio { border: 0; background: transparent; padding: 0; cursor: pointer; margin-left: 2px; }
+/* ===== Som da aba: encaixado dentro da ponta direita da aba ativa; some nas inativas e telas muito estreitas ===== */
+.acc-tab-wrap .acc-audio {
+  position: absolute; right: 5px; top: 50%; transform: translateY(-50%); z-index: 2;
+  margin: 0; border: 0; background: transparent; padding: 0; cursor: pointer;
+}
 .account-tabs > .acc-tab-wrap:not(:has(.acc-tab.active)) .acc-audio { display: none; }
 .acc-audio:focus-visible, .mh-row:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
-@media (min-width: 1181px) and (max-width: 1700px) { .acc-tab-wrap .acc-audio { display: none; } }
+@media (max-width: 1180px) {
+  .acc-tab-wrap .acc-audio { display: none; }
+  .account-tabs > .acc-tab-wrap:has(.acc-tab.active):has(.acc-audio:not([hidden])) .acc-tab.active { padding-right: 8px; }
+}
 
 /* ===== Mini-HUD: a linha leva a cor da conta ===== */
 .mh-row[data-acc-color] { border-left: 3px solid var(--acc-c); }

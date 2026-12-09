@@ -1908,14 +1908,16 @@ function initGridControls() {
             gridState.max = 0;
         } else if (sumBtn) {
             const nextDock = sumBtn.dataset.gridSummary;
-            for (const acc of ACCOUNTS) slotSidebarState.grid[acc].dock = nextDock;
+            const bucket = getSlotSidebarBucket();
+            for (const acc of ACCOUNTS) slotSidebarState[bucket][acc].dock = nextDock;
             saveSlotSidebarState();
             applySummaryLayout();
             return;
         } else if (ev.target.closest('#btnGridSummaryDensity')) {
-            const allCompact = ACCOUNTS.every((a) => slotSidebarState.grid[a]?.density === 'compact');
+            const bucket = getSlotSidebarBucket();
+            const allCompact = ACCOUNTS.every((a) => slotSidebarState[bucket][a]?.density === 'compact');
             const nextDensity = allCompact ? 'full' : 'compact';
-            for (const acc of ACCOUNTS) slotSidebarState.grid[acc].density = nextDensity;
+            for (const acc of ACCOUNTS) slotSidebarState[bucket][acc].density = nextDensity;
             saveSlotSidebarState();
             applySummaryLayout();
             return;
@@ -2512,11 +2514,7 @@ function renderTopTabsAndSlots() {
         const warns = Array.isArray(s?.modeWarnings) ? s.modeWarnings : [];
 
         const tabBtn = document.querySelector(`.acc-tab[data-acc="${acc}"]`);
-        if (tabBtn) {
-            tabBtn.classList.toggle('has-mode-warn', warns.length > 0);
-            const tabTitle = `Conta ${acc} · ${nick} · ${stLabel}`;
-            if (tabBtn.title !== tabTitle) tabBtn.title = tabTitle;
-        }
+        if (tabBtn) tabBtn.classList.toggle('has-mode-warn', warns.length > 0);
         const dot = $(`dot-${acc}`);
         setClass(dot, `acc-dot ${status}`);
         const tabName = $(`tabName-${acc}`);
