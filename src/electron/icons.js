@@ -7,6 +7,8 @@
     const root = document.documentElement;
     const THEMES = ['marinho', 'grafite', 'oled', 'contraste', 'indigo', 'floresta', 'cobre', 'meia-noite', 'vulcao'];
     const FONT_MODES = ['pixel', 'clean', 'modern'];
+    const FONT_SCALES = ['85', '92', '100', '110', '120'];
+    const UI_DENSITIES = ['compact', 'normal', 'comfortable'];
     const ACCENTS = ['azul', 'ciano', 'violeta', 'rosa', 'esmeralda', 'laranja', 'vermelho', 'amarelo', 'lima', 'turquesa', 'magenta', 'ardosia'];
     const read = (k, fallback) => {
         try { return localStorage.getItem(k) || fallback; } catch { return fallback; }
@@ -1471,6 +1473,28 @@
         else root.dataset.font = mode;
     }
     applyFont();
+    function getFontScale() {
+        const val = root.dataset.fontScale;
+        return FONT_SCALES.includes(val) ? val : '100';
+    }
+    function applyFontScale() {
+        const raw = read('nexo.fontScale', '100');
+        const val = FONT_SCALES.includes(raw) ? raw : '100';
+        if (val === '100') delete root.dataset.fontScale;
+        else root.dataset.fontScale = val;
+    }
+    function getUiDensity() {
+        const val = root.dataset.uiDensity;
+        return UI_DENSITIES.includes(val) ? val : 'normal';
+    }
+    function applyUiDensity() {
+        const raw = read('nexo.uiDensity', 'normal');
+        const val = UI_DENSITIES.includes(raw) ? raw : 'normal';
+        if (val === 'normal') delete root.dataset.uiDensity;
+        else root.dataset.uiDensity = val;
+    }
+    applyFontScale();
+    applyUiDensity();
     // Janela oculta: as animações CSS param (só alterna um atributo, sem trabalho por quadro).
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) root.dataset.fxIdle = '1';
@@ -1627,6 +1651,16 @@
         try { localStorage.setItem('nexo.font', FONT_MODES.includes(v) ? v : 'pixel'); } catch { /* ignore */ }
         applyFont();
     }
+    function setFontScale(v) {
+        const val = FONT_SCALES.includes(String(v)) ? String(v) : '100';
+        try { localStorage.setItem('nexo.fontScale', val); } catch { /* ignore */ }
+        applyFontScale();
+    }
+    function setUiDensity(v) {
+        const val = UI_DENSITIES.includes(v) ? v : 'normal';
+        try { localStorage.setItem('nexo.uiDensity', val); } catch { /* ignore */ }
+        applyUiDensity();
+    }
     function setBackdropIntensity(v) {
         try { localStorage.setItem('nexo.backdropInt', BG_INTS.includes(v) ? v : 'medio'); } catch { /* ignore */ }
         applyBackdrop();
@@ -1686,6 +1720,8 @@
         BACKDROPS, setBackdrop, setBackdropCustom, setBackdropIntensity,
         FX_MODES, setFx, getFx: () => root.dataset.fx || 'on',
         FONT_MODES, setFont, getFont: () => root.dataset.font || 'pixel',
+        FONT_SCALES, getFontScale, setFontScale,
+        UI_DENSITIES, getUiDensity, setUiDensity,
         getBackdropIntensity: () => root.dataset.bgInt || 'medio',
         getBackdrop: () => root.dataset.bg || 'liso',
         getBackdropCustom: readBgCustom,
@@ -1709,6 +1745,8 @@
         }
         if (ev.key === 'nexo.fx') applyFx();
         if (ev.key === 'nexo.font') applyFont();
+        if (ev.key === 'nexo.fontScale') applyFontScale();
+        if (ev.key === 'nexo.uiDensity') applyUiDensity();
         if (ev.key === 'nexo.backdrop' || ev.key === 'nexo.backdropCustom' || ev.key === 'nexo.backdropInt') applyBackdrop();
     });
 })();

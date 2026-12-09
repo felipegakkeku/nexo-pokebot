@@ -193,6 +193,22 @@
                   <option value="modern">Geométrica (títulos nítidos)</option>
                 </select>
               </label>
+              <label class="habitat-setting">Tamanho da fonte
+                <select id="fontScale" title="Ajusta o tamanho das fontes em todas as telas e no Mini-HUD">
+                  <option value="85">85% · Compacta</option>
+                  <option value="92">92% · Reduzida</option>
+                  <option value="100">100% · Padrão</option>
+                  <option value="110">110% · Grande</option>
+                  <option value="120">120% · Extra grande</option>
+                </select>
+              </label>
+              <label class="habitat-setting">Densidade da interface
+                <select id="uiDensity" title="Ajusta espaçamentos, altura dos gráficos e compactação dos cartões">
+                  <option value="compact">Compacta · cabe mais na tela</option>
+                  <option value="normal">Padrão · equilibrada</option>
+                  <option value="comfortable">Confortável · mais respiro</option>
+                </select>
+              </label>
             </div>
             <div class="menu-sec hidden" id="settingsAccent">
               <div class="menu-label accent-acc-label">Cor da <b id="accentAccName">Conta 1</b><button type="button" class="link-btn" id="btnAccentAll" title="Aplica esta cor a todas as contas">Usar em todas</button></div>
@@ -344,6 +360,13 @@
         <button type="button" class="grid-tb-btn" data-split-dock="right" title="Sidebar à direita">Direita</button>
         <button type="button" class="grid-tb-btn" data-split-dock="hidden" title="Remover sidebar no modo Painel + Jogo">Remover</button>
       </div>
+      <div class="wb-group" data-wb="split" role="group" aria-label="Posição do resumo">
+        <span class="grid-tb-label">Resumo</span>
+        <button type="button" class="grid-tb-btn" data-grid-summary="right" title="Resumo à direita do jogo">Direita</button>
+        <button type="button" class="grid-tb-btn" data-grid-summary="left" title="Resumo à esquerda do jogo">Esquerda</button>
+        <button type="button" class="grid-tb-btn" data-grid-summary="bottom" title="Resumo embaixo do jogo">Embaixo</button>
+        <button type="button" class="grid-tb-btn" data-grid-summary="off" title="Ocultar resumo do jogo">Ocultar</button>
+      </div>
       <div class="wb-group" data-wb="grid">
         <button type="button" class="grid-tb-btn layout-trigger" popovertarget="gridLayoutMenu" data-icon="layout">Layout <b id="gridLayoutName">2x2</b></button>
       </div>
@@ -356,10 +379,11 @@
       </div>
       <div class="layout-summary" role="group" aria-label="Posição do resumo">
         <span class="layout-caption">Posição do resumo</span>
-        <button type="button" class="grid-tb-btn" data-grid-summary="right" title="Resumo à direita em todas as contas (cada conta pode mudar no próprio resumo)">Direita</button>
+        <button type="button" class="grid-tb-btn" data-grid-summary="right" title="Resumo à direita em todas as contas">Direita</button>
         <button type="button" class="grid-tb-btn" data-grid-summary="left" title="Resumo à esquerda em todas as contas">Esquerda</button>
         <button type="button" class="grid-tb-btn" data-grid-summary="bottom" title="Resumo embaixo do jogo em todas as contas">Embaixo</button>
         <button type="button" class="grid-tb-btn" data-grid-summary="off" title="Esconde o resumo em todas as contas (o jogo ocupa a tela toda)">Ocultar</button>
+        <span class="layout-dock-hint" id="gridDockHint" hidden></span>
       </div>
       <div class="layout-density">
         <label for="btnGridSummaryDensity">Detalhes do resumo</label>

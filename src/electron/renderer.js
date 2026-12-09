@@ -565,7 +565,7 @@ function saveSplitDockMode() {
 }
 
 function makeDefaultSlotSidebars() {
-    const mk = (defDock, defDensity) => Object.fromEntries(ACCOUNTS.map((a) => [a, { dock: defDock, density: defDensity, size: 0 }]));
+    const mk = (defDock, defDensity) => Object.fromEntries(ACCOUNTS.map((a) => [a, { dock: defDock, lastDock: 'right', density: defDensity, sizeSide: 0, sizeBottom: 0 }]));
     return {
         grid: mk('right', 'compact'),
         split: mk('off', 'compact'),
@@ -584,9 +584,21 @@ function loadSlotSidebarState() {
                 const item = src[acc] || src[String(acc)];
                 if (!item || typeof item !== 'object') continue;
                 if (SUMMARY_DOCK_MODES.includes(item.dock)) def[viewKey][acc].dock = item.dock;
+                if (item.lastDock && item.lastDock !== 'off' && SUMMARY_DOCK_MODES.includes(item.lastDock)) {
+                    def[viewKey][acc].lastDock = item.lastDock;
+                } else if (def[viewKey][acc].dock !== 'off') {
+                    def[viewKey][acc].lastDock = def[viewKey][acc].dock;
+                }
                 if (SUMMARY_DENSITY_MODES.includes(item.density)) def[viewKey][acc].density = item.density;
-                const sz = Number(item.size);
-                if (Number.isFinite(sz) && sz > 0) def[viewKey][acc].size = Math.round(sz);
+                const szSide = Number(item.sizeSide);
+                const szBottom = Number(item.sizeBottom);
+                if (Number.isFinite(szSide) && szSide > 0) def[viewKey][acc].sizeSide = Math.round(szSide);
+                if (Number.isFinite(szBottom) && szBottom > 0) def[viewKey][acc].sizeBottom = Math.round(szBottom);
+                const legacySz = Number(item.size);
+                if (Number.isFinite(legacySz) && legacySz > 0) {
+                    if (item.dock === 'bottom' && !(def[viewKey][acc].sizeBottom > 0)) def[viewKey][acc].sizeBottom = Math.round(legacySz);
+                    else if (item.dock !== 'bottom' && !(def[viewKey][acc].sizeSide > 0)) def[viewKey][acc].sizeSide = Math.round(legacySz);
+                }
             }
         }
         return def;
@@ -616,10 +628,10 @@ function getSlotSidebarBucket() {
 
 function getSlotSidebarCfg(acc) {
     const bucket = getSlotSidebarBucket();
-    return slotSidebarState[bucket]?.[acc] || { dock: bucket === 'grid' ? 'right' : 'off', density: 'compact' };
+    return slotSidebarState[bucket]?.[acc] || { dock: bucket === 'grid' ? 'right' : 'off', lastDock: 'right', density: 'compact', sizeSide: 0, sizeBottom: 0 };
 }
 
-const SUMMARY_AUTO_COLLAPSE_WIDTH = 520;
+const SUMMARY_AUTO_COLLAPSE_WIDTH = 340;
 
 function getEffectiveSummaryDock(slot, dock) {
     if (dock === 'off' || dock === 'bottom') return dock;
@@ -643,12 +655,16 @@ function applySummaryLayout() {
         densBtn.textContent = allCompact ? 'Resumido' : 'Completo';
         densBtn.classList.toggle('active', !allCompact);
     }
+    let anyAutoCollapsed = false;
     for (const acc of ACCOUNTS) {
         const cfg = getSlotSidebarCfg(acc);
         const embedded = webviews.has(acc);
         const show = embedded && viewMode !== 'panel-only' && viewMode !== 'panels-grid' && cfg.dock !== 'off';
         const slot = $(`wv-slot-${acc}`);
         const effectiveDock = show ? getEffectiveSummaryDock(slot, cfg.dock) : 'off';
+        if (show && (cfg.dock === 'left' || cfg.dock === 'right') && effectiveDock === 'bottom' && !slot?.classList.contains('grid-hidden')) {
+            anyAutoCollapsed = true;
+        }
         if (slot) {
             slot.dataset.summaryDock = show ? cfg.dock : 'off';
             slot.dataset.summaryEffectiveDock = effectiveDock;
@@ -662,7 +678,7 @@ function applySummaryLayout() {
         if (sumEl) {
             sumEl.hidden = !show;
             sumEl.dataset.sumDensity = cfg.density;
-            const sz = Number(cfg.size || 0);
+            const sz = effectiveDock === 'bottom' ? Number(cfg.sizeBottom || 0) : Number(cfg.sizeSide || 0);
             if (!show || sz <= 0) {
                 sumEl.style.width = '';
                 sumEl.style.height = '';
@@ -682,6 +698,11 @@ function applySummaryLayout() {
             setText(btn, show ? 'Ocultar resumo' : 'Mostrar resumo');
         }
         applyWebviewZoom(acc);
+    }
+    const dockHint = $('gridDockHint');
+    if (dockHint) {
+        dockHint.hidden = !anyAutoCollapsed;
+        dockHint.textContent = anyAutoCollapsed ? 'Janela estreita: exibindo embaixo' : '';
     }
     requestAnimationFrame(() => {
         for (const acc of ACCOUNTS) applyWebviewZoom(acc);
@@ -1043,6 +1064,7 @@ function wireMultiGridGutter(el, axis, idx) {
             el.removeEventListener('pointercancel', up);
             stage.classList.remove('resizing', 'row');
             saveGridState();
+            applySummaryLayout();
         };
         el.addEventListener('pointermove', move);
         el.addEventListener('pointerup', up);
@@ -1053,6 +1075,7 @@ function wireMultiGridGutter(el, axis, idx) {
         else gridState.rowWeights = [1, 1, 1, 1];
         saveGridState();
         applyGridLayout();
+        applySummaryLayout();
     });
 }
 
@@ -1078,10 +1101,10 @@ function wireSummaryResizers() {
             try { rz.setPointerCapture(ev.pointerId); } catch { /* ignore */ }
             const move = (e) => {
                 if (dock === 'bottom') {
-                    cfg.size = Math.round(Math.max(86, Math.min(380, startH - (e.clientY - startY))));
+                    cfg.sizeBottom = Math.round(Math.max(86, Math.min(380, startH - (e.clientY - startY))));
                 } else {
                     const delta = dock === 'left' ? (e.clientX - startX) : (startX - e.clientX);
-                    cfg.size = Math.round(Math.max(160, Math.min(540, startW + delta)));
+                    cfg.sizeSide = Math.round(Math.max(160, Math.min(540, startW + delta)));
                 }
                 applySummaryLayout();
             };
@@ -1098,8 +1121,12 @@ function wireSummaryResizers() {
         });
         rz.addEventListener('dblclick', () => {
             const bucket = getSlotSidebarBucket();
-            if (slotSidebarState[bucket]?.[acc]) {
-                slotSidebarState[bucket][acc].size = 0;
+            const cfg = slotSidebarState[bucket]?.[acc];
+            if (cfg) {
+                const slot = $(`wv-slot-${acc}`);
+                const dock = getEffectiveSummaryDock(slot, cfg.dock);
+                if (dock === 'bottom') cfg.sizeBottom = 0;
+                else cfg.sizeSide = 0;
                 saveSlotSidebarState();
                 applySummaryLayout();
             }
@@ -1133,6 +1160,7 @@ function wireGridGutter(el, axis) {
             el.removeEventListener('pointercancel', up);
             stage.classList.remove('resizing', 'row');
             saveGridState();
+            applySummaryLayout();
         };
         el.addEventListener('pointermove', move);
         el.addEventListener('pointerup', up);
@@ -1143,6 +1171,7 @@ function wireGridGutter(el, axis) {
         else gridState.rowSplit = 0.5;
         saveGridState();
         applyGridLayout();
+        applySummaryLayout();
     });
 }
 
@@ -1360,6 +1389,7 @@ const PANEL_CARD_HTML = `
     <div class="pcard-id"><b class="pcard-nick"></b><span class="pcard-sub"></span></div>
     <span class="pcard-badge"></span>
   </header>
+  <div class="pcard-body">
   <div class="pcard-warn" hidden></div>
   <div class="pcard-overview">
   <div class="pcard-poke">
@@ -1368,7 +1398,9 @@ const PANEL_CARD_HTML = `
       <div class="pcard-poke-name"></div>
       <div class="pcard-hp"><i></i></div>
       <div class="pcard-hp-txt"></div>
+      <div class="pcard-xp wv-sum-bar-row" hidden><span class="wv-sum-bar-lbl">XP</span><div class="wv-sum-xp"><i></i></div><span class="wv-sum-bar-pct"></span></div>
     </div>
+    <div class="pcard-pvp" hidden></div>
   </div>
   <dl class="pcard-stats"></dl>
   </div>
@@ -1378,6 +1410,7 @@ const PANEL_CARD_HTML = `
     <button type="button" class="btn sm" data-pc-act="panel">Painel completo</button>
     <button type="button" class="btn sm teal" data-pc-act="game">Abrir jogo</button>
     <button type="button" class="btn sm" data-open-settings="automation">Configurar conta</button>
+  </div>
   </div>`;
 
 function renderPanelsGrid() {
@@ -1441,6 +1474,46 @@ function renderPanelsGrid() {
         fill.style.background = pct > 55 ? 'var(--green)' : pct > 25 ? 'var(--amber)' : 'var(--red)';
         setText(card.querySelector('.pcard-hp-txt'), pk ? `${fmtNum(pk.hp)} / ${fmtNum(pk.maxHp)} HP (${pct}%)` : '');
 
+        const xpd = pk ? (window.nexoPkXp?.[acc] || null) : null;
+        const xpPct = xpd && Number.isFinite(xpd.pct) ? Math.max(0, Math.min(100, xpd.pct)) : null;
+        const xpRow = card.querySelector('.pcard-xp');
+        if (xpRow) {
+            xpRow.hidden = xpPct === null;
+            if (xpPct !== null) {
+                xpRow.title = xpd.max > 0 ? `${fmtNum(xpd.cur)} / ${fmtNum(xpd.max)} XP (${Math.round(xpPct)}%)` : `XP ${Math.round(xpPct)}%`;
+                const xpFill = xpRow.querySelector('.wv-sum-xp i');
+                if (xpFill) xpFill.style.width = `${xpPct.toFixed(1)}%`;
+                const xpPctEl = xpRow.querySelector('.wv-sum-bar-pct');
+                if (xpPctEl) setText(xpPctEl, `${Math.round(xpPct)}%`);
+            }
+        }
+
+        const pvpm = s.gameIntel?.pvpMeta;
+        const pvpMon = pvpm?.monitor;
+        const pvpPr = Number(pvpm?.rankIntel?.pr || 0);
+        const pvpQueued = Boolean(pvpMon?.queued || pvpm?.rankIntel?.inQueue);
+        const pvpQueueCfg = Boolean(s.config?.pvpQueueEnabled);
+        const hasPvpData = Boolean(pvpQueued || pvpPr > 0 || pvpMon?.rankLabel || pvpMon?.games > 0 || pvpQueueCfg);
+        const pvpBox = card.querySelector('.pcard-pvp');
+        if (pvpBox) {
+            pvpBox.hidden = !hasPvpData;
+            if (hasPvpData) {
+                const pvpSig = [pvpQueued, pvpQueueCfg, pvpPr, pvpMon?.rankLabel, pvpMon?.games, pvpMon?.wins, pvpMon?.losses, pvpMon?.netPr].join(':');
+                if (pvpBox.dataset.sig !== pvpSig) {
+                    pvpBox.dataset.sig = pvpSig;
+                    const ico = window.nexoIcons?.svg?.('swords') || '';
+                    const score = pvpMon?.games > 0
+                        ? `<span class="pvp-score"><span class="pvp-w" aria-label="vitórias">✓ ${fmtNum(pvpMon.wins)}</span> <span class="pvp-l" aria-label="derrotas">✗ ${fmtNum(pvpMon.losses)}</span></span>`
+                        : '';
+                    const pill = pvpQueued
+                        ? '<span class="pvp-pill on">Na fila</span>'
+                        : (pvpQueueCfg ? '<span class="pvp-pill wait">Aguardando</span>' : '<span class="pvp-pill off">Fora da fila</span>');
+                    const liga = pvpMon?.rankLabel ? String(pvpMon.rankLabel).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '') : '';
+                    pvpBox.innerHTML = `<div class="wv-sum-pvp" data-monitor-block="pvp"><span class="pvp-ttl" title="PvP">${ico}</span>${pvpMon?.rankLabel ? `<b class="pvp-rank" data-liga="${liga}">${escapeHtml(pvpMon.rankLabel)}</b>` : ''}${pvpPr > 0 ? `<b class="pvp-pr">${fmtNum(pvpPr)} PR</b>` : ''}${score}${pill}<button type="button" class="wv-pvp-hide" data-monitor-hide="pvp" title="Ocultar barra de PvP (reative em Exibir)" aria-label="Ocultar barra de PvP">×</button></div>`;
+                }
+            }
+        }
+
         const metricsApi = getMetricsApi();
         const m = metricsApi.normalizeAccountMetrics(st);
         const shinyVal = m.shiniesSeen > m.shiniesCaptured
@@ -1452,17 +1525,20 @@ function renderPanelsGrid() {
         const capPctVal = m.kills > 0
             ? `${m.capturePerKillPct.toFixed(1).replace(/\.0$/, '').replace('.', ',')}%`
             : '-';
+        const xpSess = metricsApi.fmtCompact(st.xpGained || 0);
+        const xpTrH = metricsApi.fmtCompact(st.xpTrainerPerHour || 0);
+        const goldSess = metricsApi.signedCompact(Number(st.netGold ?? st.goldGained ?? 0));
         const tiles = [
-            ['XP/h', metricsApi.fmtCompact(m.xpPerHour), ''],
-            ['Lucro/h', metricsApi.signedCompact(m.netGoldPerHour), m.netGoldPerHour < 0 ? 'neg' : ''],
-            ['Abates', fmtNum(m.kills), ''],
-            ['Capturas', fmtNum(m.captures), ''],
-            ['Shinies', shinyVal, ''],
-            ['Tempo por abate', avgKillVal, ''],
-            ['Capturas por abate', capPctVal, ''],
-            ['Tempo ativo', fmtUptime(st.uptimeSec), ''],
+            ['XP/h', metricsApi.fmtCompact(m.xpPerHour), '', `Treinador ${xpTrH}/h · Ses. ${xpSess}`, `Treinador ${xpTrH}/h · Sessão ${xpSess}`],
+            ['Lucro/h', metricsApi.signedCompact(m.netGoldPerHour), m.netGoldPerHour < 0 ? 'neg' : '', `Ses. ${goldSess}`, `Sessão ${goldSess} · gasto ${metricsApi.fmtCompact(st.spentGold || 0)}`],
+            ['Abates', fmtNum(m.kills), '', '', ''],
+            ['Capturas', fmtNum(m.captures), '', '', ''],
+            ['Shinies', shinyVal, '', '', ''],
+            ['Tempo por abate', avgKillVal, '', '', ''],
+            ['Capturas por abate', capPctVal, '', '', ''],
+            ['Tempo ativo', fmtUptime(st.uptimeSec), '', '', ''],
         ];
-        const statsHtml = tiles.map(([k, v, cls]) => `<div${cls ? ` class="${cls}"` : ''}><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(String(v))}</dd></div>`).join('');
+        const statsHtml = tiles.map(([k, v, cls, sub, tip]) => `<div${cls ? ` class="${cls}"` : ''}${tip ? ` title="${escapeHtml(tip)}"` : ''}><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(String(v))}${sub ? `<small class="pcard-stat-sub">${escapeHtml(sub)}</small>` : ''}</dd></div>`).join('');
         const statsEl = card.querySelector('.pcard-stats');
         if (statsEl.dataset.sig !== statsHtml) {
             statsEl.dataset.sig = statsHtml;
@@ -1985,12 +2061,17 @@ function initGridControls() {
         if (layoutBtn) {
             gridState.layout = layoutBtn.dataset.gridLayout;
             gridState.max = 0;
+            $('gridLayoutMenu')?.hidePopover?.();
         } else if (sumBtn) {
             const nextDock = sumBtn.dataset.gridSummary;
             const bucket = getSlotSidebarBucket();
-            for (const acc of ACCOUNTS) slotSidebarState[bucket][acc].dock = nextDock;
+            for (const acc of ACCOUNTS) {
+                slotSidebarState[bucket][acc].dock = nextDock;
+                if (nextDock !== 'off') slotSidebarState[bucket][acc].lastDock = nextDock;
+            }
             saveSlotSidebarState();
             applySummaryLayout();
+            $('gridLayoutMenu')?.hidePopover?.();
             return;
         } else if (ev.target.closest('#btnGridSummaryDensity')) {
             const bucket = getSlotSidebarBucket();
@@ -2108,6 +2189,7 @@ function initGridControls() {
             // a barra de ferramentas fica fixa quando a grade rola: largura = área visível, não o conteúdo
             stage.style.setProperty('--stage-w', `${Math.max(0, stage.clientWidth - 16)}px`);
             if (viewMode === 'grid') positionGridGutters(gridGutters);
+            applySummaryLayout();
         }).observe(stage);
     }
     applyAccountTabOrder();
@@ -8054,8 +8136,13 @@ function wireEvents() {
                 setAccountMuted(acc, !isAccountMuted(acc));
             } else if (act === 'summary') {
                 const bucket = getSlotSidebarBucket();
-                const cur = getSlotSidebarCfg(acc);
-                slotSidebarState[bucket][acc].dock = cur.dock === 'off' ? 'right' : 'off';
+                const cur = slotSidebarState[bucket][acc];
+                if (cur.dock === 'off') {
+                    cur.dock = (cur.lastDock && cur.lastDock !== 'off') ? cur.lastDock : 'right';
+                } else {
+                    cur.lastDock = cur.dock;
+                    cur.dock = 'off';
+                }
                 saveSlotSidebarState();
                 applySummaryLayout();
             } else if (act === 'max') {

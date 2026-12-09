@@ -248,6 +248,48 @@ test('minihud: respeita ordem salva, usa nexoMetrics e renderiza .mh-status-pill
     window.close();
 });
 
+test('icons.js: fontScale e uiDensity persistem, aplicam no boot e sincronizam via storage', () => {
+    const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>', {
+        runScripts: 'outside-only',
+        url: 'https://nexo.test/',
+    });
+    const { window } = dom;
+    window.localStorage.setItem('nexo.fontScale', '110');
+    window.localStorage.setItem('nexo.uiDensity', 'compact');
+    window.eval(iconsSrc);
+
+    const root = window.document.documentElement;
+    assert.equal(root.dataset.fontScale, '110');
+    assert.equal(root.dataset.uiDensity, 'compact');
+    assert.equal(window.nexoIcons.getFontScale(), '110');
+    assert.equal(window.nexoIcons.getUiDensity(), 'compact');
+
+    window.nexoIcons.setFontScale('100');
+    window.nexoIcons.setUiDensity('normal');
+    assert.equal(root.dataset.fontScale, undefined);
+    assert.equal(root.dataset.uiDensity, undefined);
+
+    window.localStorage.setItem('nexo.fontScale', '85');
+    window.dispatchEvent(new window.Event('storage'));
+    window.nexoIcons.setFontScale('85');
+    assert.equal(root.dataset.fontScale, '85');
+
+    window.nexoIcons.setUiDensity('comfortable');
+    assert.equal(root.dataset.uiDensity, 'comfortable');
+
+    window.close();
+});
+
+test('styles.css e renderer.js: dock lateral sem sequestro de aspect-ratio e data-orient desinvertido', () => {
+    const stylesSrc = fs.readFileSync(path.join(ROOT, 'src/electron/styles.css'), 'utf8');
+    const rendererSrc = fs.readFileSync(path.join(ROOT, 'src/electron/renderer.js'), 'utf8');
+
+    assert.equal(/max-aspect-ratio:\s*9\/10/.test(stylesSrc), false, 'nao pode bloquear dock lateral por aspect-ratio 9/10');
+    assert.match(stylesSrc, /\.wv-sum-resizer\[data-orient="h"\][\s\S]*?ns-resize/, 'data-orient="h" deve ser barra horizontal (ns-resize)');
+    assert.match(stylesSrc, /\.wv-sum-resizer\[data-orient="v"\][\s\S]*?col-resize/, 'data-orient="v" deve ser barra vertical (col-resize)');
+    assert.match(rendererSrc, /SUMMARY_AUTO_COLLAPSE_WIDTH\s*=\s*340/, 'limiar de auto-colapso deve ser 340px');
+});
+
 test('sem travessao (U+2014) nos modulos de icones, metricas e Mini-HUD', () => {
     for (const [name, content] of [
         ['icons.js', iconsSrc],

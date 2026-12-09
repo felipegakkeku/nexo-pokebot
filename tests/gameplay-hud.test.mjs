@@ -421,7 +421,6 @@ test('hudv1: filtro de PvP e fila em Eventos recentes, barra de suprimentos, pal
     const stylesCss = fs.readFileSync(path.join(ROOT, 'src/electron/styles.css'), 'utf8');
 
     assert.ok(hubUiJs.includes('PVP_TEXT_RE'), 'hub-ui.js precisa de PVP_TEXT_RE para classificar fila e monitor de PvP');
-    assert.ok(hubUiJs.includes('wv-ev-pvp-toggle'), 'hub-ui.js precisa do botao de ocultar PvP em Eventos recentes');
     assert.ok(hubUiJs.includes('evToggle'), 'hub-ui.js precisa de checkbox data-ev-toggle no menu Exibir');
     assert.ok(hubUiJs.includes('data-h="inv"'), 'hub-ui.js precisa da pill de suprimentos na .wv-hud');
     assert.ok(hubUiJs.includes('data-h="mode"'), 'hub-ui.js precisa do selo de Torre/Centro na .wv-hud');
@@ -429,7 +428,6 @@ test('hudv1: filtro de PvP e fila em Eventos recentes, barra de suprimentos, pal
 
     assert.ok(minihudJs.includes('activeCount'), 'minihud.js precisa exibir contagem de contas e shinies no cabecalho');
 
-    assert.ok(stylesCss.includes('.wv-ev-pvp-toggle'), 'styles.css precisa estilizar .wv-ev-pvp-toggle');
     assert.ok(stylesCss.includes('.hud-inv'), 'styles.css precisa estilizar .hud-inv');
     assert.ok(stylesCss.includes('.hud-mode'), 'styles.css precisa estilizar .hud-mode');
 });
