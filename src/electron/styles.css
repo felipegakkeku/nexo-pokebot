@@ -7314,7 +7314,7 @@ body.is-popout .monitor-display,
 .sum-tool:hover, .sum-closed button:hover { color: var(--text-strong); border-color: var(--accent-hi); }
 .sum-tool.on { color: var(--text-strong); border-color: var(--accent-hi); background: color-mix(in srgb, var(--accent-hi) 16%, transparent); }
 .sum-closed { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--dim); }
-.sum-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(clamp(112px, 44cqi, 165px), 1fr)); gap: 5px; align-items: stretch; }
+.sum-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(clamp(112px, 44cqi, 165px), 1fr)); grid-auto-flow: dense; gap: 5px; align-items: stretch; }
 .sum-tiles[data-sum-count="1"] { grid-template-columns: minmax(0, 1fr); }
 .sum-tiles[data-sum-count="2"],
 .sum-tiles[data-sum-count="4"],
@@ -7326,11 +7326,11 @@ body.is-popout .monitor-display,
   .sum-tiles[data-sum-count="6"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .sum-tiles[data-sum-count="5"] .sum-tile[data-sum-tile="catch"] { grid-column: span 2; }
 }
-@container wvsum (min-width: 580px) {
+@container wvsum (min-width: 860px) {
   .sum-tiles[data-sum-count="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .sum-tiles[data-sum-count="5"] .sum-tile[data-sum-tile="catch"] { grid-column: auto; }
 }
-@container wvsum (min-width: 640px) {
+@container wvsum (min-width: 720px) {
   .sum-tiles[data-sum-count="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 .sum-empty { grid-column: 1 / -1; padding: 8px; text-align: center; font-size: var(--fs-xs); color: var(--dim); }
