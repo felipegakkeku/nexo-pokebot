@@ -594,7 +594,6 @@
           <div class="sl-poke-name"></div>
           <div class="sl-poke-hp"></div>
           <div class="sl-poke-xp wv-sum-bar-row" hidden><span class="wv-sum-bar-lbl">XP</span><div class="wv-sum-xp"><i></i></div><span class="wv-sum-bar-pct"></span></div>
-          <div class="sl-pvp" hidden></div>
         </div>
         <div class="sl-main">
           <div class="sl-kpis">
@@ -603,6 +602,7 @@
             <div class="sl-kpi catch"><div class="hero-top"><span class="hero-lbl">${IC('pokeball')}Capturas</span><span class="hero-meta" data-k="capturesSub"></span></div><div class="hero-main"><b data-k="captures"></b><small data-k="capturesSub2"></small><span class="sum-shiny-inline" data-k="shinyInline"></span></div><i data-k="capSpark"></i></div>
             <div class="sl-kpi kills"><div class="hero-top"><span class="hero-lbl">${IC('swords')}Abates</span><span class="hero-meta" data-k="killsHour"></span></div><div class="hero-main"><b data-k="kills"></b><small data-k="killsSub"></small></div></div>
           </div>
+          <div class="sl-pvp" hidden></div>
           <div class="sl-meta-strip" data-k="metaStrip"></div>
         </div>
       </div>
@@ -3264,7 +3264,7 @@
                 eventsList.innerHTML = evs.map((e) => {
                     const meta = classifyLogEntry(e);
                     const evLine = meta.cleanText.replace(/\.\s*Placar da sessão:.*$/i, '');
-                    return `<li class="ev ${esc(meta.vKind)}" data-acc="${acc}" data-acc-color="${esc(accColor)}" data-event-time="${Number(e.ts) || 0}">${IC(meta.icon)}<span class="ev-latest-label">Mais recente</span><span class="ev-text" title="${esc(meta.cleanText)}">${evTextHtml(evLine)}</span><time>${relTime(e.ts)}</time></li>`;
+                    return `<li class="ev ${esc(meta.vKind)}" data-acc="${acc}" data-acc-color="${esc(accColor)}" data-event-time="${Number(e.ts) || 0}">${IC(meta.icon)}<span class="ev-text" title="${esc(meta.cleanText)}">${evTextHtml(evLine)}</span><time>${relTime(e.ts)}</time></li>`;
                 }).join('') || '<li class="ev empty">Nenhum evento dos tipos selecionados.</li>';
             }
 
@@ -3357,22 +3357,22 @@
               </div>`;
 
             if (density === 'compact') {
+                const shinyChip = `<span class="compact-shiny" title="Shinies capturados">${IC('sparkles')}${fmtNum(m.shiniesCaptured)}</span>`;
                 const compactTiles = [
-                    ['XP/h', fmtCompact(m.xpPerHour), ''],
-                    ['Lucro/h', signed(profitH), profitH < 0 ? 'neg' : ''],
-                    ['Capturas', `${fmtNum(m.captures)}${capPctStr !== '-' ? ` (${capPctStr})` : ''}`, ''],
-                    ['Shinies', fmtNum(m.shiniesCaptured), ''],
+                    ['XP/h', escapeHtml(fmtCompact(m.xpPerHour)), '', ''],
+                    ['Lucro/h', escapeHtml(signed(profitH)), profitH < 0 ? 'neg' : '', ''],
+                    ['Capturas', `${escapeHtml(fmtNum(m.captures))}${capPctStr !== '-' ? ` (${escapeHtml(capPctStr)})` : ''}`, '', shinyChip],
+                    ['Abates', escapeHtml(fmtNum(m.kills)), '', `<span class="compact-up" data-sum-uptime title="Tempo ativo">${uptimeTxt}</span>`],
                 ];
                 const curves = graphs ? [
                     sparkSvg(list.map((point) => point.xpRate), 'xp'),
                     sparkSvg(list.map((point) => point.goldRate), profitH < 0 ? 'neg' : 'gold'),
                     sparkSvg(list.map((point) => point.capPerKill), 'catch'),
                 ] : [];
-                const kpisHtml = `<dl class="wv-sum-kpis compact-metrics" data-monitor-block="kpis">${compactTiles.map(([k, v, cls], index) =>
-                    `<div${cls ? ` class="${cls}"` : ''}><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(String(v))}${curves[index] || ''}</dd></div>`
+                const kpisHtml = `<dl class="wv-sum-kpis compact-metrics" data-monitor-block="kpis">${compactTiles.map(([k, v, cls, dtExtra], index) =>
+                    `<div${cls ? ` class="${cls}"` : ''}><dt>${escapeHtml(k)}${dtExtra}</dt><dd>${v}${curves[index] || ''}</dd></div>`
                 ).join('')}</dl>`;
-                const metaHtml = `<div class="wv-sum-compact-meta" data-monitor-block="kpis">Abates: <b>${fmtNum(m.kills)}</b> · Ativo: <b data-sum-uptime>${uptimeTxt}</b></div>`;
-                const nextCompactHtml = `${pokeHtml}${kpisHtml}${metaHtml}`;
+                const nextCompactHtml = `${pokeHtml}${kpisHtml}`;
                 if (content.__lastHtml !== nextCompactHtml) {
                     content.__lastHtml = nextCompactHtml;
                     content.innerHTML = nextCompactHtml;
@@ -3561,7 +3561,7 @@
                     durs.push(`<span class="kk" data-platform="kick" aria-label="${esc(`Kick ${kkTxt}`)}">${kkTxt}</span>`);
                 }
                 const durHtml = durs.length ? durs.join(' ') : '-';
-                const buffIcon = k === 'xp' ? 'bolt' : k === 'catch' ? 'pokeball' : 'sparkles';
+                const buffIcon = k === 'xp' ? 'zap' : k === 'catch' ? 'pokeball' : 'sparkles';
                 return `<span class="pbuff ${k}${off ? ' off' : ''}" title="${esc(tip)}" aria-label="${esc(label)}"><b><span class="pbuff-ico" aria-hidden="true">${IC(buffIcon)}</span><em class="pbuff-times">${durHtml}</em></b></span>`;
             }
             return `<span class="pbuff ${k}" title="${esc(tip)}"><b>${label}</b><i><u style="width:${pct.toFixed(0)}%"></u></i><small>${escapeHtml(val)}</small></span>`;

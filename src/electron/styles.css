@@ -2766,7 +2766,8 @@ kbd {
 .wv-placeholder.has-live .stage-live { display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0; }
 .wv-placeholder.has-live .wv-placeholder-title, .wv-placeholder.has-live .wv-placeholder-sub, .wv-placeholder.has-live .wv-placeholder-stats { display: none; }
 .sl-hero { display: flex; gap: 16px; align-items: center; padding: 14px; border-radius: var(--r-lg); background: color-mix(in srgb, var(--card) 85%, transparent); border: 1px solid var(--border); }
-.sl-poke { display: flex; flex-direction: column; align-items: center; gap: 4px; flex-shrink: 0; width: auto; }
+.sl-poke { display: flex; flex-direction: column; align-items: center; gap: 4px; flex-shrink: 0; width: 112px; min-width: 100px; max-width: 120px; }
+.sl-pvp:not([hidden]) { display: flex; align-items: center; padding: 2px 2px 0; min-width: 0; }
 .sl-ring {
   --hp: 0; --rc: var(--green-hi);
   width: 112px; height: 112px; border-radius: 50%; display: grid; place-items: center;
@@ -5246,22 +5247,21 @@ button.btn.claim-btn.claim-ready {
 .wv-sum-buffs .pbuff i { height: 3px; }
 .wv-sum-buffs .pbuff small { font-size: var(--fs-2xs); line-height: 1.15; }
 
-/* Faixa do PvP enquanto a conta está na fila. */
+/* Faixa do PvP flat inline (sem caixa roxa) em todas as telas. */
 .wv-sum-pvp {
   display: flex; flex-wrap: wrap; align-items: center; align-self: start;
-  gap: 2px 6px; min-width: 0; padding: 3px 6px; border-radius: var(--r-md);
-  border: 1px solid color-mix(in srgb, var(--purple) 30%, var(--border));
-  background: var(--tile);
+  gap: 3px 6px; min-width: 0; padding: 0; border: 0;
+  background: transparent; box-shadow: none;
 }
 .wv-sum-pvp .pvp-ttl { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: 700; color: var(--muted); letter-spacing: 0.4px; }
-.wv-sum-pvp .pvp-ttl .ico { width: 12px; height: 12px; color: var(--purple); }
-.wv-sum-pvp .pvp-rank { font-size: var(--fs-sm); color: var(--text-strong); }
-.wv-sum-pvp .pvp-pr { font-size: var(--fs-sm); color: color-mix(in srgb, var(--purple) 55%, var(--text-strong)); }
-.wv-sum-pvp .pvp-pill { margin-left: auto; font-size: var(--fs-2xs); font-weight: 700; padding: 1px 7px; border-radius: var(--r-pill); }
-.wv-sum-pvp .pvp-pill.on { color: color-mix(in srgb, var(--teal) 70%, var(--text-strong)); background: color-mix(in srgb, var(--teal) 16%, transparent); border: 1px solid color-mix(in srgb, var(--teal) 36%, transparent); }
+.wv-sum-pvp .pvp-ttl .ico { width: 12px; height: 12px; color: var(--muted); }
+.wv-sum-pvp .pvp-rank { font-size: var(--fs-sm); font-weight: 800; color: var(--text-strong); padding: 0; border: 0; background: transparent; box-shadow: none; }
+.wv-sum-pvp .pvp-pr { font-size: var(--fs-sm); font-weight: 700; color: var(--text-strong); }
+.wv-sum-pvp .pvp-pill { margin-left: 2px; font-size: var(--fs-2xs); font-weight: 600; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.wv-sum-pvp .pvp-pill.on { color: color-mix(in srgb, var(--teal) 75%, var(--text-strong)); }
 .wv-sum-pvp .pvp-score { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
-.wv-sum-pvp .pvp-pill.wait { color: var(--warn-text); background: color-mix(in srgb, var(--amber) 14%, transparent); border: 1px solid color-mix(in srgb, var(--amber) 35%, transparent); }
-.wv-sum-pvp .pvp-pill.off { color: var(--dim); background: color-mix(in srgb, var(--muted) 10%, transparent); border: 1px solid var(--border); }
+.wv-sum-pvp .pvp-pill.wait { color: var(--warn-text); }
+.wv-sum-pvp .pvp-pill.off { color: var(--dim); }
 .wv-pvp-hide {
   flex: 0 0 auto; width: 16px; height: 16px; padding: 0; margin-left: 2px; border: 0; border-radius: 50%;
   display: grid; place-items: center; background: transparent; color: var(--dim); cursor: pointer;
@@ -5325,7 +5325,13 @@ button.btn.claim-btn.claim-ready {
   border-radius: 0;
   background: transparent;
 }
-.wv-sum-poke .wv-sum-buffs .pbuff {
+:is(.pcard-buffs, .sl-buffs):has(.pbuff-times) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+:is(.wv-sum-buffs, .pcard-buffs, .sl-buffs) .pbuff {
   --bc: var(--accent-hi);
   display: inline-flex;
   flex-direction: row;
@@ -5337,67 +5343,68 @@ button.btn.claim-btn.claim-ready {
   background: transparent;
   box-shadow: none;
 }
-.wv-sum-poke .wv-sum-buffs .pbuff.xp { --bc: var(--sem-xp); }
-.wv-sum-poke .wv-sum-buffs .pbuff.catch { --bc: var(--sem-catch-buff); }
-.wv-sum-poke .wv-sum-buffs .pbuff.shiny { --bc: var(--sem-shiny); }
-.wv-sum-poke .wv-sum-buffs .pbuff::before { display: none; }
-.wv-sum-poke .wv-sum-buffs .pbuff-ico {
+:is(.wv-sum-buffs, .pcard-buffs, .sl-buffs) .pbuff.xp { --bc: var(--sem-xp); }
+:is(.wv-sum-buffs, .pcard-buffs, .sl-buffs) .pbuff.catch { --bc: var(--sem-catch-buff); }
+:is(.wv-sum-buffs, .pcard-buffs, .sl-buffs) .pbuff.shiny { --bc: var(--sem-shiny); }
+:is(.wv-sum-buffs, .pcard-buffs, .sl-buffs) .pbuff::before { display: none; }
+:is(.wv-sum-buffs, .pcard-buffs, .sl-buffs) .pbuff-ico {
   display: inline-flex;
   align-items: center;
   color: var(--bc);
   flex-shrink: 0;
 }
-.wv-sum-poke .wv-sum-buffs .pbuff-ico .ico { width: 12px; height: 12px; }
-.wv-sum-poke .wv-sum-buffs .pbuff.off .pbuff-ico { color: var(--dim); }
-.wv-sum-poke .wv-sum-buffs .pbuff b {
+:is(.wv-sum-buffs, .pcard-buffs, .sl-buffs) .pbuff-ico .ico { width: 12px; height: 12px; }
+:is(.wv-sum-buffs, .pcard-buffs, .sl-buffs) .pbuff.off .pbuff-ico { color: var(--dim); }
+:is(.wv-sum-buffs, .pcard-buffs, .sl-buffs) .pbuff b {
   display: inline-flex;
   justify-content: flex-start;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   font-size: var(--fs-xs);
   font-weight: 600;
   line-height: 1.25;
   color: var(--text-soft);
   white-space: nowrap;
 }
-.wv-sum-poke .wv-sum-buffs .pbuff b em {
+:is(.wv-sum-buffs, .pcard-buffs, .sl-buffs) .pbuff b em {
   font-style: normal;
   color: var(--text-soft);
   font-variant-numeric: tabular-nums;
 }
-.wv-sum-poke .wv-sum-buffs .pbuff-times {
+.pbuff-times {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
 }
-.wv-sum-poke .wv-sum-buffs .pbuff-times .tw,
-.wv-sum-poke .wv-sum-buffs .pbuff-times .kk {
+.pbuff-times .tw,
+.pbuff-times .kk {
   padding: 0 5px;
   border-radius: var(--r-pill);
   font-weight: 700;
   line-height: 1.35;
 }
-.wv-sum-poke .wv-sum-buffs .pbuff-times .tw {
+.pbuff-times .tw {
   color: var(--sem-twitch-text);
   background: color-mix(in srgb, var(--sem-twitch) 24%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sem-twitch-hi) 42%, transparent);
 }
-.wv-sum-poke .wv-sum-buffs .pbuff-times .kk {
+.pbuff-times .kk {
   color: var(--sem-kick-text);
   background: color-mix(in srgb, var(--sem-kick) 18%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sem-kick) 40%, transparent);
 }
-.wv-sum-poke .wv-sum-buffs .pbuff.off {
+:is(.wv-sum-buffs, .pcard-buffs, .sl-buffs) .pbuff.off {
   opacity: 0.45;
   border: 0;
   background: transparent;
 }
-.wv-sum-poke .wv-sum-buffs .pbuff.off::before {
+:is(.wv-sum-buffs, .pcard-buffs, .sl-buffs) .pbuff.off::before {
   background: var(--dim);
   box-shadow: none;
 }
-:root[data-fx="off"] .wv-sum-poke .wv-sum-buffs .pbuff::before { box-shadow: none; }
+:root[data-fx="off"] :is(.wv-sum-buffs, .pcard-buffs, .sl-buffs) .pbuff::before { box-shadow: none; }
+.ev-latest-label { display: none; }
 .wv-summary[data-sum-density="full"] .wv-sum-sprite { width: calc(40px * var(--ui-scale)); height: calc(40px * var(--ui-scale)); border-radius: var(--r-lg, var(--r-md)); background: color-mix(in srgb, var(--hc) 12%, var(--bg)); }
 .wv-summary[data-sum-density="full"] .wv-sum-sprite img { width: calc(36px * var(--ui-scale)); height: calc(36px * var(--ui-scale)); }
 .wv-summary[data-sum-density="full"] .wv-sum-poke-name { font-size: var(--fs-lg); letter-spacing: 0.1px; }
@@ -5559,14 +5566,11 @@ button.btn.claim-btn.claim-ready {
   .window-bar .wb-group .grid-tb-label { display: none; }
 }
 
-/* ===== Glow nos chips do resumo e no card de PvP (cada chip brilha na própria cor) ===== */
-.wv-sum-pvp .pvp-ttl .ico { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--purple) 80%, transparent)); }
+/* ===== PvP inline: sem glow roxo (roxo exclusivo da Twitch) ===== */
+.wv-sum-pvp .pvp-ttl .ico { filter: none; }
 .wv-sum-pvp .pvp-rank {
-  padding: 1px 8px; border-radius: var(--r-pill); font-weight: 800;
-  color: color-mix(in srgb, var(--accent-hi) 70%, var(--text-strong));
-  background: color-mix(in srgb, var(--accent-hi) 16%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent-hi) 45%, transparent);
-  box-shadow: 0 0 10px -3px color-mix(in srgb, var(--accent-hi) 80%, transparent);
+  padding: 0; border: 0; background: transparent; box-shadow: none; font-weight: 800;
+  color: color-mix(in srgb, var(--liga, var(--accent-hi)) 72%, var(--text-strong));
 }
 
 .jornada-pilot {
@@ -5984,10 +5988,14 @@ body.is-popout .monitor-display,
   .wv-slot:is([data-summary-dock="left"], [data-summary-dock="right"]) .wv-summary:not([hidden]) { display: none; }
 }
 @container wvsum (min-width: 330px) {
-  .monitor-summary { grid-template-columns: minmax(90px, 1fr) minmax(0, 2.5fr); }
+  .monitor-summary { grid-template-columns: minmax(116px, 1.2fr) minmax(0, 2.3fr); }
   .wv-summary[data-sum-density="full"] .monitor-summary { grid-template-columns: minmax(0, 1fr); }
   .monitor-summary > :is(.wv-sum-pvp, .wv-sum-buffs, .wv-sum-drops) { grid-column: 1 / -1; }
 }
+.compact-metrics dt { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.compact-up { font-size: var(--fs-2xs); color: var(--dim); font-variant-numeric: tabular-nums; font-weight: 600; }
+.compact-shiny { display: inline-flex; align-items: center; gap: 2px; color: var(--shiny); font-size: var(--fs-xs); font-weight: 700; white-space: nowrap; }
+.compact-shiny .ico { width: 10px; height: 10px; }
 @container wvsum (min-width: 340px) {
   .wv-slot .wv-summary .monitor-summary .wv-sum-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
@@ -6499,22 +6507,16 @@ body.is-popout .monitor-display,
   background: color-mix(in srgb, var(--fxa, var(--accent-hi)) 24%, transparent);
 }
 
-/* ---- PvP: faixa do HUD, aba PvP Meta e Time PvP ---- */
+/* ---- PvP: faixa flat inline em todas as telas (sem caixa/borda roxa) ---- */
 :root:not([data-fx="off"]) .wv-sum-pvp {
-  --liga: var(--purple);
-  position: relative; overflow: clip; padding: 5px 9px; gap: 3px 8px;
-  border-color: color-mix(in srgb, var(--purple) 45%, var(--border));
-  background:
-    linear-gradient(100deg, color-mix(in srgb, var(--purple) 20%, transparent), color-mix(in srgb, var(--liga) 8%, transparent) 55%, transparent),
-    color-mix(in srgb, var(--acc-c, var(--purple)) 5%, var(--tile));
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--purple) 25%, transparent);
+  --liga: var(--accent-hi);
+  position: relative; padding: 0; gap: 3px 6px; border: 0;
+  background: transparent; box-shadow: none;
 }
 :root:not([data-fx="off"]) .wv-sum-pvp .pvp-rank {
-  text-transform: capitalize; letter-spacing: .2px;
-  color: color-mix(in srgb, var(--liga) 55%, var(--text-strong));
-  background: color-mix(in srgb, var(--liga) 20%, transparent);
-  border-color: color-mix(in srgb, var(--liga) 55%, transparent);
-  box-shadow: 0 0 10px -3px color-mix(in srgb, var(--liga) 85%, transparent);
+  text-transform: capitalize; letter-spacing: .2px; padding: 0; border: 0;
+  background: transparent; box-shadow: none;
+  color: color-mix(in srgb, var(--liga) 72%, var(--text-strong));
 }
 :root:not([data-fx="off"]) .wv-sum-pvp .pvp-rank[data-liga="bronze"] { --liga: var(--liga-bronze); }
 :root:not([data-fx="off"]) .wv-sum-pvp .pvp-rank[data-liga="prata"] { --liga: var(--liga-prata); }
@@ -6524,29 +6526,12 @@ body.is-popout .monitor-display,
 :root:not([data-fx="off"]) .wv-sum-pvp .pvp-rank[data-liga="mestre"] { --liga: var(--liga-mestre); }
 :root:not([data-fx="off"]) .wv-sum-pvp .pvp-rank[data-liga="lenda"], :root:not([data-fx="off"]) .wv-sum-pvp .pvp-rank[data-liga="desafiante"] { --liga: var(--liga-lenda); }
 :root:not([data-fx="off"]) .wv-sum-pvp .pvp-pr { font-weight: 800; font-variant-numeric: tabular-nums lining-nums; }
-:root:not([data-fx="off"]) .wv-sum-pvp .pvp-pill.on { position: relative; padding-left: 14px; }
+:root:not([data-fx="off"]) .wv-sum-pvp .pvp-pill { padding: 0; border: 0; background: transparent; box-shadow: none; font-weight: 600; }
+:root:not([data-fx="off"]) .wv-sum-pvp .pvp-pill.on { position: relative; padding-left: 9px; }
 :root:not([data-fx="off"]) .wv-sum-pvp .pvp-pill.on::before {
-  content: ''; position: absolute; left: 6px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%;
+  content: ''; position: absolute; left: 1px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%;
   background: color-mix(in srgb, var(--teal) 80%, var(--text-strong));
 }
-/* Flat PvP inline dentro do .wv-sum-poke (sem card-in-card) */
-.wv-sum-poke .wv-sum-pvp,
-:root:not([data-fx="off"]) .wv-sum-poke .wv-sum-pvp {
-  padding: 0; gap: 3px 6px; border: 0; background: transparent; box-shadow: none;
-}
-.wv-sum-poke .wv-sum-pvp .pvp-rank,
-:root:not([data-fx="off"]) .wv-sum-poke .wv-sum-pvp .pvp-rank {
-  padding: 0; border: 0; background: transparent; box-shadow: none;
-  color: color-mix(in srgb, var(--liga, var(--purple)) 72%, var(--text-strong));
-}
-.wv-sum-poke .wv-sum-pvp .pvp-pill,
-:root:not([data-fx="off"]) .wv-sum-poke .wv-sum-pvp .pvp-pill {
-  padding: 0; border: 0; background: transparent; box-shadow: none; font-weight: 600;
-}
-.wv-sum-poke .wv-sum-pvp .pvp-pill.on,
-:root:not([data-fx="off"]) .wv-sum-poke .wv-sum-pvp .pvp-pill.on { padding-left: 9px; }
-.wv-sum-poke .wv-sum-pvp .pvp-pill.on::before,
-:root:not([data-fx="off"]) .wv-sum-poke .wv-sum-pvp .pvp-pill.on::before { left: 1px; }
 :root:not([data-fx="off"]) :is(.pvp-row, .pvp-tb-slot) {
   position: relative; padding-left: 12px;
   background: linear-gradient(100deg, color-mix(in srgb, var(--purple) 12%, transparent), transparent 60%), var(--tile);
@@ -7105,13 +7090,28 @@ body.is-popout .monitor-display,
 .workspace.mode-panels-grid .panels-grid { gap: 14px; padding: 14px; }
 .panels-grid .pcard-actions { flex-wrap: nowrap; }
 .panels-grid .pcard-actions .btn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline: 8px; }
+.panels-grid .pcard-stats > div { padding: 7px 9px; }
 .panels-grid .pcard-stats dt { white-space: normal; line-height: 1.15; overflow-wrap: anywhere; }
+.panels-grid .pcard-stats dd { display: flex; flex-direction: column; gap: 2px; line-height: 1.15; min-width: 0; }
+.panels-grid .pcard-stats dd small {
+  display: block;
+  font-family: var(--font-support);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pcard-xp { grid-template-columns: 20px minmax(0, 1fr) 34px; margin-top: 3px; width: 100%; }
+.pcard-xp .wv-sum-xp { height: 6px; }
 .pcard-body { display: flex; flex-direction: column; gap: 6px; flex: 1 1 auto; min-height: 0; min-width: 0; }
 @container account-card (min-width: 580px) and (min-height: 270px) {
   .pcard-body {
     display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: auto auto auto 1fr;
     gap: 6px 14px; align-content: stretch;
   }
+  .pcard-body .pcard-spark .spark { height: calc(34px * var(--ui-scale)); }
   .pcard-body > .pcard-warn { grid-column: 1; grid-row: 1; }
   .pcard-body > .pcard-overview { grid-column: 1; grid-row: 2; grid-template-columns: minmax(0, 1fr); }
   .pcard-body > .pcard-drops { grid-column: 1; grid-row: 3; }
