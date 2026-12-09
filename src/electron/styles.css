@@ -7201,3 +7201,9 @@ body.is-popout .monitor-display,
 .sum-tilebox.editing .sum-tile:active { cursor: grabbing; }
 .sum-tile.dragging { opacity: 0.4; }
 .sum-tile.drop-target { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
+
+/* Gráficos ancorados no rodapé do card: com 1 ou 2 linhas de apoio a curva fica sempre na mesma altura, sem flutuar */
+.sl-kpi > i { margin-top: auto; padding-top: 4px; min-width: 0; }
+.sl-kpi > i .spark { margin-top: 0; }
+.hero > .spark, .sum-tile > .spark { margin-top: auto; }
+.hero > .spark { padding-top: 0; }
