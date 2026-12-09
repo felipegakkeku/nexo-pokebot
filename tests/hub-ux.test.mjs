@@ -125,21 +125,14 @@ async function mountHub(t, initialSnapshots = savedAccounts()) {
     return { window, element, click, change, waitFor, confirmDialog, calls, snapshots, actionReplies, soundWrites };
 }
 
-test('cenários acompanham o Pokémon de cada conta e a preferência de animação é salva', async (t) => {
+test('cenário do Pokémon fica desativado nos cards mesmo com preferência antiga salva', async (t) => {
     const accounts = savedAccounts();
     for (const [index, dex] of [4, 3, 9, 25].entries()) {
         accounts[index + 1].activePokemon = { speciesId: dex, spriteDex: dex };
     }
-    const { window, element, change } = await mountHub(t, accounts);
-    for (const [index, habitat] of ['embers', 'meadow', 'tide', 'night'].entries()) {
-        assert.equal(element(`#wv-slot-${index + 1}`).dataset.habitat, habitat);
-    }
-    assert.equal(element('#habitatStyle').value, 'off');
-    for (const mode of ['animated', 'off']) {
-        await change('#habitatStyle', mode);
-        assert.equal(window.document.documentElement.dataset.habitatStyle, mode);
-        assert.equal(window.localStorage.getItem('nexo.habitatStyle'), mode);
-    }
+    const { window } = await mountHub(t, accounts, { storage: { 'nexo.habitatStyle': 'animated' } });
+    assert.equal(window.document.getElementById('habitatStyle'), null);
+    assert.equal(window.document.documentElement.dataset.habitatStyle, 'off');
 });
 
 test('os quatro modos preservam o jogo e só a confirmação do Eco inicia Headless', async (t) => {
@@ -1055,14 +1048,14 @@ test('cartões ocultam, recolhem, alternam resumo e registro preserva cores dist
     assert.equal(doc.querySelector('#wv-summary-1 .sum-closed'), null);
     assert.equal(doc.querySelectorAll('#wv-summary-1 .sum-tile .spark').length, 2);
     assert.ok(doc.querySelector('#wv-summary-1 .wv-sum-poke .wv-sum-uptime [data-sum-uptime]'));
+    assert.equal(doc.querySelector('#wv-summary-1 .monitor-summary > .wv-sum-buffs'), null);
     assert.equal(doc.querySelector('#wv-summary-1 .sum-tile[data-sum-tile="uptime"]'), null);
     assert.equal(doc.querySelector('#wv-summary-1 .sum-tile[data-sum-tile="shiny"]'), null);
+    assert.equal(doc.querySelector('#wv-summary-1 .sum-tile[data-sum-tile="time"]'), null);
     const capTile = element('#wv-summary-1 .sum-tile[data-sum-tile="catch"]');
     assert.ok(capTile.querySelector('.sum-split-compact'));
     assert.equal(capTile.querySelectorAll('.sum-bar').length, 2);
     assert.equal((capTile.textContent.match(/sem capturas ainda/gi) || []).length, 1);
-    const killsTileText = element('#wv-summary-1 .sum-tile[data-sum-tile="kills"]').textContent;
-    assert.equal(killsTileText.includes('/abate'), false);
     const allTileText = element('#wv-summary-1 .sum-tiles').textContent;
     assert.equal(/\bab\/cap\b|Trein\.|Cap\/abate/.test(allTileText), false);
 

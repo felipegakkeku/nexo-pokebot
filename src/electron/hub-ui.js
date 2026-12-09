@@ -2784,7 +2784,7 @@
     // ===== Quadros do resumo da conta: fecham com X, reorganizam arrastando e voltam pelo "Fechados" =====
     const SUM_TILE_DEFS = [
         ['xp', 'XP/h'], ['gold', 'Lucro/h'], ['catch', 'Capturas e Shinies'],
-        ['kills', 'Abates'], ['time', 'Tempo por abate'], ['balls', 'Bolas'], ['stock', 'Estoque'],
+        ['kills', 'Abates'], ['balls', 'Bolas'], ['stock', 'Estoque'],
     ];
     const SUM_TILE_IDS = SUM_TILE_DEFS.map(([id]) => id);
     const sumTileLabel = (id) => SUM_TILE_DEFS.find(([k]) => k === id)?.[1] || id;
@@ -2860,16 +2860,19 @@
                 + `<div class="sum-half"><div class="sum-half-head"><span class="hero-lbl">${IC('pokeball')}Capturas</span><b>${hd.capPctTxt}</b></div>`
                 + `<div class="sum-half-val"><span class="hero-val">${fmtCompact(hd.caps)}</span><span class="hero-sub">${kpcShort}</span></div>`
                 + miniBar(capPctNum, 'catch') + `</div>`
-                + `<div class="sum-half sum-half-shiny"><div class="sum-half-head"><span class="hero-lbl">${IC('sparkles')}Shiny</span><b>${shCap}/${shSeen}</b></div>`
+                + `<div class="sum-half sum-half-shiny${shCap > 0 || shSeen > 0 ? ' has-shiny' : ''}"><div class="sum-half-head"><span class="hero-lbl">${IC('sparkles')}Shiny</span><b class="sum-shiny-stat" title="Shinies capturados e vistos nesta sessão"><span>${shCap}</span> <small>capturado${shCap === 1 ? '' : 's'}</small> · <span>${shSeen}</span> <small>visto${shSeen === 1 ? '' : 's'}</small></b></div>`
                 + miniBar(shPct, 'shiny')
                 + (sprites || missTag ? `<div class="sum-half-val">${sprites ? `<span class="hero-sprites">${sprites}</span>` : ''}${missTag}</div>` : '')
                 + `</div></div>`;
         } else if (id === 'kills') {
+            title = `Abates na sessão${avgKill !== '-' ? ` · média de ${avgKill} por abate` : ''}.${hd.timePerCapTxt ? ` 1 captura a cada ${hd.timePerCapTxt}.` : ''}`;
+            const pace = [
+                killsPerMin > 0 ? `${killsPerMin.toFixed(1).replace('.', ',')}/min` : '',
+                avgKill !== '-' ? `${avgKill}/abate` : '',
+            ].filter(Boolean).join(' · ');
             body = top('swords', 'Abates') + val(fmtNum(st.kills))
-                + sub(killsPerMin > 0 ? `${killsPerMin.toFixed(1).replace('.', ',')}/min` : 'aguardando');
-        } else if (id === 'time') {
-            body = top('activity', 'Tempo/abate') + val(avgKill)
-                + sub(hd.timePerCapTxt ? `1 captura a cada ${hd.timePerCapTxt}` : 'Média por abate');
+                + sub(pace || 'aguardando')
+                + sess(hd.timePerCapTxt ? `1 captura a cada ${hd.timePerCapTxt}` : '');
         } else if (id === 'balls') {
             const bpc = Number(st.ballsPerCapture || 0);
             body = top('pokeball', 'Bolas') + val(fmtCompact(st.ballsThrown || 0))
@@ -3035,6 +3038,7 @@
                 density === 'full' ? hitDrops.map((d) => `${d.key}:${d.qty}`).join(',') : '',
                 list.length, list[list.length - 1]?.t || 0,
                 density === 'full' ? buffs : '',
+                stagePrefs.hidden.includes('poke'),
                 hd ? hd.sig : '',
                 showPvp,
                 density === 'full' ? [sumPrefs.order.join(','), sumPrefs.hidden.join(','), sumEdit, inventoryTotals(s).balls, inventoryTotals(s).potions, inventoryTotals(s).revives, st.ballsThrown, st.ballsPerCapture, st.netGold, st.goldGained].join(':') : '',
@@ -3052,6 +3056,11 @@
             box.dataset.sig = sig;
 
 
+            const buffsSection = buffs
+                ? `<div class="pcard-buffs wv-sum-buffs" data-monitor-block="buffs">${buffs}</div>`
+                : '';
+            const buffsInPoke = density === 'full' && !stagePrefs.hidden.includes('poke');
+
             const capPctStr = st.kills > 0 ? `${String(st.capturePerKillPct || 0).replace('.', ',')}%` : '-';
             const pokeHtml = `
               <div class="wv-sum-poke" data-monitor-block="poke">
@@ -3064,6 +3073,7 @@
                   ${xpPct === null ? '' : `<div class="wv-sum-xp" title="XP do Pokémon até o próximo nível"><i style="width:${xpPct.toFixed(1)}%"></i></div>
                   <div class="wv-sum-hp-txt">${xpd.max > 0 ? `${fmtNum(xpd.cur)} / ${fmtNum(xpd.max)} XP (${Math.round(xpPct)}%)` : `XP ${Math.round(xpPct)}%`}</div>`}
                 </div>
+                ${buffsInPoke ? buffsSection : ''}
               </div>`;
 
             if (density === 'compact') {
@@ -3107,10 +3117,6 @@
                 ? `Drops: ${hitDrops.map((d) => `${escapeHtml(d.name)} x${d.qty}`).join(' · ')}`
                 : 'Drops: nenhum'}</div>`;
 
-            const buffsSection = buffs
-                ? `<div class="pcard-buffs wv-sum-buffs" data-monitor-block="buffs">${buffs}</div>`
-                : '';
-
             const killsPerMin = Number(st.uptimeSec || 0) > 0 ? (Number(st.kills || 0) / (Number(st.uptimeSec) / 60)) : 0;
             // Todos os números de desempenho do painel, em quadros que a pessoa fecha (X), reorganiza e liga/desliga gráficos.
             const tilesHtml = sumPanelHtml({ acc, st, hd, graphs, killsPerMin, inv: inventoryTotals(s) });
@@ -3130,25 +3136,15 @@
                 </div>`;
             }
 
-            // Hierarquia: Pokémon (grande) > cards de XP/lucro/capturas > faixa fina de buffs > apoio (chips, PvP, drops) > eventos.
-            content.innerHTML = `${pokeHtml}${kpisHtml}${tilesHtml}${pvpHtml}${buffsSection}${dropsHtml}`;
+            // Hierarquia: Pokémon + buffs do treinador > quadros de desempenho > linha compacta PvP + drops > eventos.
+            // Se o bloco do Pokémon estiver oculto em Exibir, os buffs ainda aparecem separados se ativos.
+            const metaRow = (pvpHtml || dropsHtml) ? `<div class="wv-sum-meta-row">${pvpHtml}${dropsHtml}</div>` : '';
+            content.innerHTML = `${pokeHtml}${kpisHtml}${tilesHtml}${buffsInPoke ? '' : buffsSection}${metaRow}`;
         }
         highlightNewestMonitorEvent();
     }
 
     // ===== ganchos chamados pelo renderer =====
-    function setPokemonHabitat(el, pokemon) {
-        if (!el) return;
-        const dex = pokemon ? resolvePokemonSpriteDex(pokemon.speciesId, pokemon.name, pokemon.spriteDex) : 0;
-        let habitat = '';
-        if (pokemon) {
-            if ([1, 2, 3, 152, 153, 154, 252, 253, 254, 387, 388, 389].includes(dex)) habitat = 'meadow';
-            else if ([4, 5, 6, 155, 156, 157, 255, 256, 257, 390, 391, 392].includes(dex)) habitat = 'embers';
-            else if ([7, 8, 9, 158, 159, 160, 258, 259, 260, 393, 394, 395].includes(dex)) habitat = 'tide';
-            else habitat = 'night';
-        }
-        if (el.dataset.habitat !== habitat) el.dataset.habitat = habitat;
-    }
     // A varredura `querySelectorAll('[data-acc=…]')` percorre o DOM inteiro 4 vezes por tique. Os elementos
     // criados em tempo de execução (eventos, sino, registro) já nascem com data-acc-color; só os fixos
     // (abas, telas, cartões) dependem desta passada, e eles só mudam com a paleta, a conta ativa ou a
@@ -3170,10 +3166,6 @@
         for (const acc of ACCOUNTS) {
             const c = ni.accountAccent(acc);
             const idColor = ni.accountIdentity ? ni.accountIdentity(acc) : c;
-            const pokemon = snapshots[acc]?.activePokemon;
-            setPokemonHabitat($(`wv-slot-${acc}`), pokemon);
-            setPokemonHabitat(document.querySelector(`.pcard[data-acc="${acc}"]`), pokemon);
-            if (acc === activeAccount) setPokemonHabitat($('pokeSprite')?.parentElement, pokemon);
             if (!sweep) continue;
             // Contorno da conta usa o destaque escolhido; registro de eventos/notificações preserva cores distintas por conta (accountIdentity).
             for (const el of document.querySelectorAll(`.acc-tab[data-acc="${acc}"], .pcard[data-acc="${acc}"], .popout-acc[data-pop-acc="${acc}"], #wv-slot-${acc}`)) {
@@ -3288,14 +3280,26 @@
             if (twOn || twMin > 0) parts.push(`Twitch ${twMin > 0 ? fmtMinShort(twMin) : '-'}`);
             const val = parts.length ? parts.join(' · ') : 'não coleta';
             const tip = `${label}: Kick ${fmtMinShort(kkMin)} + Twitch ${fmtMinShort(twMin)} (meta individual: ${fmtMinShort(target)} cada)`;
-            // Faixa fina do resumo: só o tipo e a porcentagem; o tempo de Kick e Twitch fica na dica.
+            // Faixa fina do resumo (buff do treinador): tipo + tempo restante nas cores da plataforma (roxo = Twitch, verde = Kick).
             if (mini) {
                 const off = !parts.length;
-                // Duas barras finas: roxa = Twitch, verde = Kick (as cores das plataformas dispensam o nome).
+                const fmtDur = (m) => {
+                    const r = Math.round(m);
+                    if (r >= 60) {
+                        const h = Math.floor(r / 60);
+                        const rm = r % 60;
+                        return rm ? `${h}h${String(rm).padStart(2, '0')}` : `${h}h`;
+                    }
+                    return `${r}m`;
+                };
                 const twPct = Math.min(100, (twMin / target) * 100);
                 const kkPct = Math.min(100, (kkMin / target) * 100);
+                const durs = [];
+                if (twMin > 0) durs.push(`<span class="tw">${fmtDur(twMin)}</span>`);
+                if (kkMin > 0) durs.push(`<span class="kk">${fmtDur(kkMin)}</span>`);
+                const durHtml = durs.length ? durs.join(' ') : '-';
                 const bars = `<i class="tw${twOn || twMin > 0 ? '' : ' off'}"><u style="width:${twPct.toFixed(0)}%"></u></i><i class="kk${kkOn || kkMin > 0 ? '' : ' off'}"><u style="width:${kkPct.toFixed(0)}%"></u></i>`;
-                return `<span class="pbuff ${k}${off ? ' off' : ''}" title="${esc(tip)}"><b>${label}<em>${off ? '-' : `${pct.toFixed(0)}%`}</em></b>${bars}</span>`;
+                return `<span class="pbuff ${k}${off ? ' off' : ''}" title="${esc(tip)}"><b>${label}<em class="pbuff-times">${durHtml}</em></b>${bars}</span>`;
             }
             return `<span class="pbuff ${k}" title="${esc(tip)}"><b>${label}</b><i><u style="width:${pct.toFixed(0)}%"></u></i><small>${escapeHtml(val)}</small></span>`;
         }).join('');
@@ -3886,14 +3890,6 @@
 
     // ===== ligação dos controles =====
     function wire() {
-        const habitatStyle = $('habitatStyle');
-        if (habitatStyle) {
-            habitatStyle.value = document.documentElement.dataset.habitatStyle;
-            habitatStyle.addEventListener('change', () => {
-                document.documentElement.dataset.habitatStyle = habitatStyle.value;
-                try { localStorage.setItem('nexo.habitatStyle', habitatStyle.value); } catch { /* armazenamento indisponível */ }
-            });
-        }
         const fxMode = $('fxMode');
         if (fxMode) {
             fxMode.value = window.nexoIcons?.getFx?.() || 'on';

@@ -12,9 +12,8 @@
         try { return localStorage.getItem(k) || fallback; } catch { return fallback; }
     };
     const theme = read('nexo.theme', 'marinho');
-    // Cenário do Pokémon: desligado por padrão (o seletor fica oculto na Aparência)
-    const habitatStyle = read('nexo.habitatStyle', 'off');
-    root.dataset.habitatStyle = ['still', 'animated'].includes(habitatStyle) ? habitatStyle : 'off';
+    // Cenário do Pokémon desativado nos cards (limpa preferências antigas salvas)
+    root.dataset.habitatStyle = 'off';
     const accent = read('nexo.accent', 'azul');
     if (THEMES.includes(theme) && theme !== 'marinho') root.dataset.theme = theme;
 

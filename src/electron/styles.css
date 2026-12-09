@@ -5253,13 +5253,23 @@ button.btn.claim-btn.claim-ready {
 .wv-slot[data-acc-color] .wv-sum-xp { background: color-mix(in srgb, #000 35%, transparent); }
 
 /* Hierarquia do resumo (visão completa): o Pokémon é o bloco maior; os buffs viram uma faixa fina. */
-.wv-summary[data-sum-density="full"] .wv-sum-poke { gap: 11px; padding: 9px 11px; border-radius: var(--r-lg, var(--r-md)); }
-.wv-summary[data-sum-density="full"] .wv-sum-sprite { width: 66px; height: 66px; border-radius: var(--r-lg, var(--r-md)); background: color-mix(in srgb, var(--hc) 12%, var(--bg)); }
-.wv-summary[data-sum-density="full"] .wv-sum-sprite img { width: 60px; height: 60px; }
-.wv-summary[data-sum-density="full"] .wv-sum-poke-name { font-size: 15px; letter-spacing: 0.1px; }
-.wv-summary[data-sum-density="full"] .wv-sum-hp { height: 8px; margin-top: 5px; }
-.wv-summary[data-sum-density="full"] .wv-sum-xp { height: 6px; margin-top: 5px; }
-.wv-summary[data-sum-density="full"] .wv-sum-hp-txt { margin-top: 3px; }
+.wv-summary[data-sum-density="full"] .wv-sum-poke { flex-wrap: wrap; gap: 6px 9px; padding: 7px 9px; border-radius: var(--r-lg, var(--r-md)); }
+.wv-sum-poke .wv-sum-buffs {
+  flex: 1 0 100%;
+  width: 100%;
+  margin-top: 1px;
+  padding: 5px 0 0;
+  border: 0;
+  border-top: 1px dashed color-mix(in srgb, var(--border-hi) 65%, transparent);
+  border-radius: 0;
+  background: transparent;
+}
+.wv-summary[data-sum-density="full"] .wv-sum-sprite { width: 52px; height: 52px; border-radius: var(--r-lg, var(--r-md)); background: color-mix(in srgb, var(--hc) 12%, var(--bg)); }
+.wv-summary[data-sum-density="full"] .wv-sum-sprite img { width: 48px; height: 48px; }
+.wv-summary[data-sum-density="full"] .wv-sum-poke-name { font-size: 14px; letter-spacing: 0.1px; }
+.wv-summary[data-sum-density="full"] .wv-sum-hp { height: 5px; margin-top: 3px; }
+.wv-summary[data-sum-density="full"] .wv-sum-xp { height: 4px; margin-top: 3px; }
+.wv-summary[data-sum-density="full"] .wv-sum-hp-txt { margin-top: 1px; line-height: 1.2; }
 @container wvsum (max-width: 230px) {
   .wv-summary[data-sum-density="full"] .wv-sum-sprite { width: 48px; height: 48px; }
   .wv-summary[data-sum-density="full"] .wv-sum-sprite img { width: 44px; height: 44px; }
@@ -5273,6 +5283,9 @@ button.btn.claim-btn.claim-ready {
 .wv-sum-buffs .pbuff { gap: 2px; }
 .wv-sum-buffs .pbuff b { display: flex; justify-content: space-between; gap: 4px; min-width: 0; font-size: 10px; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; }
 .wv-sum-buffs .pbuff b em { font-style: normal; color: var(--text-soft); font-variant-numeric: tabular-nums; }
+.wv-sum-buffs .pbuff-times { display: inline-flex; gap: 4px; flex-shrink: 0; }
+.wv-sum-buffs .pbuff-times .tw { color: #c096ff; }
+.wv-sum-buffs .pbuff-times .kk { color: #53fc18; }
 .wv-sum-buffs .pbuff.off { opacity: 0.55; }
 @container wvsum (max-width: 230px) {
   .wv-sum-buffs { gap: 5px; padding: 4px 6px; }
@@ -5287,7 +5300,7 @@ button.btn.claim-btn.claim-ready {
 }
 .wv-sum-sprite img { filter: drop-shadow(0 2px 6px color-mix(in srgb, var(--hc) 55%, transparent)); }
 .wv-sum-sprite.shiny img { filter: drop-shadow(0 0 7px color-mix(in srgb, var(--shiny) 70%, transparent)); }
-.wv-summary[data-sum-density="full"] .wv-sum-sprite { width: 72px; height: 72px; }
+.wv-summary[data-sum-density="full"] .wv-sum-sprite { width: 52px; height: 52px; }
 .wv-summary[data-sum-density="full"] .wv-sum-sprite img { width: 72px; height: 72px; }
 @container wvsum (max-width: 230px) {
   .wv-summary[data-sum-density="full"] .wv-sum-sprite,
@@ -6091,30 +6104,6 @@ body.is-popout .monitor-display,
   .monitor-summary .compact-metrics .spark { display: none; }
 }
 .habitat-setting { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: space-between; margin-top: 12px; }
-[data-habitat="meadow"] { --scenery: url("../../assets/habitat-meadow.svg"); --mote: #ffb6c5; }
-[data-habitat="embers"] { --scenery: url("../../assets/habitat-embers.svg"); --mote: #ffac58; }
-[data-habitat="tide"] { --scenery: url("../../assets/habitat-tide.svg"); --mote: #9ee5f3; }
-[data-habitat="night"] { --scenery: url("../../assets/habitat-night.svg"); --mote: #dad6ff; }
-:root:not([data-habitat-style="off"]) :is(.wv-sum-poke,.sl-poke,.pcard-poke,.poke-row) {
-  position: relative; isolation: isolate; border-radius: var(--r-md); overflow: clip;
-}
-:root:not([data-habitat-style="off"]) :is(.wv-sum-poke,.sl-poke,.pcard-poke,.poke-row)::before {
-  content: ''; position: absolute; z-index: -1; inset: 0; pointer-events: none;
-  background: var(--scenery, none) right bottom / auto min(100%,78px) no-repeat;
-  mask-image: linear-gradient(90deg, transparent, #0009 58%, #000 88%); opacity: .8;
-}
-@media (prefers-reduced-motion: no-preference) {
-  :root[data-habitat-style="animated"] :is([data-habitat]:not([data-habitat=""]) :is(.wv-sum-poke,.sl-poke,.pcard-poke),.poke-row[data-habitat]:not([data-habitat=""]))::after {
-    content: ''; position: absolute; z-index: -1; right: 9%; bottom: 16%; width: 3px; height: 3px;
-    border-radius: 60% 20%; background: var(--mote); box-shadow: -14px 4px var(--mote), 8px -9px var(--mote);
-    animation: habitat-drift 4s ease-in-out infinite; pointer-events: none;
-  }
-}
-@keyframes habitat-drift {
-  0%,100% { opacity: 0; transform: translate(0,3px); }
-  40% { opacity: .8; }
-  90% { opacity: 0; transform: translate(4px,-12px); }
-}
 .brand-title, .automation-settings-head h2, .settings-section-head h3,
 .hero-val, .sl-kpi b, .pcard-nick { font-family: var(--font-display); }
 .brand-title { font-size: 18px; letter-spacing: -.045em; font-weight: 700; }
@@ -6848,8 +6837,6 @@ body.is-popout .monitor-display,
 }
 /* A versão já aparece na barra de título da janela: não repete no cabeçalho */
 .brand-ver { display: none; }
-/* Cenário do Pokémon (paisagem atrás do sprite) desligado e seletor oculto */
-.habitat-setting:has(#habitatStyle) { display: none; }
 /* Abas das contas compactas: uma linha; o status (Farmando · Pokémon) aparece ao passar o mouse */
 .acc-tab .acc-meta { flex-direction: row; align-items: baseline; gap: 6px; }
 .acc-tab .acc-sub {
@@ -6989,10 +6976,13 @@ body.is-popout .monitor-display,
 :root:not([data-fx="off"]) :is(.update-ver-tag, .inline-dialog textarea, .inline-dialog input, .mobile-json-input) { font-family: var(--font-support); font-size: var(--fs-sm); }
 /* Cartões das contas compactos: PvP em uma linha, barras finas, eventos em lista curta que rola (mais linhas ao passar o mouse).
    O placar de vitórias e derrotas segue o padrão ✓ N ✗ N (.pvp-score .pvp-w/.pvp-l). */
-.wv-sum-pvp { flex-wrap: nowrap; overflow: hidden; gap: 6px; padding: 1px 6px; align-items: center; }
+.wv-sum-pvp { flex-wrap: nowrap; overflow: hidden; gap: 6px; padding: 2px 8px; align-items: center; width: auto; flex: 0 1 auto; }
 .wv-sum-pvp > * { flex: 0 0 auto; white-space: nowrap; }
 .wv-sum-pvp .pvp-rank { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.wv-sum-pvp .pvp-pill { margin-left: auto; padding: 0 6px; }
+.wv-sum-pvp .pvp-pill { margin-left: 2px; padding: 0 6px; }
+.wv-sum-meta-row { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.wv-sum-meta-row .wv-sum-drops { flex: 1 1 140px; min-width: 0; margin: 0; }
+:root[data-monitor-hidden~="pvp"][data-monitor-hidden~="drops"] .wv-sum-meta-row { display: none; }
 .wv-sum-buffs { gap: 2px 8px; padding: 3px 8px; }
 .wv-sum-buffs .pbuff i { height: 3px; }
 .wv-sum-buffs .pbuff small { display: none; }
@@ -7115,21 +7105,43 @@ body.is-popout .monitor-display,
 .sum-tile.catch.has-miss { --hc: var(--shiny); }
 .sum-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; align-items: start; }
 .sum-half { min-width: 0; }
-.sum-half-shiny { padding-top: 4px; border-top: 1px dashed color-mix(in srgb, var(--hc) 35%, var(--border)); }
-.sum-half-shiny .hero-lbl { margin-bottom: 1px; }
+.sum-half-shiny {
+  position: relative;
+  padding: 5px 4px 2px;
+  margin: 0 -4px -2px;
+  border-top: 1px dashed color-mix(in srgb, var(--shiny) 38%, var(--border));
+  border-radius: 0 0 var(--r-sm) var(--r-sm);
+  background: radial-gradient(ellipse 85% 95% at 12% 45%, color-mix(in srgb, var(--shiny) 12%, transparent), transparent 74%);
+}
+.sum-half-shiny.has-shiny {
+  background: radial-gradient(ellipse 95% 100% at 15% 50%, color-mix(in srgb, var(--shiny) 22%, transparent), transparent 76%);
+}
+.sum-half-shiny .hero-lbl { margin-bottom: 1px; color: var(--shiny); }
+.sum-half-shiny .hero-lbl .ico { color: var(--shiny); filter: drop-shadow(0 0 5px color-mix(in srgb, var(--shiny) 70%, transparent)); }
+.sum-half-shiny .sum-half-head { flex-wrap: wrap; row-gap: 1px; }
+.sum-shiny-stat { font-weight: 600; color: var(--text-soft); white-space: nowrap; }
+.sum-shiny-stat span { font-weight: 700; color: var(--shiny); }
+.sum-shiny-stat small { font-size: calc(var(--fs-xs) - 1px); font-weight: 500; color: var(--muted); }
 .sum-half-shiny .miss-tag { display: inline-block; margin-top: 2px; }
+.sum-bar.shiny { background: color-mix(in srgb, var(--shiny) 16%, var(--border)); }
+.sum-bar.shiny i { background: linear-gradient(90deg, var(--shiny), #fff3b0); box-shadow: 0 0 6px color-mix(in srgb, var(--shiny) 65%, transparent); }
+:root[data-fx="off"] .sum-bar.shiny i { box-shadow: none; }
+:root[data-fx="off"] .sum-half-shiny { background: transparent; }
+:root[data-fx="off"] .sum-half-shiny .hero-lbl .ico,
+:root[data-fx="off"] .sum-bar.shiny i { filter: none; box-shadow: none; }
 .sum-split-compact { gap: 5px; padding-right: 0; }
 .sum-half-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; font-size: var(--fs-xs); }
 .sum-half:first-child .sum-half-head { padding-right: 18px; }
 .sum-half-head b { font-weight: 700; color: var(--text-strong); font-variant-numeric: tabular-nums; }
 .sum-bar { display: block; height: 4px; margin: 3px 0 4px; border-radius: 3px; background: color-mix(in srgb, var(--hc) 14%, var(--border)); overflow: hidden; }
 .sum-bar i { display: block; height: 100%; border-radius: 3px; background: var(--hc); }
-.sum-bar.shiny i { background: var(--shiny); }
+.sum-bar.shiny { background: color-mix(in srgb, var(--shiny) 16%, var(--border)); }
+.sum-bar.shiny i { background: linear-gradient(90deg, var(--shiny), #fff3b0); box-shadow: 0 0 6px color-mix(in srgb, var(--shiny) 65%, transparent); }
+:root[data-fx="off"] .sum-bar.shiny i { box-shadow: none; }
 .sum-half-val { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 6px; min-height: 22px; }
 .sum-half-val .hero-val { font-size: clamp(16px, 9cqi, 22px); }
 .sum-half-val .hero-sprites { min-height: 22px; margin: 0; }
 .sum-half-val .hero-sprites img { width: 26px; height: 26px; }
-.sum-half-shiny { border-top-color: color-mix(in srgb, var(--shiny) 30%, var(--border)); }
 .sum-tile .spark { height: clamp(18px, 2.4vh, 30px); margin-top: 3px; }
 .sum-tile.kills { --hc: var(--green-hi); }
 .sum-tile.time { --hc: var(--accent-hi); }
@@ -7209,7 +7221,6 @@ body.is-popout .monitor-display,
 
 /* ===== Movimento contínuo só com data-fx="on": lite e off ficam parados ===== */
 :root:not([data-fx="on"]) :is(.acc-audio.is-playing, .btn.slot-audio.is-playing svg, .watch-chip.watching, .top-icon.has-alerts .ico, .toast-card-art img, .toast-card-art .sparkle) { animation: none; }
-:root:not([data-fx="on"]) [data-habitat] :is(.wv-sum-poke, .sl-poke, .pcard-poke)::after { animation: none; }
 /* Sem will-change permanente nas faixas de brilho */
 :root[data-fx="on"] :is(.wv-slot.slot-active .wv-bar, .pcard.active .pcard-head)::after,
 :root[data-fx="on"] button.btn.primary:not(:disabled)::after { will-change: auto; }
