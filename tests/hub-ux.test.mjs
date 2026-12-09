@@ -1054,8 +1054,10 @@ test('cartões ocultam, recolhem, alternam resumo e registro preserva cores dist
     assert.equal(doc.querySelector('#wv-summary-1 .sum-tile[data-sum-tile="time"]'), null);
     const capTile = element('#wv-summary-1 .sum-tile[data-sum-tile="catch"]');
     assert.ok(capTile.querySelector('.sum-split-compact'));
-    assert.equal(capTile.querySelectorAll('.sum-bar').length, 2);
+    assert.equal(capTile.querySelectorAll('.sum-bar').length, 1);
     assert.equal((capTile.textContent.match(/sem capturas ainda/gi) || []).length, 1);
+    const killsTileText = element('#wv-summary-1 .sum-tile[data-sum-tile="kills"]').textContent;
+    assert.equal(killsTileText.includes('captura'), false);
     const allTileText = element('#wv-summary-1 .sum-tiles').textContent;
     assert.equal(/\bab\/cap\b|Trein\.|Cap\/abate/.test(allTileText), false);
 

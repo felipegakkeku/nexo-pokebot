@@ -2851,7 +2851,6 @@
             const missTag = hd.missed ? `<span class="miss-tag" title="Vistos e não capturados">${hd.missed} escap${hd.missed > 1 ? 'aram' : 'ou'}</span>` : '';
             if (hd.missed) tone = 'catch has-miss';
             title += ` Shinies: ${Number(st.shiniesCaptured || 0)} capturados de ${Number(st.shiniesSeen || 0)} vistos.`;
-            const capPctNum = Math.max(0, Math.min(100, Number(st.capturePerKillPct ?? 0) || 0));
             const shSeen = Number(st.shiniesSeen || 0);
             const shCap = Number(st.shiniesCaptured || 0);
             const shPct = shSeen > 0 ? Math.round((shCap / shSeen) * 100) : 0;
@@ -2859,20 +2858,21 @@
             body = `<div class="sum-split sum-split-compact">`
                 + `<div class="sum-half"><div class="sum-half-head"><span class="hero-lbl">${IC('pokeball')}Capturas</span><b>${hd.capPctTxt}</b></div>`
                 + `<div class="sum-half-val"><span class="hero-val">${fmtCompact(hd.caps)}</span><span class="hero-sub">${kpcShort}</span></div>`
-                + miniBar(capPctNum, 'catch') + `</div>`
+                + (hd.timePerCapTxt ? `<div class="hero-sub">1 captura a cada ${hd.timePerCapTxt}</div>` : '') + `</div>`
                 + `<div class="sum-half sum-half-shiny${shCap > 0 || shSeen > 0 ? ' has-shiny' : ''}"><div class="sum-half-head"><span class="hero-lbl">${IC('sparkles')}Shiny</span><b class="sum-shiny-stat" title="Shinies capturados e vistos nesta sessão"><span>${shCap}</span> <small>capturado${shCap === 1 ? '' : 's'}</small> · <span>${shSeen}</span> <small>visto${shSeen === 1 ? '' : 's'}</small></b></div>`
                 + miniBar(shPct, 'shiny')
                 + (sprites || missTag ? `<div class="sum-half-val">${sprites ? `<span class="hero-sprites">${sprites}</span>` : ''}${missTag}</div>` : '')
                 + `</div></div>`;
         } else if (id === 'kills') {
-            title = `Abates na sessão${avgKill !== '-' ? ` · média de ${avgKill} por abate` : ''}.${hd.timePerCapTxt ? ` 1 captura a cada ${hd.timePerCapTxt}.` : ''}`;
+            const killsPerHour = killsPerMin > 0 ? Math.round(killsPerMin * 60) : 0;
+            title = `Abates na sessão${avgKill !== '-' ? ` · média de ${avgKill} por abate` : ''}${killsPerHour > 0 ? ` · ${fmtCompact(killsPerHour)} abates/h` : ''}.`;
             const pace = [
                 killsPerMin > 0 ? `${killsPerMin.toFixed(1).replace('.', ',')}/min` : '',
                 avgKill !== '-' ? `${avgKill}/abate` : '',
             ].filter(Boolean).join(' · ');
             body = top('swords', 'Abates') + val(fmtNum(st.kills))
                 + sub(pace || 'aguardando')
-                + sess(hd.timePerCapTxt ? `1 captura a cada ${hd.timePerCapTxt}` : '');
+                + sess(killsPerHour > 0 ? `Ritmo <b>${fmtCompact(killsPerHour)}/h</b>` : '');
         } else if (id === 'balls') {
             const bpc = Number(st.ballsPerCapture || 0);
             body = top('pokeball', 'Bolas') + val(fmtCompact(st.ballsThrown || 0))
@@ -2898,7 +2898,7 @@
             : '';
         return `<div class="sum-tilebox${sumEdit ? ' editing' : ''}" data-monitor-block="kpis">
           ${editBar}
-          <div class="sum-tiles">${visible.map((id) => sumTileHtml(id, c)).join('') || '<div class="sum-empty">Todos os quadros estão ocultos. Reative em Exibir.</div>'}</div>
+          <div class="sum-tiles" data-sum-count="${visible.length}">${visible.map((id) => sumTileHtml(id, c)).join('') || '<div class="sum-empty">Todos os quadros estão ocultos. Reative em Exibir.</div>'}</div>
         </div>`;
     }
 
@@ -3062,16 +3062,22 @@
             const buffsInPoke = density === 'full' && !stagePrefs.hidden.includes('poke');
 
             const capPctStr = st.kills > 0 ? `${String(st.capturePerKillPct || 0).replace('.', ',')}%` : '-';
+            const hpTip = pk ? `${fmtNum(pk.hp)} / ${fmtNum(pk.maxHp)} HP (${pct}%)` : '';
+            const xpTip = xpPct === null ? '' : (xpd.max > 0 ? `${fmtNum(xpd.cur)} / ${fmtNum(xpd.max)} XP (${Math.round(xpPct)}%)` : `XP ${Math.round(xpPct)}%`);
+            const pokeBarsHtml = density === 'full'
+                ? `<div class="wv-sum-bar-row" title="${esc(hpTip)}"><span class="wv-sum-bar-lbl">HP</span><div class="wv-sum-hp"><i style="width:${pct}%;background:${hpColor}"></i></div><span class="wv-sum-bar-pct">${pk ? `${pct}%` : '-'}</span></div>`
+                  + (xpPct === null ? '' : `<div class="wv-sum-bar-row" title="${esc(xpTip)}"><span class="wv-sum-bar-lbl">XP</span><div class="wv-sum-xp"><i style="width:${xpPct.toFixed(1)}%"></i></div><span class="wv-sum-bar-pct">${Math.round(xpPct)}%</span></div>`)
+                : `<div class="wv-sum-hp"><i style="width:${pct}%;background:${hpColor}"></i></div>
+                  <div class="wv-sum-hp-txt">${hpTip}</div>
+                  ${xpPct === null ? '' : `<div class="wv-sum-xp" title="XP do Pokémon até o próximo nível"><i style="width:${xpPct.toFixed(1)}%"></i></div>
+                  <div class="wv-sum-hp-txt">${xpTip}</div>`}`;
             const pokeHtml = `
               <div class="wv-sum-poke" data-monitor-block="poke">
                 ${density === 'full' ? `<span class="wv-sum-uptime" title="Tempo da sessão">${IC('clock')}<b data-sum-uptime>${uptimeTxt}</b></span>` : ''}
                 <div class="wv-sum-sprite${pk?.shiny ? ' shiny' : ''}">${url ? `<img src="${esc(url)}" alt="" data-sprite-dex="${pkDex}" data-sprite-shiny="${pk?.shiny ? '1' : '0'}" data-sprite-step="0" data-sprite-fallback-text="?" />` : '?'}</div>
                 <div class="wv-sum-poke-info">
                   <div class="wv-sum-poke-name">${pk ? `${pk.shiny ? '★ ' : ''}${escapeHtml(pk.name)} Nv ${pk.level}` : 'Aguardando Pokémon'}</div>
-                  <div class="wv-sum-hp"><i style="width:${pct}%;background:${hpColor}"></i></div>
-                  <div class="wv-sum-hp-txt">${pk ? `${fmtNum(pk.hp)} / ${fmtNum(pk.maxHp)} HP (${pct}%)` : ''}</div>
-                  ${xpPct === null ? '' : `<div class="wv-sum-xp" title="XP do Pokémon até o próximo nível"><i style="width:${xpPct.toFixed(1)}%"></i></div>
-                  <div class="wv-sum-hp-txt">${xpd.max > 0 ? `${fmtNum(xpd.cur)} / ${fmtNum(xpd.max)} XP (${Math.round(xpPct)}%)` : `XP ${Math.round(xpPct)}%`}</div>`}
+                  ${pokeBarsHtml}
                 </div>
                 ${buffsInPoke ? buffsSection : ''}
               </div>`;
@@ -3292,14 +3298,11 @@
                     }
                     return `${r}m`;
                 };
-                const twPct = Math.min(100, (twMin / target) * 100);
-                const kkPct = Math.min(100, (kkMin / target) * 100);
                 const durs = [];
                 if (twMin > 0) durs.push(`<span class="tw">${fmtDur(twMin)}</span>`);
                 if (kkMin > 0) durs.push(`<span class="kk">${fmtDur(kkMin)}</span>`);
                 const durHtml = durs.length ? durs.join(' ') : '-';
-                const bars = `<i class="tw${twOn || twMin > 0 ? '' : ' off'}"><u style="width:${twPct.toFixed(0)}%"></u></i><i class="kk${kkOn || kkMin > 0 ? '' : ' off'}"><u style="width:${kkPct.toFixed(0)}%"></u></i>`;
-                return `<span class="pbuff ${k}${off ? ' off' : ''}" title="${esc(tip)}"><b>${label}<em class="pbuff-times">${durHtml}</em></b>${bars}</span>`;
+                return `<span class="pbuff ${k}${off ? ' off' : ''}" title="${esc(tip)}"><b>${label}<em class="pbuff-times">${durHtml}</em></b></span>`;
             }
             return `<span class="pbuff ${k}" title="${esc(tip)}"><b>${label}</b><i><u style="width:${pct.toFixed(0)}%"></u></i><small>${escapeHtml(val)}</small></span>`;
         }).join('');

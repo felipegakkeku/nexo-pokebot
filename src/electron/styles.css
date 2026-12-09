@@ -5267,9 +5267,12 @@ button.btn.claim-btn.claim-ready {
 .wv-summary[data-sum-density="full"] .wv-sum-sprite { width: 52px; height: 52px; border-radius: var(--r-lg, var(--r-md)); background: color-mix(in srgb, var(--hc) 12%, var(--bg)); }
 .wv-summary[data-sum-density="full"] .wv-sum-sprite img { width: 48px; height: 48px; }
 .wv-summary[data-sum-density="full"] .wv-sum-poke-name { font-size: 14px; letter-spacing: 0.1px; }
-.wv-summary[data-sum-density="full"] .wv-sum-hp { height: 5px; margin-top: 3px; }
-.wv-summary[data-sum-density="full"] .wv-sum-xp { height: 4px; margin-top: 3px; }
+.wv-summary[data-sum-density="full"] .wv-sum-hp { height: 7px; margin-top: 0; }
+.wv-summary[data-sum-density="full"] .wv-sum-xp { height: 6px; margin-top: 0; }
 .wv-summary[data-sum-density="full"] .wv-sum-hp-txt { margin-top: 1px; line-height: 1.2; }
+.wv-sum-bar-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) 34px; align-items: center; gap: 6px; margin-top: 4px; }
+.wv-sum-bar-lbl { font-size: calc(var(--fs-xs) - 1px); font-weight: 700; color: var(--muted); letter-spacing: 0.3px; }
+.wv-sum-bar-pct { font-size: var(--fs-xs); font-weight: 600; color: var(--text-soft); text-align: right; font-variant-numeric: tabular-nums; }
 @container wvsum (max-width: 230px) {
   .wv-summary[data-sum-density="full"] .wv-sum-sprite { width: 48px; height: 48px; }
   .wv-summary[data-sum-density="full"] .wv-sum-sprite img { width: 44px; height: 44px; }
@@ -5301,10 +5304,10 @@ button.btn.claim-btn.claim-ready {
 .wv-sum-sprite img { filter: drop-shadow(0 2px 6px color-mix(in srgb, var(--hc) 55%, transparent)); }
 .wv-sum-sprite.shiny img { filter: drop-shadow(0 0 7px color-mix(in srgb, var(--shiny) 70%, transparent)); }
 .wv-summary[data-sum-density="full"] .wv-sum-sprite { width: 52px; height: 52px; }
-.wv-summary[data-sum-density="full"] .wv-sum-sprite img { width: 72px; height: 72px; }
+.wv-summary[data-sum-density="full"] .wv-sum-sprite img { width: 52px; height: 52px; }
 @container wvsum (max-width: 230px) {
   .wv-summary[data-sum-density="full"] .wv-sum-sprite,
-  .wv-summary[data-sum-density="full"] .wv-sum-sprite img { width: 52px; height: 52px; }
+  .wv-summary[data-sum-density="full"] .wv-sum-sprite img { width: 44px; height: 44px; }
 }
 
 /* Nome do Pokémon pode quebrar em duas linhas em vez de ser cortado com reticências. */
@@ -6691,17 +6694,17 @@ body.is-popout .monitor-display,
 }
 :root:not([data-fx="off"]) .util-acc[open] > summary::before { transform: rotate(90deg); }
 /* ---- Barras de HP/XP/progresso: trilho de borda dura, preenchimento segmentado ---- */
-:root:not([data-fx="off"]) :is(.hp-track, .pcard-hp, .tc-bar, .update-prog-track) {
+:root:not([data-fx="off"]) :is(.hp-track, .pcard-hp, .wv-sum-hp, .wv-sum-xp, .tc-bar, .update-prog-track) {
   position: relative; border-radius: 0; background-color: var(--bg-deep);
   box-shadow: 0 0 0 1px var(--px-edge-box), inset 0 2px 0 0 rgb(0 0 0 / .5);
 }
 :root:not([data-fx="off"]) :is(.hp-track, .tc-bar, .update-prog-track) { border: 2px solid var(--px-edge-box); box-shadow: inset 0 2px 0 0 rgb(0 0 0 / .5); }
-:root:not([data-fx="off"]) :is(.hp-track, .pcard-hp, .tc-bar, .update-prog-track)::after {
+:root:not([data-fx="off"]) :is(.hp-track, .pcard-hp, .wv-sum-hp, .wv-sum-xp, .tc-bar, .update-prog-track)::after {
   content: ''; position: absolute; inset: 0; pointer-events: none;
   background-image: repeating-linear-gradient(90deg, transparent 0 4px, rgb(0 0 0 / .6) 4px 6px);
   box-shadow: inset 0 -2px 0 0 rgb(0 0 0 / .22), inset 0 2px 0 0 rgb(255 255 255 / .16);
 }
-:root:not([data-fx="off"]) :is(.hp-fill, .pcard-hp i, .tc-bar-fill, .update-prog-fill) { border-radius: 0; transition: none; }
+:root:not([data-fx="off"]) :is(.hp-fill, .pcard-hp i, .wv-sum-hp i, .wv-sum-xp i, .tc-bar-fill, .update-prog-fill) { border-radius: 0; transition: none; }
 /* faixa de cor: o preenchimento do marco muda de cor ao concluir */
 :root:not([data-fx="off"]) .tc-bar-fill { background: var(--purple); }
 :root:not([data-fx="off"]) .tc-bar-fill.done { background: var(--green); }
@@ -6771,7 +6774,7 @@ body.is-popout .monitor-display,
 :where(button, input, select, textarea, optgroup, option, label, summary) {
   font-family: var(--font);
 }
-:where(.card h3, .cfg-group-title, .settings-section-head h3, .subtabs button, .subtab, .settings-nav button, .acc-tab .acc-name, .wv-title, .pcard-nick, .sl-hero h2, .sl-poke-name, .wv-placeholder-title, .ov-head h2, .hero-val, .sl-kpi b, .kpi .val, .acc-num, .wv-account-number) {
+:where(.card h3, .cfg-group-title, .settings-section-head h3, .subtabs button, .subtab, .settings-nav button, .acc-tab .acc-name, .wv-title, .pcard-nick, .sl-hero h2, .sl-poke-name, .wv-sum-poke-name, .pcard-poke-name, #pokeName, .wv-placeholder-title, .ov-head h2, .hero-val, .sl-kpi b, .kpi .val, .acc-num, .wv-account-number) {
   font-family: var(--font-display);
 }
 /* Fonte de apoio só onde há texto corrido ou técnico */
@@ -6780,7 +6783,7 @@ body.is-popout .monitor-display,
 }
 :root:not([data-fx="off"]):not([data-font="clean"]):not([data-font="modern"]) :where(
   .card h3, .cfg-group-title, .menu-label, .settings-section-head h3,
-  .subtabs button, .settings-nav button, .acc-tab .acc-name, .wv-title, .pcard-nick, .hero-lbl, .hero-val, .sl-kpi > span
+  .subtabs button, .settings-nav button, .acc-tab .acc-name, .wv-title, .pcard-nick, .wv-sum-poke-name, .pcard-poke-name, #pokeName, .hero-lbl, .hero-val, .sl-kpi > span
 ) {
   letter-spacing: 0.3px;
 }
@@ -7090,7 +7093,16 @@ body.is-popout .monitor-display,
 .sum-tool:hover, .sum-closed button:hover { color: var(--text-strong); border-color: var(--accent-hi); }
 .sum-tool.on { color: var(--text-strong); border-color: var(--accent-hi); background: color-mix(in srgb, var(--accent-hi) 16%, transparent); }
 .sum-closed { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--dim); }
-.sum-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(clamp(104px, 44cqi, 165px), 1fr)); gap: 5px; align-items: stretch; }
+.sum-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(clamp(112px, 44cqi, 165px), 1fr)); gap: 5px; align-items: stretch; }
+.sum-tiles[data-sum-count="2"],
+.sum-tiles[data-sum-count="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container wvsum (min-width: 480px) {
+  .sum-tiles[data-sum-count="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container wvsum (min-width: 390px) {
+  .sum-tiles[data-sum-count="3"],
+  .sum-tiles[data-sum-count="6"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .sum-empty { grid-column: 1 / -1; padding: 8px; text-align: center; font-size: var(--fs-xs); color: var(--dim); }
 .sum-tile { padding: 7px 9px 6px; gap: 1px; }
 .sum-tile .hero-top { padding-right: 18px; }
@@ -7101,17 +7113,16 @@ body.is-popout .monitor-display,
 .sum-tile .hero-sub.hero-sess { margin-top: 2px; padding-top: 3px; }
 .sum-tile .hero-miss-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
 .sum-tile .hero-sprites { min-height: 26px; flex-wrap: wrap; }
-.sum-tile[data-sum-tile="catch"] { grid-column: auto; }
+.sum-tile[data-sum-tile="catch"] { grid-column: auto; overflow: hidden; }
 .sum-tile.catch.has-miss { --hc: var(--shiny); }
-.sum-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; align-items: start; }
+.sum-split { display: flex; flex-direction: column; flex: 1 1 auto; gap: 6px; min-width: 0; }
 .sum-half { min-width: 0; }
 .sum-half-shiny {
   position: relative;
-  padding: 5px 4px 2px;
-  margin: 0 -4px -2px;
+  margin: auto -9px -6px;
+  padding: 6px 9px 6px;
   border-top: 1px dashed color-mix(in srgb, var(--shiny) 38%, var(--border));
-  border-radius: 0 0 var(--r-sm) var(--r-sm);
-  background: radial-gradient(ellipse 85% 95% at 12% 45%, color-mix(in srgb, var(--shiny) 12%, transparent), transparent 74%);
+  background: radial-gradient(ellipse 90% 100% at 15% 50%, color-mix(in srgb, var(--shiny) 12%, transparent), transparent 76%);
 }
 .sum-half-shiny.has-shiny {
   background: radial-gradient(ellipse 95% 100% at 15% 50%, color-mix(in srgb, var(--shiny) 22%, transparent), transparent 76%);
