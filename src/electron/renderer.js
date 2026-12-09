@@ -4954,11 +4954,10 @@ function processActivityToasts(allSnaps) {
                 base.lastColCatchTs = Math.max(Number(base.lastColCatchTs || 0), Number(c.ts || 0));
                 if (c.shiny) continue;
                 const cDex = resolvePokemonSpriteDex(c.speciesId, c.name, c.spriteDex);
-                const cRollTxt = Array.isArray(c.rollParts) && c.rollParts.length ? ` · ${c.rollParts.join(' · ')}` : '';
                 showToast({
                     kind: 'reward',
                     title: `Coleção · ${accLabel}`,
-                    text: `Nv ${c.level ?? '?'}${cRollTxt}`,
+                    text: 'Enviado para a Coleção',
                     account: acc,
                     event: 'collectionCatch',
                     card: {
@@ -4967,8 +4966,7 @@ function processActivityToasts(allSnaps) {
                         sprite: pokemonSpriteUrl(c.speciesId, false, cDex, c.name),
                         name: c.name,
                         level: c.level,
-                        subtitle: [c.hunt ? `Hunt ${c.hunt}` : '', cDex ? `#${cDex}` : (c.speciesId ? `#${c.speciesId}` : '')].filter(Boolean).join(' · '),
-                        rows: c.details,
+                        subtitle: c.hunt ? `Hunt ${c.hunt}` : '',
                     },
                 });
             }
@@ -4989,9 +4987,7 @@ function processActivityToasts(allSnaps) {
                 showToast({
                     kind: 'catch',
                     title: `Captura · ${accLabel}`,
-                    text: [`Nv ${c.level ?? '?'}`, c.saleGold > 0 ? 'Vendido' : '', ...(Array.isArray(c.rollParts) ? c.rollParts : [])]
-                        .filter(Boolean)
-                        .join(' · '),
+                    text: c.saleGold > 0 ? `Vendido (${fmtNum(c.saleGold)} gold)` : 'Captura comum',
                     account: acc,
                     event: 'capture',
                     forceToast: snap.config?.notifyCatchToast === true,
@@ -5002,8 +4998,7 @@ function processActivityToasts(allSnaps) {
                         sprite: pokemonSpriteUrl(c.speciesId, false, cDex, c.name),
                         name: c.name,
                         level: c.level,
-                        subtitle: [c.hunt ? `Hunt ${c.hunt}` : '', cDex ? `#${cDex}` : (c.speciesId ? `#${c.speciesId}` : '')].filter(Boolean).join(' · '),
-                        rows: c.details,
+                        subtitle: c.hunt ? `Hunt ${c.hunt}` : '',
                     },
                 });
             }
