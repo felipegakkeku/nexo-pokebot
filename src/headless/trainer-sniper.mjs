@@ -413,6 +413,9 @@ export function evaluateTrainerTeamRotation({
         queuedIdSet.add(idStr);
         const pk = byId.get(idStr) || null;
         if (!pk || idStr === activeId || inHouseIds.has(idStr)) continue;
+        // Regra: reserva só vem da Coleção. Com "puxar da Coleção" ligado, Pokémon do Depósito
+        // na fila não entram no time (quem já está na equipe ou na Coleção segue normal).
+        if (config?.trainerTeamPullCollection === true && getPokemonLocation(pk, state) === 'depot') continue;
         const level = Math.max(1, Number(pk.level ?? pk.nivel ?? 1) || 1);
         const targetLevel = Math.max(2, Math.min(10000, Math.floor(Number(raw.targetLevel || 200) || 200)));
         const done = level >= targetLevel;

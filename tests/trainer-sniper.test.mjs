@@ -697,3 +697,33 @@ test('trainer: rotacao de equipe no modo degrau (padrao) nao quebra e mantem a f
     };
     assert.doesNotThrow(() => evaluateTrainerTeamRotation({ state, config, tracker, nowMs: 20_000 }));
 });
+
+test('trainer: com puxar da Colecao ligado, Pokemon do Deposito na fila nao entra no time; da Colecao entra', () => {
+    const state = {
+        activeId: 1,
+        noCentro: true,
+        centroLivreEm: 0,
+        automation: { pokemonTravado: [20] },
+        pokemons: [
+            { id: 1, nome: 'Carry', level: 5000, slot: 0 },
+            { id: 10, nome: 'NoDeposito', level: 30 },
+            { id: 20, nome: 'NaColecao', level: 40 },
+        ],
+    };
+    const config = {
+        trainerEnabled: true,
+        trainerUseTeamSlots: true,
+        trainerTeamPullCollection: true,
+        trainerTeamTargetLevel: 200,
+        trainerMode: 'sequential',
+        trainerQueue: [{ pokemonId: 10, targetLevel: 150 }, { pokemonId: 20, targetLevel: 150 }],
+    };
+    const moved = (r) => r.actions.filter((a) => a.t === 'team.move').map((a) => a.pokemonId);
+
+    const on = evaluateTrainerTeamRotation({ state, config, tracker: {}, nowMs: 50_000 });
+    assert.deepEqual(moved(on), [20]);
+
+    // Com a opcao desligada o comportamento antigo continua: a fila manda, venha de onde vier
+    const off = evaluateTrainerTeamRotation({ state, config: { ...config, trainerTeamPullCollection: false }, tracker: {}, nowMs: 50_000 });
+    assert.deepEqual(moved(off).sort((a, b) => a - b), [10, 20]);
+});
