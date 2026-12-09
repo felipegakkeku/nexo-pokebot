@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://github.com/felipegakkeku/nexo-pokebot/releases/latest"><img src="https://img.shields.io/badge/Release-v1.0.28-0ea5e9?style=for-the-badge&logo=github" alt="Release v1.0.28" /></a>
   <a href="README.en.md"><img src="https://img.shields.io/badge/Idioma-PT--BR%20%7C%20English-42e8d1?style=for-the-badge" alt="PT-BR e English" /></a>
-  <img src="https://img.shields.io/badge/Testes-511%20Checks-22c55e?style=for-the-badge&logo=node.js&logoColor=white" alt="511 testes automatizados" />
+  <img src="https://img.shields.io/badge/Testes-588%20Checks-22c55e?style=for-the-badge&logo=node.js&logoColor=white" alt="588 testes automatizados" />
   <img src="https://img.shields.io/badge/Ultra--Eco-~60%20MB%20RAM-10b981?style=for-the-badge" alt="Modo Ultra-Eco 60 MB RAM" />
   <img src="https://img.shields.io/badge/Plataforma-Windows%20%2B%20Android-181919?style=for-the-badge&logo=windows&logoColor=white" alt="Windows e Android" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/Licença-AGPL--3.0-64748b?style=for-the-badge" alt="Licença AGPL-3.0" /></a>
@@ -36,21 +36,21 @@
 ## Visual em ação
 
 <p align="center">
-  <img src="docs/telas/v1026-grade-colunas.jpg" alt="Nexo PokeBot v1.0.26 em modo Grade Colunas com 4 contas ao vivo, gráficos de XP/h e Lucro/h" width="100%" />
+  <img src="docs/telas/grade-colunas-jogo.webp" alt="Nexo PokeBot em modo Grade Colunas 32-bit com 4 contas ao vivo, gráficos de XP/h, Lucro/h, buffs e PvP" width="100%" />
   <br />
-  <sub><b>Grade em Colunas (4 contas ao vivo)</b>: cada conta com cor própria, gráficos de XP/h e lucro/h em tempo real, abates, taxa de captura, shinies e eventos recentes.</sub>
+  <sub><b>Grade em Colunas (4 contas ao vivo, visual 32-bit)</b>: cada conta com cor própria, gráficos de XP/h, lucro/h e capturas em tempo real, buffs das lives, PvP inline e eventos recentes.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/telas/v1026-painel-jogo.jpg" alt="Nexo PokeBot v1.0.26 em modo Painel + Jogo no tema Floresta com /hunt integrado e Mini-HUD" width="100%" />
+  <img src="docs/telas/painel-e-jogo.webp" alt="Nexo PokeBot em modo Painel + Jogo com telemetria completa, Guia de Hunt híbrido e toast de captura ao vivo" width="100%" />
   <br />
-  <sub><b>Painel + Jogo (tema escuro personalizado + cenário do Pokémon)</b>: controles completos ao lado do jogo com extensão <code>/hunt</code>, Centro Médico e métricas da sessão.</sub>
+  <sub><b>Painel + Jogo</b>: telemetria completa ao lado do jogo embutido, Guia de Hunt híbrido (extensão + Hub + histórico real), Outland Tier, Chocadeira e notificações de captura ao vivo.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/telas/v1026-painel-atividade.jpg" alt="Nexo PokeBot v1.0.26 em modo Painel da conta com Registro de eventos ao vivo e Últimos shinies do servidor" width="100%" />
+  <img src="docs/telas/destaque-1-3.webp" alt="Nexo PokeBot em modo Destaque 1+3 com 1 conta no jogo e 3 contas no Palco Eco" width="100%" />
   <br />
-  <sub><b>Painel da Conta + Atividade &amp; Shinies do Servidor</b>: telemetria detalhada, registro filtrável em tempo real e radar ao vivo de shinies capturados no servidor.</sub>
+  <sub><b>Destaque 1+3 (Jogo + 3 Palcos Eco)</b>: jogue na conta principal enquanto as outras 3 farmam no Modo Eco com painéis completos em tempo real.</sub>
 </p>
 
 > [!NOTE]
@@ -139,8 +139,14 @@ Apps multi-contas tradicionais mantêm vários processos Chromium/WebView2 e pla
 | Cenário | Consumo médio de RAM | Economia vs. apps comuns | Carga de CPU / GPU | Como funciona |
 | --- | --- | --- | --- | --- |
 | **Apps comuns (WebView2 / múltiplas abas)** | **~2 GB+ de RAM** | Baseline | Alta (DOM + decodificação de vídeo) | 4 janelas de jogo + dezenas de abas de stream abertas |
-| **Nexo PokeBot Hub (4 contas + ~40 lives)** | **~400 MB de RAM** | **~5x menos RAM** | Muito baixa | Hub desktop + motor WebSocket + lives por protocolo leve |
+| **Nexo PokeBot Hub (4 contas + 96 lives)** | **~283 MB de RAM** | **~7x menos RAM** | **0,7% CPU** (0% GPU no Eco) | Hub desktop + motor WebSocket + 96 canais (12 Kick + 12 Twitch por conta) sem vídeo |
 | **Nexo PokeBot Ultra-Eco (1 Processo)** | **~60 MB de RAM total** | **~33x menos RAM** | Mínima (0% GPU) | 1 processo Node puro mantendo as 4 contas e lives em 2º plano |
+
+<p align="center">
+  <img src="docs/telas/consumo-96-lives.png" alt="Gerenciador de Tarefas do Windows mostrando Nexo PokeBot com 4 contas e 96 lives consumindo 0,7% de CPU e 282,6 MB de RAM" />
+  <br />
+  <sub><b>Medição real no Windows:</b> 4 contas ativas + 96 lives simultâneas (12 Kick e 12 Twitch por conta) usando <b>0,7% de CPU</b>, <b>282,6 MB de RAM</b> e <b>0,1 Mbps</b> de rede.</sub>
+</p>
 
 ```mermaid
 flowchart LR
