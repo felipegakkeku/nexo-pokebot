@@ -200,28 +200,28 @@
         return `
           <div class="hero xp" title="XP do Pokémon por hora desde o início da sessão. A curva mostra o ritmo, atualizada a cada 10 s.">
             <div class="hero-top"><span class="hero-lbl">${IC('zap')}XP por hora</span>${trendHtml(trendOf(acc, 'xpRate'))}</div>
-            <div class="hero-val">${fmtCompact(st.xpPerHour)}</div>
+            <div class="hero-vbox"><div class="hero-val">${fmtCompact(st.xpPerHour)}</div></div>
             <div class="hero-sub">Treinador ${fmtCompact(st.xpTrainerPerHour)}/h</div>
             <div class="hero-sub hero-sess">Sessão <b>${fmtCompact(st.xpGained)}</b> · treinador +${fmtCompact(st.xpTrainerGained || 0)}</div>
             ${graph('xpRate', 'xp')}
           </div>
           <div class="hero gold ${gold < 0 ? 'neg' : 'pos'}" title="Ouro ganho menos o gasto em itens, por hora.">
             <div class="hero-top"><span class="hero-lbl">${IC('coins')}Lucro por hora</span>${trendHtml(trendOf(acc, 'goldRate'))}</div>
-            <div class="hero-val">${signed(gold)}</div>
+            <div class="hero-vbox"><div class="hero-val">${signed(gold)}</div></div>
             <div class="hero-sub">Já descontado o gasto em itens</div>
             <div class="hero-sub hero-sess">Sessão <b>${signed(Number(st.netGold ?? st.goldGained ?? 0))}</b> · bruto +${fmtCompact(st.goldGained || 0)} · gasto ${fmtCompact(st.spentGold || 0)}</div>
             ${graph('goldRate', gold < 0 ? 'neg' : 'gold')}
           </div>
           <div class="hero catch" title="Capturas na sessão e taxa de capturas por abate. A curva mostra a taxa de capturas por abate da sessão, atualizada a cada 10 s.">
             <div class="hero-top"><span class="hero-lbl">${IC('pokeball')}Capturas</span>${trendHtml(trendOf(acc, 'capPerKill'))}</div>
-            <div class="hero-val">${fmtCompact(caps)}<span class="hero-rate-pill" title="Capturas por abate">${capPctTxt} / abate</span></div>
+            <div class="hero-vbox"><div class="hero-val">${fmtCompact(caps)}<span class="hero-rate-pill" title="Capturas por abate">${capPctTxt} / abate</span></div></div>
             <div class="hero-sub">${kpcTxt}${capPerHour > 0 ? ` · ${fmtCompact(capPerHour)}/h` : ''}</div>
             <div class="hero-sub hero-sess">${timePerCapTxt ? `Tempo por captura ${timePerCapTxt} · ` : ''}${fmtCompact(st.ballsThrown || 0)} bolas</div>
             ${graph('capPerKill', 'catch')}
           </div>
           ${shiny ? `<div class="hero shiny${missed ? ' has-miss' : ''}" title="Shinies capturados e vistos nesta sessão.">
             <div class="hero-top"><span class="hero-lbl">${IC('sparkles')}Shinies</span></div>
-            <div class="hero-val">${Number(st.shiniesCaptured || 0)}<small> / ${Number(st.shiniesSeen || 0)} vistos</small></div>
+            <div class="hero-vbox"><div class="hero-val">${Number(st.shiniesCaptured || 0)}<small> / ${Number(st.shiniesSeen || 0)} vistos</small></div></div>
             <div class="hero-sprites">${own.length
                 ? own.map((o) => {
                     const dex = resolvePokemonSpriteDex(o.speciesId, o.name, o.spriteDex);
@@ -2694,7 +2694,162 @@
         newest?.setAttribute('aria-current', 'true');
     }
 
+    // ===== Quadros do resumo da conta: fecham com X, reorganizam arrastando e voltam pelo "Fechados" =====
+    const SUM_TILE_DEFS = [
+        ['xp', 'XP/h'], ['gold', 'Lucro/h'], ['catch', 'Capturas'], ['shiny', 'Shinies'],
+        ['kills', 'Abates'], ['time', 'Tempo por abate'], ['uptime', 'Ativo'], ['balls', 'Bolas'], ['stock', 'Estoque'],
+    ];
+    const SUM_TILE_IDS = SUM_TILE_DEFS.map(([id]) => id);
+    const sumTileLabel = (id) => SUM_TILE_DEFS.find(([k]) => k === id)?.[1] || id;
+    function loadSumPrefs() {
+        const raw = LS.get('nexo.sumTiles', null);
+        const order = Array.isArray(raw?.order) ? raw.order.filter((id, i, a) => SUM_TILE_IDS.includes(id) && a.indexOf(id) === i) : [];
+        for (const id of SUM_TILE_IDS) if (!order.includes(id)) order.push(id);
+        const hidden = Array.isArray(raw?.hidden) ? raw.hidden.filter((id) => SUM_TILE_IDS.includes(id)) : [];
+        return { order, hidden };
+    }
+    let sumPrefs = loadSumPrefs();
+    let sumEdit = false;
+    let sumDragId = null;
+    const saveSumPrefs = () => LS.set('nexo.sumTiles', sumPrefs);
+
+    function sumTileHtml(id, c) {
+        const { acc, st, hd, graphs, uptimeTxt, killsPerMin, inv } = c;
+        const top = (icon, text, trend = '') => `<div class="hero-top"><span class="hero-lbl">${IC(icon)}${text}</span>${trend}</div>`;
+        const val = (v, attr = '') => `<div class="hero-vbox"><div class="hero-val"${attr}>${v}</div></div>`;
+        const sub = (t) => (t ? `<div class="hero-sub">${t}</div>` : '');
+        const sess = (t) => (t ? `<div class="hero-sub hero-sess">${t}</div>` : '');
+        const graph = (key, tone) => (graphs ? sparkSvg(hd.list.map((p) => p[key]), tone) : '');
+        const avgKill = Number(st.avgKillSec || 0) > 0 ? `${String(st.avgKillSec).replace('.', ',')}s` : '-';
+        let tone = id;
+        let title = '';
+        let body = '';
+        if (id === 'xp') {
+            title = 'XP do Pokémon por hora desde o início da sessão.';
+            body = top('zap', 'XP/h', trendHtml(trendOf(acc, 'xpRate'))) + val(fmtCompact(st.xpPerHour))
+                + sub(`Treinador ${fmtCompact(st.xpTrainerPerHour)}/h`)
+                + sess(`Sessão <b>${fmtCompact(st.xpGained)}</b> · treinador +${fmtCompact(st.xpTrainerGained || 0)}`)
+                + graph('xpRate', 'xp');
+        } else if (id === 'gold') {
+            tone = `gold ${hd.gold < 0 ? 'neg' : 'pos'}`;
+            title = 'Ouro ganho menos o gasto em itens, por hora.';
+            body = top('coins', 'Lucro/h', trendHtml(trendOf(acc, 'goldRate'))) + val(signed(hd.gold))
+                + sub('Já descontado o gasto em itens')
+                + sess(`Sessão <b>${signed(Number(st.netGold ?? st.goldGained ?? 0))}</b> · bruto +${fmtCompact(st.goldGained || 0)} · gasto ${fmtCompact(st.spentGold || 0)}`)
+                + graph('goldRate', hd.gold < 0 ? 'neg' : 'gold');
+        } else if (id === 'catch') {
+            title = 'Capturas na sessão e taxa de capturas por abate.';
+            body = top('pokeball', 'Capturas', trendHtml(trendOf(acc, 'capPerKill')))
+                + val(`${fmtCompact(hd.caps)}<span class="hero-rate-pill" title="Capturas por abate">${hd.capPctTxt} / abate</span>`)
+                + sub(`${hd.kpcTxt}${hd.capPerHour > 0 ? ` · ${fmtCompact(hd.capPerHour)}/h` : ''}`)
+                + sess(hd.timePerCapTxt ? `Tempo por captura ${hd.timePerCapTxt}` : 'Sem capturas ainda')
+                + graph('capPerKill', 'catch');
+        } else if (id === 'shiny') {
+            tone = `shiny${hd.missed ? ' has-miss' : ''}`;
+            title = 'Shinies capturados e vistos nesta sessão.';
+            const sprites = hd.own.map((o) => {
+                const dex = resolvePokemonSpriteDex(o.speciesId, o.name, o.spriteDex);
+                const url = pokemonSpriteUrl(o.speciesId, true, dex, o.name);
+                return url ? `<img src="${url}" data-sprite-dex="${dex}" data-sprite-shiny="1" alt="${esc(o.name)}" title="${esc(o.name)} · ${relTime(o.ts)}" loading="lazy" />` : '';
+            }).join('');
+            body = top('sparkles', 'Shinies') + val(`${Number(st.shiniesCaptured || 0)}<small> / ${Number(st.shiniesSeen || 0)} vistos</small>`)
+                + (sprites ? `<div class="hero-sprites">${sprites}</div>` : sub('Nenhum capturado ainda'))
+                + (hd.missed ? `<span class="miss-tag" title="Vistos e não capturados">${hd.missed} escap${hd.missed > 1 ? 'aram' : 'ou'}</span>` : '');
+        } else if (id === 'kills') {
+            body = top('swords', 'Abates') + val(fmtNum(st.kills))
+                + sub(killsPerMin > 0 ? `${killsPerMin.toFixed(1).replace('.', ',')}/min` : 'aguardando abates')
+                + sess(avgKill !== '-' ? `${avgKill} por abate` : '');
+        } else if (id === 'time') {
+            body = top('activity', 'Tempo por abate') + val(avgKill)
+                + sub(`Capturas por abate ${hd.capPctTxt}`)
+                + sess(Number(st.killsPerCapture || 0) > 0 ? `${String(st.killsPerCapture).replace('.', ',')} abates por captura` : '');
+        } else if (id === 'uptime') {
+            body = top('clock', 'Ativo') + val(uptimeTxt, ' data-sum-uptime') + sub('nesta sessão');
+        } else if (id === 'balls') {
+            const bpc = Number(st.ballsPerCapture || 0);
+            body = top('pokeball', 'Bolas') + val(fmtCompact(st.ballsThrown || 0))
+                + sub(bpc > 0 ? `${String(st.ballsPerCapture).replace('.', ',')} por captura` : 'sem capturas ainda')
+                + sess('lançadas na sessão');
+        } else if (id === 'stock') {
+            body = top('package', 'Estoque') + val(`${fmtCompact(inv.balls)}<small> bolas</small>`)
+                + sub(`Poções <b>${fmtCompact(inv.potions)}</b>`) + sess(`Revives <b>${fmtCompact(inv.revives)}</b>`);
+        }
+        return `<div class="hero sum-tile ${tone}" data-sum-tile="${id}"${sumEdit ? ' draggable="true"' : ''}${title ? ` title="${esc(title)}"` : ''}>`
+            + `<button type="button" class="sum-x" data-sum-act="hide" data-sum-id="${id}" title="Fechar este quadro" aria-label="Fechar o quadro ${esc(sumTileLabel(id))}">×</button>${body}</div>`;
+    }
+
+    function sumPanelHtml(c) {
+        const visible = sumPrefs.order.filter((id) => !sumPrefs.hidden.includes(id));
+        const closed = sumPrefs.order.filter((id) => sumPrefs.hidden.includes(id));
+        return `<div class="sum-tilebox${sumEdit ? ' editing' : ''}" data-monitor-block="kpis">
+          <div class="sum-tools"><span class="sum-tools-ttl">Desempenho</span>
+            <button type="button" class="sum-tool${sumEdit ? ' on' : ''}" data-sum-act="edit" aria-pressed="${sumEdit}" title="Arraste os quadros para mudar a ordem">${sumEdit ? 'Concluir' : 'Reorganizar'}</button>
+            <button type="button" class="sum-tool${c.graphs ? ' on' : ''}" data-sum-act="graphs" aria-pressed="${c.graphs}" title="Mostrar ou ocultar os gráficos">Gráficos</button>
+            ${sumEdit ? '<button type="button" class="sum-tool" data-sum-act="reset" title="Voltar à ordem e aos quadros padrão">Padrão</button>' : ''}
+          </div>
+          ${closed.length ? `<div class="sum-closed"><span>Fechados:</span>${closed.map((id) => `<button type="button" data-sum-act="show" data-sum-id="${id}" title="Trazer o quadro de volta">+ ${esc(sumTileLabel(id))}</button>`).join('')}</div>` : ''}
+          <div class="sum-tiles">${visible.map((id) => sumTileHtml(id, c)).join('') || '<div class="sum-empty">Todos os quadros estão fechados.</div>'}</div>
+        </div>`;
+    }
+
+    document.addEventListener('click', (ev) => {
+        const a = ev.target.closest?.('[data-sum-act]');
+        if (!a) return;
+        ev.preventDefault();
+        const act = a.dataset.sumAct;
+        const id = a.dataset.sumId;
+        if (act === 'hide' && id) { if (!sumPrefs.hidden.includes(id)) sumPrefs.hidden = [...sumPrefs.hidden, id]; }
+        else if (act === 'show' && id) sumPrefs.hidden = sumPrefs.hidden.filter((x) => x !== id);
+        else if (act === 'reset') sumPrefs = { order: [...SUM_TILE_IDS], hidden: [] };
+        else if (act === 'edit') sumEdit = !sumEdit;
+        else if (act === 'graphs') {
+            // o mesmo interruptor do menu Exibir: um só lugar decide se os gráficos aparecem
+            document.querySelector('#monitorDisplayOptions [data-monitor-section="graphs"]')?.click();
+            return;
+        } else return;
+        saveSumPrefs();
+        renderWvSummaries();
+    });
+    document.addEventListener('dragstart', (ev) => {
+        const t = ev.target.closest?.('.sum-tile');
+        if (!t || !sumEdit) return;
+        sumDragId = t.dataset.sumTile;
+        ev.dataTransfer.effectAllowed = 'move';
+        try { ev.dataTransfer.setData('text/plain', sumDragId); } catch { /* ignore */ }
+        t.classList.add('dragging');
+    });
+    document.addEventListener('dragover', (ev) => {
+        if (!sumDragId) return;
+        const t = ev.target.closest?.('.sum-tile');
+        if (!t) return;
+        ev.preventDefault();
+        ev.dataTransfer.dropEffect = 'move';
+        document.querySelectorAll('.sum-tile.drop-target').forEach((el) => { if (el !== t) el.classList.remove('drop-target'); });
+        if (t.dataset.sumTile !== sumDragId) t.classList.add('drop-target');
+    });
+    document.addEventListener('drop', (ev) => {
+        if (!sumDragId) return;
+        const t = ev.target.closest?.('.sum-tile');
+        if (!t) return;
+        ev.preventDefault();
+        const to = t.dataset.sumTile;
+        if (!to || to === sumDragId) return;
+        const toIdx = sumPrefs.order.indexOf(to);
+        const order = sumPrefs.order.filter((x) => x !== sumDragId);
+        order.splice(toIdx, 0, sumDragId); // arrastar para frente cai depois do alvo, para trás cai antes
+        sumPrefs.order = order;
+        saveSumPrefs();
+    });
+    document.addEventListener('dragend', () => {
+        if (!sumDragId) return;
+        sumDragId = null;
+        document.querySelectorAll('.sum-tile.dragging, .sum-tile.drop-target').forEach((el) => el.classList.remove('dragging', 'drop-target'));
+        for (const acc of ACCOUNTS) { const b = $(`wv-summary-${acc}`); if (b) delete b.dataset.sig; }
+        renderWvSummaries();
+    });
+
     function renderWvSummaries() {
+        if (sumDragId) return; // redesenhar no meio do arraste cancela o arraste
         if (document.documentElement.hasAttribute('data-monitor-empty')) {
             highlightNewestMonitorEvent();
             return;
@@ -2765,6 +2920,7 @@
                 density === 'full' ? buffs : '',
                 hd ? hd.sig : '',
                 showPvp,
+                density === 'full' ? [sumPrefs.order.join(','), sumPrefs.hidden.join(','), sumEdit, inventoryTotals(s).balls, inventoryTotals(s).potions, inventoryTotals(s).revives, st.ballsThrown, st.ballsPerCapture, st.netGold, st.goldGained].join(':') : '',
                 showPvp ? [pvpm?.rankIntel?.pr, pvpMon?.rankLabel, pvpMon?.games, pvpMon?.wins, pvpMon?.losses, pvpMon?.netPr, (pvpMon?.recent || []).join('')].join(':') : '',
             ].join('|');
             // O tempo ativo muda todo segundo: fica fora da assinatura e é trocado só no próprio
@@ -2837,13 +2993,8 @@
                 : '';
 
             const killsPerMin = Number(st.uptimeSec || 0) > 0 ? (Number(st.kills || 0) / (Number(st.uptimeSec) / 60)) : 0;
-            const heroBlock = `<div class="hero-kpis wv-sum-hero" data-monitor-block="kpis">${heroHtml(hd, { shiny: false, graphs })}</div>`;
-            const chipsHtml = `<dl class="wv-sum-chips" data-monitor-block="kpis">
-              <div class="chip green"><dt>${IC('swords')}Abates</dt><dd>${fmtNum(st.kills)}</dd><small>${killsPerMin > 0 ? `${killsPerMin.toFixed(1).replace('.', ',')}/min` : '&nbsp;'}</small></div>
-              <div class="chip sky"><dt>${IC('activity')}Tempo</dt><dd>${st.avgKillSec > 0 ? `${String(st.avgKillSec).replace('.', ',')}s` : '-'}</dd><small>por abate</small></div>
-              <div class="chip shiny" title="Shinies capturados e vistos nesta sessão."><dt>${IC('sparkles')}Shinies</dt><dd>${fmtNum(st.shiniesCaptured)}</dd><small>${fmtNum(st.shiniesSeen || 0)} vistos</small></div>
-              <div class="chip amber"><dt>${IC('clock')}Ativo</dt><dd data-sum-uptime>${uptimeTxt}</dd><small>nesta sessão</small></div>
-            </dl>`;
+            // Todos os números de desempenho do painel, em quadros que a pessoa fecha (X), reorganiza e liga/desliga gráficos.
+            const tilesHtml = sumPanelHtml({ acc, st, hd, graphs, uptimeTxt, killsPerMin, inv: inventoryTotals(s) });
 
             let pvpHtml = '';
             if (showPvp) {
@@ -2859,7 +3010,7 @@
             }
 
             // Hierarquia: Pokémon (grande) > cards de XP/lucro/capturas > faixa fina de buffs > apoio (chips, PvP, drops) > eventos.
-            content.innerHTML = `${pokeHtml}${kpisHtml}${heroBlock}${chipsHtml}${pvpHtml}${buffsSection}${dropsHtml}`;
+            content.innerHTML = `${pokeHtml}${kpisHtml}${tilesHtml}${pvpHtml}${buffsSection}${dropsHtml}`;
         }
         highlightNewestMonitorEvent();
     }
