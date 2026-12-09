@@ -89,6 +89,7 @@
         'Fora da fila': 'Not queued',
         'Ocultar barra de PvP': 'Hide PvP bar',
         'Ocultar barra de PvP (reative em Exibir)': 'Hide PvP bar (re-enable in Display)',
+        'Arraste para regular a altura dos eventos (duplo clique restaura)': 'Drag to resize events height (double-click resets)',
         'Fonte da interface': 'Interface font',
         'Troca apenas a fonte sem desligar fundos, bordas e efeitos visuais.': 'Switches font style only without disabling backgrounds, borders or visual effects.',
         'Pixel 32-bit (padrão)': 'Pixel 32-bit (default)',

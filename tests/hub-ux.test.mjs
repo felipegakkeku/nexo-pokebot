@@ -1173,3 +1173,33 @@ test('toasts de captura e drop respeitam configuração por conta sem duplicar C
     assert.match(stylesSrc, /\.slot-toast\.catch\b/);
     assert.match(stylesSrc, /\.toast-item:not\(\.shiny\)\s+\.toast-card-art\b/);
 });
+
+test('aba de Eventos recentes permite regular altura por arraste e restaura com duplo clique', async (t) => {
+    const { window, element, click } = await mountHub(t);
+    const doc = window.document;
+    await click('#btnToggleEmbedded');
+    await click('[data-view="grid"]');
+
+    const resizer = element('#wv-summary-1 .monitor-events-resizer[data-events-resize="1"]');
+    const frame = element('#wv-summary-1 .monitor-summary-frame');
+    const evBox = element('#wv-summary-1 .monitor-events');
+    frame.getBoundingClientRect = () => ({ width: 280, height: 400, top: 0, bottom: 400, left: 0, right: 280 });
+    evBox.getBoundingClientRect = () => ({ width: 280, height: 100, top: 300, bottom: 400, left: 0, right: 280 });
+
+    const firePointer = (target, type, clientY) => {
+        const ev = new window.Event(type, { bubbles: true, cancelable: true });
+        ev.clientY = clientY;
+        target.dispatchEvent(ev);
+    };
+    firePointer(resizer, 'pointerdown', 300);
+    firePointer(doc, 'pointermove', 220);
+    firePointer(doc, 'pointerup', 220);
+    assert.equal(doc.documentElement.dataset.eventsH, '1');
+    assert.equal(doc.documentElement.style.getPropertyValue('--monitor-events-h'), '180px');
+    assert.equal(JSON.parse(window.localStorage.getItem('nexo.monitorEventsH')), 180);
+
+    resizer.dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+    assert.equal(doc.documentElement.dataset.eventsH, undefined);
+    assert.equal(doc.documentElement.style.getPropertyValue('--monitor-events-h'), '');
+    assert.equal(JSON.parse(window.localStorage.getItem('nexo.monitorEventsH')), 0);
+});

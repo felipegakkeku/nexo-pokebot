@@ -2765,6 +2765,22 @@
         newest?.setAttribute('aria-current', 'true');
     }
 
+    const MONITOR_EVENTS_H_KEY = 'nexo.monitorEventsH';
+    let monitorEventsH = Number(LS.get(MONITOR_EVENTS_H_KEY, 0)) || 0;
+    function applyMonitorEventsHeight(px = monitorEventsH) {
+        const v = Math.round(Number(px) || 0);
+        const root = document.documentElement;
+        if (v >= 42) {
+            monitorEventsH = v;
+            root.dataset.eventsH = '1';
+            root.style.setProperty('--monitor-events-h', `${v}px`);
+        } else {
+            monitorEventsH = 0;
+            delete root.dataset.eventsH;
+            root.style.removeProperty('--monitor-events-h');
+        }
+    }
+
     // ===== Quadros do resumo da conta: fecham com X, reorganizam arrastando e voltam pelo "Fechados" =====
     const SUM_TILE_DEFS = [
         ['xp', 'XP/h'], ['gold', 'Lucro/h'], ['catch', 'Capturas'], ['shiny', 'Shinies'],
@@ -2987,6 +3003,7 @@
             let content = box.querySelector('.monitor-summary');
             if (!content) {
                 box.innerHTML = `<div class="monitor-summary-frame"><div class="monitor-summary"></div>
+                  <div class="monitor-events-resizer" data-events-resize="${acc}" data-monitor-block="events" role="separator" aria-orientation="horizontal" title="Arraste para regular a altura dos eventos (duplo clique restaura)"></div>
                   <div class="monitor-events" data-monitor-block="events"><div class="monitor-events-space">
                   <div class="wv-sum-sec wv-sum-sec-events"><span>Eventos recentes</span><button type="button" class="wv-ev-pvp-toggle" data-ev-f="pvp" aria-pressed="false" title="Mostrar ou ocultar eventos e notificações da fila de PvP em Eventos recentes"></button></div><ul class="wv-sum-events"></ul></div></div></div>`;
                 content = box.querySelector('.monitor-summary');
@@ -3915,6 +3932,43 @@
         window.addEventListener('nexo:accent-change', () => { accColorsSig = ''; applyAccountColors(); });
         window.addEventListener('storage', (ev) => {
             if (['nexo.fx', 'nexo.font', 'nexo.theme', 'nexo.backdrop', 'nexo.backdropInt', 'nexo.backdropCustom'].includes(ev.key)) syncMenuState();
+            if (ev.key === MONITOR_EVENTS_H_KEY) applyMonitorEventsHeight(Number(LS.get(MONITOR_EVENTS_H_KEY, 0)) || 0);
+        });
+        applyMonitorEventsHeight();
+        document.addEventListener('pointerdown', (ev) => {
+            const rz = ev.target.closest?.('.monitor-events-resizer[data-events-resize]');
+            if (!rz) return;
+            const frame = rz.closest('.monitor-summary-frame');
+            const evEl = frame?.querySelector('.monitor-events');
+            if (!frame || !evEl) return;
+            ev.preventDefault();
+            const startY = Number(ev.clientY || 0);
+            const startH = evEl.getBoundingClientRect().height || monitorEventsH || 100;
+            const frameH = frame.getBoundingClientRect().height || 0;
+            const maxH = frameH > 0 ? Math.max(96, Math.round(frameH * 0.72)) : 420;
+            document.body.classList.add('is-resizing');
+            rz.classList.add('dragging');
+            try { rz.setPointerCapture?.(ev.pointerId); } catch { /* ignore */ }
+            const move = (e) => {
+                const nextH = Math.round(Math.max(42, Math.min(maxH, startH + (startY - Number(e.clientY || 0)))));
+                applyMonitorEventsHeight(nextH);
+            };
+            const up = () => {
+                document.removeEventListener('pointermove', move);
+                document.removeEventListener('pointerup', up);
+                document.removeEventListener('pointercancel', up);
+                document.body.classList.remove('is-resizing');
+                rz.classList.remove('dragging');
+                LS.set(MONITOR_EVENTS_H_KEY, monitorEventsH);
+            };
+            document.addEventListener('pointermove', move);
+            document.addEventListener('pointerup', up);
+            document.addEventListener('pointercancel', up);
+        });
+        document.addEventListener('dblclick', (ev) => {
+            if (!ev.target.closest?.('.monitor-events-resizer[data-events-resize]')) return;
+            applyMonitorEventsHeight(0);
+            LS.set(MONITOR_EVENTS_H_KEY, 0);
         });
 
         $('btnBell')?.addEventListener('click', () => setPopover('bell', $('bellPopover').classList.contains('hidden')));
