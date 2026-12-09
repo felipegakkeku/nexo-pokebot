@@ -669,6 +669,8 @@
         'Som suave em capturas comuns (no máximo 1 a cada 0,7 s).': 'Soft sound on common catches (at most 1 every 0.7 s).',
         'Quando uma captura vai direto para a Coleção (Auto-Coleção).': 'When a catch goes straight to Collection (Auto-Collection).',
         'Outland, ovo shiny, boss e outros itens raros.': 'Outland, shiny egg, boss and other rare items.',
+        'Notificar capturas desta conta no Hub (toast)': 'Notify catches for this account in Hub (toast)',
+        'Notificar drops de itens desta conta no Hub (toast)': 'Notify item drops for this account in Hub (toast)',
         'Auto-evoluir espécies pendentes na Pokédex': 'Auto-evolve missing Pokédex species',
         'Preferir estágios mais fáceis no Top Catch': 'Prefer easier stages on Top Catch',
         'Ficar na fila do PvP ranqueado': 'Stay in ranked PvP queue',

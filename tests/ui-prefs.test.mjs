@@ -34,3 +34,18 @@ test('prefs de interface: tema inválido volta ao padrão e a escrita persiste',
         rmSync(dir, { recursive: true, force: true });
     }
 });
+
+test('cada tema define --bt-ink literal sem ciclo com --bg e respeita data-fx=off nos fundos', () => {
+    const themes = /const THEMES = \[([^\]]+)\]/.exec(icons)[1].match(/'([^']+)'/g).map((s) => s.slice(1, -1));
+    assert.equal(/--bt-ink:\s*var\(/i.test(css), false);
+    for (const theme of themes) {
+        const block = theme === 'marinho'
+            ? /:root\s*\{([^}]*)\}/.exec(css)?.[1] || ''
+            : new RegExp(`:root\\[data-theme="${theme}"\\]\\s*\\{([^}]*)\\}`).exec(css)?.[1] || '';
+        const ink = /--bt-ink:\s*(#[0-9a-f]{6})\b/i.exec(block)?.[1]?.toLowerCase();
+        assert.ok(ink, `--bt-ink hex literal em ${theme}`);
+        assert.equal(ink, THEME_BACKGROUNDS[theme], `--bt-ink de ${theme} bate com --bg`);
+    }
+    const bareBgRules = css.split(/\r?\n/).filter((line) => /^\s*:root\[data-bg\]/.test(line));
+    assert.deepEqual(bareBgRules, [], 'regras :root[data-bg] que sobrescrevem superfícies precisam de :not([data-fx="off"])');
+});

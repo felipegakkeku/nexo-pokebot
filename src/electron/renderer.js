@@ -1875,6 +1875,12 @@ async function initSoundControls() {
         else cur.add(cat);
         await sendAction('set-config', { config: { dropNotifyCategories: [...cur] } }, acc);
     });
+    $('cNotifyCatchToast')?.addEventListener('change', async (ev) => {
+        await sendAction('set-config', { config: { notifyCatchToast: ev.target.checked } }, configAccount());
+    });
+    $('cNotifyDropToast')?.addEventListener('change', async (ev) => {
+        await sendAction('set-config', { config: { notifyDropToast: ev.target.checked } }, configAccount());
+    });
     $('cNotifyDropCommon')?.addEventListener('change', async (ev) => {
         await sendAction('set-config', { config: { dropNotifyCommon: ev.target.checked } }, configAccount());
     });
@@ -2514,7 +2520,11 @@ function renderTopTabsAndSlots() {
         const warns = Array.isArray(s?.modeWarnings) ? s.modeWarnings : [];
 
         const tabBtn = document.querySelector(`.acc-tab[data-acc="${acc}"]`);
-        if (tabBtn) tabBtn.classList.toggle('has-mode-warn', warns.length > 0);
+        if (tabBtn) {
+            tabBtn.classList.toggle('has-mode-warn', warns.length > 0);
+            const tabTitle = `Conta ${acc} · ${nick} · ${stLabel}`;
+            if (tabBtn.title !== tabTitle) tabBtn.title = tabTitle;
+        }
         const dot = $(`dot-${acc}`);
         setClass(dot, `acc-dot ${status}`);
         const tabName = $(`tabName-${acc}`);
@@ -2765,6 +2775,8 @@ function renderAccountSettings() {
         document.querySelectorAll('#notifyDropCats [data-notify-drop-cat]').forEach((btn) => {
             btn.classList.toggle('active', notifyCats.has(btn.dataset.notifyDropCat));
         });
+        if ($('cNotifyCatchToast')) $('cNotifyCatchToast').checked = Boolean(cfg.notifyCatchToast);
+        if ($('cNotifyDropToast')) $('cNotifyDropToast').checked = cfg.notifyDropToast !== false;
         if ($('cNotifyDropCommon')) $('cNotifyDropCommon').checked = Boolean(cfg.dropNotifyCommon);
         if ($('cNotifyNewSpecies')) $('cNotifyNewSpecies').checked = cfg.notifyCatchNewSpecies !== false;
         const allowInp = $('cNotifyDropAllow');
@@ -4326,7 +4338,7 @@ function buildToastCard(card) {
 
 const TOAST_LIVE_RE = /^(?:Lives:|Twitch\b|Kick\b|Cookies Twitch)/i;
 
-function toastVisualMeta({ kind = 'info', text = '', event = '', card = null } = {}) {
+function toastVisualMeta({ kind = 'info', title = '', text = '', event = '', card = null } = {}) {
     const k = String(kind || 'info');
     const txt = String(text || '');
     // So o kind 'shiny' e shiny: ter card (ficha do Pokemon) nao quer dizer nada, o aviso de Coleção tambem leva card.
@@ -4339,6 +4351,9 @@ function toastVisualMeta({ kind = 'info', text = '', event = '', card = null } =
     if (k === 'error' || event === 'error') {
         const isLiveErr = TOAST_LIVE_RE.test(txt);
         return { tone: 'error', cat: isLiveErr ? 'live' : 'error', tag: isLiveErr ? 'ERRO LIVE' : 'ERRO', icon: 'x', cleanText: txt };
+    }
+    if (k === 'catch' || event === 'capture') {
+        return { tone: 'catch', cat: 'catch', tag: 'CAPTURA', icon: 'pokeball', cleanText: txt };
     }
     const isLive = k === 'live' || event === 'chest' || TOAST_LIVE_RE.test(txt) || /\b429\b/i.test(txt);
     if (k === 'warn') {
@@ -4363,7 +4378,7 @@ function toastVisualMeta({ kind = 'info', text = '', event = '', card = null } =
         let tag = 'BÔNUS';
         let icon = 'gift';
         if (event === 'collectionCatch' || /^Cole[çc][ãa]o:/i.test(txt)) { tag = 'COLEÇÃO'; icon = 'star'; }
-        else if (event === 'rareDrop' || /^Drop\b/i.test(txt)) tag = 'DROP RARO';
+        else if (event === 'rareDrop' || /^Drop\b/i.test(txt)) tag = /^Drop raro\b/i.test(String(title || '')) ? 'DROP RARO' : 'DROP';
         else if (/^Sniper/i.test(txt)) { tag = 'SNIPER'; icon = 'cart'; }
         else if (event === 'vote' || /voto|diamante/i.test(txt)) tag = 'VOTO';
         else if (/top catch/i.test(txt)) tag = 'TOP CATCH';
@@ -4414,12 +4429,12 @@ function setToastPos(pos) {
 
 function showToast({
     kind = 'info', title = 'Nexo PokeBot', text = '', account = null, onClick = null,
-    actionLabel = '', card = null, duration = 0, event = '',
+    actionLabel = '', card = null, duration = 0, event = '', forceToast = false, dedupeId = '',
 } = {}) {
     // O sino tem canal próprio: guarda o aviso mesmo com o aviso flutuante (Hub) desligado
     if (event) hubHook('bellFromToast', { event, text: text || card?.name || '', account });
-    if (event && soundCfg?.events?.[event]?.toast === false) return;
-    const meta = toastVisualMeta({ kind, text, event, card });
+    if (event && !forceToast && soundCfg?.events?.[event]?.toast === false) return;
+    const meta = toastVisualMeta({ kind, title, text, event, card });
     hubHook('recordEvent', { kind, title, text, account, event, card, ts: Date.now() });
     if (!toastsEnabled || (!text && !card)) return;
     if (hubHook('routeToast', { kind, category: meta.cat, title, text: meta.cleanText || text, account, onClick, actionLabel, card, duration, event }) === true) return;
@@ -4428,7 +4443,9 @@ function showToast({
     applyToastPosition();
     const now = Date.now();
     const bodyTxt = meta.cleanText || text || '';
-    const dedupeKey = `${account || 0}|${meta.tone}|${bodyTxt}|${card?.name || ''}`;
+    const dedupeKey = dedupeId
+        ? `${account || 0}|${meta.tone}|${dedupeId}`
+        : `${account || 0}|${meta.tone}|${bodyTxt}|${card?.name || ''}`;
     const prevTs = recentToastMap.get(dedupeKey) || 0;
     if (now - prevTs < 8000) return;
     recentToastMap.set(dedupeKey, now);
@@ -4656,6 +4673,7 @@ function processActivityToasts(allSnaps) {
                 voteReady: Boolean(snap.vote?.available),
                 lastOwnShinyTs: Number(snap.ownShinies?.[0]?.ts || 0),
                 lastColCatchTs: Number(snap.collectionCatches?.[0]?.ts || 0),
+                lastCatchId: Number(snap.recentCatches?.[0]?.id || 0),
             };
         } else {
             if (logs.length > 0) {
@@ -4718,17 +4736,19 @@ function processActivityToasts(allSnaps) {
                 });
             }
             base.voteReady = voteReadyNow;
+            const dropToastOn = snap.config?.notifyDropToast !== false;
             const freshDrops = (snap.config?.dropNotifyCommon || (snap.config?.dropNotifyAllowItems?.length > 0))
                 ? allDrops.filter((d) => dropKeyOf(d) > Number(base.lastDropKey || 0)).reverse()
                 : rareList.filter((d) => dropKeyOf(d) > Number(base.lastRareKey || 0)).reverse();
             for (const dropItem of freshDrops) {
-                if (shouldNotifyDrop(dropItem, snap.config)) {
+                if (dropToastOn && shouldNotifyDrop(dropItem, snap.config)) {
                     showToast({
                         kind: 'reward',
                         title: `${dropItem.rare ? 'Drop raro' : 'Drop'} · ${accLabel}`,
                         event: 'rareDrop',
                         text: `${dropItem.name} x${dropItem.qty || 1}`,
                         account: acc,
+                        dedupeId: `drop:${dropKeyOf(dropItem)}`,
                     });
                 }
                 base.lastRareKey = Math.max(Number(base.lastRareKey || 0), dropKeyOf(dropItem));
@@ -4777,6 +4797,41 @@ function processActivityToasts(allSnaps) {
                     text: `Nv ${c.level ?? '?'}${cRollTxt}`,
                     account: acc,
                     event: 'collectionCatch',
+                    card: {
+                        speciesId: c.speciesId,
+                        spriteDex: cDex,
+                        sprite: pokemonSpriteUrl(c.speciesId, false, cDex, c.name),
+                        name: c.name,
+                        level: c.level,
+                        subtitle: [c.hunt ? `Hunt ${c.hunt}` : '', cDex ? `#${cDex}` : (c.speciesId ? `#${c.speciesId}` : '')].filter(Boolean).join(' · '),
+                        rows: c.details,
+                    },
+                });
+            }
+            const colPokeIds = new Set(
+                (Array.isArray(snap.collectionCatches) ? snap.collectionCatches : [])
+                    .map((c) => (c?.pokemonId != null ? String(c.pokemonId) : ''))
+                    .filter(Boolean)
+            );
+            const catchToastOn = snap.config?.notifyCatchToast === true || soundCfg?.events?.capture?.toast === true;
+            const freshCatches = (Array.isArray(snap.recentCatches) ? snap.recentCatches : [])
+                .filter((c) => Number(c?.id || 0) > Number(base.lastCatchId || 0))
+                .reverse();
+            for (const c of freshCatches) {
+                base.lastCatchId = Math.max(Number(base.lastCatchId || 0), Number(c.id || 0));
+                if (!catchToastOn || c.shiny || c.collection) continue;
+                if (c.pokemonId != null && colPokeIds.has(String(c.pokemonId))) continue;
+                const cDex = resolvePokemonSpriteDex(c.speciesId, c.name, c.spriteDex);
+                showToast({
+                    kind: 'catch',
+                    title: `Captura · ${accLabel}`,
+                    text: [`Nv ${c.level ?? '?'}`, c.saleGold > 0 ? 'Vendido' : '', ...(Array.isArray(c.rollParts) ? c.rollParts : [])]
+                        .filter(Boolean)
+                        .join(' · '),
+                    account: acc,
+                    event: 'capture',
+                    forceToast: snap.config?.notifyCatchToast === true,
+                    dedupeId: `catch:${c.id}`,
                     card: {
                         speciesId: c.speciesId,
                         spriteDex: cDex,

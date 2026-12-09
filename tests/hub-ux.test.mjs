@@ -1108,3 +1108,65 @@ test('cartões ocultam, recolhem, alternam resumo e registro preserva cores dist
     assert.equal(window.nexoIcons.accountIdentity(3), 'azul');
     assert.equal(window.nexoIcons.accountIdentity(4), 'violeta');
 });
+
+test('toasts de captura e drop respeitam configuração por conta sem duplicar Coleção', async (t) => {
+    const accounts = savedAccounts();
+    accounts[1].config.dropNotifyCommon = true;
+    accounts[2].config.dropNotifyCommon = true;
+    const { window, element, click, change, calls, snapshots } = await mountHub(t, accounts);
+
+    await click('#btnSettings');
+    await click('[data-settings-tab="notifications"]');
+    await change('#automationSettingsAccount', '1');
+    assert.equal(element('#cNotifyCatchToast').checked, false);
+    assert.equal(element('#cNotifyDropToast').checked, true);
+    await change('#cNotifyCatchToast', true);
+    assert.deepEqual(calls.at(-1), { action: 'set-config', account: 1, payload: { config: { notifyCatchToast: true } } });
+
+    await change('#automationSettingsAccount', '2');
+    await change('#cNotifyDropToast', false);
+    assert.deepEqual(calls.at(-1), { action: 'set-config', account: 2, payload: { config: { notifyDropToast: false } } });
+    await click('#automationSettings button[aria-label="Fechar configurações"]');
+
+    const now = Date.now();
+    snapshots[1].recentCatches = [
+        { id: 1, ts: now, pokemonId: 'p1', speciesId: 1, spriteDex: 1, name: 'Bulbasaur', level: 12, hunt: 'Viridian', saleGold: 0, rollParts: ['IV 20/31'], collection: false },
+        { id: 2, ts: now + 1, pokemonId: 'p2', speciesId: 7, spriteDex: 7, name: 'Squirtle', level: 15, hunt: 'Cerulean', saleGold: 0, rollParts: [], collection: true },
+    ];
+    snapshots[1].collectionCatches = [
+        { ts: now + 1, pokemonId: 'p2', speciesId: 7, spriteDex: 7, name: 'Squirtle', level: 15, shiny: false, hunt: 'Cerulean', rollParts: [] },
+    ];
+    snapshots[1].drops = {
+        recent: [
+            { id: 10, ts: now, name: 'Fire Stone', qty: 1, category: 'other', rare: false },
+            { id: 11, ts: now + 1, name: 'Ovo Shiny', qty: 1, category: 'unova', rare: true },
+        ],
+    };
+    snapshots[2].recentCatches = [
+        { id: 1, ts: now, pokemonId: 'p3', speciesId: 4, spriteDex: 4, name: 'Charmander', level: 10, hunt: 'Pewter', saleGold: 0, rollParts: [], collection: false },
+    ];
+    snapshots[2].drops = {
+        recent: [{ id: 12, ts: now, name: 'Outland Box', qty: 1, category: 'outland', rare: true }],
+    };
+
+    await window.__hubTest.pollSnapshots();
+    const toasts = [...window.document.querySelectorAll('#toastStack .toast-item')];
+    const catchToasts = toasts.filter((el) => el.classList.contains('catch'));
+    assert.equal(catchToasts.length, 1);
+    assert.equal(catchToasts[0].querySelector('.toast-cat-pill')?.textContent, 'CAPTURA');
+    assert.match(catchToasts[0].textContent, /Bulbasaur/);
+    assert.match(catchToasts[0].textContent, /C1 · Treinador 1/);
+    assert.equal(toasts.some((el) => el.textContent.includes('Charmander')), false);
+    assert.equal(toasts.some((el) => el.textContent.includes('Outland Box')), false);
+    assert.equal(toasts.filter((el) => el.textContent.includes('Squirtle') && el.classList.contains('catch')).length, 0);
+    assert.ok(toasts.some((el) => el.textContent.includes('Fire Stone') && el.querySelector('.toast-cat-pill')?.textContent === 'DROP'));
+    assert.ok(toasts.some((el) => el.textContent.includes('Ovo Shiny') && el.querySelector('.toast-cat-pill')?.textContent === 'DROP RARO'));
+
+    const serverSrc = readFileSync(new URL('../src/headless/gui-server.mjs', import.meta.url), 'utf8');
+    assert.match(serverSrc, /'notifyCatchToast'/);
+    assert.match(serverSrc, /'notifyDropToast'/);
+    assert.match(serverSrc, /recentCatches:\s*recentCatches\.slice\(0, 20\)/);
+    const stylesSrc = readFileSync(new URL('../src/electron/styles.css', import.meta.url), 'utf8');
+    assert.match(stylesSrc, /\.toast-item\.catch\b/);
+    assert.match(stylesSrc, /\.slot-toast\.catch\b/);
+});

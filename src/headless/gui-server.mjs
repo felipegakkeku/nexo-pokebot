@@ -322,6 +322,8 @@ const EDITABLE_CONFIG_KEYS = new Set([
     'dropNotifyAllowItems',
     'dropNotifyCommon',
     'notifyCatchNewSpecies',
+    'notifyCatchToast',
+    'notifyDropToast',
     'trainerEnabled',
     'trainerUseExpShare',
     'trainerUseHouses',
@@ -588,6 +590,8 @@ function buildConfig(prefs = {}, saved = {}, overrides = {}, isolatedAccount = f
         dropNotifyAllowItems: Array.isArray(p.dropNotifyAllowItems) ? p.dropNotifyAllowItems : [],
         dropNotifyCommon: Boolean(p.dropNotifyCommon ?? false),
         notifyCatchNewSpecies: p.notifyCatchNewSpecies ?? true,
+        notifyCatchToast: Boolean(p.notifyCatchToast ?? false),
+        notifyDropToast: p.notifyDropToast ?? true,
         trainerEnabled: Boolean(p.trainerEnabled ?? false),
         trainerUseExpShare: p.trainerUseExpShare ?? true,
         trainerUseHouses: p.trainerUseHouses ?? true,
@@ -873,6 +877,12 @@ function normalizeConfigPatch(current, patch = {}) {
     }
     if (patch.notifyCatchNewSpecies !== undefined) {
         next.notifyCatchNewSpecies = Boolean(patch.notifyCatchNewSpecies);
+    }
+    if (patch.notifyCatchToast !== undefined) {
+        next.notifyCatchToast = Boolean(patch.notifyCatchToast);
+    }
+    if (patch.notifyDropToast !== undefined) {
+        next.notifyDropToast = Boolean(patch.notifyDropToast);
     }
     if (patch.trainerEnabled !== undefined) next.trainerEnabled = Boolean(patch.trainerEnabled);
     if (patch.trainerUseExpShare !== undefined) next.trainerUseExpShare = Boolean(patch.trainerUseExpShare);
@@ -3953,6 +3963,8 @@ export function createHeadlessController(options = {}) {
     let knownTravadoIds = null;
     const recentCapturedById = new Map();
     const recentCollectionCatches = [];
+    let catchSeq = 0;
+    const recentCatches = [];
 
     const recordCollectionCatch = (entry) => {
         if (!entry || entry.notified) return;
@@ -4487,6 +4499,7 @@ export function createHeadlessController(options = {}) {
         knownTravadoIds = null;
         recentCapturedById.clear();
         recentCollectionCatches.length = 0;
+        recentCatches.length = 0;
         clearTrainerCenterReturnTimer();
         tracker.towerPendingEntry = null;
         trainerTracker.trainerTeamSwapPending = null;
@@ -5352,41 +5365,45 @@ export function createHeadlessController(options = {}) {
                 const spriteDexCap = resolvePokemonSpriteDex(spId, name, catalog.pokemonDexByName) || null;
                 const detailsCap = extractPokemonDetails(e.pokemon);
                 const huntLabelCap = curSlugCap ? (catalog.huntNames?.[curSlugCap] || curSlugCap) : '';
+                const isCollectionCatch = Boolean(e.colecao === true || e.naColecao === true || e.paraColecao === true || e.pokemon?.naColecao === true || e.pokemon?.colecao === true);
+                const capEntry = {
+                    ts,
+                    pokemonId,
+                    speciesId: spId,
+                    spriteDex: spriteDexCap,
+                    name,
+                    level,
+                    shiny: isShiny,
+                    hunt: huntLabelCap,
+                    rollParts,
+                    details: detailsCap,
+                    notified: false,
+                };
                 if (pokemonId != null) {
                     for (const [k, v] of recentCapturedById) {
                         if (ts - Number(v?.ts || 0) > 20_000) recentCapturedById.delete(k);
                     }
-                    const capEntry = {
+                    recentCapturedById.set(String(pokemonId), capEntry);
+                }
+                if (isCollectionCatch) {
+                    recordCollectionCatch(capEntry);
+                }
+                if (!isShiny) {
+                    recentCatches.unshift({
+                        id: ++catchSeq,
                         ts,
                         pokemonId,
                         speciesId: spId,
                         spriteDex: spriteDexCap,
                         name,
                         level,
-                        shiny: isShiny,
                         hunt: huntLabelCap,
+                        saleGold: Number.isFinite(saleGold) && saleGold > 0 ? saleGold : 0,
                         rollParts,
                         details: detailsCap,
-                        notified: false,
-                    };
-                    recentCapturedById.set(String(pokemonId), capEntry);
-                    if (e.colecao === true || e.naColecao === true || e.paraColecao === true || e.pokemon?.naColecao === true || e.pokemon?.colecao === true) {
-                        recordCollectionCatch(capEntry);
-                    }
-                } else if (e.colecao === true || e.naColecao === true || e.paraColecao === true || e.pokemon?.naColecao === true || e.pokemon?.colecao === true) {
-                    recordCollectionCatch({
-                        ts,
-                        pokemonId: null,
-                        speciesId: spId,
-                        spriteDex: spriteDexCap,
-                        name,
-                        level,
-                        shiny: isShiny,
-                        hunt: huntLabelCap,
-                        rollParts,
-                        details: detailsCap,
-                        notified: false,
+                        collection: isCollectionCatch,
                     });
+                    if (recentCatches.length > 20) recentCatches.pop();
                 }
                 if (isShiny) {
                     const spriteDex = spriteDexCap;
@@ -9196,6 +9213,7 @@ export function createHeadlessController(options = {}) {
             ownShinies: [...ownShinies],
             missedShinies: [...missedShinies],
             collectionCatches: recentCollectionCatches.slice(0, 20),
+            recentCatches: recentCatches.slice(0, 20),
         };
     };
 

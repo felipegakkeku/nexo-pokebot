@@ -62,7 +62,7 @@
   --font: 'Segoe UI Variable Text', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
   --font-support: var(--font);
   --font-display: 'Bahnschrift', 'Segoe UI Variable Display', 'Segoe UI', sans-serif;
-  --bt-ink: var(--bg);
+  --bt-ink: #0c1420;
   /* escala de texto: 11 é o piso de leitura; nada abaixo disso */
   --fs-xs: 11px;
   --fs-sm: 12px;
@@ -1454,6 +1454,7 @@ body:has(#activityDock) .toast-stack.pos-top-center {
 .toast-item.reward { --tc: var(--purple); --tc-soft: color-mix(in srgb, var(--purple) 17%, transparent); }
 .toast-item.warn   { --tc: var(--amber); --tc-soft: color-mix(in srgb, var(--amber) 15%, transparent); }
 .toast-item.error  { --tc: var(--red); --tc-soft: color-mix(in srgb, var(--red) 17%, transparent); }
+.toast-item.catch  { --tc: var(--teal); --tc-soft: color-mix(in srgb, var(--teal) 16%, transparent); }
 .toast-item.shiny  {
   --tc: var(--shiny);
   --tc-soft: color-mix(in srgb, var(--shiny) 18%, transparent);
@@ -2260,50 +2261,50 @@ body:has(#activityDock) .toast-stack.pos-top-center {
   --bg: #0e0f12; --bg-deep: #08090b; --bg-elev: #141519; --card: #1a1b20; --card-hi: #212228;
   --raise: #25262d; --hover: #2a2b33; --tile: #121317; --input: #0c0d10;
   --border: #2a2c33; --border-hi: #3a3d47; --border-hover: #50535f; --scroll: #34363f;
-  --text-soft: #d4d4d8; --muted: #a1a1aa; --dim: #8b8b94;
+  --text-soft: #d4d4d8; --muted: #a1a1aa; --dim: #8b8b94; --bt-ink: #0e0f12;
 }
 :root[data-theme="oled"] {
   --bg: #000000; --bg-deep: #000000; --bg-elev: #050505; --card: #0a0a0b; --card-hi: #111113;
   --raise: #151518; --hover: #18181c; --tile: #060607; --input: #000000;
   --border: #1c1c1f; --border-hi: #2a2a2f; --border-hover: #3b3b42; --scroll: #222226;
-  --text-soft: #d4d4d8; --muted: #a1a1aa; --dim: #8b8b94; --shadow: #000000;
+  --text-soft: #d4d4d8; --muted: #a1a1aa; --dim: #8b8b94; --shadow: #000000; --bt-ink: #000000;
 }
 :root[data-theme="indigo"] {
   --bg: #0a0a18; --bg-deep: #06060f; --bg-elev: #111127; --card: #15152e; --card-hi: #1c1c3a;
   --raise: #23234a; --hover: #27274f; --tile: #0e0e22; --input: #08081a;
   --border: #26264a; --border-hi: #36366a; --border-hover: #4a4a8c; --scroll: #2c2c55;
-  --text-soft: #d4d4f0; --muted: #a5a8c8; --dim: #8c8fb0;
+  --text-soft: #d4d4f0; --muted: #a5a8c8; --dim: #8c8fb0; --bt-ink: #0a0a18;
 }
 :root[data-theme="floresta"] {
   --bg: #08110d; --bg-deep: #050b08; --bg-elev: #0d1a14; --card: #11211a; --card-hi: #162a21;
   --raise: #1c3429; --hover: #203a2e; --tile: #0b1611; --input: #07100b;
   --border: #1d3328; --border-hi: #2b4a3a; --border-hover: #3d6450; --scroll: #24402f;
-  --text-soft: #d1e7dc; --muted: #9fb8ab; --dim: #879f92;
+  --text-soft: #d1e7dc; --muted: #9fb8ab; --dim: #879f92; --bt-ink: #08110d;
 }
 :root[data-theme="contraste"] {
   --bg: #000000; --bg-deep: #000000; --bg-elev: #0a0a0a; --card: #0f0f12; --card-hi: #18181d;
   --raise: #1f1f25; --hover: #26262d; --tile: #08080a; --input: #000000;
   --border: #5b6478; --border-hi: #7c879e; --border-hover: #a3adc2; --scroll: #5b6478;
-  --text: #ffffff; --text-soft: #f1f5f9; --muted: #d4d8e0; --dim: #b8c0cc;
+  --text: #ffffff; --text-soft: #f1f5f9; --muted: #d4d8e0; --dim: #b8c0cc; --bt-ink: #000000;
   --green: #22e39b; --amber: #ffb020; --red: #ff5c5c;
 }
 :root[data-theme="cobre"] {
   --bg: #191517; --bg-deep: #100e10; --bg-elev: #231c1e; --card: #2b2325; --card-hi: #392e30;
   --raise: #443639; --hover: #4b3a3c; --tile: #211b1d; --input: #171315;
   --border: #49393c; --border-hi: #705858; --border-hover: #94716a; --scroll: #624b4c;
-  --text: #fff5ef; --text-soft: #ebd6cb; --muted: #c3aaa1; --dim: #ac9993;
+  --text: #fff5ef; --text-soft: #ebd6cb; --muted: #c3aaa1; --dim: #ac9993; --bt-ink: #191517;
 }
 :root[data-theme="meia-noite"] {
   --bg: #070a12; --bg-deep: #03050a; --bg-elev: #0c1120; --card: #121b31; --card-hi: #182340;
   --raise: #1e2b4d; --hover: #24335a; --tile: #0a0f1c; --input: #060911;
   --border: #233154; --border-hi: #3b5285; --border-hover: #5270b3; --scroll: #2c3e68;
-  --text: #f3f6ff; --text-soft: #cbd5f0; --muted: #98a7ce; --dim: #8291b8;
+  --text: #f3f6ff; --text-soft: #cbd5f0; --muted: #98a7ce; --dim: #8291b8; --bt-ink: #070a12;
 }
 :root[data-theme="vulcao"] {
   --bg: #110b0c; --bg-deep: #090607; --bg-elev: #191012; --card: #221618; --card-hi: #2f1e21;
   --raise: #3b2529; --hover: #452b30; --tile: #160e10; --input: #0e090a;
   --border: #442b2f; --border-hi: #6b3f44; --border-hover: #8f555d; --scroll: #543539;
-  --text: #fff2ee; --text-soft: #ead0c9; --muted: #c8a69f; --dim: #a88780;
+  --text: #fff2ee; --text-soft: #ead0c9; --muted: #c8a69f; --dim: #a88780; --bt-ink: #110b0c;
 }
 /* --accent é fundo de botão com texto branco: todos ficam acima de 4,5:1. --accent-hi é borda e brilho. */
 :root[data-accent="ciano"] { --accent: #0e7490; --accent-hi: #06b6d4; --accent-deep: #155e75; --accent-text: #67e8f9; }
@@ -2811,6 +2812,7 @@ body.hud-dragging { cursor: grabbing; user-select: none; }
 .slot-toast.warn { --tc: var(--amber); }
 .slot-toast.error { --tc: var(--red); }
 .slot-toast.shiny { --tc: var(--shiny); }
+.slot-toast.catch { --tc: var(--teal); }
 .slot-toast img { width: 34px; height: 34px; margin: -6px -4px; image-rendering: pixelated; }
 .slot-toast > .ico { color: var(--tc); }
 .st-text { display: flex; flex-direction: column; min-width: 0; }
@@ -3816,11 +3818,11 @@ body:has(.dock-col[data-panel="activity"]) #activityDock { display: none; }
 /* intensidade: brilho das cores, força do desenho e quanto os painéis deixam passar */
 /* O fundo aparece nas margens e no espaço vazio; cartões ficam quase opacos para o texto
    não brigar com o desenho (antes 70 a 90%, o padrão atravessava números e rótulos). */
-:root[data-bg] { --bt-glow: 30%; --bt-pat: .5; --bt-a-bg: 35%; --bt-a-card: 95%; }
-:root[data-bg][data-bg-int="sutil"] { --bt-glow: 16%; --bt-pat: .28; --bt-a-bg: 62%; --bt-a-card: 100%; }
-:root[data-bg][data-bg-int="forte"] { --bt-glow: 46%; --bt-pat: .8; --bt-a-bg: 16%; --bt-a-card: 90%; }
+:root:not([data-fx="off"])[data-bg] { --bt-glow: 30%; --bt-pat: .5; --bt-a-bg: 35%; --bt-a-card: 95%; }
+:root:not([data-fx="off"])[data-bg][data-bg-int="sutil"] { --bt-glow: 16%; --bt-pat: .28; --bt-a-bg: 62%; --bt-a-card: 100%; }
+:root:not([data-fx="off"])[data-bg][data-bg-int="forte"] { --bt-glow: 46%; --bt-pat: .8; --bt-a-bg: 16%; --bt-a-card: 90%; }
 
-:root[data-bg] {
+:root:not([data-fx="off"])[data-bg] {
   --bt-base: color-mix(in srgb, var(--bt1) 6%, var(--bt-ink));
   --bg: color-mix(in srgb, var(--bt-base) var(--bt-a-bg), transparent);
   --bg-deep: color-mix(in srgb, color-mix(in srgb, var(--bt1) 4%, var(--bt-ink)) 72%, transparent);
@@ -3842,8 +3844,8 @@ body:has(.dock-col[data-panel="activity"]) #activityDock { display: none; }
     linear-gradient(160deg, color-mix(in srgb, var(--bt1) 9%, var(--bt-ink)), var(--bt-ink) 55%, color-mix(in srgb, var(--bt2) 9%, var(--bt-ink)));
   background-attachment: fixed;
 }
-:root[data-theme="contraste"][data-bg] { --border: #5b6478; --border-hi: #7c879e; --border-hover: #a3adc2; --bt-a-card: 100%; --card: #0f0f12; --tile: #08080a; }
-:root[data-bg] body:not(.minihud-body) { background: transparent; }
+:root:not([data-fx="off"])[data-theme="contraste"][data-bg] { --border: #5b6478; --border-hi: #7c879e; --border-hover: #a3adc2; --bt-a-card: 100%; --card: #0f0f12; --tile: #08080a; }
+:root:not([data-fx="off"])[data-bg] body:not(.minihud-body) { background: transparent; }
 /* desenho do elemento: padrão miúdo + emblema grande no canto, numa camada própria para a intensidade valer */
 :root:not([data-fx="off"])[data-bg] body:not(.minihud-body)::before {
   content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: var(--bt-pat);
@@ -3853,7 +3855,7 @@ body:has(.dock-col[data-panel="activity"]) #activityDock { display: none; }
   background-position: right -70px bottom -70px, 0 0;
 }
 /* menus e janelas por cima ficam sólidos: o fundo decorado não pode passar por trás de texto */
-:root[data-bg] :is(.top-popover, .ov-card, .shiny-modal-backdrop > *, .update-popover, .pix-popover, .automation-settings, .nx-confirm) {
+:root:not([data-fx="off"])[data-bg] :is(.top-popover, .ov-card, .shiny-modal-backdrop > *, .update-popover, .pix-popover, .automation-settings, .nx-confirm) {
   background-color: color-mix(in srgb, var(--bt1) 7%, color-mix(in srgb, var(--bt-ink), #ffffff 5%));
 }
 
@@ -6706,8 +6708,11 @@ body.is-popout .monitor-display,
   --font-support: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   --font: var(--font-support);
 }
-:root:not([data-font="clean"]):not([data-font="modern"]) {
+:root:not([data-fx="off"]):not([data-font="clean"]):not([data-font="modern"]) {
   --font-display: 'Nexo UI', var(--font-support);
+  /* Pixel em fonte pequena perde legibilidade: sobe 1 px nos dois menores tamanhos */
+  --fs-xs: 12px;
+  --fs-sm: 13px;
 }
 :root:not([data-fx="off"]) :is(.hero-val, .sl-kpi b, .eff-chip b, .pcard-stats dd, .kpi .val) { font-variant-numeric: tabular-nums; }
 /* Controles herdam a fonte do app (antes o navegador usava a fonte do sistema neles) */
@@ -6731,8 +6736,8 @@ body.is-popout .monitor-display,
 :root:not([data-fx="off"]):not([data-font="clean"]):not([data-font="modern"]) :where(
   .hero-val, .sl-kpi b, .acc-num, .wv-account-number
 ) {
-  text-shadow: -1px 0 var(--bg, #0b0d12), 1px 0 var(--bg, #0b0d12), 0 -1px var(--bg, #0b0d12), 0 1px var(--bg, #0b0d12),
-    -1px -1px var(--bg, #0b0d12), 1px -1px var(--bg, #0b0d12), -1px 1px var(--bg, #0b0d12), 1px 1px var(--bg, #0b0d12);
+  text-shadow: -1px 0 var(--bt-ink, #0c1420), 1px 0 var(--bt-ink, #0c1420), 0 -1px var(--bt-ink, #0c1420), 0 1px var(--bt-ink, #0c1420),
+    -1px -1px var(--bt-ink, #0c1420), 1px -1px var(--bt-ink, #0c1420), -1px 1px var(--bt-ink, #0c1420), 1px 1px var(--bt-ink, #0c1420);
 }
 /* Escolha independente de fonte: mantém fundos, bordas, temas e efeitos intactos */
 :root[data-font="clean"] {
@@ -6906,13 +6911,13 @@ body.is-popout .monitor-display,
 }
 /* Papel de parede visível em Grade e Resumo das contas: o palco não pinta fundo e o desenho aparece nas margens e
    calhas. Telas e cartões ficam quase opacos (--bt-a-card, em pixel-backdrops.css) para a leitura vir primeiro. */
-:root[data-bg] :is(.workspace.mode-grid .browser-stage, .workspace.mode-panels-grid .panels-grid, .workspace.mode-split .browser-stage, .workspace.mode-panel-only .browser-stage) { background: transparent; }
-:root[data-bg] :is(.wv-slot, .pcard) { background-color: color-mix(in srgb, var(--bg-elev) var(--bt-a-card), transparent); }
-:root[data-bg] .wv-placeholder { background-color: color-mix(in srgb, var(--bg-deep) var(--bt-a-card), transparent); }
-:root[data-bg] :is(.wv-bar, .pcard-head) { background-color: color-mix(in srgb, var(--tile) var(--bt-a-card), transparent); }
-:root[data-bg] .sl-hero { background-color: color-mix(in srgb, var(--card) var(--bt-a-card), transparent); }
-:root[data-bg] .sl-col { background-color: color-mix(in srgb, var(--card) var(--bt-a-card), transparent); }
-:root[data-bg] .workspace.mode-grid .browser-stage { gap: 14px; padding: 12px; }
+:root:not([data-fx="off"])[data-bg] :is(.workspace.mode-grid .browser-stage, .workspace.mode-panels-grid .panels-grid, .workspace.mode-split .browser-stage, .workspace.mode-panel-only .browser-stage) { background: transparent; }
+:root:not([data-fx="off"])[data-bg] :is(.wv-slot, .pcard) { background-color: color-mix(in srgb, var(--bg-elev) var(--bt-a-card), transparent); }
+:root:not([data-fx="off"])[data-bg] .wv-placeholder { background-color: color-mix(in srgb, var(--bg-deep) var(--bt-a-card), transparent); }
+:root:not([data-fx="off"])[data-bg] :is(.wv-bar, .pcard-head) { background-color: color-mix(in srgb, var(--tile) var(--bt-a-card), transparent); }
+:root:not([data-fx="off"])[data-bg] .sl-hero { background-color: color-mix(in srgb, var(--card) var(--bt-a-card), transparent); }
+:root:not([data-fx="off"])[data-bg] .sl-col { background-color: color-mix(in srgb, var(--card) var(--bt-a-card), transparent); }
+:root:not([data-fx="off"])[data-bg] .workspace.mode-grid .browser-stage { gap: 14px; padding: 12px; }
 /* Fontes: restos de tamanhos quebrados (9 a 12,5 px, 14,5 px) e de fonte monoespaçada voltam à escala do app */
 #pokeName { font-size: var(--fs-md); }
 #pokeHpTxt { font-size: var(--fs-xs); color: var(--muted); }
