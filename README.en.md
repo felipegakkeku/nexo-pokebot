@@ -67,11 +67,11 @@
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>🖥️ Multi-Account &amp; Customizable UI</h3>
+      <h3>🖥️ Multi-Account &amp; 32-Bit Pixel UI</h3>
       <ul>
-        <li><b>4 isolated accounts in 1 window</b> (<code>persist:conta1..4</code>) without spawning heavy separate browser instances.</li>
-        <li><b>4 layout modes</b>: <i>Panel + Game</i>, <i>Grid</i> (Columns, 2x2, Rows, Focus 1+3), <i>Account Panel</i> and <i>Cards</i>.</li>
-        <li><b>Always-on-top Mini-HUD</b>, draggable in-game overlay bar, custom dark themes and per-account accent colors.</li>
+        <li><b>4 isolated accounts in 1 window</b> (<code>persist:conta1..4</code>) without spawning heavy separate browser instances, synced with <b>PokeIdle v1.537.3</b>.</li>
+        <li><b>4 layout modes with horizontal zero-scroll KPIs</b>: <i>Panel + Game</i>, <i>Grid</i> (Columns, 2x2, Rows, Focus 1+3), <i>Account Panel</i> and <i>Cards</i>, unified under the 32-bit pixel aesthetic.</li>
+        <li><b>Deep customization</b>: <b>9 dark themes</b>, per-account accent colors, <b>Font Scale &amp; UI Density</b> controls, <b>Topbar auto-hide</b>, always-on-top Mini-HUD, draggable in-game overlay bar and <b>Windows auto-start / start minimized to tray</b>.</li>
         <li><b>Live language switcher (English / PT-BR)</b> across Hub, Mini-HUD, pop-outs, tooltips and alerts.</li>
       </ul>
     </td>
@@ -87,11 +87,11 @@
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>🧠 Farm Intelligence &amp; Events</h3>
+      <h3>🧠 Farm Intelligence, Trainer &amp; PvP</h3>
       <ul>
         <li><b>Native <code>/hunt for PokeIdle</code> integration</b> ranking hunts by XP/h, gold/h, shiny/h or Optimized both embedded and via Eco worker thread.</li>
-        <li><b>Collection goals</b>: Normal farm, Complete Pokédex, weekly Top Catch, Bestiary tiers and PvP Team building.</li>
-        <li><b>Event automation</b>: Eternal Tower, Raid, Showdown, daily Bosses, smart Safari, Mystic Arena, Gyms and PvP queue monitor.</li>
+        <li><b>Collection goals &amp; Trainer automation</b>: Complete Pokédex, weekly Top Catch, Bestiary tiers, PvP Team building, <b>Trainer team rotation from Collection + Auto-evolve</b>, and <b>Collection catch alerts</b>.</li>
+        <li><b>Event automation &amp; PvP Level Simulator</b>: Eternal Tower, Raid, Showdown, daily Bosses, smart Safari, Mystic Arena, Gyms, ranked PvP queue monitor and <b>PvP level/power simulator</b> (PvE, PvP, Gym and Guild War).</li>
         <li><b>Economy Advisor &amp; Sniper</b>: 7-day market averages, final-evolution valuation, gold/gem reserves and listing renewals.</li>
       </ul>
     </td>
@@ -211,7 +211,7 @@ Built for the **[PokeIdle (`pokeidle.io`)](https://pokeidle.io/app)** community,
 
 ## Support the Project
 
-Nexo PokeBot is 100% free, ad-free and open source (MIT). If it saves your RAM and levels up your daily farm, consider supporting ongoing development:
+Nexo PokeBot is 100% free, ad-free and open source (AGPL-3.0). If it saves your RAM and levels up your daily farm, consider supporting ongoing development:
 
 <table>
   <tr>

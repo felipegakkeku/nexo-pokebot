@@ -1501,7 +1501,7 @@ function renderPanelsGrid() {
                 const pvpSig = [pvpQueued, pvpQueueCfg, pvpPr, pvpMon?.rankLabel, pvpMon?.games, pvpMon?.wins, pvpMon?.losses, pvpMon?.netPr].join(':');
                 if (pvpBox.dataset.sig !== pvpSig) {
                     pvpBox.dataset.sig = pvpSig;
-                    const ico = window.nexoIcons?.svg?.('swords') || '';
+                    const ico = window.nexoIcons?.icon?.('swords') || '';
                     const score = pvpMon?.games > 0
                         ? `<span class="pvp-score"><span class="pvp-w" aria-label="vitórias">✓ ${fmtNum(pvpMon.wins)}</span> <span class="pvp-l" aria-label="derrotas">✗ ${fmtNum(pvpMon.losses)}</span></span>`
                         : '';

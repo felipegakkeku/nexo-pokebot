@@ -2179,7 +2179,8 @@ body:has(#activityDock) .toast-stack.pos-top-center {
   padding: 5px 9px;
 }
 .pcard-warn[hidden] { display: none; }
-.pcard-poke { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.pcard-poke { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
+.pcard-pvp:not([hidden]) { flex: 1 0 100%; min-width: 0; }
 .pcard-sprite {
   width: 64px;
   height: 64px;
@@ -2705,7 +2706,7 @@ kbd {
 .hero.gold { --hc: var(--shiny); }
 .hero.gold.neg { --hc: var(--red); }
 .hero.catch { --hc: var(--teal); }
-.hero.shiny { --hc: var(--purple); }
+.hero.shiny { --hc: var(--shiny); }
 .hero.shiny.has-miss { --hc: var(--shiny); }
 .hero-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .hero-lbl { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-xs); letter-spacing: 0.4px; font-weight: 700; color: var(--muted); white-space: nowrap; }
@@ -2784,8 +2785,8 @@ kbd {
 .sl-kpi { display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; border-radius: var(--r-md); background: var(--tile); border: 1px solid var(--border); min-width: 0; }
 .sl-kpi > span { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: 700; color: var(--dim); }
 .sl-kpi > span .ico { width: 12px; height: 12px; }
-.sl-kpi b { font-size: var(--fs-xl); color: var(--text-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sl-kpi b small { font-size: var(--fs-sm); color: var(--muted); }
+.sl-kpi .hero-main > b { font-size: var(--fs-xl); color: var(--text-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sl-kpi .hero-main > b small { font-size: var(--fs-sm); color: var(--muted); }
 .sl-kpi small { font-size: var(--fs-xs); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sl-kpi i { display: block; }
 .sl-kpi .spark { height: 22px; margin-top: 2px; }
@@ -2844,7 +2845,7 @@ kbd {
   .sl-poke { width: auto; flex-direction: row; gap: 10px; }
   .sl-ring { width: 64px; height: 64px; }
   .sl-sprite { width: 56px; height: 56px; }
-  .sl-kpi b { font-size: var(--fs-lg); }
+  .sl-kpi .hero-main > b { font-size: var(--fs-lg); }
 }
 
 /* ===== S8: barra sobre o jogo ===== */
@@ -3806,9 +3807,9 @@ select option:disabled {
 :is(.card h3, .kpi .lbl, .menu-label, .hero-lbl, .sl-kpi > span, .sl-col h4, .st-text b, .away-table thead th, .away-cats > span, .pcard-sec-title, .adv-section-head > b, .shiny-stats-title, .grid-tb-label, .cfg-group-title, .tc-stat span) { letter-spacing: 0; }
 .card h3 { font-size: var(--fs-lg); font-weight: 600; color: var(--text-strong); }
 .kpi .lbl, .hero-lbl, .sl-kpi > span, .sl-col h4, .menu-label, .pcard-sec-title, .shiny-stats-title { font-weight: 500; }
-:is(.kpi .val, .hero-val, .sl-kpi b, .eff-chip b, .lb-time, .ev time, .log-time, .tc-stat b, .hud-stat b) { font-variant-numeric: tabular-nums; }
+:is(.kpi .val, .hero-val, .sl-kpi .hero-main > b, .eff-chip b, .lb-time, .ev time, .log-time, .tc-stat b, .hud-stat b) { font-variant-numeric: tabular-nums; }
 .hero-val { font-weight: 600; letter-spacing: -0.3px; }
-.kpi .val, .sl-kpi b { font-weight: 600; }
+.kpi .val, .sl-kpi .hero-main > b { font-weight: 600; }
 .log-cat { font-weight: 500; letter-spacing: 0; background: transparent; border-color: transparent; padding: 0; margin-right: 8px; color: var(--lc); }
 .log-cat::after { content: '·'; margin-left: 8px; color: var(--dim); }
 
@@ -5331,7 +5332,7 @@ button.btn.claim-btn.claim-ready {
   align-items: center;
   gap: 6px 10px;
 }
-:is(.wv-sum-buffs, .pcard-buffs, .sl-buffs) .pbuff {
+:is(.wv-sum-buffs, .pcard-buffs:not(.pbuffs-wide), .sl-buffs) .pbuff {
   --bc: var(--accent-hi);
   display: inline-flex;
   flex-direction: row;
@@ -5343,19 +5344,19 @@ button.btn.claim-btn.claim-ready {
   background: transparent;
   box-shadow: none;
 }
-:is(.wv-sum-buffs, .pcard-buffs, .sl-buffs) .pbuff.xp { --bc: var(--sem-xp); }
-:is(.wv-sum-buffs, .pcard-buffs, .sl-buffs) .pbuff.catch { --bc: var(--sem-catch-buff); }
-:is(.wv-sum-buffs, .pcard-buffs, .sl-buffs) .pbuff.shiny { --bc: var(--sem-shiny); }
-:is(.wv-sum-buffs, .pcard-buffs, .sl-buffs) .pbuff::before { display: none; }
-:is(.wv-sum-buffs, .pcard-buffs, .sl-buffs) .pbuff-ico {
+:is(.wv-sum-buffs, .pcard-buffs:not(.pbuffs-wide), .sl-buffs) .pbuff.xp { --bc: var(--sem-xp); }
+:is(.wv-sum-buffs, .pcard-buffs:not(.pbuffs-wide), .sl-buffs) .pbuff:is(.captura, .catch) { --bc: var(--sem-catch-buff); }
+:is(.wv-sum-buffs, .pcard-buffs:not(.pbuffs-wide), .sl-buffs) .pbuff.shiny { --bc: var(--sem-shiny); }
+:is(.wv-sum-buffs, .pcard-buffs:not(.pbuffs-wide), .sl-buffs) .pbuff::before { display: none; }
+:is(.wv-sum-buffs, .pcard-buffs:not(.pbuffs-wide), .sl-buffs) .pbuff-ico {
   display: inline-flex;
   align-items: center;
   color: var(--bc);
   flex-shrink: 0;
 }
-:is(.wv-sum-buffs, .pcard-buffs, .sl-buffs) .pbuff-ico .ico { width: 12px; height: 12px; }
-:is(.wv-sum-buffs, .pcard-buffs, .sl-buffs) .pbuff.off .pbuff-ico { color: var(--dim); }
-:is(.wv-sum-buffs, .pcard-buffs, .sl-buffs) .pbuff b {
+:is(.wv-sum-buffs, .pcard-buffs:not(.pbuffs-wide), .sl-buffs) .pbuff-ico .ico { width: 12px; height: 12px; }
+:is(.wv-sum-buffs, .pcard-buffs:not(.pbuffs-wide), .sl-buffs) .pbuff.off .pbuff-ico { color: var(--dim); }
+:is(.wv-sum-buffs, .pcard-buffs:not(.pbuffs-wide), .sl-buffs) .pbuff b {
   display: inline-flex;
   justify-content: flex-start;
   align-items: center;
@@ -5366,7 +5367,7 @@ button.btn.claim-btn.claim-ready {
   color: var(--text-soft);
   white-space: nowrap;
 }
-:is(.wv-sum-buffs, .pcard-buffs, .sl-buffs) .pbuff b em {
+:is(.wv-sum-buffs, .pcard-buffs:not(.pbuffs-wide), .sl-buffs) .pbuff b em {
   font-style: normal;
   color: var(--text-soft);
   font-variant-numeric: tabular-nums;
@@ -6121,7 +6122,6 @@ body.is-popout .monitor-display,
 .wv-placeholder.has-live .stage-live { gap: 6px; }
 .workspace.mode-grid .sl-account-summary { display: none; }
 .stage-live.sl-hide-kpis.sl-hide-poke .sl-hero { display: none; }
-.stage-live.sl-hide-kpis .sl-hero .sl-main { display: none; }
 .stage-live .sl-bottom .sl-events .ev:nth-child(n+5) { display: none; }
 .stage-live .sl-drops .sl-drop:nth-child(n+4) { display: none; }
 @container wvslot (max-height: 390px) {
@@ -6129,7 +6129,7 @@ body.is-popout .monitor-display,
   .stage-live .sl-ring, .stage-live .sl-sprite { width: 52px; height: 52px; }
   .stage-live .sl-kpis { grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr)); gap: 4px; }
   .stage-live .sl-kpi { padding: 3px 5px; }
-  .stage-live .sl-kpi b { font-size: var(--fs-md); }
+  .stage-live .sl-kpi .hero-main > b { font-size: var(--fs-md); }
   .stage-live .sl-kpi .spark { display: block; height: 15px; }
   .stage-live .sl-meta-strip, .stage-live .sl-custom-bar { display: none; }
   .stage-live .sl-bottom .sl-events .ev:nth-child(n+3) { display: none; }
@@ -6139,7 +6139,7 @@ body.is-popout .monitor-display,
 @container wvslot (max-height: 230px) {
   .stage-live .sl-bottom { display: none; }
   .stage-live .sl-hero { padding: 4px; gap: 5px; }
-  .stage-live .sl-kpi > small { display: none; }
+  .stage-live .sl-kpi .hero-main > small { display: none; }
   .stage-live .sl-kpi .spark { display: block; height: 12px; }
   .stage-live .sl-ring, .stage-live .sl-sprite { width: 32px; height: 32px; }
   .stage-live .sl-kpi.kills, .stage-live .sl-kpi.shiny { display: none; }
@@ -6238,7 +6238,7 @@ body.is-popout .monitor-display,
 .window-bar { background: var(--bg-deep); }
 .acc-tab.active { background: color-mix(in srgb, var(--acc-c, var(--accent)) 12%, var(--card)); }
 .wv-bar { background: linear-gradient(95deg, color-mix(in srgb, var(--acc-c, var(--border)) 9%, var(--card)), var(--tile) 70%); }
-.hero-val, .sl-kpi b, .pcard-stats dd, .wv-sum-kpis dd { font-variant-numeric: tabular-nums lining-nums; }
+.hero-val, .sl-kpi .hero-main > b, .pcard-stats dd, .wv-sum-kpis dd { font-variant-numeric: tabular-nums lining-nums; }
 .pcard-head { border-bottom: 1px solid var(--border); padding-bottom: 4px; }
 .pcard-nick { font-weight: 650; letter-spacing: -.015em; }
 .pcard.active .pcard-nick { color: var(--acc-text, var(--text-strong)); }
@@ -6939,7 +6939,7 @@ body.is-popout .monitor-display,
   .brand-title, .automation-settings-head h2, .card h3, .cfg-group-title, .settings-section-head h3,
   .subtabs button, .subtab, .settings-nav button, .acc-tab .acc-name, .wv-title, .pcard-nick,
   .sl-hero h2, .sl-poke-name, .wv-sum-poke-name, .pcard-poke-name, #pokeName, .wv-placeholder-title,
-  .ov-head h2, .hero-val, .sl-kpi b, .kpi .val, .pcard-stats dd, .wv-sum-kpis dd, .acc-num, .wv-account-number, .nx-confirm-title
+  .ov-head h2, .hero-val, .sl-kpi .hero-main > b, .kpi .val, .pcard-stats dd, .wv-sum-kpis dd, .acc-num, .wv-account-number, .nx-confirm-title
 ) {
   font-family: var(--font-display);
 }
@@ -6959,7 +6959,7 @@ body.is-popout .monitor-display,
 }
 /* Contorno escuro de 1 px nos valores numéricos (legibilidade). text-shadow não tem blur, então é barato. */
 :root:not([data-font="clean"]):not([data-font="modern"]) :where(
-  .hero-val, .sl-kpi b, .acc-num, .wv-account-number
+  .hero-val, .sl-kpi .hero-main > b, .acc-num, .wv-account-number
 ) {
   text-shadow: -1px 0 var(--bt-ink), 1px 0 var(--bt-ink), 0 -1px var(--bt-ink), 0 1px var(--bt-ink),
     -1px -1px var(--bt-ink), 1px -1px var(--bt-ink), -1px 1px var(--bt-ink), 1px 1px var(--bt-ink);
@@ -6973,7 +6973,7 @@ body.is-popout .monitor-display,
 :root[data-font="clean"] :where(
   .card h3, .cfg-group-title, .settings-section-head h3,
   .subtabs button, .subtab, .settings-nav button, .acc-tab .acc-name, .wv-title, .pcard-nick,
-  .hero-val, .sl-kpi b, .pcard-stats dd, .wv-sum-kpis dd, .acc-num, .wv-account-number,
+  .hero-val, .sl-kpi .hero-main > b, .pcard-stats dd, .wv-sum-kpis dd, .acc-num, .wv-account-number,
   .automation-settings-head h2, .ov-head h2, .shiny-stats-title
 ) {
   font-family: var(--font-display);
@@ -7001,7 +7001,7 @@ body.is-popout .monitor-display,
   letter-spacing: 0.02em;
   text-shadow: none;
 }
-:root[data-font="modern"] :where(.hero-val, .sl-kpi b, .acc-num, .wv-account-number) {
+:root[data-font="modern"] :where(.hero-val, .sl-kpi .hero-main > b, .acc-num, .wv-account-number) {
   text-shadow: 0 1px 2px rgb(0 0 0 / .45);
 }
 /* Inverter / 1 coluna só fazem sentido quando há 2 colunas; em coluna estreita nada muda, então somem */
@@ -7144,9 +7144,9 @@ body.is-popout .monitor-display,
 :root:not([data-fx="off"]) :is(.update-ver-tag, .inline-dialog textarea, .inline-dialog input, .mobile-json-input) { font-family: var(--font-support); font-size: var(--fs-sm); }
 /* Cartões das contas compactos: PvP em uma linha, barras finas, eventos em lista curta que rola (mais linhas ao passar o mouse).
    O placar de vitórias e derrotas segue o padrão ✓ N ✗ N (.pvp-score .pvp-w/.pvp-l). */
-.wv-sum-pvp { flex-wrap: nowrap; overflow: hidden; gap: 6px; padding: 2px 8px; align-items: center; width: auto; flex: 0 1 auto; }
+.wv-summary .wv-sum-pvp { flex-wrap: nowrap; overflow: hidden; gap: 6px; padding: 0; align-items: center; width: auto; flex: 0 1 auto; }
 @container wvsum (max-width: 260px) {
-  .wv-sum-pvp { flex-wrap: wrap; overflow: visible; }
+  .wv-summary .wv-sum-pvp { flex-wrap: wrap; overflow: visible; }
 }
 .wv-sum-pvp > * { flex: 0 0 auto; white-space: nowrap; }
 .wv-sum-pvp .pvp-rank { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -7437,8 +7437,9 @@ body.is-popout .monitor-display,
   pointer-events: none;
   transition: transform 160ms ease, opacity 140ms ease;
 }
-:root[data-top-autohide] #hubTopbar { top: 0; }
+:root[data-top-autohide] #hubTopbar { top: 0; z-index: calc(var(--z-popover) + 1); }
 :root[data-top-autohide] #windowBar { top: var(--topbar-h, 54px); box-shadow: var(--shadow-2); }
+:root[data-top-autohide] #hubTopbar[hidden] ~ #windowBar { top: 0; }
 :root[data-top-autohide][data-top-reveal] :is(#hubTopbar, #windowBar),
 :root[data-top-autohide] :is(#hubTopbar, #windowBar):is(:hover, :focus-within) {
   transform: translateY(0);

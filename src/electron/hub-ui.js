@@ -389,7 +389,7 @@
             if (active && ((topbar && topbar.contains(active)) || (windowBar && windowBar.contains(active)))) return true;
             for (const root of [topbar, windowBar]) {
                 if (!root) continue;
-                if (root.querySelector('details[open], .top-popover:not(.hidden)')) return true;
+                if (root.querySelector('details[open], .top-popover:not(.hidden), .update-popover:not(.hidden), .pix-popover:not(.hidden), :popover-open')) return true;
             }
             return false;
         };
@@ -3561,7 +3561,7 @@
                     durs.push(`<span class="kk" data-platform="kick" aria-label="${esc(`Kick ${kkTxt}`)}">${kkTxt}</span>`);
                 }
                 const durHtml = durs.length ? durs.join(' ') : '-';
-                const buffIcon = k === 'xp' ? 'zap' : k === 'catch' ? 'pokeball' : 'sparkles';
+                const buffIcon = k === 'xp' ? 'zap' : (k === 'captura' || k === 'catch') ? 'pokeball' : 'sparkles';
                 return `<span class="pbuff ${k}${off ? ' off' : ''}" title="${esc(tip)}" aria-label="${esc(label)}"><b><span class="pbuff-ico" aria-hidden="true">${IC(buffIcon)}</span><em class="pbuff-times">${durHtml}</em></b></span>`;
             }
             return `<span class="pbuff ${k}" title="${esc(tip)}"><b>${label}</b><i><u style="width:${pct.toFixed(0)}%"></u></i><small>${escapeHtml(val)}</small></span>`;
