@@ -2807,6 +2807,12 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 .sl-meta-strip b { color: var(--text-strong); }
+.sl-meta-item { display: inline-flex; align-items: center; gap: 4px; }
+.sl-meta-dim { color: var(--dim); }
+.sub-ico-wrap { display: inline-flex; align-items: center; gap: 3px; }
+.sub-ico { width: 12px; height: 12px; margin-right: 3px; vertical-align: -2px; }
+.ev-sold { display: inline-flex; align-items: center; gap: 3px; vertical-align: baseline; }
+.ev-coin-ico { width: 12px; height: 12px; color: var(--ev-gold); }
 .stage-live.sl-hide-kpis .sl-meta-strip { display: none; }
 .sl-bottom { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(240px, 1fr); gap: 10px; flex: 1 1 auto; min-height: 0; align-items: stretch; }
 .sl-bottom .sl-col { display: flex; flex-direction: column; overflow-y: auto; flex: 1 1 auto; min-height: 0; }
@@ -4690,6 +4696,9 @@ button.btn.claim-btn.claim-ready {
   margin-right: 2px;
 }
 .sl-cb-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   border: 1px solid var(--border);
   background: var(--tile);
   color: var(--muted);
@@ -4699,6 +4708,7 @@ button.btn.claim-btn.claim-ready {
   font-weight: 600;
   cursor: pointer;
 }
+.sl-cb-btn .ico { width: 12px; height: 12px; }
 .sl-cb-btn:hover { color: var(--text); border-color: var(--border-hi); }
 .sl-cb-btn[aria-pressed="true"] {
   background: color-mix(in srgb, var(--accent) 22%, var(--tile));

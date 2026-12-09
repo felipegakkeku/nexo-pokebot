@@ -25,7 +25,7 @@
     function evTextHtml(text) {
         const safe = escapeHtml(text);
         return safe.replace(EV_TOKENS, (m, sold, gold, pot, iv, q, n, lv, res, dl, w, l) => {
-            if (sold) return `${sold}<b class="ev-gold">${gold}</b>`;
+            if (sold) return `<span class="ev-sold" title="${sold}${gold}">${IC('coins', 'ev-coin-ico')}<b class="ev-gold">${gold.replace(/\s*gold\b/i, '')}</b></span>`;
             if (pot) return `<b class="ev-pot ev-${pot.toLowerCase()}">${pot}</b>`;
             if (iv) { const v = Number(iv); return `IV <b class="ev-iv ${v >= 160 ? 'top' : v >= 120 ? 'hi' : v >= 80 ? 'mid' : 'lo'}">${iv}</b>`; }
             if (q) return `Q <b class="ev-q">${q}</b>`;
@@ -582,11 +582,11 @@
     const STAGE_HTML = `
       <dl class="overview-summary sl-account-summary" aria-label="Resumo da conta"></dl>
       <div class="sl-custom-bar">
-        <button type="button" class="sl-cb-btn" data-sl-act="restock" title="Repor bolas, poções e revives">Repor itens</button>
-        <button type="button" class="sl-cb-btn" data-sl-act="center" title="Ir ao Centro Pokémon">Centro</button>
-        <button type="button" class="sl-cb-btn" data-sl-act="prey" title="Rolar ou escolher Prey">Prey</button>
-        <button type="button" class="sl-cb-btn" data-sl-opt="swap" aria-pressed="false" title="Inverte Eventos e Buffs/Drops de lado">Inverter</button>
-        <button type="button" class="sl-cb-btn" data-sl-opt="stack" aria-pressed="false" title="Alterna entre 2 colunas ou 1 coluna">1 coluna</button>
+        <button type="button" class="sl-cb-btn" data-sl-act="restock" title="Repor bolas, poções e revives">${IC('cart')}Repor</button>
+        <button type="button" class="sl-cb-btn" data-sl-act="center" title="Ir ao Centro Pokémon">${IC('hospital')}Centro</button>
+        <button type="button" class="sl-cb-btn" data-sl-act="prey" title="Rolar ou escolher Prey">${IC('crosshair')}Prey</button>
+        <button type="button" class="sl-cb-btn" data-sl-opt="swap" aria-pressed="false" title="Inverte Eventos e Buffs/Drops de lado">${IC('refresh')}Inverter</button>
+        <button type="button" class="sl-cb-btn" data-sl-opt="stack" aria-pressed="false" title="Alterna entre 2 colunas ou 1 coluna">${IC('columns')}1 col.</button>
       </div>
       <div class="sl-hero">
         <div class="sl-poke">
@@ -802,10 +802,10 @@
         };
         setText('xp', fmtCompact(m.xpPerHour));
         setHtml('xpSess', `Ses. <b>${fmtCompact(st.xpGained)}</b>`);
-        setText('xpTr', `Treinador ${fmtCompact(st.xpTrainerPerHour)}/h`);
+        setHtml('xpTr', `<span class="sub-ico-wrap" title="XP do treinador por hora">${IC('user', 'sub-ico')}${fmtCompact(st.xpTrainerPerHour)}/h</span>`);
         setText('gold', signed(m.netGoldPerHour));
         setHtml('goldSess', `Ses. <b>${signed(Number(st.netGold ?? st.goldGained ?? 0))}</b>`);
-        setText('goldSpent', Number(st.spentGold || 0) > 0 ? `-${fmtCompact(st.spentGold)} gasto` : '');
+        setHtml('goldSpent', Number(st.spentGold || 0) > 0 ? `<span class="sub-ico-wrap" title="Gasto em itens na sessão">-${IC('coins', 'sub-ico')}${fmtCompact(st.spentGold)}</span>` : '');
         host.querySelector('.sl-kpi.gold').classList.toggle('neg', m.netGoldPerHour < 0);
         const slCapPctVal = m.kills > 0 ? `${String(Number(m.capturePerKillPct.toFixed(1))).replace('.', ',')}%` : '-';
         const capPerHour = Number(st.uptimeSec || 0) > 0 ? Math.round(m.captures / (Number(st.uptimeSec) / 3600)) : 0;
@@ -842,9 +842,8 @@
         setText('killsSub', `${String(m.killsPerMin || 0).replace('.', ',')}/min · ${st.avgKillSec ? `${String(st.avgKillSec).replace('.', ',')}s` : '-'}`);
         const ballPerCapTxt = Number(st.ballsPerCapture || 0) > 0 ? `${String(st.ballsPerCapture).replace('.', ',')}` : '-';
         setHtml('metaStrip',
-            `<span title="Bolas lançadas na sessão">Bolas lançadas: <b>${fmtNum(st.ballsThrown || 0)}</b></span>` +
-            `<span title="Média de bolas lançadas por captura">Bolas por captura: <b>${ballPerCapTxt}</b></span>` +
-            `<span title="Tempo ativo nesta sessão">Ativo: <b>${fmtSlUptime(st.uptimeSec)}</b></span>`
+            `<span class="sl-meta-item" title="Bolas lançadas na sessão (média por captura)">${IC('pokeball')}<b>${fmtNum(st.ballsThrown || 0)}</b> <span class="sl-meta-dim">(${ballPerCapTxt}/cap)</span></span>` +
+            `<span class="sl-meta-item" title="Tempo ativo nesta sessão">${IC('clock')}<b>${fmtSlUptime(st.uptimeSec)}</b></span>`
         );
         syncBuffViewButtons(host);
         const bbox = q('.sl-buffs');
@@ -3076,13 +3075,13 @@
         if (id === 'xp') {
             title = `XP do Pokémon por hora desde o início da sessão. Treinador: +${fmtCompact(st.xpTrainerGained || 0)} (${fmtCompact(st.xpTrainerPerHour)}/h).`;
             body = top('zap', 'XP/h', `${trendHtml(trendOf(acc, 'xpRate'))}<span class="hero-meta">Ses. <b>${fmtCompact(st.xpGained)}</b></span>`)
-                + `<div class="hero-main"><span class="hero-val">${fmtCompact(m.xpPerHour)}</span><span class="hero-sub">Treinador ${fmtCompact(st.xpTrainerPerHour)}/h</span></div>`
+                + `<div class="hero-main"><span class="hero-val">${fmtCompact(m.xpPerHour)}</span><span class="hero-sub" title="XP do treinador por hora">${IC('user', 'sub-ico')}${fmtCompact(st.xpTrainerPerHour)}/h</span></div>`
                 + graph('xpRate', 'xp');
         } else if (id === 'gold') {
             tone = `gold ${m.netGoldPerHour < 0 ? 'neg' : 'pos'}`;
             title = `Ouro ganho menos o gasto em itens, por hora. Bruto: +${fmtCompact(st.goldGained || 0)} · Gasto: ${fmtCompact(st.spentGold || 0)}.`;
             body = top('coins', 'Lucro/h', `${trendHtml(trendOf(acc, 'goldRate'))}<span class="hero-meta">Ses. <b>${signed(Number(st.netGold ?? st.goldGained ?? 0))}</b></span>`)
-                + `<div class="hero-main"><span class="hero-val">${signed(m.netGoldPerHour)}</span>${Number(st.spentGold || 0) > 0 ? `<span class="hero-sub">-${fmtCompact(st.spentGold)} gasto</span>` : ''}</div>`
+                + `<div class="hero-main"><span class="hero-val">${signed(m.netGoldPerHour)}</span>${Number(st.spentGold || 0) > 0 ? `<span class="hero-sub" title="Gasto em itens na sessão">-${IC('coins', 'sub-ico')}${fmtCompact(st.spentGold)}</span>` : ''}</div>`
                 + graph('goldRate', m.netGoldPerHour < 0 ? 'neg' : 'gold');
         } else if (id === 'catch') {
             title = `Capturas na sessão e taxa por abate (${hd.capPctTxt}).${hd.timePerCapTxt ? ` Tempo por captura: ${hd.timePerCapTxt}.` : ''}`;

@@ -60,7 +60,7 @@
 
 /* ---- Ícones pixel: máscara 12x12 pintada com currentColor; o <use> vetorial fica escondido ----
    Com data-fx="off" nada disso vale e o conjunto vetorial volta sozinho, sem recriar o DOM. */
-:root:not([data-fx="off"])[data-px] svg.ico[data-pxi] {
+:root:not([data-fx="off"])[data-px] svg.ico[data-pxi]:not([data-pxc]) {
   width: 12px; height: 12px; vertical-align: -2px;
   background-color: currentColor;
   -webkit-mask-image: var(--pxm); mask-image: var(--pxm);
@@ -69,9 +69,24 @@
   -webkit-mask-size: 12px 12px; mask-size: 12px 12px;
   image-rendering: pixelated;
 }
+:root:not([data-fx="off"])[data-px] svg.ico[data-pxi][data-pxc] {
+  width: 16px; height: 16px; vertical-align: -3px;
+  background-color: transparent;
+  background-image: var(--pxc);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 16px 16px;
+  image-rendering: pixelated;
+}
 :root:not([data-fx="off"])[data-px] svg.ico[data-pxi] use { display: none; }
-/* contextos grandes: dobro, ainda em múltiplo inteiro */
-:root:not([data-fx="off"])[data-px] .ov-head h2 svg.ico[data-pxi] {
+/* contextos compactos e grandes em múltiplos limpos */
+:root:not([data-fx="off"])[data-px] :is(.hero-sub, .sl-kpi small, .ev-text, .sl-cb-btn, .sl-meta-strip, .wv-sum-uptime, .wv-sum-events .ev, .compact-shiny) svg.ico[data-pxc] {
+  width: 13px; height: 13px; background-size: 13px 13px; vertical-align: -2px;
+}
+:root:not([data-fx="off"])[data-px] .ov-head h2 svg.ico[data-pxi]:not([data-pxc]) {
   width: 24px; height: 24px; -webkit-mask-size: 24px 24px; mask-size: 24px 24px;
+}
+:root:not([data-fx="off"])[data-px] .ov-head h2 svg.ico[data-pxi][data-pxc] {
+  width: 24px; height: 24px; background-size: 24px 24px;
 }
 }
