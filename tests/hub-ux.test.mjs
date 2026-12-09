@@ -1052,6 +1052,7 @@ test('cartões ocultam, recolhem, alternam resumo e registro preserva cores dist
     assert.equal(doc.querySelector('#wv-summary-1 .sum-tile[data-sum-tile="uptime"]'), null);
     assert.equal(doc.querySelector('#wv-summary-1 .sum-tile[data-sum-tile="shiny"]'), null);
     assert.equal(doc.querySelector('#wv-summary-1 .sum-tile[data-sum-tile="time"]'), null);
+    assert.equal(doc.querySelector('#wv-summary-1 .sum-tile[data-sum-tile="stock"]'), null);
     const capTile = element('#wv-summary-1 .sum-tile[data-sum-tile="catch"]');
     assert.ok(capTile.querySelector('.sum-split-compact'));
     assert.equal(capTile.querySelectorAll('.sum-bar').length, 1);

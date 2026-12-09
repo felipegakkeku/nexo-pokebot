@@ -1501,7 +1501,7 @@
             return { vKind: 'hunt', cats: ['farm'], tag: 'TREINO', icon: 'trend', cleanText: txt };
         }
         if (k === 'catch') {
-            return { vKind: 'catch', cats: ['farm'], tag: 'CAPTURA', icon: 'pokeball', cleanText: txt };
+            return { vKind: 'catch', cats: ['farm'], tag: 'CAPTURA', icon: 'pokeball', cleanText: txt.replace(/^(?:Capturado|Caught):\s*/i, '') };
         }
         if (k === 'shop') {
             return { vKind: 'shop', cats: ['farm'], tag: 'LOJA', icon: 'cart', cleanText: txt };
@@ -3035,7 +3035,7 @@
     // ===== Quadros do resumo da conta: fecham com X, reorganizam arrastando e voltam pelo "Fechados" =====
     const SUM_TILE_DEFS = [
         ['xp', 'XP/h'], ['gold', 'Lucro/h'], ['catch', 'Capturas e Shinies'],
-        ['kills', 'Abates'], ['balls', 'Bolas'], ['stock', 'Estoque'],
+        ['kills', 'Abates'], ['balls', 'Bolas'],
     ];
     const SUM_TILE_IDS = SUM_TILE_DEFS.map(([id]) => id);
     const sumTileLabel = (id) => SUM_TILE_DEFS.find(([k]) => k === id)?.[1] || id;
@@ -3067,7 +3067,7 @@
     }
 
     function sumTileHtml(id, c) {
-        const { acc, st, hd, graphs, killsPerMin, inv } = c;
+        const { acc, st, hd, graphs, killsPerMin } = c;
         const m = c.m || hd?.m || normalizeMetrics(st);
         const top = (icon, text, extra = '') => `<div class="hero-top"><span class="hero-lbl">${IC(icon)}${text}</span>${extra}</div>`;
         const graph = (key, tone) => (graphs ? sparkSvg(hd.list.map((p) => p[key]), tone) : '');
@@ -3120,9 +3120,6 @@
             const bpc = Number(st.ballsPerCapture || 0);
             body = top('pokeball', 'Bolas', `<span class="hero-meta">${bpc > 0 ? `${String(st.ballsPerCapture).replace('.', ',')} por captura` : '-'}</span>`)
                 + `<div class="hero-main"><span class="hero-val">${fmtCompact(st.ballsThrown || 0)}</span><span class="hero-sub">usadas</span></div>`;
-        } else if (id === 'stock') {
-            body = top('package', 'Estoque', `<span class="hero-meta">Poções <b>${fmtCompact(inv.potions)}</b> · Rev <b>${fmtCompact(inv.revives)}</b></span>`)
-                + `<div class="hero-main"><span class="hero-val">${fmtCompact(inv.balls)}</span><span class="hero-sub">bolas</span></div>`;
         }
         return `<div class="hero sum-tile ${tone}" data-sum-tile="${id}"${sumEdit ? ' draggable="true"' : ''}${title ? ` title="${esc(title)}"` : ''}>`
             + `${body}<button type="button" class="sum-x" data-sum-act="hide" data-sum-id="${id}" title="Fechar este quadro" aria-label="Fechar o quadro ${esc(sumTileLabel(id))}">×</button></div>`;

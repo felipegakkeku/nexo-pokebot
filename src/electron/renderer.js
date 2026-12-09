@@ -4511,7 +4511,7 @@ function toastVisualMeta({ kind = 'info', title = '', text = '', event = '', car
         return { tone: 'error', cat: isLiveErr ? 'live' : 'error', tag: isLiveErr ? 'ERRO LIVE' : 'ERRO', icon: 'x', cleanText: txt };
     }
     if (k === 'catch' || event === 'capture') {
-        return { tone: 'catch', cat: 'catch', tag: 'CAPTURA', icon: 'pokeball', cleanText: txt };
+        return { tone: 'catch', cat: 'catch', tag: 'CAPTURA', icon: 'pokeball', cleanText: txt.replace(/^(?:Capturado|Caught):\s*/i, '') };
     }
     const isLive = k === 'live' || event === 'chest' || TOAST_LIVE_RE.test(txt) || /\b429\b/i.test(txt);
     if (k === 'warn') {
@@ -5377,23 +5377,50 @@ function renderSessionRollsStrip(data) {
     if (!strip) return;
     const gi = data?.gameIntel || {};
     const sr = gi.sessionRolls || null;
+    const hl = gi.sessionHighlights || {};
     const ll = gi.lootLeverage || null;
-    const show = Boolean((sr && sr.total > 0) || ll?.active);
-    strip.classList.toggle('hidden', !show);
-    if (!show) return;
+    const shinies = Number(data?.stats?.shiniesCaptured || 0);
+    const exp = sr?.expected || {};
     const parts = [];
-    if (sr && sr.total > 0) {
-        const exp = sr.expected || {};
-        parts.push(`<span class="roll-pill">P4: <b>${fmtNum(sr.p4 || 0)}</b></span>`);
-        parts.push(`<span class="roll-pill">P5: <b>${fmtNum(sr.p5 || 0)}</b></span>`);
-        parts.push(`<span class="roll-pill" title="Esperado: ${exp.q150 ?? 0}">Q>=1.50: <b>${fmtNum(sr.q150 || 0)}</b>/${String(exp.q150 ?? 0).replace('.', ',')}</span>`);
-        parts.push(`<span class="roll-pill" title="Esperado: ${exp.q170 ?? 0}">Q>=1.70: <b>${fmtNum(sr.q170 || 0)}</b>/${String(exp.q170 ?? 0).replace('.', ',')}</span>`);
-        parts.push(`<span class="roll-pill" title="Esperado: ${exp.q180 ?? 0}">Q>=1.80: <b>${fmtNum(sr.q180 || 0)}</b>/${String(exp.q180 ?? 0).replace('.', ',')}</span>`);
+
+    if (shinies > 0) {
+        parts.push(`<span class="hl-pill is-gold">Shiny <b>x${fmtNum(shinies)}</b></span>`);
+    }
+    if (Number(hl.collection || 0) > 0) {
+        parts.push(`<span class="hl-pill is-accent">Coleção <b>+${fmtNum(hl.collection)}</b></span>`);
+    }
+    if (Number(hl.topCatch || 0) > 0) {
+        parts.push(`<span class="hl-pill is-accent">Top Catch <b>+${fmtNum(hl.topCatch)}</b></span>`);
+    }
+    if (Number(hl.bestiaryTiers || 0) > 0) {
+        parts.push(`<span class="hl-pill is-amber">Bestiário <b>+${fmtNum(hl.bestiaryTiers)}</b></span>`);
+    }
+    if (Number(sr?.p5 || 0) > 0) {
+        parts.push(`<span class="hl-pill is-gold" title="Capturas avaliadas: ${fmtNum(sr.total || 0)}">P5 <b>x${fmtNum(sr.p5)}</b></span>`);
+    }
+    if (Number(sr?.p4 || 0) > 0) {
+        parts.push(`<span class="hl-pill is-amber" title="Capturas avaliadas: ${fmtNum(sr.total || 0)}">P4 <b>x${fmtNum(sr.p4)}</b></span>`);
+    }
+    if (Number(sr?.q180 || 0) > 0) {
+        parts.push(`<span class="hl-pill is-gold" title="Esperado: ${String(exp.q180 ?? 0).replace('.', ',')}">Q≥1,80 <b>x${fmtNum(sr.q180)}</b></span>`);
+    }
+    if (Number(sr?.q170 || 0) > 0) {
+        parts.push(`<span class="hl-pill is-amber" title="Esperado: ${String(exp.q170 ?? 0).replace('.', ',')}">Q≥1,70 <b>x${fmtNum(sr.q170)}</b></span>`);
+    }
+    if (Number(sr?.q150 || 0) > 0) {
+        parts.push(`<span class="hl-pill is-soft" title="Esperado: ${String(exp.q150 ?? 0).replace('.', ',')}">Q≥1,50 <b>x${fmtNum(sr.q150)}</b></span>`);
     }
     if (ll?.active) {
         parts.push(`<span class="loot-lev-pill" title="${escapeHtml(ll.summary || '')}">Loot Nv 25k+ (${Number(ll.multiplier || 1).toFixed(2).replace('.', ',')}x)</span>`);
     }
-    setHtml(strip, `<span>Rolagens:</span>${parts.join('')}`);
+
+    const show = parts.length > 0;
+    strip.classList.toggle('hidden', !show);
+    if (!show) {
+        if (strip.innerHTML) strip.innerHTML = '';
+        return;
+    }
+    setHtml(strip, `<span class="hl-label">Destaques:</span>${parts.join('')}`);
 }
 
 function getTeamChoices(data) {

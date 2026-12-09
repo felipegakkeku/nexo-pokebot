@@ -3949,6 +3949,7 @@ export function createHeadlessController(options = {}) {
     let guildRaidState = null;
     let lastCsvExport = null;
     const sessionCapturedRolls = [];
+    const sessionHighlights = { collection: 0, topCatch: 0, bestiaryTiers: 0 };
     let prevGymPodiumCount = null;
     let prevGymBuffPct = null;
     let gymLossSequence = 0;
@@ -3985,6 +3986,7 @@ export function createHeadlessController(options = {}) {
             details: Array.isArray(entry.details) ? entry.details : [],
         });
         if (recentCollectionCatches.length > 20) recentCollectionCatches.pop();
+        sessionHighlights.collection += 1;
         pushLog('reward', [`Coleção: ${entry.name} (Nv ${entry.level})`, ...(entry.rollParts || [])].join(' · '));
     };
 
@@ -4485,6 +4487,9 @@ export function createHeadlessController(options = {}) {
         guildRaidState = null;
         lastCsvExport = null;
         sessionCapturedRolls.length = 0;
+        sessionHighlights.collection = 0;
+        sessionHighlights.topCatch = 0;
+        sessionHighlights.bestiaryTiers = 0;
         gymState = null;
         prevGymPodiumCount = null;
         prevGymBuffPct = null;
@@ -5470,6 +5475,7 @@ export function createHeadlessController(options = {}) {
                     else if (isNew) topCatchState.count = Math.max(topCatchState.count + 1, topCatchState.keys.size);
                     if (Number.isFinite(Number(e.m))) topCatchState.lastMinute = Number(e.m);
                     if (isNew) {
+                        sessionHighlights.topCatch += 1;
                         if (config.farmObjective === 'topcatch') {
                             objectiveRotateFromSlug = merger.getState()?.huntSlug || null;
                         }
@@ -5495,6 +5501,7 @@ export function createHeadlessController(options = {}) {
                 latestPityNotice = { ts, message: 'Pity Shiny: garantia do Shiny Boost ativada!', data: e };
                 pushLog('shiny', 'Pity Shiny: garantia do Shiny Boost ativada!');
             } else if (kind === 'bestiarioDegrau') {
+                sessionHighlights.bestiaryTiers += 1;
                 const spId = e.speciesId ?? e.pokeId ?? null;
                 const spName = e.nome || (spId != null ? catalog.pokemonNames?.[spId] : '') || (spId != null ? `#${spId}` : 'Especie');
                 const degrau = e.degrau ?? e.abates ?? e.marco ?? '';
@@ -5626,6 +5633,7 @@ export function createHeadlessController(options = {}) {
         }
 
         if (m.t === 'bestiarioDegrau') {
+            sessionHighlights.bestiaryTiers += 1;
             const spId = m.speciesId ?? m.pokeId ?? null;
             const spName = m.nome || (spId != null ? catalog.pokemonNames?.[spId] : '') || (spId != null ? `#${spId}` : 'Especie');
             const degrau = m.degrau ?? m.abates ?? m.marco ?? '';
@@ -7542,6 +7550,9 @@ export function createHeadlessController(options = {}) {
             seenShinySlots.clear();
             pendingShinies.clear();
             sessionCapturedRolls.length = 0;
+            sessionHighlights.collection = 0;
+            sessionHighlights.topCatch = 0;
+            sessionHighlights.bestiaryTiers = 0;
             pushLog('info', 'Estatísticas e drops da sessão zerados.');
             return true;
         }
@@ -8993,6 +9004,7 @@ export function createHeadlessController(options = {}) {
                 wikiEconomy: wikiEconomyState,
                 probGuide,
                 sessionRolls: summarizeSessionRolls(sessionCapturedRolls),
+                sessionHighlights: { ...sessionHighlights },
                 lastCsvExport,
                 lootLeverage,
                 teamBuilder: teamBuilderSnap,
