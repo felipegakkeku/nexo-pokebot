@@ -3064,13 +3064,8 @@
             const capPctStr = st.kills > 0 ? `${String(st.capturePerKillPct || 0).replace('.', ',')}%` : '-';
             const hpTip = pk ? `${fmtNum(pk.hp)} / ${fmtNum(pk.maxHp)} HP (${pct}%)` : '';
             const xpTip = xpPct === null ? '' : (xpd.max > 0 ? `${fmtNum(xpd.cur)} / ${fmtNum(xpd.max)} XP (${Math.round(xpPct)}%)` : `XP ${Math.round(xpPct)}%`);
-            const pokeBarsHtml = density === 'full'
-                ? `<div class="wv-sum-bar-row" title="${esc(hpTip)}"><span class="wv-sum-bar-lbl">HP</span><div class="wv-sum-hp"><i style="width:${pct}%;background:${hpColor}"></i></div><span class="wv-sum-bar-pct">${pk ? `${pct}%` : '-'}</span></div>`
-                  + (xpPct === null ? '' : `<div class="wv-sum-bar-row" title="${esc(xpTip)}"><span class="wv-sum-bar-lbl">XP</span><div class="wv-sum-xp"><i style="width:${xpPct.toFixed(1)}%"></i></div><span class="wv-sum-bar-pct">${Math.round(xpPct)}%</span></div>`)
-                : `<div class="wv-sum-hp"><i style="width:${pct}%;background:${hpColor}"></i></div>
-                  <div class="wv-sum-hp-txt">${hpTip}</div>
-                  ${xpPct === null ? '' : `<div class="wv-sum-xp" title="XP do Pokémon até o próximo nível"><i style="width:${xpPct.toFixed(1)}%"></i></div>
-                  <div class="wv-sum-hp-txt">${xpTip}</div>`}`;
+            const pokeBarsHtml = `<div class="wv-sum-bar-row" title="${esc(hpTip)}"><span class="wv-sum-bar-lbl">HP</span><div class="wv-sum-hp"><i style="width:${pct}%;background:${hpColor}"></i></div><span class="wv-sum-bar-pct">${pk ? `${pct}%` : '-'}</span></div>`
+                + (xpPct === null ? '' : `<div class="wv-sum-bar-row" title="${esc(xpTip)}"><span class="wv-sum-bar-lbl">XP</span><div class="wv-sum-xp"><i style="width:${xpPct.toFixed(1)}%"></i></div><span class="wv-sum-bar-pct">${Math.round(xpPct)}%</span></div>`);
             const pokeHtml = `
               <div class="wv-sum-poke" data-monitor-block="poke">
                 ${density === 'full' ? `<span class="wv-sum-uptime" title="Tempo da sessão">${IC('clock')}<b data-sum-uptime>${uptimeTxt}</b></span>` : ''}
@@ -3288,7 +3283,7 @@
             const tip = `${label}: Kick ${fmtMinShort(kkMin)} + Twitch ${fmtMinShort(twMin)} (meta individual: ${fmtMinShort(target)} cada)`;
             // Faixa fina do resumo (buff do treinador): tipo + tempo restante nas cores da plataforma (roxo = Twitch, verde = Kick).
             if (mini) {
-                const off = !parts.length;
+                const off = twMin <= 0 && kkMin <= 0;
                 const fmtDur = (m) => {
                     const r = Math.round(m);
                     if (r >= 60) {
