@@ -2291,6 +2291,18 @@ body:has(#activityDock) .toast-stack.pos-top-center {
   --border: #49393c; --border-hi: #705858; --border-hover: #94716a; --scroll: #624b4c;
   --text: #fff5ef; --text-soft: #ebd6cb; --muted: #c3aaa1; --dim: #ac9993; --bt-ink: #191517;
 }
+:root[data-theme="meia-noite"] {
+  --bg: #070a12; --bg-deep: #03050a; --bg-elev: #0c1120; --card: #11182b; --card-hi: #17213a;
+  --raise: #1d2948; --hover: #223054; --tile: #0a0f1c; --input: #060911;
+  --border: #202d4a; --border-hi: #334670; --border-hover: #4b649c; --scroll: #28385c;
+  --text: #f3f6ff; --text-soft: #cbd5f0; --muted: #92a0c4; --dim: #7987ad; --bt-ink: #070a12;
+}
+:root[data-theme="vulcao"] {
+  --bg: #110b0c; --bg-deep: #090607; --bg-elev: #191012; --card: #221618; --card-hi: #2e1d20;
+  --raise: #392427; --hover: #42292d; --tile: #160e10; --input: #0e090a;
+  --border: #3d272a; --border-hi: #5c3a3f; --border-hover: #7d4f56; --scroll: #4c3135;
+  --text: #fff2ee; --text-soft: #ead0c9; --muted: #bf9d96; --dim: #9e7f79; --bt-ink: #110b0c;
+}
 /* --accent é fundo de botão com texto branco: todos ficam acima de 4,5:1. --accent-hi é borda e brilho. */
 :root[data-accent="ciano"] { --accent: #0e7490; --accent-hi: #06b6d4; --accent-deep: #155e75; --accent-text: #67e8f9; }
 :root[data-accent="violeta"] { --accent: #7c3aed; --accent-hi: #8b5cf6; --accent-deep: #6d28d9; --accent-text: #c4b5fd; }
@@ -2809,8 +2821,9 @@ body.hud-dragging { cursor: grabbing; user-select: none; }
 
 /* ===== S14: cartões das 4 contas ===== */
 .pcard-extra { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
-.pcard-spark { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); gap: 4px 8px; align-items: center; font-size: var(--fs-xs); color: var(--dim); font-weight: 600; }
-.pcard-spark > span { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.pcard-spark { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; align-items: end; font-size: var(--fs-xs); color: var(--dim); font-weight: 600; }
+.pcard-spark-item { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pcard-spark-item > span { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pcard-spark .ico { width: 12px; height: 12px; }
 .pcard-spark .spark { height: 22px; margin: 0; }
 .pcard-buffs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
@@ -2976,7 +2989,7 @@ body.is-popout[data-popout="activity"] .log-list { max-height: calc(100vh - 200p
 .toggle-item .tip { margin-left: auto; }
 .tip-pop { position: fixed; z-index: 140; padding: 8px 10px; border-radius: var(--r-md); background: var(--raise); border: 1px solid var(--border-hi); color: var(--text-soft); font-size: var(--fs-sm); line-height: 1.45; box-shadow: 0 12px 30px color-mix(in srgb, var(--shadow) 60%, transparent); pointer-events: none; }
 .tip-pop[hidden] { display: none; }
-.toggle-sub.moved-to-tip { display: none; }
+.toggle-sub.moved-to-tip, .hint-text.moved-to-tip { display: none; }
 .toggle-item:not(:has(input:checked)) .toggle-sub.warn { display: none; }
 .toggle-item.with-sub:not(:has(input:checked)) { align-items: center; }
 
@@ -3262,7 +3275,11 @@ body.mh-compact .mh-row { grid-template-columns: 14px minmax(0, 1fr) 50px 28px 2
 .card.is-collapsed > .card-head-row { margin-bottom: 0; }
 .card.is-collapsed { padding-top: 9px; padding-bottom: 9px; }
 /* Versão resumida por card: fica o número principal, sai o detalhe */
-.card-tool.card-dense[aria-pressed="true"] { color: var(--accent); }
+.card-tool.card-dense[aria-pressed="true"] {
+  color: var(--accent-text);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  border-color: color-mix(in srgb, var(--accent-hi) 45%, transparent);
+}
 .card.is-resumo .toggle-sub:not(.warn),
 .card.is-resumo .sound-event-sub,
 .card.is-resumo .adv-intro,
@@ -3277,10 +3294,25 @@ body.mh-compact .mh-row { grid-template-columns: 14px minmax(0, 1fr) 50px 28px 2
 .card.is-resumo .recent-drops,
 .card.is-resumo .conn-tools,
 .card.is-resumo #livesHead { display: none !important; }
+.card[data-card="poke"].is-resumo :is(.hunt-rank-acc, .active-stats-row, .hunt-intel-box, .incubator-box, .hunt-row) { display: none !important; }
+.card[data-card="buffs"].is-resumo :is(.lb-foot, .pbuff small, .bview-seg) { display: none !important; }
+.card[data-card="collection"].is-resumo :is(.col-status, .evo-dex-box) { display: none !important; }
+.card[data-card="perf"].is-resumo :is(.hero-sub, .session-rolls-strip, .records-strip) { display: none !important; }
+.card[data-card="events"].is-resumo :is(.tower-boss-grid, .tower-rank-list, .pvp-formations-box, .pvp-treino-box, .intel-pane > :nth-child(n+4)) { display: none !important; }
+.card[data-card="drops"].is-resumo .drops-grid > :nth-child(n+7) { display: none !important; }
+.card[data-card="inv"].is-resumo :is(.inv-grid > :nth-child(n+9), .util-acc) { display: none !important; }
+.card:is([data-card="capture"],[data-card="buy"],[data-card="daily"],[data-card="autoEvents"],[data-card="team"],[data-card="econ"],[data-card="lives"],[data-card="link"]).is-resumo :is(.dep-block, .cfg-group-title, .chip-section, .cfg-block) { display: none !important; }
+.card[data-card="prey"].is-resumo :is(.prey-regions-grid, details, .form-grid) { display: none !important; }
+.card[data-card="utilities"].is-resumo .util-acc:not([open]) { display: none !important; }
+.card[data-card="trainer"].is-resumo :is(.form-grid, .trainer-add-row, .trainer-row-sub, .trainer-bar, .trainer-queue > li:nth-child(n+5)) { display: none !important; }
+.card[data-card="advisor"].is-resumo :is(.adv-drop-grid, .adv-sub-toggle, #dropFeeHint, #dropRecentList, #guideToolsAcc, .adv-list > li:nth-child(n+4)) { display: none !important; }
+.card[data-card="alerts"].is-resumo :is(.sound-event-vol, .sound-more, #notifyKindsBox, #notifyPrefsBox) { display: none !important; }
+.card[data-card="conn"].is-resumo .field { display: none !important; }
+.card[data-card="liveStats"].is-resumo :is(.bview-row, .bm-time small) { display: none !important; }
+.card[data-card="channels"].is-resumo :is(#chatReminderNote, .live-chan-list > :nth-child(n+5)) { display: none !important; }
+.card[data-card="activityLog"].is-resumo :is(.log-tools, .log-list > li:nth-child(n+8)) { display: none !important; }
 .card.is-resumo .toggle-item.with-sub { padding-top: 4px; padding-bottom: 4px; }
-.card.is-resumo .shiny-feed > li:nth-child(n+6),
-.card[data-card="advisor"].is-resumo .adv-list > li:nth-child(n+4),
-.card[data-card="inv"].is-resumo .inv-grid > :nth-child(n+9) { display: none; }
+.card.is-resumo .shiny-feed > li:nth-child(n+6) { display: none !important; }
 .card.card-off { display: none !important; }
 .cards-restore { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: var(--radius); font-size: var(--fs-sm); color: var(--muted); }
 .cards-restore > span { display: inline-flex; align-items: center; gap: 5px; margin-right: 2px; }
@@ -3316,16 +3348,22 @@ body.mh-compact .mh-row { grid-template-columns: 14px minmax(0, 1fr) 50px 28px 2
 .sl-side .sl-drops { margin-top: 0; }
 .sl-side .lb-box + h4 { margin-top: 10px; }
 
-/* o painel se ajusta à largura: cards lado a lado quando sobra espaço */
+/* o painel se ajusta à largura: cards lado a lado quando sobra espaço e expandem quando há poucos visíveis */
 .pane-scroll, .dock-col-body { container: pane / inline-size; }
-.tab-panel > .card { container: card / inline-size; }
-@container pane (min-width: 900px) {
-  :is(#tab-overview, #tab-automation, #tab-lives, #tab-connections):not(.hidden) { display: block !important; columns: 2; column-gap: 10px; }
-  :is(#tab-overview, #tab-automation, #tab-lives, #tab-connections) > * { break-inside: avoid; margin-bottom: 10px; }
-  :is(#tab-overview, #tab-automation, #tab-lives, #tab-connections) > :is(.cards-restore, .mode-warn-banner, .cfg-scope-bar) { column-span: all; }
+.tab-panel > .card { container: card / inline-size; min-width: 0; }
+@container pane (min-width: 860px) {
+  :is(#tab-overview, #tab-automation, #tab-lives, #tab-connections, #tab-activity):not(.hidden) {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr));
+    gap: 10px;
+    align-items: start;
+  }
+  :is(#tab-overview, #tab-automation, #tab-lives, #tab-connections, #tab-activity) > :is(.cards-restore, .mode-warn-banner, .cfg-scope-bar, .overview-summary) { grid-column: 1 / -1; }
 }
-@container pane (min-width: 1400px) {
-  :is(#tab-overview, #tab-automation, #tab-lives):not(.hidden) { columns: 3; }
+@container pane (min-width: 1380px) {
+  :is(#tab-overview, #tab-automation, #tab-lives, #tab-connections, #tab-activity):not(.hidden) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  }
 }
 @container card (min-width: 560px) {
   .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -3482,9 +3520,9 @@ body.dragging-card .tab-panel > .card:not(.card-dragging) { transition: transfor
 /* Só opacidade: roda no compositor, não disputa o quadro com o jogo embutido. */
 .pane-scroll > .tab-panel:not(.hidden), .dock-col-body > .tab-panel:not(.hidden) { animation: panel-in 140ms ease-out; }
 @keyframes panel-in { from { opacity: 0; } to { opacity: 1; } }
-/* Cards fora da tela não são desenhados até rolar até eles. */
+/* Cards fora da tela não são desenhados até rolar até eles; menus abertos ficam visíveis. */
 .tab-panel > .card { content-visibility: auto; contain-intrinsic-size: auto 200px; }
-.tab-panel > .card.card-dragging { content-visibility: visible; }
+.tab-panel > .card:is(.card-dragging, :has(details[open])) { content-visibility: visible; }
 @media (prefers-reduced-motion: reduce) {
   .pane-scroll > .tab-panel:not(.hidden), .dock-col-body > .tab-panel:not(.hidden) { animation: none; }
 }
@@ -3769,6 +3807,8 @@ body:has(.dock-col[data-panel="activity"]) #activityDock { display: none; }
 :root[data-theme="oled"], :root[data-theme="contraste"] { --bt-ink: #000000; }
 :root[data-theme="indigo"] { --bt-ink: #0a0a18; }
 :root[data-theme="floresta"] { --bt-ink: #08110d; }
+:root[data-theme="meia-noite"] { --bt-ink: #070a12; }
+:root[data-theme="vulcao"] { --bt-ink: #110b0c; }
 
 /* intensidade: brilho das cores, força do desenho e quanto os painéis deixam passar */
 /* O fundo aparece nas margens e no espaço vazio; cartões ficam quase opacos para o texto
@@ -3852,6 +3892,8 @@ body:has(.dock-col[data-panel="activity"]) #activityDock { display: none; }
 .theme-sw[data-theme-pick="indigo"] { background: linear-gradient(135deg, #0a0a18 50%, #1c1c3a 50%); }
 .theme-sw[data-theme-pick="floresta"] { background: linear-gradient(135deg, #08110d 50%, #162a21 50%); }
 .theme-sw[data-theme-pick="cobre"] { background: linear-gradient(135deg, #191517 50%, #644746 50%); }
+.theme-sw[data-theme-pick="meia-noite"] { background: linear-gradient(135deg, #070a12 50%, #1d2948 50%); }
+.theme-sw[data-theme-pick="vulcao"] { background: linear-gradient(135deg, #110b0c 50%, #5c2a2e 50%); }
 
 /* tela grande: buffs das lives e drops ao lado dos eventos */
 .sl-side h4 { margin: 10px 0 6px; }
@@ -5111,11 +5153,7 @@ button.btn.claim-btn.claim-ready {
   .acc-sort-sel { max-width: 112px; }
 }
 
-/* Muito estreito: só a aba ativa mostra o nome, as outras ficam com número e avatar (o title de cada aba traz o nome). */
-@media (max-width: 1400px) {
-  .acc-tab:not(.active) .acc-meta { display: none; }
-  .acc-tab:not(.active) { padding-right: 6px; }
-}
+/* Muito estreito: avatar das inativas cede espaço para a barra caber. */
 @media (max-width: 1000px) {
   .acc-tab:not(.active) .acc-avatar { display: none; }
 }
@@ -5778,6 +5816,8 @@ body.is-popout .window-bar { display: none !important; }
   border: none;
 }
 .monitor-display-options legend { margin-bottom: 3px; color: var(--muted); font-size: var(--fs-sm); }
+.monitor-sort-fieldset select { width: 100%; max-width: none; }
+.activity-head.card-head-row { gap: 8px; margin-bottom: 8px; }
 .monitor-display label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .app-shell:has(.mode-panel-only) #monitorDisplayOptions,
 body.is-popout .monitor-display,
@@ -5807,13 +5847,18 @@ body.is-popout .monitor-display,
   padding: 5px 7px;
 }
 .wv-slot[data-summary-dock="bottom"] .wv-summary:not([hidden]) {
-  height: clamp(58px, 23%, 210px);
-  max-height: 29%;
+  height: clamp(68px, 24%, 220px);
+  max-height: 31%;
+}
+.wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="full"]:not([hidden]) {
+  height: clamp(120px, 32%, 270px);
+  max-height: 42%;
 }
 .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="compact"]:not([hidden]) {
-  height: clamp(58px, 23%, 114px);
+  height: clamp(68px, 24%, 130px);
 }
 .wv-slot:is([data-summary-dock="left"], [data-summary-dock="right"]) .wv-summary:not([hidden]) { max-width: 38%; }
+.wv-slot:is([data-summary-dock="left"], [data-summary-dock="right"]) .wv-summary[data-sum-density="full"]:not([hidden]) { max-width: 45%; }
 .monitor-summary { display: grid; gap: 5px; grid-template-columns: minmax(0, 1fr); align-items: start; }
 :root:is([data-monitor-hidden~="poke"], [data-monitor-hidden~="kpis"]) .wv-slot[data-summary-dock="bottom"] .monitor-summary {
   grid-template-columns: minmax(0, 1fr);
@@ -5835,13 +5880,17 @@ body.is-popout .monitor-display,
 .monitor-summary .wv-sum-drops { white-space: nowrap; text-overflow: ellipsis; }
 
 @container wvslot (max-height: 519px) {
-  .wv-slot[data-summary-dock="bottom"] .wv-summary:not([hidden]) { height: clamp(58px, 23%, 100px) !important; }
+  .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="compact"]:not([hidden]) { height: clamp(64px, 24%, 108px) !important; }
 }
 @container wvslot (max-width: 600px) {
   .wv-slot:is([data-summary-dock="left"], [data-summary-dock="right"]) .wv-summary:not([hidden]) {
     max-width: none;
-    height: clamp(58px, 23%, 100px);
-    max-height: 29%;
+    height: clamp(68px, 24%, 116px);
+    max-height: 31%;
+  }
+  .wv-slot:is([data-summary-dock="left"], [data-summary-dock="right"]) .wv-summary[data-sum-density="full"]:not([hidden]) {
+    height: clamp(118px, 34%, 240px);
+    max-height: 44%;
   }
 }
 @container wvslot (max-height: 165px) {
@@ -5981,7 +6030,7 @@ body.is-popout .monitor-display,
 @container monitor-event-list (min-width: 341px) {
   .ev-most-recent > .ev-latest-label { display: inline; }
 }
-@container wvsum ((min-width: 400px) and (min-height: 70px)) or ((min-width: 215px) and (min-height: 150px)) or ((min-width: 150px) and (min-height: 400px)) {
+@container wvsum (min-width: 140px) and (min-height: 60px) {
   .wv-slot .wv-summary[data-sum-density="full"] .monitor-summary .wv-sum-kpis { display: none; }
 }
 @container wvsum ((min-width: 330px) and (min-height: 100px)) or (min-height: 170px) {
@@ -6006,7 +6055,8 @@ body.is-popout .monitor-display,
   .stage-live .sl-kpis { grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 4px; }
   .stage-live .sl-kpi { padding: 3px 5px; }
   .stage-live .sl-kpi b { font-size: var(--fs-md); }
-  .stage-live .sl-kpi .spark, .stage-live .sl-meta-strip, .stage-live .sl-custom-bar { display: none; }
+  .stage-live .sl-kpi .spark { display: block; height: 15px; }
+  .stage-live .sl-meta-strip, .stage-live .sl-custom-bar { display: none; }
   .stage-live .sl-bottom .sl-events .ev:nth-child(n+3) { display: none; }
   .stage-live .sl-bottom .sl-side .sl-buffs.buff-manager { display: none; }
   .stage-live .sl-bottom .sl-side .sl-ev-head:has(+ .buff-manager) { display: none; }
@@ -6015,6 +6065,7 @@ body.is-popout .monitor-display,
   .stage-live .sl-bottom { display: none; }
   .stage-live .sl-hero { padding: 4px; gap: 5px; }
   .stage-live .sl-kpi > small { display: none; }
+  .stage-live .sl-kpi .spark { display: block; height: 12px; }
 }
 @container wvslot (max-height: 230px) {
   .stage-live .sl-ring, .stage-live .sl-sprite { width: 32px; height: 32px; }
@@ -6039,7 +6090,8 @@ body.is-popout .monitor-display,
   .pcard .pcard-events .ev:nth-child(n+2) { display: none; }
 }
 @container account-card (max-height: 265px) {
-  .pcard .pcard-extra, .pcard .pcard-drops { display: none; }
+  .pcard .pcard-drops, .pcard .pcard-buffs, .pcard .pcard-events, .pcard .pcard-sec-title { display: none; }
+  .pcard .pcard-extra { border-top: 0; padding-top: 0; }
   .pcard .pcard-stats > div:nth-child(n+5) { display: none; }
 }
 .activity-dock { container: fixed-activity / size; }
@@ -6078,9 +6130,9 @@ body.is-popout .monitor-display,
   .pcard-overview { grid-template-columns: minmax(145px,1fr) minmax(0,2fr); align-items: center; }
   :root:is([data-monitor-hidden~="poke"],[data-monitor-hidden~="kpis"]) .pcard-overview { grid-template-columns: minmax(0,1fr); }
 }
-.monitor-summary .compact-metrics .spark { display: none; margin: 3px 0 0; height: 20px; }
-@container wvsum ((min-width: 330px) and (min-height: 100px)) or (min-height: 170px) {
-  .monitor-summary .compact-metrics .spark { display: block; }
+.monitor-summary .compact-metrics .spark { display: block; margin: 2px 0 0; height: clamp(14px, 1.9vh, 22px); }
+@container wvsum (max-height: 55px) {
+  .monitor-summary .compact-metrics .spark { display: none; }
 }
 .habitat-setting { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: space-between; margin-top: 12px; }
 [data-habitat="meadow"] { --scenery: url("../../assets/habitat-meadow.svg"); --mote: #ffb6c5; }
@@ -6794,6 +6846,32 @@ body.is-popout .monitor-display,
   text-shadow: -1px 0 var(--bg, #0b0d12), 1px 0 var(--bg, #0b0d12), 0 -1px var(--bg, #0b0d12), 0 1px var(--bg, #0b0d12),
     -1px -1px var(--bg, #0b0d12), 1px -1px var(--bg, #0b0d12), -1px 1px var(--bg, #0b0d12), 1px 1px var(--bg, #0b0d12);
 }
+/* Escolha independente de fonte: mantém fundos, bordas, temas e efeitos intactos */
+:root[data-font="clean"] {
+  --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-support: var(--font);
+  --font-display: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+}
+:root[data-font="clean"] :is(
+  .card > h3, .card-head-row h3, .cfg-group-title, .menu-label, .settings-section-head h3,
+  .subtabs button, .settings-nav button, .acc-tab .acc-name, .wv-title, .pcard-nick,
+  .hero-lbl, .hero-val, .sl-kpi > span, .sl-kpi b, .acc-num, .wv-account-number,
+  .automation-settings-head h2, .ov-head h2, .pcard-sec-title, .shiny-stats-title,
+  .util-acc > summary, .trainer-tag, .status-pill
+) {
+  font-family: var(--font-display);
+  letter-spacing: 0.01em;
+  text-transform: none;
+  text-shadow: none;
+}
+:root[data-font="modern"] {
+  --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-support: var(--font);
+  --font-display: 'Bahnschrift', 'Segoe UI Variable Display', 'Segoe UI', sans-serif;
+}
+:root[data-font="modern"] :is(.hero-val, .sl-kpi b, .acc-num, .wv-account-number) {
+  text-shadow: 0 1px 2px rgb(0 0 0 / .45);
+}
 /* Inverter / 1 coluna só fazem sentido quando há 2 colunas; em coluna estreita nada muda, então somem */
 @container (max-width: 620px) {
   .sl-cb-btn[data-sl-opt="swap"], .sl-cb-btn[data-sl-opt="stack"] { display: none; }
@@ -6879,8 +6957,7 @@ body.is-popout .monitor-display,
 .window-bar .wb-group { opacity: .72; transition: opacity .12s ease; }
 .window-bar .wb-group:is(:hover, :focus-within) { opacity: 1; }
 .window-bar .grid-tb-btn, .window-bar .acc-sort-sel, .window-bar .monitor-display > summary { padding-block: 2px; }
-/* Exibir só vale onde há resumo de dados na tela (Painel da conta tem as próprias colunas) */
-.app-shell:has(.workspace.mode-panel-only) #monitorDisplay { display: none; }
+/* Em Painel da conta, #monitorDisplayOptions já fica oculto, mas Exibir segue disponível para Ordem das contas e Interface. */
 
 /* Cabeçalho de cada conta na Grade: compacto; hunt e botões ganham destaque no hover/foco */
 .workspace.mode-grid .wv-slot .wv-bar { min-height: 26px; padding: 2px 8px; }
@@ -7015,9 +7092,9 @@ body.is-popout .monitor-display,
 .pcard-spark .spark { height: clamp(22px, 2.6vh, 34px); }
 .wv-sum-spark .spark { height: clamp(18px, 2.2vh, 28px); }
 .spark, .pcard-spark > *, .wv-sum-spark > * { min-width: 0; }
-/* Janela estreita: gráficos do cartão passam de 2 pares para 1 par por linha, sem espremer o rótulo */
-@container account-card (max-width: 420px) {
-  .pcard-spark { grid-template-columns: auto minmax(0, 1fr); }
+/* Janela estreita: gráficos do cartão cabem mesmo em largura menor */
+@container account-card (max-width: 340px) {
+  .pcard-spark { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* Cartões e colunas nunca forçam a largura da tela */
 .card, .pcard, .sl-col, .hero { min-width: 0; }
@@ -7025,7 +7102,7 @@ body.is-popout .monitor-display,
 
 /* ===== Resumo da conta: quadros de desempenho (fechar com X, reorganizar, gráficos) ===== */
 .monitor-summary .sum-tilebox { display: none; min-width: 0; }
-@container wvsum ((min-width: 400px) and (min-height: 70px)) or ((min-width: 215px) and (min-height: 150px)) or ((min-width: 150px) and (min-height: 400px)) {
+@container wvsum (min-width: 140px) and (min-height: 60px) {
   .monitor-summary .sum-tilebox { display: flex; flex-direction: column; gap: 5px; grid-column: 1 / -1; }
 }
 /* com os quadros à mostra o resumo rola em vez de cortar informação */
@@ -7042,7 +7119,7 @@ body.is-popout .monitor-display,
 .sum-tool:hover, .sum-closed button:hover { color: var(--text-strong); border-color: var(--accent-hi); }
 .sum-tool.on { color: var(--text-strong); border-color: var(--accent-hi); background: color-mix(in srgb, var(--accent-hi) 16%, transparent); }
 .sum-closed { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--dim); }
-.sum-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(128px, 30cqi, 190px), 1fr)); gap: 5px; align-items: stretch; }
+.sum-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(clamp(104px, 44cqi, 165px), 1fr)); gap: 5px; align-items: stretch; }
 .sum-empty { grid-column: 1 / -1; padding: 8px; text-align: center; font-size: var(--fs-xs); color: var(--dim); }
 .sum-tile { padding: 7px 9px 6px; gap: 1px; }
 .sum-tile .hero-top { padding-right: 18px; }
@@ -7058,9 +7135,9 @@ body.is-popout .monitor-display,
 .sum-tile.balls { --hc: var(--teal); }
 .sum-tile.stock { --hc: var(--muted); }
 .sum-x {
-  position: absolute; top: 3px; right: 4px; width: 18px; height: 18px; padding: 0; display: grid; place-items: center;
+  position: absolute; top: 3px; right: 4px; width: 18px; height: 18px; padding: 0; display: grid; place-items: center; z-index: 4;
   font: inherit; font-size: 15px; line-height: 1; color: var(--dim); background: transparent; border: 0; border-radius: 50%;
-  cursor: pointer; opacity: 0.6;
+  cursor: pointer; opacity: 0.65;
 }
 .sum-tile:hover .sum-x, .sum-x:focus-visible { opacity: 1; color: var(--text-strong); background: color-mix(in srgb, var(--red) 28%, transparent); }
 .sum-tilebox.editing .sum-tile { cursor: grab; outline: 1px dashed var(--border-hi); outline-offset: -1px; }
@@ -7098,19 +7175,22 @@ body.is-popout .monitor-display,
 /* Números pequenos dos cartões usam a fonte de apoio (pixel só em número grande) */
 :root:not([data-fx="off"]) .pcard-stats dd { font-family: var(--font-support); }
 
-/* Abas das contas enxutas: só a ativa mostra nome e status; as outras ficam com número e foto do Pokémon (o nome vem no title) */
+/* Abas das contas enxutas: todas ficam compactas quando sem o mouse; passar o mouse (ou foco) revela nome e status */
 .account-tabs { display: flex; grid-template-columns: none; gap: 6px; max-width: none; align-items: stretch; }
 .account-tabs > .acc-tab-wrap { position: relative; display: flex; flex: 0 0 auto; min-width: 0; }
-.account-tabs > .acc-tab-wrap:has(.acc-tab.active) { flex: 1 1 0; max-width: 300px; }
-.account-tabs .acc-tab { width: auto; flex: 1 1 auto; }
-.account-tabs .acc-tab:not(.active) .acc-meta { display: none; }
-.account-tabs .acc-tab:not(.active) { padding-right: 8px; }
-.account-tabs .acc-tab:not(.active) .acc-avatar { display: inline-flex; }
-.account-tabs .acc-tab:not(.active)::after { display: none; }
+.account-tabs .acc-tab { width: auto; flex: 1 1 auto; min-width: 0; padding-right: 8px; gap: 5px; }
+.account-tabs .acc-tab .acc-meta {
+  display: flex; flex: 0 1 auto; max-width: 0; opacity: 0; overflow: hidden;
+  transition: max-width .18s ease, opacity .12s ease;
+}
+.account-tabs .acc-tab-wrap:is(:hover, :focus-within) .acc-tab .acc-meta,
+.account-tabs .acc-tab.has-mode-warn .acc-meta { max-width: 220px; opacity: 1; margin-left: 2px; }
+.account-tabs .acc-tab .acc-avatar { display: inline-flex; }
+.account-tabs .acc-tab::after { display: none; }
 @media (max-width: 1000px) { .account-tabs .acc-tab:not(.active) .acc-avatar { display: none; } }
 
-/* ===== Estabilidade de layout: nada muda de tamanho ao passar o mouse ===== */
-/* Modos: só o ativo mostra o nome; os outros têm title e ícone (sem expandir no hover e empurrar a barra) */
+/* ===== Estabilidade de layout ===== */
+/* Modos: só o ativo mostra o nome; os outros têm title e ícone */
 .window-bar .view-mode-buttons:is(:hover, :focus-within) .seg-btn:not(.active) .seg-label { max-width: 0; opacity: 0; margin-left: 0; }
 /* Hunt do cabeçalho da Grade fica visível quando há largura (o container já o esconde quando falta) */
 .workspace.mode-grid .wv-slot .wv-hunt { max-width: 260px; opacity: 1; }
@@ -7119,10 +7199,11 @@ body.is-popout .monitor-display,
 @container account-card (min-width: 620px) {
   .panels-grid .pcard:is(:hover, :focus-within) .pcard-events { max-height: 66px; }
 }
-/* Abas: a ativa mostra o status sempre; nenhuma aba cresce no hover */
+/* Status completo aparece só quando o mouse/foco passa na aba da conta */
 .acc-tab:hover, .acc-tab:focus-visible { max-width: none; }
-.acc-tab.active .acc-sub { max-width: 190px; opacity: 1; }
-.acc-tab:not(.active):hover .acc-sub { max-width: 0; opacity: 0; }
+.acc-tab .acc-sub { max-width: 0; opacity: 0; }
+.acc-tab-wrap:is(:hover, :focus-within) .acc-sub,
+.acc-tab.has-mode-warn .acc-sub { max-width: 190px; opacity: 1; }
 /* HUD do jogo: não captura clique fora dos próprios botões, então não bloqueia o jogo por baixo */
 .wv-hud { pointer-events: none; }
 .wv-hud :is(.hud-btn, .hud-grip, .hud-warn, .hud-inv, button, a) { pointer-events: auto; }

@@ -208,7 +208,6 @@
           <div class="hero gold ${gold < 0 ? 'neg' : 'pos'}" title="Ouro ganho menos o gasto em itens, por hora.">
             <div class="hero-top"><span class="hero-lbl">${IC('coins')}Lucro por hora</span>${trendHtml(trendOf(acc, 'goldRate'))}</div>
             <div class="hero-vbox"><div class="hero-val">${signed(gold)}</div></div>
-            <div class="hero-sub">Já descontado o gasto em itens</div>
             <div class="hero-sub hero-sess">Sessão <b>${signed(Number(st.netGold ?? st.goldGained ?? 0))}</b> · bruto +${fmtCompact(st.goldGained || 0)} · gasto ${fmtCompact(st.spentGold || 0)}</div>
             ${graph('goldRate', gold < 0 ? 'neg' : 'gold')}
           </div>
@@ -643,13 +642,13 @@
         const ballPerCapTxt = Number(st.ballsPerCapture || 0) > 0 ? `${String(st.ballsPerCapture).replace('.', ',')}` : '-';
         const invTotals = inventoryTotals(s);
         set('metaStrip',
-            `<span>Tempo por abate: <b>${avgKillTxt}</b></span>` +
-            `<span>Capturas por abate: <b>${slCapPctVal}</b></span>` +
-            `<span>Bolas por captura: <b>${ballPerCapTxt}</b></span>` +
-            `<span>Bolas em estoque: <b>${fmtCompact(invTotals.balls)}</b></span>` +
-            `<span>Poções em estoque: <b>${fmtCompact(invTotals.potions)}</b></span>` +
-            `<span>Revives em estoque: <b>${fmtCompact(invTotals.revives)}</b></span>` +
-            `<span>Tempo ativo: <b>${fmtSlUptime(st.uptimeSec)}</b></span>`
+            `<span title="Tempo médio por abate">Abate: <b>${avgKillTxt}</b></span>` +
+            `<span title="Taxa de capturas por abate">Cap/ab: <b>${slCapPctVal}</b></span>` +
+            `<span title="Média de bolas lançadas por captura">Bolas/cap: <b>${ballPerCapTxt}</b></span>` +
+            `<span title="Bolas em estoque na mochila">Bolas: <b>${fmtCompact(invTotals.balls)}</b></span>` +
+            `<span title="Poções de cura em estoque">Poções: <b>${fmtCompact(invTotals.potions)}</b></span>` +
+            `<span title="Revives em estoque">Revives: <b>${fmtCompact(invTotals.revives)}</b></span>` +
+            `<span title="Tempo ativo nesta sessão">Ativo: <b>${fmtSlUptime(st.uptimeSec)}</b></span>`
         );
         syncBuffViewButtons(host);
         const bbox = q('.sl-buffs');
@@ -2078,12 +2077,19 @@
         cAutoSafariSmart: 'Ajusta o lote de Safari à duração dos bônus Shiny e respeita a reserva de tickets.',
         cLiveTargetHours: 'Quantas horas guardar de cada buff das lives.',
         cLiveTier: 'Qual pacote de recompensa comprar com os pontos das lives.',
+        cTrainerEnabled: 'Equipa Exp. Share, preenche Casas disponíveis, rotaciona reservas da Equipe (5% XP) e evolui automaticamente conforme suas opções.',
+        cTrainerUseTeamSlots: 'Usa até 4 vagas livres de reserva na equipe (nunca mexe no Pokémon ativo) para dividir XP em 5% por abate e devolve ao Depot ao bater a meta.',
+        cTrainerTeamPullCollection: 'Quando faltar candidato na fila manual, puxa Pokémon travados na Coleção abaixo do alvo para upar junto.',
+        cTrainerAutoEvolve: 'Evolui automaticamente Pokémon em treino na fila ou Coleção apenas em evoluções lineares seguras (nunca evolui shinies).',
+        cAdvisorEnabled: 'Junta as vendas do histórico global do mercado numa base local (compartilhada entre as contas) e compara com depot, sacrifício e evolução. Só sugere: nada é vendido sozinho.',
+        cDropRoute: 'Decide o destino dos drops que caírem após ligar, considerando evolução final sem mega até o nível 2.500. Nunca mexe em equipe, coleção, casa, Exp. Share, fila do Treinador ou inicial.',
+        acAutoVendaDepot: 'A Auto-Coleção guarda Pokémon que atendem a pelo menos um critério e pode mover do Depot. Com Auto-Venda ligada, capturas fora da regra podem ser vendidas automaticamente pelo jogo.',
     };
     function installTips() {
         for (const [id, tip] of Object.entries(TIPS)) {
             const input = $(id);
             if (!input) continue;
-            const host = input.closest('.toggle-item') || input.closest('.field')?.querySelector('label');
+            const host = input.closest('.toggle-item') || input.closest('.pill-chk') || input.closest('.field')?.querySelector('label');
             if (!host || host.nextElementSibling?.classList.contains('tip') || host.parentElement?.classList.contains('tip-row')) continue;
             const b = document.createElement('button');
             b.type = 'button';
@@ -2101,7 +2107,7 @@
             if (label) label.removeAttribute('title');
         }
         // texto auxiliar que não é aviso vira só dica; aviso aparece quando a opção está ligada
-        document.querySelectorAll('.cfg-zone .toggle-sub:not(.warn)').forEach((el) => el.classList.add('moved-to-tip'));
+        document.querySelectorAll('.cfg-zone .toggle-sub:not(.warn), #trainerCard .toggle-sub:not(.warn), #advisorCard .adv-intro, #preyCollectCard .auto-col-intro').forEach((el) => el.classList.add('moved-to-tip'));
     }
     let tipPop = null;
     function showTip(btn) {
@@ -2293,12 +2299,13 @@
     let settingsReturnFocus = null;
 
     function restoreSettingsContent() {
-        for (const [node, anchor, wasHidden, wasHiddenAttr, collapsed, condensed] of settingsMounted) {
+        for (const [node, anchor, wasHidden, wasHiddenAttr, collapsed, condensed, wasCardOff] of settingsMounted) {
             anchor.replaceWith(node);
             node.classList.toggle('hidden', wasHidden);
             node.classList.remove('settings-mounted');
             node.classList.toggle('is-collapsed', Boolean(collapsed));
             node.classList.toggle('is-resumo', Boolean(condensed));
+            node.classList.toggle('card-off', Boolean(wasCardOff));
             node.hidden = wasHiddenAttr;
         }
         settingsMounted = [];
@@ -2332,8 +2339,8 @@
             const anchor = document.createComment('Configurações');
             node.before(anchor);
             settingsMounted.push([node, anchor, node.classList.contains('hidden'), node.hidden,
-                node.classList.contains('is-collapsed'), node.classList.contains('is-resumo')]);
-            node.classList.remove('hidden', 'is-collapsed', 'is-resumo');
+                node.classList.contains('is-collapsed'), node.classList.contains('is-resumo'), node.classList.contains('card-off')]);
+            node.classList.remove('hidden', 'is-collapsed', 'is-resumo', 'card-off');
             node.classList.add('settings-mounted');
             body.append(node);
         }
@@ -2653,7 +2660,9 @@
             const sparkSig = `${list.length}|${list[list.length - 1]?.t || 0}`;
             if (!stagePrefs.hidden.includes('graphs') && !stagePrefs.hidden.includes('kpis') && spark.dataset.sig !== sparkSig) {
                 spark.dataset.sig = sparkSig;
-                spark.innerHTML = `<span>${IC('zap')}XP/h</span>${sparkSvg(list.map((p) => p.xpRate), 'xp')}<span>${IC('coins')}Lucro/h</span>${sparkSvg(list.map((p) => p.goldRate), 'gold')}`;
+                spark.innerHTML = `<div class="pcard-spark-item"><span>${IC('zap')}XP/h</span>${sparkSvg(list.map((p) => p.xpRate), 'xp')}</div>`
+                    + `<div class="pcard-spark-item"><span>${IC('coins')}Lucro/h</span>${sparkSvg(list.map((p) => p.goldRate), 'gold')}</div>`
+                    + `<div class="pcard-spark-item"><span>${IC('pokeball')}Capturas</span>${sparkSvg(list.map((p) => p.capPerKill), 'catch')}</div>`;
             }
             const buffs = flatBuffsHtml(acc);
             const bbox = extra.querySelector('.pcard-buffs');
@@ -2742,7 +2751,6 @@
             tone = `gold ${hd.gold < 0 ? 'neg' : 'pos'}`;
             title = 'Ouro ganho menos o gasto em itens, por hora.';
             body = top('coins', 'Lucro/h', trendHtml(trendOf(acc, 'goldRate'))) + val(signed(hd.gold))
-                + sub('Já descontado o gasto em itens')
                 + sess(`Sessão <b>${signed(Number(st.netGold ?? st.goldGained ?? 0))}</b> · bruto +${fmtCompact(st.goldGained || 0)} · gasto ${fmtCompact(st.spentGold || 0)}`)
                 + graph('goldRate', hd.gold < 0 ? 'neg' : 'gold');
         } else if (id === 'catch') {
@@ -2783,7 +2791,7 @@
                 + sub(`Poções <b>${fmtCompact(inv.potions)}</b>`) + sess(`Revives <b>${fmtCompact(inv.revives)}</b>`);
         }
         return `<div class="hero sum-tile ${tone}" data-sum-tile="${id}"${sumEdit ? ' draggable="true"' : ''}${title ? ` title="${esc(title)}"` : ''}>`
-            + `<button type="button" class="sum-x" data-sum-act="hide" data-sum-id="${id}" title="Fechar este quadro" aria-label="Fechar o quadro ${esc(sumTileLabel(id))}">×</button>${body}</div>`;
+            + `${body}<button type="button" class="sum-x" data-sum-act="hide" data-sum-id="${id}" title="Fechar este quadro" aria-label="Fechar o quadro ${esc(sumTileLabel(id))}">×</button></div>`;
     }
 
     function sumPanelHtml(c) {
@@ -2966,6 +2974,7 @@
                 const curves = graphs ? [
                     sparkSvg(list.map((point) => point.xpRate), 'xp'),
                     sparkSvg(list.map((point) => point.goldRate), profitH < 0 ? 'neg' : 'gold'),
+                    sparkSvg(list.map((point) => point.capPerKill), 'catch'),
                 ] : [];
                 const kpisHtml = `<dl class="wv-sum-kpis compact-metrics" data-monitor-block="kpis">${compactTiles.map(([k, v, cls], index) =>
                     `<div${cls ? ` class="${cls}"` : ''}><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(String(v))}${curves[index] || ''}</dd></div>`
@@ -3045,7 +3054,7 @@
     function applyAccountColors() {
         const ni = window.nexoIcons;
         if (!ni?.accountAccent) return;
-        const sweepSig = `${activeAccount}|${ACCOUNTS.map((acc) => ni.accountAccent(acc)).join(',')}|${document.getElementsByClassName('pcard').length}`;
+        const sweepSig = `${activeAccount}|${ACCOUNTS.map((acc) => `${ni.accountAccent(acc)}:${ni.accountIdentity?.(acc) || ''}`).join(',')}|${document.getElementsByClassName('pcard').length}`;
         const nowMs = Date.now();
         // A janela pop-out é pequena e monta a própria barra: varre sempre.
         const sweep = POPOUT || sweepSig !== accColorsSig || nowMs - accColorsAt > 10_000;
@@ -3056,13 +3065,18 @@
         }
         for (const acc of ACCOUNTS) {
             const c = ni.accountAccent(acc);
+            const idColor = ni.accountIdentity ? ni.accountIdentity(acc) : c;
             const pokemon = snapshots[acc]?.activePokemon;
             setPokemonHabitat($(`wv-slot-${acc}`), pokemon);
             setPokemonHabitat(document.querySelector(`.pcard[data-acc="${acc}"]`), pokemon);
             if (acc === activeAccount) setPokemonHabitat($('pokeSprite')?.parentElement, pokemon);
             if (!sweep) continue;
-            for (const el of document.querySelectorAll(`[data-acc="${acc}"], [data-pop-acc="${acc}"], #wv-slot-${acc}`)) {
+            // Contorno da conta usa o destaque escolhido; registro de eventos/notificações preserva cores distintas por conta (accountIdentity).
+            for (const el of document.querySelectorAll(`.acc-tab[data-acc="${acc}"], .pcard[data-acc="${acc}"], .popout-acc[data-pop-acc="${acc}"], #wv-slot-${acc}`)) {
                 if (el.dataset.accColor !== c) el.dataset.accColor = c;
+            }
+            for (const el of document.querySelectorAll(`.log-row[data-acc="${acc}"]:not(.multi), .log-acc[data-acc="${acc}"], .ev[data-acc="${acc}"], .bell-item[data-acc="${acc}"], .acc-pill[data-acc="${acc}"], .slot-toast[data-acc="${acc}"], .toast-item[data-acc="${acc}"], .mh-row[data-acc="${acc}"]`)) {
+                if (el.dataset.accColor !== idColor) el.dataset.accColor = idColor;
             }
         }
         const name = $('accentAccName');
@@ -3383,7 +3397,7 @@
     }
     const DEFAULT_ORDER = {};
     // Cards com versão resumida: o CSS esconde o que é detalhe em .card.is-resumo.
-    const RESUMO_CARDS = new Set(['poke', 'collection', 'perf', 'events', 'drops', 'inv', 'capture', 'buy', 'daily', 'autoEvents', 'team', 'econ', 'lives', 'link', 'prey', 'utilities', 'trainer', 'advisor', 'alerts', 'conn', 'liveStats', 'channels', 'activityLog', 'shinyFeed']);
+    const RESUMO_CARDS = new Set(['poke', 'buffs', 'collection', 'perf', 'events', 'drops', 'inv', 'capture', 'buy', 'daily', 'autoEvents', 'team', 'econ', 'lives', 'link', 'prey', 'utilities', 'trainer', 'advisor', 'alerts', 'conn', 'liveStats', 'channels', 'activityLog', 'shinyFeed']);
     const dockCardAnchors = new Map();
     const cardAtAnchor = new Map();
     function panelCards(panel) {
@@ -3518,7 +3532,7 @@
     function setupCards() {
         document.querySelectorAll('.card[data-card]').forEach((card) => {
             if (card.dataset.cardReady) return;
-            let head = card.querySelector(':scope > .card-head-row');
+            let head = card.querySelector(':scope > .card-head-row, :scope > .activity-head');
             if (!head) {
                 const h3 = card.querySelector(':scope > h3');
                 if (!h3) return;
@@ -3526,6 +3540,8 @@
                 head.className = 'card-head-row';
                 h3.before(head);
                 head.append(h3);
+            } else {
+                head.classList.add('card-head-row');
             }
             card.dataset.cardReady = '1';
             head.classList.add('has-tools');
@@ -3728,6 +3744,7 @@
             if (viewMode === 'grid') applyGridLayout();
             for (const acc of ACCOUNTS) renderStageLive(acc);
             renderWvSummaries();
+            if (viewMode === 'panels-grid') renderPcardsExtra();
         },
         renderWvSummaries,
         syncMenuState,
@@ -3756,6 +3773,11 @@
         if (fxMode) {
             fxMode.value = window.nexoIcons?.getFx?.() || 'on';
             fxMode.addEventListener('change', () => window.nexoIcons?.setFx?.(fxMode.value));
+        }
+        const fontMode = $('fontMode');
+        if (fontMode) {
+            fontMode.value = window.nexoIcons?.getFont?.() || 'pixel';
+            fontMode.addEventListener('change', () => window.nexoIcons?.setFont?.(fontMode.value));
         }
         if (POPOUT) setupPopout();
         else wireMonitorVisibility();

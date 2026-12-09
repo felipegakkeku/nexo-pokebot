@@ -8,13 +8,16 @@
    Pixel de 3 px nos fundos (tile 48 px, detalhe 168 px, horizonte 48 px de altura), 2 px nas amostras. */
 
 /* ---- Intensidade: quanto o desenho aparece e quanto os painéis deixam passar ---- */
-:root:not([data-fx="off"])[data-bg] { --px-op: .62; --bt-a-bg: 12%; --bt-a-card: 92%; }
-:root:not([data-fx="off"])[data-bg][data-bg-int="sutil"] { --px-op: .38; --bt-a-bg: 30%; --bt-a-card: 96%; }
-:root:not([data-fx="off"])[data-bg][data-bg-int="forte"] { --px-op: .85; --bt-a-bg: 6%; --bt-a-card: 88%; }
+:root:not([data-fx="off"])[data-bg] { --px-op: .64; --bt-a-bg: 10%; --bt-a-card: 91%; }
+:root:not([data-fx="off"])[data-bg][data-bg-int="sutil"] { --px-op: .38; --bt-a-bg: 28%; --bt-a-card: 96%; }
+:root:not([data-fx="off"])[data-bg][data-bg-int="forte"] { --px-op: .86; --bt-a-bg: 4%; --bt-a-card: 87%; }
 
-/* ---- Fundo: chão de tinta do tema, tile pixel por cima e horizonte fixo no rodapé ---- */
+/* ---- Fundo: atmosfera em duas cores do tema, tile pixel por cima e horizonte fixo no rodapé ---- */
 :root:not([data-fx="off"])[data-bg] {
-  background-image: linear-gradient(180deg, color-mix(in srgb, var(--bt1) 8%, var(--bt-ink)), var(--bt-ink));
+  background-image:
+    radial-gradient(ellipse 70% 55% at 15% 10%, color-mix(in srgb, var(--bt1) 18%, transparent), transparent 68%),
+    radial-gradient(ellipse 65% 55% at 88% 92%, color-mix(in srgb, var(--bt2) 16%, transparent), transparent 70%),
+    linear-gradient(175deg, color-mix(in srgb, var(--bt1) 10%, var(--bt-ink)), var(--bt-ink) 55%, color-mix(in srgb, var(--bt2) 8%, var(--bt-ink)));
   background-attachment: fixed;
 }
 :root:not([data-fx="off"])[data-bg] body::before {

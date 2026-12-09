@@ -5,7 +5,8 @@
 // e injeta um único conjunto de ícones SVG (traço 2px, grade 24x24).
 (function () {
     const root = document.documentElement;
-    const THEMES = ['marinho', 'grafite', 'oled', 'contraste', 'indigo', 'floresta', 'cobre'];
+    const THEMES = ['marinho', 'grafite', 'oled', 'contraste', 'indigo', 'floresta', 'cobre', 'meia-noite', 'vulcao'];
+    const FONT_MODES = ['pixel', 'clean', 'modern'];
     const ACCENTS = ['azul', 'ciano', 'violeta', 'rosa', 'esmeralda', 'laranja', 'vermelho', 'amarelo', 'lima', 'turquesa', 'magenta', 'ardosia'];
     const read = (k, fallback) => {
         try { return localStorage.getItem(k) || fallback; } catch { return fallback; }
@@ -1422,6 +1423,13 @@
         pxSync();
     }
     applyFx();
+    function applyFont() {
+        const fn = read('nexo.font', 'pixel');
+        const mode = FONT_MODES.includes(fn) ? fn : 'pixel';
+        if (mode === 'pixel') delete root.dataset.font;
+        else root.dataset.font = mode;
+    }
+    applyFont();
     // Janela oculta: as animações CSS param (só alterna um atributo, sem trabalho por quadro).
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) root.dataset.fxIdle = '1';
@@ -1569,6 +1577,10 @@
         try { localStorage.setItem('nexo.fx', FX_MODES.includes(v) ? v : 'on'); } catch { /* ignore */ }
         applyFx();
     }
+    function setFont(v) {
+        try { localStorage.setItem('nexo.font', FONT_MODES.includes(v) ? v : 'pixel'); } catch { /* ignore */ }
+        applyFont();
+    }
     function setBackdropIntensity(v) {
         try { localStorage.setItem('nexo.backdropInt', BG_INTS.includes(v) ? v : 'medio'); } catch { /* ignore */ }
         applyBackdrop();
@@ -1616,6 +1628,7 @@
         accountAccent, accountIdentity, setAccountAccent, applyAccountAccent,
         BACKDROPS, setBackdrop, setBackdropCustom, setBackdropIntensity,
         FX_MODES, setFx, getFx: () => root.dataset.fx || 'on',
+        FONT_MODES, setFont, getFont: () => root.dataset.font || 'pixel',
         getBackdropIntensity: () => root.dataset.bgInt || 'medio',
         getBackdrop: () => root.dataset.bg || 'liso',
         getBackdropCustom: readBgCustom,
@@ -1631,6 +1644,7 @@
         if (ev.key === 'nexo.accent' && !document.querySelector('.acc-tab, .popout-acc')) setAccent(ev.newValue || 'azul');
         if (ev.key === 'nexo.accentByAcc') accMap = readAccMap();
         if (ev.key === 'nexo.fx') applyFx();
+        if (ev.key === 'nexo.font') applyFont();
         if (ev.key === 'nexo.backdrop' || ev.key === 'nexo.backdropCustom' || ev.key === 'nexo.backdropInt') applyBackdrop();
     });
 })();

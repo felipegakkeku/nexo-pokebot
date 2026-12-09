@@ -1002,3 +1002,63 @@ test('acessibilidade: som da aba é botão irmão da aba e dicas não ficam dent
     assert.ok(tips.length > 0);
     assert.ok(tips.every((tip) => !tip.closest('label')), 'dica fora de label');
 });
+
+test('cartões ocultam, recolhem, alternam resumo e registro preserva cores distintas por conta', async (t) => {
+    const accounts = savedAccounts();
+    const now = Date.now();
+    accounts[1].logs = [{ id: 1, ts: now - 10, kind: 'catch', text: 'Capturado: Pikachu' }];
+    accounts[2].logs = [{ id: 2, ts: now - 5, kind: 'catch', text: 'Capturado: Snover' }];
+    const { window, element, click, change } = await mountHub(t, accounts);
+    const doc = window.document;
+
+    // Registro em 4 contas mantém data-acc-color distinto via accountIdentity mesmo com destaque igual
+    await click('[data-subtab="activity"]');
+    await click('#logViewMain .log-scope');
+    await click('#btnSettings');
+    await click('[data-settings-tab="appearance"]');
+    await click('[data-accent-pick="esmeralda"]');
+    await click('#btnAccentAll');
+    await click('#automationSettings button[aria-label="Fechar configurações"]');
+    const row1 = doc.querySelector('#logViewMain .log-row[data-acc="1"]');
+    const row2 = doc.querySelector('#logViewMain .log-row[data-acc="2"]');
+    assert.ok(row1 && row2);
+    assert.notEqual(row1.dataset.accColor, row2.dataset.accColor);
+
+    // Card activityLog tem ferramentas (resumir, recolher, fechar e restaurar)
+    const actCard = element('[data-card="activityLog"]');
+    await click('[data-card="activityLog"] [data-card-act="dense"]');
+    assert.ok(actCard.classList.contains('is-resumo'));
+    await click('[data-card="activityLog"] [data-card-act="collapse"]');
+    assert.ok(actCard.classList.contains('is-collapsed'));
+    await click('[data-card="activityLog"] [data-card-act="hide"]');
+    assert.ok(actCard.classList.contains('card-off'));
+    await click('#tab-activity [data-card-show="activityLog"]');
+    assert.ok(!actCard.classList.contains('card-off'));
+
+    // Grade: modo compacto e completo mostram gráficos de XP, Lucro e Capturas; sum-x fecha quadro
+    await click('#btnToggleEmbedded');
+    await click('[data-view="grid"]');
+    const compactSparks = doc.querySelectorAll('#wv-summary-1 .compact-metrics .spark');
+    assert.equal(compactSparks.length, 3);
+    await click('#btnGridSummaryDensity');
+    assert.equal(doc.querySelectorAll('#wv-summary-1 .sum-tile .spark').length, 3);
+    await click('#wv-summary-1 .sum-x[data-sum-id="xp"]');
+    assert.equal(doc.querySelector('#wv-summary-1 .sum-tile[data-sum-tile="xp"]'), null);
+    await click('#wv-summary-1 [data-sum-act="show"][data-sum-id="xp"]');
+    assert.ok(doc.querySelector('#wv-summary-1 .sum-tile[data-sum-tile="xp"]'));
+
+    // Resumo das contas mostra os 3 gráficos (XP/h, Lucro/h, Capturas)
+    await click('[data-view="panels-grid"]');
+    assert.equal(doc.querySelectorAll('.pcard[data-acc="1"] .pcard-spark .spark').length, 3);
+
+    // Ordem fica dentro de Exibir e seletor de fonte funciona independente de efeitos
+    assert.ok(element('#monitorDisplay').contains(element('#accSortSelect')));
+    await click('#btnSettings');
+    await click('[data-settings-tab="appearance"]');
+    await change('#fontMode', 'clean');
+    assert.equal(doc.documentElement.dataset.font, 'clean');
+    assert.equal(window.localStorage.getItem('nexo.font'), 'clean');
+    assert.notEqual(doc.documentElement.dataset.fx, 'off');
+    await change('#fontMode', 'pixel');
+    assert.equal(doc.documentElement.dataset.font, undefined);
+});

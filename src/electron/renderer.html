@@ -176,6 +176,8 @@
                 <button type="button" class="swatch theme-sw" data-theme-pick="indigo" role="radio" title="Tema Índigo" aria-label="Tema Índigo">Índigo</button>
                 <button type="button" class="swatch theme-sw" data-theme-pick="floresta" role="radio" title="Tema Floresta" aria-label="Tema Floresta">Floresta</button>
                 <button type="button" class="swatch theme-sw" data-theme-pick="cobre" role="radio" title="Tema Cobre" aria-label="Tema Cobre">Cobre</button>
+                <button type="button" class="swatch theme-sw" data-theme-pick="meia-noite" role="radio" title="Tema Meia-Noite" aria-label="Tema Meia-Noite">Meia-Noite</button>
+                <button type="button" class="swatch theme-sw" data-theme-pick="vulcao" role="radio" title="Tema Vulcão" aria-label="Tema Vulcão">Vulcão</button>
               </div>
               <label class="habitat-setting">Cenário do Pokémon
                 <select id="habitatStyle">
@@ -189,6 +191,13 @@
                   <option value="on">Ligados · brilhos e animações lentas</option>
                   <option value="lite">Reduzidos · camadas sem animação</option>
                   <option value="off">Desligados · visual simples</option>
+                </select>
+              </label>
+              <label class="habitat-setting">Fonte da interface
+                <select id="fontMode" title="Troca apenas a fonte sem desligar fundos, bordas e efeitos visuais.">
+                  <option value="pixel">Pixel 32-bit (padrão)</option>
+                  <option value="clean">Limpa (máxima leitura)</option>
+                  <option value="modern">Geométrica (títulos nítidos)</option>
                 </select>
               </label>
             </div>
@@ -366,21 +375,21 @@
       <span class="grid-tb-hint" id="gridHint"></span>
       <button type="button" class="grid-tb-btn" id="btnGridReset" title="Volta para 2x2, ordem 1 a 4 e todas visíveis">Restaurar grade padrão</button>
       </div>
-      <div class="wb-group" role="group" aria-label="Ordem das contas">
-        <span class="grid-tb-label">Ordem</span>
-        <select id="accSortSelect" class="acc-sort-sel" aria-label="Ordenar contas" title="Organiza a ordem visual das contas sem alterar os vínculos 1 a 4">
-          <option value="manual">Manual</option>
-          <option value="level">Nível (Treinador)</option>
-          <option value="pokeLevel">Nível (Pokémon)</option>
-          <option value="xp">XP/h</option>
-          <option value="profit">Lucro/h</option>
-          <option value="name">Nome (A-Z)</option>
-        </select>
-      </div>
       <details class="monitor-display" id="monitorDisplay">
         <summary class="grid-tb-btn">Exibir</summary>
         <div class="monitor-display-options">
           <fieldset id="monitorDisplayOptions"><legend>Dados nas telas das contas</legend></fieldset>
+          <fieldset class="monitor-sort-fieldset">
+            <legend>Ordem das contas</legend>
+            <select id="accSortSelect" class="acc-sort-sel" aria-label="Ordenar contas" title="Organiza a ordem visual das contas sem alterar os vínculos 1 a 4">
+              <option value="manual">Manual</option>
+              <option value="level">Nível (Treinador)</option>
+              <option value="pokeLevel">Nível (Pokémon)</option>
+              <option value="xp">XP/h</option>
+              <option value="profit">Lucro/h</option>
+              <option value="name">Nome (A-Z)</option>
+            </select>
+          </fieldset>
           <fieldset id="hubDisplayOptions">
             <legend>Interface</legend>
             <label><input type="checkbox" data-hub-region="actions" checked /> Botões dos cartões da Grade</label>
@@ -1056,7 +1065,7 @@
                 <div class="util-subhead">
                   <b>Editor de Auto-Coleção &amp; Auto-Venda Depot</b>
                 </div>
-                <p class="hint-text">A Auto-Coleção guarda Pokémon que atendem a pelo menos um critério. A regra pode mover Pokémon que já estão no Depot.</p>
+                <p class="hint-text auto-col-intro">A Auto-Coleção guarda Pokémon que atendem a pelo menos um critério. A regra pode mover Pokémon que já estão no Depot.</p>
                 <div class="autocol-checks">
                   <label class="pill-chk"><input type="checkbox" id="acLendario" checked /> Lendário</label>
                   <label class="pill-chk"><input type="checkbox" id="acShiny" checked /> Shiny</label>

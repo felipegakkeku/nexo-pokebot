@@ -13,6 +13,8 @@ export const THEME_BACKGROUNDS = Object.freeze({
     indigo: '#0a0a18',
     floresta: '#08110d',
     cobre: '#191517',
+    'meia-noite': '#070a12',
+    vulcao: '#110b0c',
 });
 export const DEFAULT_THEME = 'marinho';
 
