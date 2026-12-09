@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/felipegakkeku/nexo-pokebot/releases/latest"><img src="https://img.shields.io/badge/Release-v1.0.27-0ea5e9?style=for-the-badge&logo=github" alt="Release v1.0.27" /></a>
+  <a href="https://github.com/felipegakkeku/nexo-pokebot/releases/latest"><img src="https://img.shields.io/badge/Release-v1.0.28-0ea5e9?style=for-the-badge&logo=github" alt="Release v1.0.28" /></a>
   <a href="README.en.md"><img src="https://img.shields.io/badge/Idioma-PT--BR%20%7C%20English-42e8d1?style=for-the-badge" alt="PT-BR e English" /></a>
   <img src="https://img.shields.io/badge/Testes-511%20Checks-22c55e?style=for-the-badge&logo=node.js&logoColor=white" alt="511 testes automatizados" />
   <img src="https://img.shields.io/badge/Ultra--Eco-~60%20MB%20RAM-10b981?style=for-the-badge" alt="Modo Ultra-Eco 60 MB RAM" />
@@ -186,7 +186,7 @@ flowchart LR
 
 ### Opção 1: Windows pronto para usar (sem precisar instalar Node.js)
 
-1. Baixe **`Nexo-PokeBot-v1.0.27.zip`** na página de [Releases](https://github.com/felipegakkeku/nexo-pokebot/releases/latest).
+1. Baixe **`Nexo-PokeBot-v1.0.28.zip`** na página de [Releases](https://github.com/felipegakkeku/nexo-pokebot/releases/latest).
 2. **Extraia todo o ZIP** para uma pasta local (ex.: `C:\Nexo-PokeBot`). Não execute o `.exe` direto de dentro do ZIP.
 3. Abra **`Nexo PokeBot.exe`**.
 4. Clique em **Abrir no Embutido** (ou vá em **Conexões**) para conectar suas contas, ou use o migrador em 1 clique abaixo.
@@ -238,7 +238,7 @@ npm.cmd ci                   # instala dependências exatas do package-lock.json
 npm.cmd run check            # ESLint + build + 511 testes automatizados
 npm.cmd run brand:runtime    # aplica ícone e metadados PE no runtime Electron
 npm.cmd run build:exe        # compila Nexo PokeBot.exe
-npm.cmd run package:friend   # gera release/Nexo-PokeBot-v1.0.27.zip limpo
+npm.cmd run package:friend   # gera release/Nexo-PokeBot-v1.0.28.zip limpo
 ```
 
 O workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) valida `npm ci`, `npm run check`, confere a tag contra o `package.json`, gera o pacote Windows e publica a Release assinada automaticamente.

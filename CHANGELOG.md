@@ -4,16 +4,17 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
-- **Treinador puxa só da Coleção**: com "puxar da Coleção" ligado, a rotação de equipe ignora Pokémon do Depósito na fila de reservas (antes um Pokémon do Depósito podia entrar no time).
-- **Resumo da conta em quadros**: o resumo de cada conta mostra todo o desempenho (XP, lucro, capturas, shinies, abates, tempo ativo, bolas e estoque). Cada quadro tem ✕ para fechar, há botão Reorganizar (arrastar), Gráficos para mostrar ou esconder as curvas e Fechados para reabrir. Os gráficos ficam ancorados no rodapé do cartão, sem flutuar.
-- **Conta parada sem quadro vazio**: no lugar do aviso vazio, a tela da conta mostra os recordes guardados (XP/h, lucro/h, captura por abate, sequência sem morte) e a última leitura.
-- **Buffs das lives em uma linha**: na tela grande, Kick e Twitch ficam lado a lado, cada um com XP, Captura e Shiny em colunas (ponto, barra fina e tempo), liberando espaço para os Drops da sessão. Em coluna estreita as plataformas empilham.
-- **Abas das contas enxutas**: só a aba ativa mostra nome e status; as outras ficam com número e foto do Pokémon (o nome vem na dica). Nenhuma aba muda de tamanho ao passar o mouse. O som da aba virou um botão próprio, acessível por teclado.
-- **Cor de identidade por conta e 6 cores novas**: notificações, sino, toasts e atividades usam uma cor que não repete entre as contas, mesmo com "mesma cor para todas" na interface. Novas cores de destaque: vermelho, amarelo, lima, turquesa, magenta e ardósia.
-- **Confirmação antes de ações destrutivas**: um diálogo único (`nexoConfirm`) substitui o `window.confirm` e protege limpar o jogo embutido, zerar estatísticas e recordes, limpar o sino, excluir perfil e excluir layout. O foco começa em Cancelar.
-- **Cartões de configuração seguem a conta escolhida**: Treinador, Sniper, Leilão e Utilidades leem e gravam na conta selecionada em "Editar conta", e não mais na conta ativa da tela.
-- **Leitura e visual**: fonte pixel só em títulos, abas e números grandes (texto pequeno usa a fonte do sistema), cartões sobre o papel de parede mais opacos (88 a 96%), fundo antigo respeitando Efeitos desligados, CSS morto removido. Nada muda de tamanho no hover, o HUD do jogo não prende mais o clique e as animações contínuas só rodam em Efeitos completos.
-- **Janelas e acessibilidade**: pop-out, Mini-HUD e janela principal abrem já com o fundo do tema salvo (sem piscar); linhas do Mini-HUD navegáveis por teclado e com a cor da conta; dicas ("i") agora irmãs do rótulo, sem poluir o nome do campo.
+## 1.0.28
+
+- **Iniciar com o Windows e bandeja**: opção nativa para abrir o Hub junto com o Windows (podendo iniciar minimizado na bandeja), com persistência das preferências.
+- **Treinador com rotação de equipe e Auto-evoluir**: troca os Pokémon da equipe por reservas a 5% de XP puxando somente da Coleção (ignorando o Depósito na fila e corrigindo o modo degrau), além de evoluir automaticamente quando todos os requisitos são atendidos.
+- **Aviso de captura na Coleção e Simulador de PvP por nível**: notificação de captura na Coleção (Hub, Windows e sino, sem selo SHINY), simulador de PvP por nível com poder exato no PvE/PvP e correção do XP no sacrifício de shiny.
+- **Sincronizado com o PokeIdle v1.537.3**: escolhas da Torre, skills dos iniciais, passivas de PvP, itens do leilão, Hoenn, Safari, Guia de Hunt, tier Outland e limite de sacrifício.
+- **Identidade visual 32 bits unificada em todas as telas**: moldura pixel 32 bits e fonte escolhida pelo usuário padronizadas na `Grade` (Completo e Resumido), `Resumo das contas`, `Painel` e `Palco Eco`; 9 temas escuros polidos (incluindo OLED e Alto Contraste), 6 novas cores de destaque, 65/65 ícones pixelados e 24/24 horizontes de fundo.
+- **Quadros horizontais sem barra de rolagem**: layout compacto de 2 linhas por KPI (valor + secundários lado a lado + 3 gráficos em XP/h, Lucro/h e Capturas), `Capturas + Shiny` integrados, `PvP` flat inline sem caixa roxa, buffs com ícones pixelados e chips exclusivos roxo (Twitch) e verde (Kick), e eventos mais limpos (sem rótulo "Mais recente" nem botão redundante de PvP fora do menu Exibir).
+- **Modo Resumido e Resumo das contas corrigidos**: modo Resumido junta Capturas+Shiny e Abates+Ativo sem barra de rolagem; `Resumo das contas` passa para 2 colunas sem corte na borda direita, com barra de XP do Pokémon, PvP inline e chips coloridos de plataforma.
+- **Dock lateral, auto-ocultar topo e escala da interface**: troca de lado do resumo (`Direita`, `Esquerda`, `Embaixo`, `Ocultar`) corrigida em todos os layouts, altura de eventos ajustável por arraste (salva separadamente para lateral e inferior), opção de auto-ocultar barras do topo por proximidade do mouse, e controles de `Tamanho da fonte` (85% a 120%) e `Densidade da interface` sincronizados sem piscar com Mini-HUD e pop-outs.
+- **Estabilidade, acessibilidade e performance**: abas estáveis sem pulo lateral no hover, confirmação reutilizável antes de ações destrutivas (`nexoConfirm`), opções avançadas recolhíveis em Automação/Configurações, métricas unificadas (`nexoMetrics`), foco de teclado visível em todos os controles (inclusive com efeitos desligados), navegação por setas/Esc e telemetria sem recriação contínua de DOM/sprites.
 
 ## 1.0.27
 
