@@ -662,7 +662,7 @@
         const invTotals = inventoryTotals(s);
         set('metaStrip',
             `<span title="Bolas lançadas na sessão">Bolas lançadas: <b>${fmtNum(st.ballsThrown || 0)}</b></span>` +
-            `<span title="Média de bolas lançadas por captura">Bolas/cap: <b>${ballPerCapTxt}</b></span>` +
+            `<span title="Média de bolas lançadas por captura">Bolas por captura: <b>${ballPerCapTxt}</b></span>` +
             `<span title="Bolas em estoque na mochila">Bolas: <b>${fmtCompact(invTotals.balls)}</b></span>` +
             `<span title="Poções de cura em estoque">Poções: <b>${fmtCompact(invTotals.potions)}</b></span>` +
             `<span title="Revives em estoque">Revives: <b>${fmtCompact(invTotals.revives)}</b></span>` +
@@ -2783,8 +2783,8 @@
 
     // ===== Quadros do resumo da conta: fecham com X, reorganizam arrastando e voltam pelo "Fechados" =====
     const SUM_TILE_DEFS = [
-        ['xp', 'XP/h'], ['gold', 'Lucro/h'], ['catch', 'Capturas'], ['shiny', 'Shinies'],
-        ['kills', 'Abates'], ['time', 'Tempo por abate'], ['uptime', 'Ativo'], ['balls', 'Bolas'], ['stock', 'Estoque'],
+        ['xp', 'XP/h'], ['gold', 'Lucro/h'], ['catch', 'Capturas e Shinies'],
+        ['kills', 'Abates'], ['time', 'Tempo por abate'], ['balls', 'Bolas'], ['stock', 'Estoque'],
     ];
     const SUM_TILE_IDS = SUM_TILE_DEFS.map(([id]) => id);
     const sumTileLabel = (id) => SUM_TILE_DEFS.find(([k]) => k === id)?.[1] || id;
@@ -2816,7 +2816,7 @@
     }
 
     function sumTileHtml(id, c) {
-        const { acc, st, hd, graphs, uptimeTxt, killsPerMin, inv } = c;
+        const { acc, st, hd, graphs, killsPerMin, inv } = c;
         const top = (icon, text, extra = '') => `<div class="hero-top"><span class="hero-lbl">${IC(icon)}${text}</span>${extra}</div>`;
         const val = (v, attr = '') => `<div class="hero-vbox"><div class="hero-val"${attr}>${v}</div></div>`;
         const sub = (t) => (t ? `<div class="hero-sub">${t}</div>` : '');
@@ -2829,7 +2829,7 @@
         if (id === 'xp') {
             title = `XP do Pokémon por hora desde o início da sessão. Treinador: +${fmtCompact(st.xpTrainerGained || 0)} (${fmtCompact(st.xpTrainerPerHour)}/h).`;
             body = top('zap', 'XP/h', trendHtml(trendOf(acc, 'xpRate'))) + val(fmtCompact(st.xpPerHour))
-                + sub(`Trein. ${fmtCompact(st.xpTrainerPerHour)}/h`)
+                + sub(`Treinador ${fmtCompact(st.xpTrainerPerHour)}/h`)
                 + sess(`Sessão <b>${fmtCompact(st.xpGained)}</b>`)
                 + graph('xpRate', 'xp');
         } else if (id === 'gold') {
@@ -2841,40 +2841,39 @@
         } else if (id === 'catch') {
             title = `Capturas na sessão e taxa por abate (${hd.capPctTxt}).${hd.timePerCapTxt ? ` Tempo por captura: ${hd.timePerCapTxt}.` : ''}`;
             const kpcShort = Number(st.killsPerCapture || 0) > 0
-                ? `~${String(st.killsPerCapture).replace('.', ',')} ab/cap${hd.capPerHour > 0 ? ` · ${fmtCompact(hd.capPerHour)}/h` : ''}`
+                ? `${String(st.killsPerCapture).replace('.', ',')} abates/captura${hd.capPerHour > 0 ? ` · ${fmtCompact(hd.capPerHour)}/h` : ''}`
                 : hd.kpcTxt;
-            const ratePill = `<span class="hero-rate-pill" title="Capturas por abate">${hd.capPctTxt}</span>`;
-            body = top('pokeball', 'Capturas', `${ratePill}${trendHtml(trendOf(acc, 'capPerKill'))}`)
-                + val(fmtCompact(hd.caps))
-                + sub(kpcShort)
-                + sess(hd.timePerCapTxt ? `Tempo/cap ${hd.timePerCapTxt}` : '')
-                + graph('capPerKill', 'catch');
-        } else if (id === 'shiny') {
-            tone = `shiny${hd.missed ? ' has-miss' : ''}`;
-            title = 'Shinies capturados e vistos nesta sessão.';
             const sprites = hd.own.map((o) => {
                 const dex = resolvePokemonSpriteDex(o.speciesId, o.name, o.spriteDex);
                 const url = pokemonSpriteUrl(o.speciesId, true, dex, o.name);
                 return url ? `<img src="${url}" data-sprite-dex="${dex}" data-sprite-shiny="1" alt="${esc(o.name)}" title="${esc(o.name)} · ${relTime(o.ts)}" loading="lazy" />` : '';
             }).join('');
             const missTag = hd.missed ? `<span class="miss-tag" title="Vistos e não capturados">${hd.missed} escap${hd.missed > 1 ? 'aram' : 'ou'}</span>` : '';
-            body = top('sparkles', 'Shinies') + val(`${Number(st.shiniesCaptured || 0)}<small> / ${Number(st.shiniesSeen || 0)} vistos</small>`)
-                + (sprites ? `<div class="hero-sprites">${sprites}${missTag}</div>` : `<div class="hero-sub hero-miss-row"><span>Nenhum capturado</span>${missTag}</div>`);
+            if (hd.missed) tone = 'catch has-miss';
+            title += ` Shinies: ${Number(st.shiniesCaptured || 0)} capturados de ${Number(st.shiniesSeen || 0)} vistos.`;
+            const capPctNum = Math.max(0, Math.min(100, Number(st.capturePerKillPct ?? 0) || 0));
+            const shSeen = Number(st.shiniesSeen || 0);
+            const shCap = Number(st.shiniesCaptured || 0);
+            const shPct = shSeen > 0 ? Math.round((shCap / shSeen) * 100) : 0;
+            const miniBar = (pct, cls = '') => `<span class="sum-bar ${cls}"><i style="width:${Math.max(0, Math.min(100, pct)).toFixed(1)}%"></i></span>`;
+            body = `<div class="sum-split sum-split-compact">`
+                + `<div class="sum-half"><div class="sum-half-head"><span class="hero-lbl">${IC('pokeball')}Capturas</span><b>${hd.capPctTxt}</b></div>`
+                + `<div class="sum-half-val"><span class="hero-val">${fmtCompact(hd.caps)}</span><span class="hero-sub">${kpcShort}</span></div>`
+                + miniBar(capPctNum, 'catch') + `</div>`
+                + `<div class="sum-half sum-half-shiny"><div class="sum-half-head"><span class="hero-lbl">${IC('sparkles')}Shiny</span><b>${shCap}/${shSeen}</b></div>`
+                + miniBar(shPct, 'shiny')
+                + (sprites || missTag ? `<div class="sum-half-val">${sprites ? `<span class="hero-sprites">${sprites}</span>` : ''}${missTag}</div>` : '')
+                + `</div></div>`;
         } else if (id === 'kills') {
             body = top('swords', 'Abates') + val(fmtNum(st.kills))
-                + sub(killsPerMin > 0 ? `${killsPerMin.toFixed(1).replace('.', ',')}/min` : 'aguardando')
-                + sess(avgKill !== '-' ? `${avgKill}/abate` : '');
+                + sub(killsPerMin > 0 ? `${killsPerMin.toFixed(1).replace('.', ',')}/min` : 'aguardando');
         } else if (id === 'time') {
-            const kpc = Number(st.killsPerCapture || 0);
             body = top('activity', 'Tempo/abate') + val(avgKill)
-                + sub(`Cap/abate ${hd.capPctTxt}`)
-                + sess(kpc > 0 ? `${String(kpc).replace('.', ',')} ab/cap` : '');
-        } else if (id === 'uptime') {
-            body = top('clock', 'Ativo') + val(uptimeTxt, ' data-sum-uptime');
+                + sub(hd.timePerCapTxt ? `1 captura a cada ${hd.timePerCapTxt}` : 'Média por abate');
         } else if (id === 'balls') {
             const bpc = Number(st.ballsPerCapture || 0);
             body = top('pokeball', 'Bolas') + val(fmtCompact(st.ballsThrown || 0))
-                + sub(bpc > 0 ? `${String(st.ballsPerCapture).replace('.', ',')}/cap` : '-');
+                + sub(bpc > 0 ? `${String(st.ballsPerCapture).replace('.', ',')} por captura` : '-');
         } else if (id === 'stock') {
             body = top('package', 'Estoque') + val(`${fmtCompact(inv.balls)}<small> bolas</small>`)
                 + sub(`Poções <b>${fmtCompact(inv.potions)}</b> · Revives <b>${fmtCompact(inv.revives)}</b>`);
@@ -3056,6 +3055,7 @@
             const capPctStr = st.kills > 0 ? `${String(st.capturePerKillPct || 0).replace('.', ',')}%` : '-';
             const pokeHtml = `
               <div class="wv-sum-poke" data-monitor-block="poke">
+                ${density === 'full' ? `<span class="wv-sum-uptime" title="Tempo da sessão">${IC('clock')}<b data-sum-uptime>${uptimeTxt}</b></span>` : ''}
                 <div class="wv-sum-sprite${pk?.shiny ? ' shiny' : ''}">${url ? `<img src="${esc(url)}" alt="" data-sprite-dex="${pkDex}" data-sprite-shiny="${pk?.shiny ? '1' : '0'}" data-sprite-step="0" data-sprite-fallback-text="?" />` : '?'}</div>
                 <div class="wv-sum-poke-info">
                   <div class="wv-sum-poke-name">${pk ? `${pk.shiny ? '★ ' : ''}${escapeHtml(pk.name)} Nv ${pk.level}` : 'Aguardando Pokémon'}</div>
@@ -3113,7 +3113,7 @@
 
             const killsPerMin = Number(st.uptimeSec || 0) > 0 ? (Number(st.kills || 0) / (Number(st.uptimeSec) / 60)) : 0;
             // Todos os números de desempenho do painel, em quadros que a pessoa fecha (X), reorganiza e liga/desliga gráficos.
-            const tilesHtml = sumPanelHtml({ acc, st, hd, graphs, uptimeTxt, killsPerMin, inv: inventoryTotals(s) });
+            const tilesHtml = sumPanelHtml({ acc, st, hd, graphs, killsPerMin, inv: inventoryTotals(s) });
 
             let pvpHtml = '';
             if (showPvp) {

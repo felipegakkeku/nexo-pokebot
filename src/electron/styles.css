@@ -4332,6 +4332,19 @@ button.btn.claim-btn.claim-ready {
 .wv-sum-sprite.shiny { border-color: var(--shiny); }
 .wv-sum-sprite img { width: 30px; height: 30px; object-fit: contain; image-rendering: pixelated; }
 .wv-sum-poke-info { flex: 1; min-width: 0; }
+.wv-sum-poke { position: relative; }
+.wv-sum-uptime {
+  position: absolute; top: 4px; right: 6px; z-index: 1;
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 1px 6px; border-radius: var(--r-pill);
+  font-size: var(--fs-xs); font-weight: 600; color: var(--muted);
+  background: color-mix(in srgb, var(--bg-deep) 70%, transparent);
+  border: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.wv-sum-uptime .ico { width: 11px; height: 11px; }
+.wv-sum-uptime b { font-weight: 600; color: var(--text-soft); }
+.wv-summary[data-sum-density="full"] .wv-sum-poke-name { padding-right: 68px; }
 .wv-sum-poke-name {
   font-size: var(--fs-xs);
   font-weight: 700;
@@ -4579,7 +4592,7 @@ button.btn.claim-btn.claim-ready {
 /* Tela estreita (colunas com 4 contas, janela pequena): o resumo lateral deixava o jogo com
    ~120px. Abaixo de 600px ele desce para baixo do jogo sozinho; a escolha da pessoa continua
    salva e volta quando a tela alarga. */
-@container wvslot (max-width: 600px) {
+@container wvslot (max-width: 720px) or (max-aspect-ratio: 9/10) {
   .wv-slot:is([data-summary-dock="right"], [data-summary-dock="left"]) .wv-main { flex-direction: column; }
   .wv-slot:is([data-summary-dock="right"], [data-summary-dock="left"]) .wv-summary {
     width: auto !important; max-width: none; height: auto; max-height: 40%;
@@ -5809,14 +5822,14 @@ body.is-popout .monitor-display,
 @container wvslot (max-height: 519px) {
   .wv-slot[data-summary-dock="bottom"] .wv-summary[data-sum-density="compact"]:not([hidden]) { height: clamp(64px, 24%, 108px); }
 }
-@container wvslot (max-width: 600px) {
+@container wvslot (max-width: 720px) or (max-aspect-ratio: 9/10) {
   .wv-slot:is([data-summary-dock="left"], [data-summary-dock="right"]) .wv-summary:not([hidden]) {
     max-width: none;
     height: clamp(68px, 24%, 116px);
     max-height: 31%;
   }
   .wv-slot:is([data-summary-dock="left"], [data-summary-dock="right"]) .wv-summary[data-sum-density="full"]:not([hidden]) {
-    height: clamp(118px, 34%, 240px);
+    height: clamp(140px, 36%, 320px);
     max-height: 44%;
   }
 }
@@ -6023,7 +6036,7 @@ body.is-popout .monitor-display,
   padding: 8px;
 }
 .panels-grid .pcard { container: account-card / size; overflow: clip; min-height: 0; gap: 6px; padding: 8px; }
-.panels-grid .pcard-extra { container-type: inline-size; overflow-y: auto; overflow-x: hidden; min-height: 0; flex: 1 1 auto; scrollbar-width: thin; scrollbar-color: var(--border-hi) transparent; }
+.panels-grid .pcard-extra { overflow-y: auto; overflow-x: hidden; min-height: 0; flex: 1 1 auto; scrollbar-width: thin; scrollbar-color: var(--border-hi) transparent; }
 .panels-grid .pcard-actions { flex: 0 0 auto; }
 .panels-grid .pcard-events .ev:nth-child(n+4) { display: none; }
 @container account-card (max-height: 355px) {
@@ -6946,7 +6959,7 @@ body.is-popout .monitor-display,
   .pcard .pcard-badge { display: inline-block; }
 }
 @container account-card (min-width: 620px) {
-  .pcard .pcard-events .ev:nth-child(n+2) { display: grid; }
+  .pcard .pcard-events .ev:not(.empty):nth-child(n+2) { display: grid; }
   .pcard .pcard-events .ev:nth-child(n+5) { display: none; }
   .pcard .pcard-stats > div:nth-child(n+5) { display: block; }
   .pcard .pcard-extra { display: flex; }
@@ -6956,7 +6969,7 @@ body.is-popout .monitor-display,
   .pcard .pcard-stats > div:nth-child(n+7) { display: none; }
 }
 @container account-card (min-width: 620px) and (min-height: 460px) {
-  .pcard .pcard-events .ev:nth-child(n+5) { display: grid; }
+  .pcard .pcard-events .ev:not(.empty):nth-child(n+5) { display: grid; }
   .pcard .pcard-events .ev:nth-child(n+8) { display: none; }
 }
 /* Papel de parede visível em Grade e Resumo das contas: o palco não pinta fundo e o desenho aparece nas margens e
@@ -6990,7 +7003,8 @@ body.is-popout .monitor-display,
 .panels-grid .pcard-extra { gap: 4px; }
 .panels-grid .pcard-extra .pcard-sec-title { margin: 0; line-height: 1.1; }
 @container account-card (min-width: 620px) {
-  .panels-grid .pcard .pcard-events .ev:nth-child(n+1) { display: grid; }
+  .panels-grid .pcard .pcard-events .ev:not(.empty):nth-child(n+1) { display: grid; }
+  .panels-grid .pcard .pcard-events .ev.empty { display: block; }
   .panels-grid .pcard .pcard-events {
     flex: 1 1 auto; gap: 2px; max-height: none; overflow-y: auto; overscroll-behavior: contain;
     scrollbar-width: thin; scrollbar-color: var(--border-hi) transparent;
@@ -7045,7 +7059,7 @@ body.is-popout .monitor-display,
 .pcard-spark .spark { height: clamp(22px, 2.6vh, 34px); }
 .spark, .pcard-spark > * { min-width: 0; }
 /* Janela estreita: gráficos do cartão acompanham a largura útil da área direita */
-@container (max-width: 300px) {
+@container account-card (max-width: 420px) {
   .pcard-extra .pcard-spark { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* Cartões e colunas nunca forçam a largura da tela */
@@ -7097,6 +7111,25 @@ body.is-popout .monitor-display,
 .sum-tile .hero-sub.hero-sess { margin-top: 2px; padding-top: 3px; }
 .sum-tile .hero-miss-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
 .sum-tile .hero-sprites { min-height: 26px; flex-wrap: wrap; }
+.sum-tile[data-sum-tile="catch"] { grid-column: auto; }
+.sum-tile.catch.has-miss { --hc: var(--shiny); }
+.sum-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; align-items: start; }
+.sum-half { min-width: 0; }
+.sum-half-shiny { padding-top: 4px; border-top: 1px dashed color-mix(in srgb, var(--hc) 35%, var(--border)); }
+.sum-half-shiny .hero-lbl { margin-bottom: 1px; }
+.sum-half-shiny .miss-tag { display: inline-block; margin-top: 2px; }
+.sum-split-compact { gap: 5px; padding-right: 0; }
+.sum-half-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; font-size: var(--fs-xs); }
+.sum-half:first-child .sum-half-head { padding-right: 18px; }
+.sum-half-head b { font-weight: 700; color: var(--text-strong); font-variant-numeric: tabular-nums; }
+.sum-bar { display: block; height: 4px; margin: 3px 0 4px; border-radius: 3px; background: color-mix(in srgb, var(--hc) 14%, var(--border)); overflow: hidden; }
+.sum-bar i { display: block; height: 100%; border-radius: 3px; background: var(--hc); }
+.sum-bar.shiny i { background: var(--shiny); }
+.sum-half-val { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 6px; min-height: 22px; }
+.sum-half-val .hero-val { font-size: clamp(16px, 9cqi, 22px); }
+.sum-half-val .hero-sprites { min-height: 22px; margin: 0; }
+.sum-half-val .hero-sprites img { width: 26px; height: 26px; }
+.sum-half-shiny { border-top-color: color-mix(in srgb, var(--shiny) 30%, var(--border)); }
 .sum-tile .spark { height: clamp(18px, 2.4vh, 30px); margin-top: 3px; }
 .sum-tile.kills { --hc: var(--green-hi); }
 .sum-tile.time { --hc: var(--accent-hi); }

@@ -1053,9 +1053,18 @@ test('cartões ocultam, recolhem, alternam resumo e registro preserva cores dist
     await click('#btnGridSummaryDensity');
     assert.equal(doc.querySelector('#wv-summary-1 .sum-tools'), null);
     assert.equal(doc.querySelector('#wv-summary-1 .sum-closed'), null);
-    assert.equal(doc.querySelectorAll('#wv-summary-1 .sum-tile .spark').length, 3);
-    const capTileText = element('#wv-summary-1 .sum-tile[data-sum-tile="catch"]').textContent;
-    assert.equal((capTileText.match(/sem capturas ainda/gi) || []).length, 1);
+    assert.equal(doc.querySelectorAll('#wv-summary-1 .sum-tile .spark').length, 2);
+    assert.ok(doc.querySelector('#wv-summary-1 .wv-sum-poke .wv-sum-uptime [data-sum-uptime]'));
+    assert.equal(doc.querySelector('#wv-summary-1 .sum-tile[data-sum-tile="uptime"]'), null);
+    assert.equal(doc.querySelector('#wv-summary-1 .sum-tile[data-sum-tile="shiny"]'), null);
+    const capTile = element('#wv-summary-1 .sum-tile[data-sum-tile="catch"]');
+    assert.ok(capTile.querySelector('.sum-split-compact'));
+    assert.equal(capTile.querySelectorAll('.sum-bar').length, 2);
+    assert.equal((capTile.textContent.match(/sem capturas ainda/gi) || []).length, 1);
+    const killsTileText = element('#wv-summary-1 .sum-tile[data-sum-tile="kills"]').textContent;
+    assert.equal(killsTileText.includes('/abate'), false);
+    const allTileText = element('#wv-summary-1 .sum-tiles').textContent;
+    assert.equal(/\bab\/cap\b|Trein\.|Cap\/abate/.test(allTileText), false);
 
     await click('#wv-summary-1 .sum-x[data-sum-id="xp"]');
     assert.equal(doc.querySelector('#wv-summary-1 .sum-tile[data-sum-tile="xp"]'), null);
