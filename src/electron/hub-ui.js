@@ -3209,7 +3209,7 @@
                 box.innerHTML = `<div class="monitor-summary-frame"><div class="monitor-summary"></div>
                   <div class="monitor-events-resizer" data-events-resize="${acc}" data-monitor-block="events" role="separator" aria-orientation="horizontal" title="Arraste para regular a altura dos eventos (duplo clique restaura)"></div>
                   <div class="monitor-events" data-monitor-block="events"><div class="monitor-events-space">
-                  <div class="wv-sum-sec wv-sum-sec-events"><span>Eventos recentes</span><button type="button" class="wv-ev-pvp-toggle" data-ev-f="pvp" aria-pressed="false" title="Mostrar ou ocultar eventos e notificações da fila de PvP em Eventos recentes"></button></div><ul class="wv-sum-events"></ul></div></div></div>`;
+                  <div class="wv-sum-sec wv-sum-sec-events"><button type="button" class="wv-ev-pvp-toggle" data-ev-f="pvp" aria-pressed="false" title="Mostrar ou ocultar eventos e notificações da fila de PvP"></button></div><ul class="wv-sum-events"></ul></div></div></div>`;
                 content = box.querySelector('.monitor-summary');
                 delete box.dataset.sig;
             }
@@ -3228,7 +3228,8 @@
                 eventsList.dataset.sig = eventsSig;
                 eventsList.innerHTML = evs.map((e) => {
                     const meta = classifyLogEntry(e);
-                    return `<li class="ev ${esc(meta.vKind)}" data-acc="${acc}" data-acc-color="${esc(accColor)}" data-event-time="${Number(e.ts) || 0}">${IC(meta.icon)}<span class="ev-latest-label">Mais recente</span><span class="ev-text" title="${esc(meta.cleanText)}">${evTextHtml(meta.cleanText)}</span><time>${relTime(e.ts)}</time></li>`;
+                    const evLine = meta.cleanText.replace(/\.\s*Placar da sessão:.*$/i, '');
+                    return `<li class="ev ${esc(meta.vKind)}" data-acc="${acc}" data-acc-color="${esc(accColor)}" data-event-time="${Number(e.ts) || 0}">${IC(meta.icon)}<span class="ev-latest-label">Mais recente</span><span class="ev-text" title="${esc(meta.cleanText)}">${evTextHtml(evLine)}</span><time>${relTime(e.ts)}</time></li>`;
                 }).join('') || '<li class="ev empty">Nenhum evento dos tipos selecionados.</li>';
             }
 
@@ -3285,6 +3286,25 @@
                 : '';
             const buffsInPoke = density === 'full' && !stagePrefs.hidden.includes('poke');
 
+            let pvpHtml = '';
+            if (showPvp) {
+                const recent = (pvpMon?.recent || []).map((win) => win ? 'Vitória' : 'Derrota').join(', ');
+                const net = Number(pvpMon?.netPr || 0);
+                const score = pvpMon?.games > 0
+                    ? `<span class="pvp-score" title="${recent ? `Últimas partidas: ${recent}. ` : ''}Saldo: ${net >= 0 ? '+' : ''}${Math.round(net)} PR"><span class="pvp-w" aria-label="vitórias">✓ ${fmtNum(pvpMon.wins)}</span> <span class="pvp-l" aria-label="derrotas">✗ ${fmtNum(pvpMon.losses)}</span></span>`
+                    : '';
+                const pill = pvpQueued
+                    ? '<span class="pvp-pill on">Na fila</span>'
+                    : (pvpQueueCfg ? '<span class="pvp-pill wait">Aguardando</span>' : '<span class="pvp-pill off">Fora da fila</span>');
+                pvpHtml = `<div class="wv-sum-pvp" data-monitor-block="pvp">
+                  <span class="pvp-ttl">${IC('swords')}PvP</span>${pvpMon?.rankLabel ? `<b class="pvp-rank" data-liga="${String(pvpMon.rankLabel).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '')}">${escapeHtml(pvpMon.rankLabel)}</b>` : ''}${pvpPr > 0 ? `<b class="pvp-pr">${fmtNum(pvpPr)} PR</b>` : ''}${score}${pill}<button type="button" class="wv-pvp-hide" data-monitor-hide="pvp" title="Ocultar barra de PvP (reative em Exibir)" aria-label="Ocultar barra de PvP">×</button>
+                </div>`;
+            }
+
+            const pokeFootHtml = buffsInPoke && (buffsSection || pvpHtml)
+                ? `<div class="wv-sum-poke-foot">${buffsSection}${pvpHtml}</div>`
+                : '';
+
             const capPctStr = m.kills > 0 ? `${String(Number(m.capturePerKillPct.toFixed(1))).replace('.', ',')}%` : '-';
             const pokeBarsHtml = `<div class="wv-sum-bar-row" data-sum-hp-row title="${esc(hpTip)}"><span class="wv-sum-bar-lbl">HP</span><div class="wv-sum-hp"><i data-sum-hp-bar style="width:${pct}%;background:${hpColor}"></i></div><span class="wv-sum-bar-pct" data-sum-hp-pct>${pk ? `${pct}%` : '-'}</span></div>`
                 + (xpPct === null ? '' : `<div class="wv-sum-bar-row" data-sum-xp-row title="${esc(xpTip)}"><span class="wv-sum-bar-lbl">XP</span><div class="wv-sum-xp"><i data-sum-xp-bar style="width:${xpPct.toFixed(1)}%"></i></div><span class="wv-sum-bar-pct" data-sum-xp-pct>${Math.round(xpPct)}%</span></div>`);
@@ -3296,7 +3316,7 @@
                   <div class="wv-sum-poke-name">${pk ? `${pk.shiny ? '★ ' : ''}${escapeHtml(pk.name)} Nv ${pk.level}` : 'Aguardando Pokémon'}</div>
                   ${pokeBarsHtml}
                 </div>
-                ${buffsInPoke ? buffsSection : ''}
+                ${pokeFootHtml}
               </div>`;
 
             if (density === 'compact') {
@@ -3331,24 +3351,10 @@
             // Todos os números de desempenho do painel, em quadros que a pessoa fecha (X), reorganiza e liga/desliga gráficos.
             const tilesHtml = sumPanelHtml({ acc, st, m, hd, graphs, killsPerMin, inv: inventoryTotals(s) });
 
-            let pvpHtml = '';
-            if (showPvp) {
-                const recent = (pvpMon?.recent || []).map((win) => win ? 'Vitória' : 'Derrota').join(', ');
-                const net = Number(pvpMon?.netPr || 0);
-                const score = pvpMon?.games > 0
-                    ? `<span class="pvp-score" title="${recent ? `Últimas partidas: ${recent}. ` : ''}Saldo: ${net >= 0 ? '+' : ''}${Math.round(net)} PR"><span class="pvp-w" aria-label="vitórias">✓ ${fmtNum(pvpMon.wins)}</span> <span class="pvp-l" aria-label="derrotas">✗ ${fmtNum(pvpMon.losses)}</span></span>`
-                    : '';
-                const pill = pvpQueued
-                    ? '<span class="pvp-pill on">Na fila</span>'
-                    : (pvpQueueCfg ? '<span class="pvp-pill wait">Aguardando</span>' : '<span class="pvp-pill off">Fora da fila</span>');
-                pvpHtml = `<div class="wv-sum-pvp" data-monitor-block="pvp">
-                  <span class="pvp-ttl">${IC('swords')}PvP</span>${pvpMon?.rankLabel ? `<b class="pvp-rank" data-liga="${String(pvpMon.rankLabel).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '')}">${escapeHtml(pvpMon.rankLabel)}</b>` : ''}${pvpPr > 0 ? `<b class="pvp-pr">${fmtNum(pvpPr)} PR</b>` : ''}${score}${pill}<button type="button" class="wv-pvp-hide" data-monitor-hide="pvp" title="Ocultar barra de PvP (reative em Exibir)" aria-label="Ocultar barra de PvP">×</button>
-                </div>`;
-            }
-
-            // Hierarquia: Pokémon + buffs do treinador > quadros de desempenho > linha compacta PvP + drops > eventos.
-            // Se o bloco do Pokémon estiver oculto em Exibir, os buffs ainda aparecem separados se ativos.
-            const metaRow = (pvpHtml || dropsHtml) ? `<div class="wv-sum-meta-row">${pvpHtml}${dropsHtml}</div>` : '';
+            // Hierarquia: Pokémon + buffs + PvP > quadros de desempenho > drops (se houver) > eventos.
+            // Se o bloco do Pokémon estiver oculto em Exibir, buffs e PvP ainda aparecem separados.
+            const trailingPvp = buffsInPoke ? '' : pvpHtml;
+            const metaRow = (trailingPvp || dropsHtml) ? `<div class="wv-sum-meta-row">${trailingPvp}${dropsHtml}</div>` : '';
             const nextFullHtml = `${pokeHtml}${tilesHtml}${buffsInPoke ? '' : buffsSection}${metaRow}`;
             if (content.__lastHtml !== nextFullHtml) {
                 content.__lastHtml = nextFullHtml;
@@ -3516,7 +3522,8 @@
                     durs.push(`<span class="kk" data-platform="kick" aria-label="${esc(`Kick ${kkTxt}`)}">${kkTxt}</span>`);
                 }
                 const durHtml = durs.length ? durs.join(' ') : '-';
-                return `<span class="pbuff ${k}${off ? ' off' : ''}" title="${esc(tip)}"><b>${label}<em class="pbuff-times">${durHtml}</em></b></span>`;
+                const buffIcon = k === 'xp' ? 'bolt' : k === 'catch' ? 'pokeball' : 'sparkles';
+                return `<span class="pbuff ${k}${off ? ' off' : ''}" title="${esc(tip)}" aria-label="${esc(label)}"><b><span class="pbuff-ico" aria-hidden="true">${IC(buffIcon)}</span><em class="pbuff-times">${durHtml}</em></b></span>`;
             }
             return `<span class="pbuff ${k}" title="${esc(tip)}"><b>${label}</b><i><u style="width:${pct.toFixed(0)}%"></u></i><small>${escapeHtml(val)}</small></span>`;
         }).join('');

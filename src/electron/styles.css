@@ -57,7 +57,7 @@
   --sem-kick: #53fc18;
   --sem-kick-text: #7bff4d;
   --sem-xp: #38bdf8;
-  --sem-catch-buff: #fb923c;
+  --sem-catch-buff: #2dd4bf;
   --sem-shiny: #facc15;
   --buff-xp: #38bdf8;
   --buff-catch: #fb923c;
@@ -5253,15 +5253,39 @@ button.btn.claim-btn.claim-ready {
 
 /* Hierarquia do resumo (visão completa): o Pokémon é o bloco maior; os buffs viram uma faixa fina. */
 .wv-summary[data-sum-density="full"] .wv-sum-poke { flex-wrap: wrap; gap: 6px 9px; padding: 7px 9px; border-radius: var(--r-lg, var(--r-md)); }
+.wv-sum-poke .wv-sum-poke-foot {
+  flex: 1 0 100%;
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 7px;
+  margin-top: 2px;
+  padding: 5px 0 0;
+  border-top: 1px dashed color-mix(in srgb, var(--border-hi) 65%, transparent);
+}
+.wv-sum-poke .wv-sum-poke-foot .wv-sum-buffs {
+  flex: 0 1 auto;
+  width: auto;
+  margin-top: 0;
+  padding: 0;
+  border: 0;
+}
+.wv-sum-poke .wv-sum-poke-foot .wv-sum-pvp {
+  margin-left: auto;
+  flex: 0 1 auto;
+  padding: 1px 7px;
+  min-height: 22px;
+}
 .wv-sum-poke .wv-sum-buffs {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   flex: 1 0 100%;
   width: 100%;
-  gap: 6px;
+  gap: 5px;
   margin-top: 2px;
-  padding: 6px 0 0;
+  padding: 5px 0 0;
   border: 0;
   border-top: 1px dashed color-mix(in srgb, var(--border-hi) 65%, transparent);
   border-radius: 0;
@@ -5272,8 +5296,8 @@ button.btn.claim-btn.claim-ready {
   display: inline-flex;
   flex-direction: row;
   align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
+  gap: 4px;
+  padding: 2px 6px;
   border-radius: var(--r-md);
   border: 1px solid color-mix(in srgb, var(--bc) 38%, var(--border));
   background: color-mix(in srgb, var(--bc) 10%, var(--bg-deep));
@@ -5281,15 +5305,15 @@ button.btn.claim-btn.claim-ready {
 .wv-sum-poke .wv-sum-buffs .pbuff.xp { --bc: var(--sem-xp); }
 .wv-sum-poke .wv-sum-buffs .pbuff.catch { --bc: var(--sem-catch-buff); }
 .wv-sum-poke .wv-sum-buffs .pbuff.shiny { --bc: var(--sem-shiny); }
-.wv-sum-poke .wv-sum-buffs .pbuff::before {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--bc);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--bc) 75%, transparent);
+.wv-sum-poke .wv-sum-buffs .pbuff::before { display: none; }
+.wv-sum-poke .wv-sum-buffs .pbuff-ico {
+  display: inline-flex;
+  align-items: center;
+  color: var(--bc);
   flex-shrink: 0;
 }
+.wv-sum-poke .wv-sum-buffs .pbuff-ico .ico { width: 12px; height: 12px; }
+.wv-sum-poke .wv-sum-buffs .pbuff.off .pbuff-ico { color: var(--dim); }
 .wv-sum-poke .wv-sum-buffs .pbuff b {
   display: inline-flex;
   justify-content: flex-start;
@@ -6015,7 +6039,7 @@ body.is-popout .monitor-display,
 .monitor-events-space .wv-sum-sec-events {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 6px;
   height: var(--event-heading-height);
   line-height: var(--event-heading-height);
@@ -6659,12 +6683,12 @@ body.is-popout .monitor-display,
 }
 :root:not([data-fx="off"]) :is(.wv-slot, .pcard) { border-radius: var(--px-r-box); box-shadow: 2px 2px 0 0 var(--px-drop), inset 0 0 0 1px var(--px-inner); }
 :root:not([data-fx="off"]) :is(.sum-tile, .wv-sum-poke, .hero) {
-  border: 2px solid var(--px-edge-box);
+  border: 2px solid color-mix(in srgb, var(--hc, var(--px-edge-box)) 46%, var(--px-edge-box));
   border-radius: var(--px-r-box);
-  box-shadow: 2px 2px 0 0 var(--px-drop), inset 0 1px 0 0 var(--px-hl), inset 0 0 0 1px var(--px-inner);
+  box-shadow: 2px 2px 0 0 var(--px-drop), inset 0 1px 0 0 var(--px-hl), inset 0 0 0 1px color-mix(in srgb, var(--hc, var(--px-inner)) 18%, var(--px-inner));
 }
-:root:not([data-fx="off"]) .wv-slot[data-acc-color] :is(.sum-tile, .wv-sum-poke) {
-  border-color: color-mix(in srgb, var(--acc-c, var(--px-edge-box)) 45%, var(--px-edge-box));
+:root:not([data-fx="off"]) .wv-slot[data-acc-color] .wv-sum-poke {
+  border-color: color-mix(in srgb, var(--acc-c, var(--px-edge-box)) 52%, var(--px-edge-box));
   box-shadow: 2px 2px 0 0 var(--px-drop), inset 0 1px 0 0 var(--px-hl), inset 0 0 0 1px color-mix(in srgb, var(--acc-c, var(--accent-hi)) 20%, transparent);
 }
 :root:not([data-fx="off"]) .hero:hover {
@@ -7194,7 +7218,7 @@ body.is-popout .monitor-display,
   .sum-tiles[data-sum-count="6"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 .sum-empty { grid-column: 1 / -1; padding: 8px; text-align: center; font-size: var(--fs-xs); color: var(--dim); }
-.sum-tile { display: flex; flex-direction: column; height: 100%; padding: 7px 9px 6px; gap: 1px; }
+.sum-tile { display: flex; flex-direction: column; height: 100%; padding: 6px 8px 5px; gap: 1px; }
 .sum-tile .hero-top { padding-right: 18px; }
 .sum-tile .hero-lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .sum-tile .hero-rate-pill { margin-left: auto; padding: 1px 6px; font-size: var(--fs-xs); white-space: nowrap; }
@@ -7209,8 +7233,8 @@ body.is-popout .monitor-display,
 .sum-half { min-width: 0; }
 .sum-half-shiny {
   position: relative;
-  margin: auto -9px -6px;
-  padding: 6px 9px 6px;
+  margin: auto -8px -5px;
+  padding: 5px 8px 5px;
   border-top: 1px dashed color-mix(in srgb, var(--shiny) 38%, var(--border));
   background: radial-gradient(ellipse 90% 100% at 15% 50%, color-mix(in srgb, var(--shiny) 12%, transparent), transparent 76%);
 }
