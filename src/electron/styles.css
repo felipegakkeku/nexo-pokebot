@@ -2297,6 +2297,12 @@ body:has(#activityDock) .toast-stack.pos-top-center {
 :root[data-accent="rosa"] { --accent: #be185d; --accent-hi: #ec4899; --accent-deep: #9d174d; --accent-text: #f9a8d4; }
 :root[data-accent="esmeralda"] { --accent: #047857; --accent-hi: #10b981; --accent-deep: #065f46; --accent-text: #6ee7b7; }
 :root[data-accent="laranja"] { --accent: #c2410c; --accent-hi: #f97316; --accent-deep: #9a3412; --accent-text: #fdba74; }
+:root[data-accent="vermelho"] { --accent: #b91c1c; --accent-hi: #ef4444; --accent-deep: #991b1b; --accent-text: #fca5a5; }
+:root[data-accent="amarelo"] { --accent: #a16207; --accent-hi: #eab308; --accent-deep: #854d0e; --accent-text: #fde047; }
+:root[data-accent="lima"] { --accent: #4d7c0f; --accent-hi: #84cc16; --accent-deep: #3f6212; --accent-text: #bef264; }
+:root[data-accent="turquesa"] { --accent: #0f766e; --accent-hi: #14b8a6; --accent-deep: #115e59; --accent-text: #5eead4; }
+:root[data-accent="magenta"] { --accent: #a21caf; --accent-hi: #d946ef; --accent-deep: #86198f; --accent-text: #f0abfc; }
+:root[data-accent="ardosia"] { --accent: #475569; --accent-hi: #94a3b8; --accent-deep: #334155; --accent-text: #cbd5e1; }
 
 /* ===== Base: números estáveis e foco visível ===== */
 body { font-variant-numeric: tabular-nums; }
@@ -2450,6 +2456,12 @@ kbd {
 .accent-sw[data-accent-pick="rosa"] { background: #ec4899; }
 .accent-sw[data-accent-pick="esmeralda"] { background: #10b981; }
 .accent-sw[data-accent-pick="laranja"] { background: #f97316; }
+.accent-sw[data-accent-pick="vermelho"] { background: #ef4444; }
+.accent-sw[data-accent-pick="amarelo"] { background: #eab308; }
+.accent-sw[data-accent-pick="lima"] { background: #84cc16; }
+.accent-sw[data-accent-pick="turquesa"] { background: #14b8a6; }
+.accent-sw[data-accent-pick="magenta"] { background: #d946ef; }
+.accent-sw[data-accent-pick="ardosia"] { background: #94a3b8; }
 .mini-seg { display: flex; background: var(--tile); border: 1px solid var(--border); border-radius: var(--r-md); padding: 2px; gap: 2px; }
 .mini-seg button { flex: 1; border: 0; background: transparent; color: var(--muted); padding: 5px 6px; border-radius: var(--r-sm); font: 600 var(--fs-sm) var(--font); cursor: pointer; }
 .mini-seg button:hover { color: var(--text); }
@@ -3336,6 +3348,12 @@ body.mh-compact .mh-row { grid-template-columns: 14px minmax(0, 1fr) 50px 28px 2
 [data-acc-color="rosa"] { --acc-c: #ec4899; --acc-fill: #be185d; --acc-deep: #9d174d; --acc-text: #f9a8d4; }
 [data-acc-color="esmeralda"] { --acc-c: #10b981; --acc-fill: #047857; --acc-deep: #065f46; --acc-text: #6ee7b7; }
 [data-acc-color="laranja"] { --acc-c: #f97316; --acc-fill: #c2410c; --acc-deep: #9a3412; --acc-text: #fdba74; }
+[data-acc-color="vermelho"] { --acc-c: #ef4444; --acc-fill: #b91c1c; --acc-deep: #991b1b; --acc-text: #fca5a5; }
+[data-acc-color="amarelo"] { --acc-c: #eab308; --acc-fill: #a16207; --acc-deep: #854d0e; --acc-text: #fde047; }
+[data-acc-color="lima"] { --acc-c: #84cc16; --acc-fill: #4d7c0f; --acc-deep: #3f6212; --acc-text: #bef264; }
+[data-acc-color="turquesa"] { --acc-c: #14b8a6; --acc-fill: #0f766e; --acc-deep: #115e59; --acc-text: #5eead4; }
+[data-acc-color="magenta"] { --acc-c: #d946ef; --acc-fill: #a21caf; --acc-deep: #86198f; --acc-text: #f0abfc; }
+[data-acc-color="ardosia"] { --acc-c: #94a3b8; --acc-fill: #475569; --acc-deep: #334155; --acc-text: #cbd5e1; }
 .acc-tab[data-acc-color] .acc-num { background: color-mix(in srgb, var(--acc-c) 22%, var(--raise)); color: var(--acc-text); }
 .acc-tab[data-acc-color].active .acc-num { background: var(--acc-fill); color: var(--on-accent); }
 .acc-tab[data-acc-color].active { border-color: var(--acc-c); box-shadow: inset 0 -2px 0 var(--acc-c); }
@@ -6739,10 +6757,11 @@ body.is-popout .monitor-display,
   size-adjust: 120%;
   unicode-range: U+0025, U+002B-002F, U+0030-0039, U+003A;
 }
-/* Pixelify Sans em todo o app; a fonte de apoio (do sistema) fica onde o pixel atrapalha a leitura. */
+/* Pixel só onde ele lê bem (títulos, rótulos de aba e números grandes); texto pequeno e corrido usa a fonte de apoio
+   do sistema, porque letras pixel abaixo de 14 px confundem C/G com O/B e a/o. */
 :root:not([data-fx="off"]) {
   --font-support: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-  --font: 'Nexo UI', var(--font-support);
+  --font: var(--font-support);
   --font-display: 'Nexo UI', var(--font-support);
 }
 :root:not([data-fx="off"]) :is(.hero-val, .sl-kpi b, .eff-chip b, .pcard-stats dd, .kpi .val) { font-variant-numeric: tabular-nums; }
@@ -6754,6 +6773,9 @@ body.is-popout .monitor-display,
 /* Controles herdam a fonte do app (antes o navegador usava a fonte do sistema neles) */
 :root:not([data-fx="off"]) :is(button, input, select, textarea, optgroup, option, label, summary) {
   font-family: var(--font);
+}
+:root:not([data-fx="off"]) :is(.card > h3, .card-head-row h3, .cfg-group-title, .settings-section-head h3, .subtabs button, .settings-nav button, .acc-tab .acc-name, .wv-title, .pcard-nick, .sl-hero h2, .sl-poke-name, .wv-placeholder-title, .ov-head h2, .hero-val, .sl-kpi b, .kpi .val, .acc-num, .wv-account-number) {
+  font-family: var(--font-display);
 }
 /* Fonte de apoio só onde há texto corrido ou técnico */
 :root:not([data-fx="off"]) :is(.tip-pop, .toast, .log-line, #logBox, .field-hint, .hint, .hint-text, .hero-sub, pre, code, kbd) {
@@ -6767,8 +6789,7 @@ body.is-popout .monitor-display,
 }
 /* Contorno escuro de 1 px nos valores numéricos (legibilidade). text-shadow não tem blur, então é barato. */
 :root:not([data-fx="off"]) :is(
-  .hero-val, .sl-kpi b, .eff-chip b, .pcard-stats dd, .kpi .val, .acc-num, .wv-account-number,
-  .log-count, .bell-count, .sound-event-vol-val, b.pvp-rank, .pcard-hp-txt
+  .hero-val, .sl-kpi b, .acc-num, .wv-account-number
 ) {
   text-shadow: -1px 0 var(--bg, #0b0d12), 1px 0 var(--bg, #0b0d12), 0 -1px var(--bg, #0b0d12), 0 1px var(--bg, #0b0d12),
     -1px -1px var(--bg, #0b0d12), 1px -1px var(--bg, #0b0d12), -1px 1px var(--bg, #0b0d12), 1px 1px var(--bg, #0b0d12);
@@ -7069,3 +7090,77 @@ body.is-popout .monitor-display,
 .sl-side .sl-buffs.buff-manager .bm-kind em, .sl-buffs.buff-manager .bm-time small { display: none; }
 .sl-side .sl-buffs.buff-manager .bm-kind { text-overflow: ellipsis; gap: 4px; }
 .sl-side .sl-buffs.buff-manager .bm-time { min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+
+/* Conta parada: o quadro vazio mostra o que ficou guardado (recordes e última leitura) */
+.wv-placeholder-stats .ph-offline-head { flex: 1 0 100%; text-align: center; font-size: var(--fs-xs); font-weight: 700; color: var(--dim); text-transform: uppercase; letter-spacing: .04em; }
+.wv-placeholder-stats { max-width: 560px; }
+
+/* Números pequenos dos cartões usam a fonte de apoio (pixel só em número grande) */
+:root:not([data-fx="off"]) .pcard-stats dd { font-family: var(--font-support); }
+
+/* Abas das contas enxutas: só a ativa mostra nome e status; as outras ficam com número e foto do Pokémon (o nome vem no title) */
+.account-tabs { display: flex; grid-template-columns: none; gap: 6px; max-width: none; align-items: stretch; }
+.account-tabs > .acc-tab-wrap { position: relative; display: flex; flex: 0 0 auto; min-width: 0; }
+.account-tabs > .acc-tab-wrap:has(.acc-tab.active) { flex: 1 1 0; max-width: 300px; }
+.account-tabs .acc-tab { width: auto; flex: 1 1 auto; }
+.account-tabs .acc-tab:not(.active) .acc-meta { display: none; }
+.account-tabs .acc-tab:not(.active) { padding-right: 8px; }
+.account-tabs .acc-tab:not(.active) .acc-avatar { display: inline-flex; }
+.account-tabs .acc-tab:not(.active)::after { display: none; }
+@media (max-width: 1000px) { .account-tabs .acc-tab:not(.active) .acc-avatar { display: none; } }
+
+/* ===== Estabilidade de layout: nada muda de tamanho ao passar o mouse ===== */
+/* Modos: só o ativo mostra o nome; os outros têm title e ícone (sem expandir no hover e empurrar a barra) */
+.window-bar .view-mode-buttons:is(:hover, :focus-within) .seg-btn:not(.active) .seg-label { max-width: 0; opacity: 0; margin-left: 0; }
+/* Hunt do cabeçalho da Grade fica visível quando há largura (o container já o esconde quando falta) */
+.workspace.mode-grid .wv-slot .wv-hunt { max-width: 260px; opacity: 1; }
+/* Eventos do resumo e do cartão: altura fixa, sem crescer no hover */
+.wv-slot:is(:hover, :focus-within) .wv-sum-events { max-height: 66px; }
+@container account-card (min-width: 620px) {
+  .panels-grid .pcard:is(:hover, :focus-within) .pcard-events { max-height: 66px; }
+}
+/* Abas: a ativa mostra o status sempre; nenhuma aba cresce no hover */
+.acc-tab:hover, .acc-tab:focus-visible { max-width: none; }
+.acc-tab.active .acc-sub { max-width: 190px; opacity: 1; }
+.acc-tab:not(.active):hover .acc-sub { max-width: 0; opacity: 0; }
+/* HUD do jogo: não captura clique fora dos próprios botões, então não bloqueia o jogo por baixo */
+.wv-hud { pointer-events: none; }
+.wv-hud :is(.hud-btn, .hud-grip, .hud-warn, .hud-inv, button, a) { pointer-events: auto; }
+.wv-hud:hover { opacity: 0.92; }
+
+/* ===== Movimento contínuo só com data-fx="on": lite e off ficam parados ===== */
+:root:not([data-fx="on"]) :is(.acc-audio.is-playing, .btn.slot-audio.is-playing svg, .watch-chip.watching, .top-icon.has-alerts .ico, .toast-card-art img, .toast-card-art .sparkle) { animation: none; }
+:root:not([data-fx="on"]) [data-habitat] :is(.wv-sum-poke, .sl-poke, .pcard-poke)::after { animation: none; }
+/* Sem will-change permanente nas faixas de brilho */
+:root[data-fx="on"] :is(.wv-slot.slot-active .wv-bar, .pcard.active .pcard-head)::after,
+:root[data-fx="on"] button.btn.primary:not(:disabled)::after { will-change: auto; }
+
+/* ===== Par label + dica (.tip-row): a dica é irmã do label, não filha ===== */
+.tip-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.tip-row > .toggle-item, .tip-row > label { flex: 1 1 auto; min-width: 0; }
+.tip-row > .tip { margin-left: 0; flex: 0 0 auto; }
+.tip-row:not(:has(input:checked)) + .dep-block { display: none; }
+.dep-block .toggle-item { flex-wrap: wrap; }
+
+/* ===== Confirmação reutilizável (nexoConfirm) ===== */
+.nx-confirm {
+  width: min(440px, calc(100vw - 32px)); padding: 18px 20px; border: 1px solid var(--border-hi); border-radius: var(--r-lg);
+  background: var(--card-hi); color: var(--text); box-shadow: 0 16px 48px rgb(0 0 0 / .55);
+}
+.nx-confirm::backdrop { background: rgb(4 6 12 / .72); }
+.nx-confirm.danger { border-color: color-mix(in srgb, var(--red) 55%, var(--border-hi)); }
+.nx-confirm-title { margin: 0 0 8px; font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 700; color: var(--text-strong); }
+.nx-confirm.danger .nx-confirm-title { color: var(--err-text); }
+.nx-confirm-msg { display: flex; flex-direction: column; gap: 6px; font-family: var(--font-support); font-size: var(--fs-md); line-height: 1.45; color: var(--text-soft); }
+.nx-confirm-msg p { margin: 0; }
+.nx-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.nx-confirm-actions .btn.danger { background: color-mix(in srgb, var(--red) 80%, #000); border-color: var(--red); color: #fff; }
+
+/* ===== Som da aba: botão real ao lado da aba ativa; some nas outras para a barra ficar enxuta ===== */
+.acc-tab-wrap .acc-audio { border: 0; background: transparent; padding: 0; cursor: pointer; margin-left: 2px; }
+.account-tabs > .acc-tab-wrap:not(:has(.acc-tab.active)) .acc-audio { display: none; }
+.acc-audio:focus-visible, .mh-row:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 1px; }
+@media (min-width: 1181px) and (max-width: 1700px) { .acc-tab-wrap .acc-audio { display: none; } }
+
+/* ===== Mini-HUD: a linha leva a cor da conta ===== */
+.mh-row[data-acc-color] { border-left: 3px solid var(--acc-c); }

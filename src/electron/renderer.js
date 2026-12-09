@@ -702,7 +702,8 @@ function applyAccountTabOrder() {
     const order = getEffectiveAccountOrder();
     order.forEach((acc, idx) => {
         const tab = document.querySelector(`.acc-tab[data-acc="${acc}"]`);
-        if (tab) tab.style.order = String(idx);
+        const slot = tab?.closest('.acc-tab-wrap') || tab;
+        if (slot) slot.style.order = String(idx);
     });
     const selTop = $('accSortSelect');
     if (selTop && selTop.value !== accSortMode) selTop.value = accSortMode;
@@ -2131,6 +2132,71 @@ async function claimTwitchChest(channel, acc = activeAccount, btn = null) {
     return res;
 }
 
+// Confirmação reutilizável no lugar de window.confirm: um único <dialog class="nx-confirm"> criado sob demanda.
+// Devolve Promise<boolean>; o foco inicia no botão seguro (cancelar) e Esc cancela.
+let nexoConfirmDialog = null;
+let nexoConfirmSettle = null;
+function nexoConfirm({ title = 'Confirmar', message = '', confirmLabel = 'Confirmar', cancelLabel = 'Cancelar', danger = false } = {}) {
+    const tr = (text) => (window.nexoI18n ? window.nexoI18n.t(text) : text);
+    if (!nexoConfirmDialog || !nexoConfirmDialog.isConnected) {
+        const dialog = document.createElement('dialog');
+        dialog.className = 'nx-confirm';
+        dialog.setAttribute('aria-labelledby', 'nxConfirmTitle');
+        dialog.setAttribute('aria-describedby', 'nxConfirmMsg');
+        const heading = document.createElement('h2');
+        heading.className = 'nx-confirm-title';
+        heading.id = 'nxConfirmTitle';
+        const body = document.createElement('div');
+        body.className = 'nx-confirm-msg';
+        body.id = 'nxConfirmMsg';
+        const actions = document.createElement('div');
+        actions.className = 'nx-confirm-actions';
+        const cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.className = 'btn';
+        cancel.dataset.nxConfirm = 'cancel';
+        cancel.autofocus = true;
+        const ok = document.createElement('button');
+        ok.type = 'button';
+        ok.dataset.nxConfirm = 'ok';
+        actions.append(cancel, ok);
+        dialog.append(heading, body, actions);
+        dialog.addEventListener('click', (ev) => {
+            const choice = ev.target.closest('[data-nx-confirm]')?.dataset.nxConfirm;
+            if (choice) dialog.close(choice);
+        });
+        dialog.addEventListener('close', () => {
+            const settle = nexoConfirmSettle;
+            nexoConfirmSettle = null;
+            if (settle) settle(dialog.returnValue === 'ok');
+        });
+        document.body.append(dialog);
+        nexoConfirmDialog = dialog;
+    }
+    const dialog = nexoConfirmDialog;
+    // Uma confirmação nova cancela a anterior que ainda estivesse aberta.
+    if (dialog.open) dialog.close('cancel');
+    const cancelBtn = dialog.querySelector('[data-nx-confirm="cancel"]');
+    const okBtn = dialog.querySelector('[data-nx-confirm="ok"]');
+    dialog.querySelector('.nx-confirm-title').textContent = tr(title);
+    const lines = (Array.isArray(message) ? message : String(message).split('\n')).map((line) => String(line).trim()).filter(Boolean);
+    dialog.querySelector('.nx-confirm-msg').replaceChildren(...lines.map((line) => {
+        const p = document.createElement('p');
+        p.textContent = tr(line);
+        return p;
+    }));
+    cancelBtn.textContent = tr(cancelLabel);
+    okBtn.textContent = tr(confirmLabel);
+    okBtn.className = danger ? 'btn danger' : 'btn primary';
+    dialog.classList.toggle('danger', Boolean(danger));
+    dialog.returnValue = '';
+    return new Promise((resolve) => {
+        nexoConfirmSettle = resolve;
+        dialog.showModal();
+        cancelBtn.focus();
+    });
+}
+
 function setConfigDirty(dirty) {
     const acc = configAccount();
     dirtyByAcc[acc] = dirty;
@@ -2448,6 +2514,8 @@ function renderTopTabsAndSlots() {
         const tabBtn = document.querySelector(`.acc-tab[data-acc="${acc}"]`);
         if (tabBtn) {
             tabBtn.classList.toggle('has-mode-warn', warns.length > 0);
+            const tabTitle = `Conta ${acc} · ${nick} · ${stLabel}`;
+            if (tabBtn.title !== tabTitle) tabBtn.title = tabTitle;
         }
         const dot = $(`dot-${acc}`);
         setClass(dot, `acc-dot ${status}`);
@@ -2536,9 +2604,24 @@ function renderTopTabsAndSlots() {
                         phStats.dataset.signature = markup;
                         phStats.innerHTML = markup;
                     }
-                } else if (phStats.childElementCount) {
-                    delete phStats.dataset.signature;
-                    phStats.replaceChildren();
+                } else {
+                    // Conta parada: em vez de um quadro vazio, mostra o que ficou guardado (recordes e última leitura).
+                    let rec = {};
+                    try { rec = JSON.parse(localStorage.getItem('nexo.records.v1') || '{}')[String(acc)] || {}; } catch { rec = {}; }
+                    const st = s?.stats || {};
+                    const chips = [];
+                    if (rec.xpH > 0) chips.push(`<span class="mini-stat" title="Maior XP/h registrado">Recorde XP/h: <b>${fmtNum(rec.xpH)}</b></span>`);
+                    if (rec.profitH > 0) chips.push(`<span class="mini-stat" title="Maior lucro/h registrado">Recorde lucro/h: <b>${fmtNum(rec.profitH)}</b></span>`);
+                    if (rec.capPct > 0) chips.push(`<span class="mini-stat" title="Melhor taxa de captura por abate">Cap/abate: <b>${String(rec.capPct).replace('.', ',')}%</b></span>`);
+                    if (rec.noDeathStreak > 0) chips.push(`<span class="mini-stat" title="Maior sequência sem morrer">Sem morte: <b>${fmtNum(rec.noDeathStreak)}</b></span>`);
+                    if (Number(st.kills) > 0) chips.push(`<span class="mini-stat" title="Última leitura desta conta">Abates: <b>${fmtNum(st.kills)}</b> · Capturas: <b>${fmtNum(st.captures || 0)}</b></span>`);
+                    const markup = chips.length
+                        ? `<div class="ph-offline-head">Guardado desta conta</div>${chips.join('')}`
+                        : '';
+                    if (phStats.dataset.signature !== markup) {
+                        if (markup) { phStats.dataset.signature = markup; phStats.innerHTML = markup; }
+                        else { delete phStats.dataset.signature; phStats.replaceChildren(); }
+                    }
                 }
             }
         }
@@ -2937,11 +3020,7 @@ function renderActiveAccountPanel() {
             .join('');
     }
 
-    if (isPanelVisible($('trainerCard'))) renderTrainerCard(data);
-    if (isPanelVisible($('sniperCard'))) renderSniperCard(data);
-    if (isPanelVisible($('auctionCard') || $('auctionLot')?.closest('.card') || $('tab-automation'))) {
-        renderAuctionCard(data.auction, activeAccount);
-    }
+    renderConfigCards();
     if (isPanelVisible($('advisorCard'))) renderAdvisorCard(data);
     renderGameIntel(data);
 
@@ -2950,7 +3029,31 @@ function renderActiveAccountPanel() {
     renderActivity(data);
 }
 
-function renderTrainerCard(data) {
+// Cartões de configuração (Treinador, Leilão, Sniper, Prey/Coleção, Utilidades) leem e gravam a conta
+// do seletor "Editar conta" quando as Configurações estão abertas; fora delas, a conta ativa.
+let configCardsAccount = 0;
+const sendConfigAction = (action, payload) => sendAction(action, payload, configAccount());
+const runConfigAction = (action, payload, label) => runGameAction(action, payload, label, configAccount());
+function renderConfigCards() {
+    const acc = configAccount();
+    const data = snapshots[acc];
+    if (!data) return;
+    if (acc !== configCardsAccount) {
+        configCardsAccount = acc;
+        if (sniperRuleEdit) setSniperRuleEditor();
+        updateSniperSaveControls();
+    }
+    if (isPanelVisible($('trainerCard'))) renderTrainerCard(data, acc);
+    if (isPanelVisible($('sniperCard'))) renderSniperCard(data, acc);
+    if (isPanelVisible($('auctionCard') || $('auctionLot')?.closest('.card') || $('tab-automation'))) {
+        renderAuctionCard(data.auction, acc);
+    }
+    if (isPanelVisible($('preyCollectCard')) || isPanelVisible($('utilitiesCard')) || isPanelVisible($('sniperCard'))) {
+        renderAutomationExtras(data, acc);
+    }
+}
+
+function renderTrainerCard(data, acc = configAccount()) {
     const tr = data?.xpTrainer;
     const cfg = data?.config || {};
     if (!tr) return;
@@ -2981,10 +3084,10 @@ function renderTrainerCard(data) {
     if (sel && document.activeElement !== sel) {
         const queuedIds = new Set((tr.queue || []).map((q) => String(q.pokemonId)));
         const selList = pokes.filter((p) => !queuedIds.has(String(p.id)));
-        const selSig = `${activeAccount}|${selList.map((p) => `${p.id}:${p.level}:${p.location}`).join(';')}`;
+        const selSig = `${acc}|${selList.map((p) => `${p.id}:${p.level}:${p.location}`).join(';')}`;
         if (sel.dataset.sig !== selSig) {
-            const accountChanged = sel.dataset.account !== String(activeAccount);
-            sel.dataset.account = String(activeAccount);
+            const accountChanged = sel.dataset.account !== String(acc);
+            sel.dataset.account = String(acc);
             sel.dataset.sig = selSig;
             sel.placeholder = selList.length ? 'Buscar Pokémon' : (pokes.length ? 'Todos já estão na fila' : 'Conecte para listar Pokémon');
             window.nexoSearchPicker.update(sel, selList.map((p) => {
@@ -2995,7 +3098,7 @@ function renderTrainerCard(data) {
     }
 
     const qList = Array.isArray(tr.queue) ? tr.queue : [];
-    const trSig = `${activeAccount}|${tr.mode}|${tr.stepLevels}|${tr.currentStepCeiling}|${qList.map((q) => `${q.idStr}:${q.location}:${q.xpSharePct}:${q.level}:${q.targetLevel}:${q.hasExpShare}:${q.inHouse}:${q.isActive}:${q.done}`).join(';')}`;
+    const trSig = `${acc}|${tr.mode}|${tr.stepLevels}|${tr.currentStepCeiling}|${qList.map((q) => `${q.idStr}:${q.location}:${q.xpSharePct}:${q.level}:${q.targetLevel}:${q.hasExpShare}:${q.inHouse}:${q.isActive}:${q.done}`).join(';')}`;
     if (trSig !== lastTrainerSig) {
         lastTrainerSig = trSig;
         const ul = $('trainerQueueList');
@@ -3070,13 +3173,14 @@ function renderAuctionCard(auction, acc) {
 }
 
 function wireAuctionCard() {
-    const refresh = () => renderAuctionCard(snapshots[activeAccount]?.auction, activeAccount);
+    const refresh = () => renderAuctionCard(snapshots[configAccount()]?.auction, configAccount());
     const run = async (action, payload) => {
         if (auctionActionPending) return;
+        const acc = configAccount();
         auctionActionPending = true;
         refresh();
         try {
-            const result = await sendAction(action, payload);
+            const result = await sendAction(action, payload, acc);
             if (result?.ok) return;
         } catch { /* show feedback below */ }
         finally {
@@ -3091,16 +3195,19 @@ function wireAuctionCard() {
     });
     $('auctionMine')?.addEventListener('click', () => void run('auction-list', { mine: true }));
     $('auctionLot')?.addEventListener('change', refresh);
-    $('auctionBidForm')?.addEventListener('submit', (ev) => {
+    $('auctionBidForm')?.addEventListener('submit', async (ev) => {
         ev.preventDefault();
         if ($('auctionArm').disabled) return;
         const id = Number($('auctionLot').value);
         const cap = Number($('auctionCap').value);
-        const lot = snapshots[activeAccount]?.auction?.lots?.find((entry) => entry.id === id);
+        const lot = snapshots[configAccount()]?.auction?.lots?.find((entry) => entry.id === id);
         if (!lot || !Number.isSafeInteger(cap) || cap < 1) return;
-        if (window.confirm((window.nexoI18n ? window.nexoI18n.t(`Ativar lances de até ${fmtNum(cap)} Gemas no total para ${lot.name} (lote #${id})?`) : `Ativar lances de até ${fmtNum(cap)} Gemas no total para ${lot.name} (lote #${id})?`))) {
-            void run('auction-arm', { id, cap });
-        }
+        const accepted = await nexoConfirm({
+            title: 'Ativar lances',
+            message: `Ativar lances de até ${fmtNum(cap)} Gemas no total para ${lot.name} (lote #${id})?`,
+            confirmLabel: 'Ativar lances',
+        });
+        if (accepted) void run('auction-arm', { id, cap });
     });
     $('auctionStop')?.addEventListener('click', () => void run('auction-stop'));
 }
@@ -3129,14 +3236,14 @@ async function ensureSniperCatalogs(acc, catalogVersion) {
                 marketItems: res.marketItems,
                 marketSpecies: res.marketSpecies,
             };
-            if (acc === activeAccount && snapshots[acc]) renderSniperCard(snapshots[acc]);
+            if (acc === configAccount() && snapshots[acc]) renderSniperCard(snapshots[acc], acc);
         }
     } catch { /* ignore */ } finally {
         sniperCatalogsInFlight.delete(acc);
     }
 }
 
-function renderSniperCard(data) {
+function renderSniperCard(data, acc = configAccount()) {
     const sn = data?.sniper;
     const cfg = data?.config || {};
     if (!sn) return;
@@ -3155,12 +3262,12 @@ function renderSniperCard(data) {
     if (moEl && document.activeElement !== moEl) moEl.value = String(cfg.sniperMinOrbsReserve ?? 0);
 
     if (!Array.isArray(sn.marketItems) && sn.catalogVersion) {
-        void ensureSniperCatalogs(activeAccount, sn.catalogVersion);
+        void ensureSniperCatalogs(acc, sn.catalogVersion);
     }
-    const { marketItems: catList, marketSpecies: spList } = getSniperCatalogs(activeAccount);
+    const { marketItems: catList, marketSpecies: spList } = getSniperCatalogs(acc);
     for (const [id, entries] of [['sniperItemInput', catList], ['sniperPokeInput', spList]]) {
         const input = $(id);
-        const sig = `${activeAccount}:${entries.length}`;
+        const sig = `${acc}:${entries.length}`;
         if (!input || input.dataset.catalog === sig) continue;
         input.dataset.catalog = sig;
         window.nexoSearchPicker.update(input, entries.map(({ id, name }) => ({
@@ -3170,7 +3277,7 @@ function renderSniperCard(data) {
 
     const rules = Array.isArray(sn.rules) ? sn.rules : [];
     const hits = Array.isArray(sn.recentHits) ? sn.recentHits : [];
-    const snSig = `${activeAccount}|${JSON.stringify(rules)}|${hits.length}:${hits[0]?.ts || 0}:${hits.slice(0, 6).map((h) => h.status || '').join(',')}`;
+    const snSig = `${acc}|${JSON.stringify(rules)}|${hits.length}:${hits[0]?.ts || 0}:${hits.slice(0, 6).map((h) => h.status || '').join(',')}`;
     if (snSig !== lastSniperSig) {
         lastSniperSig = snSig;
         const rList = $('sniperRulesList');
@@ -3275,7 +3382,7 @@ function setSniperRuleEditor(rule = null) {
 }
 
 function updateSniperSaveControls() {
-    const saving = sniperRuleSaves.has(activeAccount);
+    const saving = sniperRuleSaves.has(configAccount());
     for (const control of document.querySelectorAll('.sniper-add-row input, .sniper-add-row select, .sniper-add-row button')) {
         control.disabled = saving;
     }
@@ -3648,11 +3755,11 @@ function buffManagerHtml(lv, { head = true } = {}) {
             else if (m <= Math.max(guardMin, scaleMin * 0.15)) state = 'low';
             const isNext = smartOn && on && st.nextKind === kind && !st.waitingPlatform;
             const timeTxt = !on
-                ? 'não coletado'
+                ? (head ? 'não coletado' : 'off')
                 : m <= 0
-                    ? 'sem buff'
+                    ? (head ? 'sem buff' : 'sem')
                     : `${formatBonusMins(m)}${smartOn ? ` <small>de ${targetH}h</small>` : ''}`;
-            html.push(`<div class="bm-row ${state}${isNext ? ' is-next' : ''}">`
+            html.push(`<div class="bm-row ${state}${isNext ? ' is-next' : ''}" title="${escapeHtml(kLabel)}: ${escapeHtml(on ? (m <= 0 ? 'sem buff' : formatBonusMins(m)) : 'não coletado')}">`
                 + `<span class="bm-kind"><i style="background:${color}"></i>${kLabel}${isNext ? '<em>próximo</em>' : ''}</span>`
                 + `<span class="bm-bar"><span style="width:${pct.toFixed(1)}%"></span></span>`
                 + `<span class="bm-time">${timeTxt}</span></div>`);
@@ -4339,7 +4446,7 @@ function showToast({
 
     const accNum = Number(account);
     const hasAcc = Number.isInteger(accNum) && ACCOUNTS.includes(accNum);
-    const accColor = hasAcc ? (window.nexoIcons?.accountAccent?.(accNum) || 'azul') : '';
+    const accColor = hasAcc ? (window.nexoIcons?.accountIdentity?.(accNum) || 'azul') : '';
 
     const item = document.createElement('div');
     setClass(item, `toast-item ${meta.tone}${hasAcc ? ' has-acc' : ''}${card ? ' has-card' : ''}${onClick ? ' actionable' : ''}`);
@@ -5094,21 +5201,21 @@ function getTeamChoices(data) {
         .map((p) => ({ id: p.id, name: p.name || `#${p.id}`, level: p.level || 0, refino: {} }));
 }
 
-async function runGameAction(action, payload = {}, label = '') {
-    const res = await sendAction(action, payload);
+async function runGameAction(action, payload = {}, label = '', acc = activeAccount) {
+    const res = await sendAction(action, payload, acc);
     if (res?.ok === false) {
         showToast({
             kind: 'error',
             title: label || 'Ação falhou',
             text: res.error || 'Não foi possível executar agora.',
-            account: activeAccount,
+            account: acc,
         });
     } else if (label) {
         showToast({
             kind: 'ok',
             title: label,
             text: res?.message || 'Comando enviado com sucesso.',
-            account: activeAccount,
+            account: acc,
         });
     }
     return res;
@@ -6057,7 +6164,7 @@ function renderEventsMetaCard(data) {
     }
 }
 
-function renderOwnListings(data) {
+function renderOwnListings(data, acc = configAccount()) {
     const gi = data?.gameIntel || {};
     const ol = gi.ownListings || null;
     const listEl = $('ownListingsList');
@@ -6087,7 +6194,7 @@ function renderOwnListings(data) {
     }
     if (cancelBatchBtn) cancelBatchBtn.disabled = undercutCount === 0;
 
-    const sig = `${activeAccount}|${listings.map((l) => `${l.id}:${l.price}:${l.floorPrice ?? ''}:${l.undercut ? 1 : 0}:${l.suggestedPrice ?? ''}`).join(';')}`;
+    const sig = `${acc}|${listings.map((l) => `${l.id}:${l.price}:${l.floorPrice ?? ''}:${l.undercut ? 1 : 0}:${l.suggestedPrice ?? ''}`).join(';')}`;
     if (sig === lastOwnListingsSig) return;
     lastOwnListingsSig = sig;
 
@@ -6117,7 +6224,7 @@ function renderOwnListings(data) {
     setHtml(listEl, html);
 }
 
-function renderAutomationExtras(data) {
+function renderAutomationExtras(data, acc = configAccount()) {
     const gi = data?.gameIntel || {};
     // Prey regions grid
     const pGrid = $('preyRegionsGrid');
@@ -6139,8 +6246,8 @@ function renderAutomationExtras(data) {
     if (acState) {
         const acRule = acState.regra && typeof acState.regra === 'object' ? acState.regra : acState;
         const autoVenda = acState.autoVendaDepot ?? acState.autoVenda ?? acState.ativo;
-        const isEditingAc = document.activeElement?.matches('#acLendario, #acShiny, #acAutoVendaDepot, #acPotencia, #acQualidade, #acNotaMin, #acPotencial, [data-ac-iv]') || Boolean(autoColUserDirtyByAcc[activeAccount]);
-        const acSig = `${activeAccount}|${JSON.stringify(acRule)}|${Boolean(autoVenda)}`;
+        const isEditingAc = document.activeElement?.matches('#acLendario, #acShiny, #acAutoVendaDepot, #acPotencia, #acQualidade, #acNotaMin, #acPotencial, [data-ac-iv]') || Boolean(autoColUserDirtyByAcc[acc]);
+        const acSig = `${acc}|${JSON.stringify(acRule)}|${Boolean(autoVenda)}`;
         if (!isEditingAc && acSig !== lastAutoColSig) {
             lastAutoColSig = acSig;
             $('acLendario').checked = Boolean(acRule.lendario?.on ?? acRule.lendario ?? true);
@@ -6181,10 +6288,10 @@ function renderAutomationExtras(data) {
     const team = getTeamChoices(data);
     const refSel = $('refinePokeSel');
     if (refSel && document.activeElement !== refSel) {
-        const sig = `${activeAccount}|${team.map((p) => `${p.id}:${p.name}:${p.level}`).join(';')}`;
+        const sig = `${acc}|${team.map((p) => `${p.id}:${p.name}:${p.level}`).join(';')}`;
         if (refSel.dataset.sig !== sig) {
-            const accountChanged = refSel.dataset.account !== String(activeAccount);
-            refSel.dataset.account = String(activeAccount);
+            const accountChanged = refSel.dataset.account !== String(acc);
+            refSel.dataset.account = String(acc);
             refSel.dataset.sig = sig;
             window.nexoSearchPicker.update(refSel, team.map((p) => ({
                 id: p.id, name: p.name, label: `${p.name} (Nv ${p.level})`,
@@ -6212,7 +6319,7 @@ function renderAutomationExtras(data) {
         ? `${chosenPoke.name} · ${chosenStat} Nv ${curLvl} -> ${curLvl + 1}: ${fmtNum(nextCost)} gold${sugTxt}`
         : 'Selecione um Pokémon para calcular o próximo refino.');
 
-    renderOwnListings(data);
+    renderOwnListings(data, acc);
 }
 
 function renderProbGuideModal(data = snapshots[activeAccount]) {
@@ -6440,9 +6547,6 @@ function renderGameIntel(data) {
         renderEvolutionDexReady(data);
     }
     if (isPanelVisible($('eventsMetaCard'))) renderEventsMetaCard(data);
-    if (isPanelVisible($('preyCollectCard')) || isPanelVisible($('utilitiesCard')) || isPanelVisible($('sniperCard'))) {
-        renderAutomationExtras(data);
-    }
     if (isPanelVisible($('probGuideModal'))) renderProbGuideModal(data);
 }
 
@@ -7167,7 +7271,15 @@ function wireEvents() {
     $('cGuideSource').addEventListener('change', () => setConfigDirty(true));
     $('btnRefreshTopCatch')?.addEventListener('click', () => sendAction('refresh-topcatch'));
 
-    $('btnResetStats').addEventListener('click', () => sendAction('reset-stats'));
+    $('btnResetStats').addEventListener('click', async () => {
+        const accepted = await nexoConfirm({
+            title: 'Zerar sessão',
+            message: 'Zera os contadores e os drops desta sessão. Isso não pode ser desfeito.',
+            confirmLabel: 'Zerar sessão',
+            danger: true,
+        });
+        if (accepted) await sendAction('reset-stats');
+    });
     $('dropFilterBar').addEventListener('click', async (ev) => {
         const btn = ev.target.closest('button');
         if (!btn) return;
@@ -7243,22 +7355,23 @@ function wireEvents() {
     $('btnSaveCfg').addEventListener('click', saveConfig);
 
     // Treinador (Exp. Share + Casas)
-    $('cTrainerEnabled')?.addEventListener('change', (ev) => sendAction('set-config', { config: { trainerEnabled: ev.target.checked } }));
-    $('cTrainerUseExpShare')?.addEventListener('change', (ev) => sendAction('set-config', { config: { trainerUseExpShare: ev.target.checked } }));
-    $('cTrainerUseHouses')?.addEventListener('change', (ev) => sendAction('set-config', { config: { trainerUseHouses: ev.target.checked } }));
-    $('cTrainerUseTeamSlots')?.addEventListener('change', (ev) => sendAction('set-config', { config: { trainerUseTeamSlots: ev.target.checked } }));
-    $('cTrainerTeamPullCollection')?.addEventListener('change', (ev) => sendAction('set-config', { config: { trainerTeamPullCollection: ev.target.checked } }));
-    $('cTrainerAutoEvolve')?.addEventListener('change', (ev) => sendAction('set-config', { config: { trainerAutoEvolve: ev.target.checked } }));
-    $('cTrainerMode')?.addEventListener('change', (ev) => sendAction('set-config', { config: { trainerMode: ev.target.value } }));
-    $('cTrainerStep')?.addEventListener('change', (ev) => sendAction('set-config', { config: { trainerStepLevels: Number(ev.target.value) || 50 } }));
-    $('cTrainerTeamTarget')?.addEventListener('change', (ev) => sendAction('set-config', { config: { trainerTeamTargetLevel: Number(ev.target.value) || 200 } }));
+    $('cTrainerEnabled')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { trainerEnabled: ev.target.checked } }));
+    $('cTrainerUseExpShare')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { trainerUseExpShare: ev.target.checked } }));
+    $('cTrainerUseHouses')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { trainerUseHouses: ev.target.checked } }));
+    $('cTrainerUseTeamSlots')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { trainerUseTeamSlots: ev.target.checked } }));
+    $('cTrainerTeamPullCollection')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { trainerTeamPullCollection: ev.target.checked } }));
+    $('cTrainerAutoEvolve')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { trainerAutoEvolve: ev.target.checked } }));
+    $('cTrainerMode')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { trainerMode: ev.target.value } }));
+    $('cTrainerStep')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { trainerStepLevels: Number(ev.target.value) || 50 } }));
+    $('cTrainerTeamTarget')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { trainerTeamTargetLevel: Number(ev.target.value) || 200 } }));
     $('btnTrainerAdd')?.addEventListener('click', async () => {
         const idRaw = window.nexoSearchPicker.value($('trainerPokeSelect'), true);
         const targetLvl = Math.max(2, Math.floor(Number($('trainerTargetLvl')?.value || 200) || 200));
         if (!idRaw) return;
-        const tr = snapshots[activeAccount]?.xpTrainer;
+        const acc = configAccount();
+        const tr = snapshots[acc]?.xpTrainer;
         const pk = (tr?.availablePokemons || []).find((p) => String(p.id) === String(idRaw));
-        const curQueue = [...(snapshots[activeAccount]?.config?.trainerQueue || [])];
+        const curQueue = [...(snapshots[acc]?.config?.trainerQueue || [])];
         if (curQueue.some((q) => String(q.pokemonId) === String(idRaw))) return;
         curQueue.push({
             pokemonId: pk ? pk.id : (Number.isFinite(Number(idRaw)) ? Number(idRaw) : idRaw),
@@ -7266,26 +7379,27 @@ function wireEvents() {
             speciesId: pk?.speciesId ?? null,
             targetLevel: targetLvl,
         });
-        await sendAction('set-config', { config: { trainerQueue: curQueue } });
+        await sendAction('set-config', { config: { trainerQueue: curQueue } }, acc);
     });
     $('trainerQueueList')?.addEventListener('click', async (ev) => {
         const btn = ev.target.closest('[data-tr-act]');
         if (!btn) return;
         const act = btn.dataset.trAct;
         const idStr = String(btn.dataset.trId || '');
-        const curQueue = [...(snapshots[activeAccount]?.config?.trainerQueue || [])];
+        const acc = configAccount();
+        const curQueue = [...(snapshots[acc]?.config?.trainerQueue || [])];
         const idx = curQueue.findIndex((q) => String(q.pokemonId) === idStr);
         if (idx === -1) return;
         if (act === 'del') curQueue.splice(idx, 1);
         else if (act === 'up' && idx > 0) [curQueue[idx - 1], curQueue[idx]] = [curQueue[idx], curQueue[idx - 1]];
         else if (act === 'down' && idx < curQueue.length - 1) [curQueue[idx + 1], curQueue[idx]] = [curQueue[idx], curQueue[idx + 1]];
         else return;
-        await sendAction('set-config', { config: { trainerQueue: curQueue } });
+        await sendAction('set-config', { config: { trainerQueue: curQueue } }, acc);
     });
 
     // Sniper do Mercado
-    $('cSniperEnabled')?.addEventListener('change', (ev) => sendAction('set-config', { config: { sniperEnabled: ev.target.checked } }));
-    $('cSniperHideLotteryPopup')?.addEventListener('change', (ev) => applyConfigTo(activeAccount, { sniperHideLotteryPopup: ev.target.checked }));
+    $('cSniperEnabled')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { sniperEnabled: ev.target.checked } }));
+    $('cSniperHideLotteryPopup')?.addEventListener('change', (ev) => applyConfigTo(configAccount(), { sniperHideLotteryPopup: ev.target.checked }));
     $('cAdvisorEnabled')?.addEventListener('change', (ev) => sendAction('set-config', { config: { advisorEnabled: ev.target.checked } }));
     $('cDropRoute')?.addEventListener('change', (ev) => sendAction('set-config', { config: { dropRouteEnabled: ev.target.checked } }));
     $('cDropSellMarket')?.addEventListener('change', (ev) => sendAction('set-config', { config: { dropSellMarket: ev.target.checked } }));
@@ -7571,10 +7685,10 @@ function wireEvents() {
         void runCompareFromForm();
         accEl?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
     });
-    $('btnSniperScanNow')?.addEventListener('click', () => sendAction('sniper-scan-now'));
-    $('cSniperInterval')?.addEventListener('change', (ev) => sendAction('set-config', { config: { sniperIntervalSec: Number(ev.target.value) || 30 } }));
-    $('cSniperMinGold')?.addEventListener('change', (ev) => sendAction('set-config', { config: { sniperMinGoldReserve: Math.max(0, Number(ev.target.value) || 0) } }));
-    $('cSniperMinOrbs')?.addEventListener('change', (ev) => sendAction('set-config', { config: { sniperMinOrbsReserve: Math.max(0, Number(ev.target.value) || 0) } }));
+    $('btnSniperScanNow')?.addEventListener('click', () => sendConfigAction('sniper-scan-now'));
+    $('cSniperInterval')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { sniperIntervalSec: Number(ev.target.value) || 30 } }));
+    $('cSniperMinGold')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { sniperMinGoldReserve: Math.max(0, Number(ev.target.value) || 0) } }));
+    $('cSniperMinOrbs')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { sniperMinOrbsReserve: Math.max(0, Number(ev.target.value) || 0) } }));
     const syncSniperModeInputs = () => {
         const isPoke = $('sniperTargetKind')?.value === 'pokemon';
         $('sniperItemInput')?.classList.toggle('hidden', isPoke);
@@ -7588,7 +7702,7 @@ function wireEvents() {
     syncSniperModeInputs();
     $('btnSniperCancelEdit')?.addEventListener('click', () => setSniperRuleEditor());
     $('btnSniperAdd')?.addEventListener('click', async () => {
-        const acc = activeAccount;
+        const acc = configAccount();
         if (sniperRuleSaves.has(acc)) return;
         const editing = sniperRuleEdit;
         const kind = $('sniperTargetKind')?.value === 'pokemon' ? 'pokemon' : 'item';
@@ -7611,7 +7725,7 @@ function wireEvents() {
             try {
                 const res = await sendAction('set-config', { config }, acc);
                 if (!res?.ok) throw new Error(res?.error || 'Tente salvar novamente.');
-                if (acc !== activeAccount || sniperRuleEdit !== editing) return;
+                if (acc !== configAccount() || sniperRuleEdit !== editing) return;
                 if (editing) {
                     setSniperRuleEditor();
                     showToast({ kind: 'ok', title: 'Sniper', text: 'Regra atualizada.', account: acc });
@@ -7622,7 +7736,7 @@ function wireEvents() {
                 showToast({ kind: 'error', title: 'Não foi possível salvar a regra', text: error.message, account: acc });
             } finally {
                 sniperRuleSaves.delete(acc);
-                if (activeAccount === acc) updateSniperSaveControls();
+                if (configAccount() === acc) updateSniperSaveControls();
             }
         };
 
@@ -7643,7 +7757,7 @@ function wireEvents() {
                 showToast({ kind: 'warn', title: 'Sniper Pokémon', text: 'O máximo de treino deve ser maior ou igual ao mínimo.' });
                 return;
             }
-            const speciesList = getSniperCatalogs(activeAccount).marketSpecies;
+            const speciesList = getSniperCatalogs(acc).marketSpecies;
             let speciesId = 0;
             let speciesName = '';
             if (rawSp) {
@@ -7672,7 +7786,7 @@ function wireEvents() {
 
         const rawText = String($('sniperItemInput')?.value || '').trim();
         if (!rawText) return;
-        const cat = getSniperCatalogs(activeAccount).marketItems;
+        const cat = getSniperCatalogs(acc).marketItems;
         const idMatch = rawText.match(/#(\d+)\)?$/) || rawText.match(/^(\d+)$/);
         let found = idMatch ? cat.find((it) => Number(it.id) === Number(idMatch[1])) : null;
         if (!found) {
@@ -7690,10 +7804,11 @@ function wireEvents() {
     });
     $('sniperRulesList')?.addEventListener('click', async (ev) => {
         const btn = ev.target.closest('[data-sn-act]');
-        if (!btn || sniperRuleSaves.has(activeAccount)) return;
+        const acc = configAccount();
+        if (!btn || sniperRuleSaves.has(acc)) return;
         const act = btn.dataset.snAct;
         const id = btn.dataset.snId;
-        let curRules = [...(snapshots[activeAccount]?.config?.sniperRules || [])];
+        let curRules = [...(snapshots[acc]?.config?.sniperRules || [])];
         if (act === 'edit') {
             const rule = curRules.find((r) => r.id === id);
             if (rule) setSniperRuleEditor(rule);
@@ -7708,7 +7823,7 @@ function wireEvents() {
         } else {
             return;
         }
-        await sendAction('set-config', { config: { sniperRules: curRules } });
+        await sendAction('set-config', { config: { sniperRules: curRules } }, acc);
     });
 
     $('liveChannelList').addEventListener('change', async (ev) => {
@@ -7748,6 +7863,13 @@ function wireEvents() {
     $('btnReloadSess').addEventListener('click', () => runConnectionAction('reload-session', {}, configAccount()));
     $('btnClearWebview').addEventListener('click', async () => {
         const acc = configAccount();
+        const accepted = await nexoConfirm({
+            title: `Limpar cache embutido da Conta ${acc}?`,
+            message: 'O jogo embutido será fechado e o login e os dados salvos dele serão apagados. Você precisará entrar no PokeIdle de novo.',
+            confirmLabel: 'Limpar cache',
+            danger: true,
+        });
+        if (!accepted) return;
         if (webviews.has(acc)) {
             await closeEmbeddedForAccount(acc, { startHeadless: false });
         }
@@ -8023,7 +8145,7 @@ function wireEvents() {
             p.classList.toggle('hidden', p.dataset.intelPane !== nextTab);
         });
     });
-    $('eventsMetaCard')?.addEventListener('click', (ev) => {
+    $('eventsMetaCard')?.addEventListener('click', async (ev) => {
         const actBtn = ev.target.closest('button[data-intel-act]');
         const raidPinRemove = ev.target.closest('button[data-raid-pin-remove]');
         if (raidPinRemove || actBtn?.dataset.intelAct === 'raid-pin') {
@@ -8161,9 +8283,13 @@ function wireEvents() {
             return;
         }
         if (ev.target.closest('#btnTowerLeave')) {
-            if (window.confirm((window.nexoI18n ? window.nexoI18n.t('Sair da Torre Eterna agora? Os Boss Tokens gastos não voltam.') : 'Sair da Torre Eterna agora? Os Boss Tokens gastos não voltam.'))) {
-                void runGameAction('tower-leave', {}, 'Sair da Torre Eterna');
-            }
+            const accepted = await nexoConfirm({
+                title: 'Sair da Torre Eterna',
+                message: 'Sair da Torre Eterna agora? Os Boss Tokens gastos não voltam.',
+                confirmLabel: 'Sair da Torre',
+                danger: true,
+            });
+            if (accepted) void runGameAction('tower-leave', {}, 'Sair da Torre Eterna');
         }
     });
     $('eventsMetaCard')?.addEventListener('change', (ev) => {
@@ -8184,7 +8310,7 @@ function wireEvents() {
         document.querySelectorAll('#preyCartelaSeg button[data-prey-cartela]').forEach((b) => {
             b.classList.toggle('active', Number(b.dataset.preyCartela) === preyCartelaActive);
         });
-        if (snapshots[activeAccount]) renderAutomationExtras(snapshots[activeAccount]);
+        if (snapshots[configAccount()]) renderAutomationExtras(snapshots[configAccount()]);
     });
     $('preyRegionsGrid')?.addEventListener('click', (ev) => {
         const btn = ev.target.closest('button[data-prey-reg]');
@@ -8193,7 +8319,7 @@ function wireEvents() {
         const set = preySelectedByCartela[preyCartelaActive];
         if (set.has(reg)) set.delete(reg);
         else set.add(reg);
-        if (snapshots[activeAccount]) renderAutomationExtras(snapshots[activeAccount]);
+        if (snapshots[configAccount()]) renderAutomationExtras(snapshots[configAccount()]);
     });
     $('btnApplyPreyRegions')?.addEventListener('click', () => {
         const regioes = [...preySelectedByCartela[preyCartelaActive]];
@@ -8201,14 +8327,14 @@ function wireEvents() {
             showToast({ kind: 'warn', title: 'Prey por Região', text: 'Escolha pelo menos 2 regiões.' });
             return;
         }
-        void runGameAction('prey-regions', { cartela: preyCartelaActive - 1, regioes }, `Prey Cartela ${preyCartelaActive}`);
+        void runConfigAction('prey-regions', { cartela: preyCartelaActive - 1, regioes }, `Prey Cartela ${preyCartelaActive}`);
     });
 
     const collectionFields = [...document.querySelectorAll('#acLendario, #acShiny, #acAutoVendaDepot, #acPotencia, #acQualidade, #acNotaMin, #acPotencial, [data-ac-iv]')];
     const ivFields = collectionFields.filter((field) => field.hasAttribute('data-ac-iv'));
     const collectionButtons = [$('btnPreviewAutoCol'), $('btnApplyAutoCol'), $('btnApplyAutoColAll')];
     for (const field of collectionFields) {
-        field.addEventListener('input', () => { autoColUserDirtyByAcc[activeAccount] = true; });
+        field.addEventListener('input', () => { autoColUserDirtyByAcc[configAccount()] = true; });
     }
     const waitForNativeCollection = async (acc, matches) => {
         for (let attempt = 0; attempt < 8; attempt += 1) {
@@ -8256,8 +8382,16 @@ function wireEvents() {
             return `Conta ${acc}: ${preview.count} no Depot atende(m) à regra.${examples ? ` ${examples}.` : ''}${detail}`;
         }));
         setText($('autoColecaoResult'), previews.join(' | '));
-        const confirmMsg = `Aplicar em ${targets}? Prévia estimada dos Pokémon que podem ir para a Coleção:\n\n${previews.join('\n')}\n\n${ativo ? 'Após confirmar a regra, o Hub ativa a venda automática das capturas que o jogo enviar ao Depot.' : 'A Auto-Venda ficará desligada.'}`;
-        if (previewOnly || !window.confirm(window.nexoI18n ? window.nexoI18n.t(confirmMsg) : confirmMsg)) {
+        const confirmed = previewOnly ? false : await nexoConfirm({
+            title: `Aplicar em ${targets}?`,
+            message: [
+                'Prévia estimada dos Pokémon que podem ir para a Coleção:',
+                ...previews,
+                ativo ? 'Após confirmar a regra, o Hub ativa a venda automática das capturas que o jogo enviar ao Depot.' : 'A Auto-Venda ficará desligada.',
+            ],
+            confirmLabel: 'Aplicar',
+        });
+        if (!confirmed) {
             for (const control of controls) control.disabled = false;
             return;
         }
@@ -8292,30 +8426,30 @@ function wireEvents() {
         for (const control of controls) control.disabled = false;
         void pollSnapshots();
     };
-    $('btnPreviewAutoCol')?.addEventListener('click', () => void applyNativeCollection([activeAccount], true));
-    $('btnApplyAutoCol')?.addEventListener('click', () => void applyNativeCollection([activeAccount]));
+    $('btnPreviewAutoCol')?.addEventListener('click', () => void applyNativeCollection([configAccount()], true));
+    $('btnApplyAutoCol')?.addEventListener('click', () => void applyNativeCollection([configAccount()]));
     $('btnApplyAutoColAll')?.addEventListener('click', () => void applyNativeCollection(ACCOUNTS));
 
-    $('btnSacrificeRun')?.addEventListener('click', () => void runGameAction('sacrifice-run', {}, 'Sacrifício'));
+    $('btnSacrificeRun')?.addEventListener('click', () => void runConfigAction('sacrifice-run', {}, 'Sacrifício'));
     $('btnSacrificeBone')?.addEventListener('click', () => {
         const qtd = Math.max(1, Math.floor(Number($('boneQty')?.value || 1) || 1));
-        void runGameAction('sacrifice-bone', { qtd }, `Osso (+20% XP) x${qtd}`);
+        void runConfigAction('sacrifice-bone', { qtd }, `Osso (+20% XP) x${qtd}`);
     });
     $('btnOferendaRun')?.addEventListener('click', () => {
         const monoTypeOnly = Boolean($('chkOferendaMono')?.checked);
-        void runGameAction('oferenda-run', { monoTypeOnly }, 'Oferenda 5/5');
+        void runConfigAction('oferenda-run', { monoTypeOnly }, 'Oferenda 5/5');
     });
     $('btnOferendaAll')?.addEventListener('click', () => {
         const monoTypeOnly = Boolean($('chkOferendaMono')?.checked);
-        void runGameAction('oferenda-all', { monoTypeOnly }, 'Oferenda Tudo');
+        void runConfigAction('oferenda-all', { monoTypeOnly }, 'Oferenda Tudo');
     });
     $('btnOferendaProtected')?.addEventListener('click', () => {
-        void runGameAction('oferenda-protected', {}, 'Oferenda Protegidos');
+        void runConfigAction('oferenda-protected', {}, 'Oferenda Protegidos');
     });
     $('btnEscapeRope')?.addEventListener('click', () => {
-        const cat = getSniperCatalogs(activeAccount).marketItems;
+        const cat = getSniperCatalogs(configAccount()).marketItems;
         const rope = cat.find((it) => /escape\s*rope|corda\s*de\s*fuga/i.test(String(it?.name || '')));
-        void runGameAction('use-item', rope?.id ? { itemId: Number(rope.id), name: rope.name } : { name: 'Escape Rope' }, 'Escape Rope');
+        void runConfigAction('use-item', rope?.id ? { itemId: Number(rope.id), name: rope.name } : { name: 'Escape Rope' }, 'Escape Rope');
     });
     $('btnBagDiscard')?.addEventListener('click', () => {
         const rawId = String($('bagDiscardId')?.value || '').trim();
@@ -8325,10 +8459,10 @@ function wireEvents() {
             return;
         }
         const itemId = Number.isFinite(Number(rawId)) ? Number(rawId) : rawId;
-        void runGameAction('bag-discard', { tipo: 'item', id: itemId, itemId, qtd }, `Descartar Item (${rawId} x${qtd})`);
+        void runConfigAction('bag-discard', { tipo: 'item', id: itemId, itemId, qtd }, `Descartar Item (${rawId} x${qtd})`);
     });
     $('btnBikeEquipBest')?.addEventListener('click', () => {
-        const bh = snapshots[activeAccount]?.gameIntel?.bikesAndHouses;
+        const bh = snapshots[configAccount()]?.gameIntel?.bikesAndHouses;
         const bestInner = bh?.bestBikeUpgrade !== null && typeof bh?.bestBikeUpgrade === 'object'
             ? (bh.bestBikeUpgrade.upgrade || bh.bestBikeUpgrade)
             : null;
@@ -8337,33 +8471,33 @@ function wireEvents() {
             showToast({ kind: 'warn', title: 'Bicicletas', text: 'Nenhuma bicicleta melhor disponível para equipar.' });
             return;
         }
-        void runGameAction('bike-equip', { bicicletaId }, 'Equipar Bicicleta');
+        void runConfigAction('bike-equip', { bicicletaId }, 'Equipar Bicicleta');
     });
-    $('btnBikeCraft')?.addEventListener('click', () => void runGameAction('bike-craft', {}, 'Craftar Bicicletas'));
-    $('btnBikeFabricar')?.addEventListener('click', () => void runGameAction('bike-fabricar', {}, 'Fabricar Bicicleta'));
+    $('btnBikeCraft')?.addEventListener('click', () => void runConfigAction('bike-craft', {}, 'Craftar Bicicletas'));
+    $('btnBikeFabricar')?.addEventListener('click', () => void runConfigAction('bike-fabricar', {}, 'Fabricar Bicicleta'));
     $('btnHouseFill')?.addEventListener('click', () => {
-        const bh = snapshots[activeAccount]?.gameIntel?.bikesAndHouses;
+        const bh = snapshots[configAccount()]?.gameIntel?.bikesAndHouses;
         const casaId = bh?.bestHouseId ?? bh?.nextHouseId ?? null;
         if (casaId == null || !Number.isFinite(Number(casaId)) || Number(casaId) <= 0) {
             showToast({ kind: 'warn', title: 'Casas', text: 'Nenhuma casa disponível para preencher.' });
             return;
         }
-        void runGameAction('house-use', { casaId: Number(casaId), usar: true }, 'Preencher Casas');
+        void runConfigAction('house-use', { casaId: Number(casaId), usar: true }, 'Preencher Casas');
     });
-    $('btnHouseCraft')?.addEventListener('click', () => void runGameAction('house-craft', {}, 'Craftar Casa'));
+    $('btnHouseCraft')?.addEventListener('click', () => void runConfigAction('house-craft', {}, 'Craftar Casa'));
 
     $('refinePokeSel')?.addEventListener('change', () => {
-        if (snapshots[activeAccount]) renderAutomationExtras(snapshots[activeAccount]);
+        if (snapshots[configAccount()]) renderAutomationExtras(snapshots[configAccount()]);
     });
     $('refineStatSel')?.addEventListener('change', () => {
-        if (snapshots[activeAccount]) renderAutomationExtras(snapshots[activeAccount]);
+        if (snapshots[configAccount()]) renderAutomationExtras(snapshots[configAccount()]);
     });
     $('btnRefineNow')?.addEventListener('click', () => {
         const pRaw = window.nexoSearchPicker.value($('refinePokeSel'), true);
         const stat = $('refineStatSel')?.value || 'hp';
         if (!pRaw) return;
         const pokemonId = Number.isFinite(Number(pRaw)) ? Number(pRaw) : pRaw;
-        void runGameAction('refine-pokemon', { pokemonId, stat }, `Refino (${stat})`);
+        void runConfigAction('refine-pokemon', { pokemonId, stat }, `Refino (${stat})`);
     });
     $('btnPokemonMega')?.addEventListener('click', () => {
         const pRaw = window.nexoSearchPicker.value($('refinePokeSel'), true);
@@ -8372,7 +8506,7 @@ function wireEvents() {
             return;
         }
         const pokemonId = Number.isFinite(Number(pRaw)) ? Number(pRaw) : pRaw;
-        void runGameAction('pokemon-mega', { pokemonId }, 'Ativar Mega');
+        void runConfigAction('pokemon-mega', { pokemonId }, 'Ativar Mega');
     });
     $('btnApplyTm')?.addEventListener('click', () => {
         const pRaw = window.nexoSearchPicker.value($('refinePokeSel'), true);
@@ -8382,7 +8516,7 @@ function wireEvents() {
             return;
         }
         const pokemonId = Number.isFinite(Number(pRaw)) ? Number(pRaw) : pRaw;
-        void runGameAction('tm-apply', { pokemonId, itemId }, `Aplicar TM #${itemId}`);
+        void runConfigAction('tm-apply', { pokemonId, itemId }, `Aplicar TM #${itemId}`);
     });
     $('btnReduceLevel')?.addEventListener('click', () => {
         const pRaw = window.nexoSearchPicker.value($('refinePokeSel'), true);
@@ -8392,23 +8526,24 @@ function wireEvents() {
             return;
         }
         const pokemonId = Number.isFinite(Number(pRaw)) ? Number(pRaw) : pRaw;
-        void runGameAction('reduce-level', { pokemonId, nivelAlvo }, `Reduzir nível para ${nivelAlvo}`);
+        void runConfigAction('reduce-level', { pokemonId, nivelAlvo }, `Reduzir nível para ${nivelAlvo}`);
     });
     $('btnCsvExport')?.addEventListener('click', () => {
         const tipo = $('csvExportType')?.value || 'drops';
         if (tipo === 'pokemon' || tipo === 'csv') {
-            void runGameAction('csv-export', { tipo: 'pokemon' }, 'Exportar CSV (Servidor)');
+            void runConfigAction('csv-export', { tipo: 'pokemon' }, 'Exportar CSV (Servidor)');
             return;
         }
-        const snap = snapshots[activeAccount];
-        const csv = buildSnapshotCsv(tipo, snap, activeAccount);
+        const csvAcc = configAccount();
+        const snap = snapshots[csvAcc];
+        const csv = buildSnapshotCsv(tipo, snap, csvAcc);
         if (!csv) {
             showToast({ kind: 'warn', title: 'Exportar CSV', text: 'Sem dados disponíveis para exportar.' });
             return;
         }
         const stamp = new Date().toISOString().slice(0, 10);
-        triggerCsvDownload(`nexo-${tipo}-conta${activeAccount}-${stamp}.csv`, csv);
-        showToast({ kind: 'ok', title: 'CSV Exportado', text: `Arquivo nexo-${tipo}-conta${activeAccount}-${stamp}.csv baixado.`, account: activeAccount });
+        triggerCsvDownload(`nexo-${tipo}-conta${csvAcc}-${stamp}.csv`, csv);
+        showToast({ kind: 'ok', title: 'CSV Exportado', text: `Arquivo nexo-${tipo}-conta${csvAcc}-${stamp}.csv baixado.`, account: csvAcc });
     });
     $('ownListingsAcc')?.addEventListener('click', (ev) => {
         const editBtn = ev.target.closest('button[data-mk-edit]');
@@ -8421,30 +8556,30 @@ function wireEvents() {
                 showToast({ kind: 'warn', title: 'Reajustar Anúncio', text: 'Informe um preço válido (>= 1).' });
                 return;
             }
-            void runGameAction('market-edit', { id, preco: price, price }, `Reajustar anúncio #${id}`);
+            void runConfigAction('market-edit', { id, preco: price, price }, `Reajustar anúncio #${id}`);
             return;
         }
         const cancelBtn = ev.target.closest('button[data-mk-cancel]');
         if (cancelBtn) {
             const idRaw = cancelBtn.dataset.mkCancel;
             const id = Number.isFinite(Number(idRaw)) ? Number(idRaw) : idRaw;
-            void runGameAction('market-cancel', { id }, `Cancelar anúncio #${id}`);
+            void runConfigAction('market-cancel', { id }, `Cancelar anúncio #${id}`);
             return;
         }
         if (ev.target.closest('#btnMarketCancelUndercuts')) {
-            const ol = snapshots[activeAccount]?.gameIntel?.ownListings;
+            const ol = snapshots[configAccount()]?.gameIntel?.ownListings;
             const undercuts = (ol?.undercutListings || (ol?.listings || []).filter((l) => l.undercut)).map((l) => l.id).filter((v) => v != null);
             if (!undercuts.length) return;
-            void runGameAction('market-cancel-batch', { ids: undercuts }, `Cancelar ${undercuts.length} undercuts`);
+            void runConfigAction('market-cancel-batch', { ids: undercuts }, `Cancelar ${undercuts.length} undercuts`);
             return;
         }
         if (ev.target.closest('#btnMarketQuoteBatch')) {
-            const ol = snapshots[activeAccount]?.gameIntel?.ownListings;
-            void runGameAction('market-quote-batch', { listings: ol?.listings || [] }, 'Cotar Lote');
+            const ol = snapshots[configAccount()]?.gameIntel?.ownListings;
+            void runConfigAction('market-quote-batch', { listings: ol?.listings || [] }, 'Cotar Lote');
             return;
         }
         if (ev.target.closest('#btnWikiEconomy')) {
-            void runGameAction('wiki-economy', {}, 'Wiki Economia');
+            void runConfigAction('wiki-economy', {}, 'Wiki Economia');
         }
     });
     $('btnOpenBox')?.addEventListener('click', () => {
@@ -8453,11 +8588,11 @@ function wireEvents() {
             showToast({ kind: 'warn', title: 'Abrir caixa', text: 'Informe o ID da caixa.' });
             return;
         }
-        void runGameAction('open-box', { id }, `Abrir caixa #${id}`);
+        void runConfigAction('open-box', { id }, `Abrir caixa #${id}`);
     });
     $('btnCraftShinyStone')?.addEventListener('click', () => {
         const tipo = $('craftStoneType')?.value || 'fire';
-        void runGameAction('craft-shiny-stone', { tipo }, `Fabricar Shiny Stone (${tipo})`);
+        void runConfigAction('craft-shiny-stone', { tipo }, `Fabricar Shiny Stone (${tipo})`);
     });
     $('btnCraftMega')?.addEventListener('click', () => {
         const dex = Math.floor(Number($('megaDexInput')?.value || 0));
@@ -8467,7 +8602,7 @@ function wireEvents() {
         }
         const shiny = Boolean($('megaShinyChk')?.checked);
         const segunda = Boolean($('megaSegundaChk')?.checked);
-        void runGameAction('craft-mega', { dex, shiny, segunda }, `Craft Mega #${dex}`);
+        void runConfigAction('craft-mega', { dex, shiny, segunda }, `Craft Mega #${dex}`);
     });
 
     // IPC callbacks from main process

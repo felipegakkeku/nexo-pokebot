@@ -18,6 +18,7 @@ import { createHeadlessHuntGuideEvaluator, findHuntExtensionDir } from '../headl
 import { loadAppIconBuffer } from '../desktop/build-exe.mjs';
 import { pickNewAvisos, readSeenAvisos, runAvisosStream, saveSeenAvisos } from '../desktop/avisos.mjs';
 import { buildAutoStartLoginSettings, isBundledAsarApp, readStartupPrefs, shouldStartHidden, writeStartupPrefs } from '../desktop/autostart.mjs';
+import { normalizeTheme, readUiPrefs, themeBackground, writeUiPrefs } from '../desktop/ui-prefs.mjs';
 import { checkMainAhead,discardStagedMain, isMainSyncEnabled, markMainApplyAttempt, readMainSyncState, setMainSyncEnabled, stageMainCommit, stagedMainReady } from '../desktop/main-sync.mjs';
 import {
     checkForUpdate,
@@ -496,6 +497,33 @@ async function startAccountServer(account) {
 
 const MOBILE_PREFS_PATH = join(DATA_ROOT, '.pokebot-mobile-prefs.json');
 const STARTUP_PREFS_PATH = join(DATA_ROOT, '.pokebot-startup-prefs.json');
+// Tema salvo pelo renderer (icons.js espelha o localStorage 'nexo.theme' aqui): as janelas abrem já com o fundo certo.
+const UI_PREFS_PATH = join(DATA_ROOT, '.pokebot-ui-prefs.json');
+let savedTheme = readUiPrefs(UI_PREFS_PATH).theme;
+const windowBackground = () => themeBackground(savedTheme);
+function setSavedTheme(theme) {
+    const next = normalizeTheme(theme);
+    if (next === savedTheme) return savedTheme;
+    savedTheme = next;
+    writeUiPrefs(UI_PREFS_PATH, { theme: next });
+    for (const win of BrowserWindow.getAllWindows()) {
+        try { if (!win.isDestroyed()) win.setBackgroundColor(windowBackground()); } catch { /* ignore */ }
+    }
+    return savedTheme;
+}
+// Janela criada com show:false: aparece quando o primeiro quadro está pronto (ou após 4 s, se a página demorar).
+function showWhenReady(win) {
+    let done = false;
+    const show = () => {
+        if (done || win.isDestroyed()) return;
+        done = true;
+        win.show();
+    };
+    win.once('ready-to-show', show);
+    const timer = setTimeout(show, 4000);
+    timer.unref?.();
+    win.once('closed', () => clearTimeout(timer));
+}
 let mobileSyncServer = null;
 
 function getAutoStartPaths() {
@@ -2372,11 +2400,13 @@ function openPopout(panel, account) {
         minWidth: 380,
         minHeight: 360,
         autoHideMenuBar: true,
-        backgroundColor: '#080d17',
+        show: false,
+        backgroundColor: windowBackground(),
         title: 'Nexo PokeBot',
         ...(icon ? { icon } : {}),
         webPreferences: hubWindowPrefs(),
     });
+    showWhenReady(win);
     popoutWindows.set(key, win);
     win.on('closed', () => {
         if (popoutWindows.get(key) === win) popoutWindows.delete(key);
@@ -2408,10 +2438,12 @@ function toggleMiniHud(force = null) {
         alwaysOnTop: true,
         skipTaskbar: true,
         transparent: false,
-        backgroundColor: '#080d17',
+        show: false,
+        backgroundColor: windowBackground(),
         title: 'Nexo PokeBot Mini-HUD',
         webPreferences: hubWindowPrefs(),
     });
+    showWhenReady(win);
     win.setAlwaysOnTop(true, 'floating');
     miniHudWindow = win;
     win.on('closed', () => {
@@ -2851,6 +2883,8 @@ function registerIpcHandlers() {
         return minToTray;
     });
 
+    ipcMain.handle('hub:theme-set', (_ev, theme) => setSavedTheme(theme));
+
     ipcMain.handle('hub:autostart-get', () => getAutoStartState());
 
     ipcMain.handle('hub:autostart-set', (_ev, opts = {}) => applyAutoStartState(opts));
@@ -3005,7 +3039,7 @@ async function createMainWindow() {
         minHeight: 680,
         show: false,
         autoHideMenuBar: true,
-        backgroundColor: '#080d17', // igual ao --bg do tema padrão: sem flash de outra cor ao abrir
+        backgroundColor: windowBackground(), // --bg do tema salvo (padrão marinho: #0c1420): sem flash de outra cor ao abrir
         title: `Nexo PokeBot v${installedVersion}`,
         ...(icon ? { icon } : {}),
         webPreferences: {

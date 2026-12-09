@@ -20,42 +20,50 @@
       </div>
 
       <nav class="account-tabs" id="accountTabs" aria-label="Contas">
-        <button type="button" class="acc-tab active" data-acc="1" draggable="true" aria-label="Conta 1" aria-pressed="true">
-          <span class="acc-num">1</span>
-          <span class="acc-avatar"><img class="acc-sprite" id="tabSprite-1" alt="" hidden /><span class="acc-dot" id="dot-1"></span></span>
-          <span class="acc-meta">
-            <span class="acc-name" id="tabName-1">Conta 1</span>
-            <span class="acc-sub" id="tabSub-1">Offline</span>
-          </span>
-          <span class="acc-audio" id="tabAudio-1" role="button" hidden></span>
-        </button>
-        <button type="button" class="acc-tab" data-acc="2" draggable="true" aria-label="Conta 2" aria-pressed="false">
-          <span class="acc-num">2</span>
-          <span class="acc-avatar"><img class="acc-sprite" id="tabSprite-2" alt="" hidden /><span class="acc-dot" id="dot-2"></span></span>
-          <span class="acc-meta">
-            <span class="acc-name" id="tabName-2">Conta 2</span>
-            <span class="acc-sub" id="tabSub-2">Offline</span>
-          </span>
-          <span class="acc-audio" id="tabAudio-2" role="button" hidden></span>
-        </button>
-        <button type="button" class="acc-tab" data-acc="3" draggable="true" aria-label="Conta 3" aria-pressed="false">
-          <span class="acc-num">3</span>
-          <span class="acc-avatar"><img class="acc-sprite" id="tabSprite-3" alt="" hidden /><span class="acc-dot" id="dot-3"></span></span>
-          <span class="acc-meta">
-            <span class="acc-name" id="tabName-3">Conta 3</span>
-            <span class="acc-sub" id="tabSub-3">Offline</span>
-          </span>
-          <span class="acc-audio" id="tabAudio-3" role="button" hidden></span>
-        </button>
-        <button type="button" class="acc-tab" data-acc="4" draggable="true" aria-label="Conta 4" aria-pressed="false">
-          <span class="acc-num">4</span>
-          <span class="acc-avatar"><img class="acc-sprite" id="tabSprite-4" alt="" hidden /><span class="acc-dot" id="dot-4"></span></span>
-          <span class="acc-meta">
-            <span class="acc-name" id="tabName-4">Conta 4</span>
-            <span class="acc-sub" id="tabSub-4">Offline</span>
-          </span>
-          <span class="acc-audio" id="tabAudio-4" role="button" hidden></span>
-        </button>
+        <div class="acc-tab-wrap" data-acc-wrap="1">
+          <button type="button" class="acc-tab active" data-acc="1" draggable="true" aria-label="Conta 1" aria-pressed="true">
+            <span class="acc-num">1</span>
+            <span class="acc-avatar"><img class="acc-sprite" id="tabSprite-1" alt="" hidden /><span class="acc-dot" id="dot-1"></span></span>
+            <span class="acc-meta">
+              <span class="acc-name" id="tabName-1">Conta 1</span>
+              <span class="acc-sub" id="tabSub-1">Offline</span>
+            </span>
+          </button>
+          <button type="button" class="acc-audio" id="tabAudio-1" aria-label="Som da Conta 1" hidden></button>
+        </div>
+        <div class="acc-tab-wrap" data-acc-wrap="2">
+          <button type="button" class="acc-tab" data-acc="2" draggable="true" aria-label="Conta 2" aria-pressed="false">
+            <span class="acc-num">2</span>
+            <span class="acc-avatar"><img class="acc-sprite" id="tabSprite-2" alt="" hidden /><span class="acc-dot" id="dot-2"></span></span>
+            <span class="acc-meta">
+              <span class="acc-name" id="tabName-2">Conta 2</span>
+              <span class="acc-sub" id="tabSub-2">Offline</span>
+            </span>
+          </button>
+          <button type="button" class="acc-audio" id="tabAudio-2" aria-label="Som da Conta 2" hidden></button>
+        </div>
+        <div class="acc-tab-wrap" data-acc-wrap="3">
+          <button type="button" class="acc-tab" data-acc="3" draggable="true" aria-label="Conta 3" aria-pressed="false">
+            <span class="acc-num">3</span>
+            <span class="acc-avatar"><img class="acc-sprite" id="tabSprite-3" alt="" hidden /><span class="acc-dot" id="dot-3"></span></span>
+            <span class="acc-meta">
+              <span class="acc-name" id="tabName-3">Conta 3</span>
+              <span class="acc-sub" id="tabSub-3">Offline</span>
+            </span>
+          </button>
+          <button type="button" class="acc-audio" id="tabAudio-3" aria-label="Som da Conta 3" hidden></button>
+        </div>
+        <div class="acc-tab-wrap" data-acc-wrap="4">
+          <button type="button" class="acc-tab" data-acc="4" draggable="true" aria-label="Conta 4" aria-pressed="false">
+            <span class="acc-num">4</span>
+            <span class="acc-avatar"><img class="acc-sprite" id="tabSprite-4" alt="" hidden /><span class="acc-dot" id="dot-4"></span></span>
+            <span class="acc-meta">
+              <span class="acc-name" id="tabName-4">Conta 4</span>
+              <span class="acc-sub" id="tabSub-4">Offline</span>
+            </span>
+          </button>
+          <button type="button" class="acc-audio" id="tabAudio-4" aria-label="Som da Conta 4" hidden></button>
+        </div>
       </nav>
 
       <div class="top-actions">
@@ -193,6 +201,12 @@
                 <button type="button" class="swatch accent-sw" data-accent-pick="rosa" role="radio" title="Rosa" aria-label="Destaque rosa"></button>
                 <button type="button" class="swatch accent-sw" data-accent-pick="esmeralda" role="radio" title="Esmeralda" aria-label="Destaque esmeralda"></button>
                 <button type="button" class="swatch accent-sw" data-accent-pick="laranja" role="radio" title="Laranja" aria-label="Destaque laranja"></button>
+                <button type="button" class="swatch accent-sw" data-accent-pick="vermelho" role="radio" title="Vermelho" aria-label="Destaque vermelho"></button>
+                <button type="button" class="swatch accent-sw" data-accent-pick="amarelo" role="radio" title="Amarelo" aria-label="Destaque amarelo"></button>
+                <button type="button" class="swatch accent-sw" data-accent-pick="lima" role="radio" title="Lima" aria-label="Destaque lima"></button>
+                <button type="button" class="swatch accent-sw" data-accent-pick="turquesa" role="radio" title="Turquesa" aria-label="Destaque turquesa"></button>
+                <button type="button" class="swatch accent-sw" data-accent-pick="magenta" role="radio" title="Magenta" aria-label="Destaque magenta"></button>
+                <button type="button" class="swatch accent-sw" data-accent-pick="ardosia" role="radio" title="Ardósia" aria-label="Destaque ardósia"></button>
               </div>
             </div>
             <div class="menu-sec hidden" id="settingsBackdrop">

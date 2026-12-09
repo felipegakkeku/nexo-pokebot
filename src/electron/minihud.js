@@ -109,7 +109,8 @@
             const actBtn = s.status === 'bridge'
                 ? `<button type="button" class="mh-act" data-mh-act="focus" data-acc="${acc}" title="Mostrar jogo no Hub" aria-label="Mostrar Conta ${acc} no Hub">↗</button>`
                 : `<button type="button" class="mh-act" data-mh-act="${running ? 'pause' : 'start'}" data-acc="${acc}" title="${running ? 'Pausar automação' : 'Retomar automação'}" aria-label="${running ? 'Pausar' : 'Retomar'} Conta ${acc}">${running ? 'Ⅱ' : '▶'}</button>`;
-            rows.push(`<li class="mh-row ${cls}" data-acc="${acc}" title="${esc(tipParts.join('\n'))}">
+            const accColor = window.nexoIcons?.accountAccent?.(acc) || 'azul';
+            rows.push(`<li class="mh-row ${cls}" data-acc="${acc}" data-acc-color="${esc(accColor)}" role="button" tabindex="0" aria-label="Mostrar Conta ${acc} no Hub" title="${esc(tipParts.join('\n'))}">
                 <span class="mh-num">${acc}</span>
                 ${poke && spUrl ? `<img class="mh-sprite" alt="" src="${spUrl}" data-sprite-dex="${dex}" data-sprite-shiny="${poke.shiny ? '1' : '0'}" />` : '<span class="mh-sprite"></span>'}
                 <span class="mh-main"><span class="mh-nick-row"><span class="mh-nick">${esc(nick)}</span>${warns.length > 0 ? `<span class="mh-warn${hasDanger ? ' danger' : ''}" title="${esc(warnTitles || 'Avisos da conta')}">!</span>` : ''}</span>
@@ -120,7 +121,21 @@
                 ${actBtn}
             </li>`);
         }
-        $('mhList').innerHTML = rows.join('') || '<li class="mh-empty">Nenhuma conta ativa</li>';
+        const html = rows.join('') || '<li class="mh-empty">Nenhuma conta ativa</li>';
+        const list = $('mhList');
+        if (list.dataset.sig !== html) {
+            // Reescrever a lista derruba o foco do teclado: guarda a linha (e o botão) em foco e devolve depois.
+            const focused = document.activeElement;
+            const focusRow = focused && list.contains(focused) ? focused.closest('.mh-row') : null;
+            const focusAct = focused?.dataset?.mhAct || '';
+            list.dataset.sig = html;
+            list.innerHTML = html;
+            if (focusRow) {
+                const next = list.querySelector('.mh-row[data-acc="' + focusRow.dataset.acc + '"]');
+                const target = (focusAct && next?.querySelector('[data-mh-act]')) || next;
+                target?.focus({ preventScroll: true });
+            }
+        }
         $('mhTotal').textContent = activeCount > 0
             ? `${activeCount}c · ${fmt(totalXp)} XP/h · ${totalGold >= 0 ? '+' : ''}${fmt(totalGold)} ouro/h${totalShinies > 0 ? ` · ★${totalShinies}` : ''}`
             : '';
@@ -157,6 +172,14 @@
         }
         const row = ev.target.closest('.mh-row');
         if (row) void window.pokeHub.showMain(Number(row.dataset.acc));
+    });
+    // Teclado: a linha inteira é um botão; Enter e Espaço fazem o mesmo que o clique (os botões internos têm o próprio teclado).
+    $('mhList').addEventListener('keydown', (ev) => {
+        if (ev.key !== 'Enter' && ev.key !== ' ' && ev.key !== 'Spacebar') return;
+        const row = ev.target.closest?.('.mh-row');
+        if (!row || ev.target !== row) return;
+        ev.preventDefault();
+        void window.pokeHub.showMain(Number(row.dataset.acc));
     });
     $('mhCompact')?.addEventListener('click', () => {
         applyCompactMode(!document.body.classList.contains('mh-compact'));

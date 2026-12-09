@@ -117,7 +117,12 @@ async function mountHub(t, initialSnapshots = savedAccounts()) {
         while (!predicate() && Date.now() < end) await setTimeout(20);
         assert.ok(predicate(), message);
     };
-    return { window, element, click, change, waitFor, calls, snapshots, actionReplies, soundWrites };
+    // Diálogo de confirmação reutilizável (nexoConfirm): espera abrir e responde.
+    const confirmDialog = async (choice = 'ok') => {
+        await waitFor(() => window.document.querySelector('dialog.nx-confirm[open]'), 'confirmação aberta');
+        await click(`dialog.nx-confirm [data-nx-confirm="${choice}"]`);
+    };
+    return { window, element, click, change, waitFor, confirmDialog, calls, snapshots, actionReplies, soundWrites };
 }
 
 test('cenários acompanham o Pokémon de cada conta e a preferência de animação é salva', async (t) => {
@@ -226,8 +231,7 @@ test('Sniper preenche, cancela e salva a edição de uma regra da conta ativa', 
 });
 
 test('Auto-Venda só é enviada após a regra confirmada e para a conta que iniciou a edição', async (t) => {
-    const { window, element, click, change, waitFor, calls, snapshots, actionReplies } = await mountHub(t);
-    window.confirm = () => true;
+    const { window, element, click, change, waitFor, confirmDialog, calls, snapshots, actionReplies } = await mountHub(t);
     window.pokeHub.previewAutoCollection = async () => ({ count: 0, examples: [], catalogLoaded: true });
     let acceptRule;
     actionReplies.set('auto-colecao:1', () => new Promise((resolve) => { acceptRule = resolve; }));
@@ -238,6 +242,7 @@ test('Auto-Venda só é enviada após a regra confirmada e para a conta que inic
     await click('[data-subtab="automation"]');
     await change('#acAutoVendaDepot', true, 'input');
     await click('#btnApplyAutoCol');
+    await confirmDialog();
     await waitFor(() => Boolean(acceptRule), 'regra enviada à conta inicial');
     assert.deepEqual(calls.map(({ action, account }) => [action, account]), [['auto-colecao', 1]]);
     await click('.acc-tab[data-acc="2"]');
@@ -249,6 +254,7 @@ test('Auto-Venda só é enviada após a regra confirmada e para a conta que inic
     actionReplies.set('auto-colecao:2', () => ({ ok: false }));
     await change('#acAutoVendaDepot', true, 'input');
     await click('#btnApplyAutoCol');
+    await confirmDialog();
     await waitFor(() => /Conta 2 · regra sem confirmação/.test(element('#autoColecaoResult').textContent), 'falha de proteção exibida');
     assert.deepEqual(calls.map(({ action, account }) => [action, account]), [['auto-colecao', 1], ['auto-venda-depot', 1], ['auto-colecao', 2]]);
 });
@@ -811,4 +817,188 @@ test('a tela diz o que já tem e remonta os blocos que o principal marcou como i
         { 1: { cfgBig: [1, 2], gameIntel: { guide: [9] } } },
         { 1: { cfgBig: { __same: 1 }, gameIntel: { guide: { __same: 1 }, tiny: 3 } }, 2: { status: 'ok' } });
     assert.deepEqual(JSON.parse(JSON.stringify(merged)), { 1: { cfgBig: [1, 2], gameIntel: { guide: [9], tiny: 3 } }, 2: { status: 'ok' } });
+});
+
+test('cartões Treinador, Leilão, Sniper e Utilidades leem e gravam a conta escolhida em Editar conta', async (t) => {
+    const fixture = savedAccounts();
+    for (const n of [1, 2]) {
+        const queue = [{ pokemonId: 10 * n, name: `Treino ${n}`, targetLevel: 50 }];
+        const rules = [{ id: `regra-${n}`, kind: 'item', itemId: 200 + n, itemName: `Item ${n}`, currency: 'gold', maxPrice: 100, autoBuy: true, enabled: true }];
+        Object.assign(fixture[n].config, { trainerQueue: queue, sniperRules: rules });
+        fixture[n].xpTrainer = {
+            enabled: true, mode: 'step', stepLevels: 50, availablePokemons: [],
+            queue: queue.map((q) => ({ ...q, idStr: String(q.pokemonId), level: 10, location: 'equipe' })),
+        };
+        fixture[n].sniper = { rules, gold: 0, orbs: 0 };
+        fixture[n].auction = { lots: [{ id: 900 + n, name: `Lote ${n}`, endsAt: Date.now() + 3_600_000 }] };
+        fixture[n].gameIntel = { bikesAndHouses: { equippedBikeId: `bike-${n}` } };
+    }
+    const { window, element, click, change, waitFor, calls, snapshots } = await mountHub(t, fixture);
+    const saves = (key) => calls.filter(({ action, payload }) => action === 'set-config' && key in (payload.config || {}));
+    await click('#btnSettings');
+    await change('#automationSettingsAccount', '2');
+    await click('[data-settings-group="team"]');
+    assert.match(element('#trainerQueueList').textContent, /Treino 2/);
+    assert.doesNotMatch(element('#trainerQueueList').textContent, /Treino 1/);
+    await click('[data-settings-group="economy"]');
+    assert.match(element('#sniperRulesList').textContent, /Item 2/);
+    assert.doesNotMatch(element('#sniperRulesList').textContent, /Item 1/);
+    assert.deepEqual(Array.from(element('#auctionLot').options).map((option) => option.value), ['', '902']);
+    assert.match(element('#bikeHouseSummary').textContent, /bike-2/);
+
+    // O ciclo de atualização segue desenhando a conta escolhida, não a ativa.
+    await window.__hubTest.pollSnapshots();
+    assert.match(element('#sniperRulesList').textContent, /Item 2/);
+    assert.deepEqual(Array.from(element('#auctionLot').options).map((option) => option.value), ['', '902']);
+
+    await change('#cSniperEnabled', true);
+    await change('#cSniperInterval', '45');
+    await click('[data-sn-act="toggle-on"]');
+    await click('#auctionMine');
+    await click('#btnBikeCraft');
+    await click('[data-settings-group="team"]');
+    await click('[data-tr-act="del"]');
+    await change('#cTrainerEnabled', false);
+    await waitFor(() => saves('trainerEnabled').length === 1, 'toggle do Treinador enviado');
+
+    assert.deepEqual(saves('sniperEnabled').map(({ account }) => account), [2]);
+    assert.deepEqual(saves('sniperIntervalSec').map(({ account }) => account), [2]);
+    assert.deepEqual(saves('trainerEnabled').map(({ account }) => account), [2]);
+    assert.deepEqual(saves('trainerQueue').map(({ account, payload }) => [account, payload.config.trainerQueue]), [[2, []]]);
+    const rulesSaved = saves('sniperRules');
+    assert.deepEqual(rulesSaved.map(({ account }) => account), [2]);
+    assert.equal(rulesSaved[0].payload.config.sniperRules[0].id, 'regra-2');
+    assert.equal(rulesSaved[0].payload.config.sniperRules[0].enabled, false);
+    assert.deepEqual(calls.filter(({ action }) => ['auction-list', 'bike-craft'].includes(action)).map(({ action, account }) => [action, account]),
+        [['auction-list', 2], ['bike-craft', 2]]);
+    assert.equal(snapshots[1].config.sniperEnabled, undefined);
+    assert.equal(snapshots[1].config.trainerEnabled, undefined);
+    assert.equal(snapshots[1].config.trainerQueue.length, 1);
+
+    // Voltar à conta 1 redesenha os cartões com os dados dela.
+    await change('#automationSettingsAccount', '1');
+    assert.match(element('#sniperRulesList').textContent, /Item 1/);
+    assert.deepEqual(Array.from(element('#auctionLot').options).map((option) => option.value), ['', '901']);
+    assert.match(element('#bikeHouseSummary').textContent, /bike-1/);
+    await click('[data-settings-group="team"]');
+    assert.match(element('#trainerQueueList').textContent, /Treino 1/);
+});
+
+test('adicionar regra do Sniper grava na conta escolhida e a edição não atravessa contas', async (t) => {
+    const fixture = savedAccounts();
+    const rule = { id: 'regra-2', kind: 'item', itemId: 202, itemName: 'Item 2', currency: 'gold', maxPrice: 100, autoBuy: false, enabled: true };
+    fixture[2].config.sniperRules = [rule];
+    fixture[2].sniper = { rules: [rule] };
+    fixture[1].sniper = { rules: [] };
+    const { element, click, change, waitFor, calls } = await mountHub(t, fixture);
+    await click('#btnSettings');
+    await change('#automationSettingsAccount', '2');
+    await click('[data-settings-group="economy"]');
+    await click('[data-sn-act="edit"]');
+    assert.equal(element('#sniperItemInput').value, 'Item 2 (#202)');
+    assert.equal(element('#btnSniperAdd').textContent, 'Salvar regra');
+    await change('#sniperMaxPrice', '150');
+    await click('#btnSniperAdd');
+    await waitFor(() => calls.some(({ payload }) => payload?.config?.sniperRuleEdit), 'edição enviada');
+    assert.deepEqual(calls.filter(({ payload }) => payload?.config?.sniperRuleEdit).map(({ account, payload }) => [account, payload.config.sniperRuleEdit.maxPrice]), [[2, 150]]);
+
+    await click('[data-sn-act="edit"]');
+    assert.equal(element('#btnSniperAdd').textContent, 'Salvar regra');
+    await change('#automationSettingsAccount', '3');
+    assert.equal(element('#btnSniperAdd').textContent, 'Adicionar');
+    assert.equal(element('#sniperItemInput').value, '');
+});
+
+test('ações destrutivas pedem confirmação: Cancelar e Esc não enviam nada, Confirmar executa', async (t) => {
+    const { window, element, click, change, confirmDialog, waitFor, calls } = await mountHub(t);
+    await click('#btnResetStats');
+    const dialog = element('dialog.nx-confirm');
+    assert.ok(dialog.open);
+    assert.equal(window.document.activeElement, element('dialog.nx-confirm [data-nx-confirm="cancel"]'), 'foco no botão seguro');
+    assert.ok(element('dialog.nx-confirm [data-nx-confirm="ok"]').classList.contains('danger'));
+    assert.match(element('.nx-confirm-title').textContent, /Zerar sessão/);
+    await click('dialog.nx-confirm [data-nx-confirm="cancel"]');
+    assert.ok(!dialog.open);
+    await click('#btnResetStats');
+    dialog.close(); // Esc: o navegador fecha o diálogo sem valor de retorno
+    await setImmediate();
+    assert.equal(calls.length, 0);
+    await click('#btnResetStats');
+    await confirmDialog();
+    await waitFor(() => calls.some(({ action }) => action === 'reset-stats'), 'sessão zerada após confirmar');
+    assert.equal(window.document.querySelectorAll('dialog.nx-confirm').length, 1, 'um único diálogo reaproveitado');
+
+    await click('#btnSettings');
+    await change('#automationSettingsAccount', '3');
+    await click('#btnClearWebview');
+    await confirmDialog('cancel');
+    assert.ok(!calls.some(({ action }) => action === 'clear-webview-data'));
+    await click('#btnClearWebview');
+    assert.match(element('.nx-confirm-title').textContent, /Conta 3/);
+    await confirmDialog();
+    await waitFor(() => calls.some(({ action }) => action === 'clear-webview-data'), 'cache limpo após confirmar');
+    assert.deepEqual(calls.filter(({ action }) => action === 'clear-webview-data').map(({ account }) => account), [3]);
+});
+
+test('excluir perfil e layout só acontece depois de confirmar', async (t) => {
+    const { window, element, click, change, confirmDialog } = await mountHub(t);
+    await change('#presetCustomName', 'Meu perfil', 'input');
+    await click('#btnSavePreset');
+    assert.ok(window.document.querySelector('[data-del-preset="Meu perfil"]'));
+    await click('[data-del-preset="Meu perfil"]');
+    await confirmDialog('cancel');
+    assert.ok(window.document.querySelector('[data-del-preset="Meu perfil"]'), 'cancelar mantém o perfil');
+    await click('[data-del-preset="Meu perfil"]');
+    assert.match(element('.nx-confirm-msg').textContent, /Meu perfil/);
+    await confirmDialog();
+    assert.equal(window.document.querySelector('[data-del-preset="Meu perfil"]'), null);
+
+    window.localStorage.setItem('nexo.layouts', JSON.stringify({ Salvo: {} }));
+    await click('#btnSettings');
+    await click('[data-settings-tab="display"]');
+    await change('#layoutSelect', 'Salvo');
+    await click('#btnLayoutDelete');
+    await confirmDialog('cancel');
+    assert.ok('Salvo' in JSON.parse(window.localStorage.getItem('nexo.layouts')));
+    await click('#btnLayoutDelete');
+    await confirmDialog();
+    assert.ok(!('Salvo' in JSON.parse(window.localStorage.getItem('nexo.layouts'))));
+});
+
+test('lances automáticos do Leilão só são armados na conta escolhida depois de confirmar', async (t) => {
+    const fixture = savedAccounts();
+    fixture[2].auction = { lots: [{ id: 902, name: 'Lote 2', endsAt: Date.now() + 3_600_000 }] };
+    const { window, element, click, change, confirmDialog, calls } = await mountHub(t, fixture);
+    await click('#btnSettings');
+    await change('#automationSettingsAccount', '2');
+    await click('[data-settings-group="economy"]');
+    await change('#auctionLot', '902');
+    await change('#auctionCap', '120', 'input');
+    element('#auctionBidForm').dispatchEvent(new window.Event('submit', { cancelable: true, bubbles: true }));
+    await setImmediate();
+    assert.match(element('.nx-confirm-msg').textContent, /120 Gemas.*Lote 2.*#902/);
+    await confirmDialog('cancel');
+    assert.equal(calls.filter(({ action }) => action === 'auction-arm').length, 0);
+    element('#auctionBidForm').dispatchEvent(new window.Event('submit', { cancelable: true, bubbles: true }));
+    await setImmediate();
+    await confirmDialog();
+    await setImmediate();
+    assert.deepEqual(calls.filter(({ action }) => action === 'auction-arm').map(({ account, payload }) => [account, payload]), [[2, { id: 902, cap: 120 }]]);
+});
+
+test('acessibilidade: som da aba é botão irmão da aba e dicas não ficam dentro de label', async (t) => {
+    const { window, element } = await mountHub(t);
+    const doc = window.document;
+    for (const acc of [1, 2, 3, 4]) {
+        const audio = element(`#tabAudio-${acc}`);
+        const tab = element(`.acc-tab[data-acc="${acc}"]`);
+        assert.equal(audio.tagName, 'BUTTON');
+        assert.equal(audio.type, 'button');
+        assert.ok(audio.getAttribute('aria-label'));
+        assert.equal(tab.closest('.acc-tab-wrap'), audio.closest('.acc-tab-wrap'));
+        assert.ok(!tab.contains(audio), 'som não pode ficar dentro do botão da aba');
+    }
+    const tips = [...doc.querySelectorAll('button.tip')];
+    assert.ok(tips.length > 0);
+    assert.ok(tips.every((tip) => !tip.closest('label')), 'dica fora de label');
 });

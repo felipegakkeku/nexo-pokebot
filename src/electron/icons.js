@@ -6,7 +6,7 @@
 (function () {
     const root = document.documentElement;
     const THEMES = ['marinho', 'grafite', 'oled', 'contraste', 'indigo', 'floresta', 'cobre'];
-    const ACCENTS = ['azul', 'ciano', 'violeta', 'rosa', 'esmeralda', 'laranja'];
+    const ACCENTS = ['azul', 'ciano', 'violeta', 'rosa', 'esmeralda', 'laranja', 'vermelho', 'amarelo', 'lima', 'turquesa', 'magenta', 'ardosia'];
     const read = (k, fallback) => {
         try { return localStorage.getItem(k) || fallback; } catch { return fallback; }
     };
@@ -1552,6 +1552,14 @@
         if (t === 'marinho') delete root.dataset.theme;
         else root.dataset.theme = t;
         try { localStorage.setItem('nexo.theme', t); } catch { /* ignore */ }
+        syncThemePref(t);
+    }
+    // O processo principal guarda o tema para pintar o fundo das janelas antes de o CSS carregar.
+    let lastThemePref = '';
+    function syncThemePref(t) {
+        if (t === lastThemePref) return;
+        lastThemePref = t;
+        try { Promise.resolve(window.pokeHub?.setThemePref?.(t)).catch(() => {}); } catch { /* ignore */ }
     }
     function setBackdrop(b) {
         try { localStorage.setItem('nexo.backdrop', BACKDROPS.includes(b) ? b : 'liso'); } catch { /* ignore */ }
@@ -1577,6 +1585,18 @@
     }
     const saveAccMap = () => { try { localStorage.setItem('nexo.accentByAcc', JSON.stringify(accMap)); } catch { /* ignore */ } };
     const accountAccent = (acc) => accMap[String(acc)] || 'azul';
+    // Cor de identidade da conta em notificações e atividades: nunca repete entre contas, mesmo com "mesma cor para todas".
+    // A primeira conta com a cor fica com ela; as seguintes que repetirem pegam a próxima cor livre da paleta.
+    function accountIdentity(acc) {
+        const used = new Set();
+        for (const k of ['1', '2', '3', '4']) {
+            let c = accMap[k] || 'azul';
+            if (used.has(c)) c = ACC_DEFAULT.concat(ACCENTS).find((x) => !used.has(x)) || c;
+            used.add(c);
+            if (k === String(acc)) return c;
+        }
+        return accMap[String(acc)] || 'azul';
+    }
     function setAccountAccent(acc, accent, all = false) {
         const a = ACCENTS.includes(accent) ? accent : 'azul';
         if (all) for (const k of Object.keys(accMap)) accMap[k] = a;
@@ -1593,7 +1613,7 @@
         icon, hydrate, setTheme, setAccent, THEMES, ACCENTS,
         getTheme: () => root.dataset.theme || 'marinho',
         getAccent: () => root.dataset.accent || 'azul',
-        accountAccent, setAccountAccent, applyAccountAccent,
+        accountAccent, accountIdentity, setAccountAccent, applyAccountAccent,
         BACKDROPS, setBackdrop, setBackdropCustom, setBackdropIntensity,
         FX_MODES, setFx, getFx: () => root.dataset.fx || 'on',
         getBackdropIntensity: () => root.dataset.bgInt || 'medio',
@@ -1601,7 +1621,7 @@
         getBackdropCustom: readBgCustom,
     };
 
-    const ready = () => { injectSprite(); hydrate(); };
+    const ready = () => { injectSprite(); hydrate(); syncThemePref(root.dataset.theme || 'marinho'); };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready, { once: true });
     else ready();
 

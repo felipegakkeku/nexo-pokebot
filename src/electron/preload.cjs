@@ -41,6 +41,7 @@ contextBridge.exposeInMainWorld('pokeHub', {
     getAwake: () => ipcRenderer.invoke('hub:awake-get'),
     setAwake: (enabled) => ipcRenderer.invoke('hub:awake-set', Boolean(enabled)),
     setMinToTray: (enabled) => ipcRenderer.invoke('hub:mintray-set', Boolean(enabled)),
+    setThemePref: (theme) => ipcRenderer.invoke('hub:theme-set', String(theme || '')),
     getAutoStart: () => ipcRenderer.invoke('hub:autostart-get'),
     setAutoStart: (opts) => ipcRenderer.invoke('hub:autostart-set', opts || {}),
     openExternal: (url, account) => ipcRenderer.invoke('hub:open-external', url, account),

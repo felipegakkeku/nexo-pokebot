@@ -677,7 +677,7 @@
         const evs = recentEvents(acc, 4);
         const evSig = evs.map((e) => e.id).join(',') + Math.floor(Date.now() / 30_000);
         const ul = q('.sl-events');
-        const accColor = window.nexoIcons?.accountAccent?.(acc) || 'azul';
+        const accColor = window.nexoIcons?.accountIdentity?.(acc) || 'azul';
         if (ul.dataset.sig !== `${evSig}|${accColor}`) {
             ul.dataset.sig = `${evSig}|${accColor}`;
             ul.innerHTML = evs.length
@@ -873,7 +873,7 @@
         const item = document.createElement('div');
         const meta = classifyLogEntry({ kind, text });
         const tone = category === 'live' || meta.cat === 'live' ? (kind === 'warn' ? 'warn' : 'live') : (kind || 'info');
-        const accColor = window.nexoIcons?.accountAccent?.(acc) || 'azul';
+        const accColor = window.nexoIcons?.accountIdentity?.(acc) || 'azul';
         item.className = `slot-toast ${tone}`;
         item.dataset.acc = String(acc);
         item.dataset.accColor = accColor;
@@ -1071,7 +1071,7 @@
     let bellItems = [];
     let lastBellSig = '';
     const bellAccPill = (acc) => {
-        const color = window.nexoIcons?.accountAccent?.(acc) || 'azul';
+        const color = window.nexoIcons?.accountIdentity?.(acc) || 'azul';
         return `<span class="acc-pill" data-acc="${acc}" data-acc-color="${esc(color)}"><i class="acc-pill-dot"></i>Conta ${acc} · ${escapeHtml(nickOf(acc))}</span>`;
     };
     function needHtml() {
@@ -1081,7 +1081,7 @@
         }
         return bellItems.map((it, idx) => {
             const hasAcc = ACCOUNTS.includes(Number(it.acc));
-            const accColor = hasAcc ? (window.nexoIcons?.accountAccent?.(it.acc) || 'azul') : '';
+            const accColor = hasAcc ? (window.nexoIcons?.accountIdentity?.(it.acc) || 'azul') : '';
             const bodyTxt = hasAcc ? String(it.text || '').replace(/^Conta \d+ · [^.:]+(?:\.\s*|\s+)/, '') : String(it.text || '');
             const acts = (it.actions || []).map(([label], ai) => `<button type="button" class="btn sm" data-bell="${idx}" data-bell-act="${ai}">${escapeHtml(label)}</button>`).join('');
             return `<li class="bell-item ${it.sev}"${hasAcc ? ` data-acc="${it.acc}" data-acc-color="${esc(accColor)}"` : ''}>
@@ -1104,7 +1104,7 @@
         return rows.map((r) => {
             const meta = BELL_EVENTS[r.event];
             const hasAcc = ACCOUNTS.includes(Number(r.acc));
-            const accColor = hasAcc ? (window.nexoIcons?.accountAccent?.(r.acc) || 'azul') : '';
+            const accColor = hasAcc ? (window.nexoIcons?.accountIdentity?.(r.acc) || 'azul') : '';
             const body = bellFeedText(r);
             const times = r.event !== 'capture' && r.count > 1 ? `<i class="bell-times">×${r.count}</i>` : '';
             return `<li class="bell-item feed ${meta.sev}${r.read ? '' : ' unread'}" data-bell-row="${r.id}"${hasAcc ? ` data-acc="${r.acc}" data-acc-color="${esc(accColor)}"` : ''}>
@@ -1395,7 +1395,7 @@
         if (!view) return;
         const { state, host } = view;
         const ni = window.nexoIcons;
-        const accSig = ACCOUNTS.map((a) => ni?.accountAccent?.(a) || 'azul').join(',');
+        const accSig = ACCOUNTS.map((a) => ni?.accountIdentity?.(a) || 'azul').join(',');
         const all = gatherLogs(state.scope);
         const last = all[all.length - 1];
         const sig = `${activeAccount}|${state.scope}|${state.filter}|${state.query}|${accSig}|${all.length}|${last?.id}|${last?.repeat || 1}|${last?.acc}|${Math.floor(Date.now() / 20_000)}`;
@@ -1438,11 +1438,11 @@
         list.innerHTML = shown.length
             ? shown.map((r) => {
                 const m = r.meta;
-                const accColor = ni?.accountAccent?.(r.acc) || 'azul';
+                const accColor = ni?.accountIdentity?.(r.acc) || 'azul';
                 const accs = r.accs || [r.acc];
                 const multi = accs.length > 1;
                 const badge = (a) => {
-                    const c = ni?.accountAccent?.(a) || 'azul';
+                    const c = ni?.accountIdentity?.(a) || 'azul';
                     return `<span class="log-acc" data-acc="${a}" data-acc-color="${esc(c)}" title="${esc(`Conta ${a} · ${nickOf(a)}`)}">${a}</span>`;
                 };
                 const partsTip = multi ? r.parts.map((p) => `Conta ${p.acc}: ${p.meta.cleanText}`).join('\n') : '';
@@ -1932,7 +1932,7 @@
         const dialog = $('copyConfigDialog');
         if (!dialog || dialog.open) return;
         const mode = modeOrEvent === 'sniper' ? 'sniper' : 'general';
-        const sourceAcc = mode === 'sniper' ? activeAccount : editingAccount();
+        const sourceAcc = editingAccount();
         const sourceState = accountConfigState(sourceAcc);
         const generalConfig = sourceAcc === editingAccount()
             ? readConfigForm()
@@ -2084,14 +2084,19 @@
             const input = $(id);
             if (!input) continue;
             const host = input.closest('.toggle-item') || input.closest('.field')?.querySelector('label');
-            if (!host || host.querySelector('.tip')) continue;
+            if (!host || host.nextElementSibling?.classList.contains('tip') || host.parentElement?.classList.contains('tip-row')) continue;
             const b = document.createElement('button');
             b.type = 'button';
-            b.className = 'tip';
+            b.className = 'tip tip-after';
             b.dataset.tip = tip;
             b.setAttribute('aria-label', `Sobre esta opção: ${tip}`);
             b.innerHTML = IC('info');
-            host.append(b);
+            // Label e dica ficam num par (.tip-row): a dica é irmã do label, não filha (botão dentro de label vira nome
+            // acessível do campo e alvo de clique duplo), e o par continua sendo um item só da grade e do .dep-block.
+            const row = document.createElement('div');
+            row.className = 'tip-row';
+            host.before(row);
+            row.append(host, b);
             const label = input.closest('.toggle-item');
             if (label) label.removeAttribute('title');
         }
@@ -2356,6 +2361,7 @@
         if (section === 'display') renderLayoutSelect();
         syncMenuState();
         renderAccountSettings();
+        renderConfigCards();
         refreshSettingsAccount();
         renderScope();
     }
@@ -2488,6 +2494,7 @@
             settingsAccount = Number(ev.target.value);
             resetConnectionImports();
             renderAccountSettings();
+            renderConfigCards();
             renderScope();
             syncMenuState();
         });
@@ -2504,6 +2511,7 @@
             settingsAccount = null;
             buildDock();
             renderAccountSettings();
+            renderConfigCards();
             renderScope();
             syncMenuState();
             if (!settingsReturnFocus?.getClientRects().length) $('btnSettings')?.focus();
@@ -2655,7 +2663,7 @@
             const sig = evs.map((e) => e.id).join(',') + Math.floor(Date.now() / 30_000);
             if (ul.dataset.sig !== sig) {
                 ul.dataset.sig = sig;
-                const accColor = window.nexoIcons?.accountAccent?.(acc) || 'azul';
+                const accColor = window.nexoIcons?.accountIdentity?.(acc) || 'azul';
                 ul.innerHTML = evs.map((e) => {
                     const meta = classifyLogEntry(e);
                     return `<li class="ev ${esc(meta.vKind)}" data-acc="${acc}" data-acc-color="${esc(accColor)}">${IC(meta.icon)}<span class="ev-text">${evTextHtml(meta.cleanText)}</span><time>${relTime(e.ts)}</time></li>`;
@@ -2900,7 +2908,7 @@
                 if (pvpBtn.textContent !== pvpLabel) pvpBtn.textContent = pvpLabel;
             }
             const eventsList = box.querySelector('.wv-sum-events');
-            const accColor = window.nexoIcons?.accountAccent?.(acc) || 'azul';
+            const accColor = window.nexoIcons?.accountIdentity?.(acc) || 'azul';
             const eventsSig = `${accColor}|${evFilter.join(',')}|${evs.map((e) => `${e.id}:${e.ts}`).join(',')}|${Math.floor(Date.now() / 30_000)}`;
             if (eventsList.dataset.sig !== eventsSig) {
                 eventsList.dataset.sig = eventsSig;
@@ -3808,7 +3816,19 @@
         };
         $('bellCfg')?.addEventListener('change', changeBellPreference);
         $('settingsBellOptions')?.addEventListener('change', changeBellPreference);
-        $('btnBellWipe')?.addEventListener('click', () => { bellFeed = []; saveBellFeed(); lastBellSig = ''; renderBell(); });
+        $('btnBellWipe')?.addEventListener('click', async () => {
+            const accepted = await nexoConfirm({
+                title: 'Limpar notificações',
+                message: 'Apaga todas as notificações da lista do sino.',
+                confirmLabel: 'Limpar',
+                danger: true,
+            });
+            if (!accepted) return;
+            bellFeed = [];
+            saveBellFeed();
+            lastBellSig = '';
+            renderBell();
+        });
         $('bellList')?.addEventListener('click', (ev) => {
             const rm = ev.target.closest('[data-bell-rm]');
             if (rm) {
@@ -3904,11 +3924,19 @@
             const layouts = LS.get(LAYOUTS_KEY, {});
             if (layouts[ev.target.value]) applyLayout(layouts[ev.target.value]);
         });
-        $('btnLayoutDelete')?.addEventListener('click', () => {
+        $('btnLayoutDelete')?.addEventListener('click', async () => {
             const sel = $('layoutSelect');
+            const name = sel.value;
+            if (!name || !LS.get(LAYOUTS_KEY, {})[name]) return;
+            const accepted = await nexoConfirm({
+                title: 'Excluir layout',
+                message: `Excluir o layout "${name}"? Isso não pode ser desfeito.`,
+                confirmLabel: 'Excluir',
+                danger: true,
+            });
+            if (!accepted) return;
             const layouts = LS.get(LAYOUTS_KEY, {});
-            if (!sel.value || !layouts[sel.value]) return;
-            delete layouts[sel.value];
+            delete layouts[name];
             LS.set(LAYOUTS_KEY, layouts);
             renderLayoutSelect();
         });
@@ -3954,10 +3982,18 @@
         document.addEventListener('change', (ev) => {
             if (ev.target.matches('[data-card-column]')) moveCardToColumn(ev.target);
         });
-        $('recordsStrip')?.addEventListener('click', (ev) => {
+        $('recordsStrip')?.addEventListener('click', async (ev) => {
             if (!ev.target.closest('#btnResetRecords')) return;
+            const acc = activeAccount;
+            const accepted = await nexoConfirm({
+                title: 'Zerar recordes',
+                message: `Apaga os recordes históricos da Conta ${acc} neste computador. Isso não pode ser desfeito.`,
+                confirmLabel: 'Zerar recordes',
+                danger: true,
+            });
+            if (!accepted) return;
             const map = readRecordsMap();
-            delete map[String(activeAccount)];
+            delete map[String(acc)];
             LS.set(RECORDS_KEY, map);
             if ($('recordsStrip')) $('recordsStrip').dataset.sig = '';
             renderRecordsStrip();
@@ -3979,7 +4015,7 @@
             renderCustomPresets();
             setSaveState(`${IC('save')}Perfil "${escapeHtml(name)}" salvo`, 'ok');
         });
-        $('presetCustomList')?.addEventListener('click', (ev) => {
+        $('presetCustomList')?.addEventListener('click', async (ev) => {
             const applyBtn = ev.target.closest('button[data-custom-preset]');
             if (applyBtn) {
                 const name = applyBtn.dataset.customPreset;
@@ -3990,6 +4026,13 @@
             const delBtn = ev.target.closest('button[data-del-preset]');
             if (delBtn) {
                 const name = delBtn.dataset.delPreset;
+                const accepted = await nexoConfirm({
+                    title: 'Excluir perfil',
+                    message: `Excluir o perfil "${name}"? Isso não pode ser desfeito.`,
+                    confirmLabel: 'Excluir',
+                    danger: true,
+                });
+                if (!accepted) return;
                 const custom = LS.get(PRESETS_KEY, {});
                 delete custom[name];
                 LS.set(PRESETS_KEY, custom);
