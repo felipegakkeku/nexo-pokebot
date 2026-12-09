@@ -1154,6 +1154,8 @@ test('toasts de captura e drop respeitam configuração por conta sem duplicar C
     const catchToasts = toasts.filter((el) => el.classList.contains('catch'));
     assert.equal(catchToasts.length, 1);
     assert.equal(catchToasts[0].querySelector('.toast-cat-pill')?.textContent, 'CAPTURA');
+    assert.equal(catchToasts[0].querySelectorAll('.sparkle').length, 0);
+    assert.equal(catchToasts[0].querySelector('.toast-card-art img')?.dataset.spriteShiny, '0');
     assert.match(catchToasts[0].textContent, /Bulbasaur/);
     assert.match(catchToasts[0].textContent, /C1 · Treinador 1/);
     assert.equal(toasts.some((el) => el.textContent.includes('Charmander')), false);
@@ -1169,4 +1171,5 @@ test('toasts de captura e drop respeitam configuração por conta sem duplicar C
     const stylesSrc = readFileSync(new URL('../src/electron/styles.css', import.meta.url), 'utf8');
     assert.match(stylesSrc, /\.toast-item\.catch\b/);
     assert.match(stylesSrc, /\.slot-toast\.catch\b/);
+    assert.match(stylesSrc, /\.toast-item:not\(\.shiny\)\s+\.toast-card-art\b/);
 });

@@ -1664,6 +1664,31 @@ body:has(#activityDock) .toast-stack.pos-top-center {
   padding: 1px 6px;
   vertical-align: 2px;
 }
+.toast-item:not(.shiny) .toast-card-art {
+  width: 52px;
+  height: 52px;
+  border-radius: var(--r-md);
+  color: var(--muted);
+  font-size: 20px;
+  background: color-mix(in srgb, var(--tile) 85%, var(--border));
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.toast-item:not(.shiny) .toast-card-art img {
+  width: 48px;
+  height: 48px;
+  filter: none;
+  animation: none;
+}
+.toast-item:not(.shiny) .toast-card-name {
+  font-size: var(--fs-md);
+  color: var(--text-strong);
+}
+.toast-item:not(.shiny) .toast-card-level {
+  font-size: var(--fs-xs);
+  color: var(--text-soft);
+  background: var(--raise);
+  border: 1px solid var(--border-hi);
+}
 .toast-card-sub {
   margin-top: 2px;
   font-size: var(--fs-sm);

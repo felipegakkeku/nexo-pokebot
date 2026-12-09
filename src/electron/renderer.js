@@ -4269,37 +4269,40 @@ function buildShinyStats(stats) {
     return box;
 }
 
-function buildToastCard(card) {
+function buildToastCard(card, { shiny = false } = {}) {
+    const isShiny = Boolean(shiny || card.shiny);
     const wrap = document.createElement('div');
     setClass(wrap, 'toast-card');
     const art = document.createElement('div');
     setClass(art, 'toast-card-art');
     const dex = resolvePokemonSpriteDex(card.speciesId, card.name, card.spriteDex);
-    const spriteSrc = card.sprite || pokemonSpriteUrl(card.speciesId, true, dex, card.name);
+    const spriteSrc = card.sprite || pokemonSpriteUrl(card.speciesId, isShiny, dex, card.name);
     if (spriteSrc) {
         const img = document.createElement('img');
         img.src = spriteSrc;
         img.alt = '';
         if (dex > 0) {
             img.dataset.spriteDex = String(dex);
-            img.dataset.spriteShiny = '1';
+            img.dataset.spriteShiny = isShiny ? '1' : '0';
             img.dataset.spriteStep = '0';
-            img.dataset.spriteFallbackText = '★';
+            img.dataset.spriteFallbackText = isShiny ? '★' : '';
         } else {
             img.addEventListener('error', () => {
                 img.remove();
-                art.prepend('★');
+                if (isShiny) art.prepend('★');
             });
         }
         art.append(img);
-    } else {
+    } else if (isShiny) {
         setText(art, '★');
     }
-    for (let i = 0; i < 3; i++) {
-        const sp = document.createElement('span');
-        setClass(sp, `sparkle s${i + 1}`);
-        setText(sp, '✦');
-        art.append(sp);
+    if (isShiny) {
+        for (let i = 0; i < 3; i++) {
+            const sp = document.createElement('span');
+            setClass(sp, `sparkle s${i + 1}`);
+            setText(sp, '✦');
+            art.append(sp);
+        }
     }
     const info = document.createElement('div');
     setClass(info, 'toast-card-info');
@@ -4517,7 +4520,7 @@ function showToast({
         setText(titleEl, headline);
         main.append(titleEl);
     }
-    if (card) main.append(buildToastCard(card));
+    if (card) main.append(buildToastCard(card, { shiny: meta.tone === 'shiny' }));
     if (bodyTxt) {
         const body = document.createElement('div');
         setClass(body, 'toast-body');
@@ -4537,7 +4540,7 @@ function showToast({
     close.setAttribute('aria-label', 'Fechar notificação');
     setText(close, '×');
 
-    const life = duration || (card ? 15_000 : (meta.tone === 'shiny' || onClick ? 8_000 : 5_500));
+    const life = duration || (meta.tone === 'shiny' ? 15_000 : (event === 'collectionCatch' ? 9_000 : (card ? 6_000 : (onClick ? 8_000 : 5_500))));
     const bar = document.createElement('div');
     setClass(bar, 'toast-progress');
     bar.style.animationDuration = `${life}ms`;
