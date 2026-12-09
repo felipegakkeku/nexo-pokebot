@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/github-banner.svg?v=1.0.27" alt="Nexo PokeBot - Hub Multi-Contas e Motor Eco Headless para PokeIdle" width="100%" />
+  <img src="assets/github-banner.webp" alt="Nexo PokeBot - Hub Multi-Contas e Motor Eco Headless para PokeIdle" width="100%" />
 </p>
 
 <p align="center">
