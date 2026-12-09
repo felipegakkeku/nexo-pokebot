@@ -438,6 +438,7 @@ export function evaluateTrainerTeamRotation({
         }
     }
 
+    const behindQueueExists = pendingQueue.some((q) => q.level < q.stepGoal);
     const activeQueueEntries = mode === 'step' && behindQueueExists
         ? pendingQueue.filter((q) => q.level < q.stepGoal)
         : pendingQueue;

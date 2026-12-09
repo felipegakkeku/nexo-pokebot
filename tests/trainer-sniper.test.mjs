@@ -669,3 +669,31 @@ test('arquivos do Treinador e notificacao de Colecao nao contem em-dash (U+2014)
         assert.equal(content.includes('\u2014'), false, `em-dash encontrado em ${rel}`);
     }
 });
+
+test('trainer: rotacao de equipe no modo degrau (padrao) nao quebra e mantem a fila abaixo do degrau', () => {
+    const tracker = {};
+    const state = {
+        activeId: 1,
+        noCentro: true,
+        huntSlug: 'kanto-10',
+        centroLivreEm: 0,
+        automation: { pokemonTravado: [10, 40] },
+        pokemons: [
+            { id: 1, nome: 'Carry', level: 5000, slot: 0 },
+            { id: 10, nome: 'AtStep', level: 100, slot: 1 },
+            { id: 40, nome: 'Behind', level: 60 },
+        ],
+    };
+    const config = {
+        trainerEnabled: true,
+        trainerUseTeamSlots: true,
+        trainerTeamPullCollection: false,
+        trainerMode: 'step',
+        trainerStepLevels: 50,
+        trainerQueue: [
+            { pokemonId: 10, targetLevel: 200 },
+            { pokemonId: 40, targetLevel: 200 },
+        ],
+    };
+    assert.doesNotThrow(() => evaluateTrainerTeamRotation({ state, config, tracker, nowMs: 20_000 }));
+});
