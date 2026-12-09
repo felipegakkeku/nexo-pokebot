@@ -149,7 +149,8 @@ import {
     selectChannelsToWatch,
     getPlatformRateLimit,
 } from '../modules/live-rewards.js';
-import { createHeadlessHuntGuideEvaluator, describeHuntGuide, readHuntGuideInPage, applyOptimizedRanking, OPTIMIZED_METRIC } from './hunt-guide.mjs';
+import { createHeadlessHuntGuideEvaluator, describeHuntGuide, readHuntGuideInPage, applyOptimizedRanking, enrichRankedWithNative, OPTIMIZED_METRIC } from './hunt-guide.mjs';
+import { createHuntHistoryStore, blendHuntRowWithMeasured } from './hunt-history.mjs';
 import {
     TORRE_TOKEN_ID,
     CUSTOS_TORRE,
@@ -290,6 +291,9 @@ const EDITABLE_CONFIG_KEYS = new Set([
     'huntGuideMode',
     'huntGuideMetric',
     'huntGuideSource',
+    'huntOptUseHistory',
+    'huntOptUseBestiary',
+    'huntOptUseCollection',
     'farmObjective',
     'farmObjectiveFocus',
     'liveEnabled',
@@ -554,6 +558,9 @@ function buildConfig(prefs = {}, saved = {}, overrides = {}, isolatedAccount = f
         huntGuideMode: 'off',
         huntGuideMetric: 'xp',
         huntGuideSource: 'extension',
+        huntOptUseHistory: true,
+        huntOptUseBestiary: true,
+        huntOptUseCollection: true,
         farmObjective: 'off',
         farmObjectiveFocus: 'xp',
         liveEnabled: p.liveEnabled ?? true,
@@ -627,7 +634,10 @@ function normalizeConfigPatch(current, patch = {}) {
     const next = { ...current };
     if (['off', 'notify', 'auto'].includes(patch.huntGuideMode)) next.huntGuideMode = patch.huntGuideMode;
     if (['xp', 'ouro', 'shiny', 'otimizado', 'frag'].includes(patch.huntGuideMetric)) next.huntGuideMetric = patch.huntGuideMetric;
-    if (['extension', 'hub'].includes(patch.huntGuideSource)) next.huntGuideSource = patch.huntGuideSource;
+    if (['extension', 'hub', 'hybrid'].includes(patch.huntGuideSource)) next.huntGuideSource = patch.huntGuideSource;
+    if (patch.huntOptUseHistory !== undefined) next.huntOptUseHistory = Boolean(patch.huntOptUseHistory);
+    if (patch.huntOptUseBestiary !== undefined) next.huntOptUseBestiary = Boolean(patch.huntOptUseBestiary);
+    if (patch.huntOptUseCollection !== undefined) next.huntOptUseCollection = Boolean(patch.huntOptUseCollection);
     if (['off', 'pokedex', 'topcatch', 'bestiary', 'team-pvp'].includes(patch.farmObjective)) next.farmObjective = patch.farmObjective;
     if (['xp', 'ouro', 'shiny', 'otimizado', 'fast'].includes(patch.farmObjectiveFocus)) next.farmObjectiveFocus = patch.farmObjectiveFocus;
     if (patch.caidosEnabled !== undefined) next.caidosEnabled = Boolean(patch.caidosEnabled);
@@ -2788,6 +2798,10 @@ export function createHeadlessController(options = {}) {
     const headlessHuntGuide = options.headlessHuntGuide !== undefined
         ? options.headlessHuntGuide
         : (options.disableHeadlessHuntGuide ? null : createHeadlessHuntGuideEvaluator({ cwd }));
+    const huntHistoryStore = options.huntHistoryStore || createHuntHistoryStore({
+        filePath: resolve(cwd, '.pokebot-hunt-history.json'),
+        persist: Boolean(options.persistHuntHistory ?? !process.env.NODE_TEST_CONTEXT),
+    });
     const autoLoginOnMissingSession = Boolean(options.autoLoginOnMissingSession);
     const nowFn = options.nowFn || (() => Date.now());
     const pingIntervalMs = options.pingIntervalMs ?? PING_INTERVAL_MS;
@@ -3950,6 +3964,92 @@ export function createHeadlessController(options = {}) {
     let lastCsvExport = null;
     const sessionCapturedRolls = [];
     const sessionHighlights = { collection: 0, topCatch: 0, bestiaryTiers: 0 };
+    let huntSampleWindow = null;
+
+    const extractLiveMultipliers = (st) => {
+        const xpMult = Math.max(1, Number(st?.bonusXp?.pk) || 1);
+        const lootMult = 1 + Math.max(0, Number(st?.bonusLootPct || 0)) / 100;
+        return { xpMult, lootMult };
+    };
+
+    const startHuntSampleWindow = (st, ts) => {
+        const slug = st?.huntSlug || '';
+        const pk = (st?.pokemons || []).find((p) => p && String(p.id) === String(st?.activeId));
+        if (!slug || !pk?.speciesId || st?.noCentro || st?.torre) {
+            huntSampleWindow = null;
+            return;
+        }
+        const { xpMult, lootMult } = extractLiveMultipliers(st);
+        huntSampleWindow = {
+            slug: String(slug),
+            speciesId: Number(pk.speciesId) || 0,
+            pokemonLevel: Number(pk.level ?? pk.nivel ?? 0) || 0,
+            startedAt: ts,
+            kills: stats.kills,
+            xpGained: stats.xpGained,
+            goldGained: stats.goldGained,
+            spentGold: stats.spentGold,
+            captures: stats.captures,
+            deaths: stats.playerDeaths,
+            revives: stats.revivesUsed,
+            potions: stats.heals,
+            xpMult,
+            lootMult,
+        };
+    };
+
+    const flushHuntSample = (ts, st = null, { clear = false } = {}) => {
+        if (!huntSampleWindow) return;
+        const w = huntSampleWindow;
+        const sampleSec = Math.max(0, (ts - w.startedAt) / 1000);
+        const dKills = Math.max(0, stats.kills - w.kills);
+        const dDeaths = Math.max(0, stats.playerDeaths - w.deaths);
+        const dRevives = Math.max(0, stats.revivesUsed - w.revives);
+        if (sampleSec >= 15 && (dKills >= 15 || dDeaths > 0 || dRevives > 0)) {
+            huntHistoryStore.recordSample({
+                slug: w.slug,
+                speciesId: w.speciesId,
+                pokemonLevel: w.pokemonLevel,
+                sampleSec,
+                kills: dKills,
+                xpEarned: Math.max(0, stats.xpGained - w.xpGained),
+                goldEarned: Math.max(0, stats.goldGained - w.goldGained),
+                goldSpent: Math.max(0, stats.spentGold - w.spentGold),
+                captures: Math.max(0, stats.captures - w.captures),
+                deaths: dDeaths,
+                revives: dRevives,
+                potions: Math.max(0, stats.heals - w.potions),
+                xpMult: w.xpMult,
+                lootMult: w.lootMult,
+                nowMs: ts,
+            });
+        }
+        if (clear) huntSampleWindow = null;
+        else startHuntSampleWindow(st || merger.getState(), ts);
+    };
+
+    const syncHuntSampleWindow = (st, ts) => {
+        if (!st || st.noCentro || st.torre || !st.huntSlug) {
+            if (huntSampleWindow) flushHuntSample(ts, null, { clear: true });
+            return;
+        }
+        const pk = (st.pokemons || []).find((p) => p && String(p.id) === String(st.activeId));
+        const spId = Number(pk?.speciesId) || 0;
+        if (!spId) {
+            if (huntSampleWindow) flushHuntSample(ts, null, { clear: true });
+            return;
+        }
+        if (!huntSampleWindow) {
+            startHuntSampleWindow(st, ts);
+            return;
+        }
+        const changed = huntSampleWindow.slug !== String(st.huntSlug) || huntSampleWindow.speciesId !== spId;
+        const elapsedSec = (ts - huntSampleWindow.startedAt) / 1000;
+        const hadDanger = (stats.playerDeaths - huntSampleWindow.deaths) > 0 || (stats.revivesUsed - huntSampleWindow.revives) > 0;
+        if (changed || elapsedSec >= 300 || (hadDanger && elapsedSec >= 20)) {
+            flushHuntSample(ts, st, { clear: false });
+        }
+    };
     let prevGymPodiumCount = null;
     let prevGymBuffPct = null;
     let gymLossSequence = 0;
@@ -4486,6 +4586,7 @@ export function createHeadlessController(options = {}) {
         wikiEconomyState = null;
         guildRaidState = null;
         lastCsvExport = null;
+        flushHuntSample(nowFn(), null, { clear: true });
         sessionCapturedRolls.length = 0;
         sessionHighlights.collection = 0;
         sessionHighlights.topCatch = 0;
@@ -4804,17 +4905,88 @@ export function createHeadlessController(options = {}) {
         }
 
         const runEval = async () => {
+            const curState = merger.getState();
+            const activePk = (curState?.pokemons || []).find((pk) => pk && String(pk.id) === String(curState?.activeId)) || null;
+            const { xpMult, lootMult } = extractLiveMultipliers(curState);
+            const pokedexSet = Array.isArray(curState?.pokedex)
+                ? new Set(curState.pokedex.map((id) => Number(id)).filter((n) => Number.isFinite(n)))
+                : null;
+            const optContext = {
+                huntsBySlug: catalog.huntsBySlug,
+                bestiary: curState?.bestiario && typeof curState.bestiario === 'object' ? curState.bestiario : null,
+                pokedexSet,
+                topCatchKeys: topCatchState.loaded ? topCatchState.keys : null,
+                historyStore: huntHistoryStore,
+                activePokemon: activePk,
+                xpMult,
+                lootMult,
+                useHistory: config.huntOptUseHistory !== false,
+                useBestiary: config.huntOptUseBestiary !== false,
+                useCollection: config.huntOptUseCollection !== false,
+            };
+            const isHybrid = sourcePreference === 'hybrid';
+            const evalNativeForEnrich = async (targetMetric) => {
+                if (!headlessHuntGuide?.evaluateNative || !lastWelcome || !curState) return null;
+                return headlessHuntGuide.evaluateNative({ welcome: lastWelcome, state: curState, metric: targetMetric }).catch(() => null);
+            };
+            const applyHybridHistoryToResult = (resObj, targetMetric) => {
+                if (!resObj || !Array.isArray(resObj.ranked) || !optContext.useHistory || !activePk) return resObj;
+                const metricKey = targetMetric === 'ouro' ? 'goldH' : (targetMetric === 'shiny' ? 'shinyH' : (targetMetric === 'frag' ? 'fragH' : 'xpH'));
+                const blended = resObj.ranked.map((row) => {
+                    const m = huntHistoryStore.getMeasuredFor({
+                        slug: row.slug,
+                        speciesId: activePk.speciesId,
+                        pokemonLevel: activePk.level,
+                        xpMult,
+                        lootMult,
+                    });
+                    const out = blendHuntRowWithMeasured(row, m);
+                    const val = Number(out[metricKey] ?? out.value ?? 0);
+                    return { ...out, value: val, ...(out.measured ? { reasons: ['Medido'] } : {}) };
+                }).sort((a, b) => (b.value - a.value) || (b.xpH - a.xpH) || (a.level - b.level));
+                const bestRow = blended.find((r) => !r.unsafe) || blended[0];
+                if (!bestRow?.slug || !(bestRow.value > 0)) return resObj;
+                return {
+                    ...resObj,
+                    slug: bestRow.slug,
+                    name: bestRow.name,
+                    level: bestRow.level,
+                    region: bestRow.region,
+                    value: bestRow.value,
+                    unsafe: Boolean(bestRow.unsafe),
+                    ranked: blended,
+                };
+            };
+
             if (canUseBridge) {
                 // A função que roda dentro da página não enxerga este módulo: pede o ranking de XP e recombina aqui.
-                const fromPage = await bridge.readHuntGuide(metric === OPTIMIZED_METRIC ? 'xp' : metric).catch(() => null);
+                const baseMetric = metric === OPTIMIZED_METRIC ? 'xp' : metric;
+                const fromPage = await bridge.readHuntGuide(baseMetric).catch(() => null);
                 if (fromPage) {
-                    const ranked = metric === OPTIMIZED_METRIC ? applyOptimizedRanking(fromPage) : fromPage;
-                    if (ranked) return { ...ranked, source: 'extension' };
+                    const nativeEnrich = (isHybrid || metric === OPTIMIZED_METRIC) ? await evalNativeForEnrich(baseMetric) : null;
+                    if (metric === OPTIMIZED_METRIC) {
+                        const ranked = applyOptimizedRanking(fromPage, { ...optContext, nativeResult: nativeEnrich });
+                        if (ranked) return { ...ranked, source: isHybrid ? 'hybrid' : 'extension' };
+                    } else if (isHybrid) {
+                        const enriched = nativeEnrich
+                            ? { ...fromPage, ranked: enrichRankedWithNative(fromPage.ranked || [], nativeEnrich) }
+                            : fromPage;
+                        const blended = applyHybridHistoryToResult(enriched, metric);
+                        return { ...blended, source: 'hybrid' };
+                    } else {
+                        return { ...fromPage, source: 'extension' };
+                    }
                 }
             }
             if (canUseHeadless) {
-                const ranked = await headlessHuntGuide.evaluate({ welcome: lastWelcome, state: merger.getState(), metric });
-                return ranked ? { ...ranked, source: 'hub' } : null;
+                const ranked = await headlessHuntGuide.evaluate({
+                    welcome: lastWelcome,
+                    state: curState,
+                    metric,
+                    hybrid: isHybrid,
+                    context: optContext,
+                });
+                return ranked ? { ...ranked, source: isHybrid ? 'hybrid' : 'hub' } : null;
             }
             return null;
         };
@@ -5016,6 +5188,7 @@ export function createHeadlessController(options = {}) {
     const runTickForState = (state, { ignorePingOnly = false, forceRestock = false } = {}) => {
         if (config.economyPingOnly && !ignorePingOnly) return [];
         if (connectionMode === 'browser-bridge' && !activeBridge?.isReady()) return [];
+        syncHuntSampleWindow(state, nowFn());
         const evalCatalog = {
             ...catalog,
             huntSpeciesId: catalog.huntSpeciesBySlug?.[state?.huntSlug] ?? null,
@@ -7251,6 +7424,9 @@ export function createHeadlessController(options = {}) {
         const prevGuideMode = config.huntGuideMode;
         const prevGuideMetric = config.huntGuideMetric;
         const prevGuideSource = config.huntGuideSource;
+        const prevOptHistory = config.huntOptUseHistory;
+        const prevOptBestiary = config.huntOptUseBestiary;
+        const prevOptCollection = config.huntOptUseCollection;
         const prevFarmObjective = config.farmObjective;
         const prevFarmObjectiveFocus = config.farmObjectiveFocus;
         const prevEasyStage = config.topCatchPreferEasyStage;
@@ -7305,7 +7481,12 @@ export function createHeadlessController(options = {}) {
         if (JSON.stringify(config.preferredPotionIds || []) !== prevPotionsKey) {
             tracker.lastAutoSetAt = 0;
         }
-        const guideChanged = prevGuideMode !== config.huntGuideMode || prevGuideMetric !== config.huntGuideMetric || prevGuideSource !== config.huntGuideSource;
+        const guideChanged = prevGuideMode !== config.huntGuideMode
+            || prevGuideMetric !== config.huntGuideMetric
+            || prevGuideSource !== config.huntGuideSource
+            || prevOptHistory !== config.huntOptUseHistory
+            || prevOptBestiary !== config.huntOptUseBestiary
+            || prevOptCollection !== config.huntOptUseCollection;
         const objectiveChanged = prevFarmObjective !== config.farmObjective || prevFarmObjectiveFocus !== config.farmObjectiveFocus;
         const easyStageChanged = prevEasyStage !== config.topCatchPreferEasyStage;
         if (guideChanged || objectiveChanged || (easyStageChanged && config.farmObjective === 'topcatch')) {
@@ -7543,6 +7724,7 @@ export function createHeadlessController(options = {}) {
         }
         if (name === 'reset-stats') {
             const isOnlineNow = status === 'connected' || status === 'bridge';
+            flushHuntSample(nowFn(), null, { clear: true });
             stats = createFreshStats(isOnlineNow ? nowFn() : null);
             dropCounts.clear();
             recentDrops.length = 0;

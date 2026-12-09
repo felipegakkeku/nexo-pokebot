@@ -5,6 +5,8 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import vm from 'node:vm';
 import { Worker } from 'node:worker_threads';
+import { blendHuntRowWithMeasured } from './hunt-history.mjs';
+import { bestiaryProgress } from './pvp-meta.mjs';
 
 const WORKER_URL = new URL('./hunt-guide-worker.mjs', import.meta.url);
 const NATIVE_ANALYSER_URL = new URL('./native-hunt-analyser.mjs', import.meta.url);
@@ -442,6 +444,7 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
                     killsH,
                     eggStep: row.eggStep ?? null,
                     eggChance,
+                    stoneChance: Number(row.stoneChance ?? 0),
                     unsafe: Boolean(row.unsafe || row.umHit || Number(row.mortesH || 0) >= 0.5),
                 };
             });
@@ -486,7 +489,10 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
         };
     };
 
-    const evaluateNative = async ({ welcome, state, activePk, metric, region }) => {
+    const evaluateNative = async ({ welcome, state, activePk = null, metric = 'xp', region = '' } = {}) => {
+        if (!welcome || !state) return null;
+        const resolvedPk = activePk || (state.pokemons || []).find((pk) => pk && String(pk.id) === String(state.activeId));
+        if (!resolvedPk?.id) return null;
         const analyser = typeof options.analyzeNativeHunts === 'function'
             ? options.analyzeNativeHunts
             : await getNativeHuntAnalyser();
@@ -529,7 +535,7 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
 
         const raw = analyser({
             hunts: eligibleHunts,
-            activePokemon: activePk,
+            activePokemon: resolvedPk,
             trainer: state,
             speciesById: options.speciesById ?? welcome.especies ?? welcome.speciesById ?? null,
             typeChart: welcome.tabelaTipos ?? null,
@@ -537,7 +543,7 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
             bikeRarity,
             preySpawnExtra,
         });
-        return normalizeNativeResult(raw, { activePk, metric, region, huntsBySlug });
+        return normalizeNativeResult(raw, { activePk: resolvedPk, metric, region, huntsBySlug });
     };
 
     const evaluateMetric = async ({ welcome, state, metric = 'xp', region = '' } = {}) => {
@@ -587,12 +593,78 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
         return run;
     };
 
-    // "Otimizado" não existe no motor do /hunt: roda o ranking de XP (que já traz XP/h e Shiny/h de
+    // "Otimizado" nao existe no motor do /hunt: roda o ranking de XP (que ja traz XP/h e Shiny/h de
     // cada mapa) e recombina as duas colunas em applyOptimizedRanking.
     const evaluate = async (args = {}) => {
-        if (args.metric !== OPTIMIZED_METRIC) return evaluateMetric(args);
-        const base = await evaluateMetric({ ...args, metric: 'xp' });
-        return base ? applyOptimizedRanking(base) : null;
+        if (args.metric === OPTIMIZED_METRIC) {
+            const base = await evaluateMetric({ ...args, metric: 'xp' });
+            if (!base) return null;
+            if (!args.context) return applyOptimizedRanking(base);
+            let nativeResult = args.context.nativeResult || null;
+            if (!nativeResult && base.source !== 'native' && args.welcome && args.state) {
+                nativeResult = await evaluateNative({
+                    welcome: args.welcome,
+                    state: args.state,
+                    metric: 'xp',
+                    region: args.region || '',
+                });
+            }
+            return applyOptimizedRanking(base, { ...args.context, nativeResult });
+        }
+
+        const base = await evaluateMetric(args);
+        if (!base || args.hybrid !== true) return base;
+
+        let rows = Array.isArray(base.ranked) ? base.ranked : [];
+        if (base.source !== 'native' && args.welcome && args.state) {
+            const nativeResult = await evaluateNative({
+                welcome: args.welcome,
+                state: args.state,
+                metric: args.metric || 'xp',
+                region: args.region || '',
+            });
+            if (nativeResult) {
+                rows = enrichRankedWithNative(rows, nativeResult);
+            }
+        }
+
+        const ctx = args.context;
+        if (ctx && ctx.useHistory !== false && ctx.historyStore) {
+            const activePk = ctx.activePokemon
+                || (args.state?.pokemons || []).find((pk) => pk && String(pk.id) === String(args.state?.activeId))
+                || null;
+            if (activePk) {
+                rows = rows.map((row) => blendHuntRowWithMeasured(
+                    row,
+                    ctx.historyStore.getMeasuredFor({
+                        slug: row.slug,
+                        speciesId: activePk.speciesId,
+                        pokemonLevel: activePk.level,
+                        xpMult: ctx.xpMult || 1,
+                        lootMult: ctx.lootMult || 1,
+                    }),
+                ));
+            }
+        }
+
+        const metric = args.metric || 'xp';
+        const metricKey = metric === 'ouro' ? 'goldH' : (metric === 'shiny' ? 'shinyH' : (metric === 'frag' ? 'fragH' : 'xpH'));
+        const ranked = rows
+            .map((row) => ({ ...row, value: Number(row[metricKey] ?? row.value ?? 0) }))
+            .sort((a, b) => (b.value - a.value) || (b.xpH - a.xpH) || (a.level - b.level));
+        const best = ranked.find((r) => !r.unsafe) || ranked[0] || null;
+        if (!best) return base;
+        return {
+            ...base,
+            slug: best.slug,
+            name: best.name,
+            level: best.level,
+            region: best.region,
+            value: best.value,
+            unsafe: best.unsafe,
+            best,
+            ranked,
+        };
     };
 
     const dispose = () => {
@@ -609,6 +681,7 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
     return {
         isAvailable: () => Boolean(getExtensionDir() || cachedNativeAnalyser || typeof options.analyzeNativeHunts === 'function' || existsSync(NATIVE_ANALYSER_URL)),
         getExtensionDir,
+        evaluateNative,
         evaluate,
         dispose,
     };
@@ -668,27 +741,254 @@ export async function readHuntGuideInPage(metric) {
 export const OPTIMIZED_METRIC = 'otimizado';
 
 /**
- * Reordena um ranking de hunts pelo modo "otimizado": o melhor XP/h junto com a maior captura/h.
- * Cada mapa recebe a média geométrica de (XP/h ÷ melhor XP/h) e (captura/h ÷ melhor captura/h), de 0 a 100.
- * Mapa fraco em uma das duas pontas despenca, então só ganha quem é bom nas duas.
- * A captura/h vem do Shiny/h do ranking (abates/h × chance de captura × constante igual em todos os mapas).
- * Se nenhum mapa trouxer Shiny/h, o ranking cai para XP/h puro.
- * @param {object} result Resultado do ranking de XP (com `ranked`: linhas com xpH, shinyH e unsafe).
- * @returns {object|null} Mesmo formato, com `metric: 'otimizado'` e `value` em pontos (0 a 100).
+ * Mescla colunas nativas (fragmentos, ovos, pedras, abates/h e regiao) em um ranking existente.
+ * @param {Array<object>} ranked Lista de linhas de hunts.
+ * @param {object|null} nativeResult Resultado retornado por evaluateNative/analyzeNativeHunts.
+ * @returns {Array<object>} Lista enriquecida.
  */
-export function applyOptimizedRanking(result) {
-    const rows = Array.isArray(result?.ranked) ? result.ranked.filter((row) => row?.slug) : [];
+export function enrichRankedWithNative(ranked, nativeResult) {
+    if (!Array.isArray(ranked)) return [];
+    const nativeList = Array.isArray(nativeResult?.ranked) ? nativeResult.ranked : [];
+    if (nativeList.length === 0) return ranked;
+    const bySlug = new Map(nativeList.filter((r) => r?.slug).map((r) => [String(r.slug), r]));
+    if (bySlug.size === 0) return ranked;
+
+    return ranked.map((row) => {
+        if (!row?.slug) return row;
+        const nat = bySlug.get(String(row.slug));
+        if (!nat) return row;
+        return {
+            ...row,
+            fragH: Number(row.fragH) > 0 ? Number(row.fragH) : Number(nat.fragH || 0),
+            hoursPerEgg: row.hoursPerEgg != null ? row.hoursPerEgg : (nat.hoursPerEgg ?? null),
+            eggChance: Number(row.eggChance) > 0 ? Number(row.eggChance) : Number(nat.eggChance || 0),
+            eggStep: row.eggStep ?? nat.eggStep ?? null,
+            stoneChance: Number(row.stoneChance) > 0 ? Number(row.stoneChance) : Number(nat.stoneChance || 0),
+            killsH: Number(row.killsH) > 0 ? Number(row.killsH) : Number(nat.killsH || 0),
+            region: row.region || nat.region || '',
+        };
+    });
+}
+
+function readBestiaryKills(bestiaryMap, pokeId) {
+    if (!bestiaryMap) return 0;
+    const raw = bestiaryMap instanceof Map
+        ? (bestiaryMap.get(pokeId) ?? bestiaryMap.get(String(pokeId)))
+        : (bestiaryMap[pokeId] ?? bestiaryMap[String(pokeId)]);
+    if (typeof raw === 'number') return Math.max(0, raw);
+    if (raw && typeof raw === 'object') {
+        return Math.max(0, Number(raw.abates ?? raw.kills ?? raw.count ?? raw.c ?? 0) || 0);
+    }
+    return 0;
+}
+
+/**
+ * Calcula sinergia de Bestiario de uma hunt com base na proximidade do proximo degrau.
+ * @param {object} hunt Definicao da hunt com especies.
+ * @param {object|Map|null} bestiaryMap Mapa de abates por speciesId.
+ * @param {number} [killsH=0] Ritmo estimado de abates por hora na hunt.
+ * @returns {{ bonusMult: number, bonusPct: number, tag: object|null }}
+ */
+export function computeBestiaryHuntSynergy(hunt, bestiaryMap, killsH = 0) {
+    if (!hunt?.especies?.length || !bestiaryMap) {
+        return { bonusMult: 1, bonusPct: 0, tag: null };
+    }
+    const totalPontos = hunt.especies.reduce((acc, e) => acc + Math.max(0, Number(e?.pontos) || 0), 0);
+    const denom = totalPontos > 0 ? totalPontos : hunt.especies.length;
+    let bestPct = 0;
+    let bestEntry = null;
+
+    for (const esp of hunt.especies) {
+        const pokeId = Number(esp?.pokeId);
+        if (!Number.isFinite(pokeId)) continue;
+        const pontos = totalPontos > 0 ? Math.max(0, Number(esp?.pontos) || 0) : 1;
+        const share = denom > 0 ? (pontos / denom) : 0;
+        const kills = readBestiaryKills(bestiaryMap, pokeId);
+        const prog = bestiaryProgress(kills, killsH > 0 ? (killsH / 60) * share : 0);
+        if (!prog.next) continue;
+        if (prog.pct >= 45 || (prog.etaMin != null && prog.etaMin <= 360)) {
+            const bpWeight = prog.next.bp >= 50 ? 1.0 : (prog.next.bp >= 15 ? 0.8 : 0.65);
+            const pctFactor = Math.max(0, (prog.pct - 30) / 70);
+            const etaBoost = (prog.etaMin != null && prog.etaMin <= 360)
+                ? Math.max(0, (360 - prog.etaMin) / 360) * 0.6
+                : 0;
+            const rawPct = Math.min(15, Math.round((pctFactor * 11 + etaBoost * 8) * bpWeight * 10) / 10);
+            if (rawPct > bestPct) {
+                bestPct = rawPct;
+                bestEntry = { pokeId, prog };
+            }
+        }
+    }
+
+    return {
+        bonusMult: 1 + bestPct / 100,
+        bonusPct: bestPct,
+        tag: bestEntry && bestPct >= 2
+            ? {
+                speciesId: bestEntry.pokeId,
+                pct: Math.round(bestEntry.prog.pct),
+                remaining: bestEntry.prog.killsRemaining,
+                nextTier: bestEntry.prog.next.abates,
+                bp: bestEntry.prog.next.bp,
+            }
+            : null,
+    };
+}
+
+function setContainsSpecies(collection, pokeId) {
+    if (!collection) return false;
+    if (collection instanceof Set) {
+        return collection.has(pokeId) || collection.has(String(pokeId)) || collection.has(Number(pokeId));
+    }
+    if (Array.isArray(collection)) {
+        return collection.includes(pokeId) || collection.includes(String(pokeId)) || collection.includes(Number(pokeId));
+    }
+    if (typeof collection === 'object') {
+        return Boolean(collection[pokeId] || collection[String(pokeId)]);
+    }
+    return false;
+}
+
+/**
+ * Calcula sinergia de colecao (Pokedex e Top Catch) para uma hunt.
+ * @param {object} hunt Definicao da hunt com especies.
+ * @param {object} [options] Conjuntos pokedexSet e topCatchKeys.
+ * @returns {{ missingDex: number, missingTopCatch: number, bonusPct: number, bonusMult: number }}
+ */
+export function computeCollectionHuntSynergy(hunt, { pokedexSet = null, topCatchKeys = null } = {}) {
+    if (!hunt?.especies?.length) {
+        return { missingDex: 0, missingTopCatch: 0, bonusPct: 0, bonusMult: 1 };
+    }
+    let missingDex = 0;
+    let missingTopCatch = 0;
+    for (const esp of hunt.especies) {
+        const pokeId = Number(esp?.pokeId);
+        if (!Number.isFinite(pokeId)) continue;
+        if (pokedexSet && !setContainsSpecies(pokedexSet, pokeId)) missingDex++;
+        if (topCatchKeys && !setContainsSpecies(topCatchKeys, pokeId)) missingTopCatch++;
+    }
+    const bonusPct = Math.min(12, (missingTopCatch > 0 ? 8 : 0) + (missingDex > 0 ? 6 : 0));
+    return {
+        missingDex,
+        missingTopCatch,
+        bonusPct,
+        bonusMult: 1 + bonusPct / 100,
+    };
+}
+
+/**
+ * Reordena um ranking de hunts pelo modo "otimizado": o melhor XP/h junto com a maior captura/h.
+ * Sem context, mantém a media geometrica pura de XP/h e captura/h (0 a 100).
+ * Com context, aplica motor hibrido (nativo + historico real + ouro/frag + bestiario + colecao).
+ * @param {object} result Resultado do ranking de XP (com `ranked`: linhas com xpH, shinyH e unsafe).
+ * @param {object|null} [context=null] Contexto opcional do motor hibrido.
+ * @returns {object|null} Mesmo formato, com `metric: 'otimizado'` e `value` em pontos.
+ */
+export function applyOptimizedRanking(result, context = null) {
+    let rows = Array.isArray(result?.ranked) ? result.ranked.filter((row) => row?.slug) : [];
     if (rows.length === 0) return null;
+
+    if (!context || typeof context !== 'object') {
+        const maxXp = Math.max(0, ...rows.map((row) => Number(row.xpH) || 0));
+        const maxCap = Math.max(0, ...rows.map((row) => Number(row.shinyH) || 0));
+        if (maxXp <= 0) return null;
+        const ranked = rows
+            .map((row) => {
+                const xpPct = ((Number(row.xpH) || 0) / maxXp) * 100;
+                const capPct = maxCap > 0 ? ((Number(row.shinyH) || 0) / maxCap) * 100 : 100;
+                return { ...row, value: Math.sqrt(xpPct * capPct), xpPct, capPct };
+            })
+            .sort((a, b) => (b.value - a.value) || (b.xpH - a.xpH) || (a.level - b.level));
+        const best = ranked.find((row) => !row.unsafe) || ranked[0];
+        if (!(best.value > 0)) return null;
+        return {
+            ...result,
+            slug: best.slug,
+            name: best.name,
+            level: best.level,
+            region: best.region,
+            value: best.value,
+            unsafe: best.unsafe,
+            metric: OPTIMIZED_METRIC,
+            best,
+            ranked,
+        };
+    }
+
+    if (context.nativeResult) {
+        rows = enrichRankedWithNative(rows, context.nativeResult);
+    }
+    if (context.useHistory !== false && context.historyStore && context.activePokemon) {
+        rows = rows.map((row) => blendHuntRowWithMeasured(
+            row,
+            context.historyStore.getMeasuredFor({
+                slug: row.slug,
+                speciesId: context.activePokemon.speciesId,
+                pokemonLevel: context.activePokemon.level,
+                xpMult: context.xpMult || 1,
+                lootMult: context.lootMult || 1,
+            }),
+        ));
+    }
+
     const maxXp = Math.max(0, ...rows.map((row) => Number(row.xpH) || 0));
     const maxCap = Math.max(0, ...rows.map((row) => Number(row.shinyH) || 0));
+    const maxGold = Math.max(0, ...rows.map((row) => Number(row.goldH) || 0));
+    const maxFrag = Math.max(0, ...rows.map((row) => Number(row.fragH) || 0));
     if (maxXp <= 0) return null;
+
     const ranked = rows
         .map((row) => {
-            const xpPct = ((Number(row.xpH) || 0) / maxXp) * 100;
-            const capPct = maxCap > 0 ? ((Number(row.shinyH) || 0) / maxCap) * 100 : 100;
-            return { ...row, value: Math.sqrt(xpPct * capPct), xpPct, capPct };
+            const xpH = Number(row.xpH) || 0;
+            const shinyH = Number(row.shinyH) || 0;
+            const goldH = Number(row.goldH) || 0;
+            const fragH = Number(row.fragH) || 0;
+            const xpPct = (xpH / maxXp) * 100;
+            const capPct = maxCap > 0 ? (shinyH / maxCap) * 100 : 100;
+            const goldPct = maxGold > 0 ? (goldH / maxGold) * 100 : 0;
+            const fragPct = maxFrag > 0 ? (fragH / maxFrag) * 100 : 0;
+            const geom = Math.sqrt(xpPct * capPct);
+            const goldW = maxGold > 0 ? 0.14 : 0;
+            const fragW = maxFrag > 0 ? 0.08 : 0;
+            const coreW = 1 - goldW - fragW;
+            const baseScore = coreW * geom + goldW * goldPct + fragW * fragPct;
+
+            const huntObj = context.huntsBySlug instanceof Map
+                ? context.huntsBySlug.get(row.slug)
+                : context.huntsBySlug?.[row.slug];
+            const bestiarySyn = (context.useBestiary !== false && huntObj && context.bestiary)
+                ? computeBestiaryHuntSynergy(huntObj, context.bestiary, Number(row.killsH) || 0)
+                : { bonusMult: 1, bonusPct: 0, tag: null };
+            const colSyn = (context.useCollection !== false && huntObj && baseScore >= 55 && (context.pokedexSet || context.topCatchKeys))
+                ? computeCollectionHuntSynergy(huntObj, {
+                    pokedexSet: context.pokedexSet,
+                    topCatchKeys: context.topCatchKeys,
+                })
+                : { missingDex: 0, missingTopCatch: 0, bonusPct: 0, bonusMult: 1 };
+
+            const value = Math.min(125, baseScore * bestiarySyn.bonusMult * colSyn.bonusMult);
+            const reasons = [];
+            if (row.measured) reasons.push('Medido');
+            if (bestiarySyn.tag && bestiarySyn.bonusPct >= 3) {
+                reasons.push(`Bestiário ${bestiarySyn.tag.pct}%`);
+            }
+            if (colSyn.missingTopCatch > 0) reasons.push('Top Catch');
+            if (colSyn.missingDex > 0) reasons.push('Dex');
+            if (fragH > 0 && fragPct >= 60) reasons.push('+Frag');
+
+            return {
+                ...row,
+                value,
+                xpPct,
+                capPct,
+                goldPct,
+                fragPct,
+                bestiaryTag: bestiarySyn.tag,
+                reasons,
+            };
         })
         .sort((a, b) => (b.value - a.value) || (b.xpH - a.xpH) || (a.level - b.level));
+
     const best = ranked.find((row) => !row.unsafe) || ranked[0];
     if (!(best.value > 0)) return null;
     return {

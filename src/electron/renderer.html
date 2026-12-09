@@ -731,6 +731,7 @@
                 <div class="col-focus-row" data-resumo="hide">
                   <label for="cGuideSource">Opções do Guia</label>
                   <select id="cGuideSource">
+                    <option value="hybrid">Híbrido (Extensão + Hub + Histórico)</option>
                     <option value="extension">Seguir opções da extensão no jogo</option>
                     <option value="hub">Usar só o cálculo do Hub</option>
                   </select>
@@ -745,6 +746,12 @@
                       <option value="frag">Fragmentos/h (Ovo Shiny)</option>
                       <option value="otimizado">Otimizado (XP + captura)</option>
                     </select>
+                  </div>
+                  <div class="cfg-group-title">Cálculo Otimizado</div>
+                  <div class="toggle-list">
+                    <label class="toggle-item"><input type="checkbox" id="cHuntOptHistory" checked /> Cruzar com histórico real das hunts</label>
+                    <label class="toggle-item"><input type="checkbox" id="cHuntOptBestiary" checked /> Considerar Bestiário próximo de degrau</label>
+                    <label class="toggle-item"><input type="checkbox" id="cHuntOptCollection" checked /> Considerar faltantes de Coleção / Top Catch</label>
                   </div>
                   <div class="cfg-group-title">Coleção</div>
                   <div class="toggle-list">

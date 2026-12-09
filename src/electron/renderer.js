@@ -2446,6 +2446,9 @@ function readConfigForm() {
         huntGuideMode: $('cGuideMode').value,
         huntGuideMetric: $('cGuideMetric').value,
         huntGuideSource: $('cGuideSource').value,
+        huntOptUseHistory: $('cHuntOptHistory')?.checked !== false,
+        huntOptUseBestiary: $('cHuntOptBestiary')?.checked !== false,
+        huntOptUseCollection: $('cHuntOptCollection')?.checked !== false,
         farmObjective: $('cFarmObjective')?.value || 'off',
         farmObjectiveFocus: $('cFarmObjectiveFocus')?.value || 'xp',
         liveRewardType: fallbackKind,
@@ -2874,6 +2877,9 @@ function renderAccountSettings() {
             $('cGuideMode').value = values.huntGuideMode || 'off';
             $('cGuideMetric').value = values.huntGuideMetric || 'xp';
             if (document.activeElement !== $('cGuideSource')) $('cGuideSource').value = values.huntGuideSource || 'extension';
+            if ($('cHuntOptHistory')) $('cHuntOptHistory').checked = values.huntOptUseHistory !== false;
+            if ($('cHuntOptBestiary')) $('cHuntOptBestiary').checked = values.huntOptUseBestiary !== false;
+            if ($('cHuntOptCollection')) $('cHuntOptCollection').checked = values.huntOptUseCollection !== false;
             if ($('cFarmObjective')) $('cFarmObjective').value = values.farmObjective || 'off';
             if ($('cFarmObjectiveFocus')) $('cFarmObjectiveFocus').value = values.farmObjectiveFocus || 'xp';
             $('cLiveTier').value = values.liveRewardTier || 'smart';
@@ -5323,7 +5329,7 @@ function buildSnapshotCsv(tipo, data, acc) {
 
 function huntGuideSourceText(guide) {
     const priority = { xp: 'XP/h', ouro: 'Ouro/h', shiny: 'Shiny/h', frag: 'Fragmentos/h', otimizado: 'XP + captura' }[guide?.metric];
-    const source = guide?.source === 'hub' ? 'Cálculo do Hub' : guide?.source === 'extension' ? 'Extensão' : '';
+    const source = guide?.source === 'hybrid' ? 'Híbrido' : (guide?.source === 'hub' ? 'Cálculo do Hub' : (guide?.source === 'extension' ? 'Extensão' : ''));
     if (!source) return '';
     const region = guide.source !== 'extension' ? '' : guide.appliedRegion ? `região ${guide.appliedRegion}`
         : guide.selectedRegion ? `${guide.selectedRegion} sem hunt elegível, usando todas as regiões` : 'todas as regiões';
@@ -5342,7 +5348,7 @@ function renderHuntRanking(data) {
         return;
     }
     const curSlug = data?.trainer?.huntSlug || '';
-    const sig = `${activeAccount}|${curSlug}|${list.map((r) => `${r.slug}:${r.xpH ?? r.xpPokemonH ?? 0}:${r.goldH ?? r.ouroH ?? 0}:${r.shinyH ?? 0}:${r.fragH ?? 0}:${r.unsafe ? 1 : 0}`).join(';')}`;
+    const sig = `${activeAccount}|${curSlug}|${list.map((r) => `${r.slug}:${r.xpH ?? r.xpPokemonH ?? 0}:${r.goldH ?? r.ouroH ?? 0}:${r.shinyH ?? 0}:${r.fragH ?? 0}:${r.unsafe ? 1 : 0}:${Array.isArray(r.reasons) ? r.reasons.join(',') : ''}`).join(';')}`;
     if (sig === lastHuntRankSig) return;
     lastHuntRankSig = sig;
     const fmtCompactH = (v) => {
@@ -5363,10 +5369,21 @@ function renderHuntRanking(data) {
         const riskBadge = risk
             ? '<span class="hunt-rank-risk">Risco</span>'
             : '<span class="hunt-rank-risk safe">Seguro</span>';
+        const reasons = Array.isArray(r.reasons) ? r.reasons : [];
+        const tagsHtml = reasons.length > 0
+            ? `<div class="hunt-rank-tags">${reasons.map((tag) => {
+                const text = String(tag || '');
+                const cls = text === 'Medido' ? 'is-measured'
+                    : text.startsWith('Bestiário') ? 'is-bestiary'
+                        : (text === 'Top Catch' || text === 'Dex') ? 'is-col'
+                            : text === '+Frag' ? 'is-frag' : '';
+                return `<span class="hunt-rank-tag${cls ? ` ${cls}` : ''}">${escapeHtml(text)}</span>`;
+            }).join('')}</div>`
+            : '';
         const isCur = curSlug && r.slug === curSlug;
         return `<div class="hunt-rank-row${isCur ? ' is-current' : ''}">` +
             `<div class="hunt-rank-main"><b>#${i + 1} ${escapeHtml(name)}${lv != null ? ` (Nv ${fmtNum(lv)})` : ''}${riskBadge}</b>` +
-            `<small>XP/h ${fmtCompactH(xpH)} · Ouro/h ${fmtCompactH(goldH)} · Shiny/h ${shinyH.toFixed(2).replace('.', ',')}${fragTxt}</small></div>` +
+            `<small>XP/h ${fmtCompactH(xpH)} · Ouro/h ${fmtCompactH(goldH)} · Shiny/h ${shinyH.toFixed(2).replace('.', ',')}${fragTxt}</small>${tagsHtml}</div>` +
             `<button type="button" class="btn sm ${isCur ? '' : 'primary'}" data-rank-hunt="${escapeHtml(r.slug)}" ${isCur ? 'disabled' : ''}>${isCur ? 'Atual' : 'Ir'}</button>` +
             `</div>`;
     }).join(''));

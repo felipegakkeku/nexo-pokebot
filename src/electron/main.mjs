@@ -15,6 +15,7 @@ import { shipSnapshots } from './snapshot-delta.mjs';
 import { createJornadaPilot, createJornadaStorage, JORNADA_POLL_MS } from './jornada-link.mjs';
 import { ensureHuntExtension } from '../headless/hunt-ext-install.mjs';
 import { createHeadlessHuntGuideEvaluator, findHuntExtensionDir } from '../headless/hunt-guide.mjs';
+import { createHuntHistoryStore } from '../headless/hunt-history.mjs';
 import { loadAppIconBuffer } from '../desktop/build-exe.mjs';
 import { pickNewAvisos, readSeenAvisos, runAvisosStream, saveSeenAvisos } from '../desktop/avisos.mjs';
 import { buildAutoStartLoginSettings, isBundledAsarApp, readStartupPrefs, shouldStartHidden, writeStartupPrefs } from '../desktop/autostart.mjs';
@@ -413,6 +414,7 @@ async function runUpdateInstall() {
 }
 
 const sharedHuntGuide = createHeadlessHuntGuideEvaluator({ cwd: DATA_ROOT });
+const sharedHuntHistory = createHuntHistoryStore({ filePath: join(DATA_ROOT, '.pokebot-hunt-history.json') });
 const servers = new Map(); // account (1..4) -> { instance, port, attached: { onFrame, onDetach, bridgeId } | null }
 const actionPopups = new Map(); // key -> BrowserWindow (voto ou caixinha +50 embutido leve)
 let nextBridgeId = 1;
@@ -471,6 +473,7 @@ async function startAccountServer(account) {
         autoStart: false,
         autoLoginOnMissingSession: false,
         headlessHuntGuide: sharedHuntGuide,
+        huntHistoryStore: sharedHuntHistory,
     };
 
     let instance;
@@ -3130,6 +3133,7 @@ app.on('before-quit', (ev) => {
     if (mainSyncTimer) clearInterval(mainSyncTimer);
     avisosAbort?.abort();
     try { sharedHuntGuide?.dispose?.(); } catch { /* ignore */ }
+    try { sharedHuntHistory?.flush?.(); } catch { /* ignore */ }
     Promise.allSettled(closing).finally(() => app.exit(0));
 });
 
