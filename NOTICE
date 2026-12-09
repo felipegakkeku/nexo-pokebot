@@ -18,3 +18,9 @@ Mandatory Attribution and Network-Use Disclosure (AGPL-3.0 Sections 7 and 13):
 2. Stripping attribution, shipping closed-source binaries, or operating a
    modified network/web copy without releasing its corresponding source code
    under AGPL-3.0 violates the license and terminates all rights granted.
+
+Third-party components:
+- Pixelify Sans font (src/electron/fonts/PixelifySans.ttf), Copyright 2021 The Pixelify Sans
+  Project Authors, licensed under the SIL Open Font License 1.1 (src/electron/fonts/OFL.txt).
+- Jersey 10 font (src/electron/fonts/Jersey10.ttf), Copyright 2023 The Soft Type Project
+  Authors, licensed under the SIL Open Font License 1.1 (src/electron/fonts/OFL-Jersey10.txt).

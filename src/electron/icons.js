@@ -11,10 +11,1370 @@
         try { return localStorage.getItem(k) || fallback; } catch { return fallback; }
     };
     const theme = read('nexo.theme', 'marinho');
-    const habitatStyle = read('nexo.habitatStyle', 'still');
-    root.dataset.habitatStyle = ['off', 'animated'].includes(habitatStyle) ? habitatStyle : 'still';
+    // Cenário do Pokémon: desligado por padrão (o seletor fica oculto na Aparência)
+    const habitatStyle = read('nexo.habitatStyle', 'off');
+    root.dataset.habitatStyle = ['still', 'animated'].includes(habitatStyle) ? habitatStyle : 'off';
     const accent = read('nexo.accent', 'azul');
     if (THEMES.includes(theme) && theme !== 'marinho') root.dataset.theme = theme;
+
+    // ===== Pixel art 32 bits: fundos e ícones =====
+    // Cada desenho é uma grade de caracteres (uma letra por pixel) + a paleta do tema, convertida UMA vez
+    // em data URI SVG (um <rect> por trecho horizontal, crispEdges). O CSS que usa isso fica em
+    // pixel-backdrops.css; aqui só nascem as imagens. Letras: o contorno, d sombra, b base, m meia luz,
+    // l luz, h brilho de 1 px, a e c cores de apoio do tema. "." é transparente.
+    const PXPAL = {
+        agua: { o: '#050e1c', d: '#09182f', b: '#0f2849', m: '#1d4d8a', l: '#3a86c8', h: '#9be0f5', a: '#1c4f8a', c: '#0a2f55' },
+        fogo: { o: '#100505', d: '#230a08', b: '#35100c', m: '#5c1a0e', l: '#b23a0c', h: '#fbbf24', a: '#e8541c', c: '#7a2410' },
+        planta: { o: '#05120a', d: '#0b2512', b: '#113a19', m: '#1b5726', l: '#2e7d36', h: '#79cf62', a: '#e2cf45', c: '#d6407a' },
+        eletrico: { o: '#0c0a03', d: '#1a1606', b: '#282208', m: '#40370b', l: '#8f7a0e', h: '#fde047', a: '#f2c40f', c: '#5a4c0a' },
+        gelo: { o: '#051318', d: '#0b2634', b: '#123d54', m: '#255f7a', l: '#5fb8d2', h: '#d8f6ff', a: '#4aa3c4', c: '#184d66' },
+        lutador: { o: '#100605', d: '#260c09', b: '#3f130d', m: '#611e12', l: '#962f1b', h: '#d9644a', a: '#b8391c', c: '#33241a' },
+        venenoso: { o: '#0c0512', d: '#1a0a27', b: '#290f3e', m: '#431c66', l: '#6e36a3', h: '#aee05a', a: '#7fc21a', c: '#386010' },
+        terra: { o: '#100902', d: '#241506', b: '#3a210a', m: '#5e3510', l: '#935419', h: '#cf913a', a: '#7c4b15', c: '#281707' },
+        voador: { o: '#0a1124', d: '#14204a', b: '#1e2f66', m: '#35529b', l: '#6f94d6', h: '#dcebff', a: '#9ab6ec', c: '#27407f' },
+        psiquico: { o: '#13051a', d: '#26092f', b: '#3d114e', m: '#641e7a', l: '#a63f93', h: '#f5a3d0', a: '#e0409a', c: '#7f36ad' },
+        inseto: { o: '#091103', d: '#182606', b: '#273a0a', m: '#40600f', l: '#6f9a1b', h: '#bde343', a: '#9bc424', c: '#1c2d06' },
+        pedra: { o: '#0e0a07', d: '#211912', b: '#352a1f', m: '#524230', l: '#7e684c', h: '#b69d76', a: '#625038', c: '#170f0a' },
+        fantasma: { o: '#09050f', d: '#130a23', b: '#1d0f37', m: '#301c57', l: '#533693', h: '#c4b0ff', a: '#9f84f5', c: '#26144a' },
+        dragao: { o: '#070918', d: '#0e123a', b: '#171d58', m: '#26348c', l: '#4863d4', h: '#9db1ff', a: '#35b5ee', c: '#121a5e' },
+        sombrio: { o: '#040406', d: '#0d0d12', b: '#17171f', m: '#262633', l: '#3e3e52', h: '#74748e', a: '#9b1c1c', c: '#561010' },
+        aco: { o: '#090c10', d: '#141a23', b: '#212937', m: '#364152', l: '#5d6d84', h: '#aebcd0', a: '#44526a', c: '#18202b' },
+        fada: { o: '#12071a', d: '#260f31', b: '#3d1849', m: '#652873', l: '#b863c0', h: '#ffd0ef', a: '#f06fb2', c: '#9440a8' },
+        pokebola: { o: '#0a0a0e', d: '#16161d', b: '#212029', m: '#3a3a48', l: '#8a8da0', h: '#d4d8e6', a: '#b3262c', c: '#6e1519' },
+        normal: { o: '#0f0c0a', d: '#1f1916', b: '#322a25', m: '#4d4139', l: '#7d6b5e', h: '#cfb9a4', a: '#8f3a3a', c: '#5c2828' },
+        estrelas: { o: '#04061a', d: '#080c2e', b: '#0d1445', m: '#1a2778', l: '#4a5ccc', h: '#e8ecff', a: '#7fa2ff', c: '#10186a' },
+        aurora: { o: '#050f0d', d: '#08241e', b: '#0c382d', m: '#13644f', l: '#27a67b', h: '#86efc4', a: '#6a3fcf', c: '#33208a' },
+        nebulosa: { o: '#0b0615', d: '#150b2a', b: '#21103f', m: '#3a1b69', l: '#6a2fa8', h: '#e9a3ff', a: '#e0409a', c: '#2a1450' },
+        crepusculo: { o: '#120610', d: '#240a1c', b: '#3b0f26', m: '#661a2a', l: '#c0451a', h: '#ffb347', a: '#f97316', c: '#5a1240' },
+        oceano: { o: '#040b1a', d: '#07142e', b: '#0a2048', m: '#103a78', l: '#1d6fb8', h: '#7fd2f2', a: '#1a4fa0', c: '#082a58' },
+    };
+    const hex2rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const rgb2hex = (r) => `#${r.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('')}`;
+    const mixHex = (a, b, t) => { const x = hex2rgb(a); const y = hex2rgb(b); return rgb2hex(x.map((v, i) => v + (y[i] - v) * t)); };
+    // paleta escura derivada das duas cores do fundo "Seu"
+    function customPal(c1, c2) {
+        const ink = '#080d17';
+        const mid = mixHex(c1, c2, 0.5);
+        return {
+            o: mixHex(ink, c1, 0.05), d: mixHex(ink, c1, 0.12), b: mixHex(ink, c1, 0.2), m: mixHex(ink, c1, 0.34),
+            l: mixHex(ink, mid, 0.55), h: mixHex(mid, '#ffffff', 0.6), a: mixHex(ink, c2, 0.55), c: mixHex(ink, c1, 0.45),
+        };
+    }
+
+    // escurece de leve luz e brilho: o fundo fica presente sem competir com os cards
+    const DIM = { m: 0.08, l: 0.2, h: 0.3, a: 0.2, c: 0.08 };
+    const dimPal = (p) => { const out = { ...p }; for (const [k, t] of Object.entries(DIM)) out[k] = mixHex(p[k], p.o, t); return out; };
+
+    const mkGrid = (w, h, ch) => Array.from({ length: h }, () => Array(w).fill(ch));
+    const stamp = (g, spr, x0, y0) => {
+        const H = g.length; const W = g[0].length;
+        spr.forEach((row, j) => { for (let i = 0; i < row.length; i += 1) if (row[i] !== '.') g[(y0 + j) % H][(x0 + i) % W] = row[i]; });
+    };
+    const dots = (g, c, pts) => { for (const [x, y] of pts) g[y][x] = c; };
+    const rowsOf = (g) => g.map((r) => r.join(''));
+    const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    const bay = (x, y) => BAYER[((y & 3) * 4) + (x & 3)] / 16;
+    // quantiza v (0..1) numa rampa de letras com dithering ordenado (xadrez nas transições)
+    function ramp(v, ls, x, y) {
+        const n = ls.length - 1; const t = Math.max(0, Math.min(1, v)) * n; const i = Math.floor(t);
+        return ls[Math.min(n, i + (t - i > bay(x, y) ? 1 : 0))];
+    }
+    const gen16 = (fn) => Array.from({ length: 16 }, (_, y) => Array.from({ length: 16 }, (_, x) => fn(x, y)).join(''));
+    const TAU = Math.PI * 2;
+    // Voronoi com borda: pedras facetadas e terra rachada, sempre emendando nas bordas do tile
+    function voronoi(seeds, tones, edge, light) {
+        const near = (x, y) => {
+            let best = 1e9; let bi = 0;
+            seeds.forEach(([sx, sy], i) => {
+                let dx = Math.abs(x - sx); dx = Math.min(dx, 16 - dx);
+                let dy = Math.abs(y - sy); dy = Math.min(dy, 16 - dy);
+                const d = (dx * dx) + (dy * dy);
+                if (d < best) { best = d; bi = i; }
+            });
+            return bi;
+        };
+        const id = (x, y) => near((x + 16) % 16, (y + 16) % 16);
+        const isEdge = (x, y) => { const c = id(x, y); return id(x + 1, y) !== c || id(x, y + 1) !== c; };
+        return gen16((x, y) => {
+            if (isEdge(x, y)) return edge;
+            if (isEdge(x - 1, y) || isEdge(x, y - 1)) return light;
+            return tones[id(x, y) % tones.length];
+        });
+    }
+
+    // sprites (usados nos tiles e nos detalhes esparsos)
+    const SP = {
+        crest: ['.mmlhhlmm.', 'm........m', '..d.d.d.d.'],
+        bubble: ['.lh.', 'l..l', 'l..l', '.ll.'],
+        ripple: ['...lhhhl...', '.ll.....ll.', 'l.........l', '.ll.....ll.', '...lllll...'],
+        tuft: ['.l.l.', '.mlm.', 'm.m.m', '.d.d.'],
+        flower: ['.c.c.', '..a..', '.c.c.', '..l..', '..m..'],
+        bush: ['..ooooo..', '.ohhllmmo', 'ohhllllmo', 'olllllmmo', '.ooooooo.'],
+        bolt: ['..hh.', '.hh..', 'hhhh.', '..hh.', '.hh..', 'hh...'],
+        crystal: ['...h...', '.h.h.h.', '..hhh..', 'hhhlhhh', '..hhh..', '.h.h.h.', '...h...'],
+        impact: ['l..l..l', '.l.l.l.', '..lll..', 'lllhlll', '..lll..', '.l.l.l.', 'l..l..l'],
+        blob: ['.aaa.', 'aahaa', '.aaa.'],
+        pebble: ['.mmm..', 'mlllm.', '.ooo..'],
+        cloud: ['...hhhh....', '.hhllllhh..', 'hllllllllhh', 'mmmmmmmmmmm'],
+        spark: ['...h...', '...h...', '..hlh..', 'hhhlhhh', '..hlh..', '...h...', '...h...'],
+        shard: ['..l..', '.lhl.', 'lhhhl', 'lhhml', '.lml.', '..m..'],
+        beetle: ['..o.o..', '.oaaao.', 'oaahaao', 'oaaaaao', '.oaaao.', '..o.o..'],
+        boulder: ['..oooooo..', '.ommmllhlo', 'ommmlllllo', 'ombbbmmmmo', '.obbbbbbo.', '..oooooo..'],
+        ghost: ['..hhhh..', '.llllll.', 'llolloll', 'llllllll', 'llllllll', 'llllllll', 'lm.ll.ml', 'm..mm..m'],
+        egg: ['..lll..', '.lhhll.', 'lhhllll', 'llllall', 'lalllll', 'lllllal', 'mlllllm', '.mlllm.', '..mmm..'],
+        moon: ['..hhh.', '.hh...', 'hh....', 'hh....', 'hh....', 'hh....', '.hh..h', '..hhh.'],
+        eyes: ['a.....a', 'aa...aa', '.a...a.'],
+        rivet: ['.lll.', 'lhhlm', 'lhllm', '.mmm.'],
+        heart: ['.aa.aa.', 'ahhaaaa', 'aahaaaa', '.aaaaa.', '..aaa..', '...a...'],
+        plus: ['..h..', '..h..', 'hhlhh', '..h..', '..h..'],
+        ember: ['..h..', '.hah.', '.aaa.', 'caaac', '.ccc.'],
+        lava: ['..cccc...', '.caaaac..', 'caahhaac.', '.cccccc..'],
+        bird: ['o...o', '.o.o.', '..o..'],
+        fish: ['..ll....', '.llllll.', 'lllllhll', '.llllll.', '..ll...l'],
+        crack: ['m.......', '.mm.....', '...mm...', '.....mm.'],
+        tomb: ['..mmmm..', '.mllllm.', '.mllllm.', '.mlmmlm.', '.mllllm.', '.mllllm.'],
+    };
+    // pokébola de pixel: contorno, tampa vermelha, base clara, faixa e botão
+    function ball(n) {
+        const g = mkGrid(n, n, '.'); const c = (n - 1) / 2;
+        for (let y = 0; y < n; y += 1) {
+            for (let x = 0; x < n; x += 1) {
+                const d = Math.hypot(x - c, y - c);
+                if (d > n / 2) continue;
+                let ch;
+                if (d > (n / 2) - 1) ch = 'o';
+                else if (Math.abs(y - c) < 0.7) ch = d < 1.1 ? 'h' : 'o';
+                else ch = y < c ? (x + y < c + 1 ? 'a' : 'c') : (x + y < c + n / 2 ? 'l' : 'm');
+                g[y][x] = ch;
+            }
+        }
+        return rowsOf(g);
+    }
+    SP.ball8 = ball(8);
+    SP.ball9 = ball(9);
+    SP.ball11 = ball(11);
+
+    // ---- tiles base 16x16 (emendam em todos os lados) ----
+    const TL = {};
+    TL.agua = () => {
+        const g = mkGrid(16, 16, 'b');
+        dots(g, 'd', [[1, 6], [9, 6], [14, 1], [6, 13], [13, 14]]);
+        dots(g, 'm', [[12, 5], [13, 5], [5, 13], [6, 13], [2, 15], [8, 0]]);
+        stamp(g, SP.crest, 3, 1); stamp(g, SP.crest, 11, 9); stamp(g, SP.crest, 14, 4); stamp(g, SP.crest, 0, 13);
+        return rowsOf(g);
+    };
+    TL.fogo = () => {
+        const g = mkGrid(16, 16, 'b');
+        dots(g, 'd', [[1, 1], [2, 1], [10, 2], [11, 2], [13, 13], [14, 13], [4, 14], [5, 14], [9, 11], [3, 3]]);
+        dots(g, 'm', [[6, 2], [12, 4], [3, 11], [9, 14], [14, 9], [1, 13]]);
+        const ys = [7, 7, 6, 6, 5, 5, 6, 7, 8, 8, 9, 9, 8, 7, 7, 7];
+        ys.forEach((y, x) => {
+            g[y - 1][x] = 'c'; g[y + 1][x] = 'c';
+            g[y][x] = x % 4 === 1 ? 'h' : 'a';
+        });
+        dots(g, 'l', [[2, 4], [3, 4], [10, 10], [11, 10], [6, 8], [7, 6]]);
+        dots(g, 'o', [[0, 4], [15, 10], [4, 4], [8, 6]]);
+        return rowsOf(g);
+    };
+    TL.planta = () => {
+        const g = mkGrid(16, 16, 'b');
+        dots(g, 'd', [[1, 6], [8, 3], [13, 7], [6, 12], [14, 14], [10, 0], [2, 13], [11, 5]]);
+        dots(g, 'm', [[5, 8], [12, 1], [0, 10], [9, 14], [15, 4]]);
+        stamp(g, SP.tuft, 2, 0); stamp(g, SP.tuft, 10, 8);
+        return rowsOf(g);
+    };
+    TL.eletrico = () => {
+        const g = mkGrid(16, 16, 'b');
+        for (let i = 0; i < 16; i += 1) { g[0][i] = 'm'; g[i][0] = 'm'; g[15][i] = 'd'; g[i][15] = 'd'; }
+        g[0][0] = 'l'; g[15][15] = 'o';
+        for (let y = 2; y < 14; y += 1) for (let x = 2; x < 14; x += 1) if (((x + y) & 1) === 0 && (x < 5 || x > 10) && (y < 5 || y > 10)) g[y][x] = 'd';
+        dots(g, 'l', [[3, 3], [12, 3], [3, 12], [12, 12]]);
+        stamp(g, SP.bolt, 5, 4);
+        dots(g, 'o', [[3, 4], [12, 4], [3, 13], [12, 13]]);
+        return rowsOf(g);
+    };
+    TL.gelo = () => gen16((x, y) => {
+        const d1 = (x - y + 16) % 16; const d2 = (x + y) % 16;
+        if (d1 === 0) return (x + y) % 5 === 0 ? 'h' : 'l';
+        if (d1 === 1 || d1 === 15) return 'm';
+        if (d2 === 8) return 'a';
+        const v = 0.45 + (0.35 * Math.sin((TAU * (x + y)) / 16)) + (0.15 * Math.sin((TAU * (x - (2 * y))) / 16));
+        return ramp(v, ['d', 'b', 'm', 'a'], x, y);
+    });
+    TL.lutador = () => gen16((x, y) => {
+        const br = y >> 2; const iy = y & 3;
+        const xs = (x + (br % 2 ? 4 : 0)) % 8;
+        if (iy === 3) return 'o';
+        if (xs === 7) return 'd';
+        const tone = ((br * 5) + (((x + (br % 2 ? 4 : 0)) >> 3) * 3)) % 4;
+        if (iy === 0) return tone === 1 ? 'l' : 'm';
+        if (xs === 0) return 'm';
+        return tone === 2 ? 'd' : 'b';
+    });
+    TL.venenoso = () => {
+        const g = mkGrid(16, 16, 'b');
+        for (let y = 0; y < 16; y += 1) for (let x = 0; x < 16; x += 1) if (((x + y) & 1) === 0 && ((x >> 2) + (y >> 2)) % 3 === 0) g[y][x] = 'd';
+        stamp(g, SP.bubble, 2, 2); stamp(g, SP.bubble, 10, 9); stamp(g, SP.bubble, 12, 1);
+        dots(g, 'm', [[6, 7], [7, 7], [4, 12], [5, 12], [5, 13]]);
+        dots(g, 'a', [[8, 13], [9, 13], [9, 12], [1, 9]]);
+        dots(g, 'c', [[8, 14], [9, 14], [1, 10]]);
+        return rowsOf(g);
+    };
+    TL.terra = () => voronoi([[2, 3], [10, 2], [13, 10], [5, 11], [8, 7]], ['b', 'b', 'a', 'b', 'a'], 'o', 'm');
+    TL.pedra = () => voronoi([[3, 3], [11, 4], [7, 9], [14, 13], [2, 13], [9, 14]], ['d', 'b', 'm', 'b', 'a', 'd'], 'o', 'l');
+    TL.voador = () => {
+        const g = mkGrid(16, 16, 'b');
+        for (let y = 0; y < 16; y += 1) for (let x = 0; x < 16; x += 1) if (((x + y) & 1) === 0 && y > 10) g[y][x] = 'd';
+        stamp(g, SP.cloud, 1, 2); stamp(g, SP.cloud, 9, 10);
+        dots(g, 'h', [[13, 5], [5, 13], [14, 6]]);
+        return rowsOf(g);
+    };
+    TL.psiquico = () => gen16((x, y) => {
+        const u = (x + y) % 8; const v = (x - y + 16) % 8;
+        if (u === 0 && v === 0) return 'h';
+        if (u === 0 || v === 0) return 'l';
+        if (u === 1 || v === 1) return 'm';
+        const cell = ((x + y) >> 3) + ((x - y + 16) >> 3);
+        return cell % 2 ? (((x + y) & 1) ? 'b' : 'd') : (((x + y) & 1) ? 'c' : 'b');
+    });
+    TL.inseto = () => {
+        const g = mkGrid(16, 16, 'd');
+        const oct = ['..oooo..', '.ohhbbo.', 'ohbbbbbo', 'obbbbbmo', 'obbbbbmo', 'obbbbmmo', '.obmmmo.', '..oooo..'];
+        stamp(g, oct, 0, 0); stamp(g, oct, 8, 0); stamp(g, oct, 4, 8); stamp(g, oct, 12, 8);
+        dots(g, 'a', [[3, 3], [11, 3], [7, 11], [15, 11]]);
+        return rowsOf(g);
+    };
+    TL.fantasma = () => {
+        const g = mkGrid(16, 16, 'b');
+        for (let y = 0; y < 16; y += 1) for (let x = 0; x < 16; x += 1) if (((x + (y >> 1)) & 3) === 0 && (y & 1) === 0) g[y][x] = 'd';
+        dots(g, 'h', [[3, 2], [12, 6], [7, 12]]);
+        dots(g, 'l', [[10, 1], [1, 8], [14, 13], [5, 5]]);
+        dots(g, 'm', [[9, 8], [8, 8], [2, 14], [3, 14], [13, 10]]);
+        return rowsOf(g);
+    };
+    TL.dragao = () => {
+        const g = mkGrid(16, 16, 'o');
+        const sc = ['.mmmmmm.', 'mbbbllbm', 'obbbbbbo', '.obbbbo.', '..oooo..'];
+        for (let r = 0; r < 4; r += 1) for (let k = 0; k < 2; k += 1) stamp(g, sc, (k * 8) + ((r % 2) * 4), r * 4);
+        return rowsOf(g);
+    };
+    TL.sombrio = () => {
+        const g = mkGrid(16, 16, 'b');
+        for (let y = 0; y < 16; y += 1) for (let x = 0; x < 16; x += 1) if ((x + y) % 8 === 0) g[y][x] = 'd';
+        for (const [x0, y0] of [[2, 1], [10, 9]]) for (let k = 0; k < 3; k += 1) for (let i = 0; i < 5; i += 1) g[(y0 + i) % 16][(x0 + k * 2 + i) % 16] = i === 4 ? 'a' : 'l';
+        dots(g, 'm', [[14, 3], [5, 12], [6, 11]]);
+        dots(g, 'c', [[14, 14], [4, 6]]);
+        return rowsOf(g);
+    };
+    TL.aco = () => {
+        const g = mkGrid(16, 16, 'b');
+        for (let y = 2; y < 14; y += 3) for (let x = 3; x < 13; x += 1) if (((x * 3) + y) % 7 < 3) g[y][x] = 'd';
+        for (let i = 0; i < 16; i += 1) { g[0][i] = 'l'; g[i][0] = 'm'; g[15][i] = 'o'; g[i][15] = 'd'; }
+        stamp(g, ['lh', 'mo'], 2, 2); stamp(g, ['lh', 'mo'], 12, 2); stamp(g, ['lh', 'mo'], 2, 12); stamp(g, ['lh', 'mo'], 12, 12);
+        return rowsOf(g);
+    };
+    TL.fada = () => {
+        const g = mkGrid(16, 16, 'b');
+        for (let y = 0; y < 16; y += 1) for (let x = 0; x < 16; x += 1) if (((x + y) & 1) === 0 && (((x >> 1) + (y >> 1)) & 3) === 0) g[y][x] = 'm';
+        stamp(g, SP.plus, 1, 1); stamp(g, SP.plus, 9, 9);
+        dots(g, 'a', [[11, 3], [12, 3], [4, 11], [5, 11], [12, 12]]);
+        dots(g, 'h', [[13, 4], [8, 6], [2, 8]]);
+        return rowsOf(g);
+    };
+    TL.pokebola = () => {
+        const g = mkGrid(16, 16, 'd');
+        for (let y = 0; y < 16; y += 1) for (let x = 0; x < 16; x += 1) if (((x + y) & 1) === 0) g[y][x] = 'b';
+        stamp(g, SP.ball8, 0, 0); stamp(g, SP.ball8, 8, 8);
+        return rowsOf(g);
+    };
+    TL.normal = () => gen16((x, y) => {
+        const lx = x & 7; const ly = y & 7; const light = (((x >> 3) + (y >> 3)) & 1) === 0;
+        if (lx === 7 || ly === 7) return 'o';
+        if (lx === 0 || ly === 0) return light ? 'm' : 'b';
+        if (light && lx === 2 && ly === 2) return 'm';
+        return light ? 'b' : 'd';
+    });
+    TL.estrelas = () => {
+        const g = gen16((x, y) => ramp(0.3, ['d', 'b'], x, y)).map((r) => r.split(''));
+        dots(g, 'h', [[3, 2], [11, 5], [7, 11], [14, 13]]);
+        dots(g, 'l', [[8, 1], [1, 8], [12, 10], [5, 14], [15, 2]]);
+        dots(g, 'a', [[10, 14], [2, 12]]);
+        stamp(g, ['.l.', 'lhl', '.l.'], 3, 5);
+        return rowsOf(g);
+    };
+    TL.aurora = () => gen16((x, y) => {
+        const v1 = 0.5 + (0.5 * Math.sin((TAU * (x + y)) / 16 + (1.3 * Math.sin((TAU * x) / 16))));
+        const v2 = 0.5 + (0.5 * Math.sin((TAU * (x - y)) / 16 + (1.1 * Math.sin((TAU * y) / 16))));
+        if (v2 > 0.86) return ramp((v2 - 0.86) * 7, ['c', 'a'], x, y);
+        return ramp(v1 * 0.85, ['d', 'b', 'm', 'l'], x, y);
+    });
+    TL.nebulosa = () => gen16((x, y) => {
+        const v = 0.45 + (0.22 * Math.sin((TAU * x) / 16 + 1)) + (0.2 * Math.sin((TAU * y) / 16)) + (0.14 * Math.sin((TAU * (x + (2 * y))) / 16));
+        if ((x * 5 + y * 11) % 37 === 0) return 'h';
+        return ramp(v, ['d', 'b', 'c', 'm', 'a'], x, y);
+    });
+    TL.crepusculo = () => gen16((x, y) => {
+        const v = 0.5 + (0.5 * Math.sin((TAU * y) / 16 + (0.35 * Math.sin((TAU * x) / 16))));
+        return ramp(v * 0.8, ['d', 'b', 'c', 'm', 'a'], x, y);
+    });
+    TL.oceano = () => gen16((x, y) => {
+        const v = 0.5 + (0.5 * Math.sin((TAU * (y + (2.5 * Math.sin((TAU * x) / 16)))) / 16));
+        if (v > 0.97) return 'h';
+        return ramp(v * 0.9, ['d', 'b', 'm', 'l'], x, y);
+    });
+    // fundo "Seu" sem tipo: ondas diagonais com dithering
+    TL.custom = () => gen16((x, y) => {
+        const v = 0.5 + (0.28 * Math.sin((TAU * (x + y)) / 16)) + (0.18 * Math.sin((TAU * (x - (2 * y))) / 16));
+        if ((x * 3 + y * 7) % 29 === 0) return 'h';
+        return ramp(v, ['d', 'b', 'm', 'l', 'a'], x, y);
+    });
+
+    // ---- detalhes esparsos (grade 56x56, escala própria para quebrar a repetição do tile) ----
+    const DT = {
+        agua: [['ripple', 6, 8], ['ripple', 36, 32], ['bubble', 28, 6], ['bubble', 12, 44], ['bubble', 48, 14]],
+        fogo: [['lava', 8, 10], ['ember', 38, 6], ['lava', 30, 36], ['ember', 10, 40]],
+        planta: [['bush', 6, 10], ['flower', 36, 8], ['flower', 22, 36], ['bush', 40, 40], ['flower', 8, 44]],
+        eletrico: [['bolt', 8, 8], ['bolt', 38, 28], ['rivet', 24, 12], ['rivet', 10, 40]],
+        gelo: [['crystal', 8, 10], ['crystal', 36, 34], ['spark', 28, 6], ['spark', 12, 44]],
+        lutador: [['impact', 8, 8], ['impact', 36, 34], ['crack', 26, 8]],
+        venenoso: [['bubble', 8, 8], ['blob', 30, 12], ['bubble', 40, 38], ['blob', 10, 40]],
+        terra: [['pebble', 8, 10], ['crack', 30, 8], ['pebble', 36, 36], ['crack', 8, 42]],
+        voador: [['cloud', 6, 8], ['cloud', 34, 30], ['spark', 40, 6]],
+        psiquico: [['spark', 8, 8], ['shard', 34, 10], ['spark', 28, 38], ['shard', 8, 40]],
+        inseto: [['beetle', 8, 10], ['beetle', 36, 34], ['blob', 30, 8]],
+        pedra: [['boulder', 6, 8], ['pebble', 34, 14], ['boulder', 32, 38], ['pebble', 8, 42]],
+        fantasma: [['ghost', 8, 8], ['spark', 36, 6], ['ghost', 34, 34], ['tomb', 10, 40]],
+        dragao: [['egg', 8, 8], ['spark', 34, 12], ['egg', 36, 36]],
+        sombrio: [['moon', 8, 8], ['eyes', 34, 14], ['eyes', 12, 42], ['moon', 40, 36]],
+        aco: [['rivet', 8, 8], ['rivet', 34, 8], ['rivet', 20, 36], ['rivet', 44, 40]],
+        fada: [['heart', 8, 8], ['plus', 34, 10], ['heart', 34, 36], ['plus', 10, 42]],
+        pokebola: [['ball11', 8, 8], ['ball11', 34, 32]],
+        normal: [['ball9', 8, 8], ['ball9', 34, 34]],
+        estrelas: [['spark', 8, 8], ['spark', 36, 30], ['plus', 28, 6], ['plus', 10, 42]],
+        aurora: [['spark', 8, 8], ['spark', 36, 34], ['plus', 26, 12]],
+        nebulosa: [['spark', 8, 8], ['plus', 34, 14], ['spark', 30, 38], ['plus', 10, 38]],
+        crepusculo: [['bird', 8, 8], ['bird', 30, 22], ['bird', 40, 8]],
+        oceano: [['fish', 8, 10], ['bubble', 34, 14], ['fish', 32, 38], ['bubble', 12, 40]],
+        custom: [['spark', 8, 8], ['plus', 34, 30], ['plus', 10, 40]],
+    };
+    function detailRows(key) {
+        const g = mkGrid(56, 56, '.');
+        for (const [s, x, y] of DT[key] || []) stamp(g, SP[s], x, y);
+        return rowsOf(g);
+    }
+
+    // ---- faixa de horizonte (grade 32x16, repete na horizontal): silhueta de pixel no rodapé ----
+    function horizonRows(shapes) {
+        const W = 32; const H = 16; const hs = Array(W).fill(0);
+        for (let x = 0; x < W; x += 1) {
+            for (const [cx, hh, sl, kind] of shapes) {
+                let dx = Math.abs(x - cx); dx = Math.min(dx, W - dx);
+                let v;
+                if (kind === 'rect') v = dx <= sl ? hh : 0;
+                else if (kind === 'round') v = Math.round(hh - ((dx * dx) / sl));
+                else v = Math.round(hh - (dx * sl));
+                if (v > hs[x]) hs[x] = v;
+            }
+        }
+        const g = mkGrid(W, H, '.');
+        for (let x = 0; x < W; x += 1) {
+            for (let y = H - hs[x]; y < H; y += 1) {
+                const top = y - (H - hs[x]);
+                g[y][x] = top === 0 ? 'm' : (top === 1 ? 'b' : (y === H - 1 ? 'o' : 'd'));
+            }
+        }
+        return rowsOf(g);
+    }
+    const HZ = {
+        planta: [[4, 13, 1.6, 't'], [11, 9, 1.4, 't'], [19, 14, 1.7, 't'], [27, 10, 1.5, 't']],
+        agua: [[3, 4, 3, 'round'], [10, 5, 4, 'round'], [17, 4, 3, 'round'], [24, 6, 5, 'round'], [30, 3, 2, 'round']],
+        pedra: [[5, 11, 2.4, 't'], [13, 7, 2, 't'], [22, 13, 2.8, 't'], [28, 6, 2, 't']],
+        gelo: [[4, 10, 2.2, 't'], [11, 13, 2.8, 't'], [19, 8, 2, 't'], [26, 12, 2.6, 't']],
+        fogo: [[3, 9, 2, 't'], [8, 13, 3, 't'], [14, 8, 2.2, 't'], [21, 14, 3.2, 't'], [27, 10, 2.4, 't']],
+        terra: [[8, 7, 14, 'round'], [24, 5, 10, 'round'], [16, 12, 30, 'round']],
+        fantasma: [[4, 10, 2, 'rect'], [11, 7, 1, 'rect'], [19, 11, 2, 'rect'], [27, 8, 1, 'rect']],
+        eletrico: [[4, 14, 3, 't'], [12, 7, 2, 't'], [20, 14, 3, 't'], [28, 7, 2, 't']],
+        dragao: [[3, 8, 2, 't'], [8, 12, 3, 't'], [13, 9, 2.4, 't'], [19, 14, 3.4, 't'], [25, 9, 2.4, 't'], [30, 11, 3, 't']],
+        voador: [[5, 6, 6, 'round'], [14, 8, 8, 'round'], [24, 5, 5, 'round']],
+        inseto: [[2, 7, 2.4, 't'], [6, 5, 2, 't'], [11, 8, 2.6, 't'], [16, 6, 2, 't'], [21, 9, 2.8, 't'], [26, 5, 2, 't'], [30, 7, 2.4, 't']],
+        psiquico: [[4, 9, 1.6, 't'], [9, 13, 2.2, 't'], [16, 8, 1.4, 't'], [22, 12, 2, 't'], [28, 9, 1.6, 't']],
+        fada: [[6, 6, 4, 'round'], [13, 9, 6, 'round'], [22, 7, 5, 'round'], [29, 5, 3, 'round']],
+        sombrio: [[3, 12, 3, 't'], [9, 8, 2.4, 't'], [15, 14, 3.4, 't'], [22, 9, 2.4, 't'], [28, 13, 3.2, 't']],
+        aco: [[3, 9, 2, 'rect'], [8, 13, 1, 'rect'], [12, 7, 2, 'rect'], [18, 12, 2, 'rect'], [24, 8, 1, 'rect'], [28, 11, 2, 'rect']],
+        normal: [[4, 8, 3, 'rect'], [12, 11, 2, 'rect'], [20, 7, 3, 'rect'], [28, 10, 2, 'rect']],
+        estrelas: [[6, 8, 0.9, 't'], [16, 11, 1, 't'], [26, 7, 0.8, 't']],
+        aurora: [[5, 9, 1, 't'], [15, 12, 1.1, 't'], [25, 8, 0.9, 't']],
+        nebulosa: [[8, 6, 12, 'round'], [22, 8, 14, 'round']],
+        crepusculo: [[6, 7, 14, 'round'], [18, 9, 16, 'round'], [28, 5, 8, 'round']],
+        oceano: [[3, 5, 3, 'round'], [9, 4, 3, 'round'], [16, 6, 4, 'round'], [23, 4, 3, 'round'], [29, 5, 3, 'round']],
+    };
+
+    // ---- ícones pixel 12x12 (máscara: "#" cheio). Mesmos nomes do conjunto vetorial; o que falta continua vetorial ----
+    const PXI_SRC = {
+        x: `
+            ............
+            .##......##.
+            ..##....##..
+            ...##..##...
+            ....####....
+            .....##.....
+            .....##.....
+            ....####....
+            ...##..##...
+            ..##....##..
+            .##......##.
+            ............
+        `,
+        check: `
+            ............
+            ............
+            ..........##
+            .........##.
+            ........##..
+            ##.....##...
+            .##...##....
+            ..##.##.....
+            ...###......
+            ....#.......
+            ............
+            ............
+        `,
+        play: `
+            ............
+            ..##........
+            ..####......
+            ..######....
+            ..########..
+            ..##########
+            ..##########
+            ..########..
+            ..######....
+            ..####......
+            ..##........
+            ............
+        `,
+        pause: `
+            ............
+            ..###..###..
+            ..###..###..
+            ..###..###..
+            ..###..###..
+            ..###..###..
+            ..###..###..
+            ..###..###..
+            ..###..###..
+            ..###..###..
+            ..###..###..
+            ............
+        `,
+        alert: `
+            ............
+            .....##.....
+            ....####....
+            ....#..#....
+            ...##..##...
+            ...#.##.#...
+            ..##.##.##..
+            ..#..##..#..
+            .##......##.
+            .#...##...#.
+            ############
+            ............
+        `,
+        bell: `
+            .....##.....
+            ....####....
+            ...######...
+            ...######...
+            ...######...
+            ..########..
+            ..########..
+            .##########.
+            ############
+            ............
+            .....##.....
+            ............
+        `,
+        sparkles: `
+            ............
+            ....#.......
+            ...###...#..
+            ...###..###.
+            .#######.#..
+            #########...
+            .#######....
+            ...###......
+            ...###......
+            ....#.......
+            ............
+            ............
+        `,
+        star: `
+            ............
+            .....##.....
+            .....##.....
+            ....####....
+            ############
+            .##########.
+            ..########..
+            ..########..
+            .####..####.
+            .###....###.
+            .##......##.
+            ............
+        `,
+        gift: `
+            ............
+            ...##..##...
+            ..#..##..#..
+            ..#..##..#..
+            ############
+            #####..#####
+            ############
+            .####..####.
+            .####..####.
+            .####..####.
+            .####..####.
+            .##########.
+        `,
+        cart: `
+            ##..........
+            .#..........
+            .#.#########
+            .#..#######.
+            .#..#######.
+            .#...#####..
+            .##########.
+            ............
+            ...##...##..
+            ...##...##..
+            ............
+            ............
+        `,
+        pin: `
+            ..########..
+            ...######...
+            ...######...
+            ...######...
+            ..########..
+            .##########.
+            .....##.....
+            .....##.....
+            .....##.....
+            .....#......
+            ............
+            ............
+        `,
+        external: `
+            .......#####
+            ..........##
+            .#####...#.#
+            .#......#..#
+            .#.....#...#
+            .#....#.....
+            .#.......#..
+            .#.......#..
+            .#.......#..
+            .#.......#..
+            .#########..
+            ............
+        `,
+        maximize: `
+            ............
+            .###....###.
+            .#........#.
+            .#........#.
+            ............
+            ............
+            ............
+            ............
+            .#........#.
+            .#........#.
+            .###....###.
+            ............
+        `,
+        minimize: `
+            ............
+            ............
+            ...#....#...
+            ...#....#...
+            .####..####.
+            ............
+            ............
+            .####..####.
+            ...#....#...
+            ...#....#...
+            ............
+            ............
+        `,
+        split: `
+            .##########.
+            .#...#....#.
+            .#...#....#.
+            .#...#....#.
+            .#...#....#.
+            .#...#....#.
+            .#...#....#.
+            .#...#....#.
+            .#...#....#.
+            .##########.
+            ............
+            ............
+        `,
+        grid: `
+            ............
+            .####.####..
+            .####.####..
+            .####.####..
+            .####.####..
+            ............
+            .####.####..
+            .####.####..
+            .####.####..
+            .####.####..
+            ............
+            ............
+        `,
+        panel: `
+            .##########.
+            .##########.
+            .#........#.
+            .##########.
+            .#..#.....#.
+            .#..#.....#.
+            .#..#.....#.
+            .#..#.....#.
+            .##########.
+            ............
+            ............
+            ............
+        `,
+        cards: `
+            ............
+            .###..###...
+            .###..###...
+            .###..###...
+            ............
+            .###..###...
+            .###..###...
+            .###..###...
+            ............
+            ............
+            ............
+            ............
+        `,
+        columns: `
+            .##########.
+            .#..#..#..#.
+            .#..#..#..#.
+            .#..#..#..#.
+            .#..#..#..#.
+            .#..#..#..#.
+            .#..#..#..#.
+            .#..#..#..#.
+            .#..#..#..#.
+            .##########.
+            ............
+            ............
+        `,
+        more: `
+            ............
+            ............
+            ............
+            ............
+            ............
+            .##..##..##.
+            .##..##..##.
+            ............
+            ............
+            ............
+            ............
+            ............
+        `,
+        leaf: `
+            .........###
+            .......#####
+            .....#######
+            ...#########
+            ..#########.
+            ..########..
+            .#.######...
+            .#..####....
+            #....##.....
+            #...........
+            ............
+            ............
+        `,
+        sun: `
+            .....##.....
+            .#...##...#.
+            ..#......#..
+            ....####....
+            ...######...
+            ##.######.##
+            ##.######.##
+            ...######...
+            ....####....
+            ..#......#..
+            .#...##...#.
+            .....##.....
+        `,
+        coffee: `
+            ............
+            ..#..#..#...
+            .#..#..#....
+            ............
+            .########...
+            .########.##
+            .########..#
+            .########.##
+            ..######....
+            ............
+            .##########.
+            ............
+        `,
+        tray: `
+            ............
+            ............
+            ..#......#..
+            ..#......#..
+            .##......##.
+            .#........#.
+            .####..####.
+            .#........#.
+            .##########.
+            ............
+            ............
+            ............
+        `,
+        download: `
+            .....##.....
+            .....##.....
+            .....##.....
+            .....##.....
+            .##..##..##.
+            ..##.##.##..
+            ...#####....
+            ....###.....
+            .....#......
+            ............
+            .##########.
+            ............
+        `,
+        heart: `
+            ............
+            ..###..###..
+            .#####.#####
+            ############
+            ############
+            ############
+            .##########.
+            ..########..
+            ...######...
+            ....####....
+            .....##.....
+            ............
+        `,
+        info: `
+            ............
+            .....##.....
+            ............
+            .....##.....
+            .....##.....
+            .....##.....
+            .....##.....
+            .....##.....
+            .....##.....
+            ............
+            ............
+            ............
+        `,
+        search: `
+            ..####......
+            .#....#.....
+            #......#....
+            #......#....
+            #......#....
+            #......#....
+            .#....##....
+            ..####.##...
+            ........##..
+            .........##.
+            ..........##
+            ............
+        `,
+        pokeball: `
+            ...######...
+            ..#......#..
+            .#........#.
+            .#........#.
+            #..........#
+            #####..#####
+            #####..#####
+            #..........#
+            .#........#.
+            .#........#.
+            ..#......#..
+            ...######...
+        `,
+        coins: `
+            ...######...
+            ..##....##..
+            .##..##..##.
+            ##...##...##
+            #....##....#
+            #....##....#
+            #....##....#
+            #....##....#
+            ##...##...##
+            .##..##..##.
+            ..##....##..
+            ...######...
+        `,
+        zap: `
+            .......###..
+            ......###...
+            .....###....
+            ....###.....
+            ...#######..
+            ..#######...
+            .......##...
+            ......##....
+            .....##.....
+            ....##......
+            ...#........
+            ............
+        `,
+        swords: `
+            #..........#
+            ##........##
+            .##......##.
+            ..##....##..
+            ...##..##...
+            ....####....
+            ....####....
+            ...##..##...
+            ..##....##..
+            .####..####.
+            ##.#....#.##
+            #..........#
+        `,
+        refresh: `
+            ....####.#..
+            ..##....###.
+            .#.......##.
+            .#..........
+            .#..........
+            ............
+            ............
+            ..........#.
+            ..........#.
+            .##.......#.
+            .###....##..
+            ..#.####....
+        `,
+        plug: `
+            ..#......#..
+            ..#......#..
+            ..#......#..
+            .##########.
+            .##########.
+            .##########.
+            ..########..
+            ...######...
+            .....##.....
+            .....##.....
+            .....##.....
+            ............
+        `,
+        clock: `
+            ...######...
+            ..#......#..
+            .#...#....#.
+            #....#.....#
+            #....#.....#
+            #....#.....#
+            #....####..#
+            #..........#
+            .#........#.
+            ..#......#..
+            ...######...
+            ............
+        `,
+        thumbs: `
+            .....##.....
+            ....###.....
+            ....##......
+            ....##......
+            .##.#######.
+            .##.########
+            .##.########
+            .##.########
+            .##.#######.
+            .##.######..
+            ............
+            ............
+        `,
+        tv: `
+            ..#......#..
+            ...#....#...
+            ....#..#....
+            .##########.
+            .#........#.
+            .#........#.
+            .#........#.
+            .#........#.
+            .#........#.
+            .##########.
+            ............
+            ............
+        `,
+        activity: `
+            ............
+            ............
+            ....#.......
+            ....##......
+            ...#.#......
+            ...#..#.....
+            ###...#..###
+            .......#.#..
+            .......##...
+            ........#...
+            ............
+            ............
+        `,
+        sliders: `
+            ..#...#...#.
+            ..#...#...#.
+            ..#...#...#.
+            .###..#...#.
+            .###..#...#.
+            ..#...#..###
+            ..#...#..###
+            ..#..###..#.
+            ..#..###..#.
+            ..#...#...#.
+            ..#...#...#.
+            ..#...#...#.
+        `,
+        link: `
+            ............
+            ..###..###..
+            .#...##...#.
+            #....##....#
+            #...####...#
+            #....##....#
+            .#...##...#.
+            ..###..###..
+            ............
+            ............
+            ............
+            ............
+        `,
+        gamepad: `
+            ............
+            ............
+            .##########.
+            #..........#
+            #..#.....#.#
+            #.###...#..#
+            #..#.......#
+            .#........#.
+            ..###..###..
+            ............
+            ............
+            ............
+        `,
+        package: `
+            ...######...
+            ..#.#..#.#..
+            .#..#..#..#.
+            #...#..#...#
+            ############
+            #...#..#...#
+            #...#..#...#
+            #...#..#...#
+            ############
+            ............
+            ............
+            ............
+        `,
+        crosshair: `
+            .....##.....
+            ...######...
+            ..#..##..#..
+            .#...##...#.
+            .#........#.
+            ##.#....#.##
+            ##.#....#.##
+            .#........#.
+            .#...##...#.
+            ..#..##..#..
+            ...######...
+            .....##.....
+        `,
+        keyboard: `
+            ............
+            ############
+            #..........#
+            #.#.#.#.#.##
+            #..........#
+            #.#.#.#.#.##
+            #..........#
+            #..######..#
+            ############
+            ............
+            ............
+            ............
+        `,
+        undo: `
+            ............
+            ...#........
+            ..##........
+            .#########..
+            ..##.....##.
+            ..........##
+            ..........##
+            .........##.
+            ...######...
+            ............
+            ............
+            ............
+        `,
+        volume: `
+            ............
+            ............
+            .....#......
+            ....##..#...
+            ##.###...#..
+            ##.###.#.#.#
+            ##.###.#.#.#
+            ##.###...#..
+            ....##..#...
+            .....#......
+            ............
+            ............
+        `,
+        mute: `
+            ............
+            ............
+            .....#......
+            ....##......
+            ##.###..#..#
+            ##.###...##.
+            ##.###...##.
+            ##.###..#..#
+            ....##......
+            .....#......
+            ............
+            ............
+        `,
+        eye: `
+            ............
+            ............
+            ....####....
+            ..##....##..
+            .#..####..#.
+            #..######..#
+            #..######..#
+            .#..####..#.
+            ..##....##..
+            ....####....
+            ............
+            ............
+        `,
+        trophy: `
+            .##########.
+            .#........#.
+            ##.######.##
+            #..#....#..#
+            ##.#....#.##
+            .#.#....#.#.
+            ..##....##..
+            ....#..#....
+            .....##.....
+            .....##.....
+            ...######...
+            ............
+        `,
+        trend: `
+            ............
+            ......######
+            ...........#
+            ........#..#
+            .......##..#
+            ..#...##...#
+            .###.##.....
+            ##.###......
+            #..##.......
+            ............
+            ............
+            ............
+        `,
+        copy: `
+            ..#######...
+            ..#.....#...
+            .##.....#...
+            .##.#######.
+            .##.#.....#.
+            .##.#.....#.
+            ....#.....#.
+            ....#.....#.
+            ....#.....#.
+            ....#######.
+            ............
+            ............
+        `,
+        save: `
+            .#########..
+            .#.#####.##.
+            .#.#####..#.
+            .#.#####..#.
+            .#.......#.#
+            .#.......#.#
+            .#.#####.#.#
+            .#.#...#.#.#
+            .#.#####.#.#
+            .##########.
+            ............
+            ............
+        `,
+        trash: `
+            ....####....
+            .##########.
+            .##########.
+            ............
+            ..#.#..#.#..
+            ..#.#..#.#..
+            ..#.#..#.#..
+            ..#.#..#.#..
+            ..#.#..#.#..
+            ..########..
+            ............
+            ............
+        `,
+        layout: `
+            .##########.
+            .#........#.
+            .##########.
+            .#...#....#.
+            .#...#....#.
+            .#...#....#.
+            .#...#....#.
+            .#...#....#.
+            .##########.
+            ............
+            ............
+            ............
+        `,
+        globe: `
+            ...######...
+            ..#.#..#.#..
+            .#..#..#..#.
+            #...#..#...#
+            ############
+            #...#..#...#
+            #...#..#...#
+            .#..#..#..#.
+            ..#.#..#.#..
+            ...######...
+            ............
+            ............
+        `,
+        hud: `
+            .##########.
+            .#........#.
+            .#.####...#.
+            .#........#.
+            .#.##.....#.
+            .#........#.
+            .##########.
+            ....####....
+            ...######...
+            ............
+            ............
+            ............
+        `,
+        moon: `
+            ....#####...
+            ...###......
+            ..###.......
+            .###........
+            .###........
+            .###........
+            .###........
+            ..###.......
+            ...###...###
+            ....#######.
+            .....#####..
+            ............
+        `,
+        user: `
+            ....####....
+            ...######...
+            ...######...
+            ...######...
+            ....####....
+            ............
+            ..########..
+            .##########.
+            .##########.
+            .##########.
+            ............
+            ............
+        `,
+        filter: `
+            ############
+            .##########.
+            ..########..
+            ...######...
+            ....####....
+            ....####....
+            ....####....
+            ....####....
+            ....####....
+            ............
+            ............
+            ............
+        `,
+        chevron: `
+            ............
+            ............
+            ............
+            .##......##.
+            ..##....##..
+            ...##..##...
+            ....####....
+            .....##.....
+            ............
+            ............
+            ............
+            ............
+        `,
+        grip: `
+            ............
+            ...##..##...
+            ...##..##...
+            ............
+            ...##..##...
+            ...##..##...
+            ............
+            ...##..##...
+            ...##..##...
+            ............
+            ............
+            ............
+        `,
+        hospital: `
+            .##########.
+            .#...##...#.
+            .#...##...#.
+            .#.######.#.
+            .#.######.#.
+            .#...##...#.
+            .#...##...#.
+            .#........#.
+            .#...##...#.
+            .#...##...#.
+            .##########.
+            ............
+        `,
+    };
+    { // olho riscado: o olho com uma diagonal
+        const er = PXI_SRC.eye.split(/\s+/).filter(Boolean).map((r) => r.split(''));
+        for (let i = 0; i < 12; i += 1) { er[i][i] = '#'; if (i + 1 < 12) er[i][i + 1] = '#'; }
+        PXI_SRC.eyeoff = er.map((r) => r.join('')).join('\n');
+    }
+
+
+    // ---- conversão única: grade de letras -> data URI SVG (trechos horizontais iguais em linhas seguidas viram um <rect> só) ----
+    function gridSvg(rows, pal, solid) {
+        const w = rows[0].length; const h = rows.length; const rects = [];
+        let open = new Map();
+        rows.forEach((row, y) => {
+            const next = new Map();
+            let x = 0;
+            while (x < w) {
+                const ch = row[x];
+                if (ch === '.' || (!solid && !pal[ch])) { x += 1; continue; }
+                let n = 1;
+                while (x + n < w && row[x + n] === ch) n += 1;
+                const key = `${x},${n},${ch}`;
+                const prev = open.get(key);
+                if (prev) { prev.h += 1; next.set(key, prev); } else {
+                    const r = { x, y, w: n, h: 1, ch };
+                    rects.push(r); next.set(key, r);
+                }
+                x += n;
+            }
+            open = next;
+        });
+        const body = rects.map((r) => `<rect x='${r.x}' y='${r.y}' width='${r.w}' height='${r.h}' fill='${solid || pal[r.ch]}'/>`).join('');
+        return `<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}' viewBox='0 0 ${w} ${h}' shape-rendering='crispEdges'>${body}</svg>`;
+    }
+    const svgUri = (svg) => `url("data:image/svg+xml,${svg.replace(/</g, '%3C').replace(/>/g, '%3E').replace(/#/g, '%23')}")`;
+    const GATE = ':root:not([data-fx="off"])';
+    // --px-tile serve ao fundo e à amostra do menu; --px-det (detalhe esparso) e --px-hor (horizonte) só ao fundo ativo
+    const pxTileCss = (sel, swSel, rows, pal) => `${GATE}${sel},${GATE} ${swSel}{--px-tile:${svgUri(gridSvg(rows, pal))}}`;
+    const pxDetCss = (sel, k, pal, hz) => `${GATE}${sel}{--px-det:${svgUri(gridSvg(detailRows(k), pal))};--px-hor:${hz ? svgUri(gridSvg(horizonRows(hz), pal)) : 'none'}}`;
+    let pxBuilt = false;
+    let pxCustomKey = '';
+    let pxCustomEl = null;
+    let pxDetEl = null;
+    let pxTileEl = null;
+    const pxDetDone = new Set();
+    const pxTileDone = new Set();
+    const pxEl = (id) => {
+        const el = document.createElement('style');
+        el.id = id;
+        (document.head || root).appendChild(el);
+        return el;
+    };
+    // ícones: gerados uma vez, só se os efeitos não estiverem desligados. Os tiles das amostras do menu
+    // vêm depois do primeiro quadro (um único setTimeout); o do fundo ativo sai na hora.
+    function ensurePixel() {
+        if (pxBuilt) return;
+        pxBuilt = true;
+        let css = '';
+        for (const [name, src] of Object.entries(PXI_SRC)) {
+            css += `${GATE}[data-px] svg.ico[data-pxi="${name}"]{--pxm:${svgUri(gridSvg(src.split(/\s+/).filter(Boolean), null, '#000'))}}`;
+        }
+        pxEl('nexoPixelIcons').textContent = css;
+        root.dataset.px = '1';
+        setTimeout(() => Object.keys(TL).forEach(pxSyncTile), 700);
+    }
+    function pxSyncTile(k) {
+        if (k === 'custom' || !PXPAL[k] || pxTileDone.has(k)) return;
+        pxTileDone.add(k);
+        if (!pxTileEl) pxTileEl = pxEl('nexoPixelTiles');
+        pxTileEl.textContent += pxTileCss(`[data-bg="${k}"]`, `.bg-sw[data-bg-pick="${k}"]`, TL[k](), dimPal(PXPAL[k]));
+    }
+    // detalhe e horizonte do fundo ativo, gerados na primeira vez que ele é escolhido
+    function pxSyncDetail(k) {
+        if (!PXPAL[k] || pxDetDone.has(k)) return;
+        pxDetDone.add(k);
+        if (!pxDetEl) pxDetEl = pxEl('nexoPixelDetail');
+        pxDetEl.textContent += pxDetCss(`[data-bg="${k}"]`, k, dimPal(PXPAL[k]), HZ[k]);
+    }
+    // fundo "Seu": mesma arte do tipo escolhido (ou ondas), recolorida com as duas cores do usuário
+    function pxSyncCustom(cus) {
+        const key = `${cus.c1}|${cus.c2}|${cus.elem}`;
+        if (key === pxCustomKey) return;
+        pxCustomKey = key;
+        if (!pxCustomEl) pxCustomEl = pxEl('nexoPixelCustom');
+        const k = cus.elem && TL[cus.elem] ? cus.elem : 'custom';
+        const pal = customPal(cus.c1, cus.c2);
+        pxCustomEl.textContent = pxTileCss('[data-bg="custom"]', '.bg-sw[data-bg-pick="custom"]', TL[k](), pal) + pxDetCss('[data-bg="custom"]', k, pal, HZ[cus.elem]);
+    }
+    const pxWanted = () => read('nexo.fx', 'on') !== 'off';
+    function pxSync(cus, bd) {
+        if (!pxWanted()) return;
+        ensurePixel();
+        pxSyncCustom(cus || readBgCustom());
+        const k = bd || read('nexo.backdrop', 'liso');
+        pxSyncTile(k);
+        pxSyncDetail(k);
+    }
 
     // Fundo (gradiente, tipo de Pokémon ou cores próprias). Sempre escuro: a cor vira brilho.
     const BACKDROPS = ['liso', 'aurora', 'nebulosa', 'crepusculo', 'oceano', 'estrelas', 'normal', 'fogo', 'agua', 'planta', 'eletrico', 'gelo', 'lutador', 'venenoso', 'terra', 'voador', 'psiquico', 'inseto', 'pedra', 'fantasma', 'dragao', 'sombrio', 'aco', 'fada', 'pokebola', 'custom'];
@@ -49,8 +1409,24 @@
             root.style.removeProperty('--bt2');
             delete root.dataset.bgElem;
         }
+        pxSync(cus, b);
     }
     applyBackdrop();
+
+    // Efeitos visuais: "on" (padrão), "lite" (camadas estáticas, sem animação) ou "off" (visual simples).
+    // Todo CSS decorativo novo fica atrás de :root:not([data-fx="off"]) e as animações atrás de [data-fx="on"].
+    const FX_MODES = ['on', 'lite', 'off'];
+    function applyFx() {
+        const f = read('nexo.fx', 'on');
+        root.dataset.fx = FX_MODES.includes(f) ? f : 'on';
+        pxSync();
+    }
+    applyFx();
+    // Janela oculta: as animações CSS param (só alterna um atributo, sem trabalho por quadro).
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) root.dataset.fxIdle = '1';
+        else delete root.dataset.fxIdle;
+    });
 
     // Cada conta tem a própria cor de destaque. Sem nada salvo, a conta 1 herda
     // a cor antiga do app e as outras pegam cores bem diferentes entre si.
@@ -159,7 +1535,7 @@
 
     function icon(name, cls = '') {
         if (!P[name]) return '';
-        return `<svg class="ico${cls ? ` ${cls}` : ''}" aria-hidden="true" focusable="false"><use href="#i-${name}"></use></svg>`;
+        return `<svg class="ico${cls ? ` ${cls}` : ''}"${PXI_SRC[name] ? ` data-pxi="${name}"` : ''} aria-hidden="true" focusable="false"><use href="#i-${name}"></use></svg>`;
     }
 
     // <span data-icon="bell"></span> vira o ícone; em botão, entra antes do texto
@@ -180,6 +1556,10 @@
     function setBackdrop(b) {
         try { localStorage.setItem('nexo.backdrop', BACKDROPS.includes(b) ? b : 'liso'); } catch { /* ignore */ }
         applyBackdrop();
+    }
+    function setFx(v) {
+        try { localStorage.setItem('nexo.fx', FX_MODES.includes(v) ? v : 'on'); } catch { /* ignore */ }
+        applyFx();
     }
     function setBackdropIntensity(v) {
         try { localStorage.setItem('nexo.backdropInt', BG_INTS.includes(v) ? v : 'medio'); } catch { /* ignore */ }
@@ -215,6 +1595,7 @@
         getAccent: () => root.dataset.accent || 'azul',
         accountAccent, setAccountAccent, applyAccountAccent,
         BACKDROPS, setBackdrop, setBackdropCustom, setBackdropIntensity,
+        FX_MODES, setFx, getFx: () => root.dataset.fx || 'on',
         getBackdropIntensity: () => root.dataset.bgInt || 'medio',
         getBackdrop: () => root.dataset.bg || 'liso',
         getBackdropCustom: readBgCustom,
@@ -229,6 +1610,7 @@
         if (ev.key === 'nexo.theme') setTheme(ev.newValue || 'marinho');
         if (ev.key === 'nexo.accent' && !document.querySelector('.acc-tab, .popout-acc')) setAccent(ev.newValue || 'azul');
         if (ev.key === 'nexo.accentByAcc') accMap = readAccMap();
+        if (ev.key === 'nexo.fx') applyFx();
         if (ev.key === 'nexo.backdrop' || ev.key === 'nexo.backdropCustom' || ev.key === 'nexo.backdropInt') applyBackdrop();
     });
 })();

@@ -1056,6 +1056,7 @@ select:focus, input:focus, textarea:focus {
 }
 
 .brand-icon {
+  image-rendering: pixelated;
   width: 28px;
   height: 28px;
   border-radius: 0;
@@ -2606,8 +2607,8 @@ kbd {
 .trend.down { color: var(--err-text); }
 .trend.flat { color: var(--dim); }
 .spark { display: block; width: 100%; height: 28px; margin-top: 4px; overflow: visible; }
-.spark polyline, .spark line { fill: none; stroke: var(--sc, var(--accent-hi)); stroke-width: 1.6; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
-.spark .spark-area { fill: color-mix(in srgb, var(--sc, var(--accent-hi)) 16%, transparent); stroke: none; }
+.spark polyline, .spark line, .spark .spark-line { fill: none; stroke: var(--sc, var(--accent-hi)); stroke-width: 1.8; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.spark .spark-area { fill: color-mix(in srgb, var(--sc, var(--accent-hi)) 18%, transparent); stroke: none; }
 .spark.empty line { stroke: var(--border-hi); stroke-dasharray: 3 3; }
 .spark.xp { --sc: var(--accent-hi); }
 .spark.gold { --sc: var(--shiny); }
@@ -3431,12 +3432,14 @@ body.dragging-card .tab-panel > .card:not(.card-dragging) { transition: transfor
 .automation-settings-body #settingsToast > label { margin: 8px 0; }
 .automation-settings-body .cfg-scope-bar { position: static; }
 .automation-settings-body .settings-mounted .card-tools { display: none; }
-.automation-settings-body[data-config-group="farm"] [data-config-group]:not([data-config-group="farm"]),
-.automation-settings-body[data-config-group="purchases"] [data-config-group]:not([data-config-group="purchases"]),
-.automation-settings-body[data-config-group="routines"] [data-config-group]:not([data-config-group="routines"]),
-.automation-settings-body[data-config-group="lives"] [data-config-group]:not([data-config-group="lives"]),
-.automation-settings-body[data-config-group="profiles"] [data-config-group]:not([data-config-group="profiles"]) { display: none !important; }
-.automation-settings-body[data-config-group]:not([data-config-group="routines"]) #cfgModeWarnBox { display: none; }
+.automation-settings-body[data-config-group="farm"] > [data-config-group]:not([data-config-group="farm"]),
+.automation-settings-body[data-config-group="purchases"] > [data-config-group]:not([data-config-group="purchases"]),
+.automation-settings-body[data-config-group="routines"] > [data-config-group]:not([data-config-group="routines"]),
+.automation-settings-body[data-config-group="team"] > [data-config-group]:not([data-config-group="team"]),
+.automation-settings-body[data-config-group="economy"] > [data-config-group]:not([data-config-group="economy"]),
+.automation-settings-body[data-config-group="lives"] > [data-config-group]:not([data-config-group="lives"]),
+.automation-settings-body[data-config-group="system"] > [data-config-group]:not([data-config-group="system"]),
+.automation-settings-body[data-config-group="profiles"] > [data-config-group]:not([data-config-group="profiles"]) { display: none !important; }
 .settings-results { display: grid; gap: 6px; align-content: start; }
 .settings-result {
   display: flex;
@@ -6426,3 +6429,675 @@ body.is-popout .monitor-display,
   color: var(--text-strong);
   cursor: pointer;
 }
+
+/* ===== Configurações agrupadas por assunto: parâmetros só aparecem com o interruptor ligado ===== */
+.cfg-zone { display: flex; flex-direction: column; gap: 9px; }
+.cfg-zone > .cfg-block { margin-top: 2px; }
+.dep-block {
+  display: grid; gap: 7px; margin: 0 0 2px 7px; padding-left: 16px;
+  border-left: 2px solid var(--border);
+}
+.toggle-item:not(:has(input:checked)) + .dep-block { display: none; }
+.dep-block > .toggle-item { flex-wrap: wrap; }
+.dep-block select { width: auto; min-width: 132px; max-width: 100%; }
+.dep-block .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cfg-scope-bar .save-state { margin-left: auto; }
+
+/* ===== Desempenho: números maiores, totais da sessão dentro de cada destaque, faixa única de eficiência ===== */
+.hero-val { font-size: 30px; letter-spacing: -0.6px; font-variant-numeric: tabular-nums; }
+.hero { padding: 13px 14px 9px; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hc) 40%, transparent); }
+.hero-sub.hero-sess {
+  margin-top: 3px; padding-top: 4px; color: var(--muted);
+  border-top: 1px dashed color-mix(in srgb, var(--hc) 24%, var(--border));
+}
+.hero-sub.hero-sess b { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
+.eff-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.eff-chip { padding: 9px 11px; border-left: 3px solid color-mix(in srgb, var(--accent-hi) 55%, var(--border)); }
+.eff-chip.kills-hi { border-left-color: var(--green); }
+.eff-chip b { font-size: var(--fs-lg, 15px); font-variant-numeric: tabular-nums; }
+
+/* ===== Visual: temas, perfil e efeitos ===== */
+/* Contrato: tudo aqui fica atrás de :root:not([data-fx="off"]); animações só com data-fx="on" e sem
+   prefers-reduced-motion: reduce; só transform e opacity animam. Janela oculta pausa via --fx-play. */
+:root[data-fx-idle] { --fx-play: paused; }
+:root:not([data-fx="off"]) :is(.wv-slot, .pcard, .acc-tab, .popout-acc) { --fxa: var(--acc-c, var(--accent-hi)); }
+
+/* Fundos pixel art, amostras do menu e ícones pixel: veja pixel-backdrops.css (as imagens nascem em icons.js). */
+
+/* ---- Perfil da conta: borda em gradiente, brilho e cabeçalho com a cor da conta ---- */
+:root:not([data-fx="off"]) :is(.wv-slot, .pcard)[data-acc-color] {
+  position: relative;
+  background-image:
+    radial-gradient(110% 60% at 0% 0%, color-mix(in srgb, var(--fxa) 16%, transparent), transparent 62%),
+    radial-gradient(70% 50% at 100% 100%, color-mix(in srgb, var(--fxa) 9%, transparent), transparent 70%);
+  box-shadow: 0 6px 22px -14px color-mix(in srgb, var(--fxa) 70%, transparent);
+}
+:root:not([data-fx="off"]) :is(.wv-slot, .pcard)[data-acc-color]::before {
+  content: ''; position: absolute; inset: 0; z-index: 4; padding: 1px; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--fxa) 90%, transparent), color-mix(in srgb, var(--fxa) 14%, transparent) 34%, color-mix(in srgb, var(--fxa) 6%, transparent) 64%, color-mix(in srgb, var(--fxa) 60%, transparent));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  opacity: .8; transition: opacity 200ms ease;
+}
+:root:not([data-fx="off"]) :is(.wv-slot, .pcard):is(.st-error, .st-paused, .st-warn)::before { opacity: .3; }
+:root:not([data-fx="off"]) .pcard[data-acc-color]:hover::before,
+:root:not([data-fx="off"]) .wv-slot[data-acc-color].slot-active::before { opacity: 1; }
+:root:not([data-fx="off"]) .wv-bar {
+  position: relative; overflow: clip; overflow-clip-margin: 4px;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--fxa, var(--accent-hi)) 30%, transparent), transparent 44%),
+    linear-gradient(95deg, color-mix(in srgb, var(--fxa, var(--border)) 9%, var(--card)), var(--tile) 70%);
+  border-bottom-color: color-mix(in srgb, var(--fxa, var(--accent-hi)) 38%, var(--border));
+}
+:root:not([data-fx="off"]) .wv-slot[data-acc-color] .wv-account-number {
+  background: color-mix(in srgb, var(--fxa) 34%, var(--tile)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--fxa) 55%, transparent);
+}
+:root:not([data-fx="off"]) .wv-slot[data-acc-color] .wv-title { color: var(--acc-text, var(--text-strong)); }
+:root:not([data-fx="off"]) .wv-placeholder {
+  background:
+    radial-gradient(90% 55% at 12% 0%, color-mix(in srgb, var(--fxa, var(--accent-hi)) 18%, transparent), transparent 65%),
+    radial-gradient(70% 50% at 100% 100%, color-mix(in srgb, var(--fxa, var(--accent-hi)) 9%, transparent), transparent 70%),
+    radial-gradient(circle at top, var(--card-hi) 0%, var(--bg-deep) 70%);
+}
+:root:not([data-fx="off"]) .sl-hero {
+  background:
+    linear-gradient(120deg, color-mix(in srgb, var(--fxa, var(--accent-hi)) 15%, transparent), transparent 55%),
+    radial-gradient(60% 90% at 100% 0%, color-mix(in srgb, var(--fxa, var(--accent-hi)) 9%, transparent), transparent 70%),
+    color-mix(in srgb, var(--card) 85%, transparent);
+  border-color: color-mix(in srgb, var(--fxa, var(--accent-hi)) 30%, var(--border));
+}
+:root:not([data-fx="off"]) .wv-hud { border-color: color-mix(in srgb, var(--fxa, var(--accent-hi)) 55%, var(--border)); }
+:root:not([data-fx="off"]) .pcard[data-acc-color] .pcard-head {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--fxa) 18%, transparent), transparent 60%);
+  border-radius: var(--r-md) var(--r-md) 0 0; margin: -4px -6px 0; padding: 4px 6px;
+  position: relative; overflow: clip;
+}
+:root:not([data-fx="off"]) .acc-tab[data-acc-color].active {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--fxa) 24%, var(--card-hi)), color-mix(in srgb, var(--fxa) 8%, var(--card-hi)));
+  box-shadow: inset 0 -2px 0 var(--fxa), 0 0 0 1px color-mix(in srgb, var(--fxa) 28%, transparent), 0 6px 14px -8px color-mix(in srgb, var(--fxa) 70%, transparent);
+}
+:root:not([data-fx="off"]) .sl-kpi { position: relative; }
+:root:not([data-fx="off"]) .sl-kpi::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0;
+  background: color-mix(in srgb, var(--fxa, var(--accent-hi)) 24%, transparent);
+}
+
+/* ---- PvP: faixa do HUD, aba PvP Meta e Time PvP ---- */
+:root:not([data-fx="off"]) .wv-sum-pvp {
+  --liga: var(--purple);
+  position: relative; overflow: clip; padding: 5px 9px; gap: 3px 8px;
+  border-color: color-mix(in srgb, var(--purple) 45%, var(--border));
+  background:
+    linear-gradient(100deg, color-mix(in srgb, var(--purple) 20%, transparent), color-mix(in srgb, var(--liga) 8%, transparent) 55%, transparent),
+    color-mix(in srgb, var(--acc-c, var(--purple)) 5%, var(--tile));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--purple) 25%, transparent);
+}
+:root:not([data-fx="off"]) .wv-sum-pvp .pvp-rank {
+  text-transform: capitalize; letter-spacing: .2px;
+  color: color-mix(in srgb, var(--liga) 55%, #ffffff);
+  background: color-mix(in srgb, var(--liga) 20%, transparent);
+  border-color: color-mix(in srgb, var(--liga) 55%, transparent);
+  box-shadow: 0 0 10px -3px color-mix(in srgb, var(--liga) 85%, transparent);
+}
+:root:not([data-fx="off"]) .wv-sum-pvp .pvp-rank[data-liga="bronze"] { --liga: #c2793b; }
+:root:not([data-fx="off"]) .wv-sum-pvp .pvp-rank[data-liga="prata"] { --liga: #a8b3c4; }
+:root:not([data-fx="off"]) .wv-sum-pvp .pvp-rank[data-liga="ouro"] { --liga: #eab308; }
+:root:not([data-fx="off"]) .wv-sum-pvp .pvp-rank[data-liga="platina"] { --liga: #ec4899; }
+:root:not([data-fx="off"]) .wv-sum-pvp .pvp-rank[data-liga="diamante"] { --liga: #38bdf8; }
+:root:not([data-fx="off"]) .wv-sum-pvp .pvp-rank[data-liga="mestre"] { --liga: #a855f7; }
+:root:not([data-fx="off"]) .wv-sum-pvp .pvp-rank[data-liga="lenda"], :root:not([data-fx="off"]) .wv-sum-pvp .pvp-rank[data-liga="desafiante"] { --liga: #f97316; }
+:root:not([data-fx="off"]) .wv-sum-pvp .pvp-pr { font-weight: 800; font-variant-numeric: tabular-nums lining-nums; }
+:root:not([data-fx="off"]) .wv-sum-pvp .pvp-pill.on { position: relative; padding-left: 14px; }
+:root:not([data-fx="off"]) .wv-sum-pvp .pvp-pill.on::before {
+  content: ''; position: absolute; left: 6px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%;
+  background: color-mix(in srgb, var(--teal) 80%, #ffffff);
+}
+:root:not([data-fx="off"]) :is(.pvp-row, .pvp-tb-slot) {
+  position: relative; padding-left: 12px;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--purple) 12%, transparent), transparent 60%), var(--tile);
+  border-color: color-mix(in srgb, var(--purple) 26%, var(--border));
+}
+:root:not([data-fx="off"]) :is(.pvp-row, .pvp-tb-slot)::before {
+  content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 3px;
+  background: linear-gradient(180deg, var(--purple), color-mix(in srgb, var(--purple) 25%, transparent));
+}
+:root:not([data-fx="off"]) :is(.pvp-formations-box, .pvp-treino-box, .pvp-tb-box) {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--purple) 10%, transparent), transparent 55%), var(--tile);
+  border-color: color-mix(in srgb, var(--purple) 24%, var(--border));
+}
+:root:not([data-fx="off"]) .pvp-rank-badge { font-variant-numeric: tabular-nums; border-color: color-mix(in srgb, var(--purple) 30%, var(--border)); }
+
+/* ---- Animações (poucas, lentas; só transform e opacity) ---- */
+@keyframes fx-sheen { 0% { transform: translateX(-130%) skewX(-18deg); } 36%, 100% { transform: translateX(430%) skewX(-18deg); } }
+@keyframes fx-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes fx-flash-a { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes fx-flash-b { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes fx-pulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-fx="on"] :is(.wv-slot.slot-active .wv-bar, .pcard.active .pcard-head)::after {
+    content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 28%; pointer-events: none; will-change: transform;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--fxa, var(--accent-hi)) 20%, transparent), transparent);
+    animation: fx-sheen 11s ease-in-out infinite; animation-play-state: var(--fx-play, running);
+  }
+  :root[data-fx="on"] .pcard { animation: fx-rise .26s ease-out backwards; }
+  :root[data-fx="on"] .stage-live > * { animation: fx-rise .28s ease-out backwards; }
+  :root[data-fx="on"] .stage-live > :nth-child(2) { animation-delay: 40ms; }
+  :root[data-fx="on"] .stage-live > :nth-child(3) { animation-delay: 80ms; }
+  :root[data-fx="on"] .stage-live > :nth-child(4) { animation-delay: 120ms; }
+  :root[data-fx="on"] .sl-kpi[data-fl="a"]::after { animation: fx-flash-a .9s ease-out; }
+  :root[data-fx="on"] .sl-kpi[data-fl="b"]::after { animation: fx-flash-b .9s ease-out; }
+  :root[data-fx="on"] .wv-sum-pvp .pvp-pill.on::before { animation: fx-pulse 2.8s ease-in-out infinite; animation-play-state: var(--fx-play, running); }
+  :root[data-fx="on"] :is(.sl-kpi, .sl-cb-btn, .sl-drop, .acc-tab) { transition-property: transform, background-color, border-color, color; transition-duration: .18s; transition-timing-function: ease; }
+  :root[data-fx="on"] :is(.sl-kpi, .sl-cb-btn, .sl-drop, .acc-tab):hover { transform: translateY(-1px); }
+  :root[data-fx="on"] .sl-cb-btn:active { transform: scale(.97); }
+}
+:root:not([data-fx="off"]) :is(.sl-cb-btn, .acc-tab, .pcard-head):focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--fxa, var(--accent-hi)) 75%, transparent); outline-offset: 2px;
+}
+
+/* ===== Identidade 32 bits ===== */
+/* MINI DESIGN SYSTEM (menus de Pokémon da era GBA/DS, só tema escuro; tudo atrás de :root:not([data-fx="off"]))
+   Efeitos visuais: data-fx="off" = nada deste bloco; "lite" = visual estático; "on" = estático + animações.
+   Animações só em transform/opacity, em steps() de 1 a 6 quadros, sob prefers-reduced-motion: no-preference,
+   e pausam com data-fx-idle (var --fx-play). Sem blur, sem filter, sem backdrop-filter, sem gradiente suave.
+   ESPAÇAMENTO: escala de 2 px (--px-1:2 --px-2:4 --px-3:6 --px-4:8 --px-6:12).
+   CANTOS: raio 2 px (controles) e 4 px (caixas) com corner-shape: notch, o canto vira degrau reto de pixel.
+   BORDAS: controles 1 px (cor de estado herdada) + realce interno de 1 px no topo + sombra interna de 2 px embaixo.
+           Caixas (cards, diálogos): 2 px externos + anel interno de 1 px (borda dupla de caixa de diálogo).
+   SOMBRA: dura, deslocada 2 px (controles) ou 4 px (diálogos), sem desfoque: 2px 2px 0 0 var(--px-drop).
+   ESTADOS: hover = anel interno de 1 px na cor de destaque; active = afunda 2 px (translate + sombra some);
+            disabled = chapado, sem sombra; focus-visible = contorno de 2 px amarelo (--px-focus) com folga de 2 px.
+   PALETA: deriva dos tokens do tema (--bg, --card, --tile, --border-hi, --accent*), então segue grafite, OLED,
+           índigo etc. Realce = branco 14%, sombra = preto 34%, queda = preto 55%.
+   TEXTO: sem fonte pixel local (nenhuma licenciada no projeto), então pilha atual + caixa alta com espaçamento
+          sutil só em títulos e cabeçalhos, números tabulares e sombra de texto dura de 1 px nos botões.
+   DECORAÇÃO: separador pontilhado de 2 px (--px-dash), colchetes de canto 6x6 nos cards, seta ▶ em degrau
+              (clip-path) como cursor do item selecionado, barras de HP segmentadas, rolagem de polegar quadrado. */
+:root:not([data-fx="off"]) {
+  --px-1: 2px; --px-2: 4px; --px-3: 6px; --px-4: 8px; --px-6: 12px;
+  --px-r: 2px; --px-r-box: 4px;
+  --px-hl: rgb(255 255 255 / .14);
+  --px-lo: rgb(0 0 0 / .34);
+  --px-drop: rgb(0 0 0 / .55);
+  --px-edge-box: color-mix(in srgb, var(--border-hi) 80%, var(--bg-deep));
+  --px-inner: color-mix(in srgb, var(--accent-hi) 16%, var(--card-hi));
+  --px-focus: var(--shiny);
+  --px-dit: color-mix(in srgb, var(--text-soft) 30%, transparent);
+  --px-dash: repeating-linear-gradient(90deg, var(--px-dit) 0 2px, transparent 2px 4px);
+  --px-title: color-mix(in srgb, var(--accent) 24%, var(--bg-elev));
+  /* raios do app inteiro viram degraus curtos (os círculos de 50% continuam círculos) */
+  --r-xs: 0px; --r-sm: 2px; --r-md: 2px; --r-lg: 4px; --r-xl: 4px; --r-pill: 2px; --radius: 4px;
+  font-variant-numeric: tabular-nums;
+}
+:root:not([data-fx="off"]) ::selection { background: var(--accent); color: var(--on-accent); }
+:root:not([data-fx="off"]) ::-webkit-scrollbar { width: 10px; height: 10px; }
+:root:not([data-fx="off"]) ::-webkit-scrollbar-track { background: color-mix(in srgb, var(--bg-deep) 85%, transparent); border-left: 2px solid color-mix(in srgb, var(--border) 70%, transparent); }
+:root:not([data-fx="off"]) ::-webkit-scrollbar-thumb {
+  background: var(--border-hover); border: 2px solid var(--bg-deep); border-radius: 0;
+  box-shadow: inset 1px 1px 0 var(--px-hl), inset -1px -1px 0 var(--px-lo);
+}
+:root:not([data-fx="off"]) ::-webkit-scrollbar-thumb:hover { background: var(--accent-hi); }
+:root:not([data-fx="off"]) ::-webkit-scrollbar-corner { background: var(--bg-deep); }
+/* ---- Botões: caixa de menu de Pokémon (cor de estado do botão continua vindo da borda original) ---- */
+:root:not([data-fx="off"]) :is(.btn, .top-icon, .intel-tab, .st-act, .log-scope, .pix-tab, .seg-btn, .mini-seg button, .settings-result) {
+  border-radius: var(--px-r); corner-shape: notch;
+  transition: none;
+}
+:root:not([data-fx="off"]) :is(.btn, .top-icon, .intel-tab, .st-act, .log-scope) {
+  box-shadow: 2px 2px 0 0 var(--px-drop), inset 0 1px 0 0 var(--px-hl), inset 0 -2px 0 0 var(--px-lo);
+  text-shadow: 1px 1px 0 rgb(0 0 0 / .45);
+  letter-spacing: .2px;
+}
+:root:not([data-fx="off"]) :is(.btn, .top-icon, .intel-tab, .st-act, .log-scope):hover:not(:disabled) {
+  box-shadow: 2px 2px 0 0 var(--px-drop), inset 0 1px 0 0 var(--px-hl), inset 0 -2px 0 0 var(--px-lo), inset 0 0 0 1px color-mix(in srgb, var(--accent-hi) 60%, transparent);
+}
+:root:not([data-fx="off"]) :is(.btn, .top-icon, .intel-tab, .st-act, .log-scope):active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 0 0 0 0 transparent, inset 0 2px 0 0 var(--px-lo);
+}
+:root:not([data-fx="off"]) :is(.btn, .top-icon, .intel-tab, .st-act, .log-scope):disabled,
+:root:not([data-fx="off"]) :is(.btn, .top-icon, .intel-tab, .st-act, .log-scope)[aria-disabled="true"] {
+  box-shadow: none; text-shadow: none;
+}
+:root:not([data-fx="off"]) :is(.btn, .top-icon, .intel-tab, .st-act, .log-scope, .icon-btn, .subtab, .acc-tab, .seg-btn, .pix-tab, .bell-tab, .settings-result):focus-visible {
+  outline: 2px solid var(--px-focus); outline-offset: 2px;
+}
+/* ícone-botão sem moldura: só ganha o quadrado de hover e o foco */
+:root:not([data-fx="off"]) .icon-btn:not(.btn) { border-radius: var(--px-r); corner-shape: notch; }
+:root:not([data-fx="off"]) .icon-btn:not(.btn):hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--px-edge-box), inset 0 1px 0 var(--px-hl); }
+:root:not([data-fx="off"]) .icon-btn:not(.btn):active:not(:disabled) { transform: translate(1px, 1px); }
+/* botão primário: faixa de brilho em degraus (só com efeitos ligados) */
+:root:not([data-fx="off"]) button.btn.primary { position: relative; overflow: clip; }
+/* segmentados: trilho afundado, item ativo em relevo */
+:root:not([data-fx="off"]) :is(.segmented, .mini-seg) { border-radius: var(--px-r); corner-shape: notch; box-shadow: inset 2px 2px 0 0 rgb(0 0 0 / .35); }
+:root:not([data-fx="off"]) :is(.seg-btn.active, .mini-seg button.active, .mini-seg button[aria-checked="true"], .pix-tab.active) {
+  box-shadow: 2px 2px 0 0 var(--px-drop), inset 0 1px 0 0 var(--px-hl), inset 0 -2px 0 0 var(--px-lo);
+}
+:root:not([data-fx="off"]) .intel-tab.active { box-shadow: 2px 2px 0 0 var(--px-drop), inset 0 1px 0 0 var(--px-hl), inset 0 -2px 0 0 var(--px-lo); }
+
+/* ---- Campos: aparência afundada (sombra interna escura no topo/esquerda, realce embaixo/direita) ---- */
+:root:not([data-fx="off"]) :is(select, input[type="text"], input[type="number"], input[type="password"], input[type="search"], textarea) {
+  border-radius: var(--px-r); corner-shape: notch;
+  box-shadow: inset 2px 2px 0 0 rgb(0 0 0 / .38), inset -1px -1px 0 0 var(--px-hl);
+}
+:root:not([data-fx="off"]) :is(select, input[type="text"], input[type="number"], input[type="password"], input[type="search"], textarea):focus-visible {
+  outline: 2px solid var(--accent-text); outline-offset: 1px; border-color: var(--accent-hi);
+}
+:root:not([data-fx="off"]) :is(select, input, textarea):disabled { box-shadow: none; }
+/* caixa de seleção: quadrado pixel com marca em degraus */
+:root:not([data-fx="off"]) input[type="checkbox"] {
+  -webkit-appearance: none; appearance: none; display: inline-grid; place-content: center; flex: none; vertical-align: middle;
+  width: 15px; height: 15px; margin: 0; cursor: pointer;
+  background-color: var(--input); border: 2px solid var(--border-hover); border-radius: var(--px-r); corner-shape: notch;
+  box-shadow: inset 2px 2px 0 0 rgb(0 0 0 / .38);
+}
+:root:not([data-fx="off"]) input[type="checkbox"]::before {
+  content: ''; width: 8px; height: 6px; background: var(--on-accent); transform: scale(0);
+  clip-path: polygon(0 2px, 2px 2px, 2px 4px, 6px 0, 8px 0, 8px 2px, 4px 6px, 2px 6px, 0 4px);
+}
+:root:not([data-fx="off"]) input[type="checkbox"]:checked { background-color: color-mix(in srgb, var(--green) 70%, var(--bg-deep)); border-color: var(--green-hi); box-shadow: inset 0 1px 0 0 var(--px-hl); }
+:root:not([data-fx="off"]) input[type="checkbox"]:checked::before { transform: scale(1); }
+:root:not([data-fx="off"]) input[type="checkbox"]:disabled { opacity: .5; cursor: not-allowed; }
+:root:not([data-fx="off"]) input[type="checkbox"]:focus-visible { outline: 2px solid var(--px-focus); outline-offset: 2px; }
+
+/* ---- Pílulas, chips e selos com cantos em degrau ---- */
+:root:not([data-fx="off"]) :is(.pill-chk, .status-pill, .subtab-badge, .pcard-badge, .tower-badge, .trainer-tag, .bell-tab b, .pvp-pill, .eff-chip, .away-list li, .hunt-guide-badge) {
+  border-radius: var(--px-r); corner-shape: notch;
+}
+:root:not([data-fx="off"]) .pill-chk { box-shadow: 1px 1px 0 0 var(--px-drop); }
+:root:not([data-fx="off"]) .pill-chk:has(input:checked) { border-color: var(--accent-hi); background-color: color-mix(in srgb, var(--accent) 20%, var(--tile)); }
+:root:not([data-fx="off"]) .status-pill { text-transform: uppercase; letter-spacing: .6px; }
+:root:not([data-fx="off"]) .acc-dot { border-radius: 2px; corner-shape: notch; box-shadow: none; }
+/* ---- Cards e painéis: caixa de diálogo (borda de 2 px + anel interno de 1 px, canto em degrau, sombra dura) ---- */
+:root:not([data-fx="off"]) .card {
+  position: relative;
+  border: 2px solid var(--px-edge-box); border-radius: var(--px-r-box); corner-shape: notch;
+  box-shadow: 2px 2px 0 0 var(--px-drop), inset 0 0 0 1px var(--px-inner);
+}
+:root:not([data-fx="off"]) :is(.wv-slot, .pcard, .kpi, .tile, .away-list li) { corner-shape: notch; }
+:root:not([data-fx="off"]) :is(.wv-slot, .pcard) { border-radius: var(--px-r-box); box-shadow: 2px 2px 0 0 var(--px-drop), inset 0 0 0 1px var(--px-inner); }
+:root:not([data-fx="off"]) :is(.wv-slot, .pcard)[data-acc-color] { box-shadow: 2px 2px 0 0 var(--px-drop), inset 0 0 0 1px color-mix(in srgb, var(--fxa) 22%, transparent); }
+:root:not([data-fx="off"]) :is(.wv-slot, .pcard)[data-acc-color]::before { corner-shape: inherit; }
+:root:not([data-fx="off"]) .wv-slot.slot-active { box-shadow: 2px 2px 0 0 var(--px-drop), inset 0 0 0 1px var(--px-inner); }
+/* colchetes de canto 6x6 (ornamento de pixel) no topo-esquerdo e no fundo-direito */
+:root:not([data-fx="off"]) .card::before, :root:not([data-fx="off"]) .card::after {
+  content: ''; position: absolute; width: 6px; height: 6px; pointer-events: none; opacity: .85;
+  background:
+    linear-gradient(var(--accent-hi), var(--accent-hi)) 0 0 / 6px 2px no-repeat,
+    linear-gradient(var(--accent-hi), var(--accent-hi)) 0 0 / 2px 6px no-repeat;
+}
+:root:not([data-fx="off"]) .card::before { top: 3px; left: 3px; }
+:root:not([data-fx="off"]) .card::after { right: 3px; bottom: 3px; transform: rotate(180deg); }
+/* título do card = faixa de categoria com seta ▶ em degrau */
+:root:not([data-fx="off"]) .card h3 {
+  display: flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%;
+  padding: 2px 8px 2px 6px; color: var(--accent-text); text-transform: uppercase; letter-spacing: .8px;
+  background-color: color-mix(in srgb, var(--accent) 18%, var(--card));
+  box-shadow: inset 0 -2px 0 0 color-mix(in srgb, var(--accent-hi) 38%, transparent), 2px 2px 0 0 var(--px-drop);
+  border-radius: var(--px-r); corner-shape: notch;
+}
+:root:not([data-fx="off"]) .card h3::before {
+  content: ''; flex: none; width: 6px; height: 10px; background: currentColor;
+  clip-path: polygon(0 0, 2px 0, 2px 2px, 4px 2px, 4px 4px, 6px 4px, 6px 6px, 4px 6px, 4px 8px, 2px 8px, 2px 10px, 0 10px);
+}
+:root:not([data-fx="off"]) .card-head-row { border-bottom: 2px solid transparent; padding-bottom: 6px; background-image: var(--px-dash); background-repeat: no-repeat; background-size: 100% 2px; background-position: left bottom; background-origin: border-box; }
+:root:not([data-fx="off"]) .card.is-collapsed .card-head-row { background-image: none; border-bottom: 0; padding-bottom: 0; }
+
+/* ---- Diálogos, popovers e janela de Configurações ---- */
+:root:not([data-fx="off"]) :is(.ov-card, .top-popover, .update-popover, .pix-popover, .shiny-modal-card, .automation-settings) {
+  border: 2px solid var(--px-edge-box); border-radius: var(--px-r-box); corner-shape: notch;
+  box-shadow: 4px 4px 0 0 var(--px-drop), inset 0 0 0 1px var(--px-inner);
+}
+:root:not([data-fx="off"]) .automation-settings::backdrop {
+  background-color: rgb(0 0 0 / .5);
+  background-image: conic-gradient(rgb(0 0 0 / .25) 25%, transparent 0 50%, rgb(0 0 0 / .25) 0 75%, transparent 0);
+  background-size: 4px 4px;
+}
+:root:not([data-fx="off"]) .automation-settings-head {
+  background: var(--px-title); border-bottom: 2px solid transparent;
+  background-image: var(--px-dash); background-repeat: no-repeat; background-size: 100% 2px; background-position: left bottom; background-origin: border-box;
+}
+:root:not([data-fx="off"]) .automation-settings-head h2 {
+  display: flex; align-items: center; gap: 8px; text-transform: uppercase; letter-spacing: 1px; text-shadow: 2px 2px 0 rgb(0 0 0 / .5);
+}
+:root:not([data-fx="off"]) .automation-settings-head h2::before {
+  content: ''; flex: none; width: 6px; height: 10px; background: var(--shiny);
+  clip-path: polygon(0 0, 2px 0, 2px 2px, 4px 2px, 4px 4px, 6px 4px, 6px 6px, 4px 6px, 4px 8px, 2px 8px, 2px 10px, 0 10px);
+}
+:root:not([data-fx="off"]) .settings-nav { border-right: 2px solid var(--px-edge-box); }
+:root:not([data-fx="off"]) :is(.settings-section-head, .settings-groups, .pop-head, .bell-tabs, .save-bar, .pcard-extra, .chip-section) {
+  border-bottom-width: 2px; border-bottom-color: transparent;
+  background-image: var(--px-dash); background-repeat: no-repeat; background-size: 100% 2px; background-position: left bottom; background-origin: border-box;
+}
+:root:not([data-fx="off"]) :is(.save-bar, .pcard-extra, .chip-section) {
+  border-bottom: 0; border-top: 2px solid transparent; background-position: left top;
+}
+:root:not([data-fx="off"]) .ov-head h2 { text-transform: uppercase; letter-spacing: .8px; }
+/* ---- Abas e categorias: aba de menu de jogo (ativa "levantada", seta ▶ no item selecionado) ---- */
+:root:not([data-fx="off"]) .subtabs {
+  border-bottom: 2px solid transparent; padding-top: 10px;
+  background-image: var(--px-dash); background-repeat: no-repeat; background-size: 100% 2px; background-position: left bottom; background-origin: border-box;
+}
+:root:not([data-fx="off"]) .subtab {
+  position: relative; padding: 7px 10px 9px 14px;
+  border: 2px solid color-mix(in srgb, var(--border-hi) 75%, transparent); border-bottom-width: 0;
+  border-radius: var(--px-r) var(--px-r) 0 0; corner-shape: notch;
+  background-color: var(--tile); box-shadow: inset 0 2px 0 0 rgb(0 0 0 / .3);
+  text-transform: uppercase; letter-spacing: .6px; font-size: var(--fs-sm);
+}
+:root:not([data-fx="off"]) .subtab:hover { color: var(--text); background-color: var(--hover); }
+:root:not([data-fx="off"]) .subtab.active {
+  z-index: 1; margin-bottom: -2px; padding-bottom: 11px; color: var(--text-strong);
+  border-color: var(--accent-hi); border-bottom-width: 0;
+  background-color: color-mix(in srgb, var(--accent) 22%, var(--bg));
+  box-shadow: inset 0 1px 0 0 var(--px-hl), 2px 0 0 0 var(--px-drop);
+}
+/* seta ▶ em degraus como cursor do item selecionado */
+:root:not([data-fx="off"]) :is(.subtab.active, .settings-nav [aria-current="page"], .settings-groups [aria-pressed="true"], .intel-tab.active)::before {
+  content: ''; position: absolute; left: 4px; top: 50%; margin-top: -5px; width: 6px; height: 10px; background: var(--px-focus); pointer-events: none;
+  clip-path: polygon(0 0, 2px 0, 2px 2px, 4px 2px, 4px 4px, 6px 4px, 6px 6px, 4px 6px, 4px 8px, 2px 8px, 2px 10px, 0 10px);
+}
+:root:not([data-fx="off"]) :is(.settings-nav .btn, .settings-groups .btn, .intel-tab) { position: relative; }
+:root:not([data-fx="off"]) .settings-nav .btn { padding-left: 16px; }
+:root:not([data-fx="off"]) .settings-groups .btn[aria-pressed="true"], :root:not([data-fx="off"]) .intel-tab.active { padding-left: 16px; }
+/* abas de conta: inativa afundada, ativa em relevo com barra de cor embaixo */
+:root:not([data-fx="off"]) .acc-tab {
+  border-radius: var(--px-r); corner-shape: notch; transition: none;
+  box-shadow: inset 0 2px 0 0 rgb(0 0 0 / .35);
+}
+:root:not([data-fx="off"]) .acc-tab:hover { box-shadow: inset 0 2px 0 0 rgb(0 0 0 / .35), inset 0 0 0 1px color-mix(in srgb, var(--accent-hi) 60%, transparent); }
+:root:not([data-fx="off"]) .acc-tab.active {
+  box-shadow: 2px 2px 0 0 var(--px-drop), inset 0 1px 0 0 var(--px-hl), inset 0 -4px 0 0 var(--accent-hi);
+}
+:root:not([data-fx="off"]) .acc-tab[data-acc-color].active {
+  box-shadow: 2px 2px 0 0 var(--px-drop), inset 0 1px 0 0 var(--px-hl), inset 0 -4px 0 0 var(--fxa);
+}
+:root:not([data-fx="off"]) .acc-num { border-radius: 2px; corner-shape: notch; }
+/* cabeçalhos de seção: barra de título com marcador quadrado */
+:root:not([data-fx="off"]) :is(.cfg-group-title, .menu-label, .pcard-sec-title) { text-transform: uppercase; letter-spacing: .8px; color: var(--text-soft); }
+:root:not([data-fx="off"]) .cfg-group-title {
+  position: relative; padding-left: 10px; border-bottom-width: 2px; border-bottom-color: transparent;
+  background-image: var(--px-dash); background-repeat: no-repeat; background-size: 100% 2px; background-position: left bottom; background-origin: border-box;
+}
+:root:not([data-fx="off"]) .cfg-group-title::before { content: ''; position: absolute; left: 0; top: 4px; width: 4px; height: 4px; background: var(--accent-hi); }
+:root:not([data-fx="off"]) .cfg-zone { padding-left: 8px; box-shadow: inset 2px 0 0 0 color-mix(in srgb, var(--accent-hi) 45%, transparent); }
+/* sanfonas: seta pixel no lugar do triângulo padrão */
+:root:not([data-fx="off"]) .util-acc { border-width: 2px; border-radius: var(--px-r); corner-shape: notch; box-shadow: inset 0 2px 0 0 rgb(0 0 0 / .25); }
+:root:not([data-fx="off"]) .util-acc > summary { display: flex; align-items: center; gap: 6px; list-style: none; text-transform: uppercase; letter-spacing: .6px; }
+:root:not([data-fx="off"]) .util-acc > summary::-webkit-details-marker { display: none; }
+:root:not([data-fx="off"]) .util-acc > summary::before {
+  content: ''; flex: none; width: 6px; height: 10px; background: var(--accent-text);
+  clip-path: polygon(0 0, 2px 0, 2px 2px, 4px 2px, 4px 4px, 6px 4px, 6px 6px, 4px 6px, 4px 8px, 2px 8px, 2px 10px, 0 10px);
+}
+:root:not([data-fx="off"]) .util-acc[open] > summary::before { transform: rotate(90deg); }
+/* ---- Barras de HP/XP/progresso: trilho de borda dura, preenchimento segmentado ---- */
+:root:not([data-fx="off"]) :is(.hp-track, .pcard-hp, .tc-bar, .update-prog-track) {
+  position: relative; border-radius: 0; background-color: var(--bg-deep);
+  box-shadow: 0 0 0 1px var(--px-edge-box), inset 0 2px 0 0 rgb(0 0 0 / .5);
+}
+:root:not([data-fx="off"]) :is(.hp-track, .tc-bar, .update-prog-track) { border: 2px solid var(--px-edge-box); box-shadow: inset 0 2px 0 0 rgb(0 0 0 / .5); }
+:root:not([data-fx="off"]) :is(.hp-track, .pcard-hp, .tc-bar, .update-prog-track)::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background-image: repeating-linear-gradient(90deg, transparent 0 4px, rgb(0 0 0 / .6) 4px 6px);
+  box-shadow: inset 0 -2px 0 0 rgb(0 0 0 / .22), inset 0 2px 0 0 rgb(255 255 255 / .16);
+}
+:root:not([data-fx="off"]) :is(.hp-fill, .pcard-hp i, .tc-bar-fill, .update-prog-fill) { border-radius: 0; transition: none; }
+/* faixa de cor: o preenchimento do marco muda de cor ao concluir */
+:root:not([data-fx="off"]) .tc-bar-fill { background: var(--purple); }
+:root:not([data-fx="off"]) .tc-bar-fill.done { background: var(--green); }
+:root:not([data-fx="off"]) .update-prog-fill { background: var(--sky); }
+:root:not([data-fx="off"]) .trainer-tag { text-transform: uppercase; letter-spacing: .5px; }
+:root:not([data-fx="off"]) :is(.shiny-modal-card, .ov-card, .top-popover) :is(h2, h3, .pop-title) { text-shadow: 1px 1px 0 rgb(0 0 0 / .45); }
+
+/* ---- Animações do 32 bits: poucas, em quadros (steps), só transform e opacity ---- */
+@keyframes px-blink { 0% { opacity: 1; } 50% { opacity: 0; } }
+@keyframes px-beat { 0% { opacity: 1; } 50% { opacity: .4; } }
+@keyframes px-shine { 0%, 62% { transform: translateX(-110%); } 100% { transform: translateX(110%); } }
+@keyframes px-enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  /* cursor ▶ piscando em 2 quadros */
+  :root[data-fx="on"] :is(.subtab.active, .settings-nav [aria-current="page"], .settings-groups [aria-pressed="true"], .intel-tab.active)::before {
+    animation: px-blink 1.2s steps(1, end) infinite; animation-play-state: var(--fx-play, running);
+  }
+  /* hover e clique com cara de sprite: 2 quadros em transform */
+  :root[data-fx="on"] :is(.btn, .top-icon, .intel-tab, .st-act, .log-scope, .icon-btn:not(.btn)) { transition: transform 90ms steps(2, end); }
+  /* faixa de brilho em degraus passando no botão primário */
+  :root[data-fx="on"] button.btn.primary:not(:disabled)::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none; will-change: transform;
+    background: linear-gradient(105deg, transparent 0 42%, rgb(255 255 255 / .22) 42% 54%, transparent 54% 100%);
+    animation: px-shine 5.4s steps(8, end) infinite; animation-play-state: var(--fx-play, running);
+  }
+  /* entrada de card em 3 degraus */
+  :root[data-fx="on"] .card, :root[data-fx="on"] .pcard { animation: px-enter .24s steps(3, end) backwards; }
+  /* pulso de 2 quadros no indicador "Na fila" e no ponto ativo */
+  :root[data-fx="on"] :is(.trainer-tag, .acc-dot.connected, .acc-dot.bridge) { animation: px-beat 1.6s steps(1, end) infinite; animation-play-state: var(--fx-play, running); }
+}
+/* ===== Fonte pixel (Pixelify Sans, licença OFL em fonts/OFL.txt): só rótulos e títulos, desligada com data-fx="off" ===== */
+@font-face {
+  font-family: 'Pixelify Sans';
+  src: url('fonts/PixelifySans.ttf') format('truetype');
+  font-weight: 400 700;
+  font-display: swap;
+}
+/* Família "Nexo UI": letras em Pixelify Sans; dígitos e separadores numéricos em Jersey 10 (OFL, fonts/OFL-Jersey10.txt),
+   mais altos e legíveis em tamanho pequeno. A última face que cobre o caractere vence. */
+@font-face {
+  font-family: 'Nexo UI';
+  src: url('fonts/PixelifySans.ttf') format('truetype');
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Nexo UI';
+  src: url('fonts/Jersey10.ttf') format('truetype');
+  font-weight: 400 700;
+  size-adjust: 120%;
+  unicode-range: U+0025, U+002B-002F, U+0030-0039, U+003A;
+}
+/* Pixelify Sans em todo o app; a fonte de apoio (do sistema) fica onde o pixel atrapalha a leitura. */
+:root:not([data-fx="off"]) {
+  --font-support: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font: 'Nexo UI', var(--font-support);
+  --font-display: 'Nexo UI', var(--font-support);
+}
+:root:not([data-fx="off"]) :is(.hero-val, .sl-kpi b, .eff-chip b, .pcard-stats dd, .kpi .val) { font-variant-numeric: tabular-nums; }
+:root:not([data-fx="off"]) {
+  /* Pixel em fonte pequena perde legibilidade: sobe 1 px nos dois menores tamanhos */
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+}
+/* Controles herdam a fonte do app (antes o navegador usava a fonte do sistema neles) */
+:root:not([data-fx="off"]) :is(button, input, select, textarea, optgroup, option, label, summary) {
+  font-family: var(--font);
+}
+/* Fonte de apoio só onde há texto corrido ou técnico */
+:root:not([data-fx="off"]) :is(.tip-pop, .toast, .log-line, #logBox, .field-hint, .hint, .hint-text, .hero-sub, pre, code, kbd) {
+  font-family: var(--font-support);
+}
+:root:not([data-fx="off"]) :is(
+  .card > h3, .card-head-row h3, .cfg-group-title, .menu-label, .settings-section-head h3,
+  .subtabs button, .settings-nav button, .acc-tab .acc-name, .wv-title, .pcard-nick, .hero-lbl, .hero-val, .sl-kpi > span
+) {
+  letter-spacing: 0.3px;
+}
+/* Contorno escuro de 1 px nos valores numéricos (legibilidade). text-shadow não tem blur, então é barato. */
+:root:not([data-fx="off"]) :is(
+  .hero-val, .sl-kpi b, .eff-chip b, .pcard-stats dd, .kpi .val, .acc-num, .wv-account-number,
+  .log-count, .bell-count, .sound-event-vol-val, .pvp-rank b, .pcard-hp-txt
+) {
+  text-shadow: -1px 0 var(--bg, #0b0d12), 1px 0 var(--bg, #0b0d12), 0 -1px var(--bg, #0b0d12), 0 1px var(--bg, #0b0d12),
+    -1px -1px var(--bg, #0b0d12), 1px -1px var(--bg, #0b0d12), -1px 1px var(--bg, #0b0d12), 1px 1px var(--bg, #0b0d12);
+}
+/* Inverter / 1 coluna só fazem sentido quando há 2 colunas; em coluna estreita nada muda, então somem */
+@container (max-width: 620px) {
+  .sl-cb-btn[data-sl-opt="swap"], .sl-cb-btn[data-sl-opt="stack"] { display: none; }
+}
+/* A versão já aparece na barra de título da janela: não repete no cabeçalho */
+.brand-ver { display: none; }
+/* Cenário do Pokémon (paisagem atrás do sprite) desligado e seletor oculto */
+.habitat-setting:has(#habitatStyle) { display: none; }
+/* Abas das contas compactas: uma linha; o status (Farmando · Pokémon) aparece ao passar o mouse */
+.acc-tab .acc-meta { flex-direction: row; align-items: baseline; gap: 6px; }
+.acc-tab .acc-sub {
+  flex: 0 1 auto; max-width: 0; opacity: 0;
+  transition: max-width .2s ease, opacity .15s ease;
+}
+.acc-tab:hover .acc-sub, .acc-tab:focus-visible .acc-sub,
+.acc-tab.has-mode-warn .acc-sub { max-width: 190px; opacity: 1; }
+.acc-tab:hover, .acc-tab:focus-visible { max-width: 360px; }
+/* PvP: vitórias com visto verde, derrotas com x vermelho */
+.pvp-score .pvp-w { color: var(--green-hi, #4ade80); font-weight: 700; }
+.pvp-score .pvp-l { color: var(--red, #f87171); font-weight: 700; }
+/* Eventos: dados do Pokémon coloridos */
+.ev-text b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.ev-text .ev-gold { color: #ffd166; }
+.ev-text .ev-pot { padding: 0 4px; border: 1px solid currentColor; border-radius: 2px; font-size: .92em; }
+.ev-text .ev-p1 { color: #9aa8bd; } .ev-text .ev-p2 { color: #5eead4; } .ev-text .ev-p3 { color: #60a5fa; }
+.ev-text .ev-p4 { color: #c084fc; } .ev-text .ev-p5, .ev-text .ev-p6 { color: #fb7185; }
+.ev-text .ev-iv.top { color: #5eead4; } .ev-text .ev-iv.hi { color: #86efac; }
+.ev-text .ev-iv.mid { color: #fcd34d; } .ev-text .ev-iv.lo { color: #94a3b8; }
+.ev-text .ev-q { color: #67e8f9; } .ev-text .ev-n { color: #93c5fd; } .ev-text .ev-lv { color: #fda4af; }
+/* PvP nos eventos */
+.ev-text .ev-win { color: var(--green-hi, #4ade80); }
+.ev-text .ev-loss { color: var(--red, #f87171); }
+/* Shiny: destaque dourado; o brilho animado só com Efeitos visuais ligados */
+:root:not([data-fx="off"]) .ev.shiny {
+  position: relative; overflow: hidden;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--shiny) 22%, transparent), color-mix(in srgb, var(--shiny) 6%, transparent));
+  box-shadow: inset 3px 0 0 var(--shiny), 0 0 0 1px color-mix(in srgb, var(--shiny) 45%, transparent);
+}
+:root:not([data-fx="off"]) .ev.shiny .ev-text { color: var(--shiny-text); text-shadow: 0 0 6px color-mix(in srgb, var(--shiny) 60%, transparent); }
+:root:not([data-fx="off"]) .ev.shiny .ico { color: var(--shiny); }
+:root[data-fx="on"] .ev.shiny::after {
+  content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 38%; pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgba(255, 244, 190, .38), transparent);
+  transform: translateX(-120%); animation: ev-shiny-sheen 3.2s ease-in-out infinite; animation-play-state: var(--fx-play, running);
+}
+:root[data-fx="on"] .ev.shiny .ico { animation: ev-shiny-twinkle 1.4s steps(2, end) infinite; animation-play-state: var(--fx-play, running); }
+@keyframes ev-shiny-sheen { 0%, 55% { transform: translateX(-120%); } 100% { transform: translateX(330%); } }
+@keyframes ev-shiny-twinkle { 0% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.25); opacity: .75; } 100% { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .ev.shiny::after, .ev.shiny .ico { animation: none !important; } }
+/* ===== fim Identidade 32 bits ===== */
+
+/* ===== Painéis multi-conta ===== */
+/* Causa da coluna estreita no Painel + Jogo: a regra do perfil da conta (position: relative, mais específica ou
+   mais tardia) vencia o empilhamento absoluto das 4 telas; as 3 inativas (invisíveis) dividiam a largura com a ativa. */
+:root .workspace:not(.mode-grid) .browser-stage > .wv-slot { position: absolute; inset: 8px; }
+
+/* Painel + Jogo com o jogo fechado: o palco não repete o painel da esquerda; vira um convite para abrir o jogo */
+:root .wv-slot .wv-placeholder .wv-open-game { display: none; }
+.workspace.mode-split .wv-placeholder.has-live {
+  justify-content: center; align-items: center; text-align: center; gap: 12px; padding: 24px; overflow: hidden;
+}
+.workspace.mode-split .wv-placeholder.has-live :is(.wv-placeholder-title, .wv-placeholder-sub) { display: block; }
+.workspace.mode-split .wv-placeholder.has-live .wv-placeholder-title { font-size: 22px; color: var(--text-strong); }
+.workspace.mode-split .wv-placeholder.has-live .wv-placeholder-sub { font-size: var(--fs-md); color: var(--muted); max-width: 52ch; }
+.workspace.mode-split .wv-placeholder.has-live .stage-live { flex: 0 0 auto; width: min(100%, 520px); order: 4; }
+.workspace.mode-split .wv-placeholder.has-live .wv-placeholder-title { order: 1; }
+.workspace.mode-split .wv-placeholder.has-live .wv-placeholder-sub { order: 2; }
+.workspace.mode-split .stage-live > :not(.sl-custom-bar) { display: none; }
+.workspace.mode-split .stage-live .sl-custom-bar { justify-content: center; }
+.workspace.mode-split .stage-live .sl-cb-btn[data-sl-opt] { display: none; }
+.workspace.mode-split .wv-slot:not(.st-ok) .stage-live { display: none; }
+.workspace.mode-split .wv-slot.st-ok .wv-placeholder.has-live .wv-open-game {
+  display: inline-flex; order: 3; min-width: 220px; justify-content: center; padding: 10px 22px; font-size: var(--fs-lg);
+}
+/* Barra de modos compacta: só o modo ativo mostra o nome; passar o mouse (ou o foco) revela os outros */
+.window-bar { padding: 3px 10px; gap: 3px 10px; }
+.window-bar .seg-btn { padding: 4px 8px; }
+.window-bar .seg-btn:not(.active) .seg-label {
+  display: inline-block; max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap; vertical-align: bottom;
+  transition: max-width .18s ease, opacity .12s ease;
+}
+.window-bar .view-mode-buttons:is(:hover, :focus-within) .seg-btn:not(.active) .seg-label { max-width: 150px; opacity: 1; margin-left: 4px; }
+.window-bar .wb-group { opacity: .72; transition: opacity .12s ease; }
+.window-bar .wb-group:is(:hover, :focus-within) { opacity: 1; }
+.window-bar .grid-tb-btn, .window-bar .acc-sort-sel, .window-bar .monitor-display > summary { padding-block: 2px; }
+/* Exibir só vale onde há resumo de dados na tela (Painel da conta tem as próprias colunas) */
+.app-shell:has(.workspace.mode-panel-only) #monitorDisplay { display: none; }
+
+/* Cabeçalho de cada conta na Grade: compacto; hunt e botões ganham destaque no hover/foco */
+.workspace.mode-grid .wv-slot .wv-bar { min-height: 26px; padding: 2px 8px; }
+.workspace.mode-grid .wv-slot .wv-hunt {
+  max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap; transition: max-width .2s ease, opacity .12s ease;
+}
+.workspace.mode-grid .wv-slot:is(:hover, :focus-within) .wv-hunt { max-width: 260px; opacity: 1; }
+.workspace.mode-grid .wv-slot .wv-bar-actions { opacity: .55; transition: opacity .12s ease; }
+.workspace.mode-grid .wv-slot:is(:hover, :focus-within) .wv-bar-actions { opacity: 1; }
+.workspace.mode-grid .wv-slot .wv-bar-actions .btn.sm { padding: 1px 7px; }
+
+/* Resumo das contas: cartão largo vira duas colunas (dados à esquerda, buffs e eventos à direita) */
+.workspace.mode-panels-grid .panels-grid { gap: 14px; padding: 14px; }
+.panels-grid .pcard-actions { flex-wrap: nowrap; }
+.panels-grid .pcard-actions .btn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline: 8px; }
+.panels-grid .pcard-stats dt { white-space: normal; line-height: 1.15; overflow-wrap: anywhere; }
+@media (min-width: 1300px) {
+  .pcard {
+    display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: auto auto auto auto 1fr;
+    gap: 6px 14px; align-content: stretch;
+  }
+  .pcard > .pcard-head { grid-column: 1 / -1; grid-row: 1; }
+  .pcard > .pcard-warn { grid-column: 1; grid-row: 2; }
+  .pcard > .pcard-overview { grid-column: 1; grid-row: 3; grid-template-columns: minmax(0, 1fr); }
+  .pcard > .pcard-drops { grid-column: 1; grid-row: 4; }
+  .pcard > .pcard-actions { grid-column: 1; grid-row: 5; align-self: end; }
+  .pcard > .pcard-extra { grid-column: 2; grid-row: 2 / 6; display: flex; align-self: stretch; border-top: 0; padding-top: 0; }
+  .pcard .pcard-sprite, .pcard .pcard-sprite img { width: 48px; height: 48px; }
+  .pcard .pcard-badge { display: inline-block; }
+}
+@container account-card (min-width: 620px) {
+  .pcard .pcard-events .ev:nth-child(n+2) { display: grid; }
+  .pcard .pcard-events .ev:nth-child(n+5) { display: none; }
+  .pcard .pcard-stats > div:nth-child(n+5) { display: block; }
+  .pcard .pcard-extra { display: flex; }
+}
+@container account-card (min-width: 620px) and (max-height: 300px) {
+  .pcard .pcard-events .ev:nth-child(n+4) { display: none; }
+  .pcard .pcard-stats > div:nth-child(n+7) { display: none; }
+}
+@container account-card (min-width: 620px) and (min-height: 460px) {
+  .pcard .pcard-events .ev:nth-child(n+5) { display: grid; }
+  .pcard .pcard-events .ev:nth-child(n+8) { display: none; }
+}
+/* Papel de parede visível em Grade e Resumo das contas: o palco não pinta fundo, as telas e os cartões
+   ficam translúcidos (a opacidade vem de --bt-a-card, em pixel-backdrops.css) e o espaço entre eles é maior. */
+:root:not([data-fx="off"])[data-bg] :is(.workspace.mode-grid .browser-stage, .workspace.mode-panels-grid .panels-grid, .workspace.mode-split .browser-stage, .workspace.mode-panel-only .browser-stage) { background: transparent; }
+:root:not([data-fx="off"])[data-bg] :is(.wv-slot, .pcard) { background-color: color-mix(in srgb, var(--bg-elev) calc(var(--bt-a-card) * .6), transparent); }
+:root:not([data-fx="off"])[data-bg] .wv-placeholder { background: color-mix(in srgb, var(--bg-deep) calc(var(--bt-a-card) * .35), transparent); }
+:root:not([data-fx="off"])[data-bg] :is(.wv-bar, .pcard-head) { background-color: color-mix(in srgb, var(--tile) 85%, transparent); }
+:root:not([data-fx="off"])[data-bg] .sl-hero { background: color-mix(in srgb, var(--card) 70%, transparent); }
+:root:not([data-fx="off"])[data-bg] .sl-col { background: color-mix(in srgb, var(--card) 70%, transparent); }
+:root:not([data-fx="off"])[data-bg] .workspace.mode-grid .browser-stage { gap: 14px; padding: 12px; }
+/* Fontes: restos de tamanhos quebrados (9 a 12,5 px, 14,5 px) e de fonte monoespaçada voltam à escala do app */
+#pokeName { font-size: var(--fs-md); }
+#pokeHpTxt { font-size: var(--fs-xs); color: var(--muted); }
+:root:not([data-fx="off"]) :is(.wv-sum-buffs .pbuff b, .wv-sum-buffs .pbuff small, .wv-sum-pvp .pvp-pill, .mh-warn, .mh-act, .price-tier small, .xp-goal-custom-lbl input, .guide-tools-acc > summary, .price-band, .shiny-price-band, .roi-score-pill) { font-size: var(--fs-xs); }
+:root:not([data-fx="off"]) :is(.price-tier b, .wv-summary[data-sum-density="full"] .wv-sum-poke-name) { font-size: var(--fs-md); }
+:root:not([data-fx="off"]) :is(.update-ver-tag, .inline-dialog textarea, .inline-dialog input, .mobile-json-input) { font-family: var(--font-support); font-size: var(--fs-sm); }
+/* Cartões das contas compactos: PvP em uma linha, barras finas, eventos em lista curta que rola (mais linhas ao passar o mouse).
+   O placar de vitórias e derrotas segue o padrão ✓ N ✗ N (.pvp-score .pvp-w/.pvp-l). */
+.wv-sum-pvp { flex-wrap: nowrap; overflow: hidden; gap: 6px; padding: 1px 6px; align-items: center; }
+.wv-sum-pvp > * { flex: 0 0 auto; white-space: nowrap; }
+.wv-sum-pvp .pvp-rank { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wv-sum-pvp .pvp-pill { margin-left: auto; padding: 0 6px; }
+.wv-sum-buffs { gap: 2px 8px; padding: 3px 8px; }
+.wv-sum-buffs .pbuff i { height: 3px; }
+.wv-sum-buffs .pbuff small { display: none; }
+.wv-sum-buffs:is(:hover, :focus-within) .pbuff small { display: block; }
+.pcard-buffs .pbuff { gap: 1px; }
+.pcard-buffs .pbuff i, .pbuffs-wide .pbuff i { height: 3px; }
+.pcard-buffs { gap: 3px 10px; }
+.panels-grid .pcard-extra { gap: 4px; }
+.panels-grid .pcard-extra .pcard-sec-title { margin: 0; line-height: 1.1; }
+.wv-sum-events { gap: 2px; max-height: 66px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--border-hi) transparent; }
+.wv-slot:is(:hover, :focus-within) .wv-sum-events { max-height: 132px; }
+.wv-sum-events .ev-text { -webkit-line-clamp: 1; }
+@container account-card (min-width: 620px) {
+  .panels-grid .pcard .pcard-events .ev:nth-child(n+1) { display: grid; }
+  .panels-grid .pcard .pcard-events {
+    gap: 2px; max-height: 66px; overflow-y: auto; overscroll-behavior: contain;
+    scrollbar-width: thin; scrollbar-color: var(--border-hi) transparent;
+  }
+  .panels-grid .pcard:is(:hover, :focus-within) .pcard-events { max-height: 132px; }
+}
+/* ===== fim Painéis multi-conta ===== */

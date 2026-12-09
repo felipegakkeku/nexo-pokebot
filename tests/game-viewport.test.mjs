@@ -46,3 +46,14 @@ test('zoom automático adapta a escala à altura de cada tela', () => {
     assert.equal(getViewport(900, 650, 0).zoom, 0.95);
     assert.equal(getViewport(900, 900, 0).zoom, 1);
 });
+
+test('zoom automático cresce quando há espaço de sobra e nunca derruba o layout PC', () => {
+    const roomy = getViewport(1600, 1000, 0);
+    assert.equal(roomy.zoom, 1.35);
+    assert.equal(roomy.mobile, false);
+    const wideButShort = getViewport(1600, 700, 0);
+    assert.equal(wideButShort.zoom, 1);
+    const tallButNarrow = getViewport(1150, 1000, 0);
+    assert.ok(tallButNarrow.zoom >= 1 && tallButNarrow.zoom <= 1.05);
+    assert.equal(tallButNarrow.mobile, false);
+});

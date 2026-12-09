@@ -178,13 +178,13 @@ export function applyPvpMessage(pvp, m, nowMs = Date.now()) {
         const was = Boolean(pvp.na);
         pvp.na = Boolean(m.fila.na);
         if (m.fila.cooldownMs !== undefined) pvp.waitUntil = nowMs + Math.max(0, Number(m.fila.cooldownMs) || 0);
-        if (pvp.na && !was) note = `PvP: na fila${m.fila.tamanho ? ` (${m.fila.tamanho} na fila agora)` : ''}.`;
+        void was; // entrar na fila já aparece na faixa de PvP: não vira linha de evento
     }
     if (m.filaRecusa) {
         pvp.na = false;
         const rest = Number(m.filaRecusa.restaMs) || 0;
         pvp.waitUntil = Math.max(Number(pvp.waitUntil || 0), nowMs + (rest > 0 ? rest : PVP_RETRY_MS));
-        note = `PvP: o jogo não deixou entrar na fila (${m.filaRecusa.msg || 'recusou'}).`;
+        // recusa temporária da fila também não vira evento (a espera já é respeitada acima)
     }
     if (m.partida && typeof m.partida === 'object') {
         const p = m.partida;

@@ -129,7 +129,7 @@ test('cenários acompanham o Pokémon de cada conta e a preferência de animaç�
     for (const [index, habitat] of ['embers', 'meadow', 'tide', 'night'].entries()) {
         assert.equal(element(`#wv-slot-${index + 1}`).dataset.habitat, habitat);
     }
-    assert.equal(element('#habitatStyle').value, 'still');
+    assert.equal(element('#habitatStyle').value, 'off');
     for (const mode of ['animated', 'off']) {
         await change('#habitatStyle', mode);
         assert.equal(window.document.documentElement.dataset.habitatStyle, mode);
@@ -324,13 +324,14 @@ test('fechar Configurações em Perfis mantém os cartões da aba Automação ac
     const { element, click } = await mountHub(t);
     await click('#btnSettings');
     await click('[data-settings-group="profiles"]');
-    assert.equal(element('[data-card="routines"]').hidden, true);
-    assert.equal(element('[data-card="prefs"]').hidden, true);
+    assert.equal(element('[data-card="autoEvents"]').hidden, true);
+    assert.equal(element('[data-card="buy"]').hidden, true);
+    assert.equal(element('[data-card="presets"]').hidden, false);
     await click('#automationSettings button[aria-label="Fechar configurações"]');
     await click('[data-subtab="automation"]');
     assert.ok(!element('#tab-automation').classList.contains('hidden'));
-    assert.equal(element('#tab-automation [data-card="routines"]').hidden, false);
-    assert.equal(element('#tab-automation [data-card="prefs"]').hidden, false);
+    assert.equal(element('#tab-automation [data-card="autoEvents"]').hidden, false);
+    assert.equal(element('#tab-automation [data-card="buy"]').hidden, false);
 });
 
 test('salvamento rejeitado preserva o valor, permite tentar novamente e desfazer na mesma conta', async (t) => {
@@ -770,8 +771,8 @@ test('controles de mover reordenam os cartões e os transferem entre colunas', a
 test('Configurações devolve à coluna de Atividade o cartão de preferências que foi movido', async (t) => {
     const { element, click, change } = await mountHub(t);
     await click('[data-view="panel-only"]');
-    const prefs = element('#tab-automation [data-card="prefs"]');
-    await change('#tab-automation [data-card="prefs"] [data-card-column]', 'activity');
+    const prefs = element('#tab-automation [data-card="buy"]');
+    await change('#tab-automation [data-card="buy"] [data-card-column]', 'activity');
     assert.ok(prefs.closest('.dock-extra-cards'));
 
     await click('#btnSettings');

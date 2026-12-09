@@ -7,9 +7,15 @@
     window.nexoGameViewport = (slotWidth, slotHeight, scale, preference = 'auto') => {
         if (!(slotWidth > 0 && slotHeight > 0)) return null;
 
-        const zoom = scale > 0
-            ? scale / 100
-            : Math.round(Math.max(0.6, Math.min(1, slotHeight / 700)) * 20) / 20;
+        // Automático: encolhe em telas baixas e cresce (até 135%) quando há altura E largura sobrando,
+        // sem deixar o layout de PC (1101 px) cair no modo celular.
+        const autoZoom = () => {
+            const byHeight = Math.max(0.6, slotHeight / 700);
+            if (byHeight <= 1) return Math.round(byHeight * 20) / 20;
+            const byWidth = slotWidth / desktopMinWidth;
+            return Math.max(1, Math.floor(Math.min(1.35, byHeight, byWidth) * 20 + 1e-9) / 20);
+        };
+        const zoom = scale > 0 ? scale / 100 : autoZoom();
         const desktopWidth = Math.ceil(desktopMinWidth * zoom);
         const mobile = preference === 'mobile' || (preference === 'auto' && slotWidth < desktopWidth);
         const width = mobile ? slotWidth : Math.max(slotWidth, desktopWidth);

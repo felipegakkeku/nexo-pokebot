@@ -1650,6 +1650,11 @@ async function connectActiveBrowserCdp(options = {}) {
         };
     }
     let candidateRoots;
+    // Sob `node --test`, quem não isolou os perfis (profileDir ou onlyExtraUserDataDirs) não pode varrer o
+    // Chrome pessoal: conectar nele faz o navegador abrir o aviso "Permitir a depuração remota?" a cada rodada.
+    if (process.env.NODE_TEST_CONTEXT && !options.profileDir && !options.onlyExtraUserDataDirs) {
+        return null;
+    }
     if (options.profileDir) {
         candidateRoots = [resolve(options.profileDir)];
     } else if (options.executablePath && !options.extraUserDataDirs && !options.onlyExtraUserDataDirs) {
@@ -6272,7 +6277,9 @@ export function createHeadlessController(options = {}) {
                 const fromLive = await readCookiesFromLocalProfile(liveProfileDir).catch(() => null);
                 if (fromLive && (fromLive.twitchToken || fromLive.kickToken)) return fromLive;
             }
-            return silentCookieSync(browserOptions);
+            // Automático nunca toca no Chrome pessoal (o aviso "Permitir a depuração remota?" só deve
+            // aparecer quando a pessoa pedir o login/importação pelo botão).
+            return silentCookieSync({ ...browserOptions, forceIsolatedProfile: true });
         };
         Promise.resolve(trySync()).then((res) => {
             if (!res || disposed) return;

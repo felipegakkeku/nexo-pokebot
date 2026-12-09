@@ -1430,8 +1430,8 @@ function renderPanelsGrid() {
             ['Abates', fmtNum(st.kills), ''],
             ['Capturas', fmtNum(st.captures), ''],
             ['Shinies', fmtNum(st.shiniesCaptured), ''],
-            ['Tempo/abate', st.avgKillSec > 0 ? `${String(st.avgKillSec).replace('.', ',')}s` : '-', ''],
-            ['Captura/abate', st.kills > 0 ? `${String(st.capturePerKillPct || 0).replace('.', ',')}%` : '-', ''],
+            ['Tempo por abate', st.avgKillSec > 0 ? `${String(st.avgKillSec).replace('.', ',')}s` : '-', ''],
+            ['Capturas por abate', st.kills > 0 ? `${String(st.capturePerKillPct || 0).replace('.', ',')}%` : '-', ''],
             ['Tempo ativo', fmtUptime(st.uptimeSec), ''],
         ];
         const statsHtml = tiles.map(([k, v, cls]) => `<div${cls ? ` class="${cls}"` : ''}><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(String(v))}</dd></div>`).join('');
@@ -2142,13 +2142,13 @@ function setConfigDirty(dirty) {
 }
 
 function readCheckedPotions() {
-    return Array.from(document.querySelectorAll('#cfgChips input[data-potion]:checked'))
+    return Array.from(document.querySelectorAll('.cfg-zone input[data-potion]:checked'))
         .map((el) => Number(el.dataset.potion))
         .filter((n) => Number.isFinite(n));
 }
 
 function readCheckedRewards(attr) {
-    return Array.from(document.querySelectorAll(`#cfgChips input[${attr}]:checked`))
+    return Array.from(document.querySelectorAll(`.cfg-zone input[${attr}]:checked`))
         .map((el) => el.getAttribute(attr))
         .filter(Boolean);
 }
@@ -2455,7 +2455,7 @@ function renderTopTabsAndSlots() {
         if (tabName) setText(tabName, nick);
         const tabSub = $(`tabSub-${acc}`);
         if (tabSub) {
-            const baseSub = hunt ? `${stLabel} · ${hunt}` : stLabel;
+            const baseSub = status === 'bridge' ? (hunt || 'Jogo aberto') : (hunt ? `${stLabel} · ${hunt}` : stLabel);
             setText(tabSub, warns.length > 0 ? `⚠ ${baseSub}` : baseSub);
         }
 
@@ -2466,7 +2466,8 @@ function renderTopTabsAndSlots() {
         setText(sTitle, nick === `Conta ${acc}` ? 'Conta' : nick);
         const sHunt = $(`slotHunt-${acc}`);
         const featured = $(`wv-slot-${acc}`)?.classList.contains('grid-featured');
-        setText(sHunt, [featured ? 'Em destaque' : '', hunt, stLabel].filter(Boolean).join(' · '));
+        // "Embutido" é o estado normal do jogo aberto: não precisa aparecer no cabeçalho.
+        setText(sHunt, [featured ? 'Em destaque' : '', hunt, status === 'bridge' ? '' : stLabel].filter(Boolean).join(' · '));
         const identity = [nick === `Conta ${acc}` ? nick : `Conta ${acc} · ${nick}`, hunt, stLabel].filter(Boolean).join(' · ');
         if (sTitle && sTitle.title !== identity) sTitle.title = identity;
         if (sTitle && sTitle.getAttribute('aria-label') !== identity) sTitle.setAttribute('aria-label', identity);
@@ -2479,10 +2480,12 @@ function renderTopTabsAndSlots() {
         if (primary) {
             if (primary.dataset.accountAction !== action) primary.dataset.accountAction = action;
             setDisabled(primary, Boolean(connection && s?.loginInProgress) || pendingAccountActions.has(acc));
-            const label = isEmbedded ? 'Ir para Headless' : connection && s?.loginInProgress ? 'Conectando…'
+            const label = isEmbedded ? 'Segundo plano' : connection && s?.loginInProgress ? 'Conectando…'
                 : connection?.label || (running ? 'Abrir jogo' : status === 'paused' ? 'Retomar farm' : 'Iniciar farm');
             setText(primary, label);
-            const tip = `${label} · Conta ${acc}`;
+            const tip = isEmbedded
+                ? `Fecha o jogo desta conta e segue farmando em segundo plano, sem a tela e usando menos memória · Conta ${acc}`
+                : `${label} · Conta ${acc}`;
             if (primary.title !== tip) primary.title = tip;
         }
         const gameHidden = isEmbedded || action === 'game';
@@ -2503,7 +2506,7 @@ function renderTopTabsAndSlots() {
             const phStats = $(`phStats-${acc}`);
             if (phTitle) {
                 setText(phTitle, status === 'connected'
-                    ? `${nick} · Farmando em Headless`
+                    ? `${nick} · Farmando em segundo plano`
                     : `Conta ${acc} (${nick}) · ${stLabel}`);
             }
             if (phSub) {
@@ -2660,15 +2663,15 @@ function renderAccountSettings() {
             if ($('cAutoOutlandTier')) $('cAutoOutlandTier').checked = Boolean(values.autoOutlandTier);
 
             const prefPots = new Set(Array.isArray(values.preferredPotionIds) ? values.preferredPotionIds.map(Number) : []);
-            document.querySelectorAll('#cfgChips input[data-potion]').forEach((el) => {
+            document.querySelectorAll('.cfg-zone input[data-potion]').forEach((el) => {
                 el.checked = prefPots.has(Number(el.dataset.potion));
             });
             const twRews = new Set(Array.isArray(values.liveTwitchRewards) ? values.liveTwitchRewards : [values.liveRewardType || 'xp']);
-            document.querySelectorAll('#cfgChips input[data-tw-reward]').forEach((el) => {
+            document.querySelectorAll('.cfg-zone input[data-tw-reward]').forEach((el) => {
                 el.checked = twRews.has(el.dataset.twReward);
             });
             const kkRews = new Set(Array.isArray(values.liveKickRewards) ? values.liveKickRewards : [values.liveRewardType || 'xp']);
-            document.querySelectorAll('#cfgChips input[data-kk-reward]').forEach((el) => {
+            document.querySelectorAll('.cfg-zone input[data-kk-reward]').forEach((el) => {
                 el.checked = kkRews.has(el.dataset.kkReward);
             });
             $('btnSaveCfg').disabled = !dirtyByAcc[acc];
@@ -2774,12 +2777,12 @@ function renderActiveAccountPanel() {
 
     const btnEmb = $('btnToggleEmbedded');
     const switchToEco = isEmbedded && viewMode !== 'panel-only';
-    setText(btnEmb, switchToEco ? 'Voltar para Headless' : 'Abrir jogo');
+    setText(btnEmb, switchToEco ? 'Segundo plano' : 'Abrir jogo');
     btnEmb.title = switchToEco ? 'Fecha o jogo embutido e segue farmando em segundo plano' : 'Mostra o jogo desta conta aqui dentro';
     const runningNow = RUNNING_STATUSES.includes(status);
     const btnStart = $('btnStartHeadless');
     btnStart.style.display = runningNow || isEmbedded ? 'none' : '';
-    setText(btnStart, status === 'paused' ? 'Retomar Headless' : 'Iniciar Headless');
+    setText(btnStart, status === 'paused' ? 'Retomar em segundo plano' : 'Iniciar em segundo plano');
     $('btnPause').style.display = runningNow || isEmbedded ? '' : 'none';
 
     renderModeWarningsBanner(data);
@@ -2848,25 +2851,15 @@ function renderActiveAccountPanel() {
     if (isPanelVisible($('tab-overview'))) renderCollectionCard(data);
 
     // KPIs e Eficiência
-    setText($('kKills'), fmtNum(st.kills));
-    setText($('kKillsSub'), `${st.killsPerMin || 0}/min`);
-    setText($('kXp'), fmtNum(st.xpGained));
-    setText($('kXpSub'), `treinador +${fmtNum(st.xpTrainerGained || 0)}`);
-    const netGold = st.netGold ?? st.goldGained ?? 0;
-    setText($('kGold'), `${netGold >= 0 ? '' : '-'}${fmtNum(Math.abs(netGold))}`);
-    setText($('kGoldSub'), `bruto +${fmtNum(st.goldGained || 0)} · gasto ${fmtNum(st.spentGold || 0)}`);
-    setText($('kCaps'), fmtNum(st.captures));
-    setText($('kCapsSub'), `${Number(st.shiniesCaptured || 0) === 1 ? '1 shiny' : `${st.shiniesCaptured || 0} shinies`} · ${fmtNum(st.ballsThrown)} bolas`);
-
     const fmtDec = (n) => String(Number(n || 0)).replace('.', ',');
-    setText($('eAvgKill'), st.avgKillSec > 0 ? `${fmtDec(st.avgKillSec)}s` : '-');
-    setText($('eAvgKillSub'), '');
-    setText($('eCapKill'), st.kills > 0 ? `${fmtDec(st.capturePerKillPct || 0)}%` : '-');
-    setText($('eCapKillSub'), st.killsPerCapture > 0 ? `1 a cada ${fmtDec(st.killsPerCapture)} abates` : 'sem capturas');
+    setText($('kKills'), fmtNum(st.kills));
+    setText($('kKillsSub'), `${fmtDec(st.killsPerMin || 0)}/min${st.avgKillSec > 0 ? ` · ${fmtDec(st.avgKillSec)}s cada` : ''}`);
     setText($('eBallCap'), st.ballsPerCapture > 0 ? fmtDec(st.ballsPerCapture) : '-');
-    setText($('eBallCapSub'), `${fmtDec(st.catchPerBallPct || 0)}% acerto/bola`);
+    setText($('eBallCapSub'), `${fmtDec(st.catchPerBallPct || 0)}% acerto · ${fmtNum(st.ballsThrown || 0)} bolas`);
     setText($('eSurv'), `${fmtNum(st.heals || 0)} poções · ${fmtNum(st.revivesUsed || 0)} revives`);
     setText($('eSurvSub'), `${fmtNum(st.playerDeaths || 0)} mortes · ${fmtDec(st.potionsPerHour || 0)} poç/h`);
+    setText($('eUptime'), Number(st.uptimeSec || 0) > 0 ? fmtUptime(st.uptimeSec) : '-');
+    setText($('eUptimeSub'), Number(st.uptimeSec || 0) > 0 ? `${fmtNum(st.captures || 0)} capturas · ${fmtNum(st.kills || 0)} abates` : 'nesta sessão');
     renderSessionRollsStrip(data);
 
     // Drops da sessão & foco do mapa (memoizado por assinatura)
@@ -3181,6 +3174,11 @@ function renderSniperCard(data) {
     if (snSig !== lastSniperSig) {
         lastSniperSig = snSig;
         const rList = $('sniperRulesList');
+        const rCount = $('sniperRulesCount');
+        if (rCount) {
+            const on = rules.filter((r) => r.enabled !== false).length;
+            rCount.textContent = rules.length ? `(${rules.length}${on < rules.length ? ` · ${on} ativas` : ''})` : '';
+        }
         if (rList) {
             if (!rules.length) {
                 rList.innerHTML = '<li class="hint-text">Nenhuma regra de snipe criada. Escolha Item ou Pokémon, moeda e preço máximo acima.</li>';
@@ -7209,7 +7207,7 @@ function wireEvents() {
         }, 20 * 60 * 1000);
     });
 
-    $('cfgToggles').addEventListener('change', (ev) => {
+    const onCfgZoneChange = (ev) => {
         setConfigDirty(true);
         renderConfigModePreview();
         const target = ev.target;
@@ -7236,10 +7234,11 @@ function wireEvents() {
                 account: configAccount(),
             });
         }
+    };
+    document.querySelectorAll('.cfg-zone').forEach((zone) => {
+        zone.addEventListener('change', onCfgZoneChange);
+        zone.addEventListener('input', () => setConfigDirty(true));
     });
-    $('cfgFields').addEventListener('change', () => { setConfigDirty(true); renderConfigModePreview(); });
-    $('cfgFields').addEventListener('input', () => setConfigDirty(true));
-    $('cfgChips').addEventListener('change', () => setConfigDirty(true));
     $('btnSaveCfg').addEventListener('click', saveConfig);
 
     // Treinador (Exp. Share + Casas)

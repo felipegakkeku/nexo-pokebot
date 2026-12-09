@@ -173,3 +173,10 @@ test('Chrome real (só se instalado): sem porta nem DevToolsActivePort, e encerr
         try { rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch { /* fica no %TEMP% */ }
     }
 });
+
+test('sincronização automática de cookies nunca conecta no Chrome pessoal (só o login pedido pela pessoa)', () => {
+    const gui = readFileSync(new URL('../src/headless/gui-server.mjs', import.meta.url), 'utf8');
+    const cli = readFileSync(new URL('../src/headless/cli-runner.mjs', import.meta.url), 'utf8');
+    assert.match(gui, /silentCookieSync\(\{ \.\.\.browserOptions, forceIsolatedProfile: true \}\)/);
+    assert.match(cli, /trySilentProfileCookieSync\(\{[^}]*forceIsolatedProfile: true/);
+});

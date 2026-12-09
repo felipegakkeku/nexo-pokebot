@@ -1,0 +1,61 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot */
+/* Visual 32 bits: fundos de tema em pixel art, amostras do menu e ícones pixel.
+   As imagens (tiles, detalhes, horizonte e máscaras dos ícones) são geradas UMA vez por icons.js e entram
+   como variáveis: --px-tile (tile 16x16), --px-det (detalhe esparso 56x56), --px-hor (faixa de horizonte 32x16)
+   e --pxm (máscara 12x12 de cada ícone). Aqui só ficam as camadas e o tamanho em múltiplos inteiros.
+   Contrato: tudo atrás de :root:not([data-fx="off"]). Sem animação, sem JS por quadro.
+   Pixel de 3 px nos fundos (tile 48 px, detalhe 168 px, horizonte 48 px de altura), 2 px nas amostras. */
+
+/* ---- Intensidade: quanto o desenho aparece e quanto os painéis deixam passar ---- */
+:root:not([data-fx="off"])[data-bg] { --px-op: .62; --bt-a-bg: 12%; --bt-a-card: 64%; }
+:root:not([data-fx="off"])[data-bg][data-bg-int="sutil"] { --px-op: .38; --bt-a-bg: 30%; --bt-a-card: 80%; }
+:root:not([data-fx="off"])[data-bg][data-bg-int="forte"] { --px-op: .85; --bt-a-bg: 6%; --bt-a-card: 54%; }
+
+/* ---- Fundo: chão de tinta do tema, tile pixel por cima e horizonte fixo no rodapé ---- */
+:root:not([data-fx="off"])[data-bg] {
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--bt1) 8%, var(--bt-ink)), var(--bt-ink));
+  background-attachment: fixed;
+}
+:root:not([data-fx="off"])[data-bg] body::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  opacity: var(--px-op);
+  background-image: var(--px-det, none), var(--px-tile, none);
+  background-repeat: repeat, repeat;
+  background-size: 168px 168px, 48px 48px;
+  background-position: 0 0, 0 0;
+  image-rendering: pixelated;
+}
+:root:not([data-fx="off"])[data-bg] body::after {
+  content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: 48px; z-index: -1; pointer-events: none;
+  opacity: var(--px-op);
+  background: var(--px-hor, none) repeat-x left bottom / 96px 48px;
+  image-rendering: pixelated;
+}
+
+/* ---- Amostras do menu de fundos: o tile real, em dobro ---- */
+:root:not([data-fx="off"]) .bg-sw:not([data-bg-pick="liso"]) {
+  background-image: var(--px-tile, none);
+  background-repeat: repeat;
+  background-size: 32px 32px;
+  background-position: 0 0;
+  image-rendering: pixelated;
+  text-shadow: 1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000;
+}
+
+/* ---- Ícones pixel: máscara 12x12 pintada com currentColor; o <use> vetorial fica escondido ----
+   Com data-fx="off" nada disso vale e o conjunto vetorial volta sozinho, sem recriar o DOM. */
+:root:not([data-fx="off"])[data-px] svg.ico[data-pxi] {
+  width: 12px; height: 12px; vertical-align: -2px;
+  background-color: currentColor;
+  -webkit-mask-image: var(--pxm); mask-image: var(--pxm);
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+  -webkit-mask-position: center; mask-position: center;
+  -webkit-mask-size: 12px 12px; mask-size: 12px 12px;
+  image-rendering: pixelated;
+}
+:root:not([data-fx="off"])[data-px] svg.ico[data-pxi] use { display: none; }
+/* contextos grandes: dobro, ainda em múltiplo inteiro */
+:root:not([data-fx="off"])[data-px] .ov-head h2 svg.ico[data-pxi] {
+  width: 24px; height: 24px; -webkit-mask-size: 24px 24px; mask-size: 24px 24px;
+}

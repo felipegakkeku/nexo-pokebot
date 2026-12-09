@@ -8,6 +8,7 @@
   <script src="icons.js"></script>
   <script src="i18n.js"></script>
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="pixel-backdrops.css" />
 </head>
 <body>
   <div class="app-shell">
@@ -59,7 +60,7 @@
 
       <div class="top-actions">
         <button type="button" class="btn sm settings-trigger" id="btnSettings" data-open-settings="automation" data-icon="sliders" aria-haspopup="dialog" aria-controls="automationSettings">Configurações</button>
-        <button type="button" class="btn sm eco-btn" id="btnAllHeadless" aria-haspopup="dialog" aria-label="Modo Eco" title="Mover jogos abertos para o modo Eco" data-icon="leaf">Modo Eco</button>
+        <button type="button" class="btn sm eco-btn" id="btnAllHeadless" aria-haspopup="dialog" aria-label="Modo Eco" title="Mover jogos abertos para o modo Eco (segundo plano)" data-icon="leaf">Modo Eco</button>
         <button type="button" class="btn sm mobile-sync-btn" id="btnMobileSync" title="Rodar no celular Android (Termux + Sincronização Wi-Fi com QR Code)">Celular</button>
         <div class="bell-wrap" id="bellWrap">
           <button type="button" class="top-icon" id="btnBell" aria-expanded="false" aria-controls="bellPopover" aria-label="Notificações" title="Notificações (tecla B)" data-icon="bell"><span class="bell-count hidden" id="bellCount">0</span></button>
@@ -173,6 +174,13 @@
                   <option value="off">Desempenho · sem cenário</option>
                   <option value="still">Ilustrado · cenário estático</option>
                   <option value="animated">Animado · cenário com partículas</option>
+                </select>
+              </label>
+              <label class="habitat-setting">Efeitos visuais
+                <select id="fxMode" title="Brilhos, bordas, camadas dos fundos e animações. Desligados deixa o visual simples e mais leve.">
+                  <option value="on">Ligados · brilhos e animações lentas</option>
+                  <option value="lite">Reduzidos · camadas sem animação</option>
+                  <option value="off">Desligados · visual simples</option>
                 </select>
               </label>
             </div>
@@ -422,8 +430,8 @@
             <span class="prob-alerts-host hidden" id="probAlertsHost"></span>
           </div>
           <div class="acc-actions">
-            <button type="button" class="btn primary" id="btnStartHeadless">Iniciar Headless</button>
-            <button type="button" class="btn teal" id="btnToggleEmbedded">Abrir no Embutido</button>
+            <button type="button" class="btn primary" id="btnStartHeadless">Iniciar em segundo plano</button>
+            <button type="button" class="btn teal" id="btnToggleEmbedded">Abrir jogo</button>
             <button type="button" class="btn" id="btnPause">Pausar</button>
             <button type="button" class="btn sm claim-btn" id="btnClaimAll" title="Resgatar passe, sacrifício e recompensas pendentes">Resgatar tudo</button>
           </div>
@@ -452,8 +460,8 @@
                 <div class="poke-sprite" id="pokeSprite">?</div>
                 <div style="flex:1;min-width:0;">
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-                    <strong id="pokeName" style="font-size:14.5px;">Aguardando Pokémon</strong>
-                    <span id="pokeHpTxt" style="font-size:11px;color:var(--muted);">0 / 0 HP</span>
+                    <strong id="pokeName">Aguardando Pokémon</strong>
+                    <span id="pokeHpTxt">0 / 0 HP</span>
                   </div>
                   <div class="hp-track"><div class="hp-fill" id="pokeHpFill" style="width:0%"></div></div>
                   <div class="hunt-note" id="huntLine">Hunt atual: -</div>
@@ -554,17 +562,11 @@
                 <button type="button" class="btn sm" id="btnResetStats" title="Zerar contadores e drops desta sessão">Zerar sessão</button>
               </div>
               <div class="hero-kpis" id="heroKpis"></div>
-              <div class="kpis">
-                <div class="kpi green"><div class="lbl">Abates</div><div class="val" id="kKills">0</div><div class="sub" id="kKillsSub">0/min</div></div>
-                <div class="kpi"><div class="lbl">XP na sessão</div><div class="val" id="kXp">0</div><div class="sub" id="kXpSub">0/h</div></div>
-                <div class="kpi amber"><div class="lbl">Lucro na sessão</div><div class="val" id="kGold">0</div><div class="sub" id="kGoldSub">0/h</div></div>
-                <div class="kpi purple"><div class="lbl">Capturas</div><div class="val" id="kCaps">0</div><div class="sub" id="kCapsSub">0 shinies · 0 bolas</div></div>
-              </div>
               <div class="eff-grid" id="effGrid">
-                <div class="eff-chip"><span>Tempo / abate</span><b id="eAvgKill">-</b><small id="eAvgKillSub">0/min</small></div>
-                <div class="eff-chip catch-hi"><span>Capturas / abate</span><b id="eCapKill">-</b><small id="eCapKillSub">sem amostras</small></div>
+                <div class="eff-chip kills-hi"><span>Abates</span><b id="kKills">0</b><small id="kKillsSub">0/min</small></div>
                 <div class="eff-chip"><span>Bolas / captura</span><b id="eBallCap">-</b><small id="eBallCapSub">0% acerto</small></div>
                 <div class="eff-chip"><span>Sobrevivência</span><b id="eSurv">0 poções · 0 revives</b><small id="eSurvSub">0 mortes</small></div>
+                <div class="eff-chip"><span>Tempo ativo</span><b id="eUptime">-</b><small id="eUptimeSub">nesta sessão</small></div>
               </div>
               <div class="session-rolls-strip hidden" id="sessionRollsStrip"></div>
               <div class="records-strip hidden" id="recordsStrip"></div>
@@ -636,9 +638,11 @@
             <div class="cfg-scope-bar" id="cfgScopeBar">
               <span class="scope-badge acc" id="cfgScopeBadge" data-icon="user">Só a Conta 1</span>
               <span class="scope-hint">As alterações são salvas automaticamente.</span>
+              <span class="hint-text save-state" id="cfgHint" role="status" aria-live="polite"></span>
+              <button type="button" class="btn primary hidden" id="btnSaveCfg" disabled>Salvar alterações</button>
               <button type="button" class="btn sm" id="btnCopyCfg" aria-haspopup="dialog" data-icon="copy">Copiar para outras contas</button>
             </div>
-            <div class="card" id="presetsCard" data-card="presets">
+            <div class="card" id="presetsCard" data-card="presets" data-config-group="profiles">
               <h3>Perfis de Farm (Presets)</h3>
               <div class="preset-bar" id="presetBar">
                 <button type="button" class="btn sm" data-farm-preset="topcatch" title="Objetivo Top Catch, captura ativa, Ultra/auto e troca automática de /hunt">Top Catch</button>
@@ -652,7 +656,7 @@
               </div>
               <div class="preset-custom-list" id="presetCustomList"></div>
             </div>
-            <div class="card" data-card="hunt">
+            <div class="card" data-card="hunt" data-config-group="farm">
               <h3>Hunt e objetivo</h3>
               <div class="cfg-group-title">Objetivo de coleção</div>
               <div class="col-mode-row" id="colModeRow" role="group" aria-label="Objetivo de farm">
@@ -687,147 +691,27 @@
               </div>
               <div class="hint-text" id="huntGuideHint"></div>
               <div class="hint-text" id="huntGuideControlStatus" aria-live="polite"></div>
-            </div>
-
-            <div class="card" data-card="routines">
-              <h3>Rotinas automáticas</h3>
-              <div class="toggle-list" id="cfgToggles">
-                <div class="cfg-group-title">Farm</div>
-                <label class="toggle-item with-sub"><input type="checkbox" id="cCaidos" /><span class="toggle-copy"><span>Capturar Pokémon caídos</span><span class="toggle-sub">O shiny é sorteado no arremesso: toda bola jogada é uma chance (funciona também no Modo Economia do jogo com 0% GPU)</span></span></label>
-                <label class="toggle-item"><input type="checkbox" id="cNativeHeal" /> Usar cura e Revive do jogo</label>
-                <label class="toggle-item"><input type="checkbox" id="cRestock" /> Repor itens no mercado</label>
-                <p class="hint-text" id="restockActivity"></p>
-                <label class="toggle-item"><input type="checkbox" id="cPass" /> Resgatar o passe diário</label>
-                <label class="toggle-item"><input type="checkbox" id="cPrey" /> Rolar o Prey diário</label>
-                <label class="toggle-item">Escolha do Prey <select id="cPreySelection"><option value="unlocked">Hunt atual, depois melhor hunt liberada</option><option value="current">Só a espécie da hunt atual</option><option value="manual">Rolar e deixar a escolha manual</option></select></label>
-                <label class="toggle-item"><input type="checkbox" id="cIncubator" /> Chocar ovos da mochila nos slots livres</label>
-                <label class="toggle-item">Priorizar ovo <select id="cIncubatorFirst"><option value="shiny">Shiny</option><option value="p4">P4</option><option value="p3">P3</option><option value="p2">P2</option></select></label>
-                <label class="toggle-item"><input type="checkbox" id="cAutoSeasonalSwap" /> Auto-troca para Pokémon do Dia Sazonal (Mapa)</label>
-                <label class="toggle-item"><input type="checkbox" id="cAutoTeamManage" /> Auto-gestão da equipe (teto Nv+5 exceto Starter / HP baixo / fraqueza)</label>
-                <label class="toggle-item"><input type="checkbox" id="cRevivePotionCombo" checked /> Usar Poção logo após Revive normal (205 = 10% HP)</label>
-                <label class="toggle-item"><input type="checkbox" id="cAutoPokedexEvolve" /> Auto-evoluir espécies pendentes na Pokédex</label>
-                <label class="toggle-item"><input type="checkbox" id="cTopCatchPreferEasyStage" checked /> Preferir estágios mais fáceis no Top Catch</label>
-                <label class="toggle-item with-sub"><input type="checkbox" id="cPvpQueue" /><span class="toggle-copy"><span>Ficar na fila do PvP ranqueado</span><span class="toggle-sub">Entra na fila e volta depois de cada partida, respeitando a espera do jogo. Funciona sem VIP; o resultado de cada partida vai para o registro.</span></span></label>
-                <label class="toggle-item with-sub"><input type="checkbox" id="cPvpMonitor" checked /><span class="toggle-copy"><span>Monitor de PvP: parar a fila se começar a perder demais</span><span class="toggle-sub">Vitória rende mais PR do que a derrota tira (cerca de +13 e -9). O monitor calcula, com as partidas da sessão, quantas derrotas seguidas já passam do normal e para a fila antes do prejuízo crescer. Para recomeçar, desligue e ligue a fila.</span></span></label>
-                <div class="field"><label for="cPvpMonitorLevel">Sensibilidade do monitor de PvP</label>
-                  <select id="cPvpMonitorLevel">
-                    <option value="cauteloso">Cauteloso (para cedo)</option>
-                    <option value="equilibrado" selected>Equilibrado</option>
-                    <option value="tolerante">Tolerante (aguenta mais sequência ruim)</option>
-                  </select>
-                </div>
-                <label class="toggle-item with-sub"><input type="checkbox" id="cBallEconomy" /><span class="toggle-copy"><span>Economizar Pokébolas</span><span class="toggle-sub warn">Pode deixar escapar shiny: o shiny é sorteado no arremesso e bola mais fraca segura menos. Desligado, todo Pokémon de nível alto recebe Ultra Ball.</span></span></label>
-                <label class="toggle-item">Teto em gold por arremesso comum (0 = sem limite) <input type="number" id="cBallMaxGoldPerThrow" min="0" max="1000000" value="0" /></label>
-                <div class="cfg-group-title">Otimização e Economia</div>
-                <label class="toggle-item"><input type="checkbox" id="cAutoCraftShinyEgg" checked /> Fabricar Ovo Shiny ao juntar 10 fragmentos</label>
-                <div class="toggle-item toggle-with-select">
-                  <label class="toggle-inline-chk"><input type="checkbox" id="cAutoSacrificeRedeem" /> <span>Resgatar barra de Sacrifício automaticamente</span></label>
-                  <select id="cAutoSacrificeMinPts" aria-label="Pontos mínimos do Auto-Sacrifício">
-                    <option value="50">50 pts (8h)</option>
-                    <option value="125">125 pts (24h)</option>
-                    <option value="250">250 pts (60h)</option>
-                    <option value="500">500 pts (144h)</option>
-                    <option value="1000">1.000 pts (336h)</option>
-                  </select>
-                </div>
-                <label class="toggle-item"><input type="checkbox" id="cAutoOferendaOnFull" /> Girar Oferenda com 5 Pokémon elegíveis do mesmo tipo quando o Depot estiver em alerta</label>
-                <p class="hint-text" id="autoOferendaActivity"></p>
-                <label class="toggle-item"><input type="checkbox" id="cAutoOptimizeGear" /> Equipar melhor Bicicleta e otimizar Casas</label>
-                <label class="toggle-item"><input type="checkbox" id="cAutoOutlandTier" /> Subir tier da Outland automaticamente ao atingir o nível</label>
-                <label class="toggle-item"><input type="checkbox" id="cAutoExtendListings" /> Renovar anúncios do mercado antes de expirar</label>
-                <div class="cfg-group-title">Eventos automáticos</div>
-                <label class="toggle-item"><input type="checkbox" id="cAutoRaidEnroll" /> Inscrever automaticamente na Raid (segunda 16h)</label>
-                <label class="toggle-item"><input type="checkbox" id="cAutoRaidTeam" /> Enviar melhor equipe na Raid automaticamente (segunda)</label>
-                <label class="toggle-item"><input type="checkbox" id="cAutoShowdownEnroll" /> Inscrever automaticamente no Showdown (quarta 20h)</label>
-                <label class="toggle-item"><input type="checkbox" id="cAutoMisticoEnter" /> Entrar no Místico automaticamente quando disponível</label>
-                <div class="toggle-item toggle-with-select">
-                  <label class="toggle-inline-chk"><input type="checkbox" id="cAutoBossEnabled" /> <span>Auto-Boss na rotação das 18h BRT</span></label>
-                  <select id="cAutoBossPrize" aria-label="Prêmio do Auto-Boss">
-                    <option value="mega">Fragmento Mega</option>
-                    <option value="tm">TM</option>
-                    <option value="tickets">Tickets</option>
-                  </select>
-                </div>
-                <label class="toggle-item"><input type="checkbox" id="cAutoSafariSmart" /> Auto-Safari inteligente (6x tickets com buffs ativos)</label>
-                <label class="toggle-item">Reserva de Safari Tickets <input type="number" id="cAutoSafariReserveTickets" min="0" max="9999" value="0" /></label>
-                <div class="toggle-item toggle-with-select">
-                  <label class="toggle-inline-chk"><input type="checkbox" id="cAutoTowerEnabled" /> <span>Auto-Torre Eterna diária (1x/dia, 18h BRT)</span></label>
-                  <select id="cAutoTowerTarget" aria-label="Alvo da Auto-Torre Eterna">
-                    <option value="auto">Alvo seguro (auto)</option>
-                    <option value="10">Andar 10 (1 token)</option>
-                    <option value="20">Andar 20 (2 tokens)</option>
-                    <option value="30">Andar 30 (3 tokens)</option>
-                    <option value="40">Andar 40 (4 tokens)</option>
-                    <option value="50">Andar 50 (5 tokens)</option>
-                    <option value="60">Andar 60 (6 tokens)</option>
-                    <option value="100">Torre inteira 100 (10 tokens)</option>
-                  </select>
-                </div>
-                <label class="toggle-item"><input type="checkbox" id="cAutoTowerTeamSwap" checked /> Reordenar equipe automaticamente na Torre (HP e matchup)</label>
-                <label class="toggle-item"><input type="checkbox" id="cAutoTowerAvoidNearReset" checked /> Evitar entrar na Torre faltando &lt; 30 min para virar 18h</label>
-                <label class="toggle-item with-sub"><span class="toggle-copy"><span>Reservar Boss Tokens mínimos para Raid</span></span><input type="number" id="cAutoTowerReserveTokens" min="0" max="999" value="0" style="width:72px;" aria-label="Reservar Boss Tokens mínimos" /></label>
-                <div class="cfg-group-title">Lives</div>
-                <label class="toggle-item"><input type="checkbox" id="cLives" /> Coletar recompensas de lives</label>
-                <label class="toggle-item with-sub"><input type="checkbox" id="cLiveStreak" /><span class="toggle-copy"><span>Contar a sequência de lives (Twitch)</span><span class="toggle-sub">Assiste os primeiros 15 min de cada live no player real da Twitch, invisível, em 160p e sem som</span></span></label>
-                <label class="toggle-item"><input type="checkbox" id="cLiveFollow" /> Seguir automaticamente os canais das lives</label>
-                <label class="toggle-item"><input type="checkbox" id="cLiveSmart" /> Balancear buffs das lives até a meta</label>
-                <label class="toggle-item"><input type="checkbox" id="cLiveSyncPlatforms" /> Sincronizar ordem dos buffs entre Kick e Twitch</label>
-                <div class="cfg-group-title">Conexão</div>
-                <label class="toggle-item with-sub" title="Corta o feed de campo no servidor no modo Headless (economiza banda, mas o bot passa a achar os caídos pelos eventos de batalha e pode perder alguns; no jogo embutido o Modo Economia visual já preserva a captura com 0% GPU)"><input type="checkbox" id="cEconomy" /><span class="toggle-copy"><span>Ativar economia do servidor</span><span class="toggle-sub warn">Limita: corta o feed de campo no Headless e acha os caídos pelo fallback de batalha (pode perder alguns)</span></span></label>
-                <label class="toggle-item with-sub"><input type="checkbox" id="cEconomyPingOnly" /><span class="toggle-copy"><span>Só enviar ping no modo economia</span><span class="toggle-sub warn">Limita: pausa captura, restock, passe, prey e /hunt (mantém só a conexão viva e as lives)</span></span></label>
-                <label class="toggle-item"><input type="checkbox" id="cStandby" /> Entrar em espera no erro 4001</label>
-              </div>
-              <div class="mode-warn-box" id="cfgModeWarnBox"></div>
-            </div>
-
-            <div class="card" data-card="prefs">
-              <h3>Preferências e limites</h3>
-              <div class="form-grid" id="cfgFields">
-                <div class="cfg-group-title">Captura e mercado</div>
-                <div class="field"><label for="cBall">Bola dos arremessos</label>
-                  <select id="cBall">
-                    <option value="auto">Automática (pelo gold)</option>
-                    <option value="poke">Poké Ball</option>
-                    <option value="great">Great Ball</option>
-                    <option value="super">Super Ball</option>
-                    <option value="ultra">Ultra Ball</option>
-                    <option value="beast">Beast Ball</option>
-                  </select>
-                </div>
-                <div class="field"><label for="cTargetBalls">Alvo bolas</label><input type="number" id="cTargetBalls" min="10" step="10" /></div>
-                <div class="field"><label for="cMinBalls">Comprar bolas abaixo de</label><input type="number" id="cMinBalls" min="1" step="10" placeholder="35% do alvo" /></div>
-                <div class="field"><label for="cTargetPotions">Alvo poções</label><input type="number" id="cTargetPotions" min="0" step="10" /></div>
-                <div class="field"><label for="cMinPotions">Comprar poções abaixo de</label><input type="number" id="cMinPotions" min="1" step="10" placeholder="35% do alvo" /></div>
-                <div class="field"><label for="cRestockPotion">Poção para comprar</label>
-                  <select id="cRestockPotion">
-                    <option value="opt">Mais econômica (gold por HP)</option>
-                    <option value="0">Automático (1ª marcada)</option>
-                    <option value="200">Small Potion (50g)</option>
-                    <option value="201">Great Potion (150g)</option>
-                    <option value="202">Ultra Potion (400g)</option>
-                    <option value="203">Hyper Potion (800g)</option>
-                    <option value="204">Ultimate Potion (1.500g)</option>
-                    <option value="70070">Golden Potion</option>
-                  </select>
-                </div>
-                <div class="field"><label for="cReserve">Reserva mínima gold</label><input type="number" id="cReserve" min="0" max="100000000" step="5000" /></div>
-                <div class="field"><label for="cTargetRevives">Alvo revives</label><input type="number" id="cTargetRevives" min="0" step="5" /></div>
-                <div class="field"><label for="cMinRevives">Comprar revives abaixo de</label><input type="number" id="cMinRevives" min="1" step="5" placeholder="35% do alvo" /></div>
-                <div class="cfg-group-title">Acompanhamento da /hunt</div>
-                <div class="field"><label for="cGuideMode">Acompanhamento /hunt</label>
-                  <select id="cGuideMode">
-                    <option value="off">Desligado</option>
-                    <option value="notify">Avisar</option>
-                    <option value="auto">Trocar automaticamente</option>
-                  </select>
-                </div>
-                <div class="field"><label for="cGuideMetric">Prioridade /hunt</label>
+              <div class="cfg-zone">
+                <div class="col-focus-row">
+                  <label for="cGuideMetric">Prioridade do /hunt</label>
                   <select id="cGuideMetric">
                     <option value="xp">XP/h</option>
                     <option value="ouro">Ouro/h</option>
                     <option value="shiny">Shiny/h</option>
                     <option value="frag">Fragmentos/h (Ovo Shiny)</option>
                     <option value="otimizado">Otimizado (XP + captura)</option>
+                  </select>
+                </div>
+                <div class="cfg-group-title">Coleção</div>
+                <div class="toggle-list">
+                  <label class="toggle-item"><input type="checkbox" id="cAutoPokedexEvolve" /> Auto-evoluir espécies pendentes na Pokédex</label>
+                  <label class="toggle-item"><input type="checkbox" id="cTopCatchPreferEasyStage" checked /> Preferir estágios mais fáceis no Top Catch</label>
+                </div>
+                <div class="field hidden"><label for="cGuideMode">Acompanhamento /hunt</label>
+                  <select id="cGuideMode">
+                    <option value="off">Desligado</option>
+                    <option value="notify">Avisar</option>
+                    <option value="auto">Trocar automaticamente</option>
                   </select>
                 </div>
                 <div class="field hidden"><label for="cFarmObjective">Objetivo de coleção</label>
@@ -848,84 +732,296 @@
                     <option value="fast">Mais rápido (menor nível da hunt)</option>
                   </select>
                 </div>
-                <div class="cfg-group-title">Lives</div>
-                <div class="field"><label for="cLiveTargetHours">Meta por buff (lives)</label>
-                  <select id="cLiveTargetHours">
-                    <option value="0.5">30 min (só manter ligado)</option>
-                    <option value="3">3 horas por buff</option>
-                    <option value="6">6 horas por buff</option>
-                    <option value="12">12 horas por buff</option>
-                    <option value="24">24 horas (1 dia por buff)</option>
-                    <option value="48">48 horas (2 dias por buff)</option>
-                    <option value="72">72 horas (3 dias por buff)</option>
-                    <option value="168">168 horas (7 dias por buff)</option>
-                  </select>
-                </div>
-                <div class="field"><label for="cLiveTier">Pacote das lives</label>
-                  <select id="cLiveTier">
-                    <option value="smart">Inteligente (preenche a meta)</option>
-                    <option value="cheapest">Mais barato (1h)</option>
-                    <option value="largest">Maior que couber (até 10h)</option>
-                    <option value="1h">Priorizar 1h</option>
-                    <option value="3h">Priorizar 3h</option>
-                    <option value="5h">Priorizar 5h</option>
-                    <option value="10h">Priorizar 10h</option>
-                  </select>
-                </div>
-                <div class="field"><label for="cLiveMaxTw">Lives Twitch</label><input type="number" id="cLiveMaxTw" min="1" max="12" /></div>
-                <div class="field"><label for="cLiveMaxKk">Lives Kick</label><input type="number" id="cLiveMaxKk" min="1" max="12" /></div>
-                <div class="field"><label for="cLiveCustomTw">Canais extras Twitch</label><input type="text" id="cLiveCustomTw" placeholder="ex: canal1, canal2" /></div>
-                <div class="field"><label for="cLiveCustomKk">Canais extras Kick</label><input type="text" id="cLiveCustomKk" placeholder="ex: canal1, canal2" /></div>
-              </div>
-
-              <div class="chip-section" id="cfgChips">
-                <div class="chip-group">
-                  <div class="chip-group-head">
-                    <span>Poções usadas no Auto-Heal</span>
-                    <span class="hint-text" id="activePotionsHint"></span>
-                  </div>
-                  <div class="chip-row">
-                    <label class="pill-chk"><input type="checkbox" data-potion="200" /> Small</label>
-                    <label class="pill-chk"><input type="checkbox" data-potion="201" /> Great</label>
-                    <label class="pill-chk"><input type="checkbox" data-potion="202" /> Ultra</label>
-                    <label class="pill-chk"><input type="checkbox" data-potion="203" /> Hyper</label>
-                    <label class="pill-chk"><input type="checkbox" data-potion="204" /> Ultimate</label>
-                    <label class="pill-chk"><input type="checkbox" data-potion="70070" /> Golden</label>
-                  </div>
-                </div>
-
-                <div class="chip-group">
-                  <div class="chip-group-head">
-                    <span>Buffs padrão na Twitch</span>
-                    <span class="hint-text">estacam juntos</span>
-                  </div>
-                  <div class="chip-row">
-                    <label class="pill-chk tw"><input type="checkbox" data-tw-reward="xp" /> XP (+15%)</label>
-                    <label class="pill-chk tw"><input type="checkbox" data-tw-reward="captura" /> Captura (+15%)</label>
-                    <label class="pill-chk tw"><input type="checkbox" data-tw-reward="shiny" /> Shiny (+15%)</label>
-                  </div>
-                </div>
-
-                <div class="chip-group">
-                  <div class="chip-group-head">
-                    <span>Buffs padrão na Kick</span>
-                    <span class="hint-text">estacam com Twitch</span>
-                  </div>
-                  <div class="chip-row">
-                    <label class="pill-chk kk"><input type="checkbox" data-kk-reward="xp" /> XP (+15%)</label>
-                    <label class="pill-chk kk"><input type="checkbox" data-kk-reward="captura" /> Captura (+15%)</label>
-                    <label class="pill-chk kk"><input type="checkbox" data-kk-reward="shiny" /> Shiny (+15%)</label>
-                  </div>
-                </div>
-              </div>
-
-              <div class="save-bar autosave">
-                <span class="hint-text save-state" id="cfgHint" role="status" aria-live="polite"></span>
-                <button type="button" class="btn primary hidden" id="btnSaveCfg" disabled>Salvar alterações</button>
               </div>
             </div>
 
-            <div class="card" id="preyCollectCard" data-card="prey">
+            <div class="card" id="captureCard" data-card="capture" data-config-group="farm">
+              <h3>Captura e cura</h3>
+              <div class="cfg-zone">
+                <div class="toggle-list">
+                  <label class="toggle-item with-sub"><input type="checkbox" id="cCaidos" /><span class="toggle-copy"><span>Capturar Pokémon caídos</span><span class="toggle-sub">O shiny é sorteado no arremesso: toda bola jogada é uma chance (funciona também no Modo Economia do jogo com 0% GPU)</span></span></label>
+                  <label class="toggle-item with-sub"><input type="checkbox" id="cBallEconomy" /><span class="toggle-copy"><span>Economizar Pokébolas</span><span class="toggle-sub warn">Pode deixar escapar shiny: o shiny é sorteado no arremesso e bola mais fraca segura menos. Desligado, todo Pokémon de nível alto recebe Ultra Ball.</span></span></label>
+                  <label class="toggle-item"><input type="checkbox" id="cNativeHeal" /> Usar cura e Revive do jogo</label>
+                  <label class="toggle-item"><input type="checkbox" id="cRevivePotionCombo" checked /> Usar Poção logo após Revive normal (205 = 10% HP)</label>
+                </div>
+                <div class="form-grid cfg-block">
+                  <div class="field"><label for="cBall">Bola dos arremessos</label>
+                    <select id="cBall">
+                      <option value="auto">Automática (pelo gold)</option>
+                      <option value="poke">Poké Ball</option>
+                      <option value="great">Great Ball</option>
+                      <option value="super">Super Ball</option>
+                      <option value="ultra">Ultra Ball</option>
+                      <option value="beast">Beast Ball</option>
+                    </select>
+                  </div>
+                  <div class="field"><label for="cBallMaxGoldPerThrow">Teto de gold por arremesso comum (0 = sem limite)</label><input type="number" id="cBallMaxGoldPerThrow" min="0" max="1000000" value="0" /></div>
+                </div>
+                <div class="chip-section" id="cfgChips">
+                  <div class="chip-group">
+                    <div class="chip-group-head">
+                      <span>Poções usadas no Auto-Heal</span>
+                      <span class="hint-text" id="activePotionsHint"></span>
+                    </div>
+                    <div class="chip-row">
+                      <label class="pill-chk"><input type="checkbox" data-potion="200" /> Small</label>
+                      <label class="pill-chk"><input type="checkbox" data-potion="201" /> Great</label>
+                      <label class="pill-chk"><input type="checkbox" data-potion="202" /> Ultra</label>
+                      <label class="pill-chk"><input type="checkbox" data-potion="203" /> Hyper</label>
+                      <label class="pill-chk"><input type="checkbox" data-potion="204" /> Ultimate</label>
+                      <label class="pill-chk"><input type="checkbox" data-potion="70070" /> Golden</label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card" id="buyCard" data-card="buy" data-config-group="purchases">
+              <h3>Compras e reservas</h3>
+              <div class="cfg-zone">
+                <div class="toggle-list">
+                  <label class="toggle-item"><input type="checkbox" id="cRestock" /> Repor itens no mercado</label>
+                  <div class="dep-block">
+                    <p class="hint-text" id="restockActivity"></p>
+                    <div class="form-grid">
+                      <div class="field"><label for="cTargetBalls">Manter bolas até</label><input type="number" id="cTargetBalls" min="10" step="10" /></div>
+                      <div class="field"><label for="cMinBalls">Comprar bolas abaixo de</label><input type="number" id="cMinBalls" min="1" step="10" placeholder="35% do alvo" /></div>
+                      <div class="field"><label for="cTargetPotions">Manter poções até</label><input type="number" id="cTargetPotions" min="0" step="10" /></div>
+                      <div class="field"><label for="cMinPotions">Comprar poções abaixo de</label><input type="number" id="cMinPotions" min="1" step="10" placeholder="35% do alvo" /></div>
+                      <div class="field"><label for="cRestockPotion">Poção para comprar</label>
+                        <select id="cRestockPotion">
+                          <option value="opt">Mais econômica (gold por HP)</option>
+                          <option value="0">Automático (1ª marcada)</option>
+                          <option value="200">Small Potion (50g)</option>
+                          <option value="201">Great Potion (150g)</option>
+                          <option value="202">Ultra Potion (400g)</option>
+                          <option value="203">Hyper Potion (800g)</option>
+                          <option value="204">Ultimate Potion (1.500g)</option>
+                          <option value="70070">Golden Potion</option>
+                        </select>
+                      </div>
+                      <div class="field"><label for="cTargetRevives">Manter revives até</label><input type="number" id="cTargetRevives" min="0" step="5" /></div>
+                      <div class="field"><label for="cMinRevives">Comprar revives abaixo de</label><input type="number" id="cMinRevives" min="1" step="5" placeholder="35% do alvo" /></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="cfg-group-title">Reserva</div>
+                <div class="form-grid">
+                  <div class="field"><label for="cReserve">Reserva mínima de gold</label><input type="number" id="cReserve" min="0" max="100000000" step="5000" /></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card" id="dailyCard" data-card="daily" data-config-group="routines">
+              <h3>Rotinas diárias e ovos</h3>
+              <div class="cfg-zone">
+                <div class="toggle-list">
+                  <label class="toggle-item"><input type="checkbox" id="cPass" /> Resgatar o passe diário</label>
+                  <label class="toggle-item"><input type="checkbox" id="cPrey" /> Rolar o Prey diário</label>
+                  <div class="dep-block">
+                    <label class="toggle-item">Escolha do Prey <select id="cPreySelection"><option value="unlocked">Hunt atual, depois melhor hunt liberada</option><option value="current">Só a espécie da hunt atual</option><option value="manual">Rolar e deixar a escolha manual</option></select></label>
+                  </div>
+                  <label class="toggle-item"><input type="checkbox" id="cIncubator" /> Chocar ovos da mochila nos slots livres</label>
+                  <div class="dep-block">
+                    <label class="toggle-item">Priorizar ovo <select id="cIncubatorFirst"><option value="shiny">Shiny</option><option value="p4">P4</option><option value="p3">P3</option><option value="p2">P2</option></select></label>
+                  </div>
+                  <label class="toggle-item"><input type="checkbox" id="cAutoCraftShinyEgg" checked /> Fabricar Ovo Shiny ao juntar 10 fragmentos</label>
+                </div>
+              </div>
+            </div>
+
+            <div class="card" id="autoEventsCard" data-card="autoEvents" data-config-group="routines">
+              <h3>Eventos automáticos</h3>
+              <div class="cfg-zone">
+                <div class="cfg-group-title">Raid e Showdown</div>
+                <div class="toggle-list">
+                  <label class="toggle-item"><input type="checkbox" id="cAutoRaidEnroll" /> Inscrever automaticamente na Raid (segunda 16h)</label>
+                  <label class="toggle-item"><input type="checkbox" id="cAutoRaidTeam" /> Enviar melhor equipe na Raid automaticamente (segunda)</label>
+                  <label class="toggle-item"><input type="checkbox" id="cAutoShowdownEnroll" /> Inscrever automaticamente no Showdown (quarta 20h)</label>
+                </div>
+                <div class="cfg-group-title">Místico, Boss e Safari</div>
+                <div class="toggle-list">
+                  <label class="toggle-item"><input type="checkbox" id="cAutoMisticoEnter" /> Entrar no Místico automaticamente quando disponível</label>
+                  <label class="toggle-item"><input type="checkbox" id="cAutoBossEnabled" /> Auto-Boss na rotação das 18h BRT</label>
+                  <div class="dep-block">
+                    <label class="toggle-item">Prêmio do Auto-Boss
+                      <select id="cAutoBossPrize" aria-label="Prêmio do Auto-Boss">
+                        <option value="mega">Fragmento Mega</option>
+                        <option value="tm">TM</option>
+                        <option value="tickets">Tickets</option>
+                      </select>
+                    </label>
+                  </div>
+                  <label class="toggle-item"><input type="checkbox" id="cAutoSafariSmart" /> Auto-Safari inteligente (6x tickets com buffs ativos)</label>
+                  <div class="dep-block">
+                    <label class="toggle-item">Reserva de Safari Tickets <input type="number" id="cAutoSafariReserveTickets" min="0" max="9999" value="0" /></label>
+                  </div>
+                </div>
+                <div class="cfg-group-title">Torre Eterna</div>
+                <div class="toggle-list">
+                  <label class="toggle-item"><input type="checkbox" id="cAutoTowerEnabled" /> Auto-Torre Eterna diária (1x/dia, 18h BRT)</label>
+                  <div class="dep-block">
+                    <label class="toggle-item">Alvo da Torre
+                      <select id="cAutoTowerTarget" aria-label="Alvo da Auto-Torre Eterna">
+                        <option value="auto">Alvo seguro (auto)</option>
+                        <option value="10">Andar 10 (1 token)</option>
+                        <option value="20">Andar 20 (2 tokens)</option>
+                        <option value="30">Andar 30 (3 tokens)</option>
+                        <option value="40">Andar 40 (4 tokens)</option>
+                        <option value="50">Andar 50 (5 tokens)</option>
+                        <option value="60">Andar 60 (6 tokens)</option>
+                        <option value="100">Torre inteira 100 (10 tokens)</option>
+                      </select>
+                    </label>
+                    <label class="toggle-item"><input type="checkbox" id="cAutoTowerTeamSwap" checked /> Reordenar equipe automaticamente na Torre (HP e matchup)</label>
+                    <label class="toggle-item"><input type="checkbox" id="cAutoTowerAvoidNearReset" checked /> Evitar entrar na Torre faltando &lt; 30 min para virar 18h</label>
+                    <label class="toggle-item">Reservar Boss Tokens mínimos para Raid <input type="number" id="cAutoTowerReserveTokens" min="0" max="999" value="0" style="width:72px;" aria-label="Reservar Boss Tokens mínimos" /></label>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card" id="teamCard" data-card="team" data-config-group="team">
+              <h3>Equipe e PvP</h3>
+              <div class="cfg-zone">
+                <div class="cfg-group-title">Equipe</div>
+                <div class="toggle-list">
+                  <label class="toggle-item"><input type="checkbox" id="cAutoTeamManage" /> Auto-gestão da equipe (teto Nv+5 exceto Starter / HP baixo / fraqueza)</label>
+                  <label class="toggle-item"><input type="checkbox" id="cAutoSeasonalSwap" /> Auto-troca para Pokémon do Dia Sazonal (Mapa)</label>
+                </div>
+                <div class="cfg-group-title">PvP ranqueado</div>
+                <div class="toggle-list">
+                  <label class="toggle-item with-sub"><input type="checkbox" id="cPvpQueue" /><span class="toggle-copy"><span>Ficar na fila do PvP ranqueado</span><span class="toggle-sub">Entra na fila e volta depois de cada partida, respeitando a espera do jogo. Funciona sem VIP; o resultado de cada partida vai para o registro.</span></span></label>
+                  <div class="dep-block">
+                    <label class="toggle-item with-sub"><input type="checkbox" id="cPvpMonitor" checked /><span class="toggle-copy"><span>Monitor de PvP: parar a fila se começar a perder demais</span><span class="toggle-sub">Vitória rende mais PR do que a derrota tira (cerca de +13 e -9). O monitor calcula, com as partidas da sessão, quantas derrotas seguidas já passam do normal e para a fila antes do prejuízo crescer. Para recomeçar, desligue e ligue a fila.</span></span></label>
+                    <div class="dep-block">
+                      <div class="field"><label for="cPvpMonitorLevel">Sensibilidade do monitor de PvP</label>
+                        <select id="cPvpMonitorLevel">
+                          <option value="cauteloso">Cauteloso (para cedo)</option>
+                          <option value="equilibrado" selected>Equilibrado</option>
+                          <option value="tolerante">Tolerante (aguenta mais sequência ruim)</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card" id="econCard" data-card="econ" data-config-group="economy">
+              <h3>Otimização e economia</h3>
+              <div class="cfg-zone">
+                <div class="toggle-list">
+                  <label class="toggle-item"><input type="checkbox" id="cAutoSacrificeRedeem" /> Resgatar barra de Sacrifício automaticamente</label>
+                  <div class="dep-block">
+                    <label class="toggle-item">Pontos mínimos para resgatar
+                      <select id="cAutoSacrificeMinPts" aria-label="Pontos mínimos do Auto-Sacrifício">
+                        <option value="50">50 pts (8h)</option>
+                        <option value="125">125 pts (24h)</option>
+                        <option value="250">250 pts (60h)</option>
+                        <option value="500">500 pts (144h)</option>
+                        <option value="1000">1.000 pts (336h)</option>
+                      </select>
+                    </label>
+                  </div>
+                  <label class="toggle-item"><input type="checkbox" id="cAutoOferendaOnFull" /> Girar Oferenda com 5 Pokémon elegíveis do mesmo tipo quando o Depot estiver em alerta</label>
+                  <div class="dep-block">
+                    <p class="hint-text" id="autoOferendaActivity"></p>
+                  </div>
+                  <label class="toggle-item"><input type="checkbox" id="cAutoOptimizeGear" /> Equipar melhor Bicicleta e otimizar Casas</label>
+                  <label class="toggle-item"><input type="checkbox" id="cAutoOutlandTier" /> Subir tier da Outland automaticamente ao atingir o nível</label>
+                  <label class="toggle-item"><input type="checkbox" id="cAutoExtendListings" /> Renovar anúncios do mercado antes de expirar</label>
+                </div>
+              </div>
+            </div>
+
+            <div class="card" id="livesCard" data-card="lives" data-config-group="lives">
+              <h3>Lives</h3>
+              <div class="cfg-zone">
+                <div class="cfg-group-title">Coleta</div>
+                <div class="toggle-list">
+                  <label class="toggle-item"><input type="checkbox" id="cLives" /> Coletar recompensas de lives</label>
+                  <label class="toggle-item with-sub"><input type="checkbox" id="cLiveStreak" /><span class="toggle-copy"><span>Contar a sequência de lives (Twitch)</span><span class="toggle-sub">Assiste os primeiros 15 min de cada live no player real da Twitch, invisível, em 160p e sem som</span></span></label>
+                  <label class="toggle-item"><input type="checkbox" id="cLiveFollow" /> Seguir automaticamente os canais das lives</label>
+                </div>
+                <div class="cfg-group-title">Buffs</div>
+                <div class="toggle-list">
+                  <label class="toggle-item"><input type="checkbox" id="cLiveSmart" /> Balancear buffs das lives até a meta</label>
+                  <label class="toggle-item"><input type="checkbox" id="cLiveSyncPlatforms" /> Sincronizar ordem dos buffs entre Kick e Twitch</label>
+                </div>
+                <div class="form-grid cfg-block">
+                  <div class="field"><label for="cLiveTargetHours">Meta por buff (lives)</label>
+                    <select id="cLiveTargetHours">
+                      <option value="0.5">30 min (só manter ligado)</option>
+                      <option value="3">3 horas por buff</option>
+                      <option value="6">6 horas por buff</option>
+                      <option value="12">12 horas por buff</option>
+                      <option value="24">24 horas (1 dia por buff)</option>
+                      <option value="48">48 horas (2 dias por buff)</option>
+                      <option value="72">72 horas (3 dias por buff)</option>
+                      <option value="168">168 horas (7 dias por buff)</option>
+                    </select>
+                  </div>
+                  <div class="field"><label for="cLiveTier">Pacote das lives</label>
+                    <select id="cLiveTier">
+                      <option value="smart">Inteligente (preenche a meta)</option>
+                      <option value="cheapest">Mais barato (1h)</option>
+                      <option value="largest">Maior que couber (até 10h)</option>
+                      <option value="1h">Priorizar 1h</option>
+                      <option value="3h">Priorizar 3h</option>
+                      <option value="5h">Priorizar 5h</option>
+                      <option value="10h">Priorizar 10h</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="chip-section">
+                  <div class="chip-group">
+                    <div class="chip-group-head">
+                      <span>Buffs padrão na Twitch</span>
+                      <span class="hint-text">estacam juntos</span>
+                    </div>
+                    <div class="chip-row">
+                      <label class="pill-chk tw"><input type="checkbox" data-tw-reward="xp" /> XP (+15%)</label>
+                      <label class="pill-chk tw"><input type="checkbox" data-tw-reward="captura" /> Captura (+15%)</label>
+                      <label class="pill-chk tw"><input type="checkbox" data-tw-reward="shiny" /> Shiny (+15%)</label>
+                    </div>
+                  </div>
+                  <div class="chip-group">
+                    <div class="chip-group-head">
+                      <span>Buffs padrão na Kick</span>
+                      <span class="hint-text">estacam com Twitch</span>
+                    </div>
+                    <div class="chip-row">
+                      <label class="pill-chk kk"><input type="checkbox" data-kk-reward="xp" /> XP (+15%)</label>
+                      <label class="pill-chk kk"><input type="checkbox" data-kk-reward="captura" /> Captura (+15%)</label>
+                      <label class="pill-chk kk"><input type="checkbox" data-kk-reward="shiny" /> Shiny (+15%)</label>
+                    </div>
+                  </div>
+                </div>
+                <div class="cfg-group-title">Canais</div>
+                <div class="form-grid">
+                  <div class="field"><label for="cLiveMaxTw">Lives Twitch</label><input type="number" id="cLiveMaxTw" min="1" max="12" /></div>
+                  <div class="field"><label for="cLiveMaxKk">Lives Kick</label><input type="number" id="cLiveMaxKk" min="1" max="12" /></div>
+                  <div class="field"><label for="cLiveCustomTw">Canais extras Twitch</label><input type="text" id="cLiveCustomTw" placeholder="ex: canal1, canal2" /></div>
+                  <div class="field"><label for="cLiveCustomKk">Canais extras Kick</label><input type="text" id="cLiveCustomKk" placeholder="ex: canal1, canal2" /></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card" id="linkCard" data-card="link" data-config-group="system">
+              <h3>Conexão e modo economia</h3>
+              <div class="cfg-zone">
+                <div class="toggle-list">
+                  <label class="toggle-item with-sub" title="Corta o feed de campo no servidor no modo Headless (economiza banda, mas o bot passa a achar os caídos pelos eventos de batalha e pode perder alguns; no jogo embutido o Modo Economia visual já preserva a captura com 0% GPU)"><input type="checkbox" id="cEconomy" /><span class="toggle-copy"><span>Ativar economia do servidor</span><span class="toggle-sub warn">Limita: corta o feed de campo no Headless e acha os caídos pelo fallback de batalha (pode perder alguns)</span></span></label>
+                  <label class="toggle-item with-sub"><input type="checkbox" id="cEconomyPingOnly" /><span class="toggle-copy"><span>Só enviar ping no modo economia</span><span class="toggle-sub warn">Limita: pausa captura, restock, passe, prey e /hunt (mantém só a conexão viva e as lives)</span></span></label>
+                  <label class="toggle-item"><input type="checkbox" id="cStandby" /> Entrar em espera no erro 4001</label>
+                </div>
+                <div class="mode-warn-box" id="cfgModeWarnBox"></div>
+              </div>
+            </div>
+
+
+            <div class="card" id="preyCollectCard" data-card="prey" data-config-group="farm">
               <h3>Prey por Região &amp; Auto-Coleção</h3>
               <div class="util-subblock">
                 <div class="util-subhead">
@@ -994,7 +1090,7 @@
               </div>
             </div>
 
-            <div class="card" id="utilitiesCard" data-card="utilities">
+            <div class="card" id="utilitiesCard" data-card="utilities" data-config-group="economy">
               <h3>Sacrifício, Refino &amp; Utilidades</h3>
               <details class="util-acc" open>
                 <summary>Sacrifício &amp; Oferenda (5/5)</summary>
@@ -1123,7 +1219,7 @@
               </details>
             </div>
 
-            <div class="card" id="trainerCard" data-card="trainer">
+            <div class="card" id="trainerCard" data-card="trainer" data-config-group="team">
               <div class="card-head-row">
                 <h3>Treinador (Exp. Share, Casas e Equipe)</h3>
                 <span class="scope-badge" id="trainerBadge">0 Exp. Share · 0 Casa</span>
@@ -1158,7 +1254,7 @@
               <ul class="trainer-queue" id="trainerQueueList"></ul>
             </div>
 
-            <div class="card" data-card="auction">
+            <div class="card" data-card="auction" data-config-group="economy">
               <h3>Leilão dos Banidos</h3>
               <form id="auctionSearchForm" class="auction-controls">
                 <input id="auctionSearch" placeholder="Buscar Pokémon" aria-label="Buscar Pokémon no leilão" maxlength="40" />
@@ -1175,7 +1271,7 @@
               <div class="hint-text" id="auctionStatus" role="status"></div>
             </div>
 
-            <div class="card" id="sniperCard" data-card="sniper">
+            <div class="card" id="sniperCard" data-card="sniper" data-config-group="economy">
               <div class="card-head-row">
                 <h3>Sniper do Mercado (Gold e Gemas)</h3>
                 <span class="scope-badge" id="sniperSaldoBadge">Gold 0 · Gemas 0</span>
@@ -1221,7 +1317,12 @@
                 <button type="button" class="btn sm primary" id="btnSniperAdd">Adicionar</button>
                 <button type="button" class="btn sm hidden" id="btnSniperCancelEdit">Cancelar edição</button>
               </div>
-              <ul class="sniper-rules" id="sniperRulesList"></ul>
+              <details class="util-acc" id="sniperRulesAcc">
+                <summary>Regras de snipe <span class="own-listings-badge" id="sniperRulesCount"></span></summary>
+                <div class="util-acc-body">
+                  <ul class="sniper-rules" id="sniperRulesList"></ul>
+                </div>
+              </details>
               <ul class="sniper-hits" id="sniperHitsList"></ul>
               <details class="util-acc" id="ownListingsAcc" style="margin-top:8px;">
                 <summary>Meus Anúncios &amp; Wiki Economia <span class="own-listings-badge" id="ownListingsCount"></span></summary>
@@ -1783,8 +1884,9 @@
             <div class="wv-body" id="wv-body-1">
               <div class="wv-placeholder" id="wv-ph-1">
                 <div class="stage-live" id="stageLive-1"></div>
-                <div class="wv-placeholder-title" id="phTitle-1">Conta 1 · Modo Headless</div>
+                <div class="wv-placeholder-title" id="phTitle-1">Conta 1 · Segundo plano</div>
                 <div class="wv-placeholder-sub" id="phSub-1">Aguardando dados da conta.</div>
+                <button type="button" class="btn primary wv-open-game" data-slot-act="game" data-slot="1" data-icon="gamepad">Abrir jogo</button>
                 <div class="wv-placeholder-stats" id="phStats-1"></div>
               </div>
             </div>
@@ -1823,8 +1925,9 @@
             <div class="wv-body" id="wv-body-2">
               <div class="wv-placeholder" id="wv-ph-2">
                 <div class="stage-live" id="stageLive-2"></div>
-                <div class="wv-placeholder-title" id="phTitle-2">Conta 2 · Modo Headless</div>
+                <div class="wv-placeholder-title" id="phTitle-2">Conta 2 · Segundo plano</div>
                 <div class="wv-placeholder-sub" id="phSub-2">Aguardando dados da conta.</div>
+                <button type="button" class="btn primary wv-open-game" data-slot-act="game" data-slot="2" data-icon="gamepad">Abrir jogo</button>
                 <div class="wv-placeholder-stats" id="phStats-2"></div>
               </div>
             </div>
@@ -1865,6 +1968,7 @@
                 <div class="stage-live" id="stageLive-3"></div>
                 <div class="wv-placeholder-title" id="phTitle-3">Conta 3 · Offline</div>
                 <div class="wv-placeholder-sub" id="phSub-3">Aguardando dados da conta.</div>
+                <button type="button" class="btn primary wv-open-game" data-slot-act="game" data-slot="3" data-icon="gamepad">Abrir jogo</button>
                 <div class="wv-placeholder-stats" id="phStats-3"></div>
               </div>
             </div>
@@ -1905,6 +2009,7 @@
                 <div class="stage-live" id="stageLive-4"></div>
                 <div class="wv-placeholder-title" id="phTitle-4">Conta 4 · Offline</div>
                 <div class="wv-placeholder-sub" id="phSub-4">Aguardando dados da conta.</div>
+                <button type="button" class="btn primary wv-open-game" data-slot-act="game" data-slot="4" data-icon="gamepad">Abrir jogo</button>
                 <div class="wv-placeholder-stats" id="phStats-4"></div>
               </div>
             </div>
@@ -2066,10 +2171,13 @@
           <span class="scope-badge all" id="settingsAppScope">Neste aplicativo</span>
         </div>
         <div class="settings-groups" id="settingsGroups" aria-label="Categorias de automação">
-          <button type="button" class="btn sm" data-settings-group="farm">Farm e captura</button>
-          <button type="button" class="btn sm" data-settings-group="purchases">Compras e limites</button>
-          <button type="button" class="btn sm" data-settings-group="routines">Rotinas</button>
+          <button type="button" class="btn sm" data-settings-group="farm">Farm e hunt</button>
+          <button type="button" class="btn sm" data-settings-group="purchases">Compras e reservas</button>
+          <button type="button" class="btn sm" data-settings-group="routines">Rotinas e eventos</button>
+          <button type="button" class="btn sm" data-settings-group="team">Equipe e PvP</button>
+          <button type="button" class="btn sm" data-settings-group="economy">Mercado e economia</button>
           <button type="button" class="btn sm" data-settings-group="lives">Lives</button>
+          <button type="button" class="btn sm" data-settings-group="system">Conexão</button>
           <button type="button" class="btn sm" data-settings-group="profiles">Perfis</button>
         </div>
         <div class="settings-results" id="settingsResults" hidden></div>

@@ -356,7 +356,7 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
 
     if (config.liveEnabled && (!config.liveTwitchToken || !config.liveKickToken) && !options.disableBrowserProfileSync) {
         try {
-            const synced = await trySilentProfileCookieSync({ cwd: options.cwd || process.cwd() });
+            const synced = await trySilentProfileCookieSync({ cwd: options.cwd || process.cwd(), forceIsolatedProfile: true });
             if (synced) {
                 if (synced.twitchToken && !config.liveTwitchToken) config.liveTwitchToken = synced.twitchToken;
                 if (synced.twitchDeviceId && !config.liveTwitchDeviceId) config.liveTwitchDeviceId = synced.twitchDeviceId;

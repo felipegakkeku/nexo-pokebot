@@ -20,6 +20,24 @@
     };
     const esc = (s) => escapeHtml(s).replace(/"/g, '&quot;');
     const RUNNING = new Set(['connected', 'bridge']);
+    // Colore os dados do Pokémon nas linhas de evento (ouro, potencial, IV, Q, N, nível). Recebe texto cru e devolve HTML seguro.
+    const EV_TOKENS = /(Vendido por )([\d.,]+(?:\s?[a-zA-ZçãéÇ]+)?)|\b(P[1-9])\b|\bIV (\d+)|\bQ ([\d.,]+)|\bN ([\d.,]+)|\(Nv (\d+)\)|\b(venceu|perdeu)\b|\(([+-]\d+)\)|(\d+)V (\d+)D/g;
+    function evTextHtml(text) {
+        const safe = escapeHtml(text);
+        return safe.replace(EV_TOKENS, (m, sold, gold, pot, iv, q, n, lv, res, dl, w, l) => {
+            if (sold) return `${sold}<b class="ev-gold">${gold}</b>`;
+            if (pot) return `<b class="ev-pot ev-${pot.toLowerCase()}">${pot}</b>`;
+            if (iv) { const v = Number(iv); return `IV <b class="ev-iv ${v >= 160 ? 'top' : v >= 120 ? 'hi' : v >= 80 ? 'mid' : 'lo'}">${iv}</b>`; }
+            if (q) return `Q <b class="ev-q">${q}</b>`;
+            if (n) return `N <b class="ev-n">${n}</b>`;
+            if (lv) return `(Nv <b class="ev-lv">${lv}</b>)`;
+            if (res) return `<b class="${res === 'venceu' ? 'ev-win' : 'ev-loss'}">${res === 'venceu' ? '✓ venceu' : '✗ perdeu'}</b>`;
+            if (dl) return `(<b class="${dl.startsWith('+') ? 'ev-win' : 'ev-loss'}">${dl}</b>)`;
+            if (w !== undefined) return `<b class="ev-win">✓ ${w}</b> <b class="ev-loss">✗ ${l}</b>`;
+            return m;
+        });
+    }
+
 
     // ===== utilitários =====
     function fmtCompact(n) {
@@ -49,8 +67,11 @@
     const isEmbedded = (acc) => webviews.has(acc);
 
     // ===== S15: histórico curto para as minicurvas =====
-    const HIST_EVERY_MS = 30_000;
-    const HIST_MAX = 60;
+    // Amostra a cada 10 s (30 min de janela) e calcula as taxas numa janela móvel de 60 s,
+    // para a curva andar de forma contínua em vez de saltar a cada 30 s.
+    const HIST_EVERY_MS = 10_000;
+    const HIST_MAX = 180;
+    const HIST_RATE_WINDOW_MS = 60_000;
     const hist = { 1: [], 2: [], 3: [], 4: [] };
     function sampleHistory() {
         const now = Date.now();
@@ -65,13 +86,16 @@
             const kills = Number(st.kills || 0);
             const captures = Number(st.captures || 0);
             if (last && (xp < last.xp || kills < last.kills || captures < last.captures)) list.length = 0; // sessão zerada
-            const prev = list[list.length - 1];
+            // Referência: a amostra mais recente com pelo menos 60 s de idade (ou a mais antiga disponível).
+            let prev = list[0] || null;
+            for (let i = list.length - 1; i >= 0; i--) {
+                if (now - list[i].t >= HIST_RATE_WINDOW_MS) { prev = list[i]; break; }
+            }
             const h = prev ? (now - prev.t) / 3_600_000 : 0;
-            const dKills = prev ? kills - prev.kills : 0;
             const dCaps = prev ? captures - prev.captures : 0;
-            const capPerKill = dKills > 0
-                ? (dCaps / dKills) * 100
-                : (kills > 0 ? Number(st.capturePerKillPct ?? ((captures / kills) * 100)) : 0);
+            // Taxa acumulada da sessão (capturas ÷ abates): a mesma conta do número "x% / abate" do card.
+            // Misturar a taxa do intervalo com a acumulada fazia 1 captura virar vários picos na curva.
+            const capPerKill = kills > 0 ? (captures / kills) * 100 : 0;
             list.push({
                 t: now, xp, gold, kills, captures,
                 xpRate: prev && h > 0 ? (xp - prev.xp) / h : Number(st.xpPerHour || 0),
@@ -82,21 +106,57 @@
             if (list.length > HIST_MAX) list.shift();
         }
     }
+    // Curva suave: reduz para no máximo 48 pontos (média por faixa) e liga com spline monótona,
+    // que não ultrapassa os valores reais. O traço termina num ponto que marca o valor atual.
+    const SPARK_MAX_POINTS = 48;
     function sparkSvg(values, cls = '') {
-        const vals = values.filter((v) => Number.isFinite(v));
+        let vals = values.filter((v) => Number.isFinite(v));
         if (vals.length < 2) return `<svg class="spark ${cls} empty" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="26" x2="100" y2="26"/></svg>`;
+        if (vals.length > SPARK_MAX_POINTS) {
+            const step = vals.length / SPARK_MAX_POINTS;
+            vals = Array.from({ length: SPARK_MAX_POINTS }, (_, i) => {
+                const from = Math.floor(i * step);
+                const to = Math.max(from + 1, Math.floor((i + 1) * step));
+                const slice = vals.slice(from, to);
+                return slice.reduce((a, b) => a + b, 0) / slice.length;
+            });
+        }
         const min = Math.min(0, ...vals);
         const max = Math.max(...vals);
         const span = max - min || 1;
-        const pts = vals.map((v, i) => `${((i / (vals.length - 1)) * 100).toFixed(1)},${(26 - ((v - min) / span) * 23).toFixed(1)}`);
-        return `<svg class="spark ${cls}" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><path class="spark-area" d="M0,28 L${pts.join(' L')} L100,28 Z"/><polyline points="${pts.join(' ')}"/></svg>`;
+        const xs = vals.map((_, i) => (i / (vals.length - 1)) * 100);
+        const ys = vals.map((v) => 26 - ((v - min) / span) * 23);
+        // tangentes de Fritsch-Carlson (monótona)
+        const n = vals.length;
+        const dx = xs.slice(1).map((x, i) => x - xs[i]);
+        const m = ys.slice(1).map((y, i) => (y - ys[i]) / dx[i]);
+        const t = new Array(n);
+        t[0] = m[0];
+        t[n - 1] = m[n - 2];
+        for (let i = 1; i < n - 1; i++) t[i] = m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2;
+        for (let i = 0; i < n - 1; i++) {
+            if (m[i] === 0) { t[i] = 0; t[i + 1] = 0; continue; }
+            const a = t[i] / m[i];
+            const b = t[i + 1] / m[i];
+            const h = Math.hypot(a, b);
+            if (h > 3) { t[i] = (3 * a / h) * m[i]; t[i + 1] = (3 * b / h) * m[i]; }
+        }
+        const f = (v) => v.toFixed(1);
+        let d = `M${f(xs[0])},${f(ys[0])}`;
+        for (let i = 0; i < n - 1; i++) {
+            const w = dx[i] / 3;
+            d += ` C${f(xs[i] + w)},${f(ys[i] + t[i] * w)} ${f(xs[i + 1] - w)},${f(ys[i + 1] - t[i + 1] * w)} ${f(xs[i + 1])},${f(ys[i + 1])}`;
+        }
+        return `<svg class="spark ${cls}" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><path class="spark-area" d="${d} L100,28 L0,28 Z"/><path class="spark-line" d="${d}"/></svg>`;
     }
     function trendOf(acc, key) {
         const list = hist[acc];
-        if (list.length < 4) return 0;
-        const recent = list.slice(-3).reduce((a, b) => a + b[key], 0) / 3;
-        const older = list.slice(-8, -3);
-        if (!older.length) return 0;
+        if (list.length < 6) return 0;
+        const now = list[list.length - 1].t;
+        const recentList = list.filter((p) => now - p.t <= 120_000);
+        const older = list.filter((p) => now - p.t > 120_000 && now - p.t <= 480_000);
+        if (!recentList.length || !older.length) return 0;
+        const recent = recentList.reduce((a, b) => a + b[key], 0) / recentList.length;
         const base = older.reduce((a, b) => a + b[key], 0) / older.length;
         if (!base) return 0;
         return (recent - base) / Math.abs(base);
@@ -121,33 +181,42 @@
         const capPctTxt = capPct !== null ? `${String(Number(capPct.toFixed(1))).replace('.', ',')}%` : '-';
         const capPerHour = Number(st.uptimeSec || 0) > 0 ? Math.round(caps / (Number(st.uptimeSec) / 3600)) : 0;
         const kpcTxt = st.killsPerCapture > 0
-            ? `1 a cada ${String(st.killsPerCapture).replace('.', ',')} abates`
+            ? `Média de ${String(st.killsPerCapture).replace('.', ',')} abates por captura`
             : (kills > 0 ? 'sem capturas ainda' : 'aguardando abates');
+        const secPerCap = caps > 0 && Number(st.uptimeSec || 0) > 0 ? Number(st.uptimeSec) / caps : 0;
+        const timePerCapTxt = secPerCap > 0
+            ? (secPerCap >= 3600
+                ? `${Math.floor(secPerCap / 3600)}h${String(Math.floor((secPerCap % 3600) / 60)).padStart(2, '0')}min`
+                : (secPerCap >= 60 ? `${Math.floor(secPerCap / 60)}min${String(Math.round(secPerCap % 60)).padStart(2, '0')}s` : `${Math.round(secPerCap)}s`))
+            : '';
         const own = Array.isArray(s.ownShinies) ? s.ownShinies.slice(0, 3) : [];
         const missed = Number(st.shiniesMissed || 0);
-        const sig = `${acc}|${st.xpPerHour}|${st.xpTrainerPerHour}|${gold}|${caps}|${kills}|${st.capturePerKillPct}|${st.killsPerCapture}|${st.shiniesCaptured}|${st.shiniesSeen}|${missed}|${list.length}|${list[list.length - 1]?.t || 0}|${own.map((o) => o.ts).join(',')}`;
-        return { acc, st, list, gold, caps, capPctTxt, capPerHour, kpcTxt, own, missed, sig };
+        const sig = `${acc}|${st.xpGained}|${st.spentGold}|${st.ballsThrown}|${st.xpPerHour}|${st.xpTrainerPerHour}|${gold}|${caps}|${kills}|${st.capturePerKillPct}|${st.killsPerCapture}|${st.shiniesCaptured}|${st.shiniesSeen}|${missed}|${timePerCapTxt}|${list.length}|${list[list.length - 1]?.t || 0}|${own.map((o) => o.ts).join(',')}`;
+        return { acc, st, list, gold, caps, capPctTxt, capPerHour, kpcTxt, timePerCapTxt, own, missed, sig };
     }
     function heroHtml(d, { shiny = true, graphs = true } = {}) {
-        const { acc, st, list, gold, caps, capPctTxt, capPerHour, kpcTxt, own, missed } = d;
+        const { acc, st, list, gold, caps, capPctTxt, capPerHour, kpcTxt, timePerCapTxt, own, missed } = d;
         const graph = (key, tone) => graphs ? sparkSvg(list.map((point) => point[key]), tone) : '';
         return `
-          <div class="hero xp" title="XP do Pokémon por hora desde o início da sessão. A curva mostra o ritmo a cada 30 s.">
+          <div class="hero xp" title="XP do Pokémon por hora desde o início da sessão. A curva mostra o ritmo, atualizada a cada 10 s.">
             <div class="hero-top"><span class="hero-lbl">${IC('zap')}XP por hora</span>${trendHtml(trendOf(acc, 'xpRate'))}</div>
             <div class="hero-val">${fmtCompact(st.xpPerHour)}</div>
             <div class="hero-sub">Treinador ${fmtCompact(st.xpTrainerPerHour)}/h</div>
+            <div class="hero-sub hero-sess">Sessão <b>${fmtCompact(st.xpGained)}</b> · treinador +${fmtCompact(st.xpTrainerGained || 0)}</div>
             ${graph('xpRate', 'xp')}
           </div>
           <div class="hero gold ${gold < 0 ? 'neg' : 'pos'}" title="Ouro ganho menos o gasto em itens, por hora.">
             <div class="hero-top"><span class="hero-lbl">${IC('coins')}Lucro por hora</span>${trendHtml(trendOf(acc, 'goldRate'))}</div>
             <div class="hero-val">${signed(gold)}</div>
             <div class="hero-sub">Já descontado o gasto em itens</div>
+            <div class="hero-sub hero-sess">Sessão <b>${signed(Number(st.netGold ?? st.goldGained ?? 0))}</b> · bruto +${fmtCompact(st.goldGained || 0)} · gasto ${fmtCompact(st.spentGold || 0)}</div>
             ${graph('goldRate', gold < 0 ? 'neg' : 'gold')}
           </div>
-          <div class="hero catch" title="Capturas na sessão e taxa de capturas por abate. A curva mostra a variação de capturas por abate a cada 30 s.">
+          <div class="hero catch" title="Capturas na sessão e taxa de capturas por abate. A curva mostra a taxa de capturas por abate da sessão, atualizada a cada 10 s.">
             <div class="hero-top"><span class="hero-lbl">${IC('pokeball')}Capturas</span>${trendHtml(trendOf(acc, 'capPerKill'))}</div>
             <div class="hero-val">${fmtCompact(caps)}<span class="hero-rate-pill" title="Capturas por abate">${capPctTxt} / abate</span></div>
             <div class="hero-sub">${kpcTxt}${capPerHour > 0 ? ` · ${fmtCompact(capPerHour)}/h` : ''}</div>
+            <div class="hero-sub hero-sess">${timePerCapTxt ? `Tempo por captura ${timePerCapTxt} · ` : ''}${fmtCompact(st.ballsThrown || 0)} bolas</div>
             ${graph('capPerKill', 'catch')}
           </div>
           ${shiny ? `<div class="hero shiny${missed ? ' has-miss' : ''}" title="Shinies capturados e vistos nesta sessão.">
@@ -389,7 +458,6 @@
         <button type="button" class="sl-cb-btn" data-sl-act="restock" title="Repor bolas, poções e revives">Repor itens</button>
         <button type="button" class="sl-cb-btn" data-sl-act="center" title="Ir ao Centro Pokémon">Centro</button>
         <button type="button" class="sl-cb-btn" data-sl-act="prey" title="Rolar ou escolher Prey">Prey</button>
-        <button type="button" class="sl-cb-btn sl-cb-primary" data-sl-act="game" title="Abrir jogo embutido desta conta">Abrir jogo</button>
         <button type="button" class="sl-cb-btn" data-sl-opt="swap" aria-pressed="false" title="Inverte Eventos e Buffs/Drops de lado">Inverter</button>
         <button type="button" class="sl-cb-btn" data-sl-opt="stack" aria-pressed="false" title="Alterna entre 2 colunas ou 1 coluna">1 coluna</button>
       </div>
@@ -403,7 +471,7 @@
           <div class="sl-kpis">
             <div class="sl-kpi xp"><span>${IC('zap')}XP/h</span><b data-k="xp"></b><i data-k="xpSpark"></i></div>
             <div class="sl-kpi gold"><span>${IC('coins')}Lucro/h</span><b data-k="gold"></b><i data-k="goldSpark"></i></div>
-            <div class="sl-kpi catch"><span>${IC('pokeball')}Capturas</span><b data-k="captures"></b><small data-k="capturesSub"></small><i data-k="capSpark"></i></div>
+            <div class="sl-kpi catch"><span>${IC('pokeball')}Capturas</span><b data-k="captures"></b><small data-k="capturesSub"></small><small data-k="capturesSub2"></small><i data-k="capSpark"></i></div>
             <div class="sl-kpi kills"><span>${IC('swords')}Abates</span><b data-k="kills"></b><small data-k="killsSub"></small></div>
             <div class="sl-kpi shiny"><span>${IC('sparkles')}Shinies</span><b data-k="shiny"></b><small data-k="shinySub"></small></div>
           </div>
@@ -457,7 +525,6 @@
             if (act === 'restock') void sendAction('restock-now', {}, acc);
             else if (act === 'center') void sendAction('go-center', {}, acc);
             else if (act === 'prey') void sendAction('roll-prey', {}, acc);
-            else if (act === 'game') void runAccountAction(acc, 'game');
             return;
         }
         const slOpt = ev.target.closest?.('[data-sl-opt]');
@@ -531,7 +598,14 @@
         const hpEl = q('.sl-poke-hp');
         if (nameEl.textContent !== name) nameEl.textContent = name;
         if (hpEl.textContent !== hpText) hpEl.textContent = hpText;
-        const set = (k, v) => { const el = host.querySelector(`[data-k="${k}"]`); if (el && el.innerHTML !== v) el.innerHTML = v; };
+        const set = (k, v) => {
+            const el = host.querySelector(`[data-k="${k}"]`);
+            if (!el || el.innerHTML === v) return;
+            const had = el.innerHTML !== '';
+            el.innerHTML = v;
+            // destaque curto no número que mudou (CSS alterna entre dois nomes para reiniciar sem reflow)
+            if (had && el.tagName === 'B' && el.parentElement) el.parentElement.dataset.fl = el.parentElement.dataset.fl === 'a' ? 'b' : 'a';
+        };
         const fmtSlUptime = (sec) => {
             const sn = Math.max(0, Math.floor(Number(sec) || 0));
             const h = Math.floor(sn / 3600);
@@ -546,6 +620,14 @@
         const capPerHour = Number(st.uptimeSec || 0) > 0 ? Math.round((Number(st.captures || 0)) / (Number(st.uptimeSec) / 3600)) : 0;
         set('captures', fmtCompact(st.captures));
         set('capturesSub', `${slCapPctVal}/abate${capPerHour > 0 ? ` · ${fmtCompact(capPerHour)}/h` : ''}`);
+        {
+            const secPerCap = Number(st.captures || 0) > 0 && Number(st.uptimeSec || 0) > 0 ? Number(st.uptimeSec) / Number(st.captures) : 0;
+            const tpc = secPerCap >= 3600
+                ? `${Math.floor(secPerCap / 3600)}h${String(Math.floor((secPerCap % 3600) / 60)).padStart(2, '0')}min`
+                : (secPerCap >= 60 ? `${Math.floor(secPerCap / 60)}min${String(Math.round(secPerCap % 60)).padStart(2, '0')}s` : (secPerCap > 0 ? `${Math.round(secPerCap)}s` : ''));
+            const kpc = Number(st.killsPerCapture || 0) > 0 ? `${String(st.killsPerCapture).replace('.', ',')} abates por captura` : '';
+            set('capturesSub2', [kpc, tpc ? `${tpc} cada` : ''].filter(Boolean).join(' · '));
+        }
         if (!stagePrefs.hidden.includes('graphs') && !stagePrefs.hidden.includes('kpis')) {
             set('xpSpark', sparkSvg(hist[acc].map((p) => p.xpRate), 'xp'));
             set('goldSpark', sparkSvg(hist[acc].map((p) => p.goldRate), 'gold'));
@@ -561,11 +643,13 @@
         const ballPerCapTxt = Number(st.ballsPerCapture || 0) > 0 ? `${String(st.ballsPerCapture).replace('.', ',')}` : '-';
         const invTotals = inventoryTotals(s);
         set('metaStrip',
-            `<span>Tempo/abate: <b>${avgKillTxt}</b></span>` +
-            `<span>Cap./abate: <b>${slCapPctVal}</b></span>` +
-            `<span>Bolas/cap.: <b>${ballPerCapTxt}</b></span>` +
-            `<span>Bolas/Poç./Rev.: <b>${fmtCompact(invTotals.balls)}/${fmtCompact(invTotals.potions)}/${fmtCompact(invTotals.revives)}</b></span>` +
-            `<span>Ativo: <b>${fmtSlUptime(st.uptimeSec)}</b></span>`
+            `<span>Tempo por abate: <b>${avgKillTxt}</b></span>` +
+            `<span>Capturas por abate: <b>${slCapPctVal}</b></span>` +
+            `<span>Bolas por captura: <b>${ballPerCapTxt}</b></span>` +
+            `<span>Bolas em estoque: <b>${fmtCompact(invTotals.balls)}</b></span>` +
+            `<span>Poções em estoque: <b>${fmtCompact(invTotals.potions)}</b></span>` +
+            `<span>Revives em estoque: <b>${fmtCompact(invTotals.revives)}</b></span>` +
+            `<span>Tempo ativo: <b>${fmtSlUptime(st.uptimeSec)}</b></span>`
         );
         syncBuffViewButtons(host);
         const bbox = q('.sl-buffs');
@@ -599,7 +683,7 @@
             ul.innerHTML = evs.length
                 ? evs.map((e) => {
                     const meta = classifyLogEntry(e);
-                    return `<li class="ev ${esc(meta.vKind)}" data-acc="${acc}" data-acc-color="${esc(accColor)}" data-event-time="${Number(e.ts) || 0}">${IC(meta.icon)}<span class="ev-latest-label">Mais recente</span><span class="ev-text">${escapeHtml(meta.cleanText)}</span><time title="${clockOf(e.ts)}">${relTime(e.ts)}</time></li>`;
+                    return `<li class="ev ${esc(meta.vKind)}" data-acc="${acc}" data-acc-color="${esc(accColor)}" data-event-time="${Number(e.ts) || 0}">${IC(meta.icon)}<span class="ev-latest-label">Mais recente</span><span class="ev-text">${evTextHtml(meta.cleanText)}</span><time title="${clockOf(e.ts)}">${relTime(e.ts)}</time></li>`;
                 }).join('')
                 : `<li class="ev empty">${evFilter.length ? 'Nada desse tipo ainda nesta sessão.' : 'Escolha acima o que mostrar aqui.'}</li>`;
         }
@@ -2012,7 +2096,7 @@
             if (label) label.removeAttribute('title');
         }
         // texto auxiliar que não é aviso vira só dica; aviso aparece quando a opção está ligada
-        document.querySelectorAll('#cfgToggles .toggle-sub:not(.warn)').forEach((el) => el.classList.add('moved-to-tip'));
+        document.querySelectorAll('.cfg-zone .toggle-sub:not(.warn)').forEach((el) => el.classList.add('moved-to-tip'));
     }
     let tipPop = null;
     function showTip(btn) {
@@ -2186,11 +2270,14 @@
             if (name === 'more') { syncMenuState(); renderLayoutSelect(); }
         }
     }
+    // Cards de configuração da conta, na ordem em que aparecem. O grupo de cada um vem do
+    // data-config-group no HTML (fonte única), então renomear um título não quebra o filtro.
+    const CONFIG_CARDS = ['presets', 'hunt', 'capture', 'prey', 'buy', 'daily', 'autoEvents', 'team', 'trainer', 'econ', 'utilities', 'auction', 'sniper', 'lives', 'link'];
     const SETTINGS_SECTIONS = {
         appearance: { label: 'Aparência', account: true, selectors: ['#settingsTheme', '#settingsAccent', '#settingsBackdrop'] },
         display: { label: 'Exibição', selectors: ['#settingsDisplay', '#settingsLayouts'] },
         notifications: { label: 'Notificações', selectors: ['#settingsToast', '#soundCard', '#settingsBellOptions'] },
-        automation: { label: 'Automação', account: true, selectors: ['#cfgScopeBar', '#presetsCard', '[data-card="hunt"]', '[data-card="routines"]', '[data-card="prefs"]'] },
+        automation: { label: 'Automação', account: true, selectors: ['#cfgScopeBar', ...CONFIG_CARDS.map((key) => `.card[data-card="${key}"]`)] },
         drops: { label: 'Drops e capturas', account: true, selectors: ['#notifyPrefsBox'] },
         connections: { label: 'Contas e conexões', account: true, selectors: ['#settingsConnections', '#settingsMobile'] },
     };
@@ -2199,26 +2286,6 @@
     let settingsGroup = 'farm';
     let settingsMounted = [];
     let settingsReturnFocus = null;
-
-    function markSettingsGroups() {
-        $('presetsCard').dataset.configGroup = 'profiles';
-        document.querySelector('[data-card="hunt"]').dataset.configGroup = 'farm';
-        const toggleGroups = { Farm: 'farm', 'Otimização e Economia': 'routines', 'Eventos automáticos': 'routines', Lives: 'lives', Conexão: 'routines' };
-        const fieldGroups = { 'Captura e mercado': 'purchases', 'Acompanhamento da /hunt': 'farm', Lives: 'lives' };
-        for (const [id, groups] of [['cfgToggles', toggleGroups], ['cfgFields', fieldGroups]]) {
-            let group = 'farm';
-            for (const child of $(id).children) {
-                if (child.classList.contains('cfg-group-title')) group = groups[child.textContent.trim()] || group;
-                child.dataset.configGroup = group;
-            }
-        }
-        for (const [id, group] of [['cNativeHeal', 'routines'], ['cPass', 'routines'], ['cPrey', 'routines'], ['cIncubator', 'routines'], ['cRestock', 'purchases'], ['cBall', 'farm']]) {
-            $(id).closest('[data-config-group]').dataset.configGroup = group;
-        }
-        Array.from($('cfgChips').children).forEach((chip) => {
-            chip.dataset.configGroup = chip.querySelector('[data-potion]') ? 'routines' : 'lives';
-        });
-    }
 
     function restoreSettingsContent() {
         for (const [node, anchor, wasHidden, wasHiddenAttr, collapsed, condensed] of settingsMounted) {
@@ -2275,9 +2342,8 @@
             if (button.dataset.settingsTab === section) button.setAttribute('aria-current', 'page');
             else button.removeAttribute('aria-current');
         }
-        const settingsCards = body.querySelectorAll('[data-card="routines"], [data-card="prefs"]');
-        for (const card of settingsCards) {
-            card.hidden = !Array.from(card.querySelectorAll('[data-config-group]')).some((node) => node.dataset.configGroup === group);
+        if (section === 'automation') {
+            for (const card of body.querySelectorAll('.card[data-config-group]')) card.hidden = card.dataset.configGroup !== group;
         }
         for (const button of document.querySelectorAll('[data-settings-group]')) {
             button.setAttribute('aria-pressed', String(button.dataset.settingsGroup === group));
@@ -2306,6 +2372,8 @@
                 if (heading) entries.push({ section, label: heading.textContent.trim(), context: label, target: heading });
                 for (const field of node.querySelectorAll('input:not([type="hidden"]):not([type="password"]), select, button:not(.card-tool):not(.tip), label[for]')) {
                     if (field.matches('label') || field.closest('.field.hidden, .inline-dialog')) continue;
+                    const dep = field.closest('.dep-block');
+                    if (dep && !dep.previousElementSibling?.querySelector('input:checked')) continue;
                     if (section === 'notifications' && field.closest('#notifyPrefsBox')) continue;
                     const fieldLabel = Array.from(field.labels || []).map((el) => (el.querySelector('.toggle-copy span') || el).textContent.trim()).join(' ');
                     const labelText = fieldLabel || field.getAttribute('aria-label') || field.textContent.trim() || field.getAttribute('title');
@@ -2395,7 +2463,6 @@
     function setupAutomationSettings() {
         const dialog = $('automationSettings');
         if (!dialog || POPOUT) return;
-        markSettingsGroups();
         renderSettingsBellOptions();
         document.addEventListener('click', (ev) => {
             const trigger = ev.target.closest('[data-open-settings]');
@@ -2591,7 +2658,7 @@
                 const accColor = window.nexoIcons?.accountAccent?.(acc) || 'azul';
                 ul.innerHTML = evs.map((e) => {
                     const meta = classifyLogEntry(e);
-                    return `<li class="ev ${esc(meta.vKind)}" data-acc="${acc}" data-acc-color="${esc(accColor)}">${IC(meta.icon)}<span class="ev-text">${escapeHtml(meta.cleanText)}</span><time>${relTime(e.ts)}</time></li>`;
+                    return `<li class="ev ${esc(meta.vKind)}" data-acc="${acc}" data-acc-color="${esc(accColor)}">${IC(meta.icon)}<span class="ev-text">${evTextHtml(meta.cleanText)}</span><time>${relTime(e.ts)}</time></li>`;
                 }).join('') || '<li class="ev empty">Nenhum evento dos tipos selecionados.</li>';
             }
         }
@@ -2684,7 +2751,7 @@
                 eventsList.dataset.sig = eventsSig;
                 eventsList.innerHTML = evs.map((e) => {
                     const meta = classifyLogEntry(e);
-                    return `<li class="ev ${esc(meta.vKind)}" data-acc="${acc}" data-acc-color="${esc(accColor)}" data-event-time="${Number(e.ts) || 0}">${IC(meta.icon)}<span class="ev-latest-label">Mais recente</span><span class="ev-text" title="${esc(meta.cleanText)}">${escapeHtml(meta.cleanText)}</span><time>${relTime(e.ts)}</time></li>`;
+                    return `<li class="ev ${esc(meta.vKind)}" data-acc="${acc}" data-acc-color="${esc(accColor)}" data-event-time="${Number(e.ts) || 0}">${IC(meta.icon)}<span class="ev-latest-label">Mais recente</span><span class="ev-text" title="${esc(meta.cleanText)}">${evTextHtml(meta.cleanText)}</span><time>${relTime(e.ts)}</time></li>`;
                 }).join('') || '<li class="ev empty">Nenhum evento dos tipos selecionados.</li>';
             }
 
@@ -2750,8 +2817,8 @@
                 ['Capturas', fmtNum(st.captures), ''],
                 ['Shinies', fmtNum(st.shiniesCaptured), ''],
                 ['Abates', fmtNum(st.kills), ''],
-                ['Tempo/abate', st.avgKillSec > 0 ? `${String(st.avgKillSec).replace('.', ',')}s` : '-', ''],
-                ['Cap./abate', capPctStr, ''],
+                ['Tempo por abate', st.avgKillSec > 0 ? `${String(st.avgKillSec).replace('.', ',')}s` : '-', ''],
+                ['Capturas por abate', capPctStr, ''],
                 ['Ativo', uptimeTxt, 'uptime'],
             ];
 
@@ -2784,10 +2851,10 @@
                 const recent = (pvpMon?.recent || []).map((win) => win ? 'Vitória' : 'Derrota').join(', ');
                 const net = Number(pvpMon?.netPr || 0);
                 const score = pvpMon?.games > 0
-                    ? `<span class="pvp-score" title="${recent ? `Últimas partidas: ${recent}. ` : ''}Saldo: ${net >= 0 ? '+' : ''}${Math.round(net)} PR">${fmtNum(pvpMon.wins)}V ${fmtNum(pvpMon.losses)}D</span>`
+                    ? `<span class="pvp-score" title="${recent ? `Últimas partidas: ${recent}. ` : ''}Saldo: ${net >= 0 ? '+' : ''}${Math.round(net)} PR"><span class="pvp-w" aria-label="vitórias">✓ ${fmtNum(pvpMon.wins)}</span> <span class="pvp-l" aria-label="derrotas">✗ ${fmtNum(pvpMon.losses)}</span></span>`
                     : '';
                 pvpHtml = `<div class="wv-sum-pvp" data-monitor-block="pvp">
-                  <span class="pvp-ttl">${IC('swords')}PvP</span>${pvpMon?.rankLabel ? `<b class="pvp-rank">${escapeHtml(pvpMon.rankLabel)}</b>` : ''}${pvpPr > 0 ? `<b class="pvp-pr">${fmtNum(pvpPr)} PR</b>` : ''}${score}<span class="pvp-pill on">Na fila</span>
+                  <span class="pvp-ttl">${IC('swords')}PvP</span>${pvpMon?.rankLabel ? `<b class="pvp-rank" data-liga="${String(pvpMon.rankLabel).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '')}">${escapeHtml(pvpMon.rankLabel)}</b>` : ''}${pvpPr > 0 ? `<b class="pvp-pr">${fmtNum(pvpPr)} PR</b>` : ''}${score}<span class="pvp-pill on">Na fila</span>
                 </div>`;
             }
 
@@ -3132,8 +3199,10 @@
         poke: 'Pokémon ativo', buffs: 'Buffs das lives', collection: 'Pokédex e Top Catch', perf: 'Desempenho',
         events: 'Eventos, Bosses e PvP',
         drops: 'Drops', inv: 'Mochila', quick: 'Ações rápidas',
-        presets: 'Perfis de Farm', hunt: 'Hunt e objetivo', routines: 'Rotinas',
-        prefs: 'Preferências', prey: 'Prey e Auto-Coleção', utilities: 'Sacrifício, Refino e Utilidades',
+        presets: 'Perfis de Farm', hunt: 'Hunt e objetivo', capture: 'Captura e cura',
+        buy: 'Compras e reservas', daily: 'Rotinas diárias e ovos', autoEvents: 'Eventos automáticos',
+        team: 'Equipe e PvP', econ: 'Otimização e economia', lives: 'Lives', link: 'Conexão e modo economia',
+        prey: 'Prey e Auto-Coleção', utilities: 'Sacrifício, Refino e Utilidades',
         trainer: 'Treinador (Exp. Share e Casas)', sniper: 'Sniper do Mercado', auction: 'Leilão dos Banidos',
         advisor: 'Consultor de Economia',
         alerts: 'Alertas', conn: 'Contas vinculadas', liveStats: 'Recompensas da conta',
@@ -3155,7 +3224,7 @@
     }
     const DEFAULT_ORDER = {};
     // Cards com versão resumida: o CSS esconde o que é detalhe em .card.is-resumo.
-    const RESUMO_CARDS = new Set(['poke', 'collection', 'perf', 'events', 'drops', 'inv', 'routines', 'prefs', 'prey', 'utilities', 'trainer', 'advisor', 'alerts', 'conn', 'liveStats', 'channels', 'activityLog', 'shinyFeed']);
+    const RESUMO_CARDS = new Set(['poke', 'collection', 'perf', 'events', 'drops', 'inv', 'capture', 'buy', 'daily', 'autoEvents', 'team', 'econ', 'lives', 'link', 'prey', 'utilities', 'trainer', 'advisor', 'alerts', 'conn', 'liveStats', 'channels', 'activityLog', 'shinyFeed']);
     const dockCardAnchors = new Map();
     const cardAtAnchor = new Map();
     function panelCards(panel) {
@@ -3523,6 +3592,11 @@
                 document.documentElement.dataset.habitatStyle = habitatStyle.value;
                 try { localStorage.setItem('nexo.habitatStyle', habitatStyle.value); } catch { /* armazenamento indisponível */ }
             });
+        }
+        const fxMode = $('fxMode');
+        if (fxMode) {
+            fxMode.value = window.nexoIcons?.getFx?.() || 'on';
+            fxMode.addEventListener('change', () => window.nexoIcons?.setFx?.(fxMode.value));
         }
         if (POPOUT) setupPopout();
         else wireMonitorVisibility();
