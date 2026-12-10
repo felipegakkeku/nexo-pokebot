@@ -243,12 +243,12 @@
         const shPct = m.shiniesSeen > 0 ? Math.round((m.shiniesCaptured / m.shiniesSeen) * 100) : 0;
         return `
           <div class="hero xp" title="XP do Pokémon por hora desde o início da sessão. A curva mostra o ritmo, atualizada a cada 10 s.">
-            <div class="hero-top"><span class="hero-lbl">${IC('zap')}XP por hora</span>${trendHtml(trendOf(acc, 'xpRate'))}<span class="hero-meta" title="XP total ganho na sessão">Total <b>${fmtCompact(st.xpGained)}</b></span></div>
+            <div class="hero-top"><span class="hero-lbl">${IC('zap')}XP/h</span>${trendHtml(trendOf(acc, 'xpRate'))}<span class="hero-meta" title="XP total ganho na sessão">Total <b>${fmtCompact(st.xpGained)}</b></span></div>
             <div class="hero-main"><span class="hero-val">${fmtCompact(m.xpPerHour)}</span><span class="hero-sub" title="XP do treinador por hora">${IC('user', 'sub-ico')}${fmtCompact(st.xpTrainerPerHour)}/h</span></div>
             ${graph('xpRate', 'xp')}
           </div>
           <div class="hero gold ${gold < 0 ? 'neg' : 'pos'}" title="Ouro ganho menos o gasto em itens, por hora.">
-            <div class="hero-top"><span class="hero-lbl">${IC('coins')}Lucro por hora</span>${trendHtml(trendOf(acc, 'goldRate'))}<span class="hero-meta">${goldSessHtml(st)}</span></div>
+            <div class="hero-top"><span class="hero-lbl">${IC('coins')}Lucro/h</span>${trendHtml(trendOf(acc, 'goldRate'))}<span class="hero-meta">${goldSessHtml(st)}</span></div>
             <div class="hero-main"><span class="hero-val">${signed(gold)}</span>${Number(st.spentGold || 0) > 0 ? `<span class="hero-sub" title="Gasto em itens na sessão">-${IC('coins', 'sub-ico')}${fmtCompact(st.spentGold)}</span>` : ''}</div>
             ${graph('goldRate', gold < 0 ? 'neg' : 'gold')}
           </div>
@@ -1773,6 +1773,7 @@
         const pane = document.querySelector('.control-pane');
         const scroll = pane?.querySelector('.pane-scroll');
         if (!scroll) return;
+        applyPaneWidth();
         let holder = scroll.querySelector('.dock-cols');
         if (!dockActive()) {
             pane.removeAttribute('data-dock-multi');
@@ -4083,7 +4084,7 @@
     function applyPaneWidth() {
         const pane = document.querySelector('.control-pane');
         if (!pane) return;
-        if (POPOUT || !paneW) {
+        if (POPOUT || !paneW || viewMode !== 'split') {
             pane.style.removeProperty('width');
             pane.style.removeProperty('max-width');
             pane.style.removeProperty('min-width');
@@ -4138,6 +4139,7 @@
         onViewMode: () => { setPopover('more', false); },
         afterViewMode: () => {
             buildDock();
+            applyPaneWidth();
             if (viewMode === 'grid') applyGridLayout();
             for (const acc of ACCOUNTS) renderStageLive(acc);
             renderWvSummaries();

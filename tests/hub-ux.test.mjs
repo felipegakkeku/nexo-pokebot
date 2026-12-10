@@ -1208,3 +1208,33 @@ test('aba de Eventos recentes permite regular altura por arraste e restaura com 
     assert.equal(doc.documentElement.style.getPropertyValue('--monitor-events-h'), '');
     assert.equal(JSON.parse(window.localStorage.getItem('nexo.monitorEventsH')), 0);
 });
+
+test('Painel da conta limpa largura inline do split (paneW) para nao esmagar colunas e restaura ao voltar para Painel + Jogo', async (t) => {
+    const { window, element, click } = await mountHub(t);
+    const pane = element('.control-pane');
+    const grip = element('.control-pane > .pane-resizer');
+    pane.getBoundingClientRect = () => ({ width: 470, height: 800, top: 0, bottom: 800, left: 0, right: 470 });
+    grip.setPointerCapture = () => {};
+
+    const firePointer = (target, type, clientX) => {
+        const ev = new window.Event(type, { bubbles: true, cancelable: true });
+        ev.clientX = clientX;
+        ev.pointerId = 1;
+        target.dispatchEvent(ev);
+    };
+    firePointer(grip, 'pointerdown', 470);
+    firePointer(grip, 'pointermove', 560);
+    pane.getBoundingClientRect = () => ({ width: 560, height: 800, top: 0, bottom: 800, left: 0, right: 560 });
+    firePointer(grip, 'pointerup', 560);
+    assert.equal(pane.style.width, '560px', 'em Painel + Jogo aplica paneW apos arrastar divisoria');
+
+    await click('[data-view="panel-only"]');
+    assert.equal(pane.classList.contains('docked'), true);
+    assert.equal(pane.style.width, '', 'em Painel da conta limpa width inline para ocupar a tela toda');
+    assert.equal(pane.style.maxWidth, '');
+    assert.equal(pane.style.minWidth, '');
+
+    await click('[data-view="split"]');
+    assert.equal(pane.classList.contains('docked'), false);
+    assert.equal(pane.style.width, '560px', 'ao voltar para Painel + Jogo restaura paneW');
+});
