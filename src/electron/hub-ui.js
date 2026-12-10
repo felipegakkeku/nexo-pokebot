@@ -2287,7 +2287,7 @@
         cLiveTier: 'Qual pacote de recompensa comprar com os pontos das lives.',
         cTrainerEnabled: 'Equipa Exp. Share, preenche Casas disponíveis, rotaciona reservas da Equipe (5% XP) e evolui automaticamente conforme suas opções.',
         cTrainerUseTeamSlots: 'Usa as 4 vagas reservas da equipe (5 no total, sem mexer no ativo) para dividir XP em 5% por abate. Não remove quem bateu a meta se não houver substituto melhor; mantém os mais fortes upando.',
-        cTrainerTeamPullCollection: 'Quando faltar candidato na fila manual, puxa Pokémon travados na Coleção abaixo do alvo para upar junto.',
+        cTrainerTeamPullCollection: 'Prioriza Pokémon com nota >= 3,5 e travados na Coleção (nunca puxa do Depósito) para upar na equipe.',
         cTrainerAutoEvolve: 'Evolui automaticamente Pokémon em treino na fila ou Coleção apenas em evoluções lineares seguras (nunca evolui shinies).',
         cAdvisorEnabled: 'Junta as vendas do histórico global do mercado numa base local (compartilhada entre as contas) e compara com depot, sacrifício e evolução. Só sugere: nada é vendido sozinho.',
         cDropRoute: 'Decide o destino dos drops que caírem após ligar, considerando evolução final sem mega até o nível 2.500. Nunca mexe em equipe, coleção, casa, Exp. Share, fila do Treinador ou inicial.',

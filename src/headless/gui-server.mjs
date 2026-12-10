@@ -5334,6 +5334,7 @@ export function createHeadlessController(options = {}) {
                 tracker: trainerTracker,
                 nowMs: syncedNow,
                 catalog,
+                speciesCatalog: advisorSpecies || null,
             });
             if (trRes.actions.length) sendActions(trRes.actions);
             for (const lg of trRes.logs) pushLog(lg.kind || 'ok', lg.text);
@@ -5344,7 +5345,7 @@ export function createHeadlessController(options = {}) {
                 tracker: trainerTracker,
                 nowMs: syncedNow,
                 catalog,
-                speciesCatalog: advisorSpecies?.byId || null,
+                speciesCatalog: advisorSpecies || null,
                 combatLockMs: getCombatLockMs(state),
                 hasCatchPriority: hasFieldCatchPriority(state),
                 manualCenter: tracker.manualCenter === true,
@@ -8604,6 +8605,7 @@ export function createHeadlessController(options = {}) {
                 tracker: trainerTracker,
                 nowMs: now + serverClockOffsetMs,
                 catalog,
+                speciesCatalog: advisorSpecies || null,
             }),
         );
         const locRank = { equipe: 0, colecao: 1, depot: 2 };
@@ -8611,19 +8613,22 @@ export function createHeadlessController(options = {}) {
             ? []
             : memoDerived(
                 'availablePokemons',
-                `${(state?.pokemons || []).length}|${state?.activeId ?? ''}|${xpTrainerPlan.summary.queue.map((q) => `${q.pokemonId}:${q.inHouse ? 1 : 0}`).join(',')}|${Object.keys(catalog.pokemonNames || {}).length}`,
+                `${(state?.pokemons || []).length}|${state?.activeId ?? ''}|${advisorSpecies?.size || 0}|${xpTrainerPlan.summary.queue.map((q) => `${q.pokemonId}:${q.inHouse ? 1 : 0}`).join(',')}|${Object.keys(catalog.pokemonNames || {}).length}`,
                 () => (state?.pokemons || [])
                     .filter((p) => p && p.id != null)
                     .map((p) => {
                         const spId = Number(p.speciesId || 0) || null;
                         const nm = p.apelido || p.nome || p.name || (spId != null ? catalog.pokemonNames?.[spId] : '') || `#${p.id}`;
                         const loc = getPokemonLocation(p, state);
+                        const esp = spId != null ? advisorSpecies?.byId?.get(spId) || null : null;
+                        const nota = notaOf(p, esp, spId != null ? (advisorSpecies?.ancestorsOf?.(spId) || []) : []);
                         return {
                             id: p.id,
                             speciesId: spId,
                             spriteDex: resolvePokemonSpriteDex(spId, nm, catalog.pokemonDexByName) || null,
                             name: nm,
                             level: Number(p.level ?? p.nivel ?? 1) || 1,
+                            nota,
                             shiny: Boolean(p.shiny),
                             location: loc,
                             hasExpShare: Number(p.heldItemId) === XP_SHARE_HELD_ID,
@@ -8631,7 +8636,12 @@ export function createHeadlessController(options = {}) {
                             isActive: state?.activeId != null && String(state.activeId) === String(p.id),
                         };
                     })
-                    .sort((a, b) => (locRank[a.location] - locRank[b.location]) || (b.level - a.level) || a.name.localeCompare(b.name))
+                    .sort((a, b) =>
+                        (locRank[a.location] - locRank[b.location])
+                        || ((b.nota != null && b.nota >= 3.5 ? 1 : 0) - (a.nota != null && a.nota >= 3.5 ? 1 : 0))
+                        || ((b.nota ?? -1) - (a.nota ?? -1))
+                        || (b.level - a.level)
+                        || a.name.localeCompare(b.name))
                     .slice(0, 150),
                 { background: true },
             );

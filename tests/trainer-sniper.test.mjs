@@ -17,6 +17,9 @@ import {
 } from '../src/headless/trainer-sniper.mjs';
 import { createHeadlessController } from '../src/headless/gui-server.mjs';
 import { applyPvpMessage, evaluatePvpQueue } from '../src/headless/protocol-engine.mjs';
+import { advisePokemons, buildSpeciesIndex } from '../src/headless/economy-advisor.mjs';
+import { planFinalEvolution } from '../src/headless/evolution-plan.mjs';
+import { decideDrop } from '../src/headless/drop-router.mjs';
 
 test('trainer: escadinha (50 em 50) rotaciona Exp. Share respeitando cooldown de 60s', () => {
     const tracker = {};
@@ -982,4 +985,129 @@ test('trainer: troca sempre pelo mais fraco do time (mesmo fora de pokemonTravad
     };
     const r3 = evaluateTrainerTeamRotation({ state: stWeakerCol, config: cfg, tracker: {}, nowMs: 30_000 });
     assert.deepEqual(r3.actions, [], 'nao troca quando a Colecao so tem mais fracos que o time atual');
+});
+
+test('trainer: prefere nota >= 3.5 e Colecao (nunca Depot), substitui reservas nota < 3.5 e nao trava lixo na Colecao', () => {
+    const cfg = {
+        trainerEnabled: true,
+        trainerUseTeamSlots: true,
+        trainerTeamPullCollection: true,
+        trainerTeamTargetLevel: 400,
+        trainerMode: 'step',
+        trainerQueue: [],
+    };
+
+    // 1) Colecao tem Buizel N 0.67 (Nv 40) e Garchomp N 4.8 (Nv 120), alem de Depot N 5.0 (Nv 30):
+    // deve puxar Garchomp N 4.8 da Colecao antes do Buizel N 0.67, e nunca puxar do Depot.
+    const st1 = {
+        activeId: 1,
+        noCentro: true,
+        centroLivreEm: 0,
+        automation: { pokemonTravado: [10, 20] },
+        pokemons: [
+            { id: 1, nome: 'Venusaur', level: 1796, nota: 3.714, slot: 0 },
+            { id: 10, nome: 'BuizelTrash', level: 40, nota: 0.67, potencia: 1 },
+            { id: 20, nome: 'GarchompGood', level: 120, nota: 4.8, potencia: 2 },
+            { id: 30, nome: 'DepotMon', level: 30, nota: 5.0, potencia: 2 },
+        ],
+    };
+    const r1 = evaluateTrainerTeamRotation({ state: st1, config: cfg, tracker: {}, nowMs: 10_000 });
+    assert.deepEqual(r1.actions, [
+        { t: 'team.move', pokemonId: 20, slot: 1 },
+        { t: 'team.move', pokemonId: 10, slot: 2 },
+    ], 'puxa nota >= 3.5 da Colecao antes de nota < 3.5 e nunca puxa do Depot');
+
+    // 2) Reserva de nota >= 3.5 ja concluido (>= 400) NUNCA e expulso por um nota < 3.5 da Colecao
+    const st2 = {
+        activeId: 1,
+        noCentro: false,
+        huntSlug: 'sinnoh-1',
+        automation: { pokemonTravado: [10, 11, 12, 13, 99] },
+        pokemons: [
+            { id: 1, nome: 'Venusaur', level: 1796, nota: 3.714, slot: 0 },
+            { id: 10, nome: 'Good1', level: 450, nota: 4.0, slot: 1 },
+            { id: 11, nome: 'Good2', level: 460, nota: 4.2, slot: 2 },
+            { id: 12, nome: 'Good3', level: 470, nota: 4.5, slot: 3 },
+            { id: 13, nome: 'Good4', level: 480, nota: 5.0, slot: 4 },
+            { id: 99, nome: 'BuizelTrash', level: 40, nota: 0.68, potencia: 1 },
+        ],
+    };
+    const r2 = evaluateTrainerTeamRotation({ state: st2, config: cfg, tracker: {}, nowMs: 20_000 });
+    assert.deepEqual(r2.actions, [], 'nota < 3.5 da Colecao nao expulsa reservas nota >= 3.5');
+
+    // 3) Equipe cheia com 4 Buizels N < 3.5 (Nv 262..407) + 1 Pokemon N 4.5 (Nv 420) na Colecao:
+    // substitui imediatamente o Buizel mais fraco mesmo quando o Buizel tem nivel alto
+    const st3 = {
+        activeId: 1,
+        noCentro: true,
+        centroLivreEm: 0,
+        automation: { pokemonTravado: [10, 11, 12, 13, 50] },
+        pokemons: [
+            { id: 1, nome: 'Venusaur', level: 1796, nota: 3.714, slot: 0 },
+            { id: 10, nome: 'Buizel1', level: 262, nota: 1.046, potencia: 1, slot: 1 },
+            { id: 11, nome: 'Buizel2', level: 400, nota: 0.684, potencia: 1, slot: 2 },
+            { id: 12, nome: 'Buizel3', level: 407, nota: 1.426, potencia: 1, slot: 3 },
+            { id: 13, nome: 'Buizel4', level: 400, nota: 0.670, potencia: 1, slot: 4 },
+            { id: 50, nome: 'GoodCol', level: 150, nota: 4.5, potencia: 2 },
+        ],
+    };
+    const r3 = evaluateTrainerTeamRotation({ state: st3, config: cfg, tracker: {}, nowMs: 30_000 });
+    assert.deepEqual(r3.actions, [
+        { t: 'team.move', pokemonId: 10, slot: null },
+    ], 'troca Buizel nota < 3.5 por GoodCol nota >= 3.5 da Colecao');
+
+    // 4) Reserva nao-travado com nota < 3.5 (lixo do Depot) sai direto com team.move SEM enviar colecao.mover
+    const st4 = {
+        activeId: 1,
+        noCentro: true,
+        centroLivreEm: 0,
+        automation: { pokemonTravado: [50] },
+        pokemons: [
+            { id: 1, nome: 'Venusaur', level: 1796, nota: 3.714, slot: 0 },
+            { id: 10, nome: 'Good1', level: 500, nota: 4.5, slot: 1 },
+            { id: 11, nome: 'Good2', level: 500, nota: 4.5, slot: 2 },
+            { id: 12, nome: 'Good3', level: 500, nota: 4.5, slot: 3 },
+            { id: 13, nome: 'BuizelDepotTrash', level: 40, nota: 0.67, potencia: 1, slot: 4 },
+            { id: 50, nome: 'GoodCol', level: 120, nota: 4.8, potencia: 2 },
+        ],
+    };
+    const r4 = evaluateTrainerTeamRotation({ state: st4, config: cfg, tracker: {}, nowMs: 40_000 });
+    assert.deepEqual(r4.actions, [
+        { t: 'team.move', pokemonId: 13, slot: null },
+    ], 'nao envia colecao.mover para lixo nota < 3.5 fora da Colecao');
+
+    // 5) advisePokemons + decideDrop com dropKeepFinalMult=10 nao move Buizel N < 3.5 (Floatzel N < 3.5) para Colecao
+    const idx = buildSpeciesIndex([
+        {
+            pokeId: 418, name: 'Buizel', rarity: 'COMMON', type1: 'WATER',
+            baseHp: 55, baseAtk: 65, baseDef: 35, baseSpAtk: 60, baseSpDef: 30, baseSpeed: 85,
+            huntLevel: 40, evolvesToId: 419, evolveLevel: 26, priceNpc: 5_000, sellValue: 5_000,
+        },
+        {
+            pokeId: 419, name: 'Floatzel', rarity: 'COMMON', type1: 'WATER',
+            baseHp: 85, baseAtk: 105, baseDef: 55, baseSpAtk: 85, baseSpDef: 50, baseSpeed: 115,
+            huntLevel: 80, evolvesToId: 0, evolveLevel: 0, priceNpc: 10_000, sellValue: 10_000,
+        },
+    ]);
+    const now = 1_700_700_000_000;
+    const sales = new Map([
+        [419, [
+            { em: now - 86_400_000, sp: 419, lv: 80, sh: 0, pot: 1, pr: 400_000, m: 'gold' },
+            { em: now - 2 * 86_400_000, sp: 419, lv: 80, sh: 0, pot: 1, pr: 450_000, m: 'gold' },
+            { em: now - 3 * 86_400_000, sp: 419, lv: 80, sh: 0, pot: 1, pr: 500_000, m: 'gold' },
+        ]],
+    ]);
+    const rows = advisePokemons({
+        pokemons: [{ id: 777, speciesId: 418, level: 40, iv: 60, quality: 1.05, potencia: 1, shiny: false }],
+        locationOf: () => 'depot',
+        species: idx,
+        salesBySpecies: sales,
+        nowMs: now,
+        planOf: (pk) => planFinalEvolution(pk, idx),
+        keepNota: 3.5,
+        keepFinalMult: 10,
+    });
+    const dropDec = decideDrop(rows[0], { dropKeepNota: 3.5, dropKeepFinalMult: 10, dropRest: 'deixar' });
+    assert.notEqual(rows[0].action, 'guardar', 'Buizel com forma final nota < 3.5 nao deve sugerir guardar');
+    assert.notEqual(dropDec.action, 'guardar', 'dropKeepFinalMult nao deve mover Buizel nota < 3.5 para Colecao');
 });

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Motor puro para Treinador Automático (Exp. Share 70050 e Casas) e Sniper do Mercado da Comunidade (Gold/Gemas).
-import { taxaOrbDaVenda, findBestBikeUpgrade, CASA_XP_SHARE, passivaParaEspecie, TETO_COLECAO } from './pvp-meta.mjs';
+import { taxaOrbDaVenda, findBestBikeUpgrade, CASA_XP_SHARE, passivaParaEspecie, TETO_COLECAO, isMegaSpeciesId } from './pvp-meta.mjs';
 import { poderNoGinasio, nivelNoGinasio } from './pvp-simulator.mjs';
-import { notaOf } from './economy-advisor.mjs';
+import { notaOf, MERCADO_POKEMON_MIN } from './economy-advisor.mjs';
 import { evolutionTargets, stoneTypeFor, OUTLAND_POKE_MIN, OUTLAND_POKE_MAX } from './evolution-plan.mjs';
+
+export const TRAINER_PREFERRED_MIN_NOTA = MERCADO_POKEMON_MIN.nota;
 
 export const XP_SHARE_HELD_ID = 70050;
 export const XP_SHARE_HELD_COOLDOWN_MS = 60_000;
@@ -31,6 +33,44 @@ function lookupSpeciesFromCatalog(speciesCatalog, speciesId) {
     if (speciesCatalog instanceof Map) return speciesCatalog.get(id) || null;
     if (speciesCatalog.byId instanceof Map) return speciesCatalog.byId.get(id) || null;
     return speciesCatalog[id] || speciesCatalog[String(id)] || null;
+}
+
+function resolveTrainerNota(pk, speciesCatalog = null) {
+    if (!pk || typeof pk !== 'object') return null;
+    if (typeof pk.nota === 'number' && Number.isFinite(pk.nota)) return pk.nota;
+    const spId = Number(pk.speciesId ?? pk.pokeId ?? 0) || 0;
+    const esp = lookupSpeciesFromCatalog(speciesCatalog, spId);
+    if (!esp) return null;
+    const ancestors = typeof speciesCatalog?.ancestorsOf === 'function'
+        ? speciesCatalog.ancestorsOf(Number(esp.pokeId))
+        : [];
+    return notaOf(pk, esp, ancestors);
+}
+
+/**
+ * Classifica qualidade para prioridade do Treinador:
+ * tier 0 = nota >= 3.5 ou especial (shiny/mega/P4+/Z-Move/AoE/refino);
+ * tier 1 = nota indisponivel (neutro);
+ * tier 2 = nota < 3.5 e nao especial (baixa prioridade, nunca expulsa tier 0 nem vai forcado para Colecao).
+ */
+function trainerQualityInfo(pk, speciesCatalog = null) {
+    const nota = resolveTrainerNota(pk, speciesCatalog);
+    const spId = Number(pk?.speciesId ?? pk?.pokeId ?? 0) || 0;
+    const isSpecial = Boolean(
+        pk?.shiny
+        || pk?.mega
+        || isMegaSpeciesId(spId)
+        || Number(pk?.potencia) >= 4
+        || pk?.zmove
+        || pk?.zMove
+        || pk?.aoe
+        || pk?.tmAoe
+        || (pk?.refino && typeof pk.refino === 'object' && Object.values(pk.refino).some((v) => Number(v) > 0)),
+    );
+    const tier = isSpecial || (nota != null && nota >= TRAINER_PREFERRED_MIN_NOTA - 1e-9)
+        ? 0
+        : (nota == null ? 1 : 2);
+    return { tier, nota, isSpecial };
 }
 
 /**
@@ -139,6 +179,7 @@ export function evaluateTrainerPlan({
     tracker = {},
     nowMs = Date.now(),
     catalog = {},
+    speciesCatalog = null,
 } = {}) {
     tracker.houseSlotAt ??= {};
 
@@ -200,6 +241,7 @@ export function evaluateTrainerPlan({
         const isActive = Boolean(pk && activeIdStr === idStr);
         const done = pk ? level >= targetLevel : false;
         const location = pk ? getPokemonLocation(pk, state) : 'missing';
+        const qi = pk ? trainerQualityInfo(pk, speciesCatalog) : { tier: 1, nota: null, isSpecial: false };
         const xpSharePct = inHouse
             ? (Number(CASA_XP_SHARE?.[houseSlot?.rarity]?.xpPct) || 25)
             : ((location === 'equipe' && !isActive ? TEAM_PASSIVE_XP_SHARE_PCT : 0) + (hasExpShare ? HELD_XP_SHARE_PCT : 0));
@@ -214,6 +256,8 @@ export function evaluateTrainerPlan({
             level,
             targetLevel,
             location,
+            nota: qi.nota,
+            qualityTier: qi.tier,
             hasExpShare,
             inHouse,
             houseSlot,
@@ -315,9 +359,17 @@ export function evaluateTrainerPlan({
         // 2) Alocacao de Exp. Share (70050) com cooldown oficial de 60s
         const expShareReady = nowMs - (tracker.lastExpShareAt || 0) >= XP_SHARE_HELD_COOLDOWN_MS;
         if (config?.trainerUseExpShare !== false && expShareReady) {
-            const expEligible = prioritizedPending.filter(
-                (q) => !q.hasExpShare && !q.inHouse && !assignFreeHouseIds.has(q.idStr)
-            );
+            const byExpPref = (a, b) =>
+                ((a.location === 'depot' ? 1 : 0) - (b.location === 'depot' ? 1 : 0))
+                || ((a.qualityTier ?? 1) - (b.qualityTier ?? 1))
+                || (a.order - b.order);
+            const expEligible = prioritizedPending
+                .filter((q) => {
+                    if (q.hasExpShare || q.inHouse || assignFreeHouseIds.has(q.idStr)) return false;
+                    if (config?.trainerTeamPullCollection === true && q.location === 'depot') return false;
+                    return true;
+                })
+                .sort(byExpPref);
             const behindExpEligible = expEligible.filter((q) => mode !== 'step' || q.level < q.stepGoal);
 
             let swappedOrRemoved = false;
@@ -496,7 +548,18 @@ export function evaluateTrainerTeamRotation({
 
     const prioritizedQueue = [...activeQueueEntries].sort((a, b) => a.order - b.order);
 
-    const collectionPool = [];
+    const qualCache = new Map();
+    const qualOf = (pk) => {
+        const k = String(pk?.id ?? '');
+        if (qualCache.has(k)) return qualCache.get(k);
+        const info = trainerQualityInfo(pk, speciesCatalog);
+        qualCache.set(k, info);
+        return info;
+    };
+    const tierOf = (pk) => qualOf(pk).tier;
+    const notaValOf = (pk) => qualOf(pk).nota;
+
+    const preferredCollectionPool = [];
     if (config.trainerTeamPullCollection === true) {
         for (const pk of pokemons) {
             if (!pk || pk.id == null || pk.anunciado || pk.ehTeste) continue;
@@ -505,20 +568,29 @@ export function evaluateTrainerTeamRotation({
             if (!travadosSet.has(Number(pk.id))) continue;
             const level = Math.max(1, Number(pk.level ?? pk.nivel ?? 1) || 1);
             if (level >= teamTargetLv) continue;
-            collectionPool.push({
+            const q = qualOf(pk);
+            // Nota < 3.5 (tier 2) nao entra na fila de expulsao: so ocupa vaga livre via offTeamFallback.
+            if (q.tier > 1) continue;
+            preferredCollectionPool.push({
                 pokemonId: pk.id,
                 idStr,
                 name: trainerPokemonLabel(pk, catalog),
                 level,
                 targetLevel: teamTargetLv,
                 fromCollection: true,
+                tier: q.tier,
+                nota: q.nota,
                 pk,
             });
         }
-        collectionPool.sort((a, b) => (a.level - b.level) || (Number(a.pokemonId) - Number(b.pokemonId)));
+        preferredCollectionPool.sort((a, b) =>
+            (a.tier - b.tier)
+            || (a.tier === 0 ? ((b.nota ?? 0) - (a.nota ?? 0)) : 0)
+            || (a.level - b.level)
+            || (Number(a.pokemonId) - Number(b.pokemonId)));
     }
 
-    const pendingPool = [...prioritizedQueue, ...collectionPool];
+    const pendingPool = [...prioritizedQueue, ...preferredCollectionPool];
     const pendingDesiredIds = new Set(pendingPool.slice(0, MAX_TEAM_SLOTS - 1).map((c) => c.idStr));
 
     const reserveTeam = pokemons
@@ -531,8 +603,8 @@ export function evaluateTrainerTeamRotation({
         (c) => pendingDesiredIds.has(c.idStr) && !reserveIdSet.has(c.idStr),
     );
 
-    // Candidatos de apoio (quando ha vagas livres nas 5 posicoes ou para manter os mais fortes upando):
-    // nunca puxa do Deposito quando "Puxar da Colecao" esta ligado.
+    // Candidatos de apoio (quando ha vagas livres nas 5 posicoes ou para manter os melhores upando):
+    // nunca puxa do Deposito quando "Puxar da Colecao" esta ligado; prioriza sempre nota >= 3.5 / especiais.
     const offTeamFallback = [];
     const seenFallback = new Set();
     for (const pk of pokemons) {
@@ -547,16 +619,24 @@ export function evaluateTrainerTeamRotation({
         if (!allowQueue && !allowCol) continue;
         seenFallback.add(idStr);
         const level = Math.max(1, Number(pk.level ?? pk.nivel ?? 1) || 1);
+        const q = qualOf(pk);
         offTeamFallback.push({
             pokemonId: pk.id,
             idStr,
             name: trainerPokemonLabel(pk, catalog),
             level,
+            tier: q.tier,
+            nota: q.nota,
             strength: strengthOf(pk),
             pk,
         });
     }
-    offTeamFallback.sort((a, b) => (b.strength - a.strength) || (b.level - a.level) || (Number(b.pokemonId) - Number(a.pokemonId)));
+    offTeamFallback.sort((a, b) =>
+        (a.tier - b.tier)
+        || (b.strength - a.strength)
+        || ((b.nota ?? -1) - (a.nota ?? -1))
+        || (b.level - a.level)
+        || (Number(b.pokemonId) - Number(a.pokemonId)));
 
     const keptReserves = [];
     const inHouseReserves = [];
@@ -590,6 +670,7 @@ export function evaluateTrainerTeamRotation({
         }
         if (config.trainerTeamPullCollection === true && travadosSet.has(Number(pk.id)) && lv < teamTargetLv) {
             if (holdingXpShare) keptReserves.push(pk);
+            else if (tierOf(pk) === 2) finishedManagedReserves.push(pk);
             else displaceableReserves.push(pk);
             continue;
         }
@@ -601,7 +682,13 @@ export function evaluateTrainerTeamRotation({
         else otherReserves.push(pk);
     }
 
-    const byWeakestFirst = (a, b) => (strengthOf(a) - strengthOf(b)) || (Number(a.level ?? a.nivel ?? 1) - Number(b.level ?? b.nivel ?? 1));
+    const isDepotTrash = (p) => !travadosSet.has(Number(p.id)) && tierOf(p) === 2;
+    const byWeakestFirst = (a, b) =>
+        (Number(isDepotTrash(b)) - Number(isDepotTrash(a)))
+        || (tierOf(b) - tierOf(a))
+        || (strengthOf(a) - strengthOf(b))
+        || ((notaValOf(a) ?? -1) - (notaValOf(b) ?? -1))
+        || (Number(a.level ?? a.nivel ?? 1) - Number(b.level ?? b.nivel ?? 1));
     finishedManagedReserves.sort(byWeakestFirst);
     displaceableReserves.sort(byWeakestFirst);
     otherReserves.sort(byWeakestFirst);
@@ -617,10 +704,15 @@ export function evaluateTrainerTeamRotation({
     const lockAttempts = tracker.colecaoLockAttempts && typeof tracker.colecaoLockAttempts === 'object'
         ? tracker.colecaoLockAttempts
         : {};
+    // Protege na Colecao apenas reservas com nota >= 3.5, especiais ou nota desconhecida;
+    // nunca trava lixo do Deposito (nota < 3.5 nao especial) na Colecao.
+    const needsCollectionProtect = (p) =>
+        config.trainerTeamPullCollection === true && !travadosSet.has(Number(p.id)) && tierOf(p) <= 1;
     const evictableOtherReserves = config.trainerTeamPullCollection === true
-        ? (colFreeSlots > 0
-            ? otherReserves.filter((p) => Number(lockAttempts[String(p.id)]?.count || 0) < 2)
-            : [])
+        ? otherReserves.filter((p) => {
+            if (!needsCollectionProtect(p)) return true;
+            return colFreeSlots > 0 && Number(lockAttempts[String(p.id)]?.count || 0) < 2;
+        })
         : otherReserves;
     const nonPendingEvictable = [...finishedManagedReserves, ...evictableOtherReserves].sort(byWeakestFirst);
     const upgradeableReserves = config.trainerTeamPullCollection === true ? nonPendingEvictable : finishedManagedReserves;
@@ -650,17 +742,21 @@ export function evaluateTrainerTeamRotation({
             }
         }
     } else if (freeSlots.length > 0) {
-        // Sem pendentes abaixo da meta, mas ha vaga vazia na equipe de 5: preenche com os mais fortes disponiveis.
+        // Sem pendentes abaixo da meta, mas ha vaga vazia na equipe de 5: preenche com os melhores da Colecao/fila.
         if (offTeamFallback.length > 0) {
             toAdd.push(...offTeamFallback.slice(0, freeSlots.length));
         }
     } else if (upgradeableReserves.length > 0 && offTeamFallback.length > 0) {
-        // Equipe cheia (5/5) e sem pendentes: troca o reserva mais fraco se houver alguem >5% mais forte na Colecao/fila.
+        // Equipe cheia (5/5) e sem pendentes: troca reservas de nota < 3.5 por nota >= 3.5/especiais,
+        // ou no mesmo tier troca o mais fraco se houver alguem >5% mais forte na Colecao/fila.
         const pairs = Math.min(upgradeableReserves.length, offTeamFallback.length);
         for (let i = 0; i < pairs; i++) {
             const cur = upgradeableReserves[i];
             const cand = offTeamFallback[i];
-            if (cand.strength > strengthOf(cur) * 1.05) {
+            const curTier = tierOf(cur);
+            const betterTier = cand.tier < curTier;
+            const sameTierStronger = cand.tier === curTier && cand.strength > strengthOf(cur) * 1.05;
+            if (betterTier || sameTierStronger) {
                 toRemove.push(cur);
             } else {
                 break;
@@ -702,7 +798,7 @@ export function evaluateTrainerTeamRotation({
         }
         tracker.lastTeamMoveSentAt = nowMs;
         if (config.trainerTeamPullCollection === true) {
-            const needLock = toRemove.filter((p) => !travadosSet.has(Number(p.id))).slice(0, colFreeSlots);
+            const needLock = toRemove.filter((p) => needsCollectionProtect(p)).slice(0, colFreeSlots);
             if (needLock.length > 0) {
                 tracker.colecaoLockAttempts ??= {};
                 for (const p of needLock) {
@@ -721,7 +817,7 @@ export function evaluateTrainerTeamRotation({
             }
         }
         const readyRemove = config.trainerTeamPullCollection === true
-            ? toRemove.filter((p) => travadosSet.has(Number(p.id)))
+            ? toRemove.filter((p) => !needsCollectionProtect(p))
             : toRemove;
         if (readyRemove.length === 0) {
             return { actions: [], logs: [], pending: false };

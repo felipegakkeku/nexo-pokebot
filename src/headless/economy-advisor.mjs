@@ -408,13 +408,17 @@ export function advisePokemons({
             }
         }
         const plan = planOf ? planOf(pk) : null;
-        // Quanto a forma final vale no mercado (mesma nota projetada, no nível em que ela aparece).
+        // Quanto a forma final vale no mercado (so estima se a forma final for elegivel no mercado, nota >= 3.5 ou especial).
         let finalMarket = null;
         const bestPlan = plan?.best;
         if (bestPlan) {
-            const finalPk = { ...pk, potencia, speciesId: bestPlan.speciesId, level: Math.max(level, bestPlan.level || 0) };
-            delete finalPk.nota;
-            finalMarket = estimatePokemonPrice(finalPk, bestPlan.nota, salesBySpecies, { nowMs });
+            const finalEligible = Boolean(pk.shiny) || potencia === 5 || legend
+                || bestPlan.nota == null || bestPlan.nota >= MERCADO_POKEMON_MIN.nota - 1e-9;
+            if (finalEligible) {
+                const finalPk = { ...pk, potencia, speciesId: bestPlan.speciesId, level: Math.max(level, bestPlan.level || 0) };
+                delete finalPk.nota;
+                finalMarket = estimatePokemonPrice(finalPk, bestPlan.nota, salesBySpecies, { nowMs });
+            }
         }
         const bestMega = !mega ? (plan?.bestMega || null) : null;
         const canMega = Boolean(!mega && (bestMega || (esp && ehOuTemMega(esp, species?.byId))));

@@ -3319,7 +3319,8 @@ function renderTrainerCard(data, acc = configAccount()) {
             sel.placeholder = selList.length ? 'Buscar Pokémon' : (pokes.length ? 'Todos já estão na fila' : 'Conecte para listar Pokémon');
             window.nexoSearchPicker.update(sel, selList.map((p) => {
                 const locLabel = p.location === 'equipe' ? 'Equipe' : (p.location === 'colecao' ? 'Coleção' : 'Depot');
-                return { id: p.id, name: p.name, label: `${p.shiny ? '★ ' : ''}${p.name} (Nv ${p.level} · ${locLabel})` };
+                const notaTxt = p.nota != null ? ` · N ${Number(p.nota).toFixed(1)}` : '';
+                return { id: p.id, name: p.name, label: `${p.shiny ? '★ ' : ''}${p.name} (Nv ${p.level}${notaTxt} · ${locLabel})` };
             }), accountChanged ? '' : undefined);
         }
     }

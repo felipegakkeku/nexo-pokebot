@@ -126,7 +126,7 @@ export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
     // A forma final vende muito mais do que ele vale hoje, mesmo pagando as pedras: guarda para treinar.
     const fm = best?.market;
     const mult = Number(c.dropKeepFinalMult) || 0;
-    if (mult > 0 && fm?.currency === 'gold' && (CONFIANCA[fm.confidence] ?? 0) >= (CONFIANCA[c.dropMinConfidence] ?? 1)) {
+    if (mult > 0 && (maxNota < 0 || maxNota >= 3.5 - 1e-9) && fm?.currency === 'gold' && (CONFIANCA[fm.confidence] ?? 0) >= (CONFIANCA[c.dropMinConfidence] ?? 1)) {
         const hoje = Math.max(1, Number(row.nowValue) || row.depot || 1);
         const ganho = fm.price - (best.stoneCost || 0);
         if (ganho >= hoje * mult) {
