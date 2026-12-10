@@ -4,7 +4,7 @@
 import { app, BrowserWindow, ipcMain, Menu, nativeImage, net, Notification, powerSaveBlocker, safeStorage, session, shell, Tray } from 'electron';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { startGuiServer } from '../headless/gui-server.mjs';
@@ -18,7 +18,6 @@ import { createHeadlessHuntGuideEvaluator, findHuntExtensionDir } from '../headl
 import { createHuntHistoryStore } from '../headless/hunt-history.mjs';
 import { loadAppIconBuffer } from '../desktop/build-exe.mjs';
 import { pickNewAvisos, readSeenAvisos, runAvisosStream, saveSeenAvisos } from '../desktop/avisos.mjs';
-import { readGmStats, sendGmAviso, startGmServer, syncGmTunnel } from '../desktop/gm-admin.mjs';
 import { buildAutoStartLoginSettings, isBundledAsarApp, readStartupPrefs, shouldStartHidden, writeStartupPrefs } from '../desktop/autostart.mjs';
 import { normalizeTheme, readUiPrefs, themeBackground, writeUiPrefs } from '../desktop/ui-prefs.mjs';
 import { checkMainAhead,discardStagedMain, isMainSyncEnabled, markMainApplyAttempt, readMainSyncState, setMainSyncEnabled, stageMainCommit, stagedMainReady } from '../desktop/main-sync.mjs';
@@ -3089,10 +3088,28 @@ function registerIpcHandlers() {
         return { ...res, snapshots: getAllSnapshots() };
     });
 
-    ipcMain.handle('hub:gm-status', async () => readGmStats({ fetchImpl: (u, o) => net.fetch(u, o) }));
-    ipcMain.handle('hub:gm-send-aviso', async (_ev, payload) => sendGmAviso(payload || {}, { fetchImpl: (u, o) => net.fetch(u, o) }));
-    ipcMain.handle('hub:gm-sync-tunnel', async () => syncGmTunnel());
-    ipcMain.handle('hub:gm-start-server', async () => startGmServer({ fetchImpl: (u, o) => net.fetch(u, o) }));
+    ipcMain.handle('hub:local-plugin', async (_ev, req) => {
+        if (!localPluginApi || typeof localPluginApi.handle !== 'function') return { ok: false, enabled: false };
+        return localPluginApi.handle(String(req?.action || ''), req?.payload ?? null);
+    });
+}
+
+let localPluginApi = null;
+async function loadLocalPlugin() {
+    const candidates = [
+        join(ROOT, 'local-plugins', 'index.mjs'),
+        join(homedir(), '.nexo-pokebot', 'local-plugins', 'index.mjs'),
+    ];
+    const entry = candidates.find((p) => existsSync(p));
+    if (!entry) return;
+    try {
+        const mod = await import(pathToFileURL(entry).href);
+        if (typeof mod?.initLocalPlugin === 'function') {
+            localPluginApi = await mod.initLocalPlugin({ rootDir: ROOT, net, fetchImpl: (u, o) => net.fetch(u, o) });
+        }
+    } catch {
+        localPluginApi = null;
+    }
 }
 
 async function createMainWindow() {
@@ -3150,6 +3167,12 @@ async function createMainWindow() {
     mainWindow.on('close', () => {
         isQuitting = true;
         closeExtraWindows();
+    });
+
+    mainWindow.webContents.on('did-finish-load', () => {
+        if (localPluginApi?.attachWindow && mainWindow && !mainWindow.isDestroyed()) {
+            void localPluginApi.attachWindow(mainWindow);
+        }
     });
 
     await mainWindow.loadFile(join(HERE, 'renderer.html'));
@@ -3222,6 +3245,7 @@ app.whenReady().then(async () => {
     void syncHuntExtension();
     setInterval(() => void syncHuntExtension(), 6 * 3600_000).unref?.();
     setupTray();
+    await loadLocalPlugin();
     await createMainWindow();
     startJornadaPilot();
     startAutoChestWatcher();
