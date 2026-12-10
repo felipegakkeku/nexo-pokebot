@@ -1936,7 +1936,7 @@ let soundCfg = loadSoundCfg();
 function defaultSoundCfg() {
     const events = {};
     for (const ev of SOUND_EVENTS) events[ev] = { volume: 1, ...ALERT_DEFAULTS[ev], url: '', file: '', title: '' };
-    return { enabled: true, volume: 0.8, events };
+    return { enabled: true, volume: 0.8, gameVolume: 1, events };
 }
 
 function loadSoundCfg() {
@@ -1953,6 +1953,9 @@ function loadSoundCfg() {
             out.events[ev] = merged;
         }
         out.volume = Math.min(1, Math.max(0, Number(out.volume ?? 0.8)));
+        out.gameVolume = raw?.gameVolume != null && Number.isFinite(Number(raw.gameVolume))
+            ? Math.min(1, Math.max(0, Number(raw.gameVolume)))
+            : 1;
         out.enabled = out.enabled !== false;
         return out;
     } catch {
@@ -1989,7 +1992,7 @@ function publicSoundCfg() {
             hasAudio: Boolean(hasCustom || preset),
         };
     }
-    return { enabled: soundCfg.enabled, volume: soundCfg.volume, events };
+    return { enabled: soundCfg.enabled, volume: soundCfg.volume, gameVolume: soundCfg.gameVolume, events };
 }
 
 async function fetchWithTimeout(url, ms = 12_000) {
@@ -2960,6 +2963,7 @@ function registerIpcHandlers() {
     ipcMain.handle('hub:sound-set', (_ev, patch = {}) => {
         if (typeof patch.enabled === 'boolean') soundCfg.enabled = patch.enabled;
         if (patch.volume != null && Number.isFinite(Number(patch.volume))) soundCfg.volume = Math.min(1, Math.max(0, Number(patch.volume)));
+        if (patch.gameVolume != null && Number.isFinite(Number(patch.gameVolume))) soundCfg.gameVolume = Math.min(1, Math.max(0, Number(patch.gameVolume)));
         if (patch.event && SOUND_EVENTS.includes(patch.event) && typeof patch.eventEnabled === 'boolean') {
             soundCfg.events[patch.event] = { ...(soundCfg.events[patch.event] || {}), enabled: patch.eventEnabled };
         }

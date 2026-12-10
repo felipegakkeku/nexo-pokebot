@@ -3,7 +3,30 @@
 // Consultor de economia: compara depot, sacrifício e mercado para cada Pokémon fora da equipe
 // e avalia a mochila pela média de vendas. As fórmulas seguem as do jogo (sell-value, nota-pokemon
 // e sacrificio do pokeidle.io); os preços de mercado vêm da base local de vendas (market-base.mjs).
-import { isProtectedSpecial, motivosEspecial, taxaOrbDaVenda, liquidoVenda } from './pvp-meta.mjs';
+import {
+    isProtectedSpecial,
+    motivosEspecial,
+    taxaOrbDaVenda,
+    liquidoVenda,
+    isMegaSpeciesId,
+    ehOuTemMega,
+} from './pvp-meta.mjs';
+
+export function ivTotalOf(pk) {
+    if (!pk || typeof pk !== 'object') return null;
+    const direct = pk.iv ?? pk.ivTotal;
+    if (direct != null && Number.isFinite(Number(direct))) return Math.round(Number(direct));
+    if (pk.ivs && typeof pk.ivs === 'object') {
+        const vals = Object.values(pk.ivs).map(Number).filter(Number.isFinite);
+        if (vals.length) return Math.round(vals.reduce((s, v) => s + v, 0));
+    }
+    return null;
+}
+
+export function refineTotalOf(pk) {
+    if (!pk?.refino || typeof pk.refino !== 'object') return 0;
+    return Object.values(pk.refino).reduce((s, v) => s + Math.max(0, Math.floor(Number(v) || 0)), 0);
+}
 
 function getOrbFeeRate(price, tipo = 'pokemon') {
     const p = Number(price) || 0;
@@ -43,7 +66,7 @@ function getSpecialReasons(pk, esp) {
     }
     if (pk.shiny) out.add('shiny');
     if (isLegendary(esp, pk.speciesId)) out.add('lendario');
-    if (pk.mega || esp?.mega) out.add('mega');
+    if (pk.mega || esp?.mega || isMegaSpeciesId(pk.speciesId)) out.add('mega');
     if (Number(pk.level ?? pk.nivel ?? 0) > 100) out.add('nivel > 100');
     if (Number(pk.potencia) >= 5) out.add('p5');
     if (pk.zmove || pk.zMove) out.add('zmove');
@@ -260,7 +283,8 @@ const median = (arr) => {
 };
 
 /**
- * Estima o preço de um Pokémon pelas vendas parecidas (mesma espécie, shiny igual, nota e nível próximos).
+ * Estima o preço de um Pokémon pelas vendas parecidas (mesma espécie, shiny separado, potência,
+ * nota, IV, qualidade e nível próximos). Nunca mistura P5 com P1..P4 nem Shiny com Normal.
  * @returns {{price:number, currency:'gold'|'orb', n:number, confidence:'alta'|'media'|'baixa'}|null}
  */
 export function estimatePokemonPrice(pk, nota, salesBySpecies, { nowMs = Date.now(), windowDays = 30 } = {}) {
@@ -268,25 +292,53 @@ export function estimatePokemonPrice(pk, nota, salesBySpecies, { nowMs = Date.no
     if (!sales.length) return null;
     const cut = nowMs - windowDays * 86_400_000;
     const shiny = Boolean(pk?.shiny);
-    const lv = Math.max(1, Number(pk?.level) || 1);
+    const lv = Math.max(1, Number(pk?.level ?? pk?.nivel) || 1);
+    const pot = Math.max(0, Math.min(5, Math.round(Number(pk?.potencia ?? pk?.pot) || 0)));
+    const iv = ivTotalOf(pk);
+    const qRaw = Number(pk?.quality ?? pk?.qualidade);
+    const q = Number.isFinite(qRaw) && qRaw > 0 ? qRaw : null;
+
     const pool = sales.filter((s) => s.em >= cut && Boolean(s.sh) === shiny);
+    if (!pool.length) return null;
+
+    // Isola P5 de P1..P4: P5 dobra os status e nunca pode ser precificado por vendas P1..P4.
+    const potPool = pot === 5
+        ? pool.filter((s) => Number(s.pot) === 5)
+        : (pot >= 1 ? pool.filter((s) => Number(s.pot) !== 5) : pool);
+    if (!potPool.length) return null;
+
     const pick = (rows) => {
         const byCur = { gold: [], orb: [] };
         for (const r of rows) (byCur[r.m === 'orb' ? 'orb' : 'gold']).push(r.pr);
-        const cur = shiny || byCur.orb.length > byCur.gold.length ? 'orb' : 'gold';
+        const cur = (shiny && byCur.orb.length > 0) || byCur.orb.length > byCur.gold.length ? 'orb' : 'gold';
         return { cur, prices: byCur[cur] };
     };
-    const close = pool.filter((s) => {
-        const okLv = s.lv >= lv * 0.6 && s.lv <= lv * 1.6;
-        const okNota = nota == null || s.nota == null || Math.abs(s.nota - nota) <= 0.5;
-        return okLv && okNota;
-    });
-    if (close.length >= 3) {
-        const { cur, prices } = pick(close);
+
+    const okLv = (s) => {
+        const slv = Number(s.lv) || 1;
+        return slv >= lv * 0.6 && slv <= Math.max(lv * 1.6, lv + 40);
+    };
+    const okPot = (s) => {
+        if (!pot || s.pot == null) return true;
+        const sp = Number(s.pot);
+        return pot >= 4 ? sp === pot : Math.abs(sp - pot) <= 1;
+    };
+    const okNota = (s, tol) => nota == null || s.nota == null || Math.abs(s.nota - nota) <= tol;
+    const okIv = (s, tol) => iv == null || s.iv == null || Math.abs(Number(s.iv) - iv) <= tol;
+    const okQ = (s, tol) => q == null || s.q == null || Math.abs(Number(s.q) - q) <= tol;
+
+    const exact = potPool.filter((s) => okLv(s) && okPot(s) && okNota(s, 0.5) && okIv(s, 25) && okQ(s, 0.2));
+    if (exact.length >= 3) {
+        const { cur, prices } = pick(exact);
         if (prices.length >= 2) return { price: median(prices), currency: cur, n: prices.length, confidence: prices.length >= 6 ? 'alta' : 'media' };
     }
-    if (pool.length >= 3) {
-        const { cur, prices } = pick(pool);
+    const close = potPool.filter((s) => okLv(s) && okPot(s) && okNota(s, 1.0));
+    if (close.length >= 3) {
+        const { cur, prices } = pick(close);
+        if (prices.length >= 2) return { price: median(prices), currency: cur, n: prices.length, confidence: 'media' };
+    }
+    if (potPool.length >= 3) {
+        const { cur, prices } = pick(potPool);
         if (prices.length >= 3) return { price: median(prices), currency: cur, n: prices.length, confidence: 'baixa' };
     }
     return null;
@@ -324,6 +376,12 @@ export function advisePokemons({
         const esp = species?.byId?.get(spId) || null;
         const nota = notaOf(pk, esp, species?.ancestorsOf?.(spId) || []);
         const level = Number(pk.level ?? pk.nivel) || 1;
+        const iv = ivTotalOf(pk);
+        const qRaw = Number(pk.quality ?? pk.qualidade);
+        const quality = Number.isFinite(qRaw) && qRaw > 0 ? qRaw : null;
+        const potencia = Math.max(1, Math.min(5, Math.round(Number(pk.potencia) || 1)));
+        const refineTotal = refineTotalOf(pk);
+        const mega = Boolean(pk.mega || esp?.mega || isMegaSpeciesId(spId));
         // O depot paga pela espécie em que foi capturado: evoluir não muda esse valor.
         const origem = (pk.especieOrigem != null && species?.byId?.get(Number(pk.especieOrigem))) || esp;
         const depot = depotValueOf(pk, origem);
@@ -331,15 +389,15 @@ export function advisePokemons({
         const legend = isLegendary(esp, spId);
         const specialReasons = getSpecialReasons(pk, esp);
         const protectedSpecial = specialReasons.length > 0;
-        const eligible = Boolean(pk.shiny) || Number(pk.potencia) === 5 || legend
+        const eligible = Boolean(pk.shiny) || potencia === 5 || legend || mega
             || (level >= MERCADO_POKEMON_MIN.level && nota != null && nota >= MERCADO_POKEMON_MIN.nota - 1e-9);
-        const market = eligible ? estimatePokemonPrice({ ...pk, level }, nota, salesBySpecies, { nowMs }) : null;
+        const market = eligible ? estimatePokemonPrice({ ...pk, level, potencia }, nota, salesBySpecies, { nowMs }) : null;
         const evolveTo = esp && Number(esp.evolvesToId) > 0 && Number(esp.evolveLevel) > 0 && level >= Number(esp.evolveLevel)
             ? species.byId.get(Number(esp.evolvesToId)) || null : null;
         // Evoluir só compensa se o evoluído vende mais no mercado, já tirando o preço da pedra.
         let evolveGain = null;
         if (evolveTo && eligible && !pk.shiny) {
-            const nextPk = { ...pk, level, speciesId: evolveTo.pokeId };
+            const nextPk = { ...pk, level, potencia, speciesId: evolveTo.pokeId };
             delete nextPk.nota;
             const nextNota = notaOf(nextPk, evolveTo, species.ancestorsOf(evolveTo.pokeId));
             const nextMarket = estimatePokemonPrice(nextPk, nextNota, salesBySpecies, { nowMs });
@@ -353,17 +411,33 @@ export function advisePokemons({
         // Quanto a forma final vale no mercado (mesma nota projetada, no nível em que ela aparece).
         let finalMarket = null;
         const bestPlan = plan?.best;
-        if (bestPlan && !pk.shiny) {
-            const finalPk = { ...pk, speciesId: bestPlan.speciesId, level: Math.max(level, bestPlan.level || 0) };
+        if (bestPlan) {
+            const finalPk = { ...pk, potencia, speciesId: bestPlan.speciesId, level: Math.max(level, bestPlan.level || 0) };
             delete finalPk.nota;
             finalMarket = estimatePokemonPrice(finalPk, bestPlan.nota, salesBySpecies, { nowMs });
         }
-        rows.push({ pk, loc, esp, nota, level, depot, pts, legend, specialReasons, protectedSpecial, eligible, market, evolveTo, evolveGain, plan, finalMarket });
+        const bestMega = !mega ? (plan?.bestMega || null) : null;
+        const canMega = Boolean(!mega && (bestMega || (esp && ehOuTemMega(esp, species?.byId))));
+        let megaMarket = null;
+        if (bestMega) {
+            const megaPk = { ...pk, potencia, speciesId: bestMega.speciesId, level: Math.max(level, bestMega.level || 0), mega: true };
+            delete megaPk.nota;
+            megaMarket = estimatePokemonPrice(megaPk, bestMega.nota, salesBySpecies, { nowMs });
+        }
+        rows.push({
+            pk, loc, esp, nota, level, iv, quality, potencia, refineTotal, mega, canMega,
+            depot, pts, legend, specialReasons, protectedSpecial, eligible, market,
+            evolveTo, evolveGain, plan, finalMarket, bestMega, megaMarket,
+        });
     }
     // Sacrifício enche uma barra só: os de maior nota usam os pontos primeiro.
     rows.sort((a, b) => (b.pts - a.pts) || (b.depot - a.depot));
     for (const r of rows) {
-        const { pk, nota, depot, pts, legend, specialReasons, protectedSpecial, eligible, market, evolveGain, plan, finalMarket } = r;
+        const {
+            pk, nota, iv, quality, potencia, refineTotal, mega, canMega,
+            depot, pts, legend, specialReasons, protectedSpecial, eligible, market,
+            evolveGain, plan, finalMarket, bestMega, megaMarket,
+        } = r;
         const busy = busyIds.has(String(pk.id));
         const best = plan?.best || null;
         const marketNet = market?.currency === 'gold'
@@ -374,22 +448,25 @@ export function advisePokemons({
         const nowValue = Math.max(depot, marketNetGold || 0);
         const finalGain = finalMarket?.currency === 'gold' && finalMarket.confidence !== 'baixa'
             ? finalMarket.price - (best?.stoneCostKnown ? best.stoneCost : 0) : null;
-        // Nota máxima: a da melhor forma final, ou a de agora quando ele já é a forma final (ou não evolui).
-        const maxNota = Math.max(best?.nota ?? -1, nota ?? -1);
-        const maxNotaRef = best?.nota != null && best.nota >= (nota ?? -1) ? best : null;
-        // As duas regras de guardar são independentes: basta uma.
+        // Nota máxima: considera forma Mega alcançável, forma final ou a nota atual.
+        const maxNota = Math.max(bestMega?.nota ?? -1, best?.nota ?? -1, nota ?? -1);
+        const maxNotaMega = bestMega?.nota != null && bestMega.nota >= Math.max(best?.nota ?? -1, nota ?? -1);
+        const maxNotaRef = !maxNotaMega && best?.nota != null && best.nota >= (nota ?? -1) ? best : null;
         const keepByNota = maxNota >= 0 && maxNota >= keepNota - 1e-9;
         const keepByValue = keepFinalMult > 0 && finalGain != null && finalGain >= nowValue * keepFinalMult;
+        const highStats = (iv != null && iv >= 155) || (quality != null && quality >= 1.6) || potencia >= 4;
         let action = 'depot';
         let reason = `Depot paga ${fmt(depot)} gold.`;
-        if (protectedSpecial || pk.shiny || legend || Number(pk.potencia) === 5) {
+        if (protectedSpecial || pk.shiny || legend || potencia === 5 || mega) {
             action = 'manter';
             if (pk.shiny && specialReasons.length <= 1) {
-                reason = 'Shiny: só sai por gemas, decida com calma.';
+                reason = 'Shiny: separado dos normais, negocie com calma.';
+            } else if (mega && specialReasons.length <= 1) {
+                reason = 'Mega Evolução: não vai para depot nem sacrifício.';
             } else if (legend && specialReasons.length <= 1) {
                 reason = 'Lendário ou mítico: não vai para depot nem sacrifício.';
-            } else if (Number(pk.potencia) === 5 && specialReasons.length <= 1) {
-                reason = 'Potência máxima: vale olhar o mercado com calma.';
+            } else if (potencia === 5 && specialReasons.length <= 1) {
+                reason = 'Potência máxima (P5): vale olhar o mercado com calma.';
             } else {
                 reason = `Especial protegido (${specialReasons.join(', ')}): não vai para depot, oferenda nem sacrifício.`;
             }
@@ -397,19 +474,35 @@ export function advisePokemons({
                 const netTxt = market.currency === 'orb' && marketNetOrb != null ? ` (líquido ~${fmt(marketNetOrb)} gemas)` : '';
                 reason += ` Vendas parecidas: ~${fmt(market.price)} ${market.currency === 'orb' ? 'gemas' : 'gold'}${netTxt}.`;
             }
+            if (bestMega) {
+                reason += ` Pode virar ${bestMega.name}${bestMega.nota != null ? ` (nota ${bestMega.nota.toFixed(1)})` : ''}.`;
+            }
         } else if (busy) {
             action = 'manter';
             reason = 'Em uso (ativo, casa, Exp. Share ou fila do Treinador).';
         } else if (r.loc === 'depot' && keepByNota) {
             action = 'guardar';
-            reason = maxNotaRef
-                ? `Na forma final (${maxNotaRef.name}${maxNotaRef.level ? `, Nv ${fmt(maxNotaRef.level)}` : ''}) chega a nota ${maxNota.toFixed(1)}. Vale guardar na coleção para treinar.`
-                : `Nota ${maxNota.toFixed(1)} já na forma final. Vale guardar na coleção.`;
-            if (finalMarket?.currency === 'gold') reason += ` Lá vende ~${fmt(finalMarket.price)} gold.`;
+            if (maxNotaMega) {
+                reason = `Como Mega (${bestMega.name}) chega a nota ${maxNota.toFixed(1)}. Vale guardar na coleção.`;
+                if (megaMarket) reason += ` Mega vende ~${fmt(megaMarket.price)} ${megaMarket.currency === 'orb' ? 'gemas' : 'gold'}.`;
+            } else if (maxNotaRef) {
+                reason = `Na forma final (${maxNotaRef.name}${maxNotaRef.level ? `, Nv ${fmt(maxNotaRef.level)}` : ''}) chega a nota ${maxNota.toFixed(1)}. Vale guardar na coleção para treinar.`;
+                if (finalMarket?.currency === 'gold') reason += ` Lá vende ~${fmt(finalMarket.price)} gold.`;
+            } else {
+                reason = `Nota ${maxNota.toFixed(1)} já na forma final. Vale guardar na coleção.`;
+            }
         } else if (r.loc === 'depot' && keepByValue) {
             action = 'guardar';
             const pedraTxt = best.stoneCostKnown && best.stoneCost ? ` (já tirando ~${fmt(best.stoneCost)} de pedras)` : '';
             reason = `Evoluído até ${best.name} (Nv ${fmt(best.level)}) vende ~${fmt(finalMarket.price)} gold${pedraTxt}; hoje vale ~${fmt(nowValue)}.`;
+        } else if (r.loc === 'depot' && highStats) {
+            action = 'guardar';
+            const statParts = [];
+            if (potencia >= 4) statParts.push(`P${potencia}`);
+            if (iv != null && iv >= 155) statParts.push(`IV ${iv}/192`);
+            if (quality != null && quality >= 1.6) statParts.push(`Q ${quality.toFixed(2)}`);
+            if (canMega) statParts.push('tem Mega');
+            reason = `Status fortes (${statParts.join(', ')}): vale guardar na coleção em vez de mandar ao depot.`;
         } else if (evolveGain && evolveGain.price - (evolveGain.stone || 0) > nowValue * 1.2) {
             action = 'evoluir';
             const pedraTxt = evolveGain.stone ? ` menos ~${fmt(evolveGain.stone)} da ${evolveGain.stoneName || 'pedra'}` : '';
@@ -435,6 +528,8 @@ export function advisePokemons({
             shiny: Boolean(pk.shiny),
             location: r.loc,
             nota,
+            iv,
+            quality,
             depot,
             sacPoints: pts,
             market,
@@ -442,11 +537,13 @@ export function advisePokemons({
             marketNetOrb,
             eligible,
             legend,
-            potencia: Number(pk.potencia) || 1,
-            mega: Boolean(pk.mega || r.esp?.mega),
+            potencia,
+            mega,
+            canMega,
             zmove: Boolean(pk.zmove || pk.zMove),
             aoe: Boolean(pk.aoe || pk.tmAoe),
             refino: pk.refino || null,
+            refineTotal,
             protectedSpecial,
             motivosEspecial: specialReasons,
             starter: Boolean(pk.starter),
@@ -455,6 +552,15 @@ export function advisePokemons({
                 name: best.name, speciesId: best.speciesId, level: best.level, nota: best.nota,
                 stones: (best.stones || []).map((x) => x.nome), stoneCost: best.stoneCostKnown ? best.stoneCost : null,
                 market: finalMarket,
+            } : null,
+            megaPotential: bestMega ? {
+                name: bestMega.name,
+                speciesId: bestMega.speciesId,
+                fromName: bestMega.fromName,
+                level: bestMega.level,
+                nota: bestMega.nota,
+                bstGain: bestMega.bstGain,
+                market: megaMarket,
             } : null,
             maxNota: maxNota >= 0 ? maxNota : null,
             nowValue,

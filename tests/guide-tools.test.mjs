@@ -11,7 +11,8 @@ import {
     xpForLevel,
     xpRemainingToLevel,
 } from '../src/headless/guide-tools.mjs';
-import { buildSpeciesIndex } from '../src/headless/economy-advisor.mjs';
+import { buildSpeciesIndex, advisePokemons, estimatePokemonPrice } from '../src/headless/economy-advisor.mjs';
+import { planFinalEvolution } from '../src/headless/evolution-plan.mjs';
 import { analyzeNativeHunts } from '../src/headless/native-hunt-analyser.mjs';
 import { createHeadlessHuntGuideEvaluator, describeHuntGuide } from '../src/headless/hunt-guide.mjs';
 
@@ -198,4 +199,98 @@ test('guide-tools: arquivos novos e alterados nao contem travessao (em-dash U+20
     assert.match(html, /<datalist id="gtPriceSpeciesList">/);
     assert.match(html, /id="gtCmpSpecies"[^>]*list="gtCmpSpeciesList"/);
     assert.match(html, /<datalist id="gtCmpSpeciesList">/);
+});
+
+test('economy-advisor: separa Shiny de Normal, isola P5, considera IV/Qualidade e suporta Mega Evolucao', () => {
+    const now = 1_700_600_000_000;
+    const idx = buildSpeciesIndex([
+        {
+            pokeId: 4, name: 'Charmander', rarity: 'COMMON', type1: 'FIRE',
+            baseHp: 39, baseAtk: 52, baseDef: 43, baseSpAtk: 60, baseSpDef: 50, baseSpeed: 65,
+            huntLevel: 10, evolvesToId: 6, evolveLevel: 36, priceNpc: 1000, sellValue: 1000,
+        },
+        {
+            pokeId: 6, name: 'Charizard', rarity: 'RARE', type1: 'FIRE', type2: 'FLYING',
+            baseHp: 78, baseAtk: 84, baseDef: 78, baseSpAtk: 109, baseSpDef: 85, baseSpeed: 100,
+            huntLevel: 100, evolvesToId: 0, evolveLevel: 0, priceNpc: 20_000, sellValue: 20_000,
+        },
+        {
+            pokeId: 3006, name: 'Mega Charizard X', rarity: 'RARE', type1: 'FIRE', type2: 'DRAGON',
+            baseHp: 78, baseAtk: 130, baseDef: 111, baseSpAtk: 130, baseSpDef: 85, baseSpeed: 100,
+            huntLevel: 100, evolvesToId: 0, evolveLevel: 0, priceNpc: 20_000, sellValue: 20_000,
+        },
+        {
+            pokeId: 9006, name: 'Mega Charizard Y', rarity: 'RARE', type1: 'FIRE', type2: 'FLYING',
+            baseHp: 78, baseAtk: 104, baseDef: 78, baseSpAtk: 159, baseSpDef: 115, baseSpeed: 100,
+            huntLevel: 100, evolvesToId: 0, evolveLevel: 0, priceNpc: 20_000, sellValue: 20_000,
+        },
+    ]);
+
+    const salesBySpecies = new Map([
+        [6, [
+            // Normais P1 em gold
+            { em: now - 1 * 86_400_000, sp: 6, lv: 100, sh: 0, pot: 1, iv: 90, q: 1.0, pr: 120_000, m: 'gold' },
+            { em: now - 2 * 86_400_000, sp: 6, lv: 100, sh: 0, pot: 1, iv: 95, q: 1.05, pr: 140_000, m: 'gold' },
+            { em: now - 3 * 86_400_000, sp: 6, lv: 100, sh: 0, pot: 2, iv: 100, q: 1.1, pr: 160_000, m: 'gold' },
+            // Normais P5 em gold (muito mais caros)
+            { em: now - 1 * 86_400_000, sp: 6, lv: 100, sh: 0, pot: 5, iv: 160, q: 1.5, pr: 9_000_000, m: 'gold' },
+            { em: now - 2 * 86_400_000, sp: 6, lv: 100, sh: 0, pot: 5, iv: 165, q: 1.55, pr: 10_000_000, m: 'gold' },
+            { em: now - 3 * 86_400_000, sp: 6, lv: 100, sh: 0, pot: 5, iv: 170, q: 1.6, pr: 11_000_000, m: 'gold' },
+            // Shinies em orb (gemas)
+            { em: now - 1 * 86_400_000, sp: 6, lv: 100, sh: 1, pot: 2, iv: 110, q: 1.1, pr: 1500, m: 'orb' },
+            { em: now - 2 * 86_400_000, sp: 6, lv: 100, sh: 1, pot: 2, iv: 115, q: 1.15, pr: 1800, m: 'orb' },
+            { em: now - 3 * 86_400_000, sp: 6, lv: 100, sh: 1, pot: 2, iv: 120, q: 1.2, pr: 2100, m: 'orb' },
+            { em: now - 4 * 86_400_000, sp: 6, lv: 100, sh: 1, pot: 2, iv: 110, q: 1.1, pr: 5_000_000, m: 'gold' },
+            { em: now - 5 * 86_400_000, sp: 6, lv: 100, sh: 1, pot: 2, iv: 110, q: 1.1, pr: 5_500_000, m: 'gold' },
+            { em: now - 6 * 86_400_000, sp: 6, lv: 100, sh: 1, pot: 2, iv: 110, q: 1.1, pr: 6_000_000, m: 'gold' },
+            { em: now - 7 * 86_400_000, sp: 6, lv: 100, sh: 1, pot: 2, iv: 110, q: 1.1, pr: 6_500_000, m: 'gold' },
+        ]],
+        [3006, [
+            { em: now - 1 * 86_400_000, sp: 3006, lv: 100, sh: 0, pot: 2, iv: 120, q: 1.2, pr: 2_500_000, m: 'gold' },
+            { em: now - 2 * 86_400_000, sp: 3006, lv: 100, sh: 0, pot: 2, iv: 125, q: 1.25, pr: 3_000_000, m: 'gold' },
+            { em: now - 3 * 86_400_000, sp: 3006, lv: 100, sh: 0, pot: 2, iv: 130, q: 1.3, pr: 3_500_000, m: 'gold' },
+        ]],
+    ]);
+
+    // 1. P1 e P5 nunca se misturam
+    const p1Est = estimatePokemonPrice({ speciesId: 6, level: 100, shiny: false, potencia: 1, iv: 95, quality: 1.05 }, 2.5, salesBySpecies, { nowMs: now });
+    const p5Est = estimatePokemonPrice({ speciesId: 6, level: 100, shiny: false, potencia: 5, iv: 165, quality: 1.55 }, 6.0, salesBySpecies, { nowMs: now });
+    assert.equal(p1Est.currency, 'gold');
+    assert.equal(p1Est.price, 140_000);
+    assert.equal(p5Est.currency, 'gold');
+    assert.equal(p5Est.price, 10_000_000);
+
+    // 2. Shiny prefere orb mesmo quando ha mais vendas em gold
+    const shDet = pricePokemonDetailed({ speciesId: 6, level: 100, shiny: true, potencia: 2, iv: 115, quality: 1.15 }, salesBySpecies, idx, { nowMs: now });
+    assert.equal(shDet.market.currency, 'orb');
+    assert.equal(shDet.market.fairMedian, 1800);
+    assert.ok(shDet.megaForm, 'Charizard projeta forma Mega');
+    assert.ok(shDet.megaForm.speciesId === 3006 || shDet.megaForm.speciesId === 9006);
+
+    // 3. planFinalEvolution projeta Megas a partir de Charmander e Charizard
+    const plan = planFinalEvolution({ speciesId: 4, level: 20, iv: 150, quality: 1.4, potencia: 2 }, idx);
+    assert.equal(plan.megas.length, 2);
+    assert.ok(plan.bestMega.bstGain >= 100);
+
+    // 4. advisePokemons detecta Mega por speciesId (3006), protege status altos no depot e inclui megaPotential
+    const advised = advisePokemons({
+        pokemons: [
+            { id: 'm1', speciesId: 3006, level: 50, iv: 100, quality: 1.0, potencia: 1, shiny: false },
+            { id: 'd1', speciesId: 6, level: 20, iv: 170, quality: 1.65, potencia: 4, shiny: false },
+        ],
+        locationOf: () => 'depot',
+        species: idx,
+        salesBySpecies,
+        nowMs: now,
+        planOf: (pk) => planFinalEvolution(pk, idx),
+    });
+    const megaRow = advised.find((r) => r.id === 'm1');
+    const depotHighRow = advised.find((r) => r.id === 'd1');
+    assert.equal(megaRow.mega, true);
+    assert.equal(megaRow.action, 'manter');
+    assert.ok(megaRow.motivosEspecial.includes('mega'));
+    assert.equal(depotHighRow.action, 'guardar');
+    assert.equal(depotHighRow.iv, 170);
+    assert.equal(depotHighRow.potencia, 4);
+    assert.ok(depotHighRow.megaPotential, 'Charizard no depot recebe megaPotential');
 });

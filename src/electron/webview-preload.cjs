@@ -143,6 +143,99 @@ const MAIN_WORLD_HOOK = `(() => {
         applyHideMarketLottery();
     };
     applyHideMarketLottery();
+
+    window.__pbGameVolume = 1;
+    const pbTrackedMedia = new Set();
+    const pbTrackedGains = new Set();
+    const wrapRef = (obj) => (typeof WeakRef === 'function' ? new WeakRef(obj) : { deref: () => obj });
+    const clampVol = (v) => {
+        const n = Number(v);
+        return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 1;
+    };
+    const mediaVolDesc = typeof HTMLMediaElement !== 'undefined'
+        ? Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'volume')
+        : null;
+    const trackMediaEl = (el) => {
+        if (!el || el.__pbVolTracked) return;
+        el.__pbVolTracked = true;
+        pbTrackedMedia.add(wrapRef(el));
+    };
+    const applyElGameVolume = (el) => {
+        if (!el || !mediaVolDesc?.set) return;
+        const raw = Number.isFinite(el.__pbRawVol) ? el.__pbRawVol : clampVol(mediaVolDesc.get ? mediaVolDesc.get.call(el) : 1);
+        el.__pbRawVol = raw;
+        try {
+            mediaVolDesc.set.call(el, clampVol(raw * window.__pbGameVolume));
+        } catch {}
+    };
+    if (mediaVolDesc?.get && mediaVolDesc?.set && mediaVolDesc.configurable !== false) {
+        try {
+            Object.defineProperty(HTMLMediaElement.prototype, 'volume', {
+                configurable: true,
+                enumerable: true,
+                get() {
+                    return Number.isFinite(this.__pbRawVol) ? this.__pbRawVol : mediaVolDesc.get.call(this);
+                },
+                set(v) {
+                    const raw = clampVol(v);
+                    this.__pbRawVol = raw;
+                    trackMediaEl(this);
+                    mediaVolDesc.set.call(this, clampVol(raw * window.__pbGameVolume));
+                },
+            });
+        } catch {}
+    }
+    if (typeof HTMLMediaElement !== 'undefined' && typeof HTMLMediaElement.prototype.play === 'function') {
+        const origMediaPlay = HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play = function () {
+            trackMediaEl(this);
+            applyElGameVolume(this);
+            return origMediaPlay.apply(this, arguments);
+        };
+    }
+    if (typeof AudioNode !== 'undefined' && typeof AudioNode.prototype.connect === 'function') {
+        const origConnect = AudioNode.prototype.connect;
+        AudioNode.prototype.connect = function (dest) {
+            try {
+                const ctx = this?.context;
+                if (ctx && dest && dest === ctx.destination && this !== ctx.__pbMasterGain && typeof ctx.createGain === 'function') {
+                    if (!ctx.__pbMasterGain) {
+                        const g = ctx.createGain();
+                        g.gain.value = window.__pbGameVolume;
+                        origConnect.call(g, ctx.destination);
+                        ctx.__pbMasterGain = g;
+                        pbTrackedGains.add(wrapRef(g));
+                    }
+                    const nextArgs = Array.prototype.slice.call(arguments);
+                    nextArgs[0] = ctx.__pbMasterGain;
+                    return origConnect.apply(this, nextArgs);
+                }
+            } catch {}
+            return origConnect.apply(this, arguments);
+        };
+    }
+    window.__pbSetGameVolume = (vol) => {
+        window.__pbGameVolume = clampVol(vol);
+        for (const ref of [...pbTrackedMedia]) {
+            const el = ref.deref();
+            if (!el) pbTrackedMedia.delete(ref);
+            else applyElGameVolume(el);
+        }
+        try {
+            document.querySelectorAll('audio, video').forEach((el) => {
+                trackMediaEl(el);
+                applyElGameVolume(el);
+            });
+        } catch {}
+        for (const ref of [...pbTrackedGains]) {
+            const g = ref.deref();
+            if (!g) pbTrackedGains.delete(ref);
+            else {
+                try { g.gain.value = window.__pbGameVolume; } catch {}
+            }
+        }
+        return window.__pbGameVolume;
+    };
     if (typeof document !== 'undefined' && document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', applyHideMarketLottery, { once: true });
     }

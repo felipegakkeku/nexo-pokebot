@@ -3611,7 +3611,7 @@ export function createHeadlessController(options = {}) {
         if (!advisorOn()) return { enabled: false };
         ensureMarketBase();
         const pokes = state?.pokemons || [];
-        const key = `${marketBase.version}|${advisorSpecies?.size || 0}|${pokes.length}|${pokes.map((p) => `${p.id}:${p.level}:${p.slot ?? ''}`).join(',')}|${JSON.stringify(state?.items || {})}|${state?.automation?.sacrificio?.pts || 0}|${config.dropKeepNota}|${config.dropKeepFinalMult}|${config.dropListDays}`;
+        const key = `${marketBase.version}|${advisorSpecies?.size || 0}|${pokes.length}|${pokes.map((p) => `${p.id}:${p.speciesId ?? ''}:${p.level}:${p.slot ?? ''}:${p.shiny ? 1 : 0}:${p.potencia ?? ''}:${p.quality ?? ''}`).join(',')}|${JSON.stringify(state?.items || {})}|${state?.automation?.sacrificio?.pts || 0}|${config.dropKeepNota}|${config.dropKeepFinalMult}|${config.dropListDays}`;
         const now = nowFn();
         if (advisorCache.value && advisorCache.key === key && now - advisorCache.at < 60_000) return { ...advisorCache.value, drops: dropSnapshot(state) };
         const busyIds = advisorBusyIds(state);

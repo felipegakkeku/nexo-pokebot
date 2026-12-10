@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
-// Projeção da evolução final (sem mega): para onde o Pokémon pode evoluir, a nota que ele teria lá,
+// Projeção da evolução final (incluindo Mega Evoluções): para onde o Pokémon pode evoluir, a nota que ele teria lá,
 // o nível pedido e as pedras gastas no caminho. Tabela de ramificações e pedra por tipo seguem o jogo
 // (shared/evolucoes-ramificadas.mjs do pokeidle.io).
 import { notaOf } from './economy-advisor.mjs';
+import { MEGA_SEGUNDA_POKE_IDS, isMegaSpeciesId } from './pvp-meta.mjs';
 
 /** Evoluções com mais de um destino (Eevee, Tyrogue...) e formas especiais. */
 export const EVOLUCOES_RAMIFICADAS = {
@@ -143,14 +144,50 @@ export function finalFormsOf(esp, byId, { maxLevel = NIVEL_FINAL_MAX } = {}) {
     return finals;
 }
 
+function bstSum(esp) {
+    if (!esp) return 0;
+    return (Number(esp.baseHp) || 0)
+        + (Number(esp.baseAtk) || 0)
+        + (Number(esp.baseDef) || 0)
+        + (Number(esp.baseSpAtk) || 0)
+        + (Number(esp.baseSpDef) || 0)
+        + (Number(esp.baseSpeed) || 0);
+}
+
 /**
- * Plano da forma final para um Pokémon.
+ * Formas Mega conhecidas de uma espécie base (ex.: Charizard #6 -> Mega X #3006 e Mega Y #9006).
+ * @param {object} esp Espécie base.
+ * @param {Map<number, object>} byId Mapa de espécies por pokeId.
+ * @returns {Array<object>}
+ */
+export function megaFormsOf(esp, byId) {
+    if (!esp?.pokeId || !(byId instanceof Map)) return [];
+    const id = Number(esp.pokeId) || 0;
+    if (isMegaSpeciesId(id) || esp.mega) return [];
+    const dex = (id >= 13000 && id < 14000) ? (id - 13000) : (id > 0 && id < 2000 ? id : null);
+    if (!dex) return [];
+    const out = [];
+    const seen = new Set();
+    const tryAdd = (candId) => {
+        if (seen.has(candId)) return;
+        const m = byId.get(candId);
+        if (!m) return;
+        seen.add(candId);
+        out.push(m);
+    };
+    tryAdd(3000 + dex);
+    if (MEGA_SEGUNDA_POKE_IDS.has(9000 + dex)) tryAdd(9000 + dex);
+    return out;
+}
+
+/**
+ * Plano da forma final para um Pokémon (incluindo projeção de Mega Evolução).
  * @param {object} pk Pokémon (speciesId, ivs/iv, quality, potencia, shiny, refino, level)
  * @param {{byId:Map, ancestorsOf:Function}} species índice de espécies
  * @param {object} [opts]
  * @param {Record<string,{itemId:number,nome:string}>} [opts.pedras] pedra por tipo (welcome.pedrasEvolucao)
  * @param {(itemId:number)=>number|null} [opts.stonePrice] preço médio em gold de uma pedra
- * @returns {null|{nota:number|null, best:object|null, finals:Array<object>}}
+ * @returns {null|{nota:number|null, best:object|null, finals:Array<object>, megas:Array<object>, bestMega:object|null}}
  */
 export function planFinalEvolution(pk, species, { pedras = {}, stonePrice = () => null, maxLevel = NIVEL_FINAL_MAX } = {}) {
     if (!pk || !species?.byId) return null;
@@ -160,7 +197,8 @@ export function planFinalEvolution(pk, species, { pedras = {}, stonePrice = () =
     const base = { ...pk };
     delete base.nota;
     const notaAgora = notaOf(pk, esp, species.ancestorsOf(spId));
-    const finals = finalFormsOf(esp, species.byId, { maxLevel }).map((f) => {
+    const rawFinals = finalFormsOf(esp, species.byId, { maxLevel });
+    const finals = rawFinals.map((f) => {
         const nota = notaOf({ ...base, speciesId: f.esp.pokeId }, f.esp, species.ancestorsOf(f.esp.pokeId));
         const stones = f.pedras.map((tipo) => {
             const p = pedras?.[tipo] ?? pedras?.NORMAL ?? null;
@@ -187,7 +225,35 @@ export function planFinalEvolution(pk, species, { pedras = {}, stonePrice = () =
     });
     let best = null;
     for (const f of finals) if (f.nota != null && (best == null || f.nota > best.nota)) best = f;
-    return { nota: notaAgora, best: best || finals[0] || null, finals };
+
+    // Mega Evoluções alcançáveis a partir da forma atual ou de qualquer forma final.
+    const megaCandidates = [...rawFinals, { esp, nivel: Number(pk.level) || 1 }];
+    const megas = [];
+    const seenMega = new Set();
+    for (const cand of megaCandidates) {
+        const baseBst = bstSum(cand.esp);
+        for (const mEsp of megaFormsOf(cand.esp, species.byId)) {
+            if (seenMega.has(mEsp.pokeId)) continue;
+            seenMega.add(mEsp.pokeId);
+            const mNota = notaOf({ ...base, speciesId: mEsp.pokeId }, mEsp, species.ancestorsOf(mEsp.pokeId));
+            megas.push({
+                speciesId: mEsp.pokeId,
+                name: mEsp.name,
+                fromSpeciesId: cand.esp.pokeId,
+                fromName: cand.esp.name,
+                level: Math.max(Number(pk.level) || 1, Number(cand.nivel) || 1),
+                nota: mNota,
+                bstGain: bstSum(mEsp) - baseBst,
+            });
+        }
+    }
+    let bestMega = null;
+    for (const m of megas) {
+        if (bestMega == null) bestMega = m;
+        else if (m.nota != null && (bestMega.nota == null || m.nota > bestMega.nota)) bestMega = m;
+        else if (m.nota == null && bestMega.nota == null && m.bstGain > bestMega.bstGain) bestMega = m;
+    }
+    return { nota: notaAgora, best: best || finals[0] || null, finals, megas, bestMega };
 }
 
 function dexKeyOf(pokeId) {

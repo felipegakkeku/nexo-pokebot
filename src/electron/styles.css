@@ -2353,7 +2353,42 @@ body:has(#activityDock) .toast-stack.pos-top-center {
 .sound-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
 .sound-volume { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--muted); font-weight: 600; }
 .sound-volume input[type="range"] { width: 140px; accent-color: var(--green); cursor: pointer; }
-.sound-volume #sndVolumeVal { min-width: 34px; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+.sound-volume #sndVolumeVal,
+.sound-volume #gameVolumeVal { min-width: 34px; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+.grid-vol-ctrl {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--raise) 65%, transparent);
+  font-size: var(--fs-xs);
+  color: var(--text-soft);
+}
+.grid-vol-ctrl input[type="range"] {
+  width: 68px;
+  accent-color: var(--accent-hi);
+  cursor: pointer;
+}
+.grid-vol-val {
+  min-width: 30px;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.accent-notif-only {
+  margin-top: 6px;
+  font-size: var(--fs-sm);
+}
+.ui-accent-block {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ui-accent-block.hidden { display: none; }
 .sound-event { background: var(--tile); border: 1px solid var(--border); border-radius: var(--r-md); padding: 10px; }
 .sound-event-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .sound-current { font-size: var(--fs-sm); color: var(--muted); background: color-mix(in srgb, var(--muted) 10%, transparent); border: 1px solid var(--border); border-radius: var(--r-pill); padding: 2px 9px; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2461,7 +2496,7 @@ body:has(#activityDock) .toast-stack.pos-top-center {
 :root[data-accent="ardosia"], [data-acc-color="ardosia"], .accent-sw[data-accent-pick="ardosia"] { --p-fill: #475569; --p-hi: #94a3b8; --p-deep: #334155; --p-text: #cbd5e1; }
 :root[data-accent] { --accent: var(--p-fill); --accent-hi: var(--p-hi); --accent-deep: var(--p-deep); --accent-text: var(--p-text); }
 [data-acc-color] { --acc-c: var(--p-hi); --acc-fill: var(--p-fill); --acc-deep: var(--p-deep); --acc-text: var(--p-text); }
-.accent-sw[data-accent-pick] { background: var(--p-hi); }
+.accent-sw[data-accent-pick], .accent-sw[data-ui-accent-pick] { background: var(--p-hi); }
 }
 
 /* ===== Base: números estáveis e foco visível ===== */

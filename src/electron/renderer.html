@@ -226,6 +226,27 @@
                 <button type="button" class="swatch accent-sw" data-accent-pick="magenta" role="radio" title="Magenta" aria-label="Destaque magenta"></button>
                 <button type="button" class="swatch accent-sw" data-accent-pick="ardosia" role="radio" title="Ardósia" aria-label="Destaque ardósia"></button>
               </div>
+              <label class="toggle-item accent-notif-only" for="chkAccentNotifOnly">
+                <input type="checkbox" id="chkAccentNotifOnly" />
+                <span>Usar cores apenas para notificações e eventos</span>
+              </label>
+              <div class="ui-accent-block hidden" id="uiAccentBlock">
+                <div class="menu-label">Cor de destaque da interface</div>
+                <div class="swatch-row" id="uiAccentSwatches" role="radiogroup" aria-label="Cor de destaque da interface">
+                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="azul" data-acc-color="azul" role="radio" title="Azul" aria-label="Destaque azul"></button>
+                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="ciano" data-acc-color="ciano" role="radio" title="Ciano" aria-label="Destaque ciano"></button>
+                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="violeta" data-acc-color="violeta" role="radio" title="Violeta" aria-label="Destaque violeta"></button>
+                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="rosa" data-acc-color="rosa" role="radio" title="Rosa" aria-label="Destaque rosa"></button>
+                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="esmeralda" data-acc-color="esmeralda" role="radio" title="Esmeralda" aria-label="Destaque esmeralda"></button>
+                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="laranja" data-acc-color="laranja" role="radio" title="Laranja" aria-label="Destaque laranja"></button>
+                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="vermelho" data-acc-color="vermelho" role="radio" title="Vermelho" aria-label="Destaque vermelho"></button>
+                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="amarelo" data-acc-color="amarelo" role="radio" title="Amarelo" aria-label="Destaque amarelo"></button>
+                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="lima" data-acc-color="lima" role="radio" title="Lima" aria-label="Destaque lima"></button>
+                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="turquesa" data-acc-color="turquesa" role="radio" title="Turquesa" aria-label="Destaque turquesa"></button>
+                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="magenta" data-acc-color="magenta" role="radio" title="Magenta" aria-label="Destaque magenta"></button>
+                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="ardosia" data-acc-color="ardosia" role="radio" title="Ardósia" aria-label="Destaque ardósia"></button>
+                </div>
+              </div>
             </div>
             <div class="menu-sec hidden" id="settingsBackdrop">
               <div class="menu-label" data-icon="sparkles">Fundo</div>
@@ -423,6 +444,11 @@
       </div>
       <div class="wb-group wb-end" data-wb="grid">
         <button type="button" class="grid-tb-btn" id="btnGridResetAll" title="Zerar sessão do Hub e do jogo, capturas e eventos de todas as 4 contas">Zerar todas</button>
+        <label class="grid-vol-ctrl" for="gridGameVolume" title="Volume apenas dos sons e notificações dentro do jogo PokeIdle">
+          <span class="grid-vol-ico" data-icon="volume" aria-hidden="true"></span>
+          <input type="range" id="gridGameVolume" min="0" max="100" step="5" value="100" aria-label="Volume do jogo" />
+          <span class="grid-vol-val" id="gridGameVolumeVal">100%</span>
+        </label>
         <button type="button" class="grid-tb-btn" id="btnGridMuteAll" title="Silencia ou liga o som de todas as telas de jogo">Silenciar todas</button>
       </div>
     </div>
@@ -1470,6 +1496,8 @@
                       <div class="field"><label for="gtPriceLevel">Nível</label><input type="number" id="gtPriceLevel" min="1" max="99999" value="100" /></div>
                       <div class="field"><label for="gtPriceNota">Nota (0-10)</label><input type="number" id="gtPriceNota" min="0" max="10" step="0.1" placeholder="ex: 5,5" /></div>
                       <div class="field"><label for="gtPricePot">Potência</label><select id="gtPricePot"><option value="1">P1</option><option value="2">P2</option><option value="3">P3</option><option value="4">P4</option><option value="5">P5</option></select></div>
+                      <div class="field"><label for="gtPriceIv">IV total</label><input type="number" id="gtPriceIv" min="6" max="192" step="1" placeholder="ex: 150" /></div>
+                      <div class="field"><label for="gtPriceQuality">Qualidade</label><input type="number" id="gtPriceQuality" min="0.8" max="1.8" step="0.01" placeholder="ex: 1,45" /></div>
                     </div>
                     <div class="sniper-top-row gt-act-row">
                       <label class="toggle-item"><input type="checkbox" id="gtPriceShiny" /> Shiny</label>
@@ -1548,6 +1576,11 @@
                   <span>Volume geral</span>
                   <input type="range" id="sndVolume" min="0" max="100" step="5" />
                   <span id="sndVolumeVal">80%</span>
+                </label>
+                <label class="sound-volume" for="gameVolume" title="Volume apenas dos sons e notificações dentro do jogo PokeIdle">
+                  <span>Volume do jogo</span>
+                  <input type="range" id="gameVolume" min="0" max="100" step="5" value="100" />
+                  <span id="gameVolumeVal">100%</span>
                 </label>
               </div>
               <div class="sound-event" data-sound-event="shinyMiss">

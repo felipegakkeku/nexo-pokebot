@@ -359,6 +359,7 @@ async function openEmbeddedForAccount(acc) {
         wv.executeJavaScript(`window.__pbSetNeedCampoFeed && window.__pbSetNeedCampoFeed(${JSON.stringify(needCampo)})`).catch(() => {});
         const hideLottery = snapshots[acc]?.config?.sniperHideLotteryPopup !== false;
         wv.executeJavaScript(`window.__pbSetHideMarketLottery && window.__pbSetHideMarketLottery(${JSON.stringify(hideLottery)})`).catch(() => {});
+        applyGameVolumeToWebview(wv);
         if (pendingGameSessionReset.has(acc)) {
             pendingGameSessionReset.delete(acc);
             wv.executeJavaScript('window.__pbHubClearGameStorageOnly && window.__pbHubClearGameStorageOnly()').catch(() => {});
@@ -1719,6 +1720,36 @@ function setSoundStatus(event, text, kind = '') {
     setClass(el, `sound-status hint-text${kind ? ` ${kind}` : ''}`);
 }
 
+function getGameVolume() {
+    const raw = Number(soundCfg?.gameVolume ?? 1);
+    return Number.isFinite(raw) ? Math.min(1, Math.max(0, raw)) : 1;
+}
+
+function applyGameVolumeToWebview(wv, vol = getGameVolume()) {
+    if (!wv || !wv.__ready) return;
+    const v = Math.min(1, Math.max(0, Number(vol)));
+    wv.executeJavaScript(`window.__pbSetGameVolume && window.__pbSetGameVolume(${JSON.stringify(v)})`).catch(() => {});
+}
+
+function syncGameVolumeControls(vol = getGameVolume()) {
+    const pct = Math.round(Math.min(1, Math.max(0, Number(vol))) * 100);
+    for (const id of ['gameVolume', 'gridGameVolume']) {
+        const input = document.getElementById(id);
+        if (input && document.activeElement !== input) input.value = String(pct);
+    }
+    const val = document.getElementById('gameVolumeVal');
+    if (val) val.textContent = `${pct}%`;
+    const gridVal = document.getElementById('gridGameVolumeVal');
+    if (gridVal) gridVal.textContent = `${pct}%`;
+}
+
+function applyGameVolumeToAll(vol = getGameVolume()) {
+    const v = Math.min(1, Math.max(0, Number(vol)));
+    if (soundCfg) soundCfg.gameVolume = v;
+    syncGameVolumeControls(v);
+    for (const wv of webviews.values()) applyGameVolumeToWebview(wv, v);
+}
+
 function renderSoundCard() {
     const cfg = soundCfg;
     if (!cfg) return;
@@ -1730,6 +1761,7 @@ function renderSoundCard() {
     if (en) en.checked = cfg.enabled !== false;
     if (vol && document.activeElement !== vol) vol.value = String(Math.round(masterVol * 100));
     if (volVal) volVal.textContent = `${Math.round(masterVol * 100)}%`;
+    applyGameVolumeToAll(getGameVolume());
     card?.classList.toggle('is-off', cfg.enabled === false);
     for (const [event, ev] of Object.entries(cfg.events || {})) {
         const tg = document.querySelector(`[data-snd-toggle="${event}"]`);
@@ -1919,6 +1951,19 @@ async function initSoundControls() {
             renderSoundCard();
         }, 300);
     });
+    let gameVolTimer = null;
+    for (const id of ['gameVolume', 'gridGameVolume']) {
+        const gEl = document.getElementById(id);
+        gEl?.addEventListener('input', () => {
+            const v = Math.min(1, Math.max(0, Number(gEl.value) / 100));
+            applyGameVolumeToAll(v);
+            clearTimeout(gameVolTimer);
+            gameVolTimer = setTimeout(async () => {
+                soundCfg = await window.pokeHub.setSoundConfig({ gameVolume: v });
+                renderSoundCard();
+            }, 250);
+        });
+    }
     const evVolTimers = new Map();
     document.querySelectorAll('[data-snd-vol]').forEach((slider) => {
         slider.addEventListener('input', () => {
@@ -3730,15 +3775,25 @@ function renderAdvisorCard(data) {
     const sac = $('advisorSacHint');
     if (sac) sac.textContent = adv.sacrificePts > 0 ? `Barra de sacrifício: ${fmtNum(adv.sacrificePts)}/1000` : '';
 
-    const counts = { todos: pokes.length };
-    for (const p of pokes) counts[p.action] = (counts[p.action] || 0) + 1;
+    const counts = { todos: pokes.length, shiny: 0, mega: 0 };
+    for (const p of pokes) {
+        counts[p.action] = (counts[p.action] || 0) + 1;
+        if (p.shiny) counts.shiny++;
+        if (p.mega || p.canMega || p.megaPotential) counts.mega++;
+    }
     if (filt) {
-        const keys = ['todos', 'mercado', 'evoluir', 'guardar', 'sacrificar', 'depot', 'manter'].filter((k) => k === 'todos' || counts[k]);
+        const keys = ['todos', 'shiny', 'mega', 'mercado', 'evoluir', 'guardar', 'sacrificar', 'depot', 'manter'].filter((k) => k === 'todos' || counts[k]);
         if (!keys.includes(advisorFilter)) advisorFilter = 'todos';
-        filt.innerHTML = keys.map((k) => `<button type="button" class="adv-chip${k === advisorFilter ? ' active' : ''}" data-adv-filter="${k}">${k === 'todos' ? 'Todos' : ADVISOR_ACTIONS[k][0]} <span>${fmtNum(counts[k] || 0)}</span></button>`).join('');
+        const filterLabel = (k) => (k === 'todos' ? 'Todos' : (k === 'shiny' ? 'Shinies' : (k === 'mega' ? 'Megas' : ADVISOR_ACTIONS[k][0])));
+        filt.innerHTML = keys.map((k) => `<button type="button" class="adv-chip${k === advisorFilter ? ' active' : ''}" data-adv-filter="${k}">${filterLabel(k)} <span>${fmtNum(counts[k] || 0)}</span></button>`).join('');
     }
     if (pList) {
-        const shown = pokes.filter((p) => advisorFilter === 'todos' || p.action === advisorFilter);
+        const shown = pokes.filter((p) => {
+            if (advisorFilter === 'todos') return true;
+            if (advisorFilter === 'shiny') return Boolean(p.shiny);
+            if (advisorFilter === 'mega') return Boolean(p.mega || p.canMega || p.megaPotential);
+            return p.action === advisorFilter;
+        });
         const page = advisorShowAll ? shown : shown.slice(0, ADVISOR_PAGE);
         if (adv.lite && !Array.isArray(adv.pokemons)) {
             pList.innerHTML = '<li class="hint-text">Montando a lista...</li>';
@@ -3756,8 +3811,19 @@ function renderAdvisorCard(data) {
                 const trendBadge = pr.trendPct != null && Math.abs(pr.trendPct) >= 5
                     ? `<span class="demand-badge ${pr.trendPct > 0 ? 'up' : 'down'}">${pr.trendPct > 0 ? '↑ +' : '↓ '}${pr.trendPct}%</span>`
                     : '';
+                const tags = [
+                    p.shiny ? '<span class="sniper-tag shiny">SHINY</span>' : '',
+                    p.mega ? '<span class="sniper-tag">MEGA</span>' : '',
+                    Number(p.potencia) >= 4 ? `<span class="sniper-tag">P${Math.round(Number(p.potencia))}</span>` : '',
+                    p.zmove ? '<span class="sniper-tag">Z-Move</span>' : '',
+                    p.aoe ? '<span class="sniper-tag">AoE</span>' : '',
+                ].filter(Boolean).join(' ');
                 const meta = [
                     `Nv ${fmtNum(p.level)}`,
+                    `P${Math.max(1, Math.round(Number(p.potencia) || 1))}`,
+                    p.iv != null ? `IV ${fmtNum(p.iv)}` : '',
+                    p.quality != null ? `Q ${Number(p.quality).toFixed(2)}` : '',
+                    p.refineTotal > 0 ? `+Ref ${fmtNum(p.refineTotal)}` : '',
                     p.nota != null ? `nota ${Number(p.nota).toFixed(1)}` : '',
                     `depot ${fmtNum(p.depot || 0)}`,
                     p.sacPoints > 0 ? `${fmtNum(p.sacPoints)} pts` : '',
@@ -3767,13 +3833,19 @@ function renderAdvisorCard(data) {
                 const pt = p.potential;
                 const finalTxt = pt ? `Final: ${escapeHtml(pt.name)}${pt.level ? ` Nv ${fmtNum(pt.level)}` : ''}` +
                     `${pt.nota != null ? ` · nota ${Number(pt.nota).toFixed(1)}` : ''}` +
-                    `${pt.market?.currency === 'gold' ? ` · vende ~${fmtNum(pt.market.price)} gold` : ''}` +
+                    `${pt.market ? ` · vende ~${fmtNum(pt.market.price)} ${pt.market.currency === 'orb' ? 'gemas' : 'gold'}` : ''}` +
                     `${pt.stones?.length ? ` · ${pt.stones.length} pedra${pt.stones.length > 1 ? 's' : ''}${pt.stoneCost ? ` (~${fmtNum(pt.stoneCost)})` : ''}` : ''}` : '';
+                const mp = p.megaPotential;
+                const megaTxt = mp ? `Mega: ${escapeHtml(mp.name)}` +
+                    `${mp.nota != null ? ` · nota ${Number(mp.nota).toFixed(1)}` : ''}` +
+                    `${mp.bstGain > 0 ? ` · +${fmtNum(mp.bstGain)} BST` : ''}` +
+                    `${mp.market ? ` · vende ~${fmtNum(mp.market.price)} ${mp.market.currency === 'orb' ? 'gemas' : 'gold'}` : ''}` : '';
                 return `<li class="adv-row" title="${escapeHtml(prBand)}">` +
                     `<span class="adv-act ${cls}">${label}</span>` +
-                    `<div class="adv-main"><div class="adv-name">${p.shiny ? '<span class="sniper-tag shiny">SHINY</span> ' : ''}<b>${escapeHtml(p.name)}</b>${hotBadge}${trendBadge}<small>${meta}</small></div>` +
+                    `<div class="adv-main"><div class="adv-name">${tags ? `${tags} ` : ''}<b>${escapeHtml(p.name)}</b>${hotBadge}${trendBadge}<small>${meta}</small></div>` +
                     `<div class="adv-reason">${escapeHtml(p.reason || '')}${prBand ? ` · ${escapeHtml(prBand)}` : ''}</div>` +
-                    `${finalTxt ? `<div class="adv-final">${finalTxt}</div>` : ''}</div></li>`;
+                    `${finalTxt ? `<div class="adv-final">${finalTxt}</div>` : ''}` +
+                    `${megaTxt ? `<div class="adv-final">${megaTxt}</div>` : ''}</div></li>`;
             }).join('') || '<li class="hint-text">Nada nesta categoria.</li>';
         }
         if (more) {
@@ -7865,14 +7937,25 @@ function wireEvents() {
         const depTxt = res.depotValue ? `Depot: ${fmtNum(res.depotValue)} gold` : '';
         const vsTxt = res.vsDepotPct != null ? ` (${res.vsDepotPct >= 0 ? '+' : ''}${res.vsDepotPct}% vs depot)` : '';
         const finTxt = res.finalForm ? ` · Forma final: ${escapeHtml(res.finalForm.name)} (nota ${res.finalForm.nota != null ? Number(res.finalForm.nota).toFixed(1) : '?'})` : '';
+        const megaUnit = res.megaForm?.market?.currency === 'orb' ? 'gemas' : 'gold';
+        const megaTxt = res.megaForm
+            ? ` · Mega: ${escapeHtml(res.megaForm.name)}${res.megaForm.nota != null ? ` (nota ${Number(res.megaForm.nota).toFixed(1)})` : ''}${res.megaForm.market ? ` ~${fmtNum(res.megaForm.market.fairMedian)} ${megaUnit}` : ''}`
+            : '';
+        const statusParts = [
+            `P${Math.max(1, Math.round(Number(res.potencia) || 1))}`,
+            res.iv != null ? `IV ${fmtNum(res.iv)}` : '',
+            res.quality != null ? `Q ${Number(res.quality).toFixed(2)}` : '',
+            res.nota != null ? `nota ${Number(res.nota).toFixed(1)}` : '',
+            res.mega ? 'MEGA' : '',
+        ].filter(Boolean).join(' · ');
         if (!mk) {
-            setHtml(out, `<b>${escapeHtml(res.name)} (Nv ${fmtNum(res.level)})</b><div><small>Sem vendas comparáveis nos últimos 30 dias · ${depTxt}${finTxt}</small></div>`);
+            setHtml(out, `<b>${res.shiny ? '★ ' : ''}${escapeHtml(res.name)} (Nv ${fmtNum(res.level)}${statusParts ? ` · ${statusParts}` : ''})</b><div><small>Sem vendas comparáveis nos últimos 30 dias · ${depTxt}${finTxt}${megaTxt}</small></div>`);
             return;
         }
         const trTxt = mk.trendPct != null ? `${mk.trendPct >= 0 ? '↑ +' : '↓ '}${mk.trendPct}%` : 'Estável';
         const liqTxt = res.liquidity === 'alta' ? 'Alta' : (res.liquidity === 'media' ? 'Média' : 'Baixa');
         setHtml(out,
-            `<div><b>${res.shiny ? '★ ' : ''}${escapeHtml(res.name)} · Nv ${fmtNum(res.level)}</b> <small>(${mk.sampleCount} vendas · confiança ${mk.confidence}${vsTxt}${finTxt})</small></div>` +
+            `<div><b>${res.shiny ? '★ ' : ''}${escapeHtml(res.name)} · Nv ${fmtNum(res.level)}${statusParts ? ` · ${statusParts}` : ''}</b> <small>(${mk.sampleCount} vendas · confiança ${mk.confidence}${vsTxt}${finTxt}${megaTxt})</small></div>` +
             `<div class="price-band">` +
             `<div class="price-tier"><small>Venda rápida (líq. ${fmtNum(mk.netQuickSell)})</small><b>${fmtNum(mk.quickSell)} ${unit}</b></div>` +
             `<div class="price-tier"><small>Preço justo (líq. ${fmtNum(mk.netMedian)})</small><b>${fmtNum(mk.fairMedian)} ${unit}</b></div>` +
@@ -7932,11 +8015,15 @@ function wireEvents() {
         }
         setHtml($('gtPriceResult'), '<span class="hint-text">Calculando faixa de preço...</span>');
         try {
+            const ivVal = $('gtPriceIv')?.value ? Number($('gtPriceIv').value) : undefined;
+            const qVal = $('gtPriceQuality')?.value ? Number(String($('gtPriceQuality').value).replace(',', '.')) : undefined;
             const res = await window.pokeHub.pricePokemon(activeAccount, {
                 speciesId,
                 level: Math.max(1, Number($('gtPriceLevel')?.value || 100)),
                 nota: $('gtPriceNota')?.value ? Number(String($('gtPriceNota').value).replace(',', '.')) : undefined,
                 potencia: Number($('gtPricePot')?.value || 1),
+                iv: Number.isFinite(ivVal) ? ivVal : undefined,
+                quality: Number.isFinite(qVal) ? qVal : undefined,
                 shiny: Boolean($('gtPriceShiny')?.checked),
             });
             renderPriceResult(res);

@@ -8,6 +8,7 @@
 
 import {
     notaOf,
+    ivTotalOf,
     depotValueOf,
     netOrbSale,
     SACRIFICIO_TETO_PONTOS,
@@ -16,6 +17,7 @@ import {
 import { marketRulesOf, netOfListing } from './drop-router.mjs';
 import { planFinalEvolution } from './evolution-plan.mjs';
 import { analyzeNativeHunts } from './native-hunt-analyser.mjs';
+import { isMegaSpeciesId, ehOuTemMega } from './pvp-meta.mjs';
 
 const DAY_MS = 86_400_000;
 const DEFAULT_XP_K = 61.24;
@@ -120,14 +122,14 @@ export function computeXpGoalProjection({
     };
 }
 
-function resolveCurrencyStats(sales, { nowMs, netOf }) {
+function resolveCurrencyStats(sales, { nowMs, netOf, preferOrb = false }) {
     if (!sales.length) return null;
     const byCurrency = { gold: [], orb: [] };
     for (const s of sales) {
         if (s.m === 'orb') byCurrency.orb.push(s);
         else byCurrency.gold.push(s);
     }
-    const currency = byCurrency.orb.length > byCurrency.gold.length ? 'orb' : 'gold';
+    const currency = (preferOrb && byCurrency.orb.length > 0) || byCurrency.orb.length > byCurrency.gold.length ? 'orb' : 'gold';
     const list = byCurrency[currency];
     if (!list.length) return null;
     const prices = list.map((s) => Number(s.pr) || 0).filter((p) => p > 0).sort((a, b) => a - b);
@@ -155,7 +157,7 @@ function resolveCurrencyStats(sales, { nowMs, netOf }) {
     }
 
     const netFn = (p) => {
-        if (typeof netOf === 'function') return netOf(p, currency);
+        if (typeof netOf === 'function' && (currency !== 'orb' || netOf.length >= 2)) return netOf(p, currency);
         if (currency === 'orb') return netOrbSale(p, 'pokemon');
         return netOfListing(p, 1, marketRulesOf(null), 'gold', 'pokemon');
     };
@@ -201,6 +203,11 @@ export function pricePokemonDetailed(pk, salesBySpecies, speciesIndex = null, op
     const nota = notaOf(pk, esp, ancestors);
     const level = Math.max(1, Number(pk?.level ?? pk?.nivel) || 1);
     const shiny = Boolean(pk?.shiny);
+    const potencia = Math.max(0, Math.min(5, Math.round(Number(pk?.potencia ?? pk?.pot) || 0)));
+    const iv = ivTotalOf(pk);
+    const qRaw = Number(pk?.quality ?? pk?.qualidade);
+    const quality = Number.isFinite(qRaw) && qRaw > 0 ? qRaw : null;
+    const mega = Boolean(pk?.mega || esp?.mega || isMegaSpeciesId(spId));
     const depotValue = esp ? depotValueOf({ ...pk, level, shiny }, esp) : null;
     const sacPoints = nota != null ? sacrificePointsOf(nota) : 0;
 
@@ -214,28 +221,46 @@ export function pricePokemonDetailed(pk, salesBySpecies, speciesIndex = null, op
         : ((sales7d >= 2 || sales30d >= 6) ? 'media' : 'baixa');
     const highDemand = liquidity === 'alta';
 
+    // Isola P5 de P1..P4 para evitar distorção de preço por potência.
+    const potPool = potencia === 5
+        ? allForSpecies.filter((s) => Number(s.pot) === 5)
+        : (potencia >= 1 ? allForSpecies.filter((s) => Number(s.pot) !== 5) : allForSpecies);
+
     const matchLevel = (s) => (Number(s.lv) || 1) >= level * 0.55 && (Number(s.lv) || 1) <= Math.max(level * 1.75, level + 50);
-    let comparable = allForSpecies.filter((s) => matchLevel(s) && (nota == null || s.nota == null || Math.abs(s.nota - nota) <= 0.6));
+    const matchPot = (s) => {
+        if (!potencia || s.pot == null) return true;
+        const sp = Number(s.pot);
+        return potencia >= 4 ? sp === potencia : Math.abs(sp - potencia) <= 1;
+    };
+    const matchNota = (s, tol) => nota == null || s.nota == null || Math.abs(s.nota - nota) <= tol;
+    const matchIv = (s, tol) => iv == null || s.iv == null || Math.abs(Number(s.iv) - iv) <= tol;
+    const matchQ = (s, tol) => quality == null || s.q == null || Math.abs(Number(s.q) - quality) <= tol;
+
+    let comparable = potPool.filter((s) => matchLevel(s) && matchPot(s) && matchNota(s, 0.6) && matchIv(s, 25) && matchQ(s, 0.2));
     if (comparable.length < 3) {
-        comparable = allForSpecies.filter((s) => matchLevel(s) && (nota == null || s.nota == null || Math.abs(s.nota - nota) <= 1.2));
+        comparable = potPool.filter((s) => matchLevel(s) && matchPot(s) && matchNota(s, 1.2));
     }
     if (comparable.length < 3) {
-        comparable = allForSpecies.filter(matchLevel);
+        comparable = potPool.filter((s) => matchLevel(s) && matchPot(s));
+    }
+    if (comparable.length < 3) {
+        comparable = potPool.filter(matchLevel);
     }
     if (comparable.length < 2) {
-        comparable = allForSpecies;
+        comparable = potPool;
     }
 
-    const stats = resolveCurrencyStats(comparable, { nowMs, netOf: options.netOf });
+    const stats = resolveCurrencyStats(comparable, { nowMs, netOf: options.netOf, preferOrb: shiny });
     let vsDepotPct = null;
     if (stats && stats.currency === 'gold' && depotValue > 0) {
         vsDepotPct = Math.round(((stats.netMedian - depotValue) / depotValue) * 100);
     }
 
     let finalForm = null;
+    let megaForm = null;
     if (esp && speciesIndex) {
         try {
-            const plan = planFinalEvolution({ ...pk, speciesId: spId, level, shiny }, speciesIndex, {});
+            const plan = planFinalEvolution({ ...pk, speciesId: spId, level, shiny, potencia: potencia || 1 }, speciesIndex, {});
             if (plan?.best && plan.best.speciesId !== spId) {
                 finalForm = {
                     speciesId: plan.best.speciesId,
@@ -245,14 +270,39 @@ export function pricePokemonDetailed(pk, salesBySpecies, speciesIndex = null, op
                     stones: plan.best.stones || [],
                 };
             }
+            if (!mega && plan?.bestMega) {
+                const bm = plan.bestMega;
+                const megaSalesRaw = (salesBySpecies?.get?.(bm.speciesId) || []).filter(
+                    (s) => s && Boolean(s.sh) === shiny && Number(s.em) >= cutoff30 && Number(s.pr) > 0,
+                );
+                const megaPotPool = potencia === 5
+                    ? megaSalesRaw.filter((s) => Number(s.pot) === 5)
+                    : (potencia >= 1 ? megaSalesRaw.filter((s) => Number(s.pot) !== 5) : megaSalesRaw);
+                const megaStats = resolveCurrencyStats(megaPotPool, { nowMs, netOf: options.netOf, preferOrb: shiny });
+                megaForm = {
+                    speciesId: bm.speciesId,
+                    name: bm.name,
+                    fromName: bm.fromName,
+                    level: bm.level,
+                    nota: bm.nota ?? null,
+                    bstGain: bm.bstGain ?? 0,
+                    market: megaStats,
+                };
+            }
         } catch { /* sem evolucao */ }
     }
+    const canMega = Boolean(!mega && (megaForm || (esp && ehOuTemMega(esp, speciesIndex?.byId))));
 
     return {
         speciesId: spId,
         name: pk?.name || pk?.nome || esp?.name || `#${spId}`,
         level,
         shiny,
+        mega,
+        canMega,
+        potencia: potencia || 1,
+        iv,
+        quality,
         nota,
         depotValue,
         sacPoints,
@@ -263,6 +313,7 @@ export function pricePokemonDetailed(pk, salesBySpecies, speciesIndex = null, op
         highDemand,
         vsDepotPct,
         finalForm,
+        megaForm,
         market: stats,
     };
 }

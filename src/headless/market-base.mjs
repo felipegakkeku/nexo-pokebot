@@ -4,6 +4,7 @@
 // catálogo de espécies, guardados no PC e compartilhados entre as contas (pasta raiz do Hub).
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
+import { isMegaSpeciesId } from './pvp-meta.mjs';
 
 export const MARKET_BASE_FILE = '.pokebot-market-base.json';
 export const SPECIES_CACHE_FILE = '.pokebot-species-cache.json';
@@ -57,10 +58,17 @@ export function compactSale(l) {
         const f = l.ficha || {};
         const sp = Number(f.speciesId ?? l.speciesId) || 0;
         if (!sp) return null;
+        const isShiny = Boolean(f.shiny || l.shiny);
+        const isMega = Boolean(isMegaSpeciesId(sp) || f.mega || l.mega);
+        const hasZmove = Boolean(f.zmove || f.zMove || f.tmElemental);
+        const hasAoe = Boolean(f.aoe || f.tmAoe);
         return {
             k: `p|${em}|${l.pokemonId ?? f.id ?? sp}|${pr}|${l.vendedor ?? ''}`,
-            t: 'p', em, sp, lv: Number(f.level) || 1, sh: f.shiny ? 1 : 0,
+            t: 'p', em, sp, lv: Number(f.level) || 1, sh: isShiny ? 1 : 0,
             iv: ivSum(f), q: Number(f.quality ?? f.qualidade) || null, pot: Number(f.potencia) || null,
+            ...(isMega ? { mg: 1 } : {}),
+            ...(hasZmove ? { zm: 1 } : {}),
+            ...(hasAoe ? { aoe: 1 } : {}),
             ...(f.refino ? { rf: f.refino } : {}),
             pr, m,
         };
@@ -268,7 +276,7 @@ export function getSharedMarketBase({ cwd, nowFn = Date.now } = {}) {
 }
 
 const SPECIES_FIELDS = ['pokeId', 'name', 'rarity', 'type1', 'type2', 'baseHp', 'baseAtk', 'baseDef', 'baseSpAtk', 'baseSpDef', 'baseSpeed',
-    'huntLevel', 'evolvesToId', 'evolveLevel', 'priceNpc', 'sellValue'];
+    'huntLevel', 'evolvesToId', 'evolveLevel', 'priceNpc', 'sellValue', 'mega', 'megaDeDex'];
 
 const BASE_STAT_OVERRIDE_KEYS = ['baseHp', 'baseAtk', 'baseDef', 'baseSpAtk', 'baseSpDef', 'baseSpeed'];
 

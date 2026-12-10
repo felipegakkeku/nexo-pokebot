@@ -1926,6 +1926,29 @@
     }
     const saveAccMap = () => { try { localStorage.setItem('nexo.accentByAcc', JSON.stringify(accMap)); } catch { /* ignore */ } };
     const accountAccent = (acc) => accMap[String(acc)] || 'azul';
+    let accentNotifOnly = read('nexo.accentNotifOnly', '0') === '1';
+    const readUiAccent = () => {
+        const saved = read('nexo.uiAccent', '');
+        return ACCENTS.includes(saved) ? saved : (accMap['1'] || 'azul');
+    };
+    let uiAccent = readUiAccent();
+    const getAccentNotifOnly = () => accentNotifOnly;
+    const getUiAccent = () => uiAccent;
+    const accountUiAccent = (acc) => (accentNotifOnly ? uiAccent : accountAccent(acc));
+    function setAccentNotifOnly(on, fallbackAcc = 1) {
+        accentNotifOnly = Boolean(on);
+        try { localStorage.setItem('nexo.accentNotifOnly', accentNotifOnly ? '1' : '0'); } catch { /* ignore */ }
+        if (accentNotifOnly && !ACCENTS.includes(read('nexo.uiAccent', ''))) {
+            uiAccent = accountAccent(fallbackAcc);
+            try { localStorage.setItem('nexo.uiAccent', uiAccent); } catch { /* ignore */ }
+        }
+        applyAccountAccent(fallbackAcc);
+    }
+    function setUiAccent(next) {
+        uiAccent = ACCENTS.includes(next) ? next : 'azul';
+        try { localStorage.setItem('nexo.uiAccent', uiAccent); } catch { /* ignore */ }
+        if (accentNotifOnly) paintAccent(uiAccent);
+    }
     // Cor de identidade da conta em notificações e atividades: nunca repete entre contas, mesmo com "mesma cor para todas".
     // Passada 1 reserva a cor explícita de quem não colidiu ainda (evita roubar a escolha da Conta 3 quando 1 e 2 repetem);
     // Passada 2 preenche apenas as colisões com as próximas cores livres da paleta.
@@ -1957,7 +1980,7 @@
         applyAccountAccent(acc);
     }
     function applyAccountAccent(acc) {
-        const a = accountAccent(acc);
+        const a = accountUiAccent(acc);
         if ((root.dataset.accent || 'azul') !== a) paintAccent(a);
     }
 
@@ -1965,7 +1988,8 @@
         icon, hydrate, setTheme, setAccent, THEMES, ACCENTS,
         getTheme: () => root.dataset.theme || 'marinho',
         getAccent: () => root.dataset.accent || 'azul',
-        accountAccent, accountIdentity, setAccountAccent, applyAccountAccent,
+        accountAccent, accountUiAccent, accountIdentity, setAccountAccent, applyAccountAccent,
+        getAccentNotifOnly, setAccentNotifOnly, getUiAccent, setUiAccent,
         BACKDROPS, setBackdrop, setBackdropCustom, setBackdropIntensity,
         FX_MODES, setFx, getFx: () => root.dataset.fx || 'on',
         FONT_MODES, setFont, getFont: () => root.dataset.font || 'pixel',
@@ -1987,9 +2011,11 @@
             pxSync();
         }
         if (ev.key === 'nexo.accent' && !document.querySelector('.acc-tab, .popout-acc')) setAccent(ev.newValue || 'azul');
-        if (ev.key === 'nexo.accentByAcc') {
+        if (ev.key === 'nexo.accentByAcc' || ev.key === 'nexo.accentNotifOnly' || ev.key === 'nexo.uiAccent') {
             accMap = readAccMap();
-            if (!document.querySelector('.acc-tab, .popout-acc')) paintAccent(accMap['1']);
+            accentNotifOnly = read('nexo.accentNotifOnly', '0') === '1';
+            uiAccent = readUiAccent();
+            if (!document.querySelector('.acc-tab, .popout-acc')) paintAccent(accountUiAccent('1'));
             window.dispatchEvent(new Event('nexo:accent-change'));
         }
         if (ev.key === 'nexo.fx') applyFx();

@@ -197,9 +197,9 @@ export const MEGA_CAPABLE_DEX = new Set([
     870, 952, 970, 978, 998,
 ]);
 
-const MEGA_SEGUNDA_POKE_IDS = new Set([9006, 9026, 9150, 9359, 9445, 9448]);
+export const MEGA_SEGUNDA_POKE_IDS = new Set([9006, 9026, 9150, 9359, 9445, 9448]);
 
-function isMegaSpeciesId(speciesId) {
+export function isMegaSpeciesId(speciesId) {
     const id = Number(speciesId);
     if (!Number.isFinite(id) || id <= 0) return false;
     return (id > 3000 && id < 4000) || MEGA_SEGUNDA_POKE_IDS.has(id);

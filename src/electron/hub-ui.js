@@ -2800,6 +2800,12 @@
             if ($('bgElem')) $('bgElem').value = cus.elem;
         }
         document.querySelectorAll('[data-accent-pick]').forEach((b) => b.setAttribute('aria-checked', b.dataset.accentPick === accent ? 'true' : 'false'));
+        const notifOnly = Boolean(window.nexoIcons?.getAccentNotifOnly?.());
+        const uiAccent = window.nexoIcons?.getUiAccent?.() || 'azul';
+        if ($('chkAccentNotifOnly')) $('chkAccentNotifOnly').checked = notifOnly;
+        $('uiAccentBlock')?.classList.toggle('hidden', !notifOnly);
+        $('btnAccentAll')?.classList.toggle('hidden', notifOnly);
+        document.querySelectorAll('[data-ui-accent-pick]').forEach((b) => b.setAttribute('aria-checked', b.dataset.uiAccentPick === uiAccent ? 'true' : 'false'));
         document.querySelectorAll('[data-hud-pos]').forEach((b) => b.setAttribute('aria-checked', b.dataset.hudPos === hudPos ? 'true' : 'false'));
         window.applyToastPosition?.();
         $('btnPinActivityMenu')?.setAttribute('aria-checked', activityPinned ? 'true' : 'false');
@@ -3420,7 +3426,7 @@
     function applyAccountColors() {
         const ni = window.nexoIcons;
         if (!ni?.accountAccent) return;
-        const sweepSig = `${activeAccount}|${ACCOUNTS.map((acc) => `${ni.accountAccent(acc)}:${ni.accountIdentity?.(acc) || ''}`).join(',')}|${document.getElementsByClassName('pcard').length}`;
+        const sweepSig = `${activeAccount}|${ni.getAccentNotifOnly?.() ? 1 : 0}|${ni.getUiAccent?.() || ''}|${ACCOUNTS.map((acc) => `${ni.accountAccent(acc)}:${ni.accountIdentity?.(acc) || ''}`).join(',')}|${document.getElementsByClassName('pcard').length}`;
         const nowMs = Date.now();
         // A janela pop-out é pequena e monta a própria barra: varre sempre.
         const sweep = POPOUT || sweepSig !== accColorsSig || nowMs - accColorsAt > 10_000;
@@ -3430,8 +3436,8 @@
             ni.applyAccountAccent(activeAccount);
         }
         for (const acc of ACCOUNTS) {
-            const c = ni.accountAccent(acc);
-            const idColor = ni.accountIdentity ? ni.accountIdentity(acc) : c;
+            const c = ni.accountUiAccent ? ni.accountUiAccent(acc) : ni.accountAccent(acc);
+            const idColor = ni.accountIdentity ? ni.accountIdentity(acc) : ni.accountAccent(acc);
             if (!sweep) continue;
             // Contorno da conta usa o destaque escolhido; registro de eventos/notificações preserva cores distintas por conta (accountIdentity).
             for (const el of document.querySelectorAll(`.acc-tab[data-acc="${acc}"], .pcard[data-acc="${acc}"], .popout-acc[data-pop-acc="${acc}"], #wv-slot-${acc}`)) {
@@ -4395,6 +4401,16 @@
             applyAccountColors();
             syncMenuState();
         });
+        $('chkAccentNotifOnly')?.addEventListener('change', (ev) => {
+            window.nexoIcons?.setAccentNotifOnly?.(ev.target.checked, editingAccount());
+            applyAccountColors();
+            syncMenuState();
+        });
+        document.querySelectorAll('[data-ui-accent-pick]').forEach((b) => b.addEventListener('click', () => {
+            window.nexoIcons?.setUiAccent?.(b.dataset.uiAccentPick);
+            applyAccountColors();
+            syncMenuState();
+        }));
         document.querySelectorAll('[data-hud-pos]').forEach((b) => b.addEventListener('click', () => setHudPos(b.dataset.hudPos)));
         $('btnPinActivityMenu')?.addEventListener('click', () => setActivityPinned(!activityPinned));
         $('btnPinActivity')?.addEventListener('click', () => setActivityPinned(!activityPinned));

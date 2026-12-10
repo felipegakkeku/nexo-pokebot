@@ -728,3 +728,66 @@ test('reset-stats completo limpa logs/capturas/shinies e webview-preload zera se
         dom.window.close();
     }
 });
+
+test('audio: __pbSetGameVolume escala HTMLMediaElement.volume mantendo leitura logica', () => {
+    const preloadSrc = fs.readFileSync(path.join(ROOT, 'src/electron/webview-preload.cjs'), 'utf8');
+    const hookMatch = preloadSrc.match(/const MAIN_WORLD_HOOK = `([\s\S]*?)`;/);
+    assert.ok(hookMatch, 'MAIN_WORLD_HOOK presente em webview-preload.cjs');
+
+    const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://pokeidle.io/', runScripts: 'outside-only' });
+    try {
+        const w = dom.window;
+        let nativeVol = 1;
+        Object.defineProperty(w.HTMLMediaElement.prototype, 'volume', {
+            configurable: true,
+            get() { return nativeVol; },
+            set(v) { nativeVol = Number(v); },
+        });
+        w.eval(hookMatch[1].replace(/\\\\/g, '\\'));
+        assert.equal(typeof w.__pbSetGameVolume, 'function');
+
+        const audio = w.document.createElement('audio');
+        audio.volume = 0.7;
+        assert.ok(Math.abs(nativeVol - 0.7) < 1e-6);
+        assert.ok(Math.abs(audio.volume - 0.7) < 1e-6);
+
+        w.__pbSetGameVolume(0.5);
+        assert.ok(Math.abs(nativeVol - 0.35) < 1e-6, 'volume nativo escalado para 0.7 * 0.5 = 0.35');
+        assert.ok(Math.abs(audio.volume - 0.7) < 1e-6, 'getter logico preserva 0.7');
+
+        w.__pbSetGameVolume(0);
+        assert.equal(nativeVol, 0);
+        w.__pbSetGameVolume(1.5);
+        assert.ok(Math.abs(nativeVol - 0.7) < 1e-6, 'clamp em 1.0 restaura 0.7');
+    } finally {
+        dom.window.close();
+    }
+});
+
+test('cores: accentNotifOnly separa cor de destaque da interface das cores de notificacao por conta', () => {
+    const iconsSrc = fs.readFileSync(path.join(ROOT, 'src/electron/icons.js'), 'utf8');
+    const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://pokeidle.io/', runScripts: 'outside-only' });
+    try {
+        const w = dom.window;
+        w.eval(iconsSrc);
+        const api = w.nexoIcons;
+        assert.ok(api, 'window.nexoIcons exposto');
+        assert.equal(api.getAccentNotifOnly(), false);
+
+        api.setAccountAccent(1, 'amarelo');
+        api.setAccountAccent(2, 'esmeralda');
+        assert.equal(api.accountUiAccent(1), 'amarelo');
+        assert.equal(api.accountUiAccent(2), 'esmeralda');
+
+        api.setAccentNotifOnly(true);
+        api.setUiAccent('rosa');
+        assert.equal(api.getAccentNotifOnly(), true);
+        assert.equal(api.getUiAccent(), 'rosa');
+        assert.equal(api.accountUiAccent(1), 'rosa', 'interface da conta 1 usa cor unificada');
+        assert.equal(api.accountUiAccent(2), 'rosa', 'interface da conta 2 usa cor unificada');
+        assert.equal(api.accountIdentity(1), 'amarelo', 'notificacoes da conta 1 preservam cor propria');
+        assert.equal(api.accountIdentity(2), 'esmeralda', 'notificacoes da conta 2 preservam cor propria');
+    } finally {
+        dom.window.close();
+    }
+});
