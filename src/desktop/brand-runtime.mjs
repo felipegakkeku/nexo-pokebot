@@ -4,8 +4,8 @@
 // para exibicao correta no Gerenciador de Tarefas, Barra de Tarefas e Bandeja do Windows.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Data, NtExecutable, NtExecutableResource, Resource } from 'resedit';
 
@@ -47,13 +47,21 @@ export function ensureElectronDist(rootDir = ROOT) {
     return { electronDist, electronExe, electronVersion };
 }
 
-/**
- * Aplica icone multi-resolucao e metadados PE (FileDescription, ProductName, OriginalFilename, versao)
- * em um executavel Windows copiado do Electron.
- * @param {object} params Origem, destino, caminho do ICO e versao do app.
- * @returns {string} Caminho final do executavel gravado.
- */
-export function patchElectronExecutable({ sourceExe, targetExe, icoPath, version = '1.0.0' }) {
+function cleanupStaleOldBinaries(targetExe) {
+    try {
+        const dir = dirname(targetExe);
+        const prefix = `${basename(targetExe)}.old-`;
+        if (!existsSync(dir)) return;
+        for (const name of readdirSync(dir)) {
+            if (!name.startsWith(prefix)) continue;
+            try { rmSync(join(dir, name), { force: true }); } catch { /* em uso por processo antigo */ }
+        }
+    } catch {
+        // limpeza opcional
+    }
+}
+
+function patchElectronExecutableWithStatus({ sourceExe, targetExe, icoPath, version = '1.0.0' }) {
     const exeBuf = readFileSync(sourceExe);
     const icoBuf = readFileSync(icoPath);
     const exe = NtExecutable.from(exeBuf, { ignoreCert: true });
@@ -71,7 +79,7 @@ export function patchElectronExecutable({ sourceExe, targetExe, icoPath, version
     );
 
     const [maj, min, pat, rev] = parseSemverParts(version);
-    const shortVersion = `${maj}.${min}`;
+    const productVersionStr = `${maj}.${min}.${pat}`;
     const fileVersionStr = `${maj}.${min}.${pat}.${rev}`;
     const versionInfos = Resource.VersionInfo.fromEntries(res.entries);
     const vi = versionInfos[0] || Resource.VersionInfo.createEmpty();
@@ -88,7 +96,7 @@ export function patchElectronExecutable({ sourceExe, targetExe, icoPath, version
             LegalCopyright: `Copyright (c) 2026 Felipe ("gake") / ${BRAND_APP_NAME} (AGPL-3.0)`,
             OriginalFilename: BRAND_EXE_NAME,
             ProductName: BRAND_APP_NAME,
-            ProductVersion: shortVersion,
+            ProductVersion: productVersionStr,
         });
     }
     vi.outputToResourceEntries(res.entries);
@@ -100,20 +108,43 @@ export function patchElectronExecutable({ sourceExe, targetExe, icoPath, version
     writeFileSync(tmpTarget, patchedBuf);
     try {
         renameSync(tmpTarget, targetExe);
+        return { targetExe, replaced: true };
     } catch (err) {
-        rmSync(tmpTarget, { force: true });
         if ((err?.code === 'EBUSY' || err?.code === 'EPERM') && existsSync(targetExe)) {
-            return targetExe;
+            // No Windows, um .exe em execucao nao pode ser sobrescrito, mas pode ser renomeado na mesma pasta.
+            const oldTarget = `${targetExe}.old-${process.pid}`;
+            try {
+                renameSync(targetExe, oldTarget);
+                renameSync(tmpTarget, targetExe);
+                try { rmSync(oldTarget, { force: true }); } catch { /* sera limpo no proximo boot */ }
+                return { targetExe, replaced: true };
+            } catch (swapErr) {
+                rmSync(tmpTarget, { force: true });
+                if (swapErr?.code === 'EBUSY' || swapErr?.code === 'EPERM') {
+                    return { targetExe, replaced: false };
+                }
+                throw swapErr;
+            }
         }
+        rmSync(tmpTarget, { force: true });
         throw err;
     }
-    return targetExe;
+}
+
+/**
+ * Aplica icone multi-resolucao e metadados PE (FileDescription, ProductName, OriginalFilename, versao)
+ * em um executavel Windows copiado do Electron.
+ * @param {object} params Origem, destino, caminho do ICO e versao do app.
+ * @returns {string} Caminho final do executavel gravado.
+ */
+export function patchElectronExecutable(params) {
+    return patchElectronExecutableWithStatus(params).targetExe;
 }
 
 /**
  * Garante o executavel de runtime "Nexo PokeBot.exe" atualizado dentro de node_modules/electron/dist/.
  * @param {object} [options] Diretorio raiz, executavel alvo e flag force.
- * @returns {{ runtimeExe: string, electronDist: string, electronVersion: string, appVersion: string, updated: boolean }} Resultado.
+ * @returns {{ runtimeExe: string, electronDist: string, electronVersion: string, appVersion: string, updated: boolean, locked: boolean }} Resultado.
  */
 export function prepareBrandedElectronRuntime(options = {}) {
     const rootDir = resolve(options.rootDir || ROOT);
@@ -126,6 +157,7 @@ export function prepareBrandedElectronRuntime(options = {}) {
 
     const { electronDist, electronExe, electronVersion } = ensureElectronDist(rootDir);
     const runtimeExe = resolve(options.targetExe || join(electronDist, BRAND_EXE_NAME));
+    cleanupStaleOldBinaries(runtimeExe);
     const stampPath = options.targetExe ? null : join(electronDist, '.nexo-runtime-brand.json');
     const icoHash = createHash('sha256').update(readFileSync(icoPath)).digest('hex').slice(0, 16);
     const expectedStamp = JSON.stringify({
@@ -139,24 +171,25 @@ export function prepareBrandedElectronRuntime(options = {}) {
     if (!options.force && stampPath && existsSync(runtimeExe) && existsSync(stampPath)) {
         const currentStamp = readFileSync(stampPath, 'utf8').trim();
         if (currentStamp === expectedStamp) {
-            return { runtimeExe, electronDist, electronVersion, appVersion, updated: false };
+            return { runtimeExe, electronDist, electronVersion, appVersion, updated: false, locked: false };
         }
     }
 
-    patchElectronExecutable({
+    const { replaced } = patchElectronExecutableWithStatus({
         sourceExe: electronExe,
         targetExe: runtimeExe,
         icoPath,
         version: appVersion,
     });
-    if (stampPath) {
+    if (replaced && stampPath) {
         writeFileSync(stampPath, expectedStamp, 'utf8');
     }
-    return { runtimeExe, electronDist, electronVersion, appVersion, updated: true };
+    return { runtimeExe, electronDist, electronVersion, appVersion, updated: replaced, locked: !replaced };
 }
 
 const isCli = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 if (isCli) {
     const res = prepareBrandedElectronRuntime({ force: process.argv.includes('--force') });
-    console.log(`OK  ${res.runtimeExe} (${res.updated ? 'atualizado' : 'em cache'})`);
+    const status = res.locked ? 'bloqueado (em uso)' : (res.updated ? 'atualizado' : 'em cache');
+    console.log(`OK  ${res.runtimeExe} (${status})`);
 }

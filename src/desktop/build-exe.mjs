@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Gera/copia o icone dist/nexo-pokebot.ico e compila Nexo PokeBot.exe via csc.exe (.NET Framework 4.x).
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -112,6 +112,20 @@ function findCscExe() {
     throw new Error('Compilador csc.exe (.NET Framework 4.0) nao encontrado no Windows.');
 }
 
+function readPackageVersionParts(rootDir) {
+    try {
+        const pkg = JSON.parse(readFileSync(join(rootDir, 'package.json'), 'utf8'));
+        const raw = String(pkg?.version || '1.0.0').trim();
+        const parts = raw.split('.').map((n) => Number.parseInt(n, 10) || 0);
+        return {
+            short: `${parts[0] || 1}.${parts[1] || 0}.${parts[2] || 0}`,
+            quad: `${parts[0] || 1}.${parts[1] || 0}.${parts[2] || 0}.0`,
+        };
+    } catch {
+        return { short: '1.0.0', quad: '1.0.0.0' };
+    }
+}
+
 /**
  * Compila PokeBotApp.cs em dist/Nexo PokeBot.exe e copia para Nexo PokeBot.exe na raiz do projeto.
  * @param {object} [options] Caminhos opcionais para teste ou customizacao.
@@ -128,35 +142,65 @@ export function buildDesktopExecutable(options = {}) {
     writeFileSync(join(distDir, 'pokebot.ico'), icoBuf);
 
     const csPath = join(rootDir, 'src', 'desktop', 'PokeBotApp.cs');
+    const verInfoPath = join(distDir, `.pokebot-assembly-version-${process.pid}.cs`);
+    const ver = readPackageVersionParts(rootDir);
+    writeFileSync(
+        verInfoPath,
+        [
+            'using System.Reflection;',
+            `[assembly: AssemblyVersion("${ver.quad}")]`,
+            `[assembly: AssemblyFileVersion("${ver.quad}")]`,
+            `[assembly: AssemblyInformationalVersion("${ver.short}")]`,
+            '',
+        ].join('\r\n'),
+        'utf8'
+    );
     const distExePath = join(distDir, 'Nexo PokeBot.exe');
     const rootExePath = join(rootDir, 'Nexo PokeBot.exe');
     const cscExe = findCscExe();
 
-    execFileSync(
-        cscExe,
-        [
-            '/nologo',
-            '/target:winexe',
-            '/optimize+',
-            '/codepage:65001',
-            `/win32icon:${icoPath}`,
-            `/out:${distExePath}`,
-            '/r:System.dll',
-            '/r:System.Core.dll',
-            '/r:System.Drawing.dll',
-            '/r:System.Windows.Forms.dll',
-            '/r:System.Web.Extensions.dll',
-            csPath,
-        ],
-        { cwd: rootDir, stdio: 'pipe', encoding: 'utf8' }
-    );
+    try {
+        execFileSync(
+            cscExe,
+            [
+                '/nologo',
+                '/target:winexe',
+                '/optimize+',
+                '/codepage:65001',
+                `/win32icon:${icoPath}`,
+                `/out:${distExePath}`,
+                '/r:System.dll',
+                '/r:System.Core.dll',
+                '/r:System.Drawing.dll',
+                '/r:System.Windows.Forms.dll',
+                '/r:System.Web.Extensions.dll',
+                csPath,
+                verInfoPath,
+            ],
+            { cwd: rootDir, stdio: 'pipe', encoding: 'utf8' }
+        );
+    } finally {
+        try { rmSync(verInfoPath, { force: true }); } catch { /* ignore */ }
+    }
 
     let rootUpdated = false;
     try {
         copyFileSync(distExePath, rootExePath);
         rootUpdated = true;
     } catch (err) {
-        if (err?.code !== 'EBUSY' && err?.code !== 'EPERM') throw err;
+        if (err?.code === 'EBUSY' || err?.code === 'EPERM') {
+            const oldRoot = `${rootExePath}.old-${process.pid}`;
+            try {
+                renameSync(rootExePath, oldRoot);
+                copyFileSync(distExePath, rootExePath);
+                rootUpdated = true;
+                try { rmSync(oldRoot, { force: true }); } catch { /* ignore */ }
+            } catch {
+                // em uso por outra instancia
+            }
+        } else {
+            throw err;
+        }
     }
     return { icoPath, distExePath, rootExePath, rootUpdated };
 }

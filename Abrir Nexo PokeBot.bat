@@ -1,10 +1,6 @@
 @echo off
 cd /d "%~dp0"
-if exist "node_modules\electron\dist\Nexo PokeBot.exe" (
-  start "" "node_modules\electron\dist\Nexo PokeBot.exe" "src\electron\main.mjs"
-  exit /b 0
-)
-if not exist "node_modules\electron\dist\electron.exe" (
+if not exist "node_modules\electron\dist\electron.exe" if not exist "node_modules\electron\dist\Nexo PokeBot.exe" (
   echo Instalando dependencias do Nexo PokeBot...
   call npm.cmd ci
   if errorlevel 1 (
@@ -13,7 +9,12 @@ if not exist "node_modules\electron\dist\electron.exe" (
     exit /b 1
   )
 )
-call npm.cmd run brand:runtime
+if exist "src\desktop\brand-runtime.mjs" if exist "node_modules\resedit" (
+  where node >nul 2>&1
+  if not errorlevel 1 (
+    node "src\desktop\brand-runtime.mjs" >nul 2>&1
+  )
+)
 if exist "node_modules\electron\dist\Nexo PokeBot.exe" (
   start "" "node_modules\electron\dist\Nexo PokeBot.exe" "src\electron\main.mjs"
   exit /b 0

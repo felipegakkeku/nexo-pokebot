@@ -39,6 +39,7 @@ const { dataRoot: DATA_ROOT } = prepareDataRoot({ legacyRoot: ROOT, log: (msg) =
 const GAME_ORIGIN = 'https://pokeidle.io';
 const ACCOUNT_IDS = [1, 2, 3, 4];
 
+process.title = 'Nexo PokeBot';
 app.setName('Nexo PokeBot');
 app.setAppUserModelId('com.nexo.pokebot');
 app.setPath('userData', join(DATA_ROOT, '.pokebot-hub-data'));
@@ -425,24 +426,20 @@ let cachedAppIcon = null;
 
 function getAppIcon() {
     if (cachedAppIcon && !cachedAppIcon.isEmpty()) return cachedAppIcon;
-    const pngPath = join(ROOT, 'assets', 'nexo-pokebot-icon.png');
-    if (existsSync(pngPath)) {
-        const fromPng = nativeImage.createFromPath(pngPath);
-        if (!fromPng.isEmpty()) {
-            cachedAppIcon = fromPng;
-            return cachedAppIcon;
-        }
-    }
     const icoCandidates = [
         join(ROOT, 'assets', 'nexo-pokebot.ico'),
         join(ROOT, 'dist', 'nexo-pokebot.ico'),
         join(ROOT, 'dist', 'pokebot.ico'),
     ];
-    for (const icoPath of icoCandidates) {
-        if (!existsSync(icoPath)) continue;
-        const fromIco = nativeImage.createFromPath(icoPath);
-        if (!fromIco.isEmpty()) {
-            cachedAppIcon = fromIco;
+    const pngPath = join(ROOT, 'assets', 'nexo-pokebot-icon.png');
+    const ordered = process.platform === 'win32'
+        ? [...icoCandidates, pngPath]
+        : [pngPath, ...icoCandidates];
+    for (const candidate of ordered) {
+        if (!existsSync(candidate)) continue;
+        const img = nativeImage.createFromPath(candidate);
+        if (!img.isEmpty()) {
+            cachedAppIcon = img;
             return cachedAppIcon;
         }
     }
@@ -1279,6 +1276,7 @@ function createCompactActionPopup({ key, account, title, width, height, url, all
                         autoHideMenuBar: true,
                         width: 520,
                         height: 680,
+                        ...(icon ? { icon } : {}),
                         webPreferences: {
                             partition: `persist:conta${account}`,
                             contextIsolation: true,
@@ -2488,6 +2486,7 @@ function toggleMiniHud(force = null) {
         miniHudWindow.show();
         return true;
     }
+    const icon = getAppIcon();
     const win = new BrowserWindow({
         width: 340,
         height: 176,
@@ -2501,6 +2500,7 @@ function toggleMiniHud(force = null) {
         show: false,
         backgroundColor: windowBackground(),
         title: 'Nexo PokeBot Mini-HUD',
+        ...(icon ? { icon } : {}),
         webPreferences: hubWindowPrefs(),
     });
     showWhenReady(win);

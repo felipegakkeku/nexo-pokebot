@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import { createServer as createHttpServer } from 'node:http';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -63,6 +63,8 @@ import {
     resolveHuntFocus,
 } from '../src/headless/gui-server.mjs';
 import { buildDesktopExecutable, buildPokeballIconBuffer } from '../src/desktop/build-exe.mjs';
+import { patchElectronExecutable } from '../src/desktop/brand-runtime.mjs';
+import { NtExecutable, NtExecutableResource, Resource } from 'resedit';
 import { startMultiAccountDaemon } from '../src/headless/multi-daemon.mjs';
 import { setSecretKeyProvider } from '../src/headless/secret-store.mjs';
 
@@ -2347,12 +2349,70 @@ test('desktop: gera icone ICO valido multi-resolucao e compila Nexo PokeBot.exe'
     assert.equal(ico.readUInt16LE(0), 0);
     assert.equal(ico.readUInt16LE(2), 1);
     const frameCount = ico.readUInt16LE(4);
-    assert.ok(frameCount >= 1, 'ICO deve conter ao menos 1 resolucao');
+    assert.equal(frameCount, 7, 'ICO deve conter 7 resolucoes padrao Win32');
     assert.ok(ico.length > 6 + 16 * frameCount);
+
+    const expectedSizes = [16, 24, 32, 48, 64, 128, 256];
+    const seenSizes = [];
+    for (let i = 0; i < frameCount; i++) {
+        const off = 6 + i * 16;
+        const w = ico[off] || 256;
+        const h = ico[off + 1] || 256;
+        const size = ico.readUInt32LE(off + 8);
+        const dataOff = ico.readUInt32LE(off + 12);
+        assert.equal(w, h, 'frame ICO deve ser quadrado');
+        seenSizes.push(w);
+        const slice = ico.subarray(dataOff, dataOff + size);
+        const isPng = slice.subarray(0, 4).toString('hex') === '89504e47';
+        if (w <= 48) {
+            assert.equal(isPng, false, `frame ${w}x${w} deve ser 32-bit BMP/DIB para compatibilidade Win32`);
+            assert.equal(slice.readUInt32LE(0), 40, 'BITMAPINFOHEADER = 40 bytes');
+            assert.equal(slice.readUInt16LE(14), 32, 'biBitCount = 32');
+        } else {
+            assert.equal(isPng, true, `frame ${w}x${w} deve ser PNG`);
+        }
+    }
+    assert.deepEqual(seenSizes, expectedSizes);
 
     const out = buildDesktopExecutable();
     assert.ok(out.rootExePath.endsWith('Nexo PokeBot.exe'));
     assert.ok(out.distExePath.endsWith('Nexo PokeBot.exe'));
+
+    const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+    const expectedQuad = `${pkg.version}.0`;
+    const launcherExe = NtExecutable.from(readFileSync(out.distExePath), { ignoreCert: true });
+    const launcherRes = NtExecutableResource.from(launcherExe);
+    const launcherVi = Resource.VersionInfo.fromEntries(launcherRes.entries)[0];
+    const launcherVals = launcherVi.getStringValues(launcherVi.getAllLanguagesForStringValues()[0]);
+    assert.equal(launcherVals.FileDescription, 'Nexo PokeBot');
+    assert.equal(launcherVals.ProductName, 'Nexo PokeBot');
+    assert.equal(launcherVals.FileVersion, expectedQuad);
+
+    const electronSrc = join('node_modules', 'electron', 'dist', 'electron.exe');
+    if (existsSync(electronSrc)) {
+        const tmpDir = mkdtempSync(join(tmpdir(), 'nexo-brand-test-'));
+        try {
+            const tmpExe = join(tmpDir, 'Nexo PokeBot.exe');
+            patchElectronExecutable({
+                sourceExe: electronSrc,
+                targetExe: tmpExe,
+                icoPath: join('assets', 'nexo-pokebot.ico'),
+                version: pkg.version,
+            });
+            const patched = NtExecutable.from(readFileSync(tmpExe), { ignoreCert: true });
+            const pRes = NtExecutableResource.from(patched);
+            const pGroup = Resource.IconGroupEntry.fromEntries(pRes.entries)[0];
+            assert.equal(pGroup.icons.length, 7);
+            const pVi = Resource.VersionInfo.fromEntries(pRes.entries)[0];
+            const pVals = pVi.getStringValues(pVi.getAllLanguagesForStringValues()[0]);
+            assert.equal(pVals.FileDescription, 'Nexo PokeBot');
+            assert.equal(pVals.ProductName, 'Nexo PokeBot');
+            assert.equal(pVals.OriginalFilename, 'Nexo PokeBot.exe');
+            assert.equal(pVals.FileVersion, expectedQuad);
+        } finally {
+            rmSync(tmpDir, { recursive: true, force: true });
+        }
+    }
 });
 
 test('potions e lives: escolhe pocoes para auto.set/restock e salva buff por canal no gui-server', () => {

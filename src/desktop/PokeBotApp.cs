@@ -18,8 +18,7 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Nexo PokeBot: Hub multi-contas e automacao desenvolvidos especificamente para o PokeIdle")]
 [assembly: AssemblyProduct("Nexo PokeBot")]
 [assembly: AssemblyCompany("Nexo")]
-[assembly: AssemblyVersion("1.0.9.0")]
-[assembly: AssemblyFileVersion("1.0.9.0")]
+[assembly: AssemblyCopyright("Copyright (c) 2026 Felipe (gake) / Nexo PokeBot (AGPL-3.0)")]
 
 namespace PokeBotDesktop
 {
@@ -2692,6 +2691,7 @@ namespace PokeBotDesktop
             string electronDist = Path.Combine(root, "node_modules", "electron", "dist");
             string brandedExe = Path.Combine(electronDist, "Nexo PokeBot.exe");
             string fallbackExe = Path.Combine(electronDist, "electron.exe");
+            EnsureBrandedRuntimeUpToDate(root, electronDist, brandedExe, fallbackExe);
             string electronExe = File.Exists(brandedExe) ? brandedExe : fallbackExe;
             if (!File.Exists(electronExe))
             {
@@ -2715,6 +2715,62 @@ namespace PokeBotDesktop
             {
                 failureReason = "Falha ao iniciar o Nexo PokeBot: " + ex.Message;
                 return false;
+            }
+        }
+
+        private static void EnsureBrandedRuntimeUpToDate(string root, string electronDist, string brandedExe, string fallbackExe)
+        {
+            try
+            {
+                string brandScript = Path.Combine(root, "src", "desktop", "brand-runtime.mjs");
+                string reseditDir = Path.Combine(root, "node_modules", "resedit");
+                if (!File.Exists(brandScript) || !Directory.Exists(reseditDir)) return;
+
+                string stampPath = Path.Combine(electronDist, ".nexo-runtime-brand.json");
+                string icoPath = Path.Combine(root, "assets", "nexo-pokebot.ico");
+                string pkgPath = Path.Combine(root, "package.json");
+
+                bool needsRefresh = !File.Exists(brandedExe) || !File.Exists(stampPath);
+                if (!needsRefresh && File.Exists(icoPath))
+                {
+                    if (File.GetLastWriteTimeUtc(icoPath) > File.GetLastWriteTimeUtc(brandedExe))
+                    {
+                        needsRefresh = true;
+                    }
+                }
+                if (!needsRefresh && File.Exists(pkgPath))
+                {
+                    string stampText = File.ReadAllText(stampPath, Encoding.UTF8);
+                    string pkgText = File.ReadAllText(pkgPath, Encoding.UTF8);
+                    var m = System.Text.RegularExpressions.Regex.Match(pkgText, "\"version\"\\s*:\\s*\"([^\"]+)\"");
+                    if (m.Success && stampText.IndexOf("\"appVersion\":\"" + m.Groups[1].Value + "\"", StringComparison.Ordinal) < 0)
+                    {
+                        needsRefresh = true;
+                    }
+                }
+                if (!needsRefresh) return;
+
+                string runner = File.Exists(fallbackExe) ? fallbackExe : FindNodeExe();
+                if (string.IsNullOrEmpty(runner) || !File.Exists(runner)) return;
+                bool asNode = runner.Equals(fallbackExe, StringComparison.OrdinalIgnoreCase);
+
+                var psi = new ProcessStartInfo
+                {
+                    FileName = runner,
+                    Arguments = "\"" + brandScript + "\"",
+                    WorkingDirectory = root,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                };
+                if (asNode) psi.EnvironmentVariables["ELECTRON_RUN_AS_NODE"] = "1";
+                using (Process p = Process.Start(psi))
+                {
+                    if (p != null) p.WaitForExit(8000);
+                }
+            }
+            catch
+            {
+                // Re-branding automatico e opcional; nunca bloqueia a abertura do app.
             }
         }
 
