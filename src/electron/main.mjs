@@ -2741,7 +2741,7 @@ function registerIpcHandlers() {
         } else if (act === 'refresh-lives') {
             ok = controller.triggerAction('refresh-lives');
         } else if (act === 'reset-stats') {
-            ok = controller.triggerAction('reset-stats');
+            ok = controller.triggerAction('reset-stats', payload);
         } else if (act === 'refresh-topcatch') {
             ok = controller.triggerAction('refresh-topcatch');
         } else if (act === 'login-twitch') {

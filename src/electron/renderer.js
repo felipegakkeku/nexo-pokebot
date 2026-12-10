@@ -359,6 +359,15 @@ async function openEmbeddedForAccount(acc) {
         wv.executeJavaScript(`window.__pbSetNeedCampoFeed && window.__pbSetNeedCampoFeed(${JSON.stringify(needCampo)})`).catch(() => {});
         const hideLottery = snapshots[acc]?.config?.sniperHideLotteryPopup !== false;
         wv.executeJavaScript(`window.__pbSetHideMarketLottery && window.__pbSetHideMarketLottery(${JSON.stringify(hideLottery)})`).catch(() => {});
+        if (pendingGameSessionReset.has(acc)) {
+            pendingGameSessionReset.delete(acc);
+            wv.executeJavaScript('window.__pbHubClearGameStorageOnly && window.__pbHubClearGameStorageOnly()').catch(() => {});
+            setTimeout(() => {
+                if (webviews.get(acc) === wv) {
+                    wv.executeJavaScript('window.__pbHubResetGameSession && window.__pbHubResetGameSession()').catch(() => {});
+                }
+            }, 1_800);
+        }
         if (!seedDone && res.seedSession) {
             seedDone = true;
             const script = buildSeedJs(res.seedSession);
@@ -7305,6 +7314,71 @@ async function pollSnapshots() {
     }
 }
 
+const pendingGameSessionReset = new Set();
+
+async function resetAccountSessionFull(acc) {
+    const num = Number(acc || activeAccount);
+    await sendAction('reset-stats', { full: true, clearEvents: true }, num);
+    const base = toastBaselineByAcc[num];
+    if (base) {
+        base.lastSig = '';
+        base.lastRareKey = 0;
+        base.lastDropKey = 0;
+        base.lastOwnShinyTs = 0;
+        base.lastColCatchTs = 0;
+        base.lastCatchId = 0;
+    }
+    window.hubUi?.clearAccountSessionUi?.(num);
+    const wv = webviews.get(num);
+    if (wv) {
+        try {
+            await wv.executeJavaScript('window.__pbHubResetGameSession && window.__pbHubResetGameSession()');
+        } catch {
+            // segue mesmo se o jogo ainda estiver carregando
+        }
+    } else {
+        pendingGameSessionReset.add(num);
+    }
+}
+
+async function confirmAndResetAccountSession(acc = activeAccount) {
+    const num = Number(acc || activeAccount);
+    const accepted = await nexoConfirm({
+        title: 'Zerar sessão',
+        message: 'Zera os contadores, drops, eventos do Hub, a sessão do jogo e as capturas do jogo desta conta. Isso não pode ser desfeito.',
+        confirmLabel: 'Zerar sessão',
+        danger: true,
+    });
+    if (!accepted) return false;
+    await resetAccountSessionFull(num);
+    showToast({
+        kind: 'ok',
+        title: 'Sessão zerada',
+        text: 'Contadores, eventos do Hub, sessão e capturas do jogo zerados.',
+        account: num,
+    });
+    return true;
+}
+
+window.nexoResetAccountSession = confirmAndResetAccountSession;
+
+async function confirmAndResetAllSessions() {
+    const accepted = await nexoConfirm({
+        title: 'Zerar sessão (4 contas)',
+        message: 'Zera os contadores, drops, eventos do Hub, a sessão do jogo e as capturas do jogo das 4 contas. Isso não pode ser desfeito.',
+        confirmLabel: 'Zerar todas',
+        danger: true,
+    });
+    if (!accepted) return false;
+    await Promise.all(ACCOUNTS.map((acc) => resetAccountSessionFull(acc)));
+    showToast({
+        kind: 'ok',
+        title: 'Sessão zerada',
+        text: 'Contadores, eventos do Hub, sessão e capturas do jogo zerados nas 4 contas.',
+    });
+    return true;
+}
+
 function wireEvents() {
     wireAuctionCard();
     const updPop = $('updatePopover');
@@ -7588,15 +7662,9 @@ function wireEvents() {
     $('cGuideSource').addEventListener('change', () => setConfigDirty(true));
     $('btnRefreshTopCatch')?.addEventListener('click', () => sendAction('refresh-topcatch'));
 
-    $('btnResetStats').addEventListener('click', async () => {
-        const accepted = await nexoConfirm({
-            title: 'Zerar sessão',
-            message: 'Zera os contadores e os drops desta sessão. Isso não pode ser desfeito.',
-            confirmLabel: 'Zerar sessão',
-            danger: true,
-        });
-        if (accepted) await sendAction('reset-stats');
-    });
+    $('btnResetStats').addEventListener('click', () => void confirmAndResetAccountSession(activeAccount));
+    $('btnResetSessionQuick')?.addEventListener('click', () => void confirmAndResetAccountSession(activeAccount));
+    $('btnGridResetAll')?.addEventListener('click', () => void confirmAndResetAllSessions());
     $('dropFilterBar').addEventListener('click', async (ev) => {
         const btn = ev.target.closest('button');
         if (!btn) return;

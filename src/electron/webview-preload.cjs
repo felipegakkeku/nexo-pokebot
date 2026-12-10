@@ -226,6 +226,89 @@ const MAIN_WORLD_HOOK = `(() => {
         }
     };
 
+    const clearGameStoragePrefixes = (prefixes) => {
+        const removed = [];
+        try {
+            if (!/pokeidle\\.io/i.test(location.hostname || '')) return removed;
+            const toDel = [];
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (!k) continue;
+                if (prefixes.some((p) => k.startsWith(p))) toDel.push(k);
+            }
+            for (const k of toDel) {
+                localStorage.removeItem(k);
+                removed.push(k);
+            }
+        } catch {}
+        return removed;
+    };
+
+    window.__pbHubClearGameStorageOnly = () => {
+        const removed = clearGameStoragePrefixes(['sessao-hunt:', 'capturas-hist:']);
+        return { ok: true, removed };
+    };
+
+    window.__pbHubResetGameSession = () => {
+        try {
+            if (!/pokeidle\\.io/i.test(location.hostname || '')) {
+                return { ok: false, sessionReset: false, capturesReset: false, storageCleared: [] };
+            }
+            let sessionReset = false;
+            let capturesReset = false;
+
+            const sessPanel = document.getElementById('sessao-painel');
+            const sessBtn = document.getElementById('cena-sessao');
+            let openedSess = false;
+            if (sessBtn && !sessBtn.classList.contains('hidden')) {
+                if (!document.getElementById('sessao-reset') || sessPanel?.classList.contains('hidden')) {
+                    sessBtn.click();
+                    openedSess = true;
+                }
+            }
+            const sessReset = document.getElementById('sessao-reset');
+            if (sessReset && !sessReset.disabled) {
+                sessReset.click();
+                sessionReset = true;
+            }
+            if (openedSess && sessBtn && !sessPanel?.classList.contains('hidden')) {
+                sessBtn.click();
+            }
+
+            const confirmEl = document.getElementById('confirmar');
+            const confirmWasOpen = Boolean(confirmEl && !confirmEl.classList.contains('hidden'));
+            const capPanel = document.getElementById('capturas-painel');
+            const capBtn = document.getElementById('cena-capturas');
+            let openedCap = false;
+            if (capBtn && !capBtn.classList.contains('hidden')) {
+                if (!document.getElementById('capturas-reset') || capPanel?.classList.contains('hidden')) {
+                    capBtn.click();
+                    openedCap = true;
+                }
+            }
+            const capReset = document.getElementById('capturas-reset');
+            if (capReset && !capReset.disabled && !confirmWasOpen) {
+                capReset.click();
+                const confirmSim = document.getElementById('confirmar-sim');
+                if (confirmEl && !confirmEl.classList.contains('hidden') && confirmSim && !confirmSim.disabled) {
+                    confirmSim.click();
+                    capturesReset = true;
+                }
+            }
+            if (openedCap && capBtn && !capPanel?.classList.contains('hidden')) {
+                capBtn.click();
+            }
+
+            const fallbackPrefixes = [];
+            if (!sessionReset) fallbackPrefixes.push('sessao-hunt:');
+            if (!capturesReset) fallbackPrefixes.push('capturas-hist:');
+            const storageCleared = fallbackPrefixes.length ? clearGameStoragePrefixes(fallbackPrefixes) : [];
+            return { ok: true, sessionReset, capturesReset, storageCleared };
+        } catch {
+            return { ok: false, sessionReset: false, capturesReset: false, storageCleared: [] };
+        }
+    };
+
     let lastSessionSig = '';
     const checkSession = () => {
         try {

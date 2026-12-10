@@ -590,6 +590,7 @@
         <button type="button" class="sl-cb-btn" data-sl-act="restock" title="Repor bolas, poções e revives">${IC('cart')}Repor</button>
         <button type="button" class="sl-cb-btn" data-sl-act="center" title="Ir ao Centro Pokémon">${IC('hospital')}Centro</button>
         <button type="button" class="sl-cb-btn" data-sl-act="prey" title="Rolar ou escolher Prey">${IC('crosshair')}Prey</button>
+        <button type="button" class="sl-cb-btn" data-sl-act="reset-session" title="Zerar sessão do Hub e do jogo, capturas e eventos desta conta">${IC('trash')}Zerar</button>
         <button type="button" class="sl-cb-btn" data-sl-opt="swap" aria-pressed="false" title="Inverte Eventos e Buffs/Drops de lado">${IC('refresh')}Inverter</button>
         <button type="button" class="sl-cb-btn" data-sl-opt="stack" aria-pressed="false" title="Alterna entre 2 colunas ou 1 coluna">${IC('columns')}1 col.</button>
       </div>
@@ -658,6 +659,7 @@
             if (act === 'restock') void sendAction('restock-now', {}, acc);
             else if (act === 'center') void sendAction('go-center', {}, acc);
             else if (act === 'prey') void sendAction('roll-prey', {}, acc);
+            else if (act === 'reset-session') void window.nexoResetAccountSession?.(acc);
             return;
         }
         const slOpt = ev.target.closest?.('[data-sl-opt]');
@@ -4133,10 +4135,39 @@
         window.addEventListener('resize', applyPaneWidth);
     }
 
+    function clearAccountSessionUi(acc) {
+        const num = Number(acc);
+        if (Array.isArray(hist[num])) hist[num].length = 0;
+        for (let i = eventLog.length - 1; i >= 0; i--) {
+            if (Number(eventLog[i]?.account ?? eventLog[i]?.acc) === num) eventLog.splice(i, 1);
+        }
+        const prevBellLen = bellFeed.length;
+        bellFeed = bellFeed.filter((r) => Number(r?.acc) !== num);
+        if (bellFeed.length !== prevBellLen) saveBellFeed();
+        renderBell();
+        const stage = $(`stageLive-${num}`);
+        if (stage) {
+            delete stage.dataset.sparkSig;
+            delete stage.dataset.sig;
+            const ul = stage.querySelector('.sl-events');
+            if (ul) delete ul.dataset.sig;
+        }
+        const sumEl = document.querySelector(`.wv-slot[data-slot="${num}"] .wv-summary`);
+        if (sumEl) {
+            delete sumEl.dataset.sparkSig;
+            delete sumEl.dataset.sig;
+        }
+        for (const view of logViews.values()) view.sig = '';
+        renderMainLog();
+        renderStageLive(num);
+        renderWvSummaries();
+    }
+
     window.nexoHubUI = { openSettings };
     window.hubUi = {
         afterRender,
         onSubtab,
+        clearAccountSessionUi,
         onViewMode: () => { setPopover('more', false); },
         afterViewMode: () => {
             buildDock();

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { createHeadlessController } from '../src/headless/gui-server.mjs';
@@ -621,5 +622,109 @@ test('i18n cobertura completa: renderer.html e minihud.html em ingles sem vazame
             }
         }
         assert.deepEqual(leaks, [], `Strings sem traducao em ${file}:\n${leaks.join('\n')}`);
+    }
+});
+
+test('reset-stats completo limpa logs/capturas/shinies e webview-preload zera sessao e capturas do jogo sem apagar login', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pokebot-reset-full-'));
+    try {
+        const controller = createHeadlessController({
+            cachePath: path.join(dir, 'session.json'),
+            configPath: null,
+            disableBrowserProfileSync: true,
+            disableHeadlessHuntGuide: true,
+            disableVotePolling: true,
+            disableAdvisor: true,
+            nowFn: () => 1_700_000_000_000,
+            initialConfig: { restockEnabled: false, ensureNativeAutoHeal: false, caidosEnabled: false, dailyPassEnabled: false, preyEnabled: false, incubatorEnabled: false, liveEnabled: false },
+        });
+        try {
+            const hooks = controller.attachExternalBridge({
+                isReady: () => true,
+                send: () => true,
+                close: () => {},
+            }, { waitForWelcome: true });
+            hooks.onFrame(JSON.stringify({
+                t: 'welcome',
+                estado: { cheio: true, nick: 'AshReset', level: 50, huntSlug: 'kanto-1', activeId: 1, pokemons: [{ id: 1, nome: 'Pikachu', level: 50, slot: 0 }] },
+            }));
+            hooks.onFrame(JSON.stringify({
+                t: 'batalha',
+                eventos: [
+                    { k: 'morte', quem: 'selvagem', xp: 500, gold: 100 },
+                    { k: 'capturado', pokemon: { id: 99, speciesId: 25, nome: 'Pikachu', level: 20, shiny: true }, colecao: true },
+                ],
+            }));
+            const before = controller.getSnapshot({ includeHunts: false });
+            assert.ok(before.logs.length > 0);
+            assert.equal(before.ownShinies.length, 1);
+
+            assert.equal(controller.triggerAction('reset-stats', { full: true, clearEvents: true }), true);
+            const after = controller.getSnapshot({ includeHunts: false });
+            assert.equal(after.stats.kills, 0);
+            assert.equal(after.logs.length, 0, 'eventos do Hub devem zerar');
+            assert.equal(after.ownShinies.length, 0, 'shinies da sessao devem zerar');
+            assert.equal(after.recentCatches.length, 0, 'capturas recentes devem zerar');
+            assert.equal(after.collectionCatches.length, 0, 'capturas de colecao devem zerar');
+        } finally {
+            controller.stop();
+        }
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+
+    // Valida o hook do webview-preload em JSDOM (pokeidle.io)
+    const preloadSrc = fs.readFileSync(path.join(ROOT, 'src', 'electron', 'webview-preload.cjs'), 'utf8');
+    const hookMatch = preloadSrc.match(/const MAIN_WORLD_HOOK = `([\s\S]*?)`;/);
+    assert.ok(hookMatch, 'MAIN_WORLD_HOOK presente em webview-preload.cjs');
+    const dom = new JSDOM(`<!doctype html><html><body>
+      <button id="cena-sessao"></button>
+      <div id="sessao-painel" class="hidden"><button id="sessao-reset"></button></div>
+      <button id="cena-capturas"></button>
+      <div id="capturas-painel" class="hidden"><button id="capturas-reset"></button></div>
+      <div id="confirmar" class="hidden"><button id="confirmar-sim"></button></div>
+    </body></html>`, { url: 'https://pokeidle.io/', runScripts: 'outside-only' });
+    try {
+        const w = dom.window;
+        w.localStorage.setItem('sessao', JSON.stringify({ nick: 'AshReset', token: 'keep-me' }));
+        w.localStorage.setItem('id-dispositivo', 'dev-123');
+        w.localStorage.setItem('sessao-hunt:ashreset', '{"kills":10}');
+        w.localStorage.setItem('capturas-hist:ashreset', '[{"id":99}]');
+
+        let sessClicked = 0;
+        let capConfirmed = 0;
+        w.document.getElementById('cena-sessao').addEventListener('click', () => {
+            w.document.getElementById('sessao-painel').classList.toggle('hidden');
+        });
+        w.document.getElementById('sessao-reset').addEventListener('click', () => { sessClicked += 1; });
+        w.document.getElementById('cena-capturas').addEventListener('click', () => {
+            w.document.getElementById('capturas-painel').classList.toggle('hidden');
+        });
+        w.document.getElementById('capturas-reset').addEventListener('click', () => {
+            w.document.getElementById('confirmar').classList.remove('hidden');
+        });
+        w.document.getElementById('confirmar-sim').addEventListener('click', () => {
+            capConfirmed += 1;
+            w.document.getElementById('confirmar').classList.add('hidden');
+        });
+
+        w.eval(hookMatch[1].replace(/\\\\/g, '\\'));
+        const res = w.__pbHubResetGameSession();
+        assert.equal(res.ok, true);
+        assert.equal(res.sessionReset, true);
+        assert.equal(res.capturesReset, true);
+        assert.equal(sessClicked, 1);
+        assert.equal(capConfirmed, 1);
+        assert.equal(w.document.getElementById('sessao-painel').classList.contains('hidden'), true);
+        assert.equal(w.document.getElementById('capturas-painel').classList.contains('hidden'), true);
+
+        const storageRes = w.__pbHubClearGameStorageOnly();
+        assert.equal(storageRes.ok, true);
+        assert.equal(w.localStorage.getItem('sessao-hunt:ashreset'), null);
+        assert.equal(w.localStorage.getItem('capturas-hist:ashreset'), null);
+        assert.ok(w.localStorage.getItem('sessao'), 'chave de login sessao nunca pode ser apagada');
+        assert.equal(w.localStorage.getItem('id-dispositivo'), 'dev-123', 'id-dispositivo preservado');
+    } finally {
+        dom.window.close();
     }
 });

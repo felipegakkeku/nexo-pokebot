@@ -7832,7 +7832,16 @@ export function createHeadlessController(options = {}) {
             sessionHighlights.collection = 0;
             sessionHighlights.topCatch = 0;
             sessionHighlights.bestiaryTiers = 0;
-            pushLog('info', 'Estatísticas e drops da sessão zerados.');
+            ownShinies.length = 0;
+            recentCatches.length = 0;
+            recentCollectionCatches.length = 0;
+            recentCapturedById.clear();
+            sniperRecentHits.length = 0;
+            if (payload?.clearEvents !== false) {
+                logs.length = 0;
+            } else {
+                pushLog('info', 'Estatísticas e drops da sessão zerados.');
+            }
             return true;
         }
         if (name === 'refresh-vote') {
@@ -10033,7 +10042,7 @@ export async function startGuiServer(options = {}) {
             } else if (action === 'refresh-lives') {
                 ok = controller.triggerAction('refresh-lives');
             } else if (action === 'reset-stats') {
-                ok = controller.triggerAction('reset-stats');
+                ok = controller.triggerAction('reset-stats', body);
             } else if (action === 'refresh-topcatch') {
                 ok = controller.triggerAction('refresh-topcatch');
             } else if (action === 'login-twitch') {
