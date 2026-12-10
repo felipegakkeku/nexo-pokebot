@@ -77,6 +77,7 @@
     pickCheapestReward: () => pickCheapestReward,
     prey: () => prey,
     pure: () => pure_exports,
+    recheckKickFollow: () => recheckKickFollow,
     restock: () => restock,
     rewardRegexForKind: () => rewardRegexForKind,
     rmtRadar: () => rmtRadar,
@@ -2557,6 +2558,8 @@
   var KICK_INFO_CACHE_MS = 90 * 1e3;
   var KICK_INFO_WS_CACHE_MS = 180 * 1e3;
   var KICK_REWARDS_CACHE_MS = 5 * 60 * 1e3;
+  var KICK_FOLLOW_TRUE_TTL_MS = 6 * 60 * 60 * 1e3;
+  var KICK_FOLLOW_FALSE_TTL_MS = 10 * 60 * 1e3;
   var TWITCH_PROBE_CACHE_MS = 90 * 1e3;
   var TWITCH_HLS_PLAYLIST_TTL_MS = 5 * 60 * 1e3;
   var RATE_LIMIT_BASE_MS = 60 * 1e3;
@@ -2987,6 +2990,7 @@
     // login -> { at, uri }
     kickSockets: /* @__PURE__ */ new Map(),
     kickPointsCheckAt: /* @__PURE__ */ new Map(),
+    kickFollowCheckAt: /* @__PURE__ */ new Map(),
     kickTimer: null,
     lastPlatformRedeemAt: {},
     optimisticBonusUntil: { twitch: {}, kick: {} },
@@ -3030,6 +3034,7 @@
     rt.twitchSeenSegments.clear();
     rt.twitchHlsPlaylistCache?.clear();
     rt.kickPointsCheckAt.clear();
+    rt.kickFollowCheckAt?.clear();
     rt.lastPlatformRedeemAt = {};
     rt.optimisticBonusUntil = { twitch: {}, kick: {} };
     rt.redeemRetryAt = { twitch: /* @__PURE__ */ new Map(), kick: /* @__PURE__ */ new Map() };
@@ -3770,6 +3775,58 @@
       if (sharedKickRewardsInFlight.get(key) === run) sharedKickRewardsInFlight.delete(key);
     }
   };
+  var fetchKickFollowStatus = async (ctx, slug, headers, { force = false } = {}) => {
+    const rt = getRuntimeState(ctx);
+    const key = String(slug || "").trim().toLowerCase();
+    if (!key) return { ok: false, following: null, prevFollowing: null };
+    const cached = rt.kickFollowCheckAt.get(key);
+    const now = Date.now();
+    if (!force && cached) {
+      const ttl = cached.following ? KICK_FOLLOW_TRUE_TTL_MS : KICK_FOLLOW_FALSE_TTL_MS;
+      if (now - cached.at < ttl) {
+        return { ok: true, following: cached.following, prevFollowing: cached.following, cached: true };
+      }
+    }
+    if (!headers?.Authorization || getPlatformRateLimit("kick").blocked) {
+      return { ok: false, following: cached?.following ?? null, prevFollowing: cached?.following ?? null };
+    }
+    try {
+      const res = await kickFetch(ctx, `${KICK_API_URL}/api/v2/channels/${encodeURIComponent(slug)}/me`, {
+        method: "GET",
+        headers
+      });
+      if (!res?.ok) {
+        return { ok: false, status: res?.status || 0, following: cached?.following ?? null, prevFollowing: cached?.following ?? null };
+      }
+      const raw = await res.json();
+      const data = raw?.data && raw?.is_following === void 0 ? raw.data : raw;
+      if (typeof data?.is_following !== "boolean") {
+        return { ok: false, following: cached?.following ?? null, prevFollowing: cached?.following ?? null };
+      }
+      const prevFollowing = typeof cached?.following === "boolean" ? cached.following : null;
+      rt.kickFollowCheckAt.set(key, { at: Date.now(), following: data.is_following });
+      if (ctx?.state) {
+        if (!ctx.state.liveKickFollowing) ctx.state.liveKickFollowing = {};
+        ctx.state.liveKickFollowing[key] = data.is_following;
+      }
+      return { ok: true, following: data.is_following, prevFollowing, cached: false };
+    } catch {
+      return { ok: false, following: cached?.following ?? null, prevFollowing: cached?.following ?? null };
+    }
+  };
+  var recheckKickFollow = async (ctx, slug, token = "") => {
+    const cleanSlug = String(slug || "").trim();
+    const tok = normalizeKickToken(token || ctx?.CONFIG?.live?.kickToken || "");
+    if (!cleanSlug || !tok) return { ok: false, following: null, prevFollowing: null };
+    const res = await fetchKickFollowStatus(ctx, cleanSlug, kickHeaders(tok), { force: true });
+    if (typeof res.following === "boolean" && ctx?.state?.liveStatus?.kick) {
+      const low = cleanSlug.toLowerCase();
+      for (const [k, st] of Object.entries(ctx.state.liveStatus.kick)) {
+        if (k.toLowerCase() === low && st) st.following = res.following;
+      }
+    }
+    return res;
+  };
   var sendWsJson = (ws, obj) => {
     if (ws && ws.readyState === 1) {
       ws.send(JSON.stringify(obj));
@@ -3930,6 +3987,10 @@
           status.error = formatRateLimitError("kick", getPlatformRateLimit("kick").remainingMs);
           return status;
         }
+      }
+      if (live && token && !getPlatformRateLimit("kick").blocked) {
+        const followRes = await fetchKickFollowStatus(ctx, slug, headers, { force });
+        if (typeof followRes?.following === "boolean") status.following = followRes.following;
       }
     }
     const now = Date.now();

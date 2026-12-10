@@ -1214,10 +1214,14 @@ async function seedKickCookiesInPartition(acc, creds) {
     const ses = session.fromPartition(`persist:conta${acc}`);
     const exp = Math.floor(Date.now() / 1000) + 180 * 86400;
     const raw = String(creds.kickToken).trim();
-    const encoded = encodeURIComponent(raw);
+    let decoded = raw;
+    if (raw.includes('%')) {
+        try { decoded = decodeURIComponent(raw); } catch { decoded = raw; }
+    }
+    const encoded = encodeURIComponent(decoded);
     try {
         const existing = await ses.cookies.get({ domain: 'kick.com', name: 'session_token' });
-        if (!existing.some((c) => c.value === raw || c.value === encoded)) {
+        if (!existing.some((c) => c.value === decoded || c.value === encoded)) {
             await ses.cookies.set({
                 url: 'https://kick.com',
                 domain: '.kick.com',

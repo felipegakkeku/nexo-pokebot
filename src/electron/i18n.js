@@ -715,6 +715,8 @@
         'Preferir estágios mais fáceis no Top Catch': 'Prefer easier stages on Top Catch',
         'Ficar na fila do PvP ranqueado': 'Stay in ranked PvP queue',
         'Atualizar time de PvP automaticamente': 'Auto-update PvP team',
+        'PvP: atualização automática de time ligada.': 'PvP: automatic team update enabled.',
+        'PvP: atualização automática de time desligada.': 'PvP: automatic team update disabled.',
         'Mantém sempre os 5 Pokémon mais fortes da conta salvos na escalação do PvP, preservando as casas do tabuleiro.': 'Always keeps your 5 strongest Pokémon saved in the PvP lineup while preserving board positions.',
         'Monitora o poder de PvP da conta e salva automaticamente os 5 Pokémon mais fortes na escalação do PvP sempre que surgir um time superior.': 'Monitors your account PvP power and automatically saves the 5 strongest Pokémon to the PvP lineup whenever a stronger team is available.',
         'Usa as 4 vagas reservas da equipe (5 no total, sem mexer no ativo) para dividir XP em 5% por abate. Não remove quem bateu a meta se não houver substituto melhor; mantém os mais fortes upando.': 'Uses the 4 reserve team slots (5 total, never touching the active Pokémon) for 5% passive XP per kill. Never removes a Pokémon that reached its target if no better replacement is waiting; keeps the strongest leveling.',

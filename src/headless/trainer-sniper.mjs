@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Motor puro para Treinador Automático (Exp. Share 70050 e Casas) e Sniper do Mercado da Comunidade (Gold/Gemas).
-import { taxaOrbDaVenda, findBestBikeUpgrade, CASA_XP_SHARE, passivaParaEspecie } from './pvp-meta.mjs';
+import { taxaOrbDaVenda, findBestBikeUpgrade, CASA_XP_SHARE, passivaParaEspecie, TETO_COLECAO } from './pvp-meta.mjs';
 import { poderNoGinasio, nivelNoGinasio } from './pvp-simulator.mjs';
 import { notaOf } from './economy-advisor.mjs';
 import { evolutionTargets, stoneTypeFor, OUTLAND_POKE_MIN, OUTLAND_POKE_MAX } from './evolution-plan.mjs';
@@ -459,7 +459,7 @@ export function evaluateTrainerTeamRotation({
         const idStr = String(raw.pokemonId);
         queuedIdSet.add(idStr);
         const pk = byId.get(idStr) || null;
-        if (!pk || idStr === activeId || inHouseIds.has(idStr)) continue;
+        if (!pk || pk.anunciado || pk.ehTeste || idStr === activeId || inHouseIds.has(idStr)) continue;
         // Regra: reserva só vem da Coleção. Com "puxar da Coleção" ligado, Pokémon do Depósito
         // na fila não entram no time (quem já está na equipe ou na Coleção segue normal).
         if (config?.trainerTeamPullCollection === true && getPokemonLocation(pk, state) === 'depot') continue;
@@ -499,7 +499,7 @@ export function evaluateTrainerTeamRotation({
     const collectionPool = [];
     if (config.trainerTeamPullCollection === true) {
         for (const pk of pokemons) {
-            if (!pk || pk.id == null) continue;
+            if (!pk || pk.id == null || pk.anunciado || pk.ehTeste) continue;
             const idStr = String(pk.id);
             if (idStr === activeId || inHouseIds.has(idStr) || queuedIdSet.has(idStr)) continue;
             if (!travadosSet.has(Number(pk.id))) continue;
@@ -605,7 +605,24 @@ export function evaluateTrainerTeamRotation({
     finishedManagedReserves.sort(byWeakestFirst);
     displaceableReserves.sort(byWeakestFirst);
     otherReserves.sort(byWeakestFirst);
-    const nonPendingEvictable = [...finishedManagedReserves, ...otherReserves].sort(byWeakestFirst);
+    if (tracker.colecaoLockAttempts && typeof tracker.colecaoLockAttempts === 'object') {
+        for (const [k, info] of Object.entries(tracker.colecaoLockAttempts)) {
+            const at = Number(info?.at || 0);
+            if (travadosSet.has(Number(k)) || (at > 0 && nowMs - at >= 300_000)) {
+                delete tracker.colecaoLockAttempts[k];
+            }
+        }
+    }
+    const colFreeSlots = Math.max(0, TETO_COLECAO - travadosSet.size);
+    const lockAttempts = tracker.colecaoLockAttempts && typeof tracker.colecaoLockAttempts === 'object'
+        ? tracker.colecaoLockAttempts
+        : {};
+    const evictableOtherReserves = config.trainerTeamPullCollection === true
+        ? (colFreeSlots > 0
+            ? otherReserves.filter((p) => Number(lockAttempts[String(p.id)]?.count || 0) < 2)
+            : [])
+        : otherReserves;
+    const nonPendingEvictable = [...finishedManagedReserves, ...evictableOtherReserves].sort(byWeakestFirst);
     const upgradeableReserves = config.trainerTeamPullCollection === true ? nonPendingEvictable : finishedManagedReserves;
 
     const freeSlots = [0, 1, 2, 3, 4].filter(
@@ -684,16 +701,34 @@ export function evaluateTrainerTeamRotation({
             return { actions: [], logs: [], pending: true };
         }
         tracker.lastTeamMoveSentAt = nowMs;
-        const names = toRemove.map((p) => trainerPokemonLabel(p, catalog)).join(', ');
-        const removeActions = [];
-        for (const p of toRemove) {
-            if (config.trainerTeamPullCollection === true && !travadosSet.has(Number(p.id))) {
-                removeActions.push({ t: 'colecao.mover', pokemonId: p.id, para: 'colecao' });
+        if (config.trainerTeamPullCollection === true) {
+            const needLock = toRemove.filter((p) => !travadosSet.has(Number(p.id))).slice(0, colFreeSlots);
+            if (needLock.length > 0) {
+                tracker.colecaoLockAttempts ??= {};
+                for (const p of needLock) {
+                    const k = String(p.id);
+                    tracker.colecaoLockAttempts[k] = {
+                        count: Number(tracker.colecaoLockAttempts[k]?.count || 0) + 1,
+                        at: nowMs,
+                    };
+                }
+                const lockNames = needLock.map((p) => trainerPokemonLabel(p, catalog)).join(', ');
+                return {
+                    actions: needLock.map((p) => ({ t: 'colecao.mover', pokemonId: p.id, para: 'colecao' })),
+                    logs: [{ kind: 'ok', text: `Treinador: protegendo ${lockNames} na Colecao antes da rotacao.` }],
+                    pending: true,
+                };
             }
-            removeActions.push({ t: 'team.move', pokemonId: p.id, slot: null });
         }
+        const readyRemove = config.trainerTeamPullCollection === true
+            ? toRemove.filter((p) => travadosSet.has(Number(p.id)))
+            : toRemove;
+        if (readyRemove.length === 0) {
+            return { actions: [], logs: [], pending: false };
+        }
+        const names = readyRemove.map((p) => trainerPokemonLabel(p, catalog)).join(', ');
         return {
-            actions: removeActions,
+            actions: readyRemove.map((p) => ({ t: 'team.move', pokemonId: p.id, slot: null })),
             logs: [{ kind: 'ok', text: `Treinador: removendo ${names} da equipe para rotacao.` }],
             pending: true,
         };
@@ -719,6 +754,7 @@ export function evaluateTrainerTeamRotation({
 
     const returnSlug = tracker.trainerTeamSwapPending?.returnHuntSlug || config.targetHuntSlug || tracker.lastHuntSlug || null;
     tracker.trainerTeamSwapPending = null;
+    tracker.colecaoLockAttempts = {};
     tracker.lastTeamRotationTripAt = nowMs;
     const actions = [{ t: 'centro.curar' }];
     if (returnSlug) actions.push({ t: 'hunt.select', slug: returnSlug });
@@ -850,8 +886,11 @@ export function evaluateAutoPvpTeam({
     if (!pvp?.timeLoaded) {
         if (nowMs - Number(tracker.lastPvpAutoTeamInfoAt || 0) >= PVP_AUTO_TEAM_INFO_RETRY_MS) {
             tracker.lastPvpAutoTeamInfoAt = nowMs;
-            if (pvp) pvp.asked = true;
-            return { actions: [{ t: 'pvp.info', semLadder: 1, soCaixa: 1 }], logs: [] };
+            if (pvp) {
+                pvp.asked = true;
+                pvp.lastTry = nowMs;
+            }
+            return { actions: [{ t: 'pvp.info' }], logs: [] };
         }
         return { actions: [], logs: [] };
     }

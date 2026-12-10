@@ -16,7 +16,7 @@ import {
     evaluateSniperPokemonListings,
 } from '../src/headless/trainer-sniper.mjs';
 import { createHeadlessController } from '../src/headless/gui-server.mjs';
-import { applyPvpMessage } from '../src/headless/protocol-engine.mjs';
+import { applyPvpMessage, evaluatePvpQueue } from '../src/headless/protocol-engine.mjs';
 
 test('trainer: escadinha (50 em 50) rotaciona Exp. Share respeitando cooldown de 60s', () => {
     const tracker = {};
@@ -835,9 +835,10 @@ test('pvp: evaluateAutoPvpTeam pede pvp.info, salva os 5 mais fortes preservando
     };
     const cfg = { pvpAutoTeam: true };
 
-    // Antes de receber pvp.info -> solicita pvp.info
+    // Antes de receber pvp.info -> solicita pvp.info completo (sem soCaixa) e bloqueia race com pvpQueue no mesmo tick
     const rInfo = evaluateAutoPvpTeam({ state, pvp, config: cfg, tracker, nowMs: 50_000 });
-    assert.deepEqual(rInfo.actions, [{ t: 'pvp.info', semLadder: 1, soCaixa: 1 }]);
+    assert.deepEqual(rInfo.actions, [{ t: 'pvp.info' }]);
+    assert.deepEqual(evaluatePvpQueue(pvp, { pvpQueue: true }, 50_000), [], 'pvpQueue nao deve entrar na fila antes da resposta de pvp.info');
 
     // Servidor devolve time atual [1,2,3,4,5] com casas customizadas para 1 e 2
     applyPvpMessage(pvp, { t: 'pvp', time: [1, 2, 3, 4, 5], casas: { '1': 0, '2': 1 } }, 51_000);
@@ -890,18 +891,24 @@ test('trainer: troca sempre pelo mais fraco do time (mesmo fora de pokemonTravad
             { id: 10, nome: 'Dragonite', level: 2000, potencia: 5, shiny: true, slot: 1 },
             { id: 11, nome: 'Tyranitar', level: 1500, potencia: 4, slot: 2 },
             { id: 12, nome: 'Blastoise', level: 1200, potencia: 4, slot: 3 },
-            { id: 13, nome: 'Pidgey', level: 150, potencia: 1, slot: 4 },
+            { id: 13, nome: 'Pidgey', level: 250, potencia: 1, slot: 4 },
             { id: 50, nome: 'Larvitar', level: 30 },
         ],
     };
-    const r1 = evaluateTrainerTeamRotation({ state: stPending, config: cfg, tracker: {}, nowMs: 10_000 });
+    const tr1 = {};
+    const r1 = evaluateTrainerTeamRotation({ state: stPending, config: cfg, tracker: tr1, nowMs: 10_000 });
     assert.deepEqual(r1.actions, [
         { t: 'colecao.mover', pokemonId: 13, para: 'colecao' },
+    ], 'passo 1: protege o mais fraco (Pidgey 13) na Colecao antes de remover da equipe');
+    // Apos o servidor confirmar pokemonTravado com 13 -> passo 2 envia team.move(slot: null)
+    stPending.automation.pokemonTravado.push(13);
+    const r1b = evaluateTrainerTeamRotation({ state: stPending, config: cfg, tracker: tr1, nowMs: 12_000 });
+    assert.deepEqual(r1b.actions, [
         { t: 'team.move', pokemonId: 13, slot: null },
-    ], 'remove o mais fraco (Pidgey 13) e move para colecao antes de tirar da equipe');
+    ], 'passo 2: remove Pidgey 13 da equipe somente apos confirmacao na Colecao');
 
     // 2) Time 5/5 com 4 reservas fora de pokemonTravado, zero pendentes abaixo da meta, e Garchomp Shiny Nv 1900 na Colecao:
-    // deve trocar o mais fraco (Snover 13) pelo Garchomp (99) protegendo Snover na Colecao
+    // deve proteger o mais fraco (Snover 13) na Colecao primeiro e so remover apos confirmacao
     const stUpgrade = {
         activeId: 1,
         noCentro: true,
@@ -916,11 +923,47 @@ test('trainer: troca sempre pelo mais fraco do time (mesmo fora de pokemonTravad
             { id: 99, nome: 'Garchomp', level: 1900, potencia: 5, quality: 1.7, shiny: true },
         ],
     };
-    const r2 = evaluateTrainerTeamRotation({ state: stUpgrade, config: cfg, tracker: {}, nowMs: 20_000 });
+    const tr2 = {};
+    const r2 = evaluateTrainerTeamRotation({ state: stUpgrade, config: cfg, tracker: tr2, nowMs: 20_000 });
     assert.deepEqual(r2.actions, [
         { t: 'colecao.mover', pokemonId: 13, para: 'colecao' },
-        { t: 'team.move', pokemonId: 13, slot: null },
-    ], 'troca reserva nao-travado mais fraco (Snover 13) quando ha mais forte na Colecao');
+    ], 'protege reserva nao-travado mais fraco (Snover 13) antes de trocar pelo mais forte da Colecao');
+
+    // 2b) Se o servidor recusar colecao.mover 2 vezes seguidas, para de tentar remover o mesmo reserva (evita loop no Centro)
+    const r2Retry = evaluateTrainerTeamRotation({ state: stUpgrade, config: cfg, tracker: tr2, nowMs: 22_000 });
+    assert.deepEqual(r2Retry.actions, [{ t: 'colecao.mover', pokemonId: 13, para: 'colecao' }]);
+    const r2Skip = evaluateTrainerTeamRotation({ state: stUpgrade, config: cfg, tracker: tr2, nowMs: 24_000 });
+    assert.equal(r2Skip.actions.some((a) => a.pokemonId === 13), false, 'apos 2 falhas nao insiste no mesmo reserva nao-travado');
+
+    // 2c) Se a Colecao estiver lotada (3000 travados), nao remove reserva nao-travado para o Depot
+    const fullTravados = Array.from({ length: 3000 }, (_, i) => 10_000 + i);
+    fullTravados[0] = 99;
+    const stFullCol = {
+        ...stUpgrade,
+        automation: { pokemonTravado: fullTravados },
+    };
+    const rFullCol = evaluateTrainerTeamRotation({ state: stFullCol, config: cfg, tracker: {}, nowMs: 25_000 });
+    assert.deepEqual(rFullCol.actions, [], 'com Colecao cheia (3000) nao remove reserva nao-travado para o Depot');
+
+    // 2d) Pokemon anunciado no mercado ou de teste e ignorado tanto na fila quanto na Colecao
+    const stMarket = {
+        activeId: 1,
+        noCentro: true,
+        centroLivreEm: 0,
+        automation: { pokemonTravado: [51, 52] },
+        pokemons: [
+            { id: 1, nome: 'Carry', level: 5000, slot: 0 },
+            { id: 51, nome: 'ListedMon', level: 20, anunciado: true },
+            { id: 52, nome: 'TestMon', level: 20, ehTeste: true },
+        ],
+    };
+    const rMarket = evaluateTrainerTeamRotation({
+        state: stMarket,
+        config: { ...cfg, trainerQueue: [{ pokemonId: 51, targetLevel: 200 }] },
+        tracker: {},
+        nowMs: 26_000,
+    });
+    assert.deepEqual(rMarket.actions, [], 'ignora Pokemon anunciado ou ehTeste na fila e na Colecao');
 
     // 3) Se na Colecao so tem mais fracos que o time atual (e >= meta), nao faz nada
     const stWeakerCol = {

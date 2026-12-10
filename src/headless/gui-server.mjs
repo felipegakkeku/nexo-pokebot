@@ -5319,7 +5319,7 @@ export function createHeadlessController(options = {}) {
                 pvp: tracker.pvp,
                 config,
                 tracker: trainerTracker,
-                nowMs: syncedNow,
+                nowMs: nowFn(),
                 speciesCatalog: advisorSpecies?.byId || null,
             });
             if (autoPvpRes.actions.length) sendActions(autoPvpRes.actions);
@@ -5477,6 +5477,24 @@ export function createHeadlessController(options = {}) {
             }
             if (kind === 'autoVendaDepot' && typeof e.ativo === 'boolean') {
                 merger.merge({ automation: { ...merger.getState()?.automation, autoVendaDepot: e.ativo } });
+                continue;
+            }
+            if (kind === 'colecao' && !e.recusado && e.id != null && typeof e.naColecao === 'boolean') {
+                const targetId = Number(e.id);
+                if (Number.isFinite(targetId)) {
+                    const curAuto = merger.getState()?.automation || {};
+                    const curList = Array.isArray(curAuto.pokemonTravado)
+                        ? curAuto.pokemonTravado.map(Number).filter(Number.isFinite)
+                        : [];
+                    const nextSet = new Set(curList);
+                    if (e.naColecao) nextSet.add(targetId);
+                    else nextSet.delete(targetId);
+                    merger.merge({ automation: { ...curAuto, pokemonTravado: [...nextSet] } });
+                    if (knownTravadoIds !== null) {
+                        if (e.naColecao) knownTravadoIds.add(String(targetId));
+                        else knownTravadoIds.delete(String(targetId));
+                    }
+                }
                 continue;
             }
             if (kind === 'ataque') {
@@ -6368,6 +6386,7 @@ export function createHeadlessController(options = {}) {
 
         if (m.t === 'pvp') {
             tracker.pvp ??= {};
+            const prevLoaded = Boolean(tracker.pvp.timeLoaded);
             const note = applyPvpMessage(tracker.pvp, m, nowFn());
             if (note && config.pvpQueue) pushLog(m.partida ? (m.partida.venci ? 'ok' : 'info') : (m.filaRecusa ? 'warn' : 'info'), note);
             if (m.partida) {
@@ -6375,6 +6394,21 @@ export function createHeadlessController(options = {}) {
                 if (stop) {
                     pushLog('warn', stop.note);
                     if (stop.actions.length) sendActions(stop.actions);
+                }
+            }
+            if (!config.economyPingOnly && config.pvpAutoTeam && !tracker.pvp.na && (m.time !== undefined || !prevLoaded || m.partida)) {
+                const stNow = merger.getState();
+                if (stNow) {
+                    const autoPvpRes = evaluateAutoPvpTeam({
+                        state: stNow,
+                        pvp: tracker.pvp,
+                        config,
+                        tracker: trainerTracker,
+                        nowMs: nowFn(),
+                        speciesCatalog: advisorSpecies?.byId || null,
+                    });
+                    if (autoPvpRes.actions.length) sendActions(autoPvpRes.actions);
+                    for (const lg of autoPvpRes.logs) pushLog(lg.kind || 'ok', lg.text);
                 }
             }
             return;
@@ -7488,6 +7522,7 @@ export function createHeadlessController(options = {}) {
         const prevBrowserProfile = config.browserProfile;
         const prevPotionsKey = JSON.stringify(config.preferredPotionIds || []);
         const prevPvpQueue = Boolean(config.pvpQueue);
+        const prevPvpAutoTeam = Boolean(config.pvpAutoTeam);
         const prevPvpMonitorLevel = config.pvpMonitorLevel;
         const prevSniperEnabled = Boolean(config.sniperEnabled);
         const prevSniperInterval = Number(config.sniperIntervalSec || 30);
@@ -7521,6 +7556,17 @@ export function createHeadlessController(options = {}) {
             else {
                 if (wasInQueue) sendActions([{ t: 'pvp.fila.sair' }]);
                 pushLog('info', 'Fila de PvP desligada.');
+            }
+        }
+        if (prevPvpAutoTeam !== Boolean(config.pvpAutoTeam)) {
+            if (config.pvpAutoTeam) {
+                pushLog('info', 'PvP: atualização automática de time ligada.');
+                if (status === 'connected' || status === 'bridge') {
+                    const stNow = merger.getState();
+                    if (stNow) runTickForState(stNow);
+                }
+            } else {
+                pushLog('info', 'PvP: atualização automática de time desligada.');
             }
         }
         if (tracker.pvp?.halted && (config.pvpMonitor === false || prevPvpMonitorLevel !== config.pvpMonitorLevel)) {
