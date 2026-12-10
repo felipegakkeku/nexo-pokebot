@@ -7462,6 +7462,7 @@ function wireEvents() {
                 pill.classList.toggle('off', st.serverOnline === false);
                 setText(pill, st.serverOnline === true ? 'Servidor ON' : (st.serverOnline === false ? 'Servidor OFF' : 'Local'));
             }
+            $('gmServerOffWarn')?.classList.toggle('hidden', st.serverOnline !== false);
             $('gmTunnelWarn')?.classList.toggle('hidden', !st.tunnelDesincronizado);
 
             const hoje = st.hoje || { pico: 0, unicos: 0, conexoes: 0 };
@@ -7537,6 +7538,28 @@ function wireEvents() {
         });
         $('gmAvisoTexto')?.addEventListener('input', (ev) => {
             setText($('gmAvisoChars'), `${ev.target.value.length}/400`);
+        });
+        $('btnGmStartServer')?.addEventListener('click', async () => {
+            const btn = $('btnGmStartServer');
+            if (btn) {
+                btn.disabled = true;
+                setText(btn, 'Ligando...');
+            }
+            try {
+                const res = await window.pokeHub.startGmServer?.();
+                if (res?.ok) {
+                    const extra = res.tunnelAtualizado ? ' Túnel sincronizado no GitHub.' : '';
+                    showToast({ kind: 'ok', title: 'Painel GM', text: `Servidor de avisos ligado.${extra}` });
+                } else {
+                    showToast({ kind: 'warn', title: 'Painel GM', text: res?.error || 'Falha ao ligar servidor.' });
+                }
+                await refreshGmStatus();
+            } finally {
+                if (btn) {
+                    setText(btn, 'Ligar servidor');
+                    btn.disabled = false;
+                }
+            }
         });
         $('btnGmSyncTunnel')?.addEventListener('click', async () => {
             const btn = $('btnGmSyncTunnel');

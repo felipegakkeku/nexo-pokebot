@@ -134,4 +134,5 @@ contextBridge.exposeInMainWorld('pokeHub', {
     getGmStatus: () => ipcRenderer.invoke('hub:gm-status'),
     sendGmAviso: (payload) => ipcRenderer.invoke('hub:gm-send-aviso', payload || {}),
     syncGmTunnel: () => ipcRenderer.invoke('hub:gm-sync-tunnel'),
+    startGmServer: () => ipcRenderer.invoke('hub:gm-start-server'),
 });

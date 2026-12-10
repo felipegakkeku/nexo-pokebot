@@ -18,7 +18,7 @@ import { createHeadlessHuntGuideEvaluator, findHuntExtensionDir } from '../headl
 import { createHuntHistoryStore } from '../headless/hunt-history.mjs';
 import { loadAppIconBuffer } from '../desktop/build-exe.mjs';
 import { pickNewAvisos, readSeenAvisos, runAvisosStream, saveSeenAvisos } from '../desktop/avisos.mjs';
-import { readGmStats, sendGmAviso, syncGmTunnel } from '../desktop/gm-admin.mjs';
+import { readGmStats, sendGmAviso, startGmServer, syncGmTunnel } from '../desktop/gm-admin.mjs';
 import { buildAutoStartLoginSettings, isBundledAsarApp, readStartupPrefs, shouldStartHidden, writeStartupPrefs } from '../desktop/autostart.mjs';
 import { normalizeTheme, readUiPrefs, themeBackground, writeUiPrefs } from '../desktop/ui-prefs.mjs';
 import { checkMainAhead,discardStagedMain, isMainSyncEnabled, markMainApplyAttempt, readMainSyncState, setMainSyncEnabled, stageMainCommit, stagedMainReady } from '../desktop/main-sync.mjs';
@@ -3092,6 +3092,7 @@ function registerIpcHandlers() {
     ipcMain.handle('hub:gm-status', async () => readGmStats({ fetchImpl: (u, o) => net.fetch(u, o) }));
     ipcMain.handle('hub:gm-send-aviso', async (_ev, payload) => sendGmAviso(payload || {}, { fetchImpl: (u, o) => net.fetch(u, o) }));
     ipcMain.handle('hub:gm-sync-tunnel', async () => syncGmTunnel());
+    ipcMain.handle('hub:gm-start-server', async () => startGmServer({ fetchImpl: (u, o) => net.fetch(u, o) }));
 }
 
 async function createMainWindow() {

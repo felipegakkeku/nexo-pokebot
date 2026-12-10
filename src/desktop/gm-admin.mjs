@@ -24,8 +24,11 @@ const KIND_MAP = Object.freeze({
     error: 'erro',
 });
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const CONTAINER_RE = /^[a-zA-Z0-9_.-]{1,80}$/;
+const DEFAULT_CONTAINERS = Object.freeze(['pokenex-server', 'pokenex-tunnel']);
 
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const sleep = (ms) => new Promise((resolveFn) => setTimeout(resolveFn, ms));
 
 export function loadGmConfig({ cfgDir = DEFAULT_CFG_DIR } = {}) {
     let cfg = {};
@@ -38,7 +41,18 @@ export function loadGmConfig({ cfgDir = DEFAULT_CFG_DIR } = {}) {
     const publicar = String(process.env.AVISO_PUBLICAR || cfg.publicar || 'http://localhost:3334').replace(/\/+$/, '');
     const tunnelLog = String(process.env.AVISO_TUNNEL_LOG || cfg.tunnelLog || '').trim();
     const dadosDir = String(process.env.AVISO_DADOS || cfg.dados || (tunnelLog ? dirname(tunnelLog) : '')).trim();
-    return { cfg, keyPath, publicar, tunnelLog, dadosDir };
+    const rawContainers = Array.isArray(cfg.dockerContainers) ? cfg.dockerContainers : DEFAULT_CONTAINERS;
+    const dockerContainers = rawContainers
+        .map((c) => str(c, 80))
+        .filter((c) => CONTAINER_RE.test(c));
+    return {
+        cfg,
+        keyPath,
+        publicar,
+        tunnelLog,
+        dadosDir,
+        dockerContainers: dockerContainers.length ? dockerContainers : [...DEFAULT_CONTAINERS],
+    };
 }
 
 export function isOwnerAvailable({ cfgDir = DEFAULT_CFG_DIR, expectedPublicKey = AVISOS_PUBLIC_KEY } = {}) {
@@ -320,5 +334,62 @@ export async function sendGmAviso(input = {}, {
         conectados: Math.max(0, Number(body.conectados) || 0),
         tunnelAtualizado,
         ...(tunnelWarning ? { tunnelWarning } : {}),
+    };
+}
+
+export async function startGmServer({
+    cfgDir = DEFAULT_CFG_DIR,
+    rootDir = DEFAULT_ROOT,
+    expectedPublicKey = AVISOS_PUBLIC_KEY,
+    fetchImpl = fetch,
+    runDocker = null,
+    runGit = null,
+    waitMs = 8000,
+} = {}) {
+    if (!isOwnerAvailable({ cfgDir, expectedPublicKey })) {
+        return { ok: false, error: 'Acesso restrito ao dono.' };
+    }
+    const { publicar, tunnelLog, dockerContainers } = loadGmConfig({ cfgDir });
+    const prevTunnel = readCurrentTunnel(tunnelLog);
+    const docker = runDocker || ((args) => execFileSync('docker', args, { stdio: 'pipe', timeout: 15_000 }));
+    try {
+        docker(['start', ...dockerContainers]);
+    } catch (err) {
+        return { ok: false, error: err?.message || 'Falha ao iniciar containers do servidor.' };
+    }
+
+    const deadline = Date.now() + Math.max(0, Number(waitMs) || 0);
+    let serverOnline = false;
+    let readyAt = 0;
+    do {
+        if (!serverOnline) {
+            serverOnline = await probeLocalServer(publicar, fetchImpl);
+            if (serverOnline) readyAt = Date.now();
+        }
+        const curTunnel = readCurrentTunnel(tunnelLog);
+        if (serverOnline && (waitMs <= 0 || !tunnelLog || (curTunnel && curTunnel !== prevTunnel) || Date.now() - readyAt >= 2000)) {
+            break;
+        }
+        if (Date.now() >= deadline) break;
+        await sleep(500);
+    } while (Date.now() < deadline);
+
+    let tunnelAtualizado = false;
+    let tunnelWarning = '';
+    const latestTunnel = readCurrentTunnel(tunnelLog);
+    const pointerUrl = readPointerUrl(rootDir);
+    if (latestTunnel && latestTunnel !== pointerUrl) {
+        const syncRes = syncGmTunnel({ cfgDir, rootDir, expectedPublicKey, runGit });
+        if (syncRes.ok && syncRes.changed) tunnelAtualizado = true;
+        else if (!syncRes.ok) tunnelWarning = syncRes.error || 'Nao foi possivel sincronizar o tunel.';
+    }
+
+    return {
+        ok: serverOnline,
+        serverOnline,
+        tunnelAtualizado,
+        servidor: readPointerUrl(rootDir) || latestTunnel,
+        ...(tunnelWarning ? { tunnelWarning } : {}),
+        ...(!serverOnline ? { error: 'Containers iniciados, mas a porta 3334 ainda nao respondeu.' } : {}),
     };
 }

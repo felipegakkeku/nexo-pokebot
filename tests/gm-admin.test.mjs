@@ -8,6 +8,7 @@ import {
     isOwnerAvailable,
     readGmStats,
     sendGmAviso,
+    startGmServer,
     syncGmTunnel,
 } from '../src/desktop/gm-admin.mjs';
 import { verifyAvisoEnvelope } from '../src/desktop/avisos.mjs';
@@ -143,6 +144,48 @@ test('gm-admin: sendGmAviso assina com Ed25519 verificavel, sincroniza tunel e v
         assert.equal(verified.titulo, 'Aviso GM');
         assert.equal(verified.texto, 'Servidor reiniciando em 5 min');
         assert.equal(verified.tipo, 'aviso');
+    } finally {
+        rmSync(env.base, { recursive: true, force: true });
+    }
+});
+
+test('gm-admin: startGmServer inicia containers docker, valida servidor e sincroniza novo tunel', async () => {
+    const env = makeTempEnv();
+    try {
+        const denied = await startGmServer({ cfgDir: env.cfgDir, rootDir: env.rootDir, expectedPublicKey: env.pubB64, waitMs: 0 });
+        assert.equal(denied.ok, false);
+
+        writeFileSync(join(env.cfgDir, 'aviso-chave.pem'), env.privPem, 'utf8');
+        const tunnelLog = join(env.dadosDir, 'tunnel.log');
+        writeFileSync(tunnelLog, 'INF |  https://tunel-antigo.trycloudflare.com  |\n', 'utf8');
+        writeFileSync(join(env.cfgDir, 'avisos.json'), JSON.stringify({
+            publicar: 'http://localhost:3334',
+            tunnelLog,
+        }), 'utf8');
+        writeFileSync(join(env.rootDir, 'avisos-servidor.json'), JSON.stringify({
+            servidor: 'https://tunel-antigo.trycloudflare.com',
+        }), 'utf8');
+
+        const dockerCalls = [];
+        const gitCalls = [];
+        const res = await startGmServer({
+            cfgDir: env.cfgDir,
+            rootDir: env.rootDir,
+            expectedPublicKey: env.pubB64,
+            waitMs: 0,
+            runDocker: (args) => {
+                dockerCalls.push(args);
+                writeFileSync(tunnelLog, 'INF |  https://tunel-novo-gm.trycloudflare.com  |\n', 'utf8');
+            },
+            runGit: (args) => gitCalls.push(args),
+            fetchImpl: async () => ({ status: 404 }),
+        });
+        assert.equal(res.ok, true);
+        assert.equal(res.serverOnline, true);
+        assert.equal(res.tunnelAtualizado, true);
+        assert.equal(res.servidor, 'https://tunel-novo-gm.trycloudflare.com');
+        assert.deepEqual(dockerCalls, [['start', 'pokenex-server', 'pokenex-tunnel']]);
+        assert.equal(gitCalls.length, 3);
     } finally {
         rmSync(env.base, { recursive: true, force: true });
     }
