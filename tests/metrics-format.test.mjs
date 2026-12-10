@@ -112,7 +112,7 @@ test('metrics-format: normalizeAccountMetrics aplica fallbacks canonicos consist
     assert.equal(explicitZero.secPerKill, 1.5);
 });
 
-test('icons.js: 100% de paridade entre P e PXI_SRC (65 icones 12x12) e entre PXPAL e HZ (24 horizontes)', () => {
+test('icons.js: 100% de paridade entre P e PXI_SRC (66 icones 12x12) e entre PXPAL e HZ (24 horizontes)', () => {
     // Extrai os blocos P, PXI_SRC, PXPAL e HZ diretamente para validar paridade 100%
     const extractBlock = (name) => {
         const re = new RegExp(`const\\s+${name}\\s*=\\s*(\\{[\\s\\S]*?\\n\\s*\\});`);
@@ -128,7 +128,7 @@ test('icons.js: 100% de paridade entre P e PXI_SRC (65 icones 12x12) e entre PXP
 
     const pKeys = Object.keys(P).sort();
     const pxiKeys = Object.keys(PXI_SRC).sort();
-    assert.equal(pKeys.length, 65, 'P deve conter 65 icones');
+    assert.equal(pKeys.length, 66, 'P deve conter 66 icones');
     assert.deepEqual(pxiKeys, pKeys, 'PXI_SRC deve ter 100% de paridade com P');
 
     for (const [name, mask] of Object.entries(PXI_SRC)) {

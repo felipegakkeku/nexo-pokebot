@@ -1445,7 +1445,7 @@ function renderPanelsGrid() {
         const t = s.trainer || {};
         const st = s.stats || {};
         const status = s.status || 'disconnected';
-        const hunt = t.huntName && t.huntName !== '-' ? t.huntName : '';
+        const hunt = confirmedHunt(s);
         const warns = Array.isArray(s.modeWarnings) ? s.modeWarnings : [];
         card.classList.toggle('active', acc === activeAccount);
         setClass(card.querySelector('.acc-dot'), `acc-dot ${status}`);
@@ -1671,6 +1671,18 @@ async function runAccountAction(acc, action) {
     }
 }
 
+function hasStaleGameData(snapshot) {
+    return Boolean(snapshot?.lastGameDataAt && Date.now() - snapshot.lastGameDataAt > 45_000);
+}
+
+function confirmedHunt(snapshot) {
+    if (snapshot?.trainer?.noCentro || !['connected', 'bridge', 'paused'].includes(snapshot?.status)) return '';
+    if (hasStaleGameData(snapshot) && snapshot.status !== 'paused') return '';
+    const trainer = snapshot.trainer || {};
+    const name = Object.hasOwn(trainer, 'activeHuntName') ? trainer.activeHuntName : trainer.huntName;
+    return name && name !== '-' ? name : '';
+}
+
 function renderAccountSummary(host, snapshot = {}) {
     if (!host) return;
     const state = snapshot.status || 'disconnected';
@@ -1693,7 +1705,7 @@ function renderAccountSummary(host, snapshot = {}) {
         metric = ['Shinies na sessão', shinyVal];
     }
     const pokemon = snapshot.activePokemon;
-    const hunt = snapshot.trainer?.huntName;
+    const hunt = confirmedHunt(snapshot);
     const entries = [
         ['Status', STATUS_LABELS[state] || state],
         ['Hunt atual', hunt && hunt !== '-' ? hunt : 'Sem hunt'],
@@ -2003,70 +2015,6 @@ async function initSoundControls() {
     document.getElementById('sndEnabled')?.addEventListener('change', async (e) => {
         soundCfg = await window.pokeHub.setSoundConfig({ enabled: e.target.checked });
         renderSoundCard();
-
-    const FRIEND_SHINY_KEY = 'nexo.friendShinyNicks';
-    const readFriendShinyNicks = () => {
-        try {
-            const raw = JSON.parse(localStorage.getItem(FRIEND_SHINY_KEY) || '[]');
-            return Array.isArray(raw) ? raw.map((s) => String(s || '').trim()).filter(Boolean) : [];
-        } catch {
-            return [];
-        }
-    };
-    const saveFriendShinyNicks = (list) => {
-        const clean = [];
-        const seen = new Set();
-        for (const item of Array.isArray(list) ? list : []) {
-            const n = String(item || '').trim();
-            const low = n.toLowerCase();
-            if (!n || seen.has(low)) continue;
-            seen.add(low);
-            clean.push(n);
-        }
-        try { localStorage.setItem(FRIEND_SHINY_KEY, JSON.stringify(clean)); } catch { /* ignore */ }
-        renderFriendShinyList();
-        lastShinySig = '';
-    };
-    const renderFriendShinyList = () => {
-        const host = document.getElementById('friendShinyList');
-        if (!host) return;
-        const nicks = readFriendShinyNicks();
-        if (!nicks.length) {
-            setHtml(host, '<span class="hint-text">Nenhum nick adicionado.</span>');
-            return;
-        }
-        setHtml(host, nicks.map((n) => (
-            `<span class="friend-shiny-chip"><b>${escapeHtml(n)}</b>` +
-            `<button type="button" class="friend-shiny-del" data-friend-del="${escapeHtml(n)}" aria-label="Remover ${escapeHtml(n)}" title="Remover">×</button></span>`
-        )).join(''));
-    };
-    renderFriendShinyList();
-    const addFriendNickFromInput = () => {
-        const input = document.getElementById('friendShinyInput');
-        if (!input) return;
-        const raw = String(input.value || '').trim();
-        if (!raw) return;
-        const next = readFriendShinyNicks();
-        for (const part of raw.split(/[\n,;]+/)) {
-            const nick = part.trim();
-            if (nick && !next.some((x) => x.toLowerCase() === nick.toLowerCase())) next.push(nick);
-        }
-        input.value = '';
-        saveFriendShinyNicks(next);
-    };
-    document.getElementById('btnFriendShinyAdd')?.addEventListener('click', addFriendNickFromInput);
-    document.getElementById('friendShinyInput')?.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); addFriendNickFromInput(); }
-    });
-    document.getElementById('friendShinyList')?.addEventListener('click', (e) => {
-        const delBtn = e.target.closest('[data-friend-del]');
-        if (!delBtn) return;
-        const target = String(delBtn.dataset.friendDel || '').toLowerCase();
-        saveFriendShinyNicks(readFriendShinyNicks().filter((n) => n.toLowerCase() !== target));
-    });
-    window.addEventListener('storage', (ev) => {
-        if (ev.key === FRIEND_SHINY_KEY) renderFriendShinyList();
-    });
     });
     const vol = document.getElementById('sndVolume');
     let volTimer = null;
@@ -2078,70 +2026,6 @@ async function initSoundControls() {
         volTimer = setTimeout(async () => {
             soundCfg = await window.pokeHub.setSoundConfig({ volume: v });
             renderSoundCard();
-
-    const FRIEND_SHINY_KEY = 'nexo.friendShinyNicks';
-    const readFriendShinyNicks = () => {
-        try {
-            const raw = JSON.parse(localStorage.getItem(FRIEND_SHINY_KEY) || '[]');
-            return Array.isArray(raw) ? raw.map((s) => String(s || '').trim()).filter(Boolean) : [];
-        } catch {
-            return [];
-        }
-    };
-    const saveFriendShinyNicks = (list) => {
-        const clean = [];
-        const seen = new Set();
-        for (const item of Array.isArray(list) ? list : []) {
-            const n = String(item || '').trim();
-            const low = n.toLowerCase();
-            if (!n || seen.has(low)) continue;
-            seen.add(low);
-            clean.push(n);
-        }
-        try { localStorage.setItem(FRIEND_SHINY_KEY, JSON.stringify(clean)); } catch { /* ignore */ }
-        renderFriendShinyList();
-        lastShinySig = '';
-    };
-    const renderFriendShinyList = () => {
-        const host = document.getElementById('friendShinyList');
-        if (!host) return;
-        const nicks = readFriendShinyNicks();
-        if (!nicks.length) {
-            setHtml(host, '<span class="hint-text">Nenhum nick adicionado.</span>');
-            return;
-        }
-        setHtml(host, nicks.map((n) => (
-            `<span class="friend-shiny-chip"><b>${escapeHtml(n)}</b>` +
-            `<button type="button" class="friend-shiny-del" data-friend-del="${escapeHtml(n)}" aria-label="Remover ${escapeHtml(n)}" title="Remover">×</button></span>`
-        )).join(''));
-    };
-    renderFriendShinyList();
-    const addFriendNickFromInput = () => {
-        const input = document.getElementById('friendShinyInput');
-        if (!input) return;
-        const raw = String(input.value || '').trim();
-        if (!raw) return;
-        const next = readFriendShinyNicks();
-        for (const part of raw.split(/[\n,;]+/)) {
-            const nick = part.trim();
-            if (nick && !next.some((x) => x.toLowerCase() === nick.toLowerCase())) next.push(nick);
-        }
-        input.value = '';
-        saveFriendShinyNicks(next);
-    };
-    document.getElementById('btnFriendShinyAdd')?.addEventListener('click', addFriendNickFromInput);
-    document.getElementById('friendShinyInput')?.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); addFriendNickFromInput(); }
-    });
-    document.getElementById('friendShinyList')?.addEventListener('click', (e) => {
-        const delBtn = e.target.closest('[data-friend-del]');
-        if (!delBtn) return;
-        const target = String(delBtn.dataset.friendDel || '').toLowerCase();
-        saveFriendShinyNicks(readFriendShinyNicks().filter((n) => n.toLowerCase() !== target));
-    });
-    window.addEventListener('storage', (ev) => {
-        if (ev.key === FRIEND_SHINY_KEY) renderFriendShinyList();
-    });
         }, 300);
     });
     let gameVolTimer = null;
@@ -2154,70 +2038,6 @@ async function initSoundControls() {
             gameVolTimer = setTimeout(async () => {
                 soundCfg = await window.pokeHub.setSoundConfig({ gameVolume: v });
                 renderSoundCard();
-
-    const FRIEND_SHINY_KEY = 'nexo.friendShinyNicks';
-    const readFriendShinyNicks = () => {
-        try {
-            const raw = JSON.parse(localStorage.getItem(FRIEND_SHINY_KEY) || '[]');
-            return Array.isArray(raw) ? raw.map((s) => String(s || '').trim()).filter(Boolean) : [];
-        } catch {
-            return [];
-        }
-    };
-    const saveFriendShinyNicks = (list) => {
-        const clean = [];
-        const seen = new Set();
-        for (const item of Array.isArray(list) ? list : []) {
-            const n = String(item || '').trim();
-            const low = n.toLowerCase();
-            if (!n || seen.has(low)) continue;
-            seen.add(low);
-            clean.push(n);
-        }
-        try { localStorage.setItem(FRIEND_SHINY_KEY, JSON.stringify(clean)); } catch { /* ignore */ }
-        renderFriendShinyList();
-        lastShinySig = '';
-    };
-    const renderFriendShinyList = () => {
-        const host = document.getElementById('friendShinyList');
-        if (!host) return;
-        const nicks = readFriendShinyNicks();
-        if (!nicks.length) {
-            setHtml(host, '<span class="hint-text">Nenhum nick adicionado.</span>');
-            return;
-        }
-        setHtml(host, nicks.map((n) => (
-            `<span class="friend-shiny-chip"><b>${escapeHtml(n)}</b>` +
-            `<button type="button" class="friend-shiny-del" data-friend-del="${escapeHtml(n)}" aria-label="Remover ${escapeHtml(n)}" title="Remover">×</button></span>`
-        )).join(''));
-    };
-    renderFriendShinyList();
-    const addFriendNickFromInput = () => {
-        const input = document.getElementById('friendShinyInput');
-        if (!input) return;
-        const raw = String(input.value || '').trim();
-        if (!raw) return;
-        const next = readFriendShinyNicks();
-        for (const part of raw.split(/[\n,;]+/)) {
-            const nick = part.trim();
-            if (nick && !next.some((x) => x.toLowerCase() === nick.toLowerCase())) next.push(nick);
-        }
-        input.value = '';
-        saveFriendShinyNicks(next);
-    };
-    document.getElementById('btnFriendShinyAdd')?.addEventListener('click', addFriendNickFromInput);
-    document.getElementById('friendShinyInput')?.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); addFriendNickFromInput(); }
-    });
-    document.getElementById('friendShinyList')?.addEventListener('click', (e) => {
-        const delBtn = e.target.closest('[data-friend-del]');
-        if (!delBtn) return;
-        const target = String(delBtn.dataset.friendDel || '').toLowerCase();
-        saveFriendShinyNicks(readFriendShinyNicks().filter((n) => n.toLowerCase() !== target));
-    });
-    window.addEventListener('storage', (ev) => {
-        if (ev.key === FRIEND_SHINY_KEY) renderFriendShinyList();
-    });
             }, 250);
         });
     }
@@ -2236,70 +2056,6 @@ async function initSoundControls() {
             evVolTimers.set(event, setTimeout(async () => {
                 soundCfg = await window.pokeHub.setSoundConfig({ event, eventVolume: v });
                 renderSoundCard();
-
-    const FRIEND_SHINY_KEY = 'nexo.friendShinyNicks';
-    const readFriendShinyNicks = () => {
-        try {
-            const raw = JSON.parse(localStorage.getItem(FRIEND_SHINY_KEY) || '[]');
-            return Array.isArray(raw) ? raw.map((s) => String(s || '').trim()).filter(Boolean) : [];
-        } catch {
-            return [];
-        }
-    };
-    const saveFriendShinyNicks = (list) => {
-        const clean = [];
-        const seen = new Set();
-        for (const item of Array.isArray(list) ? list : []) {
-            const n = String(item || '').trim();
-            const low = n.toLowerCase();
-            if (!n || seen.has(low)) continue;
-            seen.add(low);
-            clean.push(n);
-        }
-        try { localStorage.setItem(FRIEND_SHINY_KEY, JSON.stringify(clean)); } catch { /* ignore */ }
-        renderFriendShinyList();
-        lastShinySig = '';
-    };
-    const renderFriendShinyList = () => {
-        const host = document.getElementById('friendShinyList');
-        if (!host) return;
-        const nicks = readFriendShinyNicks();
-        if (!nicks.length) {
-            setHtml(host, '<span class="hint-text">Nenhum nick adicionado.</span>');
-            return;
-        }
-        setHtml(host, nicks.map((n) => (
-            `<span class="friend-shiny-chip"><b>${escapeHtml(n)}</b>` +
-            `<button type="button" class="friend-shiny-del" data-friend-del="${escapeHtml(n)}" aria-label="Remover ${escapeHtml(n)}" title="Remover">×</button></span>`
-        )).join(''));
-    };
-    renderFriendShinyList();
-    const addFriendNickFromInput = () => {
-        const input = document.getElementById('friendShinyInput');
-        if (!input) return;
-        const raw = String(input.value || '').trim();
-        if (!raw) return;
-        const next = readFriendShinyNicks();
-        for (const part of raw.split(/[\n,;]+/)) {
-            const nick = part.trim();
-            if (nick && !next.some((x) => x.toLowerCase() === nick.toLowerCase())) next.push(nick);
-        }
-        input.value = '';
-        saveFriendShinyNicks(next);
-    };
-    document.getElementById('btnFriendShinyAdd')?.addEventListener('click', addFriendNickFromInput);
-    document.getElementById('friendShinyInput')?.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); addFriendNickFromInput(); }
-    });
-    document.getElementById('friendShinyList')?.addEventListener('click', (e) => {
-        const delBtn = e.target.closest('[data-friend-del]');
-        if (!delBtn) return;
-        const target = String(delBtn.dataset.friendDel || '').toLowerCase();
-        saveFriendShinyNicks(readFriendShinyNicks().filter((n) => n.toLowerCase() !== target));
-    });
-    window.addEventListener('storage', (ev) => {
-        if (ev.key === FRIEND_SHINY_KEY) renderFriendShinyList();
-    });
             }, 250));
         });
     });
@@ -2307,140 +2063,12 @@ async function initSoundControls() {
         tg.addEventListener('change', async () => {
             soundCfg = await window.pokeHub.setSoundConfig({ event: tg.dataset.sndToggle, eventEnabled: tg.checked });
             renderSoundCard();
-
-    const FRIEND_SHINY_KEY = 'nexo.friendShinyNicks';
-    const readFriendShinyNicks = () => {
-        try {
-            const raw = JSON.parse(localStorage.getItem(FRIEND_SHINY_KEY) || '[]');
-            return Array.isArray(raw) ? raw.map((s) => String(s || '').trim()).filter(Boolean) : [];
-        } catch {
-            return [];
-        }
-    };
-    const saveFriendShinyNicks = (list) => {
-        const clean = [];
-        const seen = new Set();
-        for (const item of Array.isArray(list) ? list : []) {
-            const n = String(item || '').trim();
-            const low = n.toLowerCase();
-            if (!n || seen.has(low)) continue;
-            seen.add(low);
-            clean.push(n);
-        }
-        try { localStorage.setItem(FRIEND_SHINY_KEY, JSON.stringify(clean)); } catch { /* ignore */ }
-        renderFriendShinyList();
-        lastShinySig = '';
-    };
-    const renderFriendShinyList = () => {
-        const host = document.getElementById('friendShinyList');
-        if (!host) return;
-        const nicks = readFriendShinyNicks();
-        if (!nicks.length) {
-            setHtml(host, '<span class="hint-text">Nenhum nick adicionado.</span>');
-            return;
-        }
-        setHtml(host, nicks.map((n) => (
-            `<span class="friend-shiny-chip"><b>${escapeHtml(n)}</b>` +
-            `<button type="button" class="friend-shiny-del" data-friend-del="${escapeHtml(n)}" aria-label="Remover ${escapeHtml(n)}" title="Remover">×</button></span>`
-        )).join(''));
-    };
-    renderFriendShinyList();
-    const addFriendNickFromInput = () => {
-        const input = document.getElementById('friendShinyInput');
-        if (!input) return;
-        const raw = String(input.value || '').trim();
-        if (!raw) return;
-        const next = readFriendShinyNicks();
-        for (const part of raw.split(/[\n,;]+/)) {
-            const nick = part.trim();
-            if (nick && !next.some((x) => x.toLowerCase() === nick.toLowerCase())) next.push(nick);
-        }
-        input.value = '';
-        saveFriendShinyNicks(next);
-    };
-    document.getElementById('btnFriendShinyAdd')?.addEventListener('click', addFriendNickFromInput);
-    document.getElementById('friendShinyInput')?.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); addFriendNickFromInput(); }
-    });
-    document.getElementById('friendShinyList')?.addEventListener('click', (e) => {
-        const delBtn = e.target.closest('[data-friend-del]');
-        if (!delBtn) return;
-        const target = String(delBtn.dataset.friendDel || '').toLowerCase();
-        saveFriendShinyNicks(readFriendShinyNicks().filter((n) => n.toLowerCase() !== target));
-    });
-    window.addEventListener('storage', (ev) => {
-        if (ev.key === FRIEND_SHINY_KEY) renderFriendShinyList();
-    });
         });
     });
     document.querySelectorAll('[data-alert-ch]').forEach((tg) => {
         tg.addEventListener('change', async () => {
             soundCfg = await window.pokeHub.setSoundConfig({ event: tg.dataset.alertEv, channel: tg.dataset.alertCh, value: tg.checked });
             renderSoundCard();
-
-    const FRIEND_SHINY_KEY = 'nexo.friendShinyNicks';
-    const readFriendShinyNicks = () => {
-        try {
-            const raw = JSON.parse(localStorage.getItem(FRIEND_SHINY_KEY) || '[]');
-            return Array.isArray(raw) ? raw.map((s) => String(s || '').trim()).filter(Boolean) : [];
-        } catch {
-            return [];
-        }
-    };
-    const saveFriendShinyNicks = (list) => {
-        const clean = [];
-        const seen = new Set();
-        for (const item of Array.isArray(list) ? list : []) {
-            const n = String(item || '').trim();
-            const low = n.toLowerCase();
-            if (!n || seen.has(low)) continue;
-            seen.add(low);
-            clean.push(n);
-        }
-        try { localStorage.setItem(FRIEND_SHINY_KEY, JSON.stringify(clean)); } catch { /* ignore */ }
-        renderFriendShinyList();
-        lastShinySig = '';
-    };
-    const renderFriendShinyList = () => {
-        const host = document.getElementById('friendShinyList');
-        if (!host) return;
-        const nicks = readFriendShinyNicks();
-        if (!nicks.length) {
-            setHtml(host, '<span class="hint-text">Nenhum nick adicionado.</span>');
-            return;
-        }
-        setHtml(host, nicks.map((n) => (
-            `<span class="friend-shiny-chip"><b>${escapeHtml(n)}</b>` +
-            `<button type="button" class="friend-shiny-del" data-friend-del="${escapeHtml(n)}" aria-label="Remover ${escapeHtml(n)}" title="Remover">×</button></span>`
-        )).join(''));
-    };
-    renderFriendShinyList();
-    const addFriendNickFromInput = () => {
-        const input = document.getElementById('friendShinyInput');
-        if (!input) return;
-        const raw = String(input.value || '').trim();
-        if (!raw) return;
-        const next = readFriendShinyNicks();
-        for (const part of raw.split(/[\n,;]+/)) {
-            const nick = part.trim();
-            if (nick && !next.some((x) => x.toLowerCase() === nick.toLowerCase())) next.push(nick);
-        }
-        input.value = '';
-        saveFriendShinyNicks(next);
-    };
-    document.getElementById('btnFriendShinyAdd')?.addEventListener('click', addFriendNickFromInput);
-    document.getElementById('friendShinyInput')?.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); addFriendNickFromInput(); }
-    });
-    document.getElementById('friendShinyList')?.addEventListener('click', (e) => {
-        const delBtn = e.target.closest('[data-friend-del]');
-        if (!delBtn) return;
-        const target = String(delBtn.dataset.friendDel || '').toLowerCase();
-        saveFriendShinyNicks(readFriendShinyNicks().filter((n) => n.toLowerCase() !== target));
-    });
-    window.addEventListener('storage', (ev) => {
-        if (ev.key === FRIEND_SHINY_KEY) renderFriendShinyList();
-    });
         });
     });
     document.querySelectorAll('[data-snd-url]').forEach((input) => {
@@ -2463,70 +2091,6 @@ async function initSoundControls() {
                 const input = document.querySelector(`[data-snd-url="${event}"]`);
                 if (input) { input.value = ''; delete input.dataset.touched; }
                 renderSoundCard();
-
-    const FRIEND_SHINY_KEY = 'nexo.friendShinyNicks';
-    const readFriendShinyNicks = () => {
-        try {
-            const raw = JSON.parse(localStorage.getItem(FRIEND_SHINY_KEY) || '[]');
-            return Array.isArray(raw) ? raw.map((s) => String(s || '').trim()).filter(Boolean) : [];
-        } catch {
-            return [];
-        }
-    };
-    const saveFriendShinyNicks = (list) => {
-        const clean = [];
-        const seen = new Set();
-        for (const item of Array.isArray(list) ? list : []) {
-            const n = String(item || '').trim();
-            const low = n.toLowerCase();
-            if (!n || seen.has(low)) continue;
-            seen.add(low);
-            clean.push(n);
-        }
-        try { localStorage.setItem(FRIEND_SHINY_KEY, JSON.stringify(clean)); } catch { /* ignore */ }
-        renderFriendShinyList();
-        lastShinySig = '';
-    };
-    const renderFriendShinyList = () => {
-        const host = document.getElementById('friendShinyList');
-        if (!host) return;
-        const nicks = readFriendShinyNicks();
-        if (!nicks.length) {
-            setHtml(host, '<span class="hint-text">Nenhum nick adicionado.</span>');
-            return;
-        }
-        setHtml(host, nicks.map((n) => (
-            `<span class="friend-shiny-chip"><b>${escapeHtml(n)}</b>` +
-            `<button type="button" class="friend-shiny-del" data-friend-del="${escapeHtml(n)}" aria-label="Remover ${escapeHtml(n)}" title="Remover">×</button></span>`
-        )).join(''));
-    };
-    renderFriendShinyList();
-    const addFriendNickFromInput = () => {
-        const input = document.getElementById('friendShinyInput');
-        if (!input) return;
-        const raw = String(input.value || '').trim();
-        if (!raw) return;
-        const next = readFriendShinyNicks();
-        for (const part of raw.split(/[\n,;]+/)) {
-            const nick = part.trim();
-            if (nick && !next.some((x) => x.toLowerCase() === nick.toLowerCase())) next.push(nick);
-        }
-        input.value = '';
-        saveFriendShinyNicks(next);
-    };
-    document.getElementById('btnFriendShinyAdd')?.addEventListener('click', addFriendNickFromInput);
-    document.getElementById('friendShinyInput')?.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); addFriendNickFromInput(); }
-    });
-    document.getElementById('friendShinyList')?.addEventListener('click', (e) => {
-        const delBtn = e.target.closest('[data-friend-del]');
-        if (!delBtn) return;
-        const target = String(delBtn.dataset.friendDel || '').toLowerCase();
-        saveFriendShinyNicks(readFriendShinyNicks().filter((n) => n.toLowerCase() !== target));
-    });
-    window.addEventListener('storage', (ev) => {
-        if (ev.key === FRIEND_SHINY_KEY) renderFriendShinyList();
-    });
                 const defTitle = soundCfg?.events?.[event]?.defaultTitle;
                 setSoundStatus(event, defTitle ? `Voltou para o padrão (${defTitle}).` : 'Voltou para o som padrão.', 'ok');
                 return;
@@ -2550,70 +2114,6 @@ async function initSoundControls() {
                 soundDataCache.delete(event);
                 if (input) delete input.dataset.touched;
                 renderSoundCard();
-
-    const FRIEND_SHINY_KEY = 'nexo.friendShinyNicks';
-    const readFriendShinyNicks = () => {
-        try {
-            const raw = JSON.parse(localStorage.getItem(FRIEND_SHINY_KEY) || '[]');
-            return Array.isArray(raw) ? raw.map((s) => String(s || '').trim()).filter(Boolean) : [];
-        } catch {
-            return [];
-        }
-    };
-    const saveFriendShinyNicks = (list) => {
-        const clean = [];
-        const seen = new Set();
-        for (const item of Array.isArray(list) ? list : []) {
-            const n = String(item || '').trim();
-            const low = n.toLowerCase();
-            if (!n || seen.has(low)) continue;
-            seen.add(low);
-            clean.push(n);
-        }
-        try { localStorage.setItem(FRIEND_SHINY_KEY, JSON.stringify(clean)); } catch { /* ignore */ }
-        renderFriendShinyList();
-        lastShinySig = '';
-    };
-    const renderFriendShinyList = () => {
-        const host = document.getElementById('friendShinyList');
-        if (!host) return;
-        const nicks = readFriendShinyNicks();
-        if (!nicks.length) {
-            setHtml(host, '<span class="hint-text">Nenhum nick adicionado.</span>');
-            return;
-        }
-        setHtml(host, nicks.map((n) => (
-            `<span class="friend-shiny-chip"><b>${escapeHtml(n)}</b>` +
-            `<button type="button" class="friend-shiny-del" data-friend-del="${escapeHtml(n)}" aria-label="Remover ${escapeHtml(n)}" title="Remover">×</button></span>`
-        )).join(''));
-    };
-    renderFriendShinyList();
-    const addFriendNickFromInput = () => {
-        const input = document.getElementById('friendShinyInput');
-        if (!input) return;
-        const raw = String(input.value || '').trim();
-        if (!raw) return;
-        const next = readFriendShinyNicks();
-        for (const part of raw.split(/[\n,;]+/)) {
-            const nick = part.trim();
-            if (nick && !next.some((x) => x.toLowerCase() === nick.toLowerCase())) next.push(nick);
-        }
-        input.value = '';
-        saveFriendShinyNicks(next);
-    };
-    document.getElementById('btnFriendShinyAdd')?.addEventListener('click', addFriendNickFromInput);
-    document.getElementById('friendShinyInput')?.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); addFriendNickFromInput(); }
-    });
-    document.getElementById('friendShinyList')?.addEventListener('click', (e) => {
-        const delBtn = e.target.closest('[data-friend-del]');
-        if (!delBtn) return;
-        const target = String(delBtn.dataset.friendDel || '').toLowerCase();
-        saveFriendShinyNicks(readFriendShinyNicks().filter((n) => n.toLowerCase() !== target));
-    });
-    window.addEventListener('storage', (ev) => {
-        if (ev.key === FRIEND_SHINY_KEY) renderFriendShinyList();
-    });
                 setSoundStatus(event, `Pronto: "${soundCfg.events?.[event]?.title || 'som'}" salvo. Tocando para conferir.`, 'ok');
                 void playSoundEvent(event, { force: true });
             }
@@ -2628,70 +2128,6 @@ async function initSoundControls() {
             soundCfg = cfg;
             if (invalidateEvent) soundDataCache.delete(invalidateEvent);
             renderSoundCard();
-
-    const FRIEND_SHINY_KEY = 'nexo.friendShinyNicks';
-    const readFriendShinyNicks = () => {
-        try {
-            const raw = JSON.parse(localStorage.getItem(FRIEND_SHINY_KEY) || '[]');
-            return Array.isArray(raw) ? raw.map((s) => String(s || '').trim()).filter(Boolean) : [];
-        } catch {
-            return [];
-        }
-    };
-    const saveFriendShinyNicks = (list) => {
-        const clean = [];
-        const seen = new Set();
-        for (const item of Array.isArray(list) ? list : []) {
-            const n = String(item || '').trim();
-            const low = n.toLowerCase();
-            if (!n || seen.has(low)) continue;
-            seen.add(low);
-            clean.push(n);
-        }
-        try { localStorage.setItem(FRIEND_SHINY_KEY, JSON.stringify(clean)); } catch { /* ignore */ }
-        renderFriendShinyList();
-        lastShinySig = '';
-    };
-    const renderFriendShinyList = () => {
-        const host = document.getElementById('friendShinyList');
-        if (!host) return;
-        const nicks = readFriendShinyNicks();
-        if (!nicks.length) {
-            setHtml(host, '<span class="hint-text">Nenhum nick adicionado.</span>');
-            return;
-        }
-        setHtml(host, nicks.map((n) => (
-            `<span class="friend-shiny-chip"><b>${escapeHtml(n)}</b>` +
-            `<button type="button" class="friend-shiny-del" data-friend-del="${escapeHtml(n)}" aria-label="Remover ${escapeHtml(n)}" title="Remover">×</button></span>`
-        )).join(''));
-    };
-    renderFriendShinyList();
-    const addFriendNickFromInput = () => {
-        const input = document.getElementById('friendShinyInput');
-        if (!input) return;
-        const raw = String(input.value || '').trim();
-        if (!raw) return;
-        const next = readFriendShinyNicks();
-        for (const part of raw.split(/[\n,;]+/)) {
-            const nick = part.trim();
-            if (nick && !next.some((x) => x.toLowerCase() === nick.toLowerCase())) next.push(nick);
-        }
-        input.value = '';
-        saveFriendShinyNicks(next);
-    };
-    document.getElementById('btnFriendShinyAdd')?.addEventListener('click', addFriendNickFromInput);
-    document.getElementById('friendShinyInput')?.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); addFriendNickFromInput(); }
-    });
-    document.getElementById('friendShinyList')?.addEventListener('click', (e) => {
-        const delBtn = e.target.closest('[data-friend-del]');
-        if (!delBtn) return;
-        const target = String(delBtn.dataset.friendDel || '').toLowerCase();
-        saveFriendShinyNicks(readFriendShinyNicks().filter((n) => n.toLowerCase() !== target));
-    });
-    window.addEventListener('storage', (ev) => {
-        if (ev.key === FRIEND_SHINY_KEY) renderFriendShinyList();
-    });
         }
     });
 
@@ -2947,8 +2383,9 @@ function setSubtab(tab) {
 
 async function sendAction(action, payload = {}, acc = activeAccount) {
     if (action === 'set-config' && Object.keys(payload?.config || {}).some((k) => /^(drop|advisor)/.test(k))) advisorLists.at = 0;
-    const res = await window.pokeHub.action(acc, action, payload, snapshotScope());
-    if (res?.snapshots) {
+    const scope = snapshotScope();
+    const res = await window.pokeHub.action(acc, action, payload, scope);
+    if (res?.snapshots && sameSnapshotScope(scope)) {
         snapshots = res.snapshots;
         renderAll();
     } else {
@@ -2958,6 +2395,8 @@ async function sendAction(action, payload = {}, acc = activeAccount) {
 }
 
 const chestClaimsPending = new Set();
+const liveRewardChanges = new Set();
+const huntChangesPending = new Set();
 
 async function claimTwitchChest(channel, acc = activeAccount, btn = null) {
     const key = `${acc}:${channel}`;
@@ -3368,8 +2807,9 @@ function renderTopTabsAndSlots() {
         const nick = s?.trainer?.nick && s.trainer.nick !== '-'
             ? s.trainer.nick
             : (s?.session?.nick || `Conta ${acc}`);
-        const hunt = s?.trainer?.huntName && s.trainer.huntName !== '-' ? s.trainer.huntName : '';
-        const stLabel = STATUS_LABELS[status] || status.toUpperCase();
+        const hunt = confirmedHunt(s);
+        const stale = ['connected', 'bridge'].includes(status) && hasStaleGameData(s);
+        const stLabel = stale ? 'Dados atrasados' : (STATUS_LABELS[status] || status.toUpperCase());
         const isEmbedded = webviews.has(acc);
         const warns = Array.isArray(s?.modeWarnings) ? s.modeWarnings : [];
 
@@ -3397,7 +2837,7 @@ function renderTopTabsAndSlots() {
         const sHunt = $(`slotHunt-${acc}`);
         const featured = $(`wv-slot-${acc}`)?.classList.contains('grid-featured');
         // "Embutido" é o estado normal do jogo aberto: não precisa aparecer no cabeçalho.
-        setText(sHunt, [featured ? 'Em destaque' : '', hunt, status === 'bridge' ? '' : stLabel].filter(Boolean).join(' · '));
+        setText(sHunt, [featured ? 'Em destaque' : '', hunt, status === 'bridge' && !stale ? '' : stLabel].filter(Boolean).join(' · '));
         const identity = [nick === `Conta ${acc}` ? nick : `Conta ${acc} · ${nick}`, hunt, stLabel].filter(Boolean).join(' · ');
         if (sTitle && sTitle.title !== identity) sTitle.title = identity;
         if (sTitle && sTitle.getAttribute('aria-label') !== identity) sTitle.setAttribute('aria-label', identity);
@@ -3445,7 +2885,7 @@ function renderTopTabsAndSlots() {
                     ? `Rodando em segundo plano.${guideNote}`
                     : connection ? 'Conecte o PokeIdle para carregar esta conta.' : 'O jogo está fechado.');
             }
-            if (phStats) {
+            if (phStats && !(viewMode === 'grid' && $(`wv-ph-${acc}`)?.classList.contains('has-live'))) {
                 if (status === 'connected' || status === 'paused') {
                     const st = s?.stats || {};
                     const dr = s?.drops || {};
@@ -3508,9 +2948,35 @@ async function runConnectionAction(action, payload = {}, acc = configAccount()) 
     }
 }
 
+const FARM_ALERT_FLAGS = ['loss', 'lowStock', 'emptyStock', 'connection', 'blocked'];
+const FARM_ALERT_LIMITS = { windowMinutes: 10, lossPerHour: 5000, lowQty: 10 };
+const farmAlertDrafts = new Map();
+const farmAlertSaves = new Map();
+
+function readFarmAlertForm(form) {
+    return {
+        ...Object.fromEntries(FARM_ALERT_FLAGS.map((key) => [key, form.elements[key].checked])),
+        ...Object.fromEntries(Object.keys(FARM_ALERT_LIMITS).map((key) => [key, form.elements[key].value])),
+    };
+}
+
+function renderFarmAlertForm(acc, config) {
+    const form = $('farmAlertForm');
+    const values = farmAlertDrafts.get(acc) || config?.farmAlerts || {};
+    const saving = farmAlertSaves.get(acc);
+    const sig = JSON.stringify([acc, values, saving, Boolean(config)]);
+    if (form.dataset.sig === sig) return;
+    form.dataset.sig = sig;
+    for (const key of FARM_ALERT_FLAGS) form.elements[key].checked = values[key] === true;
+    for (const [key, fallback] of Object.entries(FARM_ALERT_LIMITS)) form.elements[key].value = values[key] ?? fallback;
+    for (const field of form.querySelectorAll('input, button')) field.disabled = !config || saving === 'Enviando…';
+    setText($('farmAlertStatus'), saving || '');
+}
+
 function renderAccountSettings() {
     const acc = configAccount();
     const data = snapshots[acc];
+    renderFarmAlertForm(acc, data?.config);
     if (!data) return;
     const status = data.status || 'disconnected';
     const nick = data.trainer?.nick && data.trainer.nick !== '-'
@@ -3765,7 +3231,8 @@ function renderActiveAccountPanel() {
         }
     }
 
-    setText($('huntLine'), `Hunt atual: ${t.huntName || '-'}${t.noCentro ? ' (Centro)' : ''}${t.economyActive ? ' · Economia do servidor ligada' : ''}`);
+    const activeHunt = confirmedHunt(data);
+    setText($('huntLine'), `Hunt atual: ${activeHunt || (t.noCentro && ['connected', 'bridge'].includes(data.status) ? 'Centro Médico' : '-')}${t.economyActive && activeHunt ? ' · Economia do servidor ligada' : ''}`);
     const guideMode = data.config?.huntGuideMode || 'off';
     setText($('huntGuideLine'), guideMode !== 'off' && data.huntGuide?.note
         ? [`Sugestão /hunt: ${data.huntGuide.note}`, huntGuideSourceText(data.huntGuide), data.huntGuide.execution].filter(Boolean).join(' · ')
@@ -3793,10 +3260,12 @@ function renderActiveAccountPanel() {
             id: h.slug, name: h.nome, label: `${h.nome} (Nv ${h.nivel})`,
         })));
     }
-    const currentHuntKey = `${activeAccount}|${t.huntSlug || ''}`;
-    if (sharedHunts.length && document.activeElement !== huntSel && huntSel.dataset.current !== currentHuntKey) {
+    const currentHuntKey = `${activeAccount}|${activeHunt ? t.huntSlug || '' : ''}`;
+    const owner = String(activeAccount);
+    if (huntSel.dataset.account !== owner || (document.activeElement !== huntSel && huntSel.dataset.current !== currentHuntKey)) {
+        huntSel.dataset.account = owner;
         huntSel.dataset.current = currentHuntKey;
-        window.nexoSearchPicker.select(huntSel, t.huntSlug);
+        window.nexoSearchPicker.select(huntSel, activeHunt ? t.huntSlug : '');
     }
     refreshHuntAndCenterButtons();
     if (isPanelVisible($('tab-overview'))) renderCollectionCard(data);
@@ -4716,6 +4185,35 @@ function requestLivesRefresh() {
 }
 
 function renderLives(lv) {
+    const acc = activeAccount;
+    const snap = snapshots[acc];
+    setText($('liveAccount'), `#${acc} · ${accountNick(acc)}`);
+    const loginPending = ['twitch', 'kick'].includes(snap?.loginInProgress);
+    const accessNotes = [];
+    if (loginPending) accessNotes.push(window.nexoI18n?.t('Login em andamento') || 'Login em andamento');
+    if (lv.nextCycleAt > Date.now()) {
+        const label = window.nexoI18n?.t('Próxima verificação') || 'Próxima verificação';
+        accessNotes.push(`${label} ${new Date(lv.nextCycleAt).toLocaleTimeString()}`);
+    }
+    let actionRequired = false;
+    for (const [platform, label] of [['twitch', 'Twitch'], ['kick', 'Kick']]) {
+        const hasToken = platform === 'twitch' ? lv.hasTwitchToken : lv.hasKickToken;
+        if (hasToken === false) {
+            accessNotes.push(`${label} · ${window.nexoI18n?.t('Vínculo necessário') || 'Vínculo necessário'}`);
+            actionRequired = true;
+        }
+        const retryAt = Number(lv.retryAt?.[platform]);
+        if (retryAt > Date.now()) {
+            const time = new Date(retryAt).toLocaleTimeString();
+            accessNotes.push(`${label} · ${window.nexoI18n?.t('Nova tentativa após') || 'Nova tentativa após'} ${time}`);
+        }
+        if (Object.values(lv[platform] || {}).some((entry) => /sessão.*(?:inválida|expirada|não reconhecida)|\b(?:401|403)\b/i.test(entry?.error || ''))) {
+            accessNotes.push(`${label} · ${window.nexoI18n?.t('Reconexão necessária') || 'Reconexão necessária'}`);
+            actionRequired = true;
+        }
+    }
+    setText($('liveAccessNote'), accessNotes.join(' · '));
+    $('liveAccessAction').hidden = !(actionRequired || loginPending);
     const twSummary = (lv.twitchRewards || [lv.rewardType || 'xp']).join('+').toUpperCase() || 'OFF';
     const kkSummary = (lv.kickRewards || [lv.rewardType || 'xp']).join('+').toUpperCase() || 'OFF';
     setText($('liveMinutes'), fmtNum(lv.minutesWatched || 0));
@@ -4741,10 +4239,17 @@ function renderLives(lv) {
                 soft: autoChestOn,
             };
         }
-        return status?.error ? { text: status.error, soft: false } : null;
+        if (status?.error) return { text: status.error, soft: false };
+        if (status?.lastRedeemAt) {
+            const label = window.nexoI18n?.t('Resgate confirmado') || 'Resgate confirmado';
+            return { text: `${label} · ${new Date(status.lastRedeemAt).toLocaleTimeString()}`, soft: true };
+        }
+        return null;
     });
-    const chanSig = JSON.stringify([activeAccount, lv.officialUrls, channels, channelNotes]);
-    if (chanSig !== lastLiveChanSig && !chanListEl.querySelector('select:focus')) {
+    const changingReward = liveRewardChanges.has(acc);
+    const chanSig = JSON.stringify([acc, lv.officialUrls, channels, channelNotes, changingReward]);
+    const focusedChannel = chanListEl.querySelector('select:focus');
+    if (chanSig !== lastLiveChanSig && (!focusedChannel || Number(focusedChannel.dataset.account) !== acc || changingReward)) {
         lastLiveChanSig = chanSig;
         const frag = document.createDocumentFragment();
         for (const [index, ch] of channels.entries()) {
@@ -4762,6 +4267,11 @@ function renderLives(lv) {
                 setClass(onTag, 'live-on-tag');
                 setText(onTag, 'Ao vivo');
                 info.appendChild(onTag);
+            } else {
+                const offTag = document.createElement('span');
+                offTag.className = 'live-off-tag';
+                setText(offTag, ch.liveKnown ? 'Offline' : 'Aguardando status');
+                info.appendChild(offTag);
             }
             const nameEl = document.createElement('span');
             setClass(nameEl, 'live-chan-name');
@@ -4780,6 +4290,8 @@ function renderLives(lv) {
             const sel = document.createElement('select');
             setClass(sel, `live-chan-sel${ch.override ? ' custom-set' : ''}`);
             sel.dataset.chanKey = ch.key;
+            sel.dataset.account = acc;
+            sel.disabled = changingReward;
             for (const [val, label] of LIVE_CHANNEL_REWARD_OPTIONS) {
                 sel.appendChild(new Option(label, val));
             }
@@ -4787,6 +4299,12 @@ function renderLives(lv) {
             sel.setAttribute('aria-label', 'Bônus de ' + ch.channel);
             row.appendChild(info);
             row.appendChild(sel);
+            if (ch.effectiveKinds?.length) {
+                const reward = document.createElement('small');
+                reward.className = 'live-reward-kind';
+                setText(reward, ch.effectiveKinds.join(' + ').toUpperCase());
+                row.append(reward);
+            }
             const noteInfo = channelNotes[index];
             if (noteInfo?.text) {
                 const note = document.createElement('small');
@@ -4804,11 +4322,11 @@ function renderLives(lv) {
             if (hasManualChest) {
                 const chestBtn = document.createElement('button');
                 setClass(chestBtn, 'btn sm chest-quick-btn');
-                const pending = chestClaimsPending.has(`${activeAccount}:${ch.channel}`);
+                const pending = chestClaimsPending.has(`${acc}:${ch.channel}`);
                 setText(chestBtn, pending ? 'Resgatando…' : 'Resgatar +50');
                 chestBtn.disabled = pending;
                 chestBtn.title = 'Resgata a caixinha +50 direto daqui, sem abrir o chat. Se a Twitch recusar, abre o chat leve como plano B.';
-                chestBtn.onclick = () => void claimTwitchChest(ch.channel, activeAccount, chestBtn);
+                chestBtn.onclick = () => void claimTwitchChest(ch.channel, acc, chestBtn);
                 row.append(chestBtn);
             }
             if (ch.platform === 'kick' && ch.following === false) {
@@ -4816,7 +4334,7 @@ function renderLives(lv) {
                 setClass(followBtn, 'btn sm kick-follow-btn');
                 setText(followBtn, 'Seguir');
                 followBtn.title = 'Abre o canal da Kick no Hub para você clicar em Seguir. Ao fechar, o status atualiza sozinho.';
-                followBtn.onclick = () => void sendAction('follow-kick', { channel: ch.channel });
+                followBtn.onclick = () => void runGameAction('follow-kick', { channel: ch.channel }, '', acc);
                 row.append(followBtn);
             }
             if (lv.officialUrls?.includes(url)) {
@@ -4824,7 +4342,7 @@ function renderLives(lv) {
                     const button = document.createElement('button');
                     setClass(button, 'btn sm');
                     setText(button, title);
-                    button.onclick = () => sendAction(action, { url });
+                    button.onclick = () => void runGameAction(action, { url }, '', acc);
                     row.append(button);
                 }
             }
@@ -4946,6 +4464,11 @@ function refreshHuntAndCenterButtons() {
     const swapLeftMs = t.trocaHuntLivreAt > now ? t.trocaHuntLivreAt - now : 0;
     const lockLeftMs = Math.max(combatLeftMs, swapLeftMs);
     const fmtSec = (ms) => (ms / 1000).toFixed(1).replace('.', ',');
+    const sending = huntChangesPending.has(activeAccount);
+    const request = isOnline ? t.requestedHunt : null;
+    setDisabled(btnHunt, !isOnline || hasStaleGameData(data) || sending || Boolean(request?.awaiting));
+    const requestLabel = request?.awaiting ? 'Aguardando confirmação da hunt' : 'Hunt sem confirmação. Tente novamente.';
+    setText($('huntRequestStatus'), request ? `${window.nexoI18n?.t(requestLabel) || requestLabel} · ${request.name}` : '');
 
     if (!isOnline) {
         setDisabled(btnCenter, true);
@@ -4984,6 +4507,7 @@ function refreshHuntAndCenterButtons() {
             setCls(pendingBar, 'hidden', true);
         }
     }
+    if (sending) setText(btnHunt, 'Enviando…');
     refreshTopCatchTimer(data);
     return isOnline && lockLeftMs > 0;
 }
@@ -6303,8 +5827,8 @@ function getTeamChoices(data) {
 }
 
 async function runGameAction(action, payload = {}, label = '', acc = activeAccount) {
-    const res = await sendAction(action, payload, acc);
-    if (res?.ok === false) {
+    const res = await sendAction(action, payload, acc).catch(() => ({ ok: false }));
+    if (!res?.ok) {
         showToast({
             kind: 'error',
             title: label || 'Ação falhou',
@@ -8043,6 +7567,12 @@ function snapshotScope() {
         liteOnly: viewMode === 'grid' && !editingSettings,
     };
 }
+function sameSnapshotScope(scope) {
+    const current = snapshotScope();
+    return current.activeAccount === scope.activeAccount
+        && current.settingsAccount === scope.settingsAccount
+        && current.liteOnly === scope.liteOnly;
+}
 // O processo principal só reenvia o que mudou: a cada pedido a tela diz o hash dos blocos grandes que já
 // tem (`__h` do snapshot anterior) e recebe `{ __same: 1 }` no lugar dos que continuam iguais.
 function snapshotsHave(prev) {
@@ -8083,7 +7613,9 @@ async function pollSnapshots() {
     pollInFlight = true;
     try {
         const prev = snapshots;
-        const next = await window.pokeHub.getAllSnapshots({ ...snapshotScope(), dedupe: true, have: snapshotsHave(prev) });
+        const scope = snapshotScope();
+        const next = await window.pokeHub.getAllSnapshots({ ...scope, dedupe: true, have: snapshotsHave(prev) });
+        if (snapshots !== prev || !sameSnapshotScope(scope)) return;
         snapshots = hydrateSnapshots(prev, next);
         processActivityToasts(snapshots);
         if (!hubOnScreen) {
@@ -8165,6 +7697,25 @@ async function confirmAndResetAllSessions() {
 }
 
 function wireEvents() {
+    const farmAlertForm = $('farmAlertForm');
+    farmAlertForm.addEventListener('input', () => {
+        const acc = configAccount();
+        farmAlertDrafts.set(acc, readFarmAlertForm(farmAlertForm));
+        farmAlertSaves.delete(acc);
+        setText($('farmAlertStatus'), 'Alterações pendentes');
+    });
+    farmAlertForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const acc = configAccount();
+        if (farmAlertSaves.get(acc) === 'Enviando…') return;
+        const farmAlerts = readFarmAlertForm(farmAlertForm);
+        farmAlertSaves.set(acc, 'Enviando…');
+        renderFarmAlertForm(acc, snapshots[acc]?.config);
+        const res = await runGameAction('set-config', { config: { farmAlerts } }, '', acc);
+        if (res?.ok) farmAlertDrafts.delete(acc);
+        farmAlertSaves.set(acc, res?.ok ? 'Alertas salvos' : 'Falha ao salvar. Tente novamente.');
+        if (configAccount() === acc) renderFarmAlertForm(acc, res?.snapshots?.[acc]?.config || snapshots[acc]?.config);
+    });
     wireAuctionCard();
     const updPop = $('updatePopover');
     const updToggle = $('btnUpdateToggle');
@@ -8411,12 +7962,23 @@ function wireEvents() {
 
     $('btnOpenWeb').addEventListener('click', () => sendAction('open-panel'));
 
-    $('btnChangeHunt').addEventListener('click', () => {
-        const slug = window.nexoSearchPicker.value($('huntSelect'), true);
-        if (slug) sendAction('set-hunt', { slug });
+    $('btnChangeHunt').addEventListener('click', async () => {
+        const acc = activeAccount;
+        const picker = $('huntSelect');
+        if (Number(picker.dataset.account) !== acc) return;
+        const slug = window.nexoSearchPicker.value(picker, true);
+        if (!slug || huntChangesPending.has(acc)) return;
+        huntChangesPending.add(acc);
+        refreshHuntAndCenterButtons();
+        try {
+            await runGameAction('set-hunt', { slug }, 'Pedido de troca de hunt', acc);
+        } finally {
+            huntChangesPending.delete(acc);
+            refreshHuntAndCenterButtons();
+        }
     });
     $('btnGoCenter').addEventListener('click', () => sendAction('go-center'));
-    $('btnCancelPendingHunt').addEventListener('click', () => sendAction('cancel-pending-hunt'));
+    $('btnCancelPendingHunt').addEventListener('click', () => void runGameAction('cancel-pending-hunt'));
     $('colModeRow')?.addEventListener('click', (ev) => {
         const btn = ev.target.closest('[data-col-mode]');
         if (!btn) return;
@@ -9014,12 +8576,20 @@ function wireEvents() {
     $('liveChannelList').addEventListener('change', async (ev) => {
         const sel = ev.target;
         if (!sel?.dataset?.chanKey) return;
-        const currentMap = { ...(snapshots[activeAccount]?.config?.liveChannelRewards || {}) };
+        const acc = Number(sel.dataset.account);
+        if (acc !== activeAccount || liveRewardChanges.has(acc)) return;
+        const currentMap = { ...(snapshots[acc]?.config?.liveChannelRewards || {}) };
         const val = sel.value;
         if (val) currentMap[sel.dataset.chanKey] = val;
         else delete currentMap[sel.dataset.chanKey];
-        sel.classList.toggle('custom-set', Boolean(val));
-        await sendAction('set-config', { config: { liveChannelRewards: currentMap } });
+        liveRewardChanges.add(acc);
+        try {
+            renderLives(snapshots[acc]?.lives || {});
+            await runGameAction('set-config', { config: { liveChannelRewards: currentMap } }, '', acc);
+        } finally {
+            liveRewardChanges.delete(acc);
+            if (activeAccount === acc) renderLives(snapshots[acc]?.lives || {});
+        }
     });
 
     $('cBrowserProfile').addEventListener('change', () => {

@@ -50,6 +50,7 @@ export default [
                     'selectAccount', 'setViewMode', 'setSubtab', 'sendAction', 'runAccountAction', 'claimTwitchChest', 'isAccountMuted',
                     'setAccountMuted', 'renderActiveAccountPanel', 'renderAccountSettings', 'renderAccountSummary', 'renderAll', 'renderConfigCards', 'readConfigForm',
                     'applyConfigTo', 'applyGridLayout', 'renderGridToolbar', 'requestLivesRefresh', 'buffManagerHtml', 'nexoConfirm',
+                    'soundCfg', 'showToast',
                 ].map((name) => [name, 'readonly'])),
             },
         },

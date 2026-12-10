@@ -706,7 +706,7 @@
                 <button type="button" class="btn sm" id="btnQuickZMove" title="Alternar Z-Move Físico ou Especial">Z-Move</button>
               </div>
               <div class="hunt-row">
-                <input type="text" id="huntSelect" list="huntOptions" autocomplete="off" spellcheck="false" placeholder="Buscar hunt" aria-label="Buscar hunt por nome" />
+                <input type="text" id="huntSelect" list="huntOptions" autocomplete="off" spellcheck="false" placeholder="Escolher destino da hunt" aria-label="Buscar hunt por nome" />
                 <datalist id="huntOptions"></datalist>
                 <button type="button" class="btn" id="btnChangeHunt">Trocar hunt</button>
                 <button type="button" class="btn center-btn" id="btnGoCenter" title="Ir para o Centro Médico (disponível ao sair de combate, mesma contagem da troca de hunt)">Centro Médico</button>
@@ -715,6 +715,7 @@
                 <span id="pendingHuntText"></span>
                 <button type="button" class="btn sm" id="btnCancelPendingHunt">Cancelar</button>
               </div>
+              <p class="hint-text" id="huntRequestStatus" role="status"></p>
               <details class="hunt-rank-acc hidden" id="huntRankAcc" data-resumo="hide">
                 <summary>Ranking /hunt nativo</summary>
                 <div class="hunt-rank-list" id="huntRankingList"></div>
@@ -1852,7 +1853,11 @@
                   </div>
                   <div class="notify-kind" data-sound-event="accWarn">
                     <div class="notify-kind-txt"><b>Avisos da conta</b><span>Sessão, combate, desconexão, falhas e limites.</span></div>
-                    <span class="alert-channels"><label class="ch-chk" title="Aviso dentro do Hub"><input type="checkbox" data-alert-ch="toast" data-alert-ev="accWarn" /> Hub</label></span>
+                    <span class="alert-channels">
+                      <label class="ch-chk" title="Tocar som"><input type="checkbox" data-snd-toggle="accWarn" /> Som</label>
+                      <label class="ch-chk" title="Aviso dentro do Hub"><input type="checkbox" data-alert-ch="toast" data-alert-ev="accWarn" /> Hub</label>
+                      <label class="ch-chk" title="Aviso do Windows quando o Hub não está em foco"><input type="checkbox" data-alert-ch="os" data-alert-ev="accWarn" /> Windows</label>
+                    </span>
                   </div>
                   <div class="notify-kind" data-sound-event="liveInfo">
                     <div class="notify-kind-txt"><b>Lives</b><span>Bônus, cookies, sincronização e erros da Twitch/Kick.</span></div>
@@ -1961,13 +1966,17 @@
           </div>
           <div id="tab-lives" class="tab-panel hidden">
             <div class="card live-overview" data-card="liveStats">
-              <h3>Recompensas da conta</h3>
+              <h3><span>Recompensas da conta</span> <span class="live-account" id="liveAccount"></span></h3>
               <div class="live-metrics" data-resumo="hide">
                 <div><strong id="liveMinutes">-</strong><span>Minutos assistidos</span></div>
                 <div><strong id="liveChests">-</strong><span>Baús +50</span></div>
                 <div><strong id="liveRedeemed">-</strong><span>Resgates</span></div>
               </div>
               <div class="hunt-note" id="livesHead" data-resumo="hide"></div>
+              <div class="live-access">
+                <span class="hint-text" id="liveAccessNote"></span>
+                <button type="button" class="btn sm" data-open-settings="connections" id="liveAccessAction" hidden>Contas e conexões</button>
+              </div>
               <div class="bview-row" data-resumo="hide"><div class="bview-seg" role="radiogroup" aria-label="Como mostrar os buffs"><button type="button" data-bview-pick="flat" role="radio">Flat</button><button type="button" data-bview-pick="detalhe" role="radio">Detalhado</button></div></div>
               <div class="buff-manager" id="buffManager"></div>
               <div class="pbuffs-host" id="buffFlat"></div>
@@ -2311,6 +2320,7 @@
           <button type="button" class="btn sm" data-settings-tab="notifications" data-icon="bell">Notificações</button>
         <span>Conta</span>
           <button type="button" class="btn sm" data-settings-tab="automation" data-icon="sliders">Automação</button>
+          <button type="button" class="btn sm" data-settings-tab="farm-alerts" data-icon="alert">Alertas do farm</button>
           <button type="button" class="btn sm" data-settings-tab="drops" data-icon="package">Drops e capturas</button>
           <button type="button" class="btn sm" data-settings-tab="connections" data-icon="plug">Contas e conexões</button>
       </nav>
@@ -2334,6 +2344,26 @@
         <div id="automationSettingsBody" class="automation-settings-body"></div>
         <div id="settingsParking" hidden>
           <div class="card" id="settingsBellOptions"></div>
+          <div class="card" id="settingsFarmAlerts">
+            <form id="farmAlertForm">
+              <p class="hint-text">Use os canais de Aviso da conta em Notificações.</p>
+              <fieldset>
+                <legend>Quando alertar</legend>
+                <label class="toggle-item"><input name="loss" type="checkbox" /> Prejuízo no farm</label>
+                <label class="toggle-item"><input name="lowStock" type="checkbox" /> Estoque baixo</label>
+                <label class="toggle-item"><input name="emptyStock" type="checkbox" /> Estoque zerado</label>
+                <label class="toggle-item"><input name="connection" type="checkbox" /> Falha de conexão</label>
+                <label class="toggle-item"><input name="blocked" type="checkbox" /> Reposição bloqueada</label>
+              </fieldset>
+              <div class="farm-alert-limits">
+                <label>Janela de prejuízo (min) <input name="windowMinutes" type="number" min="2" max="60" value="10" required /></label>
+                <label>Limiar de prejuízo (gold/h) <input name="lossPerHour" type="number" min="1" max="1000000000" value="5000" required /></label>
+                <label>Estoque baixo (bolas de reposição) <input name="lowQty" type="number" min="1" max="10000" value="10" required /></label>
+              </div>
+              <button class="btn sm primary" type="submit">Salvar alertas</button>
+              <span id="farmAlertStatus" role="status"></span>
+            </form>
+          </div>
           <div class="card" id="settingsMobile">
             <h3>Celular</h3>
             <p class="hint-text">Sincronização entre o PC e o Android para todas as contas.</p>

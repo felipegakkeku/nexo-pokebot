@@ -8,6 +8,30 @@
    Pixel de 3 px nos fundos (tile 48 px, detalhe 168 px, horizonte 48 px de altura), 2 px nas amostras. */
 
 @layer fx {
+/* Tema legível no cabeçalho mesmo quando a conta ocupa uma coluna estreita. */
+:root:not([data-fx="off"]):is([data-bg="fogo"], [data-bg="planta"], [data-bg="agua"]) .wv-bar {
+  border-block-start: 2px solid color-mix(in srgb, var(--bt1) 50%, var(--acc-c, var(--border)));
+}
+:root:not([data-fx="off"]):is([data-bg="fogo"], [data-bg="planta"], [data-bg="agua"]) .wv-slot::after {
+  content: '';
+  position: absolute;
+  inset: auto 8px 2px;
+  height: 5px;
+  pointer-events: none;
+  background: var(--px-det) repeat-x right 56%;
+  background-size: 112px 112px;
+  image-rendering: pixelated;
+  opacity: var(--px-op, .64);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-fx="on"]:not([data-fx-idle]) .ev-most-recent > .ico {
+    animation: monitor-event-arrival 260ms steps(3) both;
+  }
+}
+@keyframes monitor-event-arrival {
+  from { transform: translateY(3px); opacity: .45; }
+  to { transform: none; opacity: 1; }
+}
 /* ---- Intensidade: quanto o desenho aparece e quanto os painéis deixam passar ---- */
 :root:not([data-fx="off"])[data-bg] { --px-op: .64; --px-op-scale: 1; --bt-a-bg: 10%; --bt-a-card: 94%; }
 :root:not([data-fx="off"])[data-bg][data-bg-int="sutil"] { --px-op: .38; --bt-a-bg: 28%; --bt-a-card: 98%; }

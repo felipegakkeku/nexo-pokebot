@@ -180,6 +180,37 @@ test('Guia de Hunt mostra a hunt ativa e salva a origem por conta', async (t) =>
     await waitFor(() => calls.some(({ account, payload }) => account === 1 && payload.config?.huntGuideSource === 'hub'), 'origem salva para a conta selecionada');
 });
 
+test('Lives troca a lista focada antes que uma edição possa atingir outra conta', async (t) => {
+    const accounts = savedAccounts();
+    for (const account of [1, 2]) {
+        const channel = `canal-${account}`;
+        accounts[account].lives = { channels: [{ platform: 'kick', channel, key: `kick:${channel}` }] };
+    }
+    const { element, click, change, calls } = await mountHub(t, accounts);
+    await click('[data-subtab="lives"]');
+    element('#liveChannelList select').focus();
+    await click('.acc-tab[data-acc="2"]');
+    assert.match(element('#liveChannelList').textContent, /canal-2/);
+    assert.doesNotMatch(element('#liveChannelList').textContent, /canal-1/);
+    await change('#liveChannelList select', 'xp');
+    const write = calls.find(({ payload }) => payload?.config?.liveChannelRewards);
+    assert.equal(write.account, 2);
+    assert.deepEqual(write.payload.config.liveChannelRewards, { 'kick:canal-2': 'xp' });
+});
+
+test('Hunt atual usa a confirmação do jogo quando o destino anterior ficou no perfil', async (t) => {
+    const accounts = savedAccounts();
+    accounts[1].status = 'connected';
+    accounts[1].trainer = { ...accounts[1].trainer, huntName: 'Snover', activeHuntName: null, noCentro: true };
+    accounts[1].config.huntGuideMode = 'notify';
+    accounts[1].huntGuide = { note: 'Buizel', metric: 'xp' };
+    const { element, click } = await mountHub(t, accounts);
+    assert.equal(element('#huntLine').textContent, 'Hunt atual: Centro Médico');
+    assert.match(element('#huntGuideLine').textContent, /Buizel/);
+    await click('[data-view="grid"]');
+    assert.doesNotMatch(element('#wv-slot-1 .wv-bar').textContent, /Snover/);
+});
+
 test('Sniper preenche, cancela e salva a edição de uma regra da conta ativa', async (t) => {
     const fixture = savedAccounts();
     const rule = {
@@ -716,6 +747,7 @@ test('Exibir dados controla os KPIs nas telas das contas e guarda a preferência
     assert.equal(window.document.documentElement.dataset.monitorHidden, 'kpis');
     assert.deepEqual(JSON.parse(window.localStorage.getItem('nexo.stagePrefs')).hidden, ['kpis']);
     assert.equal(element('#stageLive-1').classList.contains('sl-hide-kpis'), true);
+    assert.equal(element('#stageLive-1 .monitor-charts').querySelectorAll('.spark').length, 3);
 
     await click('[data-view="panels-grid"]');
     assert.equal(element('#monitorDisplay').open, false);
@@ -813,8 +845,11 @@ test('Grade mostra mais eventos e destaca apenas o último entre as contas visí
     await waitFor(() => latest()[0]?.dataset.acc === '1', 'o destaque segue as contas que continuam visíveis');
     await click('#wv-slot-1 [data-slot-act="max"]');
     snapshots[1].logs.push(capture(10, now, 'Snover'));
+    snapshots[1].logs.push(capture(11, now - 500, 'Evento recebido com atraso'));
+    snapshots[2].logs.push(capture(2, now, 'Empate na outra conta'));
     await waitFor(() => latest()[0]?.textContent.includes('Snover'), 'o evento novo assume o destaque');
     assert.equal(latest().length, 1);
+    assert.equal(latest()[0].dataset.acc, '1');
 });
 
 test('Visão geral remove o resumo superior e Grade mantém o resumo da conta', async (t) => {

@@ -31,6 +31,33 @@ import {
     resetLiveRateLimits,
 } from '../src/modules/live-rewards.js';
 import { createRuntime } from '../src/modules/runtime.js';
+import { createLiveRewardsBridge } from '../src/headless/gui-server.mjs';
+
+test('a ponte de Lives preserva a confirmação com duas solicitações simultâneas', async () => {
+    const notes = [];
+    let runs = 0;
+    let finish;
+    const bridge = createLiveRewardsBridge({
+        getConfig: () => ({ liveEnabled: true }),
+        onLog: (kind, text) => notes.push([kind, text]),
+        liveDisposer: () => {},
+        liveRunner: async ({ state }) => {
+            runs += 1;
+            state.stepEvents.push('Bônus confirmado na fixture');
+            await new Promise((resolve) => { finish = resolve; });
+        },
+    });
+    try {
+        const timed = bridge.runOnce();
+        const manual = bridge.runOnce({ force: true });
+        assert.equal(runs, 1);
+        finish();
+        assert.deepEqual(await Promise.all([timed, manual]), [true, true]);
+        assert.deepEqual(notes, [['live', 'Bônus confirmado na fixture']]);
+    } finally {
+        bridge.dispose();
+    }
+});
 
 test('live: Retry-After aceita segundos e data sem encurtar a espera do servidor', () => {
     const now = Date.UTC(2026, 10, 24, 12);

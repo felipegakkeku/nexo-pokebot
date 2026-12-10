@@ -4,6 +4,11 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+- A Grade mantém gráficos independentes dos KPIs e deixa o histórico disponível no próprio cartão, com horário e um único destaque entre as contas visíveis.
+- O Hub separa a hunt ativa, a sugestão do Guia, a troca agendada e o pedido que aguarda confirmação do jogo.
+- Lives mantém ações e edição de bônus na conta de origem, mostra estado de vínculo e espera por limite de serviço, e une pedidos simultâneos de atualização.
+- Alertas opcionais por conta acompanham prejuízo, estoque de bolas de reposição, falha de conexão e reposição bloqueada pela reserva.
+
 ## 1.0.28
 
 - **Iniciar com o Windows e bandeja**: opção nativa para abrir o Hub junto com o Windows (podendo iniciar minimizado na bandeja), com persistência das preferências.

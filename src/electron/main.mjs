@@ -8,6 +8,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { startGuiServer } from '../headless/gui-server.mjs';
+import { createFarmAlertMonitor } from '../modules/farm-alerts.mjs';
 import { createMobileSyncServer, exportSyncBundle, importSyncBundle } from '../headless/mobile-sync.mjs';
 import { prepareDataRoot } from '../headless/data-dir.mjs';
 import { createPerfSampler } from './perf-meter.mjs';
@@ -1878,7 +1879,7 @@ const SOUND_CFG_PATH = join(SOUND_DIR, 'sounds.json');
 // Os 7 últimos são só avisos (sem som próprio): routine/accWarn/liveInfo são os toasts do Hub e
 // os demais são avisos do Windows. Entram aqui para usar o mesmo arquivo e os mesmos botões Hub/Windows.
 const SOUND_EVENTS = [
-    'shinyMiss', 'shinyCaught', 'capture', 'collectionCatch', 'rareDrop', 'error', 'chest', 'vote',
+    'shinyMiss', 'shinyCaught', 'friendShiny', 'capture', 'collectionCatch', 'rareDrop', 'error', 'chest', 'vote',
     'routine', 'accWarn', 'liveInfo', 'eventClosing', 'depotCapDanger', 'pityShiny', 'gymLost',
 ];
 // canais padrão por evento: som, aviso no Hub (toast), aviso do Windows e lista do sino (bell)
@@ -2153,6 +2154,7 @@ function emitSound(event, info = {}) {
 }
 
 const alertBase = new Map(); // conta -> linha de base dos eventos ja vistos
+const monitorFarmAlerts = createFarmAlertMonitor();
 let trayStateKey = '';
 const trayIconCache = new Map();
 
@@ -2178,7 +2180,10 @@ function notifyWindows(event, acc, title, body) {
 // mesmo com o som desligado ou o aviso do Windows suprimido.
 function emitBell(event, acc, text, info = {}) {
     if (!mainWindow || mainWindow.isDestroyed()) return;
-    mainWindow.webContents.send('hub:bell-event', { event, account: acc, text: String(text || ''), count: Number(info.count) || 1, ts: Date.now() });
+    mainWindow.webContents.send('hub:bell-event', {
+        event, account: acc, text: String(text || ''), count: Number(info.count) || 1, ts: Date.now(),
+        farmAlert: info.farmAlert,
+    });
 }
 
 function fireAlert(event, acc, title, body, info = {}) {
@@ -2218,6 +2223,10 @@ function alertTick() {
         const snap = snaps[acc];
         if (!snap) continue;
         const nick = accountNickOf(snap, acc);
+        for (const { title, text, section } of monitorFarmAlerts(acc, snap, nowMs)) {
+            const body = `${title} · ${text}`;
+            fireAlert('accWarn', acc, `#${acc} · ${nick}`, body, { farmAlert: { section } });
+        }
         const missed = Array.isArray(snap.missedShinies) ? snap.missedShinies : [];
         const own = Array.isArray(snap.ownShinies) ? snap.ownShinies : [];
         const logs = Array.isArray(snap.logs) ? snap.logs : [];

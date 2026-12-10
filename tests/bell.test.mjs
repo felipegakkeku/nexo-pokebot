@@ -91,7 +91,7 @@ check('clicar na linha abre a conta e a aba Atividade', w.__sel === 2 && w.__tab
 // 4) Configuração pelo sino
 click($('btnBell'));
 click($('btnBellCfg'));
-check('painel de configuração aparece', !$('bellCfg').classList.contains('hidden') && $('bellCfg').querySelectorAll('input[data-bell-ev]').length === 15);
+check('painel de configuração aparece com o alerta de amigo', !$('bellCfg').classList.contains('hidden') && Boolean($('bellCfg').querySelector('[data-bell-ev="friendShiny"]')));
 const box = $('bellCfg').querySelector('input[data-bell-ev="capture"]');
 box.checked = false; box.dispatchEvent(new w.Event('change', { bubbles: true }));
 check('desligar Capturas grava canal bell no config de sons', sent.some((p) => p.event === 'capture' && p.channel === 'bell' && p.value === false), JSON.stringify(sent));

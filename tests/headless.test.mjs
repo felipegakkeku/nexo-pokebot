@@ -2720,6 +2720,11 @@ test('centro medico + troca de hunt: bloqueia durante combate, agenda troca e li
             }));
             assert.deepEqual(sent.find((m) => m.t === 'hunt.select'), { t: 'hunt.select', slug: 'hunt-b' });
             assert.equal(controller.getSnapshot({ includeHunts: false }).trainer.pendingHuntSlug, null);
+            assert.deepEqual(controller.getSnapshot({ includeHunts: false }).trainer.requestedHunt, { name: 'Hunt B', awaiting: true });
+            assert.notEqual(controller.getSnapshot().config.targetHuntSlug, 'hunt-b');
+            hooks.onFrame(JSON.stringify({ t: 'estado', estado: { huntSlug: 'hunt-b', noCentro: false } }));
+            assert.equal(controller.getSnapshot().trainer.requestedHunt, null);
+            assert.equal(controller.getSnapshot().config.targetHuntSlug, 'hunt-b');
 
             // Fora de combate, go-center envia centro.ir; quando ja noCentro, envia centro.curar
             assert.equal(controller.triggerAction('go-center'), true);

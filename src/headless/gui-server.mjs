@@ -25,6 +25,7 @@ import { findPokedexEvolutions, planFinalEvolution } from './evolution-plan.mjs'
 import { DROP_DEFAULTS, decideDrop, frameForDecision, marketRulesOf, netOfListing, normalizeDropPatch } from './drop-router.mjs';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
+import { normalizeFarmAlerts } from '../modules/farm-alerts.mjs';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
@@ -44,6 +45,7 @@ import {
     ITEM_IDS,
     BUYABLE_POTION_IDS,
     normalizePotionIds,
+    resolveRestockBallId,
     ingestItemHeal,
     renovaOVigia,
     computeReconnectDelay,
@@ -229,6 +231,7 @@ const MAX_LOGS = 120;
 const BALL_LABELS = Object.freeze({ 1: 'Poke Ball', 2: 'Great Ball', 3: 'Super Ball', 4: 'Ultra Ball', 5: 'Beast Ball' });
 
 const EDITABLE_CONFIG_KEYS = new Set([
+    'farmAlerts',
     'caidosEnabled',
     'preferredBall',
     'shinyBall',
@@ -494,6 +497,7 @@ function buildConfig(prefs = {}, saved = {}, overrides = {}, isolatedAccount = f
     const o = overrides && typeof overrides === 'object' ? overrides : {};
 
     const base = {
+        farmAlerts: normalizeFarmAlerts(p.farmAlerts),
         caidosEnabled: p.caidosEnabled ?? true,
         preferredBall: p.preferredBall || 'auto',
         shinyBall: p.shinyBall || 'best',
@@ -636,6 +640,7 @@ function buildConfig(prefs = {}, saved = {}, overrides = {}, isolatedAccount = f
 
 function normalizeConfigPatch(current, patch = {}) {
     const next = { ...current };
+    if (patch.farmAlerts !== undefined) next.farmAlerts = normalizeFarmAlerts(patch.farmAlerts);
     if (['off', 'notify', 'auto'].includes(patch.huntGuideMode)) next.huntGuideMode = patch.huntGuideMode;
     if (['xp', 'ouro', 'shiny', 'otimizado', 'frag'].includes(patch.huntGuideMetric)) next.huntGuideMetric = patch.huntGuideMetric;
     if (['extension', 'hub', 'hybrid'].includes(patch.huntGuideSource)) next.huntGuideSource = patch.huntGuideSource;
@@ -2394,6 +2399,8 @@ export function createLiveRewardsBridge({
 } = {}) {
     let liveTimer = null;
     let liveStartDelayTimer = null;
+    let runInFlight = null;
+    let nextCycleAt = null;
     let warnedNoToken = false;
 
     const liveState = {
@@ -2473,7 +2480,7 @@ export function createLiveRewardsBridge({
                 .map((channel) => base + channel.toLowerCase()));
     };
 
-    const runOnce = async ({ force = false } = {}) => {
+    const runCycle = async (force) => {
         const cfg = getConfig?.() || {};
         if (!liveState.running || (liveState.paused && !force)) return false;
         if (!cfg.liveEnabled && !force) return false;
@@ -2489,6 +2496,7 @@ export function createLiveRewardsBridge({
             onLog?.('warn', `Lives: ${err?.message || err}`);
             return false;
         }
+        if (!liveState.running) return false;
 
         const stepEvents = liveState.stepEvents.splice(0, liveState.stepEvents.length);
         if (stepEvents.length > 0) {
@@ -2509,6 +2517,16 @@ export function createLiveRewardsBridge({
         }
         return true;
     };
+    const runOnce = ({ force = false } = {}) => {
+        if (!runInFlight) {
+            runInFlight = runCycle(force).finally(() => { runInFlight = null; });
+        }
+        return runInFlight;
+    };
+    const tick = () => {
+        nextCycleAt = Date.now() + intervalMs;
+        void runOnce();
+    };
 
     const startTimer = () => {
         if (liveTimer || liveStartDelayTimer) return;
@@ -2516,22 +2534,21 @@ export function createLiveRewardsBridge({
             ? Math.floor(Math.random() * Math.min(12_000, Math.floor(intervalMs / 2)))
             : 0;
         if (jitterMs > 0) {
+            nextCycleAt = Date.now() + jitterMs;
             liveStartDelayTimer = setTimeout(() => {
                 liveStartDelayTimer = null;
                 if (!liveState.running || liveTimer) return;
-                liveTimer = setInterval(() => {
-                    runOnce({ force: false });
-                }, intervalMs);
-                runOnce({ force: false });
+                liveTimer = setInterval(tick, intervalMs);
+                tick();
             }, jitterMs);
         } else {
-            liveTimer = setInterval(() => {
-                runOnce({ force: false });
-            }, intervalMs);
+            nextCycleAt = Date.now() + intervalMs;
+            liveTimer = setInterval(tick, intervalMs);
         }
     };
 
     const stopTimer = () => {
+        nextCycleAt = null;
         if (liveStartDelayTimer) {
             clearTimeout(liveStartDelayTimer);
             liveStartDelayTimer = null;
@@ -2586,13 +2603,14 @@ export function createLiveRewardsBridge({
 
         const buildPlatformChannels = (platform) => {
             const seen = new Map();
-            const addCh = (rawName, liveFlag = false) => {
+            const addCh = (rawName, liveFlag = null) => {
                 const name = String(rawName || '').trim();
                 if (!name) return;
                 const low = name.toLowerCase();
                 const prev = seen.get(low);
                 if (prev) {
                     if (liveFlag) prev.live = true;
+                    if (typeof liveFlag === 'boolean') prev.liveKnown = true;
                     return;
                 }
                 const stObj = liveState.liveStatus?.[platform]?.[name] || liveState.liveStatus?.[platform]?.[low];
@@ -2606,6 +2624,7 @@ export function createLiveRewardsBridge({
                     platform,
                     channel: low,
                     live: Boolean(liveFlag || stObj?.live),
+                    liveKnown: typeof liveFlag === 'boolean' || typeof stObj?.live === 'boolean',
                     balance: bal,
                     smartNote: stObj?.smartNote || '',
                     override: channelRewards[key] || '',
@@ -2621,18 +2640,18 @@ export function createLiveRewardsBridge({
             };
             const gameList = liveState.liveGameData?.[platform]?.oficiais ?? liveState.liveGameData?.[platform]?.canaisConsultados ?? [];
             for (const o of gameList) {
-                if (o && o.ativo !== false) addCh(o.login || o.slug, Boolean(o.aoVivo));
+                if (o && o.ativo !== false) addCh(o.login || o.slug, typeof o.aoVivo === 'boolean' ? o.aoVivo : null);
             }
             const customCsv = platform === 'twitch' ? cfg.liveCustomTwitch : cfg.liveCustomKick;
-            String(customCsv || '').split(/[\s,;]+/).forEach((c) => addCh(c, false));
+            String(customCsv || '').split(/[\s,;]+/).forEach((c) => addCh(c));
             for (const [k, st] of Object.entries(liveState.liveStatus?.[platform] || {})) {
-                addCh(k, Boolean(st?.live));
+                addCh(k, typeof st?.live === 'boolean' ? st.live : null);
             }
             const defaults = platform === 'twitch' ? DEFAULT_TWITCH_OFFICIALS : DEFAULT_KICK_OFFICIALS;
-            defaults.forEach((c) => addCh(c, false));
+            defaults.forEach((c) => addCh(c));
             for (const key of Object.keys(channelRewards)) {
                 if (key.startsWith(`${platform}:`)) {
-                    addCh(key.slice(platform.length + 1), false);
+                    addCh(key.slice(platform.length + 1));
                 }
             }
             return [...seen.values()];
@@ -2693,6 +2712,12 @@ export function createLiveRewardsBridge({
             maxKickSlots: Number(cfg.liveMaxKickSlots ?? 2),
             hasTwitchToken: Boolean(cfg.liveTwitchToken),
             hasKickToken: Boolean(cfg.liveKickToken),
+            nextCycleAt: cfg.liveEnabled && !liveState.paused ? nextCycleAt : null,
+            retryAt: Object.fromEntries(['twitch', 'kick'].map((platform) => {
+                const now = Date.now();
+                const limit = getPlatformRateLimit(platform, now);
+                return [platform, limit.blocked ? now + limit.remainingMs : null];
+            })),
             minutesWatched: Number(liveState.stats.liveMinutesWatched || 0),
             balancesAt: Number(liveState.liveBalancesAt || 0),
             guardThresholdMin: Number(cfg.liveGuardThresholdMin ?? 30),
@@ -3001,6 +3026,7 @@ export function createHeadlessController(options = {}) {
     let battleKillsWithoutCampo = 0;
     let campoFeedDegraded = false;
     let pendingHuntSlug = null;
+    let manualHuntRequest = null;
     let pendingGuideHunt = null;
     let pendingGuideCheck = null;
     let huntFlushTimer = null;
@@ -3878,6 +3904,7 @@ export function createHeadlessController(options = {}) {
         goldGained: 0,
         spentGold: 0,
         ballsThrown: 0,
+        ballUses: {},
         captures: 0,
         shiniesSeen: 0,
         shiniesCaptured: 0,
@@ -5066,10 +5093,12 @@ export function createHeadlessController(options = {}) {
             const previous = huntGuideStatus;
             const signature = best.extensionOptions?.signature || '';
             const sourceChanged = previous?.source !== best.source || previous?.extensionSignature !== signature;
+            const confirmAfter = sourceChanged && previous?.source ? nowFn() + 1000 : (previous?.confirmAfter || 0);
             if (sourceChanged && pendingGuideHunt) cancelPendingHunt();
             if (sourceChanged) huntGuideTarget = null;
             huntGuideStatus = {
                 slug: best.slug, metric, note, sameHunt, unsafe: best.unsafe, source: best.source, extensionSignature: signature,
+                confirmAfter,
                 selectedRegion: best.extensionOptions?.selectedRegion,
                 appliedRegion: best.extensionOptions?.appliedRegion,
             };
@@ -5087,7 +5116,7 @@ export function createHeadlessController(options = {}) {
             if (!sameHunt && (previous?.slug !== best.slug || previous?.metric !== metric || previous?.sameHunt)) {
                 pushLog('info', `/hunt recomenda ${note}`);
             }
-            const confirmed = !sourceChanged && previous?.slug === best.slug && previous.metric === metric && !previous.unsafe;
+            const confirmed = nowFn() >= confirmAfter && !sourceChanged && previous?.slug === best.slug && previous.metric === metric && !previous.unsafe;
             if (mode === 'auto' && sameHunt) huntGuideTarget = best.slug;
             const huntKnown = catalog.huntsList.length === 0 || catalog.huntsList.some((hunt) => hunt.slug === best.slug);
             const blockedInManualCenter = state.noCentro === true && tracker.manualCenter === true;
@@ -5545,6 +5574,7 @@ export function createHeadlessController(options = {}) {
             } else if (kind === 'bola') {
                 stats.ballsThrown += 1;
                 const bId = Number(e.ballId || 1);
+                stats.ballUses[bId] = (stats.ballUses[bId] || 0) + 1;
                 lastBallThrown = bId;
                 stats.spentGold += Number(catalog.ballPrices?.[bId] ?? DEFAULT_BALL_PRICES[bId] ?? 0);
                 if (e.shiny && !isNonWildScene(merger.getState())) {
@@ -6334,6 +6364,12 @@ export function createHeadlessController(options = {}) {
             syncCombatTimersFromState(m.estado, state);
             syncTopCatchFromState(state);
             checkGymPodiumLoss(m.estado?.ginasiosPodio ?? m.estado?.podio, m.estado?.ginasioBonusPct, lastMsgAt);
+            if (manualHuntRequest && lastMsgAt < manualHuntRequest.expiresAt
+                && m.estado?.huntSlug === manualHuntRequest.slug && !state?.noCentro) {
+                config = normalizeConfigPatch(config, { targetHuntSlug: manualHuntRequest.slug });
+                persistConfig(configPath, config);
+                manualHuntRequest = null;
+            }
             if (pendingHuntSlug && state?.huntSlug === pendingHuntSlug) {
                 pendingHuntSlug = null;
                 pendingGuideHunt = null;
@@ -6643,6 +6679,8 @@ export function createHeadlessController(options = {}) {
 
     const adoptGameSession = (result) => {
         if (session?.nick?.toLowerCase() !== result.nick.toLowerCase()) {
+            cancelPendingHunt();
+            manualHuntRequest = null;
             resetCollectionState();
             merger = createStateMerger();
             tracker = { lastHuntSlug: config.targetHuntSlug || null };
@@ -7383,6 +7421,7 @@ export function createHeadlessController(options = {}) {
         if (sendFrame({ t: 'hunt.select', slug })) {
             tracker.manualCenter = false;
             tracker.lastHuntSlug = slug;
+            if (!guide) manualHuntRequest = { slug, expiresAt: nowFn() + 12_000 };
             if (guide && guide.source !== 'objective' && config.huntGuideMode === 'auto' && huntGuideStatus?.slug === slug) {
                 huntGuideSwapAt = nowFn();
                 huntGuideTarget = slug;
@@ -7391,7 +7430,7 @@ export function createHeadlessController(options = {}) {
                     persistConfig(configPath, config);
                 }
             }
-            pushLog('ok', `Troca de hunt executada: ${huntLabel}`);
+            pushLog('ok', `Troca de hunt enviada: ${huntLabel}`);
             return true;
         }
         pendingHuntSlug = slug;
@@ -7467,8 +7506,6 @@ export function createHeadlessController(options = {}) {
     const setHunt = (slug) => {
         const cleanSlug = typeof slug === 'string' && slug.trim() ? slug.trim() : null;
         if (!cleanSlug) return false;
-        config = normalizeConfigPatch(config, { targetHuntSlug: cleanSlug });
-        persistConfig(configPath, config);
         const huntLabel = catalog.huntNames?.[cleanSlug] || cleanSlug;
         const isOnline = status === 'connected' || status === 'bridge';
         if (isOnline) {
@@ -7477,24 +7514,27 @@ export function createHeadlessController(options = {}) {
                 pushLog('warn', 'Torre Eterna ativa: saia da Torre antes de trocar de hunt.');
                 return false;
             }
-            tracker.manualCenter = false;
             const waitMs = Math.max(getCombatLockMs(state), getHuntSwapLockMs());
             if (waitMs > 0) {
                 pendingHuntSlug = cleanSlug;
                 pendingGuideHunt = null;
+                tracker.manualCenter = false;
                 schedulePendingHuntFlush();
                 pushLog('info', `Troca para ${huntLabel} agendada (aguardando ${(waitMs / 1000).toFixed(1)}s fora de combate).`);
                 return true;
             }
-            pendingHuntSlug = null;
-            pendingGuideHunt = null;
-            clearHuntFlushTimer();
             if (sendFrame({ t: 'hunt.select', slug: cleanSlug })) {
+                cancelPendingHunt();
+                tracker.manualCenter = false;
                 tracker.lastHuntSlug = cleanSlug;
+                manualHuntRequest = { slug: cleanSlug, expiresAt: nowFn() + 12_000 };
                 pushLog('ok', `Troca de hunt enviada: ${huntLabel}`);
                 return true;
             }
+            return false;
         }
+        config = normalizeConfigPatch(config, { targetHuntSlug: cleanSlug });
+        persistConfig(configPath, config);
         pushLog('info', `Hunt padrao atualizada para: ${huntLabel}`);
         return true;
     };
@@ -9355,11 +9395,24 @@ export function createHeadlessController(options = {}) {
         const rankedGuideSlice = !lite && Array.isArray(huntGuideRanking?.ranked) ? huntGuideRanking.ranked.slice(0, 15) : [];
         const huntGuideOut = huntGuideStatus || rankedGuideSlice.length ? { ...huntGuideStatus, ranked: rankedGuideSlice } : null;
         if (huntGuideOut) delete huntGuideOut.extensionSignature;
+        const farmAlertData = state && isOnlineSnap && (config.farmAlerts?.loss || config.farmAlerts?.lowStock
+            || config.farmAlerts?.emptyStock || config.farmAlerts?.blocked) ? (() => {
+                const ballId = config.restockEnabled ? resolveRestockBallId(config, state.gold, huntLevel) : null;
+                const restock = tracker.lastRestockReport;
+                return {
+                    ballId,
+                    ballQty: ballId && state.balls ? Number(state.balls[ballId] || 0) : null,
+                    ballUse: { ...stats.ballUses },
+                    restockBlocked: Boolean(config.restockEnabled && restock?.blockedByGold && now - restock.at <= 120_000),
+                };
+            })() : null;
 
         return {
             version: APP_VERSION,
             auction: auction.snapshot(),
             status,
+            lastGameDataAt: lastMsgAt || null,
+            farmAlertData,
             mode: connectionMode,
             lastError,
             modeWarnings,
@@ -9413,6 +9466,9 @@ export function createHeadlessController(options = {}) {
                 gold: Number(state?.gold || 0),
                 diamonds: Number(state?.diamonds || 0),
                 huntSlug: currentSlug,
+                activeHuntName: state?.noCentro ? null : (state?.torre
+                    ? `Torre · Andar ${Number(state.torre.andar || 1)}/${Number(state.torre.alvo || 10)}`
+                    : (state?.huntSlug ? catalog.huntNames?.[state.huntSlug] || state.huntSlug : null)),
                 huntName: state?.torre
                     ? `Torre · Andar ${Number(state.torre.andar || 1)}/${Number(state.torre.alvo || 10)}`
                     : (currentSlug ? (catalog.huntNames?.[currentSlug] || currentSlug) : '-'),
@@ -9429,6 +9485,10 @@ export function createHeadlessController(options = {}) {
                 canSwapHunt: isOnlineSnap && !state?.torre && combatLockMs === 0 && huntSwapLockMs === 0,
                 pendingHuntSlug,
                 pendingHuntName: pendingHuntSlug ? (catalog.huntNames?.[pendingHuntSlug] || pendingHuntSlug) : null,
+                requestedHunt: manualHuntRequest && {
+                    name: catalog.huntNames?.[manualHuntRequest.slug] || manualHuntRequest.slug,
+                    awaiting: now < manualHuntRequest.expiresAt,
+                },
                 vip: Boolean(state?.loja?.vip),
                 economyActive,
             },
@@ -9631,6 +9691,7 @@ export function createHeadlessController(options = {}) {
         clearAdvisorTimers();
         try { marketBase.save(); } catch { /* ignore */ }
         pendingHuntSlug = null;
+        manualHuntRequest = null;
         clearReconnectTimer();
         closeBridgeQuietly();
         closeSocketQuietly(1000, 'shutdown');
