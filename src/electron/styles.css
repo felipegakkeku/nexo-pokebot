@@ -7821,6 +7821,26 @@ body.is-popout .monitor-display,
 .state-block[data-state="offline"] { border-color: color-mix(in srgb, var(--amber) 45%, var(--border)); color: var(--warn-text); }
 .state-block[data-state="empty"] { color: var(--dim); }
 
+/* Keep the two hourly rates identifiable when scanning across accounts. */
+.pcard-stats .rate-xp { --rate-ink: var(--teal); }
+.pcard-stats .rate-profit { --rate-ink: var(--amber); }
+.pcard-stats .rate-profit.neg { --rate-ink: var(--err-text); }
+.panels-grid .pcard-stats :is(.rate-xp, .rate-profit) {
+  border-inline-start: 3px solid var(--rate-ink);
+  background-color: color-mix(in srgb, var(--rate-ink) 7%, var(--tile));
+}
+.panels-grid .pcard-stats :is(.rate-xp, .rate-profit) dd {
+  font-size: 1.15em;
+}
+.workspace.mode-grid .wv-bar-left .wv-hunt:not(:empty) {
+  padding-inline-start: 6px;
+  border-inline-start: 2px solid var(--acc-c, var(--accent));
+  color: var(--text);
+}
+.pcard-actions {
+  border-block-start: 1px solid var(--border);
+  padding-block-start: 4px;
+}
 .u-mt-xs { margin-top: 4px; }
 .u-mt-sm { margin-top: 8px; }
 .u-mb-xs { margin-bottom: 4px; }

@@ -1539,8 +1539,8 @@ function renderPanelsGrid() {
         const xpTrH = metricsApi.fmtCompact(st.xpTrainerPerHour || 0);
         const goldSess = metricsApi.signedCompact(Number(st.netGold ?? st.goldGained ?? 0));
         const tiles = [
-            ['XP/h', metricsApi.fmtCompact(m.xpPerHour), '', `Treinador ${xpTrH}/h · Ses. ${xpSess}`, `Treinador ${xpTrH}/h · Sessão ${xpSess}`],
-            ['Lucro/h', metricsApi.signedCompact(m.netGoldPerHour), m.netGoldPerHour < 0 ? 'neg' : '', `Ses. ${goldSess}`, `Sessão ${goldSess} · gasto ${metricsApi.fmtCompact(st.spentGold || 0)}`],
+            ['XP/h', metricsApi.fmtCompact(m.xpPerHour), 'rate-xp', `Treinador ${xpTrH}/h · Ses. ${xpSess}`, `Treinador ${xpTrH}/h · Sessão ${xpSess}`],
+            ['Lucro/h', metricsApi.signedCompact(m.netGoldPerHour), m.netGoldPerHour < 0 ? 'rate-profit neg' : 'rate-profit', `Ses. ${goldSess}`, `Sessão ${goldSess} · gasto ${metricsApi.fmtCompact(st.spentGold || 0)}`],
             ['Abates', fmtNum(m.kills), '', '', ''],
             ['Capturas', fmtNum(m.captures), '', '', ''],
             ['Shinies', shinyVal, '', '', ''],
