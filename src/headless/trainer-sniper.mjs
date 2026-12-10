@@ -605,6 +605,8 @@ export function evaluateTrainerTeamRotation({
     finishedManagedReserves.sort(byWeakestFirst);
     displaceableReserves.sort(byWeakestFirst);
     otherReserves.sort(byWeakestFirst);
+    const nonPendingEvictable = [...finishedManagedReserves, ...otherReserves].sort(byWeakestFirst);
+    const upgradeableReserves = config.trainerTeamPullCollection === true ? nonPendingEvictable : finishedManagedReserves;
 
     const freeSlots = [0, 1, 2, 3, 4].filter(
         (s) => s !== Number(activePk.slot) && !reserveTeam.some((p) => Number(p.slot) === s),
@@ -615,10 +617,11 @@ export function evaluateTrainerTeamRotation({
 
     if (offTeamPending.length > 0) {
         // Prioridade 1: so remove alguem da equipe se nao houver vaga livre suficiente entre as 5 posicoes.
+        // Evita remover um reserva forte concluido antes de um reserva mais fraco fora da Colecao.
         const maxReservable = Math.max(0, (MAX_TEAM_SLOTS - 1) - keptReserves.length);
         const neededRemovals = Math.max(0, Math.min(offTeamPending.length, maxReservable) - freeSlots.length);
         if (neededRemovals > 0) {
-            const evictable = [...inHouseReserves, ...finishedManagedReserves, ...displaceableReserves, ...otherReserves];
+            const evictable = [...inHouseReserves, ...nonPendingEvictable, ...displaceableReserves];
             toRemove.push(...evictable.slice(0, neededRemovals));
         }
         if (freeSlots.length > 0) {
@@ -634,11 +637,11 @@ export function evaluateTrainerTeamRotation({
         if (offTeamFallback.length > 0) {
             toAdd.push(...offTeamFallback.slice(0, freeSlots.length));
         }
-    } else if (finishedManagedReserves.length > 0 && offTeamFallback.length > 0) {
-        // Equipe cheia (5/5) e sem pendentes: so troca reserva concluido se houver alguem >5% mais forte na Colecao/fila.
-        const pairs = Math.min(finishedManagedReserves.length, offTeamFallback.length);
+    } else if (upgradeableReserves.length > 0 && offTeamFallback.length > 0) {
+        // Equipe cheia (5/5) e sem pendentes: troca o reserva mais fraco se houver alguem >5% mais forte na Colecao/fila.
+        const pairs = Math.min(upgradeableReserves.length, offTeamFallback.length);
         for (let i = 0; i < pairs; i++) {
-            const cur = finishedManagedReserves[i];
+            const cur = upgradeableReserves[i];
             const cand = offTeamFallback[i];
             if (cand.strength > strengthOf(cur) * 1.05) {
                 toRemove.push(cur);
@@ -682,8 +685,15 @@ export function evaluateTrainerTeamRotation({
         }
         tracker.lastTeamMoveSentAt = nowMs;
         const names = toRemove.map((p) => trainerPokemonLabel(p, catalog)).join(', ');
+        const removeActions = [];
+        for (const p of toRemove) {
+            if (config.trainerTeamPullCollection === true && !travadosSet.has(Number(p.id))) {
+                removeActions.push({ t: 'colecao.mover', pokemonId: p.id, para: 'colecao' });
+            }
+            removeActions.push({ t: 'team.move', pokemonId: p.id, slot: null });
+        }
         return {
-            actions: toRemove.map((p) => ({ t: 'team.move', pokemonId: p.id, slot: null })),
+            actions: removeActions,
             logs: [{ kind: 'ok', text: `Treinador: removendo ${names} da equipe para rotacao.` }],
             pending: true,
         };

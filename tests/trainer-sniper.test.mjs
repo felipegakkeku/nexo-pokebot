@@ -867,3 +867,76 @@ test('pvp: evaluateAutoPvpTeam pede pvp.info, salva os 5 mais fortes preservando
     assert.equal(top.pokemonIds.length, 5);
     assert.equal(top.pokemonIds[0], 6);
 });
+
+test('trainer: troca sempre pelo mais fraco do time (mesmo fora de pokemonTravado) e protege na Colecao antes de remover', () => {
+    const cfg = {
+        trainerEnabled: true,
+        trainerUseTeamSlots: true,
+        trainerTeamPullCollection: true,
+        trainerTeamTargetLevel: 200,
+        trainerMode: 'sequential',
+        trainerQueue: [],
+    };
+
+    // 1) Time 5/5 com Dragonite Nv 2000 (travado/concluido) e Pidgey Nv 150 (nao travado):
+    // pendente da Colecao (Nv 30) deve tirar o Pidgey (mais fraco), travando-o na Colecao antes do team.move
+    const stPending = {
+        activeId: 1,
+        noCentro: true,
+        centroLivreEm: 0,
+        automation: { pokemonTravado: [10, 50] },
+        pokemons: [
+            { id: 1, nome: 'Carry', level: 5000, slot: 0 },
+            { id: 10, nome: 'Dragonite', level: 2000, potencia: 5, shiny: true, slot: 1 },
+            { id: 11, nome: 'Tyranitar', level: 1500, potencia: 4, slot: 2 },
+            { id: 12, nome: 'Blastoise', level: 1200, potencia: 4, slot: 3 },
+            { id: 13, nome: 'Pidgey', level: 150, potencia: 1, slot: 4 },
+            { id: 50, nome: 'Larvitar', level: 30 },
+        ],
+    };
+    const r1 = evaluateTrainerTeamRotation({ state: stPending, config: cfg, tracker: {}, nowMs: 10_000 });
+    assert.deepEqual(r1.actions, [
+        { t: 'colecao.mover', pokemonId: 13, para: 'colecao' },
+        { t: 'team.move', pokemonId: 13, slot: null },
+    ], 'remove o mais fraco (Pidgey 13) e move para colecao antes de tirar da equipe');
+
+    // 2) Time 5/5 com 4 reservas fora de pokemonTravado, zero pendentes abaixo da meta, e Garchomp Shiny Nv 1900 na Colecao:
+    // deve trocar o mais fraco (Snover 13) pelo Garchomp (99) protegendo Snover na Colecao
+    const stUpgrade = {
+        activeId: 1,
+        noCentro: true,
+        centroLivreEm: 0,
+        automation: { pokemonTravado: [99] },
+        pokemons: [
+            { id: 1, nome: 'Carry', level: 5000, slot: 0 },
+            { id: 10, nome: 'Tyranitar', level: 1500, potencia: 4, slot: 1 },
+            { id: 11, nome: 'Meganium', level: 1400, potencia: 3, slot: 2 },
+            { id: 12, nome: 'Heracross', level: 1000, potencia: 3, slot: 3 },
+            { id: 13, nome: 'Snover', level: 500, potencia: 1, slot: 4 },
+            { id: 99, nome: 'Garchomp', level: 1900, potencia: 5, quality: 1.7, shiny: true },
+        ],
+    };
+    const r2 = evaluateTrainerTeamRotation({ state: stUpgrade, config: cfg, tracker: {}, nowMs: 20_000 });
+    assert.deepEqual(r2.actions, [
+        { t: 'colecao.mover', pokemonId: 13, para: 'colecao' },
+        { t: 'team.move', pokemonId: 13, slot: null },
+    ], 'troca reserva nao-travado mais fraco (Snover 13) quando ha mais forte na Colecao');
+
+    // 3) Se na Colecao so tem mais fracos que o time atual (e >= meta), nao faz nada
+    const stWeakerCol = {
+        activeId: 1,
+        noCentro: false,
+        huntSlug: 'kanto-10',
+        automation: { pokemonTravado: [88] },
+        pokemons: [
+            { id: 1, nome: 'Carry', level: 5000, slot: 0 },
+            { id: 10, nome: 'Tyranitar', level: 1500, potencia: 4, slot: 1 },
+            { id: 11, nome: 'Meganium', level: 1400, potencia: 4, slot: 2 },
+            { id: 12, nome: 'Heracross', level: 1200, potencia: 4, slot: 3 },
+            { id: 13, nome: 'Blastoise', level: 1100, potencia: 4, slot: 4 },
+            { id: 88, nome: 'Rattata', level: 250, potencia: 1 },
+        ],
+    };
+    const r3 = evaluateTrainerTeamRotation({ state: stWeakerCol, config: cfg, tracker: {}, nowMs: 30_000 });
+    assert.deepEqual(r3.actions, [], 'nao troca quando a Colecao so tem mais fracos que o time atual');
+});
