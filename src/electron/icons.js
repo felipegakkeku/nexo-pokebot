@@ -8,6 +8,7 @@
     const THEMES = ['marinho', 'grafite', 'oled', 'contraste', 'indigo', 'floresta', 'cobre', 'meia-noite', 'vulcao'];
     const FONT_MODES = ['pixel', 'clean', 'modern'];
     const FONT_SCALES = ['85', '92', '100', '110', '120'];
+    const FONT_WEIGHTS = ['normal', 'regular', 'bold'];
     const UI_DENSITIES = ['compact', 'normal', 'comfortable'];
     const ACCENTS = ['azul', 'ciano', 'violeta', 'rosa', 'esmeralda', 'laranja', 'vermelho', 'amarelo', 'lima', 'turquesa', 'magenta', 'ardosia'];
     const read = (k, fallback) => {
@@ -1187,6 +1188,20 @@
             ............
             ............
         `,
+        phone: `
+            ...######...
+            ..#......#..
+            ..#.####.#..
+            ..#.####.#..
+            ..#.####.#..
+            ..#.####.#..
+            ..#.####.#..
+            ..#......#..
+            ..#..##..#..
+            ...######...
+            ............
+            ............
+        `,
         hud: `
             .##########.
             .#........#.
@@ -1731,6 +1746,16 @@
         if (val === '100') delete root.dataset.fontScale;
         else root.dataset.fontScale = val;
     }
+    function getFontWeight() {
+        const val = root.dataset.fontWeight;
+        return FONT_WEIGHTS.includes(val) ? val : 'regular';
+    }
+    function applyFontWeight() {
+        const raw = read('nexo.fontWeight', 'regular');
+        const val = FONT_WEIGHTS.includes(raw) ? raw : 'regular';
+        if (val === 'regular') delete root.dataset.fontWeight;
+        else root.dataset.fontWeight = val;
+    }
     function getUiDensity() {
         const val = root.dataset.uiDensity;
         return UI_DENSITIES.includes(val) ? val : 'normal';
@@ -1742,6 +1767,7 @@
         else root.dataset.uiDensity = val;
     }
     applyFontScale();
+    applyFontWeight();
     applyUiDensity();
     // Janela oculta: as animações CSS param (só alterna um atributo, sem trabalho por quadro).
     document.addEventListener('visibilitychange', () => {
@@ -1839,6 +1865,7 @@
         chevron: '<path d="m6 9 6 6 6-6"/>',
         grip: '<circle cx="9" cy="5" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="19" r="1"/>',
         hospital: '<path d="M12 6v4M14 14h-4M14 18h-4M14 8h-4"/><path d="M18 12h2a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h2"/><path d="M18 22V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v18"/>',
+        phone: '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 18h.01"/>',
     };
 
     const SVGNS = 'http://www.w3.org/2000/svg';
@@ -1904,6 +1931,11 @@
         const val = FONT_SCALES.includes(String(v)) ? String(v) : '100';
         try { localStorage.setItem('nexo.fontScale', val); } catch { /* ignore */ }
         applyFontScale();
+    }
+    function setFontWeight(v) {
+        const val = FONT_WEIGHTS.includes(String(v)) ? String(v) : 'regular';
+        try { localStorage.setItem('nexo.fontWeight', val); } catch { /* ignore */ }
+        applyFontWeight();
     }
     function setUiDensity(v) {
         const val = UI_DENSITIES.includes(v) ? v : 'normal';
@@ -1994,6 +2026,7 @@
         FX_MODES, setFx, getFx: () => root.dataset.fx || 'on',
         FONT_MODES, setFont, getFont: () => root.dataset.font || 'pixel',
         FONT_SCALES, getFontScale, setFontScale,
+        FONT_WEIGHTS, getFontWeight, setFontWeight,
         UI_DENSITIES, getUiDensity, setUiDensity,
         getBackdropIntensity: () => root.dataset.bgInt || 'medio',
         getBackdrop: () => root.dataset.bg || 'liso',
@@ -2021,6 +2054,7 @@
         if (ev.key === 'nexo.fx') applyFx();
         if (ev.key === 'nexo.font') applyFont();
         if (ev.key === 'nexo.fontScale') applyFontScale();
+        if (ev.key === 'nexo.fontWeight') applyFontWeight();
         if (ev.key === 'nexo.uiDensity') applyUiDensity();
         if (ev.key === 'nexo.backdrop' || ev.key === 'nexo.backdropCustom' || ev.key === 'nexo.backdropInt') applyBackdrop();
     });

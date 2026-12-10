@@ -189,11 +189,66 @@ export function megaFormsOf(esp, byId) {
  * @param {(itemId:number)=>number|null} [opts.stonePrice] preço médio em gold de uma pedra
  * @returns {null|{nota:number|null, best:object|null, finals:Array<object>, megas:Array<object>, bestMega:object|null}}
  */
-export function planFinalEvolution(pk, species, { pedras = {}, stonePrice = () => null, maxLevel = NIVEL_FINAL_MAX } = {}) {
+export function resolveShinyStone(stoneType, normalInfo = null, pedrasShiny = null, itemNames = null) {
+    const typeKey = stoneType ? String(stoneType).toUpperCase() : '';
+    const direct = typeKey && pedrasShiny ? (pedrasShiny[typeKey] ?? pedrasShiny[stoneType] ?? null) : null;
+    if (direct && (direct.itemId != null || direct.nome)) {
+        return {
+            itemId: direct.itemId ?? null,
+            nome: String(direct.nome || (normalInfo?.nome ? `Shiny ${normalInfo.nome}` : 'Shiny Stone')),
+        };
+    }
+    const inlineId = normalInfo?.shinyItemId ?? normalInfo?.itemIdShiny ?? null;
+    if (inlineId != null) {
+        return {
+            itemId: inlineId,
+            nome: String(normalInfo?.shinyNome || (normalInfo?.nome ? `Shiny ${normalInfo.nome}` : 'Shiny Stone')),
+        };
+    }
+
+    const normalName = normalInfo?.nome ? String(normalInfo.nome).trim() : '';
+    const normLower = normalName.toLowerCase();
+    const excludeRe = /\b(?:fragment|mega|card|egg)\b/i;
+    let matchedId = null;
+    let matchedName = '';
+    if (itemNames && typeof itemNames === 'object') {
+        const entries = itemNames instanceof Map ? [...itemNames.entries()] : Object.entries(itemNames);
+        for (const [idStr, rawName] of entries) {
+            const name = String(rawName || '').trim();
+            if (!name || excludeRe.test(name)) continue;
+            const low = name.toLowerCase();
+            if (!low.includes('shiny') || !low.includes('stone')) continue;
+            if (normLower && low.includes(normLower)) {
+                matchedId = Number(idStr) || idStr;
+                matchedName = name;
+                break;
+            }
+            if (typeKey && low.includes(typeKey.toLowerCase())) {
+                matchedId = Number(idStr) || idStr;
+                matchedName = name;
+                break;
+            }
+            if (!matchedId && low === 'shiny stone') {
+                matchedId = Number(idStr) || idStr;
+                matchedName = name;
+            }
+        }
+    }
+    const fallbackName = normalName
+        ? `Shiny ${normalName}`
+        : (typeKey ? `Shiny Stone (${typeKey})` : 'Shiny Stone');
+    return {
+        itemId: matchedId,
+        nome: matchedName || fallbackName,
+    };
+}
+
+export function planFinalEvolution(pk, species, { pedras = {}, pedrasShiny = null, itemNames = null, stonePrice = () => null, maxLevel = NIVEL_FINAL_MAX } = {}) {
     if (!pk || !species?.byId) return null;
     const spId = Number(pk.speciesId) || 0;
     const esp = species.byId.get(spId);
     if (!esp) return null;
+    const isShiny = Boolean(pk.shiny);
     const base = { ...pk };
     delete base.nota;
     const notaAgora = notaOf(pk, esp, species.ancestorsOf(spId));
@@ -202,6 +257,10 @@ export function planFinalEvolution(pk, species, { pedras = {}, stonePrice = () =
         const nota = notaOf({ ...base, speciesId: f.esp.pokeId }, f.esp, species.ancestorsOf(f.esp.pokeId));
         const stones = f.pedras.map((tipo) => {
             const p = pedras?.[tipo] ?? pedras?.NORMAL ?? null;
+            if (isShiny) {
+                const sp = resolveShinyStone(tipo, p, pedrasShiny, itemNames);
+                return { tipo, itemId: sp.itemId, nome: sp.nome };
+            }
             return { tipo, itemId: p?.itemId ?? null, nome: p?.nome ?? tipo ?? 'Pedra' };
         });
         let stoneCost = 0;
@@ -306,13 +365,14 @@ export function findPokedexEvolutions(
     pokedexSet = new Set(),
     speciesIndex = null,
     items = {},
-    { pedras = null } = {},
+    { pedras = null, pedrasShiny = null, itemNames = null } = {},
 ) {
     const byId = speciesIndex instanceof Map ? speciesIndex : speciesIndex?.byId;
     if (!Array.isArray(pokemons) || !(byId instanceof Map)) return [];
 
     const dexSet = normalizePokedexSet(pokedexSet);
     const pedrasMap = pedras || speciesIndex?.pedras || null;
+    const pedrasShinyMap = pedrasShiny || speciesIndex?.pedrasShiny || null;
     const bag = items && typeof items === 'object' ? items : null;
     const bagEmpty = bag ? Object.keys(bag).length === 0 : false;
     const out = [];
@@ -332,6 +392,7 @@ export function findPokedexEvolutions(
         const esp = byId.get(spId);
         if (!esp) continue;
 
+        const isShiny = Boolean(pk.shiny);
         const currentLevel = Math.max(1, Number(pk.level ?? pk.nivel ?? 1) || 1);
         const fromName = String(pk.apelido || pk.nome || pk.name || esp.name || `#${spId}`);
         const targets = evolutionTargets(esp, byId);
@@ -343,11 +404,22 @@ export function findPokedexEvolutions(
             const requiredLevel = Math.max(0, Number(target.nivel) || 0);
             const stoneType = stoneTypeFor(esp, target.esp);
             const pedraInfo = stoneType && pedrasMap ? (pedrasMap[stoneType] ?? pedrasMap.NORMAL ?? null) : null;
-            const stoneItemId = pedraInfo?.itemId ?? target.esp?.stoneItemId ?? esp.stoneItemId ?? null;
-            const stoneNeeded = pedraInfo?.nome || stoneType || null;
+            let stoneItemId = pedraInfo?.itemId ?? target.esp?.stoneItemId ?? esp.stoneItemId ?? null;
+            let stoneNeeded = pedraInfo?.nome || stoneType || null;
 
             let hasStone = true;
-            if (stoneType) {
+            if (isShiny) {
+                const shinyStone = resolveShinyStone(stoneType, pedraInfo, pedrasShinyMap, itemNames);
+                stoneItemId = shinyStone.itemId;
+                stoneNeeded = shinyStone.nome;
+                if (bag == null) {
+                    hasStone = stoneItemId != null;
+                } else if (stoneItemId != null) {
+                    hasStone = Number(bag[stoneItemId] ?? bag[String(stoneItemId)] ?? 0) >= 1;
+                } else {
+                    hasStone = false;
+                }
+            } else if (stoneType) {
                 if (bag == null) {
                     hasStone = true;
                 } else if (stoneItemId != null) {
@@ -368,6 +440,8 @@ export function findPokedexEvolutions(
                 currentLevel,
                 requiredLevel,
                 ready,
+                hasStone,
+                shiny: isShiny,
                 stoneNeeded,
             });
         }

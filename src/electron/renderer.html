@@ -67,9 +67,9 @@
       </nav>
 
       <div class="top-actions">
-        <button type="button" class="btn sm settings-trigger" id="btnSettings" data-open-settings="automation" data-icon="sliders" aria-haspopup="dialog" aria-controls="automationSettings">Configurações</button>
-        <button type="button" class="btn sm eco-btn" id="btnAllHeadless" aria-haspopup="dialog" aria-label="Modo Eco" title="Mover jogos abertos para o modo Eco (segundo plano)" data-icon="leaf">Modo Eco</button>
-        <button type="button" class="btn sm mobile-sync-btn" id="btnMobileSync" title="Rodar no celular Android (Termux + Sincronização Wi-Fi com QR Code)">Celular</button>
+        <button type="button" class="btn sm settings-trigger" id="btnSettings" data-open-settings="automation" data-icon="sliders" aria-haspopup="dialog" aria-controls="automationSettings" title="Configurações"><span class="btn-txt">Configurações</span></button>
+        <button type="button" class="btn sm eco-btn" id="btnAllHeadless" aria-haspopup="dialog" aria-label="Modo Eco" title="Mover jogos abertos para o modo Eco (segundo plano)" data-icon="leaf"><span class="btn-txt">Modo Eco</span></button>
+        <button type="button" class="btn sm mobile-sync-btn" id="btnMobileSync" data-icon="phone" aria-label="Celular" title="Rodar no celular Android (Termux + Sincronização Wi-Fi com QR Code)"><span class="btn-txt">Celular</span></button>
         <div class="bell-wrap" id="bellWrap">
           <button type="button" class="top-icon" id="btnBell" aria-expanded="false" aria-controls="bellPopover" aria-label="Notificações" title="Notificações (tecla B)" data-icon="bell"><span class="bell-count hidden" id="bellCount">0</span></button>
           <div class="top-popover bell-popover hidden" id="bellPopover" role="dialog" aria-label="Notificações">
@@ -200,6 +200,13 @@
                   <option value="100">100% · Padrão</option>
                   <option value="110">110% · Grande</option>
                   <option value="120">120% · Extra grande</option>
+                </select>
+              </label>
+              <label class="habitat-setting">Espessura da fonte
+                <select id="fontWeight" title="Controla a espessura das fontes da interface">
+                  <option value="normal">Leve (400)</option>
+                  <option value="regular">Regular / Média (padrão)</option>
+                  <option value="bold">Forte (mais grossa)</option>
                 </select>
               </label>
               <label class="habitat-setting">Densidade da interface
@@ -389,7 +396,7 @@
         <button type="button" class="grid-tb-btn" data-grid-summary="off" title="Ocultar resumo do jogo">Ocultar</button>
       </div>
       <div class="wb-group" data-wb="grid">
-        <button type="button" class="grid-tb-btn layout-trigger" popovertarget="gridLayoutMenu" data-icon="layout">Layout <b id="gridLayoutName">2x2</b></button>
+        <button type="button" class="grid-tb-btn layout-trigger" popovertarget="gridLayoutMenu" data-icon="layout" title="Organizar grade"><span class="btn-txt">Layout <b id="gridLayoutName">2x2</b></span></button>
       </div>
       <div id="gridLayoutMenu" class="layout-menu" popover="auto" role="group" aria-label="Organizar grade">
       <div class="layout-choices" role="group" aria-label="Layout da grade">
@@ -414,7 +421,7 @@
       <button type="button" class="grid-tb-btn" id="btnGridReset" title="Volta para 2x2, ordem 1 a 4 e todas visíveis">Restaurar grade padrão</button>
       </div>
       <details class="monitor-display" id="monitorDisplay">
-        <summary class="grid-tb-btn">Exibir</summary>
+        <summary class="grid-tb-btn" data-icon="eye" title="Exibir"><span class="btn-txt">Exibir</span></summary>
         <div class="monitor-display-options">
           <fieldset id="monitorDisplayOptions"><legend>Dados nas telas das contas</legend></fieldset>
           <fieldset id="monitorTilesOptions"><legend>Quadros do resumo</legend></fieldset>
@@ -443,13 +450,13 @@
         <span class="grid-tb-chips" id="gridHiddenChips"></span>
       </div>
       <div class="wb-group wb-end" data-wb="grid">
-        <button type="button" class="grid-tb-btn" id="btnGridResetAll" title="Zerar sessão do Hub e do jogo, capturas e eventos de todas as 4 contas">Zerar todas</button>
+        <button type="button" class="grid-tb-btn" id="btnGridResetAll" data-icon="trash" title="Zerar sessão do Hub e do jogo, capturas e eventos de todas as 4 contas"><span class="btn-txt">Zerar todas</span></button>
         <label class="grid-vol-ctrl" for="gridGameVolume" title="Volume apenas dos sons e notificações dentro do jogo PokeIdle">
           <span class="grid-vol-ico" data-icon="volume" aria-hidden="true"></span>
           <input type="range" id="gridGameVolume" min="0" max="100" step="5" value="100" aria-label="Volume do jogo" />
           <span class="grid-vol-val" id="gridGameVolumeVal">100%</span>
         </label>
-        <button type="button" class="grid-tb-btn" id="btnGridMuteAll" title="Silencia ou liga o som de todas as telas de jogo">Silenciar todas</button>
+        <button type="button" class="grid-tb-btn" id="btnGridMuteAll" title="Silencia ou liga o som de todas as telas de jogo"><span class="btn-txt">Silenciar todas</span></button>
       </div>
     </div>
 
@@ -523,9 +530,8 @@
           <!-- VISÃO GERAL -->
           <div id="tab-overview" class="tab-panel">
             <div class="mode-warn-banner hidden" id="modeWarnBanner" role="alert"></div>
-            <dl class="overview-summary" id="overviewSummary" aria-label="Resumo da conta"></dl>
             <div class="card" data-card="poke">
-              <h3>Pokémon ativo e hunt</h3>
+              <h3>Pokémon ativo</h3>
               <div class="poke-row">
                 <div class="poke-sprite" id="pokeSprite">?</div>
                 <div class="u-flex-1">
@@ -536,51 +542,43 @@
                   <div class="hp-track"><div class="hp-fill" id="pokeHpFill"></div></div>
                   <div class="hunt-note" id="huntLine">Hunt atual: -</div>
                   <div class="hunt-guide-badge" id="huntGuideLine" data-resumo="hide"></div>
-                  <details class="hunt-rank-acc hidden" id="huntRankAcc" data-resumo="hide">
-                    <summary>Ranking /hunt nativo</summary>
-                    <div class="hunt-rank-list" id="huntRankingList"></div>
-                  </details>
                 </div>
               </div>
               <div class="active-stats-row hidden" id="activeStatsRow" data-resumo="hide">
                 <div class="active-stat-badges" id="activeStatBadges"></div>
-                <div class="active-quick-controls">
-                  <select id="quickTeamSelect" aria-label="Trocar Pokémon ativo" title="Trocar Pokémon ativo da equipe"></select>
-                  <button type="button" class="btn sm" id="btnQuickZMove" title="Alternar Z-Move Físico ou Especial">Z-Move</button>
-                </div>
               </div>
-              <div class="hunt-intel-box hidden" id="huntIntelBox" data-resumo="hide">
-                <div class="intel-mini-grid">
-                  <div class="intel-mini hidden" id="pityShinyBox"></div>
-                  <div class="intel-mini hidden" id="eggStepBox"></div>
-                  <div class="intel-mini hidden" id="outlandTierBox">
-                    <span class="intel-mini-lbl">Outland Tier</span>
-                    <div class="outland-tier-ctrl">
-                      <select id="outlandTierSel" aria-label="Selecionar Tier da Outland"></select>
-                      <small id="outlandTierHint"></small>
-                    </div>
-                  </div>
-                </div>
-                <div class="bestiary-box hidden" id="bestiaryBox"></div>
-                <div class="xp-goal-box hidden" id="xpGoalBox">
-                  <div class="xp-goal-head">
-                    <b>Projeção de XP e Metas</b>
-                    <label class="xp-goal-custom-lbl">Meta Nv <input type="number" id="xpGoalTargetInput" min="2" max="99999" step="1" placeholder="ex: 2000" aria-label="Nível alvo para projeção de XP" /></label>
-                  </div>
-                  <div class="xp-goal-pills" id="xpGoalPills"></div>
-                </div>
+            </div>
+
+            <div class="card" data-card="perf">
+              <div class="card-head-row">
+                <h3>Desempenho e eficiência</h3>
+                <button type="button" class="btn sm" id="btnResetStats" title="Zerar sessão do Hub e do jogo, capturas do jogo e eventos desta conta">Zerar sessão</button>
               </div>
-              <div class="incubator-box hidden" id="incubatorBox" data-resumo="hide"></div>
-              <div class="hunt-row" data-resumo="hide">
-                <input type="text" id="huntSelect" list="huntOptions" autocomplete="off" spellcheck="false" placeholder="Buscar hunt" aria-label="Buscar hunt por nome" />
-                <datalist id="huntOptions"></datalist>
-                <button type="button" class="btn" id="btnChangeHunt">Trocar hunt</button>
-                <button type="button" class="btn center-btn" id="btnGoCenter" title="Ir para o Centro Médico (disponível ao sair de combate, mesma contagem da troca de hunt)">Centro Médico</button>
+              <div class="hero-kpis" id="heroKpis"></div>
+              <div class="eff-grid" id="effGrid" data-resumo="hide">
+                <div class="eff-chip kills-hi"><span>Abates</span><b id="kKills">0</b><small id="kKillsSub">0/min</small></div>
+                <div class="eff-chip"><span>Sobrevivência</span><b id="eSurv">0 poções · 0 revives</b><small id="eSurvSub">0 mortes</small></div>
+                <div class="eff-chip"><span>Tempo ativo</span><b id="eUptime">-</b><small id="eUptimeSub">nesta sessão</small></div>
               </div>
-              <div class="pending-hunt-bar hidden" id="pendingHuntBar">
-                <span id="pendingHuntText"></span>
-                <button type="button" class="btn sm" id="btnCancelPendingHunt">Cancelar</button>
+              <div class="session-rolls-strip hidden" id="sessionRollsStrip" data-resumo="hide"></div>
+              <div class="records-strip hidden" id="recordsStrip" data-resumo="hide"></div>
+            </div>
+
+            <div class="card" id="dropsCard" data-card="drops">
+              <div class="card-head-row">
+                <h3>Drops da sessão</h3>
+                <span class="focus-badge" id="dropsFocusBadge">XP / Gold / Shiny</span>
               </div>
+              <div class="drop-filter-bar" id="dropFilterBar" data-resumo="hide">
+                <button type="button" class="filter-pill active" data-drop-cat="outland">Outland</button>
+                <button type="button" class="filter-pill active" data-drop-cat="unova">Ovo Shiny</button>
+                <button type="button" class="filter-pill active" data-drop-cat="boss">Boss</button>
+                <button type="button" class="filter-pill" data-drop-cat="stone" title="Pedras de evolução comuns (Fire, Water, Thunder...)">Stones</button>
+                <button type="button" class="filter-pill active" data-drop-cat="other">Outros</button>
+                <button type="button" class="filter-pill restore hidden" id="btnRestoreDrops">Mostrar ocultos</button>
+              </div>
+              <div class="drops-grid" id="dropsGrid"></div>
+              <div class="recent-drops" id="recentDropsList" data-resumo="hide"></div>
             </div>
 
             <div class="card" data-card="buffs" id="ovBuffsCard">
@@ -626,39 +624,6 @@
               <div class="evo-dex-box hidden" id="evolutionDexBox" data-resumo="hide"></div>
             </div>
 
-            <div class="card" data-card="perf">
-              <div class="card-head-row">
-                <h3>Desempenho e eficiência</h3>
-                <button type="button" class="btn sm" id="btnResetStats" title="Zerar sessão do Hub e do jogo, capturas do jogo e eventos desta conta">Zerar sessão</button>
-              </div>
-              <div class="hero-kpis" id="heroKpis"></div>
-              <div class="eff-grid" id="effGrid" data-resumo="hide">
-                <div class="eff-chip kills-hi"><span>Abates</span><b id="kKills">0</b><small id="kKillsSub">0/min</small></div>
-                <div class="eff-chip"><span>Bolas / captura</span><b id="eBallCap">-</b><small id="eBallCapSub">0% acerto</small></div>
-                <div class="eff-chip"><span>Sobrevivência</span><b id="eSurv">0 poções · 0 revives</b><small id="eSurvSub">0 mortes</small></div>
-                <div class="eff-chip"><span>Tempo ativo</span><b id="eUptime">-</b><small id="eUptimeSub">nesta sessão</small></div>
-              </div>
-              <div class="session-rolls-strip hidden" id="sessionRollsStrip" data-resumo="hide"></div>
-              <div class="records-strip hidden" id="recordsStrip" data-resumo="hide"></div>
-            </div>
-
-            <div class="card" id="dropsCard" data-card="drops">
-              <div class="card-head-row">
-                <h3>Drops da sessão</h3>
-                <span class="focus-badge" id="dropsFocusBadge">XP / Gold / Shiny</span>
-              </div>
-              <div class="drop-filter-bar" id="dropFilterBar" data-resumo="hide">
-                <button type="button" class="filter-pill active" data-drop-cat="outland">Outland</button>
-                <button type="button" class="filter-pill active" data-drop-cat="unova">Ovo Shiny</button>
-                <button type="button" class="filter-pill active" data-drop-cat="boss">Boss</button>
-                <button type="button" class="filter-pill" data-drop-cat="stone" title="Pedras de evolução comuns (Fire, Water, Thunder...)">Stones</button>
-                <button type="button" class="filter-pill active" data-drop-cat="other">Outros</button>
-                <button type="button" class="filter-pill restore hidden" id="btnRestoreDrops">Mostrar ocultos</button>
-              </div>
-              <div class="drops-grid" id="dropsGrid"></div>
-              <div class="recent-drops" id="recentDropsList" data-resumo="hide"></div>
-            </div>
-
             <div class="card" data-card="inv">
               <h3>Mochila</h3>
               <div class="inv-grid" id="invGrid"></div>
@@ -672,16 +637,6 @@
                   </div>
                 </div>
               </details>
-            </div>
-
-            <div class="card" data-card="quick">
-              <h3>Ações rápidas</h3>
-              <div class="quick-grid">
-                <button type="button" class="btn" id="btnRestockNow">Repor itens</button>
-                <button type="button" class="btn" id="btnPassNow">Resgatar passe</button>
-                <button type="button" class="btn" id="btnPreyNow">Rolar Prey</button>
-                <button type="button" class="btn" id="btnLivesNow">Coletar das lives</button>
-              </div>
             </div>
 
             <div class="card" id="eventsMetaCard" data-card="events">
@@ -701,6 +656,16 @@
               <div class="intel-pane hidden" data-intel-pane="gyms" id="intelGymsPane"></div>
               <div class="intel-pane hidden" data-intel-pane="pvp" id="intelPvpPane"></div>
             </div>
+
+            <div class="card" data-card="quick">
+              <h3>Ações rápidas</h3>
+              <div class="quick-grid">
+                <button type="button" class="btn" id="btnRestockNow">Repor itens</button>
+                <button type="button" class="btn" id="btnPassNow">Resgatar passe</button>
+                <button type="button" class="btn" id="btnPreyNow">Rolar Prey</button>
+                <button type="button" class="btn" id="btnLivesNow">Coletar das lives</button>
+              </div>
+            </div>
           </div>
 
           <!-- AUTOMAÇÃO -->
@@ -711,6 +676,14 @@
               <span class="hint-text save-state" id="cfgHint" role="status" aria-live="polite"></span>
               <button type="button" class="btn primary hidden" id="btnSaveCfg" disabled>Salvar alterações</button>
               <button type="button" class="btn sm" id="btnCopyCfg" aria-haspopup="dialog" data-icon="copy">Copiar para outras contas</button>
+            </div>
+            <div class="intel-tabs auto-cat-tabs" id="autoCatTabs" role="tablist" aria-label="Filtrar categorias de automação">
+              <button type="button" class="intel-tab active" data-auto-cat="all" role="tab" aria-selected="true">Todas</button>
+              <button type="button" class="intel-tab" data-auto-cat="hunt" role="tab" aria-selected="false">Hunt</button>
+              <button type="button" class="intel-tab" data-auto-cat="farm" role="tab" aria-selected="false">Farm &amp; Captura</button>
+              <button type="button" class="intel-tab" data-auto-cat="team" role="tab" aria-selected="false">Equipe &amp; Treino</button>
+              <button type="button" class="intel-tab" data-auto-cat="economy" role="tab" aria-selected="false">Economia &amp; Mercado</button>
+              <button type="button" class="intel-tab" data-auto-cat="lives" role="tab" aria-selected="false">Lives &amp; Alertas</button>
             </div>
             <div class="card" id="presetsCard" data-card="presets" data-config-group="profiles">
               <h3>Perfis de Farm (Presets)</h3>
@@ -725,6 +698,49 @@
                 <button type="button" class="btn sm primary" id="btnSavePreset">Salvar perfil</button>
               </div>
               <div class="preset-custom-list" id="presetCustomList" data-resumo="hide"></div>
+            </div>
+            <div class="card" id="huntControlCard" data-card="huntControl" data-config-group="farm">
+              <h3>Controle de Hunt</h3>
+              <div class="active-quick-controls" data-resumo="hide">
+                <select id="quickTeamSelect" aria-label="Trocar Pokémon ativo" title="Trocar Pokémon ativo da equipe"></select>
+                <button type="button" class="btn sm" id="btnQuickZMove" title="Alternar Z-Move Físico ou Especial">Z-Move</button>
+              </div>
+              <div class="hunt-row">
+                <input type="text" id="huntSelect" list="huntOptions" autocomplete="off" spellcheck="false" placeholder="Buscar hunt" aria-label="Buscar hunt por nome" />
+                <datalist id="huntOptions"></datalist>
+                <button type="button" class="btn" id="btnChangeHunt">Trocar hunt</button>
+                <button type="button" class="btn center-btn" id="btnGoCenter" title="Ir para o Centro Médico (disponível ao sair de combate, mesma contagem da troca de hunt)">Centro Médico</button>
+              </div>
+              <div class="pending-hunt-bar hidden" id="pendingHuntBar">
+                <span id="pendingHuntText"></span>
+                <button type="button" class="btn sm" id="btnCancelPendingHunt">Cancelar</button>
+              </div>
+              <details class="hunt-rank-acc hidden" id="huntRankAcc" data-resumo="hide">
+                <summary>Ranking /hunt nativo</summary>
+                <div class="hunt-rank-list" id="huntRankingList"></div>
+              </details>
+              <div class="hunt-intel-box hidden" id="huntIntelBox" data-resumo="hide">
+                <div class="intel-mini-grid">
+                  <div class="intel-mini hidden" id="pityShinyBox"></div>
+                  <div class="intel-mini hidden" id="eggStepBox"></div>
+                  <div class="intel-mini hidden" id="outlandTierBox">
+                    <span class="intel-mini-lbl">Outland Tier</span>
+                    <div class="outland-tier-ctrl">
+                      <select id="outlandTierSel" aria-label="Selecionar Tier da Outland"></select>
+                      <small id="outlandTierHint"></small>
+                    </div>
+                  </div>
+                </div>
+                <div class="bestiary-box hidden" id="bestiaryBox"></div>
+                <div class="xp-goal-box hidden" id="xpGoalBox">
+                  <div class="xp-goal-head">
+                    <b>Projeção de XP e Metas</b>
+                    <label class="xp-goal-custom-lbl">Meta Nv <input type="number" id="xpGoalTargetInput" min="2" max="99999" step="1" placeholder="ex: 2000" aria-label="Nível alvo para projeção de XP" /></label>
+                  </div>
+                  <div class="xp-goal-pills" id="xpGoalPills"></div>
+                </div>
+              </div>
+              <div class="incubator-box hidden" id="incubatorBox" data-resumo="hide"></div>
             </div>
             <div class="card" data-card="hunt" data-config-group="farm">
               <h3>Hunt e objetivo</h3>
@@ -1633,6 +1649,39 @@
                     <button type="button" class="btn sm" data-snd-act="reset" data-snd-event="shinyCaught" title="Voltar para o som padrão">Padrão</button>
                   </div>
                   <div class="sound-status hint-text" data-snd-status="shinyCaught"></div>
+                </details>
+              </div>
+              <div class="sound-event" data-sound-event="friendShiny">
+                <div class="sound-event-head">
+                  <span class="alert-ev-name" data-icon="star" title="Alerta especial quando um jogador da sua lista ganha Shiny no servidor.">Shiny de amigo rastreado</span>
+                  <span class="alert-channels">
+                    <label class="ch-chk" title="Tocar som"><input type="checkbox" data-snd-toggle="friendShiny" /> Som</label>
+                    <label class="ch-chk" title="Aviso dentro do Hub"><input type="checkbox" data-alert-ch="toast" data-alert-ev="friendShiny" /> Hub</label>
+                    <label class="ch-chk" title="Aviso do Windows quando o Hub não está em foco"><input type="checkbox" data-alert-ch="os" data-alert-ev="friendShiny" /> Windows</label>
+                  </span>
+                </div>
+                <div class="friend-shiny-tracker">
+                  <div class="friend-shiny-add-row">
+                    <input type="text" id="friendShinyInput" maxlength="32" placeholder="Adicionar nick de amigo (ex: gake)" spellcheck="false" aria-label="Nick do amigo para rastrear shiny" />
+                    <button type="button" class="btn sm primary" id="btnFriendShinyAdd">Adicionar</button>
+                  </div>
+                  <div class="friend-shiny-list" id="friendShinyList"></div>
+                </div>
+                <div class="sound-event-vol" data-snd-vol-row="friendShiny">
+                  <span class="sound-event-vol-lbl">Volume</span>
+                  <input type="range" min="0" max="100" step="5" value="100" data-snd-vol="friendShiny" aria-label="Volume do alerta: Shiny de amigo rastreado" />
+                  <span class="sound-event-vol-val" data-snd-vol-val="friendShiny">100%</span>
+                  <button type="button" class="btn sm" data-snd-act="test" data-snd-event="friendShiny" data-icon="volume" title="Testar com este volume">Testar</button>
+                </div>
+                <details class="sound-more">
+                  <summary><span class="sound-current" data-snd-current="friendShiny">Som padrão</span> · trocar som</summary>
+                  <div class="sound-link-row">
+                    <input type="text" data-snd-url="friendShiny" placeholder="Cole um link do myinstants.com ou de um arquivo .mp3" spellcheck="false" aria-label="Link do som: Shiny de amigo rastreado" />
+                    <button type="button" class="btn sm primary" data-snd-act="save" data-snd-event="friendShiny">Usar link</button>
+                    <button type="button" class="btn sm" data-snd-act="test" data-snd-event="friendShiny" data-icon="volume">Testar</button>
+                    <button type="button" class="btn sm" data-snd-act="reset" data-snd-event="friendShiny" title="Voltar para o som padrão">Padrão</button>
+                  </div>
+                  <div class="sound-status hint-text" data-snd-status="friendShiny"></div>
                 </details>
               </div>
               <div class="sound-event" data-sound-event="capture">

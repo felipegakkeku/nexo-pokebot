@@ -1886,6 +1886,7 @@ const SOUND_EVENTS = [
 const ALERT_DEFAULTS = {
     shinyMiss: { enabled: true, toast: true, os: true, bell: true },
     shinyCaught: { enabled: true, toast: true, os: true, bell: true },
+    friendShiny: { enabled: true, toast: true, os: true, bell: true },
     // capture entra no sino agrupada por conta ("+N capturas"), então não polui
     capture: { enabled: true, toast: false, os: false, bell: true, volume: 0.35 },
     collectionCatch: { enabled: true, toast: true, os: true, bell: true },

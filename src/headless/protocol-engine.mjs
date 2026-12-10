@@ -2000,7 +2000,7 @@ export function evaluateAutoPokedexEvolve(state, evolutionReadyList = [], config
     if (tracker && nowMs - Number(tracker.lastAutoEvolveAt || 0) < 10_000) return [];
 
     const candidate = evolutionReadyList.find(
-        (ev) => ev && ev.ready !== false && ev.pokemonId != null && ev.alvoId != null
+        (ev) => ev && ev.ready !== false && ev.shiny !== true && ev.pokemonId != null && ev.alvoId != null
     );
     if (!candidate) return [];
 

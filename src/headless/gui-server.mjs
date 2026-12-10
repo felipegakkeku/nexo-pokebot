@@ -3322,7 +3322,7 @@ export function createHeadlessController(options = {}) {
         const k = `${pk.id}|${pk.speciesId}|${pk.level}|${pk.quality}|${pk.potencia}|${advisorSpecies.size}|${marketBase.version}`;
         if (planCache.has(k)) return planCache.get(k);
         if (planCache.size > 4000) planCache.clear();
-        const plan = planFinalEvolution(pk, advisorSpecies, { pedras: lastWelcome?.pedrasEvolucao || {}, stonePrice: stonePriceOf });
+        const plan = planFinalEvolution(pk, advisorSpecies, { pedras: lastWelcome?.pedrasEvolucao || {}, pedrasShiny: lastWelcome?.pedrasShiny || null, itemNames: catalog.itemNames || null, stonePrice: stonePriceOf });
         planCache.set(k, plan);
         return plan;
     };
@@ -4213,7 +4213,11 @@ export function createHeadlessController(options = {}) {
             dexCapturedSet,
             advisorSpecies,
             st?.items || {},
-            { pedras: lastWelcome?.pedrasEvolucao || null }
+            {
+                pedras: lastWelcome?.pedrasEvolucao || null,
+                pedrasShiny: lastWelcome?.pedrasShiny || null,
+                itemNames: catalog.itemNames || null,
+            }
         );
     };
 
@@ -9777,7 +9781,7 @@ export function createHeadlessController(options = {}) {
 
             let evolveSpecies = null;
             if (query?.simulateFinalEvo && advisorSpecies) {
-                const plan = planFinalEvolution(basePoke, advisorSpecies, { pedras: lastWelcome?.pedrasEvolucao || {}, stonePrice: stonePriceOf });
+                const plan = planFinalEvolution(basePoke, advisorSpecies, { pedras: lastWelcome?.pedrasEvolucao || {}, pedrasShiny: lastWelcome?.pedrasShiny || null, itemNames: catalog.itemNames || null, stonePrice: stonePriceOf });
                 const finId = Number(plan?.best?.speciesId ?? 0);
                 if (finId > 0 && finId !== Number(basePoke.speciesId)) {
                     evolveSpecies = resolveSpec(finId);

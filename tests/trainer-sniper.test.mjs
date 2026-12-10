@@ -16,9 +16,9 @@ import {
     evaluateSniperPokemonListings,
 } from '../src/headless/trainer-sniper.mjs';
 import { createHeadlessController } from '../src/headless/gui-server.mjs';
-import { applyPvpMessage, evaluatePvpQueue } from '../src/headless/protocol-engine.mjs';
+import { applyPvpMessage, evaluatePvpQueue, evaluateAutoPokedexEvolve } from '../src/headless/protocol-engine.mjs';
 import { advisePokemons, buildSpeciesIndex } from '../src/headless/economy-advisor.mjs';
-import { planFinalEvolution } from '../src/headless/evolution-plan.mjs';
+import { planFinalEvolution, findPokedexEvolutions } from '../src/headless/evolution-plan.mjs';
 import { decideDrop } from '../src/headless/drop-router.mjs';
 
 test('trainer: escadinha (50 em 50) rotaciona Exp. Share respeitando cooldown de 60s', () => {
@@ -671,6 +671,35 @@ test('trainer: evaluateTrainerAutoEvolve evolui linear com pedra e pula shiny, r
         speciesIndex,
         pedras,
     }).actions, []);
+});
+
+test('evolution: findPokedexEvolutions exige Shiny Stone para Shiny e evaluateAutoPokedexEvolve pula Shiny', () => {
+    const speciesIndex = new Map([
+        [459, { pokeId: 459, name: 'Snover', type1: 'GRASS', type2: 'ICE', evolvesToId: 460, evolveLevel: 3000 }],
+        [460, { pokeId: 460, name: 'Abomasnow', type1: 'GRASS', type2: 'ICE' }],
+    ]);
+    const pedras = { GRASS: { itemId: 76, nome: 'Leaf Stone' } };
+    const list = findPokedexEvolutions(
+        [{ id: 1, speciesId: 459, name: 'Snover', level: 3200, shiny: true }],
+        new Set(),
+        speciesIndex,
+        { 76: 5 },
+        { pedras },
+    );
+    assert.equal(list.length, 1);
+    assert.equal(list[0].shiny, true);
+    assert.equal(list[0].stoneNeeded, 'Shiny Leaf Stone');
+    assert.equal(list[0].ready, false);
+
+    // Mesmo se marcado ready=true, evaluateAutoPokedexEvolve nunca auto-evolui Shiny
+    const actions = evaluateAutoPokedexEvolve(
+        { nick: 'gake' },
+        [{ ...list[0], ready: true }],
+        { autoPokedexEvolve: true },
+        {},
+        100_000,
+    );
+    assert.deepEqual(actions, []);
 });
 
 test('arquivos do Treinador e notificacao de Colecao nao contem em-dash (U+2014)', () => {

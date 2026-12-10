@@ -1328,7 +1328,7 @@ function renderGridToolbar() {
         const embedded = [...webviews.keys()];
         const anyOn = embedded.some((acc) => !isAccountMuted(acc));
         muteBtn.disabled = embedded.length === 0;
-        setHtml(muteBtn, `${anyOn ? ICON_SOUND_OFF : ICON_SOUND_ON}<span>${anyOn ? 'Silenciar todas' : 'Som em todas'}</span>`);
+        setHtml(muteBtn, `${anyOn ? ICON_SOUND_OFF : ICON_SOUND_ON}<span class="btn-txt">${anyOn ? 'Silenciar todas' : 'Som em todas'}</span>`);
         muteBtn.title = embedded.length === 0 ? 'Nenhum jogo aberto na grade' : '';
     }
     for (const acc of ACCOUNTS) {
@@ -1797,6 +1797,7 @@ function renderSoundCard() {
 const DEFAULT_BEEPS = {
     shinyMiss: [880, 660, 440],
     shinyCaught: [523, 659, 784, 1047],
+    friendShiny: [659, 784, 988, 1319],
     capture: [1319, 1760],
     collectionCatch: [587, 784, 988],
     rareDrop: [784, 988, 1175],
@@ -1935,9 +1936,137 @@ async function initSoundControls() {
     });
     renderSoundCard();
 
+    const FRIEND_SHINY_KEY = 'nexo.friendShinyNicks';
+    const readFriendShinyNicks = () => {
+        try {
+            const raw = JSON.parse(localStorage.getItem(FRIEND_SHINY_KEY) || '[]');
+            return Array.isArray(raw) ? raw.map((s) => String(s || '').trim()).filter(Boolean) : [];
+        } catch {
+            return [];
+        }
+    };
+    const saveFriendShinyNicks = (list) => {
+        const clean = [];
+        const seen = new Set();
+        for (const item of Array.isArray(list) ? list : []) {
+            const n = String(item || '').trim();
+            const low = n.toLowerCase();
+            if (!n || seen.has(low)) continue;
+            seen.add(low);
+            clean.push(n);
+        }
+        try { localStorage.setItem(FRIEND_SHINY_KEY, JSON.stringify(clean)); } catch { /* ignore */ }
+        renderFriendShinyList();
+        lastShinySig = '';
+    };
+    const renderFriendShinyList = () => {
+        const host = document.getElementById('friendShinyList');
+        if (!host) return;
+        const nicks = readFriendShinyNicks();
+        if (!nicks.length) {
+            setHtml(host, '<span class="hint-text">Nenhum nick adicionado.</span>');
+            return;
+        }
+        setHtml(host, nicks.map((n) => (
+            `<span class="friend-shiny-chip"><b>${escapeHtml(n)}</b>` +
+            `<button type="button" class="friend-shiny-del" data-friend-del="${escapeHtml(n)}" aria-label="Remover ${escapeHtml(n)}" title="Remover">×</button></span>`
+        )).join(''));
+    };
+    renderFriendShinyList();
+    const addFriendNickFromInput = () => {
+        const input = document.getElementById('friendShinyInput');
+        if (!input) return;
+        const raw = String(input.value || '').trim();
+        if (!raw) return;
+        const next = readFriendShinyNicks();
+        for (const part of raw.split(/[\n,;]+/)) {
+            const nick = part.trim();
+            if (nick && !next.some((x) => x.toLowerCase() === nick.toLowerCase())) next.push(nick);
+        }
+        input.value = '';
+        saveFriendShinyNicks(next);
+    };
+    document.getElementById('btnFriendShinyAdd')?.addEventListener('click', addFriendNickFromInput);
+    document.getElementById('friendShinyInput')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); addFriendNickFromInput(); }
+    });
+    document.getElementById('friendShinyList')?.addEventListener('click', (e) => {
+        const delBtn = e.target.closest('[data-friend-del]');
+        if (!delBtn) return;
+        const target = String(delBtn.dataset.friendDel || '').toLowerCase();
+        saveFriendShinyNicks(readFriendShinyNicks().filter((n) => n.toLowerCase() !== target));
+    });
+    window.addEventListener('storage', (ev) => {
+        if (ev.key === FRIEND_SHINY_KEY) renderFriendShinyList();
+    });
+
     document.getElementById('sndEnabled')?.addEventListener('change', async (e) => {
         soundCfg = await window.pokeHub.setSoundConfig({ enabled: e.target.checked });
         renderSoundCard();
+
+    const FRIEND_SHINY_KEY = 'nexo.friendShinyNicks';
+    const readFriendShinyNicks = () => {
+        try {
+            const raw = JSON.parse(localStorage.getItem(FRIEND_SHINY_KEY) || '[]');
+            return Array.isArray(raw) ? raw.map((s) => String(s || '').trim()).filter(Boolean) : [];
+        } catch {
+            return [];
+        }
+    };
+    const saveFriendShinyNicks = (list) => {
+        const clean = [];
+        const seen = new Set();
+        for (const item of Array.isArray(list) ? list : []) {
+            const n = String(item || '').trim();
+            const low = n.toLowerCase();
+            if (!n || seen.has(low)) continue;
+            seen.add(low);
+            clean.push(n);
+        }
+        try { localStorage.setItem(FRIEND_SHINY_KEY, JSON.stringify(clean)); } catch { /* ignore */ }
+        renderFriendShinyList();
+        lastShinySig = '';
+    };
+    const renderFriendShinyList = () => {
+        const host = document.getElementById('friendShinyList');
+        if (!host) return;
+        const nicks = readFriendShinyNicks();
+        if (!nicks.length) {
+            setHtml(host, '<span class="hint-text">Nenhum nick adicionado.</span>');
+            return;
+        }
+        setHtml(host, nicks.map((n) => (
+            `<span class="friend-shiny-chip"><b>${escapeHtml(n)}</b>` +
+            `<button type="button" class="friend-shiny-del" data-friend-del="${escapeHtml(n)}" aria-label="Remover ${escapeHtml(n)}" title="Remover">×</button></span>`
+        )).join(''));
+    };
+    renderFriendShinyList();
+    const addFriendNickFromInput = () => {
+        const input = document.getElementById('friendShinyInput');
+        if (!input) return;
+        const raw = String(input.value || '').trim();
+        if (!raw) return;
+        const next = readFriendShinyNicks();
+        for (const part of raw.split(/[\n,;]+/)) {
+            const nick = part.trim();
+            if (nick && !next.some((x) => x.toLowerCase() === nick.toLowerCase())) next.push(nick);
+        }
+        input.value = '';
+        saveFriendShinyNicks(next);
+    };
+    document.getElementById('btnFriendShinyAdd')?.addEventListener('click', addFriendNickFromInput);
+    document.getElementById('friendShinyInput')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); addFriendNickFromInput(); }
+    });
+    document.getElementById('friendShinyList')?.addEventListener('click', (e) => {
+        const delBtn = e.target.closest('[data-friend-del]');
+        if (!delBtn) return;
+        const target = String(delBtn.dataset.friendDel || '').toLowerCase();
+        saveFriendShinyNicks(readFriendShinyNicks().filter((n) => n.toLowerCase() !== target));
+    });
+    window.addEventListener('storage', (ev) => {
+        if (ev.key === FRIEND_SHINY_KEY) renderFriendShinyList();
+    });
     });
     const vol = document.getElementById('sndVolume');
     let volTimer = null;
@@ -1949,6 +2078,70 @@ async function initSoundControls() {
         volTimer = setTimeout(async () => {
             soundCfg = await window.pokeHub.setSoundConfig({ volume: v });
             renderSoundCard();
+
+    const FRIEND_SHINY_KEY = 'nexo.friendShinyNicks';
+    const readFriendShinyNicks = () => {
+        try {
+            const raw = JSON.parse(localStorage.getItem(FRIEND_SHINY_KEY) || '[]');
+            return Array.isArray(raw) ? raw.map((s) => String(s || '').trim()).filter(Boolean) : [];
+        } catch {
+            return [];
+        }
+    };
+    const saveFriendShinyNicks = (list) => {
+        const clean = [];
+        const seen = new Set();
+        for (const item of Array.isArray(list) ? list : []) {
+            const n = String(item || '').trim();
+            const low = n.toLowerCase();
+            if (!n || seen.has(low)) continue;
+            seen.add(low);
+            clean.push(n);
+        }
+        try { localStorage.setItem(FRIEND_SHINY_KEY, JSON.stringify(clean)); } catch { /* ignore */ }
+        renderFriendShinyList();
+        lastShinySig = '';
+    };
+    const renderFriendShinyList = () => {
+        const host = document.getElementById('friendShinyList');
+        if (!host) return;
+        const nicks = readFriendShinyNicks();
+        if (!nicks.length) {
+            setHtml(host, '<span class="hint-text">Nenhum nick adicionado.</span>');
+            return;
+        }
+        setHtml(host, nicks.map((n) => (
+            `<span class="friend-shiny-chip"><b>${escapeHtml(n)}</b>` +
+            `<button type="button" class="friend-shiny-del" data-friend-del="${escapeHtml(n)}" aria-label="Remover ${escapeHtml(n)}" title="Remover">×</button></span>`
+        )).join(''));
+    };
+    renderFriendShinyList();
+    const addFriendNickFromInput = () => {
+        const input = document.getElementById('friendShinyInput');
+        if (!input) return;
+        const raw = String(input.value || '').trim();
+        if (!raw) return;
+        const next = readFriendShinyNicks();
+        for (const part of raw.split(/[\n,;]+/)) {
+            const nick = part.trim();
+            if (nick && !next.some((x) => x.toLowerCase() === nick.toLowerCase())) next.push(nick);
+        }
+        input.value = '';
+        saveFriendShinyNicks(next);
+    };
+    document.getElementById('btnFriendShinyAdd')?.addEventListener('click', addFriendNickFromInput);
+    document.getElementById('friendShinyInput')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); addFriendNickFromInput(); }
+    });
+    document.getElementById('friendShinyList')?.addEventListener('click', (e) => {
+        const delBtn = e.target.closest('[data-friend-del]');
+        if (!delBtn) return;
+        const target = String(delBtn.dataset.friendDel || '').toLowerCase();
+        saveFriendShinyNicks(readFriendShinyNicks().filter((n) => n.toLowerCase() !== target));
+    });
+    window.addEventListener('storage', (ev) => {
+        if (ev.key === FRIEND_SHINY_KEY) renderFriendShinyList();
+    });
         }, 300);
     });
     let gameVolTimer = null;
@@ -1961,6 +2154,70 @@ async function initSoundControls() {
             gameVolTimer = setTimeout(async () => {
                 soundCfg = await window.pokeHub.setSoundConfig({ gameVolume: v });
                 renderSoundCard();
+
+    const FRIEND_SHINY_KEY = 'nexo.friendShinyNicks';
+    const readFriendShinyNicks = () => {
+        try {
+            const raw = JSON.parse(localStorage.getItem(FRIEND_SHINY_KEY) || '[]');
+            return Array.isArray(raw) ? raw.map((s) => String(s || '').trim()).filter(Boolean) : [];
+        } catch {
+            return [];
+        }
+    };
+    const saveFriendShinyNicks = (list) => {
+        const clean = [];
+        const seen = new Set();
+        for (const item of Array.isArray(list) ? list : []) {
+            const n = String(item || '').trim();
+            const low = n.toLowerCase();
+            if (!n || seen.has(low)) continue;
+            seen.add(low);
+            clean.push(n);
+        }
+        try { localStorage.setItem(FRIEND_SHINY_KEY, JSON.stringify(clean)); } catch { /* ignore */ }
+        renderFriendShinyList();
+        lastShinySig = '';
+    };
+    const renderFriendShinyList = () => {
+        const host = document.getElementById('friendShinyList');
+        if (!host) return;
+        const nicks = readFriendShinyNicks();
+        if (!nicks.length) {
+            setHtml(host, '<span class="hint-text">Nenhum nick adicionado.</span>');
+            return;
+        }
+        setHtml(host, nicks.map((n) => (
+            `<span class="friend-shiny-chip"><b>${escapeHtml(n)}</b>` +
+            `<button type="button" class="friend-shiny-del" data-friend-del="${escapeHtml(n)}" aria-label="Remover ${escapeHtml(n)}" title="Remover">×</button></span>`
+        )).join(''));
+    };
+    renderFriendShinyList();
+    const addFriendNickFromInput = () => {
+        const input = document.getElementById('friendShinyInput');
+        if (!input) return;
+        const raw = String(input.value || '').trim();
+        if (!raw) return;
+        const next = readFriendShinyNicks();
+        for (const part of raw.split(/[\n,;]+/)) {
+            const nick = part.trim();
+            if (nick && !next.some((x) => x.toLowerCase() === nick.toLowerCase())) next.push(nick);
+        }
+        input.value = '';
+        saveFriendShinyNicks(next);
+    };
+    document.getElementById('btnFriendShinyAdd')?.addEventListener('click', addFriendNickFromInput);
+    document.getElementById('friendShinyInput')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); addFriendNickFromInput(); }
+    });
+    document.getElementById('friendShinyList')?.addEventListener('click', (e) => {
+        const delBtn = e.target.closest('[data-friend-del]');
+        if (!delBtn) return;
+        const target = String(delBtn.dataset.friendDel || '').toLowerCase();
+        saveFriendShinyNicks(readFriendShinyNicks().filter((n) => n.toLowerCase() !== target));
+    });
+    window.addEventListener('storage', (ev) => {
+        if (ev.key === FRIEND_SHINY_KEY) renderFriendShinyList();
+    });
             }, 250);
         });
     }
@@ -1979,6 +2236,70 @@ async function initSoundControls() {
             evVolTimers.set(event, setTimeout(async () => {
                 soundCfg = await window.pokeHub.setSoundConfig({ event, eventVolume: v });
                 renderSoundCard();
+
+    const FRIEND_SHINY_KEY = 'nexo.friendShinyNicks';
+    const readFriendShinyNicks = () => {
+        try {
+            const raw = JSON.parse(localStorage.getItem(FRIEND_SHINY_KEY) || '[]');
+            return Array.isArray(raw) ? raw.map((s) => String(s || '').trim()).filter(Boolean) : [];
+        } catch {
+            return [];
+        }
+    };
+    const saveFriendShinyNicks = (list) => {
+        const clean = [];
+        const seen = new Set();
+        for (const item of Array.isArray(list) ? list : []) {
+            const n = String(item || '').trim();
+            const low = n.toLowerCase();
+            if (!n || seen.has(low)) continue;
+            seen.add(low);
+            clean.push(n);
+        }
+        try { localStorage.setItem(FRIEND_SHINY_KEY, JSON.stringify(clean)); } catch { /* ignore */ }
+        renderFriendShinyList();
+        lastShinySig = '';
+    };
+    const renderFriendShinyList = () => {
+        const host = document.getElementById('friendShinyList');
+        if (!host) return;
+        const nicks = readFriendShinyNicks();
+        if (!nicks.length) {
+            setHtml(host, '<span class="hint-text">Nenhum nick adicionado.</span>');
+            return;
+        }
+        setHtml(host, nicks.map((n) => (
+            `<span class="friend-shiny-chip"><b>${escapeHtml(n)}</b>` +
+            `<button type="button" class="friend-shiny-del" data-friend-del="${escapeHtml(n)}" aria-label="Remover ${escapeHtml(n)}" title="Remover">×</button></span>`
+        )).join(''));
+    };
+    renderFriendShinyList();
+    const addFriendNickFromInput = () => {
+        const input = document.getElementById('friendShinyInput');
+        if (!input) return;
+        const raw = String(input.value || '').trim();
+        if (!raw) return;
+        const next = readFriendShinyNicks();
+        for (const part of raw.split(/[\n,;]+/)) {
+            const nick = part.trim();
+            if (nick && !next.some((x) => x.toLowerCase() === nick.toLowerCase())) next.push(nick);
+        }
+        input.value = '';
+        saveFriendShinyNicks(next);
+    };
+    document.getElementById('btnFriendShinyAdd')?.addEventListener('click', addFriendNickFromInput);
+    document.getElementById('friendShinyInput')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); addFriendNickFromInput(); }
+    });
+    document.getElementById('friendShinyList')?.addEventListener('click', (e) => {
+        const delBtn = e.target.closest('[data-friend-del]');
+        if (!delBtn) return;
+        const target = String(delBtn.dataset.friendDel || '').toLowerCase();
+        saveFriendShinyNicks(readFriendShinyNicks().filter((n) => n.toLowerCase() !== target));
+    });
+    window.addEventListener('storage', (ev) => {
+        if (ev.key === FRIEND_SHINY_KEY) renderFriendShinyList();
+    });
             }, 250));
         });
     });
@@ -1986,12 +2307,140 @@ async function initSoundControls() {
         tg.addEventListener('change', async () => {
             soundCfg = await window.pokeHub.setSoundConfig({ event: tg.dataset.sndToggle, eventEnabled: tg.checked });
             renderSoundCard();
+
+    const FRIEND_SHINY_KEY = 'nexo.friendShinyNicks';
+    const readFriendShinyNicks = () => {
+        try {
+            const raw = JSON.parse(localStorage.getItem(FRIEND_SHINY_KEY) || '[]');
+            return Array.isArray(raw) ? raw.map((s) => String(s || '').trim()).filter(Boolean) : [];
+        } catch {
+            return [];
+        }
+    };
+    const saveFriendShinyNicks = (list) => {
+        const clean = [];
+        const seen = new Set();
+        for (const item of Array.isArray(list) ? list : []) {
+            const n = String(item || '').trim();
+            const low = n.toLowerCase();
+            if (!n || seen.has(low)) continue;
+            seen.add(low);
+            clean.push(n);
+        }
+        try { localStorage.setItem(FRIEND_SHINY_KEY, JSON.stringify(clean)); } catch { /* ignore */ }
+        renderFriendShinyList();
+        lastShinySig = '';
+    };
+    const renderFriendShinyList = () => {
+        const host = document.getElementById('friendShinyList');
+        if (!host) return;
+        const nicks = readFriendShinyNicks();
+        if (!nicks.length) {
+            setHtml(host, '<span class="hint-text">Nenhum nick adicionado.</span>');
+            return;
+        }
+        setHtml(host, nicks.map((n) => (
+            `<span class="friend-shiny-chip"><b>${escapeHtml(n)}</b>` +
+            `<button type="button" class="friend-shiny-del" data-friend-del="${escapeHtml(n)}" aria-label="Remover ${escapeHtml(n)}" title="Remover">×</button></span>`
+        )).join(''));
+    };
+    renderFriendShinyList();
+    const addFriendNickFromInput = () => {
+        const input = document.getElementById('friendShinyInput');
+        if (!input) return;
+        const raw = String(input.value || '').trim();
+        if (!raw) return;
+        const next = readFriendShinyNicks();
+        for (const part of raw.split(/[\n,;]+/)) {
+            const nick = part.trim();
+            if (nick && !next.some((x) => x.toLowerCase() === nick.toLowerCase())) next.push(nick);
+        }
+        input.value = '';
+        saveFriendShinyNicks(next);
+    };
+    document.getElementById('btnFriendShinyAdd')?.addEventListener('click', addFriendNickFromInput);
+    document.getElementById('friendShinyInput')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); addFriendNickFromInput(); }
+    });
+    document.getElementById('friendShinyList')?.addEventListener('click', (e) => {
+        const delBtn = e.target.closest('[data-friend-del]');
+        if (!delBtn) return;
+        const target = String(delBtn.dataset.friendDel || '').toLowerCase();
+        saveFriendShinyNicks(readFriendShinyNicks().filter((n) => n.toLowerCase() !== target));
+    });
+    window.addEventListener('storage', (ev) => {
+        if (ev.key === FRIEND_SHINY_KEY) renderFriendShinyList();
+    });
         });
     });
     document.querySelectorAll('[data-alert-ch]').forEach((tg) => {
         tg.addEventListener('change', async () => {
             soundCfg = await window.pokeHub.setSoundConfig({ event: tg.dataset.alertEv, channel: tg.dataset.alertCh, value: tg.checked });
             renderSoundCard();
+
+    const FRIEND_SHINY_KEY = 'nexo.friendShinyNicks';
+    const readFriendShinyNicks = () => {
+        try {
+            const raw = JSON.parse(localStorage.getItem(FRIEND_SHINY_KEY) || '[]');
+            return Array.isArray(raw) ? raw.map((s) => String(s || '').trim()).filter(Boolean) : [];
+        } catch {
+            return [];
+        }
+    };
+    const saveFriendShinyNicks = (list) => {
+        const clean = [];
+        const seen = new Set();
+        for (const item of Array.isArray(list) ? list : []) {
+            const n = String(item || '').trim();
+            const low = n.toLowerCase();
+            if (!n || seen.has(low)) continue;
+            seen.add(low);
+            clean.push(n);
+        }
+        try { localStorage.setItem(FRIEND_SHINY_KEY, JSON.stringify(clean)); } catch { /* ignore */ }
+        renderFriendShinyList();
+        lastShinySig = '';
+    };
+    const renderFriendShinyList = () => {
+        const host = document.getElementById('friendShinyList');
+        if (!host) return;
+        const nicks = readFriendShinyNicks();
+        if (!nicks.length) {
+            setHtml(host, '<span class="hint-text">Nenhum nick adicionado.</span>');
+            return;
+        }
+        setHtml(host, nicks.map((n) => (
+            `<span class="friend-shiny-chip"><b>${escapeHtml(n)}</b>` +
+            `<button type="button" class="friend-shiny-del" data-friend-del="${escapeHtml(n)}" aria-label="Remover ${escapeHtml(n)}" title="Remover">×</button></span>`
+        )).join(''));
+    };
+    renderFriendShinyList();
+    const addFriendNickFromInput = () => {
+        const input = document.getElementById('friendShinyInput');
+        if (!input) return;
+        const raw = String(input.value || '').trim();
+        if (!raw) return;
+        const next = readFriendShinyNicks();
+        for (const part of raw.split(/[\n,;]+/)) {
+            const nick = part.trim();
+            if (nick && !next.some((x) => x.toLowerCase() === nick.toLowerCase())) next.push(nick);
+        }
+        input.value = '';
+        saveFriendShinyNicks(next);
+    };
+    document.getElementById('btnFriendShinyAdd')?.addEventListener('click', addFriendNickFromInput);
+    document.getElementById('friendShinyInput')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); addFriendNickFromInput(); }
+    });
+    document.getElementById('friendShinyList')?.addEventListener('click', (e) => {
+        const delBtn = e.target.closest('[data-friend-del]');
+        if (!delBtn) return;
+        const target = String(delBtn.dataset.friendDel || '').toLowerCase();
+        saveFriendShinyNicks(readFriendShinyNicks().filter((n) => n.toLowerCase() !== target));
+    });
+    window.addEventListener('storage', (ev) => {
+        if (ev.key === FRIEND_SHINY_KEY) renderFriendShinyList();
+    });
         });
     });
     document.querySelectorAll('[data-snd-url]').forEach((input) => {
@@ -2014,6 +2463,70 @@ async function initSoundControls() {
                 const input = document.querySelector(`[data-snd-url="${event}"]`);
                 if (input) { input.value = ''; delete input.dataset.touched; }
                 renderSoundCard();
+
+    const FRIEND_SHINY_KEY = 'nexo.friendShinyNicks';
+    const readFriendShinyNicks = () => {
+        try {
+            const raw = JSON.parse(localStorage.getItem(FRIEND_SHINY_KEY) || '[]');
+            return Array.isArray(raw) ? raw.map((s) => String(s || '').trim()).filter(Boolean) : [];
+        } catch {
+            return [];
+        }
+    };
+    const saveFriendShinyNicks = (list) => {
+        const clean = [];
+        const seen = new Set();
+        for (const item of Array.isArray(list) ? list : []) {
+            const n = String(item || '').trim();
+            const low = n.toLowerCase();
+            if (!n || seen.has(low)) continue;
+            seen.add(low);
+            clean.push(n);
+        }
+        try { localStorage.setItem(FRIEND_SHINY_KEY, JSON.stringify(clean)); } catch { /* ignore */ }
+        renderFriendShinyList();
+        lastShinySig = '';
+    };
+    const renderFriendShinyList = () => {
+        const host = document.getElementById('friendShinyList');
+        if (!host) return;
+        const nicks = readFriendShinyNicks();
+        if (!nicks.length) {
+            setHtml(host, '<span class="hint-text">Nenhum nick adicionado.</span>');
+            return;
+        }
+        setHtml(host, nicks.map((n) => (
+            `<span class="friend-shiny-chip"><b>${escapeHtml(n)}</b>` +
+            `<button type="button" class="friend-shiny-del" data-friend-del="${escapeHtml(n)}" aria-label="Remover ${escapeHtml(n)}" title="Remover">×</button></span>`
+        )).join(''));
+    };
+    renderFriendShinyList();
+    const addFriendNickFromInput = () => {
+        const input = document.getElementById('friendShinyInput');
+        if (!input) return;
+        const raw = String(input.value || '').trim();
+        if (!raw) return;
+        const next = readFriendShinyNicks();
+        for (const part of raw.split(/[\n,;]+/)) {
+            const nick = part.trim();
+            if (nick && !next.some((x) => x.toLowerCase() === nick.toLowerCase())) next.push(nick);
+        }
+        input.value = '';
+        saveFriendShinyNicks(next);
+    };
+    document.getElementById('btnFriendShinyAdd')?.addEventListener('click', addFriendNickFromInput);
+    document.getElementById('friendShinyInput')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); addFriendNickFromInput(); }
+    });
+    document.getElementById('friendShinyList')?.addEventListener('click', (e) => {
+        const delBtn = e.target.closest('[data-friend-del]');
+        if (!delBtn) return;
+        const target = String(delBtn.dataset.friendDel || '').toLowerCase();
+        saveFriendShinyNicks(readFriendShinyNicks().filter((n) => n.toLowerCase() !== target));
+    });
+    window.addEventListener('storage', (ev) => {
+        if (ev.key === FRIEND_SHINY_KEY) renderFriendShinyList();
+    });
                 const defTitle = soundCfg?.events?.[event]?.defaultTitle;
                 setSoundStatus(event, defTitle ? `Voltou para o padrão (${defTitle}).` : 'Voltou para o som padrão.', 'ok');
                 return;
@@ -2037,6 +2550,70 @@ async function initSoundControls() {
                 soundDataCache.delete(event);
                 if (input) delete input.dataset.touched;
                 renderSoundCard();
+
+    const FRIEND_SHINY_KEY = 'nexo.friendShinyNicks';
+    const readFriendShinyNicks = () => {
+        try {
+            const raw = JSON.parse(localStorage.getItem(FRIEND_SHINY_KEY) || '[]');
+            return Array.isArray(raw) ? raw.map((s) => String(s || '').trim()).filter(Boolean) : [];
+        } catch {
+            return [];
+        }
+    };
+    const saveFriendShinyNicks = (list) => {
+        const clean = [];
+        const seen = new Set();
+        for (const item of Array.isArray(list) ? list : []) {
+            const n = String(item || '').trim();
+            const low = n.toLowerCase();
+            if (!n || seen.has(low)) continue;
+            seen.add(low);
+            clean.push(n);
+        }
+        try { localStorage.setItem(FRIEND_SHINY_KEY, JSON.stringify(clean)); } catch { /* ignore */ }
+        renderFriendShinyList();
+        lastShinySig = '';
+    };
+    const renderFriendShinyList = () => {
+        const host = document.getElementById('friendShinyList');
+        if (!host) return;
+        const nicks = readFriendShinyNicks();
+        if (!nicks.length) {
+            setHtml(host, '<span class="hint-text">Nenhum nick adicionado.</span>');
+            return;
+        }
+        setHtml(host, nicks.map((n) => (
+            `<span class="friend-shiny-chip"><b>${escapeHtml(n)}</b>` +
+            `<button type="button" class="friend-shiny-del" data-friend-del="${escapeHtml(n)}" aria-label="Remover ${escapeHtml(n)}" title="Remover">×</button></span>`
+        )).join(''));
+    };
+    renderFriendShinyList();
+    const addFriendNickFromInput = () => {
+        const input = document.getElementById('friendShinyInput');
+        if (!input) return;
+        const raw = String(input.value || '').trim();
+        if (!raw) return;
+        const next = readFriendShinyNicks();
+        for (const part of raw.split(/[\n,;]+/)) {
+            const nick = part.trim();
+            if (nick && !next.some((x) => x.toLowerCase() === nick.toLowerCase())) next.push(nick);
+        }
+        input.value = '';
+        saveFriendShinyNicks(next);
+    };
+    document.getElementById('btnFriendShinyAdd')?.addEventListener('click', addFriendNickFromInput);
+    document.getElementById('friendShinyInput')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); addFriendNickFromInput(); }
+    });
+    document.getElementById('friendShinyList')?.addEventListener('click', (e) => {
+        const delBtn = e.target.closest('[data-friend-del]');
+        if (!delBtn) return;
+        const target = String(delBtn.dataset.friendDel || '').toLowerCase();
+        saveFriendShinyNicks(readFriendShinyNicks().filter((n) => n.toLowerCase() !== target));
+    });
+    window.addEventListener('storage', (ev) => {
+        if (ev.key === FRIEND_SHINY_KEY) renderFriendShinyList();
+    });
                 setSoundStatus(event, `Pronto: "${soundCfg.events?.[event]?.title || 'som'}" salvo. Tocando para conferir.`, 'ok');
                 void playSoundEvent(event, { force: true });
             }
@@ -2051,6 +2628,70 @@ async function initSoundControls() {
             soundCfg = cfg;
             if (invalidateEvent) soundDataCache.delete(invalidateEvent);
             renderSoundCard();
+
+    const FRIEND_SHINY_KEY = 'nexo.friendShinyNicks';
+    const readFriendShinyNicks = () => {
+        try {
+            const raw = JSON.parse(localStorage.getItem(FRIEND_SHINY_KEY) || '[]');
+            return Array.isArray(raw) ? raw.map((s) => String(s || '').trim()).filter(Boolean) : [];
+        } catch {
+            return [];
+        }
+    };
+    const saveFriendShinyNicks = (list) => {
+        const clean = [];
+        const seen = new Set();
+        for (const item of Array.isArray(list) ? list : []) {
+            const n = String(item || '').trim();
+            const low = n.toLowerCase();
+            if (!n || seen.has(low)) continue;
+            seen.add(low);
+            clean.push(n);
+        }
+        try { localStorage.setItem(FRIEND_SHINY_KEY, JSON.stringify(clean)); } catch { /* ignore */ }
+        renderFriendShinyList();
+        lastShinySig = '';
+    };
+    const renderFriendShinyList = () => {
+        const host = document.getElementById('friendShinyList');
+        if (!host) return;
+        const nicks = readFriendShinyNicks();
+        if (!nicks.length) {
+            setHtml(host, '<span class="hint-text">Nenhum nick adicionado.</span>');
+            return;
+        }
+        setHtml(host, nicks.map((n) => (
+            `<span class="friend-shiny-chip"><b>${escapeHtml(n)}</b>` +
+            `<button type="button" class="friend-shiny-del" data-friend-del="${escapeHtml(n)}" aria-label="Remover ${escapeHtml(n)}" title="Remover">×</button></span>`
+        )).join(''));
+    };
+    renderFriendShinyList();
+    const addFriendNickFromInput = () => {
+        const input = document.getElementById('friendShinyInput');
+        if (!input) return;
+        const raw = String(input.value || '').trim();
+        if (!raw) return;
+        const next = readFriendShinyNicks();
+        for (const part of raw.split(/[\n,;]+/)) {
+            const nick = part.trim();
+            if (nick && !next.some((x) => x.toLowerCase() === nick.toLowerCase())) next.push(nick);
+        }
+        input.value = '';
+        saveFriendShinyNicks(next);
+    };
+    document.getElementById('btnFriendShinyAdd')?.addEventListener('click', addFriendNickFromInput);
+    document.getElementById('friendShinyInput')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); addFriendNickFromInput(); }
+    });
+    document.getElementById('friendShinyList')?.addEventListener('click', (e) => {
+        const delBtn = e.target.closest('[data-friend-del]');
+        if (!delBtn) return;
+        const target = String(delBtn.dataset.friendDel || '').toLowerCase();
+        saveFriendShinyNicks(readFriendShinyNicks().filter((n) => n.toLowerCase() !== target));
+    });
+    window.addEventListener('storage', (ev) => {
+        if (ev.key === FRIEND_SHINY_KEY) renderFriendShinyList();
+    });
         }
     });
 
@@ -3074,7 +3715,7 @@ function renderActiveAccountPanel() {
     const nick = t.nick && t.nick !== '-' ? t.nick : (data.session?.nick || `Conta ${activeAccount}`);
 
     setText($('hdrNick'), `Conta ${activeAccount} · ${nick}`);
-    renderAccountSummary($('overviewSummary'), data);
+    if ($('overviewSummary')) renderAccountSummary($('overviewSummary'), data);
     const pill = $('hdrStatus');
     setText(pill, STATUS_LABELS[status] || status.toUpperCase());
     setClass(pill, `status-pill ${status}`);
@@ -3129,7 +3770,7 @@ function renderActiveAccountPanel() {
     setText($('huntGuideLine'), guideMode !== 'off' && data.huntGuide?.note
         ? [`Sugestão /hunt: ${data.huntGuide.note}`, huntGuideSourceText(data.huntGuide), data.huntGuide.execution].filter(Boolean).join(' · ')
         : '');
-    if (isPanelVisible($('tab-overview'))) renderHuntRanking(data);
+    if (isPanelVisible($('huntRankAcc'))) renderHuntRanking(data);
 
     const huntSel = $('huntSelect');
     const huntsCount = Number(data.huntsCount || data.hunts?.length || 0);
@@ -3162,14 +3803,27 @@ function renderActiveAccountPanel() {
 
     // KPIs e Eficiência
     const fmtDec = (n) => String(Number(n || 0)).replace('.', ',');
+    const killsCount = Number(st.kills || 0);
+    const ballsCount = Number(st.ballsThrown || 0);
+    const selectiveThrow = data.config?.caidosEnabled === false || (killsCount >= 5 && ballsCount < killsCount * 0.85);
     setText($('kKills'), fmtNum(st.kills));
     setText($('kKillsSub'), `${fmtDec(st.killsPerMin || 0)}/min${st.avgKillSec > 0 ? ` · ${fmtDec(st.avgKillSec)}s cada` : ''}`);
-    setText($('eBallCap'), st.ballsPerCapture > 0 ? fmtDec(st.ballsPerCapture) : '-');
-    setText($('eBallCapSub'), `${fmtDec(st.catchPerBallPct || 0)}% acerto · ${fmtNum(st.ballsThrown || 0)} bolas`);
     setText($('eSurv'), `${fmtNum(st.heals || 0)} poções · ${fmtNum(st.revivesUsed || 0)} revives`);
     setText($('eSurvSub'), `${fmtNum(st.playerDeaths || 0)} mortes · ${fmtDec(st.potionsPerHour || 0)} poç/h`);
-    setText($('eUptime'), Number(st.uptimeSec || 0) > 0 ? fmtUptime(st.uptimeSec) : '-');
-    setText($('eUptimeSub'), Number(st.uptimeSec || 0) > 0 ? `${fmtNum(st.captures || 0)} capturas · ${fmtNum(st.kills || 0)} abates` : 'nesta sessão');
+    const upSec = Number(st.uptimeSec || 0);
+    setText($('eUptime'), upSec > 0 ? fmtUptime(upSec) : '-');
+    let uptimeSub = 'nesta sessão';
+    if (upSec > 0) {
+        if (selectiveThrow) {
+            uptimeSub = ballsCount === 0 ? 'sem arremessar bolas' : `${fmtNum(ballsCount)} bolas lançadas`;
+        } else {
+            const started = new Date(Date.now() - upSec * 1000);
+            const hh = String(started.getHours()).padStart(2, '0');
+            const mm = String(started.getMinutes()).padStart(2, '0');
+            uptimeSub = `desde ${hh}:${mm}`;
+        }
+    }
+    setText($('eUptimeSub'), uptimeSub);
     renderSessionRollsStrip(data);
 
     // Drops da sessão & foco do mapa (memoizado por assinatura)
@@ -4212,6 +4866,19 @@ function renderActivity(data) {
             setText(name, `${entry.name}${lvTxt}`);
             const meta = document.createElement('small');
             setText(meta, `${entry.trainer} · ${entry.egg ? 'Ovo' : 'Captura'} · ${new Date(entry.ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`);
+            let friendList = [];
+            try {
+                const rawF = JSON.parse(localStorage.getItem('nexo.friendShinyNicks') || '[]');
+                if (Array.isArray(rawF)) friendList = rawF;
+            } catch { /* ignore */ }
+            const isFriend = entry.trainer && friendList.some((n) => String(n).trim().toLowerCase() === String(entry.trainer).trim().toLowerCase());
+            if (isFriend) {
+                item.classList.add('is-friend');
+                const badge = document.createElement('span');
+                setClass(badge, 'friend-shiny-badge');
+                setText(badge, '★ Amigo');
+                name.append(' ', badge);
+            }
             txt.append(name, meta);
             item.append(txt);
             item.addEventListener('click', () => openShinyInspectCard(entry));
@@ -5166,23 +5833,53 @@ function processActivityToasts(allSnaps) {
 
     if (newestShiny) {
         const shinyKey = `${newestShiny.ts}|${newestShiny.trainer}|${newestShiny.name}`;
+        let friendList = [];
+        try {
+            const rawF = JSON.parse(localStorage.getItem('nexo.friendShinyNicks') || '[]');
+            if (Array.isArray(rawF)) friendList = rawF.map((s) => String(s || '').trim().toLowerCase()).filter(Boolean);
+        } catch { /* ignore */ }
+        const friendEvCfg = soundCfg?.events?.friendShiny || { enabled: true, toast: true, os: true };
         if (!serverShinyToastBaselineDone) {
             serverShinyToastBaselineDone = true;
             lastServerShinyToastKey = shinyKey;
         } else if (shinyKey !== lastServerShinyToastKey) {
             lastServerShinyToastKey = shinyKey;
-            let srvToastOn = true;
-            try { srvToastOn = localStorage.getItem('nexo_notify_server_shiny') !== '0'; } catch { /* ignore */ }
-            if (srvToastOn) {
-                const lvTxt = newestShiny.level && newestShiny.level !== '?' ? ` Nv ${newestShiny.level}` : '';
-                showToast({
-                    kind: 'shiny',
-                    title: 'Shiny no servidor',
-                    text: `${newestShiny.name}${lvTxt} · ${newestShiny.egg ? 'Ovo' : 'Captura'} por ${newestShiny.trainer}`,
-                    duration: 8_000,
-                    actionLabel: 'Ver card do drop',
-                    onClick: () => openShinyInspectCard(newestShiny),
-                });
+            const lvTxt = newestShiny.level && newestShiny.level !== '?' ? ` Nv ${newestShiny.level}` : '';
+            const trainerLow = String(newestShiny.trainer || '').trim().toLowerCase();
+            const isFriend = Boolean(trainerLow && friendList.includes(trainerLow));
+            if (isFriend) {
+                const friendTitle = `★ Shiny de amigo: ${newestShiny.trainer}`;
+                const friendText = `${newestShiny.name}${lvTxt} · ${newestShiny.egg ? 'Chocou no Ovo' : 'Capturado agora'}`;
+                if (friendEvCfg.toast !== false) {
+                    showToast({
+                        kind: 'shiny',
+                        event: 'friendShiny',
+                        title: friendTitle,
+                        text: friendText,
+                        duration: 14_000,
+                        actionLabel: 'Ver card do drop',
+                        onClick: () => openShinyInspectCard(newestShiny),
+                    });
+                }
+                if (soundCfg?.enabled !== false && friendEvCfg.enabled !== false) {
+                    void playSoundEvent('friendShiny');
+                }
+                if (friendEvCfg.os !== false && typeof Notification === 'function' && Notification.permission === 'granted' && document.hidden) {
+                    try { new Notification(friendTitle, { body: friendText }); } catch { /* ignore */ }
+                }
+            } else {
+                let srvToastOn = true;
+                try { srvToastOn = localStorage.getItem('nexo_notify_server_shiny') !== '0'; } catch { /* ignore */ }
+                if (srvToastOn) {
+                    showToast({
+                        kind: 'shiny',
+                        title: 'Shiny no servidor',
+                        text: `${newestShiny.name}${lvTxt} · ${newestShiny.egg ? 'Ovo' : 'Captura'} por ${newestShiny.trainer}`,
+                        duration: 8_000,
+                        actionLabel: 'Ver card do drop',
+                        onClick: () => openShinyInspectCard(newestShiny),
+                    });
+                }
             }
         }
     } else if (!serverShinyToastBaselineDone) {
@@ -5765,10 +6462,10 @@ function renderTopIntelBar(data) {
 function renderPokeAndHuntIntel(data) {
     const gi = data?.gameIntel || {};
     const asm = gi.activeStatsMeta;
+    const team = getTeamChoices(data);
     const statsRow = $('activeStatsRow');
     if (statsRow) {
-        const team = getTeamChoices(data);
-        const showRow = Boolean(asm || team.length > 0);
+        const showRow = Boolean(asm);
         statsRow.classList.toggle('hidden', !showRow);
         if (showRow) {
             const badges = $('activeStatBadges');
@@ -5809,31 +6506,31 @@ function renderPokeAndHuntIntel(data) {
                     setHtml(badges, '');
                 }
             }
-            const teamSel = $('quickTeamSelect');
-            if (teamSel && document.activeElement !== teamSel) {
-                const sig = `${activeAccount}|${team.map((p) => `${p.id}:${p.name}:${p.level}`).join(';')}`;
-                if (teamSel.dataset.sig !== sig) {
-                    teamSel.dataset.sig = sig;
-                    teamSel.replaceChildren(
-                        ...(team.length
-                            ? team.map((p) => new Option(`${p.name} (Nv ${p.level})`, String(p.id)))
-                            : [new Option('Sem equipe', '')])
-                    );
-                }
-                const curId = asm?.id ?? data?.activePokemon?.id;
-                if (curId != null && teamSel.value !== String(curId)) teamSel.value = String(curId);
-                teamSel.disabled = team.length === 0;
-            }
-            const zBtn = $('btnQuickZMove');
-            if (zBtn) {
-                const activeId = asm?.id ?? data?.activePokemon?.id ?? '';
-                const isFisico = Boolean(asm?.tmFisico && !asm?.tmElemental);
-                zBtn.disabled = !activeId;
-                zBtn.dataset.pokeId = String(activeId);
-                zBtn.dataset.fisico = isFisico ? '1' : '0';
-                setText(zBtn, isFisico ? 'Z-Move: Físico' : 'Z-Move: Especial');
-            }
         }
+    }
+    const teamSel = $('quickTeamSelect');
+    if (teamSel && document.activeElement !== teamSel) {
+        const sig = `${activeAccount}|${team.map((p) => `${p.id}:${p.name}:${p.level}`).join(';')}`;
+        if (teamSel.dataset.sig !== sig) {
+            teamSel.dataset.sig = sig;
+            teamSel.replaceChildren(
+                ...(team.length
+                    ? team.map((p) => new Option(`${p.name} (Nv ${p.level})`, String(p.id)))
+                    : [new Option('Sem equipe', '')])
+            );
+        }
+        const curId = asm?.id ?? data?.activePokemon?.id;
+        if (curId != null && teamSel.value !== String(curId)) teamSel.value = String(curId);
+        teamSel.disabled = team.length === 0;
+    }
+    const zBtn = $('btnQuickZMove');
+    if (zBtn) {
+        const activeId = asm?.id ?? data?.activePokemon?.id ?? '';
+        const isFisico = Boolean(asm?.tmFisico && !asm?.tmElemental);
+        zBtn.disabled = !activeId;
+        zBtn.dataset.pokeId = String(activeId);
+        zBtn.dataset.fisico = isFisico ? '1' : '0';
+        setText(zBtn, isFisico ? 'Z-Move: Físico' : 'Z-Move: Especial');
     }
 
     const pity = gi.pityShiny;
@@ -6107,11 +6804,19 @@ function renderEvolutionDexReady(data) {
         setHtml(box, '');
         return;
     }
-    const html = `<div class="evo-dex-head"><b>Pokédex por Evolução (${list.length} pronta${list.length > 1 ? 's' : ''})</b></div>` +
+    const readyCount = list.filter((ev) => ev.ready !== false).length;
+    const pendingCount = list.length - readyCount;
+    const statusParts = [];
+    if (readyCount > 0) statusParts.push(`${readyCount} pronta${readyCount > 1 ? 's' : ''}`);
+    if (pendingCount > 0) statusParts.push(`${pendingCount} pendente${pendingCount > 1 ? 's' : ''}`);
+    const headCls = readyCount === 0 ? 'evo-dex-head is-pending' : 'evo-dex-head';
+    const html = `<div class="${headCls}"><b>Pokédex por Evolução (${statusParts.join(' · ')})</b></div>` +
         list.slice(0, 8).map((ev) => (
             `<div class="evo-dex-row">` +
-            `<span><b>${escapeHtml(ev.fromName)}</b> -> <b>${escapeHtml(ev.toName)}</b>` +
-            `<small>Nv ${fmtNum(ev.currentLevel)}/${fmtNum(ev.requiredLevel)}${ev.stoneNeeded ? ` · ${escapeHtml(ev.stoneNeeded)}` : ''}</small></span>` +
+            `<div class="evo-dex-info">` +
+            `<div class="evo-dex-pair">${ev.shiny ? '<span class="evo-shiny-star" title="Shiny">★</span>' : ''}<b>${escapeHtml(ev.fromName)}</b> <span class="evo-dex-arrow">-&gt;</span> <b>${escapeHtml(ev.toName)}</b></div>` +
+            `<small>Nv ${fmtNum(ev.currentLevel)}/${fmtNum(ev.requiredLevel)}${ev.stoneNeeded ? ` · ${escapeHtml(ev.stoneNeeded)}` : ''}</small>` +
+            `</div>` +
             `<button type="button" class="btn sm primary" data-evo-poke="${escapeHtml(ev.pokemonId)}" data-evo-alvo="${escapeHtml(ev.alvoId)}" ${ev.ready === false ? 'disabled' : ''}>Evoluir</button>` +
             `</div>`
         )).join('');
@@ -6946,8 +7651,10 @@ function renderGameIntel(data) {
         }
     }
     renderTopIntelBar(data);
-    if (isPanelVisible($('tab-overview'))) {
+    if (isPanelVisible($('tab-overview')) || isPanelVisible($('huntControlCard')) || isPanelVisible($('huntIntelBox'))) {
         renderPokeAndHuntIntel(data);
+    }
+    if (isPanelVisible($('tab-overview'))) {
         renderEvolutionDexReady(data);
     }
     if (isPanelVisible($('eventsMetaCard'))) renderEventsMetaCard(data);

@@ -817,20 +817,19 @@ test('Grade mostra mais eventos e destaca apenas o último entre as contas visí
     assert.equal(latest().length, 1);
 });
 
-test('Visão geral e Grade mostram o mesmo resumo de hunt, Pokémon e objetivo para a conta', async (t) => {
+test('Visão geral remove o resumo superior e Grade mantém o resumo da conta', async (t) => {
     const fixture = savedAccounts();
     fixture[1].status = 'connected';
     fixture[1].trainer.huntName = 'Rota 7';
     fixture[1].activePokemon = { speciesId: 25, name: 'Pikachu', level: 31 };
     fixture[1].collection = { mode: 'topcatch' };
     fixture[1].stats = { captures: 18 };
-    const { element, click } = await mountHub(t, fixture);
-    const summary = element('#overviewSummary');
-    const summaryValues = Array.from(summary.querySelectorAll('dd'), (term) => term.textContent);
-    assert.deepEqual(summaryValues, ['Farmando', 'Rota 7', 'Pikachu · Nv 31', '18 capturas na sessão']);
+    const { window, element, click } = await mountHub(t, fixture);
+    assert.equal(window.document.querySelector('#overviewSummary'), null);
     await click('[data-view="grid"]');
     const gradeSummary = element('#stageLive-1 .sl-account-summary');
-    assert.equal(gradeSummary.textContent, summary.textContent);
+    const summaryValues = Array.from(gradeSummary.querySelectorAll('dd'), (term) => term.textContent);
+    assert.deepEqual(summaryValues, ['Farmando', 'Rota 7', 'Pikachu · Nv 31', '18 capturas na sessão']);
 });
 
 test('controles de mover reordenam os cartões e os transferem entre colunas', async (t) => {
@@ -1317,4 +1316,117 @@ test('Painel da conta limpa largura inline do split (paneW) para nao esmagar col
     await click('[data-view="split"]');
     assert.equal(pane.classList.contains('docked'), false);
     assert.equal(pane.style.width, '560px', 'ao voltar para Painel + Jogo restaura paneW');
+});
+
+test('Desempenho elimina duplicações de bolas/capturas/abates e só mostra bolas quando não arremessa em todo abate', async (t) => {
+    const fixture = savedAccounts();
+    fixture[1].config = { ...fixture[1].config, caidosEnabled: true };
+    fixture[1].stats = {
+        ...fixture[1].stats,
+        uptimeSec: 395,
+        kills: 52,
+        killsPerMin: 7.89,
+        avgKillSec: 7.44,
+        captures: 2,
+        capturePerKillPct: 3.8,
+        ballsThrown: 52,
+        ballsPerCapture: 26,
+        xpGained: 82_000_000,
+        xpPerHour: 746_600_000,
+        xpTrainerPerHour: 746_600_000,
+        heals: 6,
+        revivesUsed: 0,
+        playerDeaths: 0,
+        potionsPerHour: 54.7,
+    };
+    fixture[2].config = { ...fixture[2].config, caidosEnabled: false };
+    fixture[2].stats = {
+        ...fixture[2].stats,
+        uptimeSec: 400,
+        kills: 60,
+        captures: 0,
+        ballsThrown: 0,
+        xpPerHour: 500_000_000,
+        xpTrainerPerHour: 900_000_000,
+    };
+    const { window, element, click, waitFor } = await mountHub(t, fixture);
+
+    // 1) #effGrid tem apenas 3 chips (sem Bolas / captura) e Tempo ativo não repete capturas/abates
+    assert.equal(window.document.querySelectorAll('#effGrid .eff-chip').length, 3);
+    assert.equal(window.document.querySelector('#eBallCap'), null);
+    assert.doesNotMatch(element('#eUptimeSub').textContent, /capturas|abates/i);
+    assert.match(element('#eUptimeSub').textContent, /^desde \d{2}:\d{2}$/);
+
+    // 2) Com ballsThrown === kills e XP treinador === XP pokemon: sem "52 bolas" nem duplicata de XP/h
+    const catchHero1 = element('#heroKpis .hero.catch');
+    assert.doesNotMatch(catchHero1.textContent, /bolas/i);
+    assert.equal(window.document.querySelector('#heroKpis .hero.xp .hero-sub'), null);
+
+    // 3) Na Conta 2 (caidosEnabled: false e XP treinador diferente): mostra "sem arremessar" e mostra XP treinador
+    await click('.acc-tab[data-acc="2"]');
+    await waitFor(() => /sem arremessar/i.test(element('#heroKpis .hero.catch').textContent), 'Hero Capturas avisa sem arremessar');
+    assert.match(element('#eUptimeSub').textContent, /sem arremessar bolas/i);
+    assert.ok(element('#heroKpis .hero.xp .hero-sub'), 'XP treinador diferente aparece no Hero XP/h');
+});
+
+test('Visão geral pareia Pokémon ativo + Desempenho, aba Hunt filtra Automação e espessura da fonte alterna', async (t) => {
+    const { window, element, click, change } = await mountHub(t);
+    const ovCards = Array.from(window.document.querySelectorAll('#tab-overview > .card[data-card]'), (c) => c.dataset.card);
+    assert.equal(ovCards[0], 'poke');
+    assert.equal(ovCards[1], 'perf');
+    assert.equal(window.document.querySelector('#tab-overview #huntSelect'), null);
+    assert.ok(window.document.querySelector('#tab-automation #huntControlCard #huntSelect'));
+
+    await click('[data-subtab="automation"]');
+    await click('#autoCatTabs [data-auto-cat="hunt"]');
+    assert.equal(element('#huntControlCard').classList.contains('auto-cat-hidden'), false);
+    assert.equal(element('#tab-automation [data-card="hunt"]').classList.contains('auto-cat-hidden'), false);
+    assert.equal(element('#tab-automation [data-card="sniper"]').classList.contains('auto-cat-hidden'), true);
+
+    await click('#btnSettings');
+    await click('[data-settings-tab="appearance"]');
+    await change('#fontWeight', 'bold');
+    assert.equal(window.document.documentElement.dataset.fontWeight, 'bold');
+    await change('#fontWeight', 'regular');
+    assert.equal(window.document.documentElement.dataset.fontWeight, undefined);
+});
+
+test('Pokédex por Evolução exibe pendente/★/Shiny Stone e rastreador de Shiny de amigo notifica', async (t) => {
+    const fixture = savedAccounts();
+    fixture[1].gameIntel = {
+        ...fixture[1].gameIntel,
+        evolutionDexReady: [{
+            pokemonId: 901,
+            alvoId: 460,
+            fromName: 'Snover',
+            toName: 'Abomasnow',
+            currentLevel: 752,
+            requiredLevel: 3000,
+            ready: false,
+            shiny: true,
+            stoneNeeded: 'Shiny Leaf Stone',
+        }],
+    };
+    fixture[1].recentShinies = [{ ts: 1000, trainer: 'outro', name: 'Caterpie', level: 10, egg: false }];
+    const { window, element, click, change, waitFor, snapshots } = await mountHub(t, fixture);
+
+    const dexBox = element('#evolutionDexBox');
+    assert.match(dexBox.textContent, /1 pendente/);
+    assert.match(dexBox.textContent, /★/);
+    assert.match(dexBox.textContent, /Shiny Leaf Stone/);
+    assert.equal(dexBox.querySelector('button[data-evo-poke="901"]').disabled, true);
+
+    await click('#btnSettings');
+    await click('[data-settings-tab="notifications"]');
+    await change('#friendShinyInput', 'AmigoVip', 'input');
+    await click('#btnFriendShinyAdd');
+    assert.match(element('#friendShinyList').textContent, /AmigoVip/);
+    await click('#automationSettings button[aria-label="Fechar configurações"]');
+
+    snapshots[1].recentShinies = [
+        { ts: 2000, trainer: 'AmigoVip', name: 'Charizard', level: 500, egg: false },
+        ...fixture[1].recentShinies,
+    ];
+    await window.__hubTest.pollSnapshots();
+    await waitFor(() => /Shiny de amigo: AmigoVip/i.test(element('#toastStack').textContent), 'toast especial de shiny de amigo');
 });
