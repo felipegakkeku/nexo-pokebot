@@ -23,6 +23,7 @@ import {
     checkTwitchLiveBatch,
     stepTwitchChannel,
     stepKickChannel,
+    recheckKickFollow,
     runLiveCycle,
     mergeGameWsMessage,
     parseRetryAfterMs,
@@ -1315,6 +1316,57 @@ test('live: stepTwitchChannel registra evento de coleta em stepEvents sem exige 
         assert.equal(ctx.state.stats.liveChestsClaimed, 1);
         assert.ok(ctx.state.stepEvents.some((ev) => /patopapao/.test(ev) && /caixinha \+50/i.test(ev)));
         assert.ok(ctx.state.stepEvents.every((ev) => !/exige clique/i.test(ev)));
+    } finally {
+        liveRewards.dispose(ctx);
+    }
+});
+
+test('live: stepKickChannel consulta /me para status de follow e recheckKickFollow atualiza para true', async () => {
+    liveRewards.dispose();
+    let isFollowing = false;
+    let meCalls = 0;
+    const fakeWs = { readyState: 1, send() {}, close() { this.readyState = 3; } };
+    const mockFetch = async (url) => {
+        if (url.endsWith('/info')) return { ok: true, status: 200, json: async () => ({ id: 91, livestream: { id: 92, is_live: true, vod_id: 93 } }) };
+        if (url.includes('/viewer/v1/token')) return { ok: true, status: 200, json: async () => ({ data: { token: 'vtok' } }) };
+        if (url.endsWith('/me')) {
+            meCalls += 1;
+            return { ok: true, status: 200, json: async () => ({ is_following: isFollowing }) };
+        }
+        if (url.endsWith('/points')) return { ok: true, status: 200, json: async () => ({ data: { points: 100 } }) };
+        if (url.endsWith('/rewards')) return { ok: true, status: 200, json: async () => ({ data: [] }) };
+        return { ok: false, status: 404 };
+    };
+    const ctx = {
+        CONFIG: { live: { enabled: true, watchKick: true, autoRedeem: false, kickToken: 'ktok' } },
+        state: {
+            running: true,
+            liveGameData: { twitch: null, kick: null, skew: 0 },
+            liveStatus: { twitch: {}, kick: {} },
+            liveKickFollowing: {},
+            stats: { liveMinutesWatched: 0, liveChestsClaimed: 0, liveRewardsRedeemed: 0 },
+        },
+        net: { fetch: mockFetch, createWebSocket: () => fakeWs },
+    };
+    try {
+        const st1 = await stepKickChannel(ctx, 'biscoitao', { token: 'ktok', force: false });
+        assert.equal(st1.following, false);
+        assert.equal(ctx.state.liveKickFollowing.biscoitao, false);
+        assert.equal(meCalls, 1);
+
+        // Segunda chamada dentro do TTL usa cache sem bater em /me novamente
+        await stepKickChannel(ctx, 'biscoitao', { token: 'ktok', force: false });
+        assert.equal(meCalls, 1);
+
+        // Usuario seguiu no popup do Hub -> recheckKickFollow forca leitura e atualiza
+        isFollowing = true;
+        const re = await recheckKickFollow(ctx, 'biscoitao', 'ktok');
+        assert.equal(re.ok, true);
+        assert.equal(re.following, true);
+        assert.equal(re.prevFollowing, false);
+        assert.equal(ctx.state.liveKickFollowing.biscoitao, true);
+        assert.equal(ctx.state.liveStatus.kick.biscoitao.following, true);
+        assert.equal(meCalls, 2);
     } finally {
         liveRewards.dispose(ctx);
     }

@@ -45,11 +45,11 @@
             const raw = Number(n);
             if (!Number.isFinite(raw) || raw === 0) return '0';
             const a = Math.abs(raw);
-            if (a >= 1e12) return `${(raw / 1e12).toFixed(2).replace('.', ',')} tri`;
-            if (a >= 1e9) return `${(raw / 1e9).toFixed(2).replace('.', ',')} bi`;
-            if (a >= 1e6) return `${(raw / 1e6).toFixed(a >= 1e7 ? 1 : 2).replace('.', ',')} mi`;
-            if (a >= 1e4) return `${Math.round(raw / 1e3)} mil`;
-            if (a >= 1e3) return `${(raw / 1e3).toFixed(1).replace('.', ',')} mil`;
+            if (a >= 1e12) return `${(raw / 1e12).toFixed(2).replace('.', ',')}T`;
+            if (a >= 1e9) return `${(raw / 1e9).toFixed(2).replace('.', ',')}B`;
+            if (a >= 1e6) return `${(raw / 1e6).toFixed(a >= 1e7 ? 1 : 2).replace('.', ',')}M`;
+            if (a >= 1e4) return `${Math.round(raw / 1e3)}k`;
+            if (a >= 1e3) return `${(raw / 1e3).toFixed(1).replace('.', ',')}k`;
             const rounded = Math.round(raw);
             return rounded === 0 ? '0' : String(rounded);
         },
@@ -87,6 +87,11 @@
     const fmtCompact = (n) => getMetrics().fmtCompact(n);
     const signed = (n) => getMetrics().signedCompact(n);
     const normalizeMetrics = (st) => getMetrics().normalizeAccountMetrics(st);
+    function goldSessHtml(st) {
+        const net = Number(st?.netGold ?? st?.goldGained ?? 0);
+        const sign = net < 0 ? '-' : '+';
+        return `<span class="sub-ico-wrap" title="Lucro líquido total na sessão">${sign}${IC('coins', 'sub-ico')}<b>${fmtCompact(Math.abs(net))}</b></span>`;
+    }
     function relTime(ts) {
         const d = Math.max(0, Date.now() - Number(ts || 0));
         if (d < 45_000) return 'agora';
@@ -238,13 +243,13 @@
         const shPct = m.shiniesSeen > 0 ? Math.round((m.shiniesCaptured / m.shiniesSeen) * 100) : 0;
         return `
           <div class="hero xp" title="XP do Pokémon por hora desde o início da sessão. A curva mostra o ritmo, atualizada a cada 10 s.">
-            <div class="hero-top"><span class="hero-lbl">${IC('zap')}XP por hora</span>${trendHtml(trendOf(acc, 'xpRate'))}<span class="hero-meta">Ses. <b>${fmtCompact(st.xpGained)}</b></span></div>
-            <div class="hero-main"><span class="hero-val">${fmtCompact(m.xpPerHour)}</span><span class="hero-sub">Treinador ${fmtCompact(st.xpTrainerPerHour)}/h</span></div>
+            <div class="hero-top"><span class="hero-lbl">${IC('zap')}XP por hora</span>${trendHtml(trendOf(acc, 'xpRate'))}<span class="hero-meta" title="XP total ganho na sessão">Total <b>${fmtCompact(st.xpGained)}</b></span></div>
+            <div class="hero-main"><span class="hero-val">${fmtCompact(m.xpPerHour)}</span><span class="hero-sub" title="XP do treinador por hora">${IC('user', 'sub-ico')}${fmtCompact(st.xpTrainerPerHour)}/h</span></div>
             ${graph('xpRate', 'xp')}
           </div>
           <div class="hero gold ${gold < 0 ? 'neg' : 'pos'}" title="Ouro ganho menos o gasto em itens, por hora.">
-            <div class="hero-top"><span class="hero-lbl">${IC('coins')}Lucro por hora</span>${trendHtml(trendOf(acc, 'goldRate'))}<span class="hero-meta">Ses. <b>${signed(Number(st.netGold ?? st.goldGained ?? 0))}</b></span></div>
-            <div class="hero-main"><span class="hero-val">${signed(gold)}</span>${Number(st.spentGold || 0) > 0 ? `<span class="hero-sub">-${fmtCompact(st.spentGold)} gasto</span>` : ''}</div>
+            <div class="hero-top"><span class="hero-lbl">${IC('coins')}Lucro por hora</span>${trendHtml(trendOf(acc, 'goldRate'))}<span class="hero-meta">${goldSessHtml(st)}</span></div>
+            <div class="hero-main"><span class="hero-val">${signed(gold)}</span>${Number(st.spentGold || 0) > 0 ? `<span class="hero-sub" title="Gasto em itens na sessão">-${IC('coins', 'sub-ico')}${fmtCompact(st.spentGold)}</span>` : ''}</div>
             ${graph('goldRate', gold < 0 ? 'neg' : 'gold')}
           </div>
           <div class="hero catch" title="Capturas na sessão e taxa de capturas por abate. A curva mostra a taxa de capturas por abate da sessão, atualizada a cada 10 s.">
@@ -801,10 +806,10 @@
             return `${String(h).padStart(2, '0')}:${String(mMin).padStart(2, '0')}:${String(sc).padStart(2, '0')}`;
         };
         setText('xp', fmtCompact(m.xpPerHour));
-        setHtml('xpSess', `Ses. <b>${fmtCompact(st.xpGained)}</b>`);
+        setHtml('xpSess', `<span title="XP total ganho na sessão">Total <b>${fmtCompact(st.xpGained)}</b></span>`);
         setHtml('xpTr', `<span class="sub-ico-wrap" title="XP do treinador por hora">${IC('user', 'sub-ico')}${fmtCompact(st.xpTrainerPerHour)}/h</span>`);
         setText('gold', signed(m.netGoldPerHour));
-        setHtml('goldSess', `Ses. <b>${signed(Number(st.netGold ?? st.goldGained ?? 0))}</b>`);
+        setHtml('goldSess', goldSessHtml(st));
         setHtml('goldSpent', Number(st.spentGold || 0) > 0 ? `<span class="sub-ico-wrap" title="Gasto em itens na sessão">-${IC('coins', 'sub-ico')}${fmtCompact(st.spentGold)}</span>` : '');
         host.querySelector('.sl-kpi.gold').classList.toggle('neg', m.netGoldPerHour < 0);
         const slCapPctVal = m.kills > 0 ? `${String(Number(m.capturePerKillPct.toFixed(1))).replace('.', ',')}%` : '-';
@@ -2245,7 +2250,7 @@
         cTopCatchPreferEasyStage: 'No foco Mais rápido, usa o estágio mais fácil para desempatar hunts do mesmo nível. Nos outros focos, prioriza o estágio mais fácil na rota.',
         cLives: 'Assiste Twitch e Kick em protocolo leve (sem vídeo, ~40 lives para 4 contas) e resgata as recompensas.',
         cLiveStreak: 'Assiste os primeiros 15 min de cada live no player real da Twitch, invisível, em 160p e sem som, para contar a sequência.',
-        cLiveFollow: 'Segue os canais das lives para liberar as recompensas que pedem follow.',
+        cLiveFollow: 'Segue automaticamente na Twitch e avisa quais canais da Kick ainda faltam seguir para abrir com 1 clique pelo Hub.',
         cLiveSmart: 'Aplica a meta de forma independente na Kick e na Twitch: cada plataforma completa os próprios buffs na ordem (XP, depois Captura, depois Shiny) sem travar a outra.',
         cLiveSyncPlatforms: 'Opcional: quando marcado junto com o gestor inteligente, faz uma plataforma aguardar a outra bater a meta do buff atual antes de avançar para o próximo.',
         cEconomy: 'Corta o feed de campo no servidor no modo Headless. Economiza banda, mas o bot passa a achar os caídos pelos eventos de batalha e pode perder alguns. No jogo embutido, prefira o Modo Economia visual do jogo.',
@@ -3074,13 +3079,13 @@
         let body = '';
         if (id === 'xp') {
             title = `XP do Pokémon por hora desde o início da sessão. Treinador: +${fmtCompact(st.xpTrainerGained || 0)} (${fmtCompact(st.xpTrainerPerHour)}/h).`;
-            body = top('zap', 'XP/h', `${trendHtml(trendOf(acc, 'xpRate'))}<span class="hero-meta">Ses. <b>${fmtCompact(st.xpGained)}</b></span>`)
+            body = top('zap', 'XP/h', `${trendHtml(trendOf(acc, 'xpRate'))}<span class="hero-meta" title="XP total ganho na sessão">Total <b>${fmtCompact(st.xpGained)}</b></span>`)
                 + `<div class="hero-main"><span class="hero-val">${fmtCompact(m.xpPerHour)}</span><span class="hero-sub" title="XP do treinador por hora">${IC('user', 'sub-ico')}${fmtCompact(st.xpTrainerPerHour)}/h</span></div>`
                 + graph('xpRate', 'xp');
         } else if (id === 'gold') {
             tone = `gold ${m.netGoldPerHour < 0 ? 'neg' : 'pos'}`;
             title = `Ouro ganho menos o gasto em itens, por hora. Bruto: +${fmtCompact(st.goldGained || 0)} · Gasto: ${fmtCompact(st.spentGold || 0)}.`;
-            body = top('coins', 'Lucro/h', `${trendHtml(trendOf(acc, 'goldRate'))}<span class="hero-meta">Ses. <b>${signed(Number(st.netGold ?? st.goldGained ?? 0))}</b></span>`)
+            body = top('coins', 'Lucro/h', `${trendHtml(trendOf(acc, 'goldRate'))}<span class="hero-meta">${goldSessHtml(st)}</span>`)
                 + `<div class="hero-main"><span class="hero-val">${signed(m.netGoldPerHour)}</span>${Number(st.spentGold || 0) > 0 ? `<span class="hero-sub" title="Gasto em itens na sessão">-${IC('coins', 'sub-ico')}${fmtCompact(st.spentGold)}</span>` : ''}</div>`
                 + graph('goldRate', m.netGoldPerHour < 0 ? 'neg' : 'gold');
         } else if (id === 'catch') {

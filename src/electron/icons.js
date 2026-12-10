@@ -1357,21 +1357,21 @@
             .....oooooo.....
         `,
         coins: `
-            .....oooooo.....
-            ...ooyyyyyyoo...
-            ..oyYyyyyyppao..
-            .oyYypppppppaao.
-            .oyypoooooopaao.
-            .oyypoYyyppaaao.
-            .oyypoYyyppaaao.
-            ..oyypooyppaaao.
-            ..ooyyppppaaooo.
-            .ooyyyypppaaaao.
-            .oyYyyyypppaaao.
-            .oyppoooooopaao.
-            ..oyppppppaaao..
-            ...oopppaaaao...
-            ....oobbbboo....
+            ....oooooooo....
+            ..ooyYYYYyyooo..
+            .oyYyyyyyyppaoo.
+            .oyYppYYypppaao.
+            oyyppYwwYpppaaao
+            oyyppYwwYpppaaao
+            oyyppYwwYpppaaao
+            oyyppYwwYpppaaao
+            oyyppYwwYpppaaao
+            oyyppYyyYpppaaao
+            .oypppppppaaaao.
+            .ooyppppaaaaaoo.
+            ..oobbaaaaaaoo..
+            ...oobbbbbboo...
+            ....oooooooo....
             ................
         `,
         zap: `

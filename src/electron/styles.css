@@ -1292,6 +1292,15 @@ select:focus, input:focus, textarea:focus {
   background: color-mix(in srgb, var(--green) 34%, transparent);
   color: var(--ok-text);
 }
+.btn.kick-follow-btn {
+  border-color: color-mix(in srgb, var(--sem-kick) 55%, transparent);
+  background: color-mix(in srgb, var(--sem-kick) 16%, transparent);
+  color: var(--sem-kick-text);
+}
+.btn.kick-follow-btn:hover {
+  background: color-mix(in srgb, var(--sem-kick) 28%, transparent);
+  color: var(--sem-kick-text);
+}
 .btn.pix-btn {
   border-color: color-mix(in srgb, var(--sky) 45%, transparent);
   background: color-mix(in srgb, var(--sky) 14%, transparent);
@@ -2337,6 +2346,7 @@ body:has(#activityDock) .toast-stack.pos-top-center {
 .watch-chip.ok { color: var(--ok-text); border-color: color-mix(in srgb, var(--green) 45%, transparent); background: color-mix(in srgb, var(--green) 12%, transparent); }
 .watch-chip.warn { color: var(--warn-text); border-color: color-mix(in srgb, var(--amber) 45%, transparent); background: color-mix(in srgb, var(--amber) 12%, transparent); }
 .watch-chip.follow { color: var(--pink); border-color: color-mix(in srgb, var(--pink) 40%, transparent); background: color-mix(in srgb, var(--pink) 10%, transparent); }
+.watch-chip.unfollow { color: var(--warn-text); border-color: color-mix(in srgb, var(--amber) 48%, transparent); background: color-mix(in srgb, var(--amber) 14%, transparent); }
 @media (prefers-reduced-motion: reduce) { .watch-chip.watching { animation: none; } }
 
 /* ===== Sons de alerta ===== */

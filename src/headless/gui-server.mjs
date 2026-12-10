@@ -146,6 +146,7 @@ import {
     mergeGameWsMessage,
     runLiveCycle,
     refreshTwitchBalances,
+    recheckKickFollow,
     selectChannelsToWatch,
     getPlatformRateLimit,
 } from '../modules/live-rewards.js';
@@ -2396,6 +2397,7 @@ export function createLiveRewardsBridge({
         paused: false,
         liveGameData: { twitch: null, kick: null, skew: 0 },
         liveStatus: { twitch: {}, kick: {} },
+        liveKickFollowing: {},
         stats: {
             liveMinutesWatched: 0,
             liveChestsClaimed: 0,
@@ -2606,6 +2608,11 @@ export function createLiveRewardsBridge({
                     effectiveKinds: resolveChannelRewardKinds(liveCfgView, platform, low),
                     balanceAt: Number(stObj?.balanceAt || 0),
                     watch: platform === 'twitch' ? (liveState.liveWatch?.[low] || null) : null,
+                    following: platform === 'twitch'
+                        ? (typeof liveState.liveWatch?.[low]?.following === 'boolean' ? liveState.liveWatch[low].following : null)
+                        : (typeof liveState.liveKickFollowing?.[low] === 'boolean'
+                            ? liveState.liveKickFollowing[low]
+                            : (typeof stObj?.following === 'boolean' ? stObj.following : null)),
                 });
             };
             const gameList = liveState.liveGameData?.[platform]?.oficiais ?? liveState.liveGameData?.[platform]?.canaisConsultados ?? [];
@@ -2742,12 +2749,29 @@ export function createLiveRewardsBridge({
         return balanceRefreshInFlight;
     };
 
+    const recheckKickFollowChannel = async (slug) => {
+        const low = String(slug || '').trim().toLowerCase();
+        const cfg = getConfig?.() || {};
+        if (!low || !cfg.liveKickToken) return { ok: false, following: null };
+        const prev = liveState.liveKickFollowing?.[low];
+        const res = await recheckKickFollow(liveCtx, low, cfg.liveKickToken);
+        if (typeof res?.following === 'boolean') {
+            if (!liveState.liveKickFollowing) liveState.liveKickFollowing = {};
+            liveState.liveKickFollowing[low] = res.following;
+            if (res.following === true && prev === false) {
+                onLog?.('live', `Lives: agora seguindo ${low} na Kick.`);
+            }
+        }
+        return res;
+    };
+
     return {
         ingestWsMessage,
         runOnce,
         noteChestClaimed,
         noteWatchSession,
         refreshBalances,
+        recheckKickFollow: recheckKickFollowChannel,
         startTimer,
         stopTimer,
         setPaused,
@@ -7187,7 +7211,14 @@ export function createHeadlessController(options = {}) {
     const openLives = async (selectedUrl, { chatOnly = false } = {}) => {
         if (disposed) return false;
         const onlineUrls = liveBridge.officialLiveUrls();
-        const urls = selectedUrl === undefined ? onlineUrls : onlineUrls.filter((url) => url === selectedUrl);
+        const knownChannelUrls = new Set(
+            (liveBridge.getLivesSnapshot().channels || []).map((ch) =>
+                (ch.platform === 'twitch' ? 'https://www.twitch.tv/' : 'https://kick.com/') + ch.channel
+            )
+        );
+        const urls = selectedUrl === undefined
+            ? onlineUrls
+            : (onlineUrls.includes(selectedUrl) || knownChannelUrls.has(selectedUrl) ? [selectedUrl] : []);
         if (!urls.length) {
             pushLog('info', selectedUrl === undefined
                 ? 'Nenhuma live oficial online recebida. Conecte ao Pokeidle e tente quando houver lives.'
@@ -9528,6 +9559,7 @@ export function createHeadlessController(options = {}) {
         getLiveCredentials,
         noteLiveChestClaimed: (channel, source) => liveBridge.noteChestClaimed(channel, source),
         noteLiveWatchSession: (channel, info) => liveBridge.noteWatchSession(channel, info),
+        recheckKickFollow: (slug) => liveBridge.recheckKickFollow(slug),
         getMissedShinies: () => [...missedShinies],
         syncWebviewSession,
         openGame,

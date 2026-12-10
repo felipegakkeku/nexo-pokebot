@@ -34,29 +34,29 @@ test('metrics-format: fmtCompact e signedCompact formatam todas as escalas PT-BR
     assert.equal(fmtCompact(999), '999');
     assert.equal(fmtCompact(-250), '-250');
 
-    assert.equal(fmtCompact(1_000), '1,0 mil');
-    assert.equal(fmtCompact(1_540), '1,5 mil');
-    assert.equal(fmtCompact(9_900), '9,9 mil');
+    assert.equal(fmtCompact(1_000), '1,0k');
+    assert.equal(fmtCompact(1_540), '1,5k');
+    assert.equal(fmtCompact(9_900), '9,9k');
 
-    assert.equal(fmtCompact(10_000), '10 mil');
-    assert.equal(fmtCompact(125_400), '125 mil');
-    assert.equal(fmtCompact(999_000), '999 mil');
+    assert.equal(fmtCompact(10_000), '10k');
+    assert.equal(fmtCompact(125_400), '125k');
+    assert.equal(fmtCompact(999_000), '999k');
 
-    assert.equal(fmtCompact(1_000_000), '1,00 mi');
-    assert.equal(fmtCompact(2_450_000), '2,45 mi');
-    assert.equal(fmtCompact(12_400_000), '12,4 mi');
-    assert.equal(fmtCompact(999_000_000), '999,0 mi');
+    assert.equal(fmtCompact(1_000_000), '1,00M');
+    assert.equal(fmtCompact(2_450_000), '2,45M');
+    assert.equal(fmtCompact(12_400_000), '12,4M');
+    assert.equal(fmtCompact(999_000_000), '999,0M');
 
-    assert.equal(fmtCompact(1_000_000_000), '1,00 bi');
-    assert.equal(fmtCompact(3_750_000_000), '3,75 bi');
-    assert.equal(fmtCompact(2_500_000_000_000), '2,50 tri');
+    assert.equal(fmtCompact(1_000_000_000), '1,00B');
+    assert.equal(fmtCompact(3_750_000_000), '3,75B');
+    assert.equal(fmtCompact(2_500_000_000_000), '2,50T');
 
     assert.equal(signedCompact(0), '+0');
     assert.equal(signedCompact(Number.NaN), '+0');
-    assert.equal(signedCompact(1_500), '+1,5 mil');
-    assert.equal(signedCompact(-1_500), '-1,5 mil');
-    assert.equal(signedCompact(12_400_000), '+12,4 mi');
-    assert.equal(signedCompact(-2_500_000), '-2,50 mi');
+    assert.equal(signedCompact(1_500), '+1,5k');
+    assert.equal(signedCompact(-1_500), '-1,5k');
+    assert.equal(signedCompact(12_400_000), '+12,4M');
+    assert.equal(signedCompact(-2_500_000), '-2,50M');
 });
 
 test('metrics-format: normalizeAccountMetrics aplica fallbacks canonicos consistentes', () => {
@@ -235,7 +235,7 @@ test('minihud: respeita ordem salva, usa nexoMetrics e renderiza .mh-status-pill
     const row1 = rows[1];
     assert.ok(row1.classList.contains('ok'), 'linha ativa mantem classe .ok');
     const vals1 = [...row1.querySelectorAll('.mh-val')].map((el) => el.textContent);
-    assert.deepEqual(vals1, ['12,4 mi', '-2,50 mi', '★2']);
+    assert.deepEqual(vals1, ['12,4M', '-2,50M', '★2']);
     assert.equal(row1.querySelector('.mh-status-pill'), null);
 
     // Conta 4 (erro): preserva .err e mostra .mh-status-pill
@@ -243,7 +243,7 @@ test('minihud: respeita ordem salva, usa nexoMetrics e renderiza .mh-status-pill
     assert.ok(row4.classList.contains('err'), 'linha em erro mantem classe .err');
     assert.equal(row4.querySelector('.mh-status-pill')?.textContent, 'Erro');
 
-    assert.equal(window.document.getElementById('mhTotal').textContent, '1c · 12,4 mi XP/h · -2,50 mi ouro/h · ★2');
+    assert.equal(window.document.getElementById('mhTotal').textContent, '1c · 12,4M XP/h · -2,50M ouro/h · ★2');
 
     window.close();
 });

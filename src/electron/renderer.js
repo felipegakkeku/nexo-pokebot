@@ -3849,6 +3849,23 @@ function fmtAgo(ts) {
 
 // Chip da linha do canal: sequencia no player real e se a conta segue o canal
 function buildWatchChip(ch) {
+    if (ch.platform === 'kick') {
+        if (ch.following === true) {
+            const chip = document.createElement('span');
+            setClass(chip, 'watch-chip follow');
+            setText(chip, '♥ Seguindo');
+            chip.title = 'Esta conta segue o canal na Kick.';
+            return chip;
+        }
+        if (ch.following === false) {
+            const chip = document.createElement('span');
+            setClass(chip, 'watch-chip unfollow');
+            setText(chip, 'Sem follow');
+            chip.title = 'Esta conta ainda não segue este canal na Kick.';
+            return chip;
+        }
+        return null;
+    }
     const w = ch.watch;
     if (ch.platform !== 'twitch' || !w) return null;
     const chip = document.createElement('span');
@@ -4050,6 +4067,14 @@ function renderLives(lv) {
                 chestBtn.title = 'Resgata a caixinha +50 direto daqui, sem abrir o chat. Se a Twitch recusar, abre o chat leve como plano B.';
                 chestBtn.onclick = () => void claimTwitchChest(ch.channel, activeAccount, chestBtn);
                 row.append(chestBtn);
+            }
+            if (ch.platform === 'kick' && ch.following === false) {
+                const followBtn = document.createElement('button');
+                setClass(followBtn, 'btn sm kick-follow-btn');
+                setText(followBtn, 'Seguir');
+                followBtn.title = 'Abre o canal da Kick no Hub para você clicar em Seguir. Ao fechar, o status atualiza sozinho.';
+                followBtn.onclick = () => void sendAction('follow-kick', { channel: ch.channel });
+                row.append(followBtn);
             }
             if (lv.officialUrls?.includes(url)) {
                 for (const [title, action] of [['Abrir chat', 'open-live-chat'], ['Abrir live', 'open-lives']]) {
@@ -4834,6 +4859,7 @@ function processActivityToasts(allSnaps) {
                 lastRareKey: maxRareKey,
                 lastDropKey: maxDropKey,
                 manualChests: initChests,
+                notifiedKickUnfollowed: new Set(),
                 voteReady: Boolean(snap.vote?.available),
                 lastOwnShinyTs: Number(snap.ownShinies?.[0]?.ts || 0),
                 lastColCatchTs: Number(snap.collectionCatches?.[0]?.ts || 0),
@@ -4888,6 +4914,45 @@ function processActivityToasts(allSnaps) {
                 }
             }
             base.manualChests = curChests;
+
+            if (snap.config?.liveEnabled !== false && snap.config?.liveWatchKick !== false && snap.config?.liveAutoFollow !== false) {
+                if (!base.notifiedKickUnfollowed) base.notifiedKickUnfollowed = new Set();
+                const kickChannels = (snap.lives?.channels || []).filter((c) => c.platform === 'kick');
+                for (const c of kickChannels) {
+                    if (c.following === true) base.notifiedKickUnfollowed.delete(c.channel);
+                }
+                const newlyUnfollowed = kickChannels
+                    .filter((c) => c.live && c.following === false && !base.notifiedKickUnfollowed.has(c.channel))
+                    .map((c) => c.channel);
+                if (newlyUnfollowed.length > 0) {
+                    for (const ch of newlyUnfollowed) base.notifiedKickUnfollowed.add(ch);
+                    if (newlyUnfollowed.length === 1) {
+                        const ch = newlyUnfollowed[0];
+                        showToast({
+                            kind: 'warn',
+                            title: `Kick · Sem follow · ${accLabel}`,
+                            text: `Ainda não segue ${ch} na Kick.`,
+                            account: acc,
+                            actionLabel: 'Seguir agora',
+                            event: 'liveInfo',
+                            dedupeId: `kick-follow:${acc}:${ch}`,
+                            onClick: () => void sendAction('follow-kick', { channel: ch }, acc),
+                        });
+                    } else {
+                        const preview = newlyUnfollowed.slice(0, 4).join(', ') + (newlyUnfollowed.length > 4 ? ` (+${newlyUnfollowed.length - 4})` : '');
+                        showToast({
+                            kind: 'warn',
+                            title: `Kick · ${newlyUnfollowed.length} canais sem follow · ${accLabel}`,
+                            text: `Ainda não segue na Kick: ${preview}.`,
+                            account: acc,
+                            actionLabel: 'Abrir Lives',
+                            event: 'liveInfo',
+                            dedupeId: `kick-follow:${acc}:batch`,
+                            onClick: () => { selectAccount(acc); setSubtab('lives'); },
+                        });
+                    }
+                }
+            }
 
             const voteReadyNow = Boolean(snap.vote?.available);
             if (voteReadyNow && !base.voteReady) {

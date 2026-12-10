@@ -1209,6 +1209,32 @@ async function seedTwitchCookiesInPartition(acc, creds) {
     }
 }
 
+async function seedKickCookiesInPartition(acc, creds) {
+    if (!creds?.kickToken) return;
+    const ses = session.fromPartition(`persist:conta${acc}`);
+    const exp = Math.floor(Date.now() / 1000) + 180 * 86400;
+    const raw = String(creds.kickToken).trim();
+    const encoded = encodeURIComponent(raw);
+    try {
+        const existing = await ses.cookies.get({ domain: 'kick.com', name: 'session_token' });
+        if (!existing.some((c) => c.value === raw || c.value === encoded)) {
+            await ses.cookies.set({
+                url: 'https://kick.com',
+                domain: '.kick.com',
+                path: '/',
+                name: 'session_token',
+                value: encoded,
+                secure: true,
+                httpOnly: false,
+                sameSite: 'lax',
+                expirationDate: exp,
+            });
+        }
+    } catch {
+        // segue mesmo se o cookie ja existir em outro formato
+    }
+}
+
 function createCompactActionPopup({ key, account, title, width, height, url, allowedPopupHosts = [], onClosed = null }) {
     const existing = actionPopups.get(key);
     if (existing && !existing.isDestroyed()) {
@@ -1325,6 +1351,30 @@ async function openEmbeddedTwitchChestPopup(acc, rawChannel) {
         allowedPopupHosts: [/(?:^|\.)twitch\.tv$/i],
         onClosed: () => {
             controller.triggerAction('run-lives');
+        },
+    });
+    return true;
+}
+
+async function openEmbeddedKickFollowPopup(acc, rawChannel) {
+    const entry = servers.get(acc);
+    if (!entry) return false;
+    const channel = String(rawChannel || '').trim().toLowerCase();
+    if (!/^[a-z0-9_-]{1,64}$/.test(channel)) return false;
+    const { controller } = entry.instance;
+    const creds = controller.getLiveCredentials?.() || {};
+    await seedKickCookiesInPartition(acc, creds);
+
+    createCompactActionPopup({
+        key: `kick-follow:${acc}:${channel}`,
+        account: acc,
+        title: `Seguir na Kick · ${channel} (Conta ${acc})`,
+        width: 520,
+        height: 720,
+        url: `https://kick.com/${encodeURIComponent(channel)}`,
+        allowedPopupHosts: [/(?:^|\.)(?:kick\.com|google\.com|gstatic\.com|apple\.com|cloudflare\.com)$/i],
+        onClosed: () => {
+            void controller.recheckKickFollow?.(channel);
         },
     });
     return true;
@@ -2706,6 +2756,8 @@ function registerIpcHandlers() {
             ok = await openEmbeddedVotePopup(acc);
         } else if (act === 'open-twitch-chest-embedded') {
             ok = await openEmbeddedTwitchChestPopup(acc, payload.channel);
+        } else if (act === 'follow-kick') {
+            ok = await openEmbeddedKickFollowPopup(acc, payload.channel);
         } else if (act === 'claim-twitch-chest') {
             const res = await claimTwitchChestFromHud(acc, payload.channel);
             const snapshots = snapshotsAfterAction();

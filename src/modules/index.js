@@ -36,6 +36,7 @@ export {
     checkTwitchLiveBatch,
     stepTwitchChannel,
     stepKickChannel,
+    recheckKickFollow,
     syncChannelsFromModal,
     runLiveCycle,
 } from './live-rewards.js';
