@@ -3272,6 +3272,11 @@ function renderConfigCards() {
     }
     if (isPanelVisible($('trainerCard'))) renderTrainerCard(data, acc);
     if (isPanelVisible($('sniperCard'))) renderSniperCard(data, acc);
+    if (isPanelVisible($('advisorCard')) || isPanelVisible($('cDropRoute'))) {
+        const advChk = $('cAdvisorEnabled');
+        if (advChk) advChk.checked = data.config?.advisorEnabled !== false;
+        renderDropRouting(data.advisor, data.config || {});
+    }
     if (isPanelVisible($('auctionCard') || $('auctionLot')?.closest('.card') || $('tab-automation'))) {
         renderAuctionCard(data.auction, acc);
     }
@@ -7858,17 +7863,17 @@ function wireEvents() {
     // Sniper do Mercado
     $('cSniperEnabled')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { sniperEnabled: ev.target.checked } }));
     $('cSniperHideLotteryPopup')?.addEventListener('change', (ev) => applyConfigTo(configAccount(), { sniperHideLotteryPopup: ev.target.checked }));
-    $('cAdvisorEnabled')?.addEventListener('change', (ev) => sendAction('set-config', { config: { advisorEnabled: ev.target.checked } }));
-    $('cDropRoute')?.addEventListener('change', (ev) => sendAction('set-config', { config: { dropRouteEnabled: ev.target.checked } }));
-    $('cDropSellMarket')?.addEventListener('change', (ev) => sendAction('set-config', { config: { dropSellMarket: ev.target.checked } }));
+    $('cAdvisorEnabled')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { advisorEnabled: ev.target.checked } }));
+    $('cDropRoute')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { dropRouteEnabled: ev.target.checked } }));
+    $('cDropSellMarket')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { dropSellMarket: ev.target.checked } }));
     for (const [id, key] of DROP_FIELDS) {
         $(id)?.addEventListener('change', (ev) => {
             const n = Number(ev.target.value);
-            if (Number.isFinite(n)) sendAction('set-config', { config: { [key]: n } });
+            if (Number.isFinite(n)) sendConfigAction('set-config', { config: { [key]: n } });
         });
     }
     for (const [id, key] of DROP_SELECTS) {
-        $(id)?.addEventListener('change', (ev) => sendAction('set-config', { config: { [key]: ev.target.value } }));
+        $(id)?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { [key]: ev.target.value } }));
     }
     const rerenderAdvisor = () => {
         lastAdvisorSig = '';

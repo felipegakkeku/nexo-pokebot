@@ -520,6 +520,86 @@ test('botão de cópia no card do Sniper copia apenas o Sniper sem sobrescrever 
     assert.equal(snapshots[3].config.sniperRules[0].boughtQty, 0);
 });
 
+test('cópia inclui Treinador (sem fila), Consultor/Drops e extras portáteis, nunca copia segredos e limpa rascunho no destino', async (t) => {
+    const fixture = savedAccounts();
+    fixture[2].config = {
+        ...fixture[2].config,
+        shinyBall: 'master',
+        liveAutoClaimChest: true,
+        liveTwitchToken: 'secret-token-acc2',
+        liveKickToken: 'secret-kick-acc2',
+        browserProfile: 'Profile 9',
+        targetHuntSlug: 'sinnoh-buizel',
+        trainerEnabled: true,
+        trainerUseTeamSlots: true,
+        trainerTeamPullCollection: true,
+        trainerTeamTargetLevel: 400,
+        trainerAutoEvolve: true,
+        trainerMode: 'sequential',
+        trainerStepLevels: 75,
+        trainerQueue: [{ pokemonId: 999, targetLevel: 500 }],
+        advisorEnabled: true,
+        dropRouteEnabled: true,
+        dropRouteMode: 'auto',
+        dropKeepNota: 3.5,
+        dropKeepFinalMult: 0,
+        dropRest: 'vender',
+        dropNotifyCategories: ['outland', 'boss'],
+    };
+    fixture[1].config = {
+        ...fixture[1].config,
+        liveTwitchToken: 'secret-token-acc1',
+        browserProfile: 'Default',
+        targetHuntSlug: 'kanto-1',
+        trainerQueue: [{ pokemonId: 111, targetLevel: 200 }],
+    };
+    const { element, click, change, waitFor, snapshots } = await mountHub(t, fixture);
+
+    await click('#btnSettings');
+    // Cria um rascunho pendente na Conta 1 antes de trocar para Conta 2
+    await change('#cReserve', '99999');
+    await change('#automationSettingsAccount', '2');
+    // Edita Destino de Drops na Conta 2 dentro das Configuracoes -> deve salvar na Conta 2, nao na Conta 1
+    await change('#cDropKeepNota', '4.2');
+    await waitFor(() => snapshots[2].config.dropKeepNota === 4.2, 'dropKeepNota salvo na conta em edicao (2)');
+    assert.notEqual(snapshots[1].config.dropKeepNota, 4.2);
+
+    await click('#btnCopyCfg');
+    assert.ok(element('#copyConfigDialog').open);
+    assert.equal(element('#copyIncludeGeneral').checked, true);
+    assert.equal(element('#copyIncludeTrainer').checked, true);
+    assert.equal(element('#copyIncludeDrops').checked, true);
+    assert.equal(element('#copyIncludeSniper').checked, false);
+
+    // Botao "Marcar todas" marca todos os destinos e muda para "Desmarcar todas"
+    await click('#btnCopySelectAll');
+    assert.equal(element('[data-copy-account="1"]').checked, true);
+    assert.equal(element('[data-copy-account="3"]').checked, true);
+    assert.equal(element('[data-copy-account="4"]').checked, true);
+    assert.equal(element('#btnCopySelectAll').textContent, 'Desmarcar todas');
+
+    await click('#btnConfirmCfgCopy');
+    await waitFor(() => /Copiado/i.test(element('#copyConfigStatus').textContent), 'cópia completa concluída');
+
+    // Conta 1 recebeu geral + extras + Treinador + Drops, preservando segredos e fila proprios
+    assert.equal(snapshots[1].config.minGoldReserve, 2000);
+    assert.equal(snapshots[1].config.shinyBall, 'master');
+    assert.equal(snapshots[1].config.liveAutoClaimChest, true);
+    assert.equal(snapshots[1].config.trainerEnabled, true);
+    assert.equal(snapshots[1].config.trainerTeamPullCollection, true);
+    assert.equal(snapshots[1].config.trainerTeamTargetLevel, 400);
+    assert.equal(snapshots[1].config.trainerMode, 'sequential');
+    assert.equal(snapshots[1].config.dropRouteEnabled, true);
+    assert.equal(snapshots[1].config.dropRouteMode, 'auto');
+    assert.equal(snapshots[1].config.dropKeepNota, 4.2);
+    assert.equal(snapshots[1].config.dropRest, 'vender');
+    assert.deepEqual(Array.from(snapshots[1].config.dropNotifyCategories), ['outland', 'boss']);
+    assert.equal(snapshots[1].config.liveTwitchToken, 'secret-token-acc1', 'nunca sobrescreve token Twitch');
+    assert.equal(snapshots[1].config.browserProfile, 'Default', 'nunca sobrescreve perfil de navegador');
+    assert.equal(snapshots[1].config.targetHuntSlug, 'kanto-1', 'nunca sobrescreve hunt alvo');
+    assert.deepEqual(Array.from(snapshots[1].config.trainerQueue), [{ pokemonId: 111, targetLevel: 200 }], 'nunca sobrescreve fila de Pokemon');
+});
+
 test('ações da Grade conectam, reconectam, retomam e abrem o jogo da conta indicada', async (t) => {
     const fixture = savedAccounts();
     fixture[1].status = 'disconnected';

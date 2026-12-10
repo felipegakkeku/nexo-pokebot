@@ -2303,10 +2303,12 @@
         <legend>O que copiar</legend>
         <div id="copyConfigSections">
           <label><input type="checkbox" id="copyIncludeGeneral" checked /> Automação geral (rotinas, limites, objetivo e lives)</label>
+          <label><input type="checkbox" id="copyIncludeTrainer" checked /> <span id="copyTrainerLabel">Treinador automático (Exp. Share, Casas, Equipe e Coleção, sem fila)</span></label>
+          <label><input type="checkbox" id="copyIncludeDrops" checked /> <span id="copyDropsLabel">Consultor de Economia, Destino dos drops e filtros de alerta</span></label>
           <label><input type="checkbox" id="copyIncludeSniper" /> <span id="copySniperLabel">Sniper do Mercado (regras, reservas e intervalo)</span></label>
         </div>
       </fieldset>
-      <fieldset><legend>Contas de destino</legend><div id="copyConfigTargets"></div></fieldset>
+      <fieldset><legend>Contas de destino <button type="button" class="link-btn" id="btnCopySelectAll">Marcar todas</button></legend><div id="copyConfigTargets"></div></fieldset>
       <div role="status" id="copyConfigStatus" aria-live="polite"></div>
       <div class="copy-settings-actions">
         <button type="button" class="btn" id="btnCancelCfgCopy">Fechar</button>
