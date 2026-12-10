@@ -131,4 +131,7 @@ contextBridge.exposeInMainWorld('pokeHub', {
         ipcRenderer.on('hub:mobile-handoff-paused', fn);
         return () => ipcRenderer.removeListener('hub:mobile-handoff-paused', fn);
     },
+    getGmStatus: () => ipcRenderer.invoke('hub:gm-status'),
+    sendGmAviso: (payload) => ipcRenderer.invoke('hub:gm-send-aviso', payload || {}),
+    syncGmTunnel: () => ipcRenderer.invoke('hub:gm-sync-tunnel'),
 });

@@ -70,6 +70,74 @@
         <button type="button" class="btn sm settings-trigger" id="btnSettings" data-open-settings="automation" data-icon="sliders" aria-haspopup="dialog" aria-controls="automationSettings">Configurações</button>
         <button type="button" class="btn sm eco-btn" id="btnAllHeadless" aria-haspopup="dialog" aria-label="Modo Eco" title="Mover jogos abertos para o modo Eco (segundo plano)" data-icon="leaf">Modo Eco</button>
         <button type="button" class="btn sm mobile-sync-btn" id="btnMobileSync" title="Rodar no celular Android (Termux + Sincronização Wi-Fi com QR Code)">Celular</button>
+        <div class="gm-wrap hidden" id="gmWrap">
+          <button type="button" class="btn sm gm-btn" id="btnGmToggle" aria-expanded="false" aria-controls="gmPopover" title="Painel GM: conexões e avisos globais">
+            <span class="gm-dot" id="gmDot"></span>
+            <span class="gm-tag" data-no-i18n>GM</span>
+            <b class="gm-count" id="gmOnlineBadge">0</b>
+          </button>
+          <div class="gm-popover hidden" id="gmPopover" role="dialog" aria-label="Painel GM">
+            <div class="gm-pop-head">
+              <span class="gm-pop-title">Painel GM</span>
+              <span class="gm-head-right">
+                <span class="gm-pill" id="gmServerPill">Verificando</span>
+                <button type="button" class="btn sm" id="btnGmRefresh">Atualizar</button>
+              </span>
+            </div>
+            <div class="gm-tunnel-warn hidden" id="gmTunnelWarn">
+              <span>Túnel mudou e precisa sincronizar</span>
+              <button type="button" class="btn sm" id="btnGmSyncTunnel">Sincronizar</button>
+            </div>
+            <div class="gm-tabs" role="tablist" aria-label="Abas do painel GM">
+              <button type="button" class="gm-tab active" data-gm-tab="stats" role="tab" aria-selected="true">Conexões</button>
+              <button type="button" class="gm-tab" data-gm-tab="notify" role="tab" aria-selected="false">Enviar aviso</button>
+            </div>
+            <div class="gm-pane" id="gmPaneStats">
+              <div class="gm-kpi-row">
+                <div class="gm-kpi"><span class="gm-kpi-lbl">Online agora</span><b class="gm-kpi-val is-live" id="gmKpiAgora">0</b></div>
+                <div class="gm-kpi"><span class="gm-kpi-lbl">Únicos hoje</span><b class="gm-kpi-val" id="gmKpiUnicos">0</b></div>
+                <div class="gm-kpi"><span class="gm-kpi-lbl">Pico hoje</span><b class="gm-kpi-val" id="gmKpiPico">0</b></div>
+              </div>
+              <div class="gm-meta" id="gmStatsMeta">Conexões hoje: 0</div>
+              <table class="gm-days-table" aria-label="Conexões dos últimos 7 dias">
+                <thead>
+                  <tr><th>Dia</th><th>Pico</th><th>Únicos</th><th>Conexões</th></tr>
+                </thead>
+                <tbody id="gmDaysBody"></tbody>
+              </table>
+            </div>
+            <div class="gm-pane hidden" id="gmPaneNotify">
+              <div class="gm-form">
+                <div class="gm-form-row">
+                  <input type="text" id="gmAvisoTitulo" maxlength="80" value="Nexo PokeBot" placeholder="Título do aviso" aria-label="Título do aviso" />
+                  <select id="gmAvisoTipo" aria-label="Tipo do aviso">
+                    <option value="info">Info</option>
+                    <option value="ok">Sucesso</option>
+                    <option value="aviso">Aviso</option>
+                    <option value="erro">Erro</option>
+                  </select>
+                </div>
+                <textarea id="gmAvisoTexto" rows="3" maxlength="400" placeholder="Mensagem em tempo real para os Hubs conectados..." aria-label="Mensagem do aviso"></textarea>
+                <div class="gm-form-foot">
+                  <span class="gm-chars" id="gmAvisoChars">0/400</span>
+                  <button type="button" class="btn sm primary" id="btnGmSendAviso">Enviar para todos</button>
+                </div>
+                <details class="gm-adv">
+                  <summary>Opções avançadas</summary>
+                  <div class="gm-adv-grid">
+                    <input type="text" id="gmAvisoLink" maxlength="300" placeholder="Link (https://...)" aria-label="Link opcional" />
+                    <input type="text" id="gmAvisoAte" maxlength="10" placeholder="Válido até (AAAA-MM-DD)" aria-label="Validade opcional" />
+                    <input type="text" id="gmAvisoMinVer" maxlength="20" placeholder="Versão mín. (ex: 1.0.28)" aria-label="Versão mínima" />
+                    <input type="text" id="gmAvisoMaxVer" maxlength="20" placeholder="Versão máx. (ex: 1.0.30)" aria-label="Versão máxima" />
+                  </div>
+                </details>
+                <div class="gm-send-status" id="gmSendStatus" role="status"></div>
+              </div>
+              <div class="gm-hist-head">Últimos enviados</div>
+              <ul class="gm-history" id="gmHistoryList"></ul>
+            </div>
+          </div>
+        </div>
         <div class="bell-wrap" id="bellWrap">
           <button type="button" class="top-icon" id="btnBell" aria-expanded="false" aria-controls="bellPopover" aria-label="Notificações" title="Notificações (tecla B)" data-icon="bell"><span class="bell-count hidden" id="bellCount">0</span></button>
           <div class="top-popover bell-popover hidden" id="bellPopover" role="dialog" aria-label="Notificações">

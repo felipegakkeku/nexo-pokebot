@@ -2514,6 +2514,8 @@
             for (const other of Object.keys(POPOVERS)) if (other !== name) setPopover(other, false);
             $('updatePopover')?.classList.add('hidden');
             $('pixPopover')?.classList.add('hidden');
+            $('gmPopover')?.classList.add('hidden');
+            $('btnGmToggle')?.setAttribute('aria-expanded', 'false');
             if (name === 'bell' && !wasOpen) {
                 bellItems = collectAlerts();
                 bellTab = pickBellTab();
@@ -4258,6 +4260,7 @@
         setupAutomationSettings();
         $('btnUpdateToggle')?.addEventListener('click', () => { setPopover('bell', false); setPopover('more', false); });
         $('btnPixToggle')?.addEventListener('click', () => { setPopover('bell', false); setPopover('more', false); });
+        $('btnGmToggle')?.addEventListener('click', () => { setPopover('bell', false); setPopover('more', false); });
         initBellConfig();
         $('bellPopover')?.addEventListener('click', (ev) => {
             const tabBtn = ev.target.closest('[data-bell-tab]');

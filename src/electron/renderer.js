@@ -7309,6 +7309,14 @@ function wireEvents() {
     wireAuctionCard();
     const updPop = $('updatePopover');
     const updToggle = $('btnUpdateToggle');
+    const gmWrap = $('gmWrap');
+    const gmPop = $('gmPopover');
+    const gmToggle = $('btnGmToggle');
+    const setGmOpen = (open) => {
+        if (!gmPop || !gmToggle) return;
+        gmPop.classList.toggle('hidden', !open);
+        gmToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
     const setUpdateOpen = (open) => {
         if (!updPop || !updToggle) return;
         updPop.classList.toggle('hidden', !open);
@@ -7351,6 +7359,7 @@ function wireEvents() {
             ev.stopPropagation();
             const next = pop.classList.contains('hidden');
             setUpdateOpen(false);
+            setGmOpen(false);
             if (next) selectSupportTab((window.nexoI18n?.getLang?.() || 'pt-BR') === 'en' ? 'intl' : 'pix');
             setPixOpen(next);
         });
@@ -7385,6 +7394,7 @@ function wireEvents() {
             ev.stopPropagation();
             const next = updPop.classList.contains('hidden');
             setPixOpen(false);
+            setGmOpen(false);
             setUpdateOpen(next);
         });
         updPop.addEventListener('click', (ev) => ev.stopPropagation());
@@ -7424,14 +7434,186 @@ function wireEvents() {
         });
     }
 
+    if (gmWrap && gmPop && gmToggle && typeof window.pokeHub?.getGmStatus === 'function') {
+        let gmPollTimer = null;
+        let gmRefreshing = false;
+        const fmtGmTime = (isoOrMs) => {
+            if (!isoOrMs) return '-';
+            const d = new Date(isoOrMs);
+            if (Number.isNaN(d.getTime())) return '-';
+            return d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+        };
+        const renderGmData = (st) => {
+            if (!st || st.enabled !== true) {
+                gmWrap.classList.add('hidden');
+                return;
+            }
+            gmWrap.classList.remove('hidden');
+            const agora = Math.max(0, Number(st.agora) || 0);
+            setText($('gmOnlineBadge'), String(agora));
+            const dot = $('gmDot');
+            if (dot) {
+                dot.classList.toggle('on', st.serverOnline === true);
+                dot.classList.toggle('off', st.serverOnline === false);
+            }
+            const pill = $('gmServerPill');
+            if (pill) {
+                pill.classList.toggle('on', st.serverOnline === true);
+                pill.classList.toggle('off', st.serverOnline === false);
+                setText(pill, st.serverOnline === true ? 'Servidor ON' : (st.serverOnline === false ? 'Servidor OFF' : 'Local'));
+            }
+            $('gmTunnelWarn')?.classList.toggle('hidden', !st.tunnelDesincronizado);
+
+            const hoje = st.hoje || { pico: 0, unicos: 0, conexoes: 0 };
+            setText($('gmKpiAgora'), String(agora));
+            setText($('gmKpiUnicos'), String(hoje.unicos || 0));
+            setText($('gmKpiPico'), String(hoje.pico || 0));
+            setText($('gmStatsMeta'), `Conexões hoje: ${hoje.conexoes || 0} · Atualizado: ${fmtGmTime(st.atualizado)}`);
+
+            const tbody = $('gmDaysBody');
+            if (tbody) {
+                const dias = Array.isArray(st.dias) ? st.dias : [];
+                if (!dias.length) {
+                    setHtml(tbody, '<tr><td colspan="4" class="muted">Sem registros ainda.</td></tr>');
+                } else {
+                    setHtml(tbody, dias.map((d) => {
+                        const shortDay = String(d.dia || '').slice(5).split('-').reverse().join('/');
+                        return `<tr><td>${escapeHtml(shortDay || d.dia)}</td><td>${d.pico}</td><td>${d.unicos}</td><td>${d.conexoes}</td></tr>`;
+                    }).join(''));
+                }
+            }
+
+            const hist = $('gmHistoryList');
+            if (hist) {
+                const list = Array.isArray(st.ultimosAvisos) ? st.ultimosAvisos : [];
+                if (!list.length) {
+                    setHtml(hist, '<li class="muted">Nenhum aviso enviado ainda.</li>');
+                } else {
+                    setHtml(hist, list.map((a) => (
+                        `<li><div class="gm-hist-top"><b>${escapeHtml(a.titulo || 'Nexo PokeBot')}</b><span class="gm-hist-time">${escapeHtml(fmtGmTime(a.ts))}</span></div>`
+                        + `<span class="gm-hist-txt">${escapeHtml(a.texto || '')}</span></li>`
+                    )).join(''));
+                }
+            }
+        };
+        const refreshGmStatus = async () => {
+            if (gmRefreshing) return null;
+            gmRefreshing = true;
+            try {
+                const st = await window.pokeHub.getGmStatus();
+                renderGmData(st);
+                return st;
+            } catch {
+                return null;
+            } finally {
+                gmRefreshing = false;
+            }
+        };
+        const selectGmTab = (tab) => {
+            const isNotify = tab === 'notify';
+            $('gmPaneStats')?.classList.toggle('hidden', isNotify);
+            $('gmPaneNotify')?.classList.toggle('hidden', !isNotify);
+            gmPop.querySelectorAll('[data-gm-tab]').forEach((b) => {
+                const on = b.dataset.gmTab === (isNotify ? 'notify' : 'stats');
+                b.classList.toggle('active', on);
+                b.setAttribute('aria-selected', on ? 'true' : 'false');
+            });
+        };
+        gmToggle.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            const next = gmPop.classList.contains('hidden');
+            setPixOpen(false);
+            setUpdateOpen(false);
+            setGmOpen(next);
+            if (next) void refreshGmStatus();
+        });
+        gmPop.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            const tabBtn = ev.target.closest('[data-gm-tab]');
+            if (tabBtn) selectGmTab(tabBtn.dataset.gmTab);
+        });
+        $('btnGmRefresh')?.addEventListener('click', () => {
+            void refreshGmStatus();
+        });
+        $('gmAvisoTexto')?.addEventListener('input', (ev) => {
+            setText($('gmAvisoChars'), `${ev.target.value.length}/400`);
+        });
+        $('btnGmSyncTunnel')?.addEventListener('click', async () => {
+            const btn = $('btnGmSyncTunnel');
+            if (btn) btn.disabled = true;
+            try {
+                const res = await window.pokeHub.syncGmTunnel();
+                if (res?.ok) {
+                    showToast({ kind: 'ok', title: 'Painel GM', text: res.changed ? 'Endereço do túnel atualizado no GitHub.' : 'Túnel já está sincronizado.' });
+                } else {
+                    showToast({ kind: 'warn', title: 'Painel GM', text: res?.error || 'Falha ao sincronizar túnel.' });
+                }
+                await refreshGmStatus();
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        });
+        $('btnGmSendAviso')?.addEventListener('click', async () => {
+            const btn = $('btnGmSendAviso');
+            const statusEl = $('gmSendStatus');
+            const textoEl = $('gmAvisoTexto');
+            const payload = {
+                titulo: $('gmAvisoTitulo')?.value || 'Nexo PokeBot',
+                tipo: $('gmAvisoTipo')?.value || 'info',
+                texto: textoEl?.value || '',
+                link: $('gmAvisoLink')?.value || '',
+                ate: $('gmAvisoAte')?.value || '',
+                versaoMin: $('gmAvisoMinVer')?.value || '',
+                versaoMax: $('gmAvisoMaxVer')?.value || '',
+            };
+            if (btn) btn.disabled = true;
+            if (statusEl) {
+                statusEl.className = 'gm-send-status';
+                setText(statusEl, 'Enviando...');
+            }
+            try {
+                const res = await window.pokeHub.sendGmAviso(payload);
+                if (res?.ok) {
+                    const msg = `Enviado para ${res.conectados} Hub(s) conectado(s).${res.tunnelAtualizado ? ' Túnel atualizado.' : ''}`;
+                    if (statusEl) {
+                        statusEl.className = 'gm-send-status ok';
+                        setText(statusEl, msg);
+                    }
+                    if (textoEl) textoEl.value = '';
+                    setText($('gmAvisoChars'), '0/400');
+                    await refreshGmStatus();
+                } else if (statusEl) {
+                    statusEl.className = 'gm-send-status err';
+                    setText(statusEl, res?.error || 'Falha ao enviar aviso.');
+                }
+            } catch (err) {
+                if (statusEl) {
+                    statusEl.className = 'gm-send-status err';
+                    setText(statusEl, err?.message || 'Erro ao enviar aviso.');
+                }
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        });
+        void refreshGmStatus().then((st) => {
+            if (st?.enabled === true && !gmPollTimer) {
+                gmPollTimer = setInterval(() => {
+                    if (!document.hidden && hubOnScreen !== false) void refreshGmStatus();
+                }, 15_000);
+            }
+        });
+    }
+
     document.addEventListener('click', () => {
         setPixOpen(false);
         setUpdateOpen(false);
+        setGmOpen(false);
     });
     document.addEventListener('keydown', (ev) => {
         if (ev.key === 'Escape') {
             setPixOpen(false);
             setUpdateOpen(false);
+            setGmOpen(false);
         }
     });
 
