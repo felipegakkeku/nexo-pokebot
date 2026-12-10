@@ -174,6 +174,20 @@ const PVP_AFTER_MATCH_MS = 5_000;
 export function applyPvpMessage(pvp, m, nowMs = Date.now()) {
     if (!pvp || !m) return null;
     let note = null;
+    if (Array.isArray(m.time)) {
+        pvp.time = m.time.map(Number).filter(Number.isFinite);
+        pvp.timeLoaded = true;
+    }
+    if (m.casas && typeof m.casas === 'object') {
+        pvp.casas = { ...m.casas };
+    }
+    if (Array.isArray(m.timeSalvo)) {
+        pvp.time = m.timeSalvo.map(Number).filter(Number.isFinite);
+        pvp.timeLoaded = true;
+    }
+    if (m.casasSalvas && typeof m.casasSalvas === 'object') {
+        pvp.casas = { ...m.casasSalvas };
+    }
     if (m.fila && typeof m.fila === 'object') {
         const was = Boolean(pvp.na);
         pvp.na = Boolean(m.fila.na);

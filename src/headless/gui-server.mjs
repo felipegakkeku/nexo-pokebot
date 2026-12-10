@@ -124,6 +124,7 @@ import {
     evaluateTrainerPlan,
     evaluateTrainerTeamRotation,
     evaluateTrainerAutoEvolve,
+    evaluateAutoPvpTeam,
     evaluateSniperSummary,
     evaluateSniperItemListings,
     buildPokemonListingFrame,
@@ -249,6 +250,7 @@ const EDITABLE_CONFIG_KEYS = new Set([
     'ballEconomy',
     'ballMaxGoldPerThrow',
     'pvpQueue',
+    'pvpAutoTeam',
     'pvpMonitor',
     'pvpMonitorLevel',
     'minRevives',
@@ -514,6 +516,7 @@ function buildConfig(prefs = {}, saved = {}, overrides = {}, isolatedAccount = f
         ballEconomy: p.ballEconomy === true,
         ballMaxGoldPerThrow: Math.max(0, Math.min(1_000_000, Math.floor(Number(p.ballMaxGoldPerThrow) || 0))),
         pvpQueue: p.pvpQueue === true,
+        pvpAutoTeam: p.pvpAutoTeam === true,
         pvpMonitor: p.pvpMonitor !== false,
         pvpMonitorLevel: normalizePvpMonitorLevel(p.pvpMonitorLevel),
         minRevives: undefined,
@@ -692,6 +695,7 @@ function normalizeConfigPatch(current, patch = {}) {
     if (patch.ballEconomy !== undefined) next.ballEconomy = Boolean(patch.ballEconomy);
     if (patch.ballMaxGoldPerThrow !== undefined) next.ballMaxGoldPerThrow = Math.max(0, Math.min(1_000_000, Math.floor(Number(patch.ballMaxGoldPerThrow) || 0)));
     if (patch.pvpQueue !== undefined) next.pvpQueue = Boolean(patch.pvpQueue);
+    if (patch.pvpAutoTeam !== undefined) next.pvpAutoTeam = Boolean(patch.pvpAutoTeam);
     if (patch.pvpMonitor !== undefined) next.pvpMonitor = Boolean(patch.pvpMonitor);
     if (patch.pvpMonitorLevel !== undefined) next.pvpMonitorLevel = normalizePvpMonitorLevel(patch.pvpMonitorLevel);
     if (patch.minPotions != null) {
@@ -5309,6 +5313,18 @@ export function createHeadlessController(options = {}) {
             campoDrainTimer.unref?.();
         }
         tracker.pvp ??= {};
+        if (!config.economyPingOnly && config.pvpAutoTeam) {
+            const autoPvpRes = evaluateAutoPvpTeam({
+                state,
+                pvp: tracker.pvp,
+                config,
+                tracker: trainerTracker,
+                nowMs: syncedNow,
+                speciesCatalog: advisorSpecies?.byId || null,
+            });
+            if (autoPvpRes.actions.length) sendActions(autoPvpRes.actions);
+            for (const lg of autoPvpRes.logs) pushLog(lg.kind || 'ok', lg.text);
+        }
         const pvpActions = evaluatePvpQueue(tracker.pvp, config, nowFn());
         if (pvpActions.length) sendActions(pvpActions);
         if (!config.economyPingOnly && config.trainerEnabled) {
@@ -5328,6 +5344,7 @@ export function createHeadlessController(options = {}) {
                 tracker: trainerTracker,
                 nowMs: syncedNow,
                 catalog,
+                speciesCatalog: advisorSpecies?.byId || null,
                 combatLockMs: getCombatLockMs(state),
                 hasCatchPriority: hasFieldCatchPriority(state),
                 manualCenter: tracker.manualCenter === true,
@@ -9194,7 +9211,9 @@ export function createHeadlessController(options = {}) {
                     passivesActive: serverNowSnap >= PASSIVAS_DESDE_MS,
                     passivesSince: PASSIVAS_DESDE_MS,
                     team: pvpTeam,
-                    casas: state?.pvp?.casas ?? state?.pvpFormacao?.casas ?? {},
+                    savedTeamIds: Array.isArray(tracker.pvp?.time) ? tracker.pvp.time : null,
+                    autoTeamEnabled: Boolean(config.pvpAutoTeam),
+                    casas: tracker.pvp?.casas ?? state?.pvp?.casas ?? state?.pvpFormacao?.casas ?? {},
                     rankIntel: pvpRankIntel,
                     monitor: pvpMonitorIntel,
                     modeFormations: {

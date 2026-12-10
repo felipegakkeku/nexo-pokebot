@@ -2435,6 +2435,7 @@ function readConfigForm() {
         ballEconomy: $('cBallEconomy').checked,
         ballMaxGoldPerThrow: Math.max(0, Math.floor(Number($('cBallMaxGoldPerThrow').value) || 0)),
         pvpQueue: $('cPvpQueue').checked,
+        pvpAutoTeam: Boolean($('cPvpAutoTeam')?.checked),
         pvpMonitor: $('cPvpMonitor').checked,
         pvpMonitorLevel: $('cPvpMonitorLevel').value,
         targetRevives,
@@ -2860,6 +2861,7 @@ function renderAccountSettings() {
             $('cBallEconomy').checked = Boolean(values.ballEconomy);
             if (document.activeElement !== $('cBallMaxGoldPerThrow')) $('cBallMaxGoldPerThrow').value = String(values.ballMaxGoldPerThrow ?? 0);
             $('cPvpQueue').checked = Boolean(values.pvpQueue);
+            if ($('cPvpAutoTeam')) $('cPvpAutoTeam').checked = Boolean(values.pvpAutoTeam);
             $('cPvpMonitor').checked = values.pvpMonitor !== false;
             $('cPvpMonitorLevel').value = values.pvpMonitorLevel || 'equilibrado';
             $('cTargetRevives').value = values.restockRevive === false ? 0 : (values.targetRevives ?? 20);

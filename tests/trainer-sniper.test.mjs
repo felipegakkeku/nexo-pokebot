@@ -8,12 +8,15 @@ import {
     evaluateTrainerPlan,
     evaluateTrainerTeamRotation,
     evaluateTrainerAutoEvolve,
+    selectStrongestPvpTeam,
+    evaluateAutoPvpTeam,
     evaluateSniperSummary,
     evaluateSniperItemListings,
     buildSniperPokemonQueries,
     evaluateSniperPokemonListings,
 } from '../src/headless/trainer-sniper.mjs';
 import { createHeadlessController } from '../src/headless/gui-server.mjs';
+import { applyPvpMessage } from '../src/headless/protocol-engine.mjs';
 
 test('trainer: escadinha (50 em 50) rotaciona Exp. Share respeitando cooldown de 60s', () => {
     const tracker = {};
@@ -487,17 +490,20 @@ test('webview-preload oculta popup Sorteio da Liberacao (#smk/.smk-janela) sem a
     assert.equal(preloadSrc.includes('\u2014'), false);
 });
 
-test('trainer: rotacao de equipe vai ao Centro, remove concluidos, puxa da Colecao (ate 4 vagas), espera centroLivreEm e volta para hunt', () => {
+test('trainer: rotacao de equipe vai ao Centro, remove concluidos quando 5 vagas estao cheias, puxa da Colecao, espera centroLivreEm e volta para hunt', () => {
     const tracker = {};
     const state = {
         activeId: 1,
         noCentro: false,
         huntSlug: 'kanto-10',
         centroLivreEm: 0,
-        automation: { pokemonTravado: [10, 20, 30, 40] },
+        automation: { pokemonTravado: [10, 11, 12, 13, 20, 30, 40] },
         pokemons: [
             { id: 1, nome: 'Carry', level: 5000, slot: 0 },
-            { id: 10, nome: 'DoneMon', level: 200, slot: 1 },
+            { id: 10, nome: 'DoneWeak', level: 200, slot: 1 },
+            { id: 11, nome: 'DoneStrong1', level: 500, slot: 2 },
+            { id: 12, nome: 'DoneStrong2', level: 600, slot: 3 },
+            { id: 13, nome: 'DoneStrong3', level: 700, slot: 4 },
             { id: 20, nome: 'MidCol', level: 80 },
             { id: 30, nome: 'LowCol', level: 20 },
             { id: 40, nome: 'QueueMon', level: 50 },
@@ -523,14 +529,20 @@ test('trainer: rotacao de equipe vai ao Centro, remove concluidos, puxa da Colec
     assert.equal(step1.pending, true);
     assert.equal(tracker.trainerTeamSwapPending?.returnHuntSlug, 'kanto-10');
 
-    // Passo 2: no Centro -> remove quem atingiu alvo (id 10), sem nunca tocar no activeId (id 1)
+    // Passo 2: equipe cheia (5/5) e 3 pendentes fora -> remove os 3 concluidos mais fracos (10, 11, 12), preservando 13 (mais forte) e activeId (1)
     state.noCentro = true;
     const step2 = evaluateTrainerTeamRotation({ state, config, tracker, nowMs: 25_000 });
-    assert.deepEqual(step2.actions, [{ t: 'team.move', pokemonId: 10, slot: null }]);
+    assert.deepEqual(step2.actions, [
+        { t: 'team.move', pokemonId: 10, slot: null },
+        { t: 'team.move', pokemonId: 11, slot: null },
+        { t: 'team.move', pokemonId: 12, slot: null },
+    ]);
     assert.equal(step2.pending, true);
 
-    // Passo 3: slot livre + fila primeiro (40) e Colecao ordenada do menor nivel para o maior (30, depois 20)
+    // Passo 3: 3 slots livres + fila primeiro (40) e Colecao ordenada do menor nivel para o maior (30, depois 20)
     state.pokemons[1].slot = null;
+    state.pokemons[2].slot = null;
+    state.pokemons[3].slot = null;
     const step3 = evaluateTrainerTeamRotation({ state, config, tracker, nowMs: 27_000 });
     assert.deepEqual(step3.actions, [
         { t: 'team.move', pokemonId: 40, slot: 1 },
@@ -539,10 +551,10 @@ test('trainer: rotacao de equipe vai ao Centro, remove concluidos, puxa da Colec
     ]);
     assert.equal(step3.pending, true);
 
-    // Passo 4: equipe atualizada, mas centroLivreEm ainda nao liberou -> aguarda no Centro
-    state.pokemons[4].slot = 1;
-    state.pokemons[3].slot = 2;
-    state.pokemons[2].slot = 3;
+    // Passo 4: equipe atualizada (5/5), mas centroLivreEm ainda nao liberou -> aguarda no Centro
+    state.pokemons[7].slot = 1;
+    state.pokemons[6].slot = 2;
+    state.pokemons[5].slot = 3;
     state.centroLivreEm = 30_000;
     const waitStep = evaluateTrainerTeamRotation({ state, config, tracker, nowMs: 29_000 });
     assert.deepEqual(waitStep.actions, []);
@@ -554,7 +566,7 @@ test('trainer: rotacao de equipe vai ao Centro, remove concluidos, puxa da Colec
     assert.equal(step5.pending, false);
     assert.equal(tracker.trainerTeamSwapPending, null);
 
-    // Sem loop infinito no modo step quando um membro atinge o degrau enquanto outro esta atras
+    // Sem loop infinito no modo step quando os 4 slots reservas estao ocupados e um membro atinge o degrau enquanto outro esta atras
     const stepTracker = { trainerTeamSwapPending: { returnHuntSlug: 'kanto-10', requestedAt: 100_000 } };
     const stepState = {
         activeId: 1,
@@ -563,6 +575,9 @@ test('trainer: rotacao de equipe vai ao Centro, remove concluidos, puxa da Colec
         pokemons: [
             { id: 1, nome: 'Carry', level: 5000, slot: 0 },
             { id: 10, nome: 'StepDone', level: 100, slot: 1 },
+            { id: 11, nome: 'StepDone2', level: 120, slot: 2 },
+            { id: 12, nome: 'StepDone3', level: 130, slot: 3 },
+            { id: 13, nome: 'StepDone4', level: 140, slot: 4 },
             { id: 20, nome: 'StepBehind', level: 60 },
         ],
     };
@@ -573,6 +588,9 @@ test('trainer: rotacao de equipe vai ao Centro, remove concluidos, puxa da Colec
         trainerStepLevels: 50,
         trainerQueue: [
             { pokemonId: 10, targetLevel: 500 },
+            { pokemonId: 11, targetLevel: 500 },
+            { pokemonId: 12, targetLevel: 500 },
+            { pokemonId: 13, targetLevel: 500 },
             { pokemonId: 20, targetLevel: 500 },
         ],
     };
@@ -581,7 +599,7 @@ test('trainer: rotacao de equipe vai ao Centro, remove concluidos, puxa da Colec
     stepState.pokemons[1].slot = null;
     const s2 = evaluateTrainerTeamRotation({ state: stepState, config: stepCfg, tracker: stepTracker, nowMs: 104_000 });
     assert.deepEqual(s2.actions, [{ t: 'team.move', pokemonId: 20, slot: 1 }]);
-    stepState.pokemons[2].slot = 1;
+    stepState.pokemons[5].slot = 1;
     // Agora 10 nao volta a ser re-adicionado nem removido em loop: devolve para a hunt
     const s3 = evaluateTrainerTeamRotation({ state: stepState, config: stepCfg, tracker: stepTracker, nowMs: 106_000 });
     assert.deepEqual(s3.actions, [{ t: 'centro.curar' }, { t: 'hunt.select', slug: 'kanto-10' }]);
@@ -726,4 +744,126 @@ test('trainer: com puxar da Colecao ligado, Pokemon do Deposito na fila nao entr
     // Com a opcao desligada o comportamento antigo continua: a fila manda, venha de onde vier
     const off = evaluateTrainerTeamRotation({ state, config: { ...config, trainerTeamPullCollection: false }, tracker: {}, nowMs: 50_000 });
     assert.deepEqual(moved(off).sort((a, b) => a - b), [10, 20]);
+});
+
+test('trainer: nao remove quem bateu a meta quando ha vaga livre ou sem substituto melhor; preenche 5 vagas com os mais fortes', () => {
+    // 1) Equipe 5/5 com todos concluidos e ninguem melhor fora -> nao vai ao Centro nem remove ninguem
+    const stateFullDone = {
+        activeId: 1,
+        noCentro: false,
+        huntSlug: 'kanto-10',
+        automation: { pokemonTravado: [10, 11, 12, 13] },
+        pokemons: [
+            { id: 1, nome: 'Carry', level: 5000, slot: 0 },
+            { id: 10, nome: 'Done1', level: 250, slot: 1 },
+            { id: 11, nome: 'Done2', level: 300, slot: 2 },
+            { id: 12, nome: 'Done3', level: 400, slot: 3 },
+            { id: 13, nome: 'Done4', level: 500, slot: 4 },
+        ],
+    };
+    const cfg = {
+        trainerEnabled: true,
+        trainerUseTeamSlots: true,
+        trainerTeamPullCollection: true,
+        trainerTeamTargetLevel: 200,
+        trainerMode: 'sequential',
+        trainerQueue: [],
+    };
+    const rIdle = evaluateTrainerTeamRotation({ state: stateFullDone, config: cfg, tracker: {}, nowMs: 20_000 });
+    assert.deepEqual(rIdle.actions, [], 'nao deve ir ao Centro nem tirar Pokemon concluido sem substituto');
+    assert.equal(rIdle.pending, false);
+
+    // 2) Equipe 2/5 (Carry + DoneMon Nv 200) + 1 pendente (Nv 40) + 1 forte (Nv 1500) na Colecao:
+    // mantem DoneMon na vaga 1 e coloca os outros nas vagas livres 2 e 3 (sem remover ninguem)
+    const stateOpen = {
+        activeId: 1,
+        noCentro: true,
+        centroLivreEm: 0,
+        automation: { pokemonTravado: [10, 20, 30] },
+        pokemons: [
+            { id: 1, nome: 'Carry', level: 5000, slot: 0 },
+            { id: 10, nome: 'DoneMon', level: 200, slot: 1 },
+            { id: 20, nome: 'LowPending', level: 40 },
+            { id: 30, nome: 'StrongCol', level: 1500, shiny: true, potencia: 5 },
+        ],
+    };
+    const rOpen = evaluateTrainerTeamRotation({ state: stateOpen, config: cfg, tracker: {}, nowMs: 30_000 });
+    assert.deepEqual(rOpen.actions, [
+        { t: 'team.move', pokemonId: 20, slot: 2 },
+        { t: 'team.move', pokemonId: 30, slot: 3 },
+    ], 'preenche vagas livres sem remover DoneMon');
+
+    // 3) Equipe 5/5 com 4 concluidos fracos + 1 Shiny P5 Nv 1800 ocioso na Colecao -> troca o mais fraco pelo mais forte e para
+    const stateUpgrade = {
+        activeId: 1,
+        noCentro: true,
+        centroLivreEm: 0,
+        automation: { pokemonTravado: [10, 11, 12, 13, 99] },
+        pokemons: [
+            { id: 1, nome: 'Carry', level: 5000, slot: 0 },
+            { id: 10, nome: 'Weak1', level: 200, potencia: 1, slot: 1 },
+            { id: 11, nome: 'Weak2', level: 300, potencia: 2, slot: 2 },
+            { id: 12, nome: 'Weak3', level: 400, potencia: 2, slot: 3 },
+            { id: 13, nome: 'Weak4', level: 500, potencia: 3, slot: 4 },
+            { id: 99, nome: 'MegaShiny', level: 1800, shiny: true, potencia: 5, quality: 1.7 },
+        ],
+    };
+    const trUp = { trainerTeamSwapPending: { returnHuntSlug: 'kanto-10', requestedAt: 40_000 } };
+    const u1 = evaluateTrainerTeamRotation({ state: stateUpgrade, config: cfg, tracker: trUp, nowMs: 42_000 });
+    assert.deepEqual(u1.actions, [{ t: 'team.move', pokemonId: 10, slot: null }]);
+    stateUpgrade.pokemons[1].slot = null;
+    const u2 = evaluateTrainerTeamRotation({ state: stateUpgrade, config: cfg, tracker: trUp, nowMs: 44_000 });
+    assert.deepEqual(u2.actions, [{ t: 'team.move', pokemonId: 99, slot: 1 }]);
+    stateUpgrade.pokemons[5].slot = 1;
+    // Agora os 4 mais fortes estao no time -> cura e volta para hunt sem ping-pong
+    const u3 = evaluateTrainerTeamRotation({ state: stateUpgrade, config: cfg, tracker: trUp, nowMs: 46_000 });
+    assert.deepEqual(u3.actions, [{ t: 'centro.curar' }, { t: 'hunt.select', slug: 'kanto-10' }]);
+});
+
+test('pvp: evaluateAutoPvpTeam pede pvp.info, salva os 5 mais fortes preservando casas e evita spam', () => {
+    const pvp = {};
+    const tracker = {};
+    const state = {
+        pokemons: [
+            { id: 1, nome: 'MonA', level: 1000, potencia: 4, quality: 1.5, shiny: true },
+            { id: 2, nome: 'MonB', level: 900, potencia: 4, quality: 1.4 },
+            { id: 3, nome: 'MonC', level: 800, potencia: 3, quality: 1.3 },
+            { id: 4, nome: 'MonD', level: 700, potencia: 3, quality: 1.2 },
+            { id: 5, nome: 'MonE', level: 100, potencia: 1, quality: 1.0 },
+            { id: 6, nome: 'MonF', level: 1500, potencia: 5, quality: 1.7, shiny: true },
+        ],
+    };
+    const cfg = { pvpAutoTeam: true };
+
+    // Antes de receber pvp.info -> solicita pvp.info
+    const rInfo = evaluateAutoPvpTeam({ state, pvp, config: cfg, tracker, nowMs: 50_000 });
+    assert.deepEqual(rInfo.actions, [{ t: 'pvp.info', semLadder: 1, soCaixa: 1 }]);
+
+    // Servidor devolve time atual [1,2,3,4,5] com casas customizadas para 1 e 2
+    applyPvpMessage(pvp, { t: 'pvp', time: [1, 2, 3, 4, 5], casas: { '1': 0, '2': 1 } }, 51_000);
+    assert.equal(pvp.timeLoaded, true);
+
+    // Na fila -> nao salva durante busca de partida
+    pvp.na = true;
+    assert.deepEqual(evaluateAutoPvpTeam({ state, pvp, config: cfg, tracker, nowMs: 52_000 }).actions, []);
+    pvp.na = false;
+
+    // Fora da fila -> detecta que MonF (6) e mais forte que MonE (5) e salva top 5 preservando casas 0 e 1
+    const rSave = evaluateAutoPvpTeam({ state, pvp, config: cfg, tracker, nowMs: 55_000 });
+    assert.equal(rSave.actions.length, 1);
+    assert.equal(rSave.actions[0].t, 'pvp.time.salvar');
+    assert.deepEqual(rSave.actions[0].pokemonIds.slice().sort((a, b) => a - b), [1, 2, 3, 4, 6]);
+    assert.equal(rSave.actions[0].casas['1'], 0, 'preserva casa existente do Pokemon 1');
+    assert.equal(rSave.actions[0].casas['2'], 1, 'preserva casa existente do Pokemon 2');
+    assert.equal(new Set(Object.values(rSave.actions[0].casas)).size, 5, '5 casas distintas no tabuleiro');
+
+    // Servidor confirma timeSalvo -> proxima avaliacao nao envia nada (zero spam)
+    applyPvpMessage(pvp, { t: 'pvp', timeSalvo: rSave.actions[0].pokemonIds, casasSalvas: rSave.actions[0].casas }, 56_000);
+    const rNoop = evaluateAutoPvpTeam({ state, pvp, config: cfg, tracker, nowMs: 120_000 });
+    assert.deepEqual(rNoop.actions, []);
+
+    // Sanity check direto em selectStrongestPvpTeam
+    const top = selectStrongestPvpTeam(state.pokemons);
+    assert.equal(top.pokemonIds.length, 5);
+    assert.equal(top.pokemonIds[0], 6);
 });
