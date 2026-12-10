@@ -4,6 +4,8 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+- **Identidade, controles e notificações do Hub**: temas escuros com superfícies mais profundas e fundos pixelados mais presentes nos modos normal e forte, brasões em pixel art por conta, menu de ações do farm no Eco e botão fixo para organizar os cartões. Histórico de Atividade agrupa etapas do mesmo sorteio do Sniper e mostra quando todas as contas participam; toasts ganham mais hierarquia e área própria de leitura.
+- **Lives, Conexões e estado de PvP**: o painel informa quantos pontos faltam para o próximo resgate; credenciais e limpeza de sessão ficam em Opções avançadas; quando o monitor interrompe a fila, o motivo aparece junto à opção de PvP.
 - A Grade mantém gráficos independentes dos KPIs e deixa o histórico disponível no próprio cartão, com horário e um único destaque entre as contas visíveis.
 - O Hub separa a hunt ativa, a sugestão do Guia, a troca agendada e o pedido que aguarda confirmação do jogo.
 - Lives mantém ações e edição de bônus na conta de origem, mostra estado de vínculo e espera por limite de serviço, e une pedidos simultâneos de atualização.

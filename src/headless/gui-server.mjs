@@ -3128,17 +3128,17 @@ export function createHeadlessController(options = {}) {
             ));
             config = normalizeConfigPatch(config, { sniperRules: updatedRules });
             persistConfig(configPath, config);
-            pushLog('reward', `Sniper comprou: ${sniperHitLabel(p)} por ${sniperPriceLabel(p)} (${p.seller}).`);
+            pushLog('reward', `Sniper comprou: ${sniperHitLabel(p)} por ${sniperPriceLabel(p)} (${p.seller}).`, entry.purchase.operationId);
         } else if (outcome === 'lost') {
             p.status = 'perdeu';
-            pushLog('warn', `Sniper perdeu o sorteio de ${label} (${sniperPriceLabel(p)}). Nada foi cobrado.`);
+            pushLog('warn', `Sniper perdeu o sorteio de ${label} (${sniperPriceLabel(p)}). Nada foi cobrado.`, entry.purchase.operationId);
         } else if (outcome === 'failed') {
             p.status = 'falhou';
             const motivo = ev.msg || ev.chave || '';
-            pushLog('warn', `Sniper não conseguiu comprar ${label}${motivo ? `: ${motivo}` : ''}.`);
+            pushLog('warn', `Sniper não conseguiu comprar ${label}${motivo ? `: ${motivo}` : ''}.`, entry.purchase.operationId);
         } else {
             p.status = 'sem-resposta';
-            pushLog('info', `Sniper ficou sem o resultado da compra de ${label}. Não contei como comprado.`);
+            pushLog('info', `Sniper ficou sem o resultado da compra de ${label}. Não contei como comprado.`, entry.purchase.operationId);
         }
         return true;
     };
@@ -3186,7 +3186,7 @@ export function createHeadlessController(options = {}) {
             if (ate > 0) entry.expireAt = Math.max(entry.expireAt, ate + 30_000);
             if (!entry.announced) {
                 entry.announced = true;
-                pushLog('info', `Sniper entrou no sorteio de ${sniperHitLabel(entry.purchase)}. Aguardando o resultado.`);
+                pushLog('info', `Sniper entrou no sorteio de ${sniperHitLabel(entry.purchase)}. Aguardando o resultado.`, entry.purchase.operationId);
             }
             return;
         }
@@ -4389,20 +4389,21 @@ export function createHeadlessController(options = {}) {
         }
     };
     const LOG_REPEAT_WINDOW_MS = 120_000;
-    const pushLog = (kind, text) => {
+    const pushLog = (kind, text, operationId) => {
         const ts = nowFn();
         const k = String(kind || 'info');
         const t = String(text || '');
         // Mesma linha de rotina repetida em sequência (salvar config, reconexão) vira um contador
         // na linha que já existe, em vez de encher a Atividade. Shiny, erro e bônus sempre entram.
         const last = logs[logs.length - 1];
-        if (last && (k === 'info' || k === 'ok') && last.kind === k && last.text === t
+        if (last && !operationId && !last.operationId && (k === 'info' || k === 'ok') && last.kind === k && last.text === t
             && ts - (last.lastTs || last.ts) < LOG_REPEAT_WINDOW_MS) {
             last.repeat = (last.repeat || 1) + 1;
             last.lastTs = ts;
             return;
         }
         logs.push({
+            ...(operationId ? { operationId } : {}),
             id: nextLogId++,
             ts,
             time: formatLogTime(ts),
@@ -6484,7 +6485,7 @@ export function createHeadlessController(options = {}) {
                         syncedNowMs: getSyncedNowMs(),
                     });
                     if (evalRes.actions.length) sendSniperActions(evalRes.actions);
-                    for (const lg of evalRes.logs) pushLog(lg.kind || 'reward', lg.text);
+                    for (const lg of evalRes.logs) pushLog(lg.kind || 'reward', lg.text, lg.operationId);
                     for (const hit of evalRes.hits) {
                         sniperRecentHits.unshift(hit);
                         if (sniperRecentHits.length > 25) sniperRecentHits.pop();
@@ -6521,7 +6522,7 @@ export function createHeadlessController(options = {}) {
                         sniperPokemonStats[rId] = st;
                     }
                     if (evalRes.actions.length) sendSniperActions(evalRes.actions);
-                    for (const lg of evalRes.logs) pushLog(lg.kind || 'reward', lg.text);
+                    for (const lg of evalRes.logs) pushLog(lg.kind || 'reward', lg.text, lg.operationId);
                     for (const hit of evalRes.hits) {
                         sniperRecentHits.unshift(hit);
                         if (sniperRecentHits.length > 25) sniperRecentHits.pop();

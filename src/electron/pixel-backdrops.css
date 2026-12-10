@@ -33,9 +33,54 @@
   to { transform: none; opacity: 1; }
 }
 /* ---- Intensidade: quanto o desenho aparece e quanto os painéis deixam passar ---- */
-:root:not([data-fx="off"])[data-bg] { --px-op: .64; --px-op-scale: 1; --bt-a-bg: 10%; --bt-a-card: 94%; }
+:root:not([data-fx="off"])[data-bg] { --px-op: .75; --px-op-scale: 1; --bt-a-bg: 10%; --bt-a-card: 94%; }
 :root:not([data-fx="off"])[data-bg][data-bg-int="sutil"] { --px-op: .38; --bt-a-bg: 28%; --bt-a-card: 98%; }
-:root:not([data-fx="off"])[data-bg][data-bg-int="forte"] { --px-op: .86; --bt-a-bg: 4%; --bt-a-card: 91%; }
+:root:not([data-fx="off"])[data-bg][data-bg-int="forte"] { --px-op: 1; --bt-a-bg: 4%; --bt-a-card: 86%; }
+
+/* Tintas noturnas: os controles e textos conservam as cores de contraste do tema. */
+:root[data-theme="marinho"] { --bt-ink: #040914; --card: #0c1524; --tile: #080e19; }
+:root[data-theme="grafite"] { --bt-ink: #090a0b; --card: #131417; --tile: #0e1011; }
+:root[data-theme="indigo"] { --bt-ink: #070513; --card: #131020; --tile: #0d0a16; }
+:root[data-theme="floresta"] { --bt-ink: #030c08; --card: #0b1912; --tile: #07110d; }
+:root[data-theme="cobre"] { --bt-ink: #100906; --card: #201612; --tile: #140e0b; }
+:root[data-theme="meia-noite"] { --bt-ink: #030610; --card: #0b1223; --tile: #070b16; }
+:root[data-theme="vulcao"] { --bt-ink: #0c0406; --card: #1a0c0f; --tile: #10080a; }
+
+/* Brasão do slot acompanha a conta mesmo quando ela é reordenada na Grade. */
+:is(.acc-tab[data-acc="1"], .wv-slot[data-slot="1"]) {
+  --crest: polygon(37.5% 0,62.5% 0,62.5% 25%,75% 25%,75% 37.5%,87.5% 37.5%,87.5% 62.5%,100% 62.5%,100% 87.5%,75% 87.5%,75% 100%,25% 100%,25% 87.5%,0 87.5%,0 50%,12.5% 50%,12.5% 37.5%,25% 37.5%,25% 62.5%,37.5% 62.5%);
+  --crest-color: #ff9863;
+}
+:is(.acc-tab[data-acc="2"], .wv-slot[data-slot="2"]) {
+  --crest: polygon(50% 0,100% 0,100% 50%,87.5% 50%,87.5% 62.5%,75% 62.5%,75% 75%,50% 75%,50% 87.5%,25% 87.5%,25% 100%,0 100%,0 75%,12.5% 75%,12.5% 37.5%,25% 37.5%,25% 12.5%,50% 12.5%);
+  --crest-color: #81db85;
+}
+:is(.acc-tab[data-acc="3"], .wv-slot[data-slot="3"]) {
+  --crest: polygon(37.5% 0,62.5% 0,62.5% 25%,75% 25%,75% 37.5%,87.5% 37.5%,87.5% 50%,100% 50%,100% 87.5%,75% 87.5%,75% 100%,25% 100%,25% 87.5%,0 87.5%,0 50%,12.5% 50%,12.5% 37.5%,25% 37.5%,25% 25%,37.5% 25%);
+  --crest-color: #79cbff;
+}
+:is(.acc-tab[data-acc="4"], .wv-slot[data-slot="4"]) {
+  --crest: polygon(37.5% 0,62.5% 0,62.5% 25%,75% 25%,75% 37.5%,100% 37.5%,100% 62.5%,75% 62.5%,75% 75%,62.5% 75%,62.5% 100%,37.5% 100%,37.5% 75%,25% 75%,25% 62.5%,0 62.5%,0 37.5%,25% 37.5%,25% 25%,37.5% 25%);
+  --crest-color: #deb1ff;
+}
+:root:not([data-fx="off"]):not([data-theme="contraste"]) :is(.acc-tab .acc-name, .wv-bar .wv-title)::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-inline-end: 4px;
+  clip-path: var(--crest);
+  background: linear-gradient(135deg, #fff 25%, var(--crest-color) 26% 68%, color-mix(in srgb, var(--crest-color) 65%, black) 69%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-fx="on"]:not([data-fx-idle]):not([data-theme="contraste"]) .acc-tab.active .acc-name::before {
+    animation: crest-select 180ms steps(3, end) both;
+  }
+}
+@keyframes crest-select {
+  from { transform: translateY(2px); opacity: .55; }
+  to { transform: none; opacity: 1; }
+}
 
 /* ---- Fundo: atmosfera em duas cores do tema, tile pixel por cima e horizonte fixo no rodapé ---- */
 :root:not([data-fx="off"])[data-bg] {
@@ -53,6 +98,22 @@
   background-repeat: repeat, repeat;
   background-size: 168px 168px, 48px 48px;
   background-position: 0 0, 0 0;
+  image-rendering: pixelated;
+}
+:root:not([data-fx="off"])[data-bg-int="forte"] body:not(.minihud-body)::after {
+  height: 96px;
+  background-size: 192px 96px;
+}
+/* Uma vinheta do horizonte ocupa apenas o fundo do cabeçalho. O gradiente
+   mantém as legendas e os comandos legíveis mesmo sobre fundos luminosos. */
+:root:not([data-fx="off"])[data-bg]:not([data-bg="liso"]):not([data-bg-int="sutil"]):not([data-theme="contraste"]) :is(.topbar, .wv-slot .wv-bar, .pcard .pcard-head) {
+  background-color: var(--bt-ink);
+  background-image:
+    linear-gradient(90deg, var(--bt-ink), color-mix(in srgb, var(--bt-ink) 65%, transparent) 43%, color-mix(in srgb, var(--bt-ink) 32%, transparent) 70%, var(--bt-ink)),
+    var(--px-hor, none);
+  background-size: 100% 100%, 96px 48px;
+  background-repeat: no-repeat, repeat-x;
+  background-position: center, center bottom;
   image-rendering: pixelated;
 }
 :root:not([data-fx="off"])[data-bg] body:not(.minihud-body)::after {

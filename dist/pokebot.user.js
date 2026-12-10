@@ -3650,7 +3650,7 @@
         if (balance < reward.cost) {
           if (!status.smartNote) {
             const hrs = extractRewardHours(reward);
-            status.smartNote = `pr\xF3x. ${kind.toUpperCase()} (${reward.cost} pts \xB7 ${hrs}h)`;
+            status.smartNote = `Faltam ${reward.cost - balance} pts para ${kind.toUpperCase()} \xB7 ${hrs}h`;
           }
           continue;
         }
@@ -4109,7 +4109,7 @@
             if (points < reward.cost) {
               if (!status.smartNote) {
                 const hrs = extractRewardHours(reward);
-                status.smartNote = `pr\xF3x. ${kind.toUpperCase()} (${reward.cost} pts \xB7 ${hrs}h)`;
+                status.smartNote = `Faltam ${reward.cost - points} pts para ${kind.toUpperCase()} \xB7 ${hrs}h`;
               }
               continue;
             }

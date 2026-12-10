@@ -874,6 +874,8 @@ test('controles de mover reordenam os cartões e os transferem entre colunas', a
     const card = element(cardSelector);
     const currentOrder = () => Array.from(overview.querySelectorAll(':scope > [data-card]'), (item) => item.dataset.card);
     assert.equal(currentOrder()[0], 'poke');
+    await click('#btnOrganizeCards');
+    assert.equal(element('#btnOrganizeCards').getAttribute('aria-pressed'), 'true');
     await click(`${cardSelector} .card-move summary`);
     await click(`${cardSelector} [data-card-act="down"]`);
     assert.equal(currentOrder()[1], 'poke');

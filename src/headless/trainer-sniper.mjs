@@ -1318,10 +1318,12 @@ export function evaluateSniperItemListings({
                 pending: true,
                 status: 'pendente',
             };
+            purchase.operationId = `sniper:${purchase.listingId}:${syncedNowMs}`;
             purchases.push(purchase);
             hits.push(purchase);
             logs.push({
                 kind: 'info',
+                operationId: purchase.operationId,
                 text: `Sniper pediu compra em lote: ${itemLabel} x${totalQtd} até ${Number(rule.maxPrice || maxPriceSeen).toLocaleString('pt-BR')} ${currencyLabel} (total ${totalCost.toLocaleString('pt-BR')}).`,
             });
         }
@@ -1423,10 +1425,12 @@ export function evaluateSniperItemListings({
                 pending: true,
                 status: 'pendente',
             };
+            purchase.operationId = `sniper:${purchase.listingId}:${syncedNowMs}`;
             purchases.push(purchase);
             hits.push(purchase);
             logs.push({
                 kind: 'info',
+                operationId: purchase.operationId,
                 text: `Sniper pediu a compra: ${itemLabel} x${buyQty} por ${price.toLocaleString('pt-BR')} ${currencyLabel} (${purchase.seller}). Aguardando o resultado.`,
             });
         }
@@ -1746,10 +1750,12 @@ export function evaluateSniperPokemonListings({
             pending: true,
             status: 'pendente',
         };
+        purchase.operationId = `sniper:${purchase.listingId}:${syncedNowMs}`;
         purchases.push(purchase);
         hits.push(purchase);
         logs.push({
             kind: 'info',
+            operationId: purchase.operationId,
             text: `Sniper Pokémon pediu a compra: ${shinyTag}${pokeName} Nv ${level} por ${price.toLocaleString('pt-BR')} ${currencyLabel} (${seller}). Aguardando o resultado.`,
         });
     }

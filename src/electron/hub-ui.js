@@ -602,12 +602,15 @@
     const STAGE_HTML = `
       <dl class="overview-summary sl-account-summary" aria-label="Resumo da conta"></dl>
       <div class="sl-custom-bar">
+        <button type="button" class="sl-cb-btn sl-actions-trigger" popovertarget="stage-actions-ACCOUNT" aria-controls="stage-actions-ACCOUNT">Ações do farm</button>
+        <div class="sl-actions-menu" id="stage-actions-ACCOUNT" popover="auto" role="group" aria-label="Ações do farm">
         <button type="button" class="sl-cb-btn" data-sl-act="restock" title="Repor bolas, poções e revives">${IC('cart')}Repor</button>
         <button type="button" class="sl-cb-btn" data-sl-act="center" title="Ir ao Centro Pokémon">${IC('hospital')}Centro</button>
         <button type="button" class="sl-cb-btn" data-sl-act="prey" title="Rolar ou escolher Prey">${IC('crosshair')}Prey</button>
         <button type="button" class="sl-cb-btn" data-sl-act="reset-session" title="Zerar sessão do Hub e do jogo, capturas e eventos desta conta">${IC('trash')}Zerar</button>
         <button type="button" class="sl-cb-btn" data-sl-opt="swap" aria-pressed="false" title="Inverte Eventos e Buffs/Drops de lado">${IC('refresh')}Inverter</button>
         <button type="button" class="sl-cb-btn" data-sl-opt="stack" aria-pressed="false" title="Alterna entre 2 colunas ou 1 coluna">${IC('columns')}1 col.</button>
+        </div>
       </div>
       <div class="sl-hero">
         <div class="sl-poke">
@@ -680,6 +683,7 @@
     document.addEventListener('click', (ev) => {
         const slAct = ev.target.closest?.('[data-sl-act]');
         if (slAct) {
+            slAct.closest('.sl-actions-menu')?.hidePopover();
             const stageEl = slAct.closest('[id^="stageLive-"]');
             const acc = Number(stageEl?.id?.replace('stageLive-', '') || activeAccount);
             const act = slAct.dataset.slAct;
@@ -691,6 +695,7 @@
         }
         const slOpt = ev.target.closest?.('[data-sl-opt]');
         if (slOpt) {
+            slOpt.closest('.sl-actions-menu')?.hidePopover();
             if (slOpt.dataset.slOpt === 'swap') stagePrefs.swapped = !stagePrefs.swapped;
             else if (slOpt.dataset.slOpt === 'stack') stagePrefs.stacked = !stagePrefs.stacked;
             LS.set('nexo.stagePrefs', stagePrefs);
@@ -737,7 +742,14 @@
         if (!live) return;
         if (!host.dataset.built) {
             host.dataset.built = '1';
-            host.innerHTML = STAGE_HTML;
+            host.innerHTML = STAGE_HTML.replaceAll('stage-actions-ACCOUNT', `stage-actions-${acc}`);
+            const slotOptions = $(`wv-options-${acc}`);
+            if (slotOptions && !slotOptions.querySelector('.sl-compact-actions')) {
+                const trigger = host.querySelector('.sl-actions-trigger').cloneNode(true);
+                trigger.className = 'btn sm sl-compact-actions';
+                trigger.setAttribute('aria-label', `Ações do farm da Conta ${acc}`);
+                slotOptions.prepend(trigger);
+            }
             stageElements.set(host, Object.fromEntries([...host.querySelectorAll('[data-k]')].map((el) => [el.dataset.k, el])));
             applyStagePrefs(acc);
         }
@@ -1621,6 +1633,10 @@
         const out = [];
         const open = new Map();
         for (const r of rows) {
+            if (r.operationId) {
+                out.push(r);
+                continue;
+            }
             const crossText = crossTextOf(r);
             const key = `${r.meta.vKind}|${crossText}`;
             const g = open.get(key);
@@ -1635,7 +1651,7 @@
             open.set(key, ng);
             out.push(ng);
         }
-        for (const g of out) g.accs.sort((a, b) => a - b);
+        for (const g of out) g.accs?.sort((a, b) => a - b);
         return out.sort((a, b) => (a.ts || 0) - (b.ts || 0));
     }
     function renderLogView(view, force = false) {
@@ -1657,6 +1673,7 @@
         const wantFilter = LOG_FILTERS.some(([f]) => f === state.filter) ? state.filter : 'all';
         const q = state.query.trim().toLowerCase();
         const rows = [];
+        const operations = new Map();
         // agrupa linhas iguais em sequência (×N)
         for (const l of all) {
             const meta = classifyLogEntry(l);
@@ -1665,16 +1682,31 @@
             const prev = rows[rows.length - 1];
             const reps = Math.max(1, Number(l.repeat) || 1); // o controlador já junta repetições seguidas
             const lastTs = Number(l.lastTs) || l.ts;
-            if (prev && prev.acc === l.acc && prev.meta.vKind === meta.vKind && prev.meta.cleanText === meta.cleanText) {
+            if (l.operationId) {
+                const key = `${l.acc}/${l.operationId}`;
+                const row = operations.get(key);
+                if (row) {
+                    row.steps.push({ text: row.meta.cleanText, ts: row.ts });
+                    Object.assign(row, { meta, ts: lastTs });
+                } else {
+                    const first = { ...l, ts: lastTs, meta, count: reps, firstTs: l.ts, steps: [], key };
+                    operations.set(key, first);
+                    rows.push(first);
+                }
+                continue;
+            }
+            if (prev && !prev.operationId && prev.acc === l.acc && prev.meta.vKind === meta.vKind && prev.meta.cleanText === meta.cleanText) {
                 prev.count += reps;
                 prev.ts = lastTs;
                 continue;
             }
             rows.push({ ...l, ts: lastTs, meta, count: reps, firstTs: l.ts });
         }
-        const shown = (state.scope === 'all' ? groupAcrossAccounts(rows) : rows)
+        const shown = (state.scope === 'all' ? groupAcrossAccounts(rows) : rows.sort((a,b) => a.ts - b.ts))
             .slice(host.id === 'logViewDock' ? -14 : -300).reverse();
         const list = host.querySelector('.log-list');
+        const expanded = new Set([...list.querySelectorAll('details[open]')].map(el => el.dataset.operation));
+        const english = document.documentElement.lang?.startsWith('en');
         const hl = (t) => {
             const safe = escapeHtml(t);
             if (!q) return safe;
@@ -1693,11 +1725,15 @@
                     return `<span class="log-acc" data-acc="${a}" data-acc-color="${esc(c)}" title="${esc(`Conta ${a} · ${nickOf(a)}`)}">${a}</span>`;
                 };
                 const partsTip = multi ? r.parts.map((p) => `Conta ${p.acc}: ${p.meta.cleanText}`).join('\n') : '';
+                const scope = accs.length === ACCOUNTS.length
+                    ? `<span class="log-acc log-all">${english ? 'All accounts' : 'Todas as contas'}</span>`
+                    : `<span class="log-accs">${accs.map(badge).join('')}</span>`;
+                const details = r.steps?.length ? `<details data-operation="${esc(r.key)}"${expanded.has(r.key) ? ' open' : ''}><summary>${english ? 'View steps' : 'Ver etapas'} (${r.steps.length})</summary>${r.steps.map(s => `<div><time>${clockOf(s.ts)}</time> · ${hl(s.text)}</div>`).join('')}</details>` : '';
                 return `<li class="log-row ${esc(m.vKind)}${multi ? ' multi' : ''}" data-acc="${r.acc}"${multi ? '' : ` data-acc-color="${esc(accColor)}"`}>
                 <span class="log-ico">${IC(m.icon)}</span>
-                ${state.scope === 'all' ? (multi ? `<span class="log-accs">${accs.map(badge).join('')}</span>` : badge(r.acc)) : ''}
+                ${state.scope === 'all' ? scope : ''}
                 <span class="log-text"${multi ? ` title="${esc(partsTip)}"` : ''}><span class="log-cat ${esc(m.vKind)}">${escapeHtml(m.tag.charAt(0) + m.tag.slice(1).toLowerCase())}</span>${hl(multi ? r.crossText : m.cleanText)}${r.count > 1 ? `<span class="log-count" title="Repetiu ${r.count} vezes">×${r.count}</span>` : ''}</span>
-                <time class="log-time" title="${clockOf(r.ts)}${r.count > 1 ? ` (primeira às ${clockOf(r.firstTs)})` : ''}">${relTime(r.ts)}</time>
+                <time class="log-time" title="${clockOf(r.ts)}${r.count > 1 ? ` (primeira às ${clockOf(r.firstTs)})` : ''}">${relTime(r.ts)}</time>${details}
               </li>`;
             }).join('')
             : `<li class="log-empty">${q || wantFilter !== 'all' ? 'Nada com esse filtro.' : 'Sem eventos ainda.'}</li>`;

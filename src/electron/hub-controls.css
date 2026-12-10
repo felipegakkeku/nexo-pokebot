@@ -1,0 +1,89 @@
+/* Keep the trigger in the same place while the choices are open. */
+.sl-actions-menu:popover-open {
+  box-sizing: border-box;
+  display: grid;
+  gap: 3px;
+  position: fixed;
+  position-area: block-end span-inline-end;
+  position-try-fallbacks: flip-block, flip-inline;
+  inset: auto;
+  margin: 4px 0;
+  padding: 5px;
+  min-width: min(140px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  max-height: min(60vh, 340px);
+  overflow: auto;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border-hi);
+  box-shadow: 0 5px 16px #0009;
+}
+.sl-actions-menu .sl-cb-btn {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 30px;
+  justify-content: flex-start;
+  padding-inline: 10px;
+}
+.sl-actions-menu [data-sl-act="reset-session"] {
+  order: 1;
+  color: var(--err-text);
+  border-block-start: 1px solid var(--border-hi);
+}
+.sl-actions-trigger::after { content: '▾'; }
+.sl-actions-trigger { min-height: 26px; }
+.wv-options .sl-compact-actions { display: none; }
+@container wvslot (max-height: 390px) {
+  .wv-slot:has(.wv-placeholder.has-live) .wv-options .sl-compact-actions { display: flex; }
+}
+.volume-popover:popover-open {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: min(100px, calc(100vw - 92px)) 4ch;
+  gap: 6px;
+  align-items: center;
+  position: fixed;
+  position-area: block-end span-inline-start;
+  inset: auto;
+  margin: 4px 0;
+  padding: 10px;
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--border-hi);
+  max-width: calc(100vw - 24px);
+}
+.volume-popover label { grid-column: 1 / -1; }
+.volume-popover input { width: 100%; }
+.sl-actions-trigger:focus-visible,
+.volume-popover :focus-visible,
+#btnOrganizeCards:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+body:not(.organizing-cards):not(.is-popout) .card-tools > :not(.card-dense, [data-card-act="collapse"]) { display: none; }
+.automation-settings-body .settings-mounted .card-tools { display: none; }
+#btnOrganizeCards[aria-pressed="true"] {
+  color: var(--accent-text);
+  border-color: var(--accent-hi);
+  background: var(--raise);
+}
+@media (min-width: 1180px) {
+  .top-actions :is(#btnSettings, #btnAllHeadless, #btnMobileSync, #btnPixToggle),
+  #windowBar :is(.seg-btn, .layout-trigger, #monitorDisplay > summary, #btnGridResetAll, #btnGridMuteAll) {
+    gap: 5px;
+    padding-inline: 7px;
+  }
+  .top-actions :is(.btn-txt, .pix-label),
+  #windowBar :is(.seg-label, .btn-txt) {
+    max-width: none;
+    opacity: 1;
+    transition: none;
+  }
+}
+@media (max-width: 1179px) {
+  .top-actions :is(#btnSettings, #btnAllHeadless, #btnMobileSync, #btnPixToggle) :is(.btn-txt, .pix-label) {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+  }
+  #windowBar .view-mode-buttons { display: none; }
+  #windowBar .view-mode-select { display: block; }
+}

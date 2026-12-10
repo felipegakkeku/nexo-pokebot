@@ -10,6 +10,8 @@
   <script src="metrics-format.js"></script>
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="pixel-backdrops.css" />
+  <link rel="stylesheet" href="account-panels.css" />
+  <link rel="stylesheet" href="hub-controls.css" />
 </head>
 <body>
   <div class="app-shell">
@@ -451,11 +453,12 @@
       </div>
       <div class="wb-group wb-end" data-wb="grid">
         <button type="button" class="grid-tb-btn" id="btnGridResetAll" data-icon="trash" title="Zerar sessão do Hub e do jogo, capturas e eventos de todas as 4 contas"><span class="btn-txt">Zerar todas</span></button>
-        <label class="grid-vol-ctrl" for="gridGameVolume" title="Volume apenas dos sons e notificações dentro do jogo PokeIdle">
-          <span class="grid-vol-ico" data-icon="volume" aria-hidden="true"></span>
+        <button type="button" class="grid-tb-btn" popovertarget="gridVolumePopover" data-icon="volume" aria-label="Volume do jogo" title="Volume do jogo"></button>
+        <div class="volume-popover" id="gridVolumePopover" popover="auto">
+          <label for="gridGameVolume">Volume do jogo</label>
           <input type="range" id="gridGameVolume" min="0" max="100" step="5" value="100" aria-label="Volume do jogo" />
           <span class="grid-vol-val" id="gridGameVolumeVal">100%</span>
-        </label>
+        </div>
         <button type="button" class="grid-tb-btn" id="btnGridMuteAll" title="Silencia ou liga o som de todas as telas de jogo"><span class="btn-txt">Silenciar todas</span></button>
       </div>
     </div>
@@ -494,6 +497,7 @@
               <span class="status-pill" id="hdrStatus">OFFLINE</span>
             </div>
             <div class="acc-header-right">
+              <button type="button" class="btn sm" id="btnOrganizeCards" aria-pressed="false" data-icon="layout">Organizar painel</button>
               <button type="button" class="btn sm" id="btnProbGuide" title="Guia de probabilidades da conta e placar de rolagens">Probabilidades</button>
               <button type="button" class="btn sm" id="btnOpenWeb">Painel Web</button>
             </div>
@@ -993,7 +997,7 @@
                 </div>
                 <div class="cfg-group-title" data-resumo="hide">PvP ranqueado</div>
                 <div class="toggle-list">
-                  <label class="toggle-item with-sub"><input type="checkbox" id="cPvpQueue" /><span class="toggle-copy"><span>Ficar na fila do PvP ranqueado</span><span class="toggle-sub">Entra na fila e volta depois de cada partida, respeitando a espera do jogo. Funciona sem VIP; o resultado de cada partida vai para o registro.</span></span></label>
+                  <label class="toggle-item with-sub"><input type="checkbox" id="cPvpQueue" /><span class="toggle-copy"><span>Ficar na fila do PvP ranqueado</span><span class="toggle-sub">Entra na fila e volta depois de cada partida, respeitando a espera do jogo. Funciona sem VIP; o resultado de cada partida vai para o registro.</span><span id="pvpMonitorNotice" class="hint-text" role="status" aria-live="polite" hidden></span></span></label>
                   <div class="dep-block">
                     <label class="toggle-item with-sub"><input type="checkbox" id="cPvpMonitor" checked /><span class="toggle-copy"><span>Monitor de PvP: parar a fila se começar a perder demais</span><span class="toggle-sub">Vitória rende mais PR do que a derrota tira (cerca de +13 e -9). O monitor calcula, com as partidas da sessão, quantas derrotas seguidas já passam do normal e para a fila antes do prejuízo crescer. Para recomeçar, desligue e ligue a fila.</span></span></label>
                     <div class="dep-block">
@@ -1927,40 +1931,42 @@
                 <span class="conn-label" id="kickLoginState">Kick</span>
                 <button type="button" class="btn green sm" id="btnLoginKick">Conectar Kick</button>
               </div>
-              <div class="conn-tools" data-resumo="hide">
-                <button type="button" class="btn sm" id="btnImportLiveToggle">Colar token Twitch/Kick</button>
-                <button type="button" class="btn sm" id="btnImportSessToggle">Colar sessão</button>
-                <button type="button" class="btn sm" id="btnReloadSess">Recarregar sessão</button>
-                <button type="button" class="btn sm danger" id="btnClearWebview">Limpar cache embutido</button>
-              </div>
               <p class="hint-text" id="settingsConnectionStatus" role="status"></p>
-
-              <div class="inline-dialog hidden" id="importLiveBox">
-                <div class="hint-text u-mb-xs">Cole abaixo o token de sessão da Twitch (auth-token) e/ou da Kick (session_token):</div>
-                <div class="form-grid">
-                  <input type="password" id="importTwTok" placeholder="Twitch auth-token" />
-                  <input type="password" id="importKkTok" placeholder="Kick session_token" />
+              <details class="cfg-advanced connection-advanced" data-resumo="hide">
+                <summary>Opções avançadas</summary>
+                <div class="conn-tools" data-resumo="hide">
+                  <button type="button" class="btn sm" id="btnImportLiveToggle">Colar token Twitch/Kick</button>
+                  <button type="button" class="btn sm" id="btnImportSessToggle">Colar sessão</button>
+                  <button type="button" class="btn sm" id="btnReloadSess">Recarregar sessão</button>
+                  <button type="button" class="btn sm danger" id="btnClearWebview">Limpar cache embutido</button>
                 </div>
-                <div class="save-bar">
-                  <span class="hint-text" id="importLiveStatus"></span>
-                  <div class="u-row u-gap-xs">
-                    <button type="button" class="btn sm" id="btnImportLiveCancel">Cancelar</button>
-                    <button type="button" class="btn sm primary" id="btnImportLiveSubmit">Salvar tokens</button>
+                <div class="inline-dialog hidden" id="importLiveBox">
+                  <div class="hint-text u-mb-xs">Cole abaixo o token de sessão da Twitch (auth-token) e/ou da Kick (session_token):</div>
+                  <div class="form-grid">
+                    <input type="password" id="importTwTok" placeholder="Twitch auth-token" />
+                    <input type="password" id="importKkTok" placeholder="Kick session_token" />
+                  </div>
+                  <div class="save-bar">
+                    <span class="hint-text" id="importLiveStatus"></span>
+                    <div class="u-row u-gap-xs">
+                      <button type="button" class="btn sm" id="btnImportLiveCancel">Cancelar</button>
+                      <button type="button" class="btn sm primary" id="btnImportLiveSubmit">Salvar tokens</button>
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div class="inline-dialog hidden" id="importSessBox">
-                <div class="hint-text u-mb-xs">Cole abaixo o código da sessão copiado do navegador ou de outro computador:</div>
-                <textarea id="importSessInput" rows="3"></textarea>
-                <div class="save-bar">
-                  <span class="hint-text" id="importSessStatus"></span>
-                  <div class="u-row u-gap-xs">
-                    <button type="button" class="btn sm" id="btnImportSessCancel">Cancelar</button>
-                    <button type="button" class="btn sm primary" id="btnImportSessSubmit">Importar</button>
+                <div class="inline-dialog hidden" id="importSessBox">
+                  <div class="hint-text u-mb-xs">Cole abaixo o código da sessão copiado do navegador ou de outro computador:</div>
+                  <textarea id="importSessInput" rows="3"></textarea>
+                  <div class="save-bar">
+                    <span class="hint-text" id="importSessStatus"></span>
+                    <div class="u-row u-gap-xs">
+                      <button type="button" class="btn sm" id="btnImportSessCancel">Cancelar</button>
+                      <button type="button" class="btn sm primary" id="btnImportSessSubmit">Importar</button>
+                    </div>
                   </div>
                 </div>
-              </div>
+              </details>
             </div>
 
           </div>

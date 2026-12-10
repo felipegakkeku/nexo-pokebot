@@ -4141,7 +4141,7 @@ function buffManagerHtml(lv, { head = true } = {}) {
             summary = `<span class="bm-sum muted">Aguardando <b>${escapeHtml(wk ? wk[1] : st.waitingKind)}</b> na ${wp}</span>`;
         } else if (smartOn && st.nextKind) {
             const nk = BUFF_KINDS.find(([k]) => k === st.nextKind);
-            summary = `<span class="bm-sum next">Próximo resgate: <b>${escapeHtml(nk ? nk[1] : st.nextKind)}</b></span>`;
+            summary = `<span class="bm-sum next"><span>Meta do gestor</span> · <b>${escapeHtml(nk ? nk[1] : st.nextKind)}</b></span>`;
         }
         html.push(`<div class="bm-plat"><div class="bm-plat-head"><span class="plat-badge ${cls}">${label}</span>${summary}</div>`);
         for (const [kind, kLabel, color] of BUFF_KINDS) {
@@ -5941,6 +5941,12 @@ function renderTopIntelBar(data) {
         }
     }
     if (alertsChanged) saveDismissedAlerts();
+    const halted = rawAlerts.find(alert => alert.id === 'pvp-monitor-halt');
+    const notice = $('pvpMonitorNotice');
+    if (notice) {
+        notice.hidden = !halted;
+        setText(notice, halted ? [halted.title, halted.detail].filter(Boolean).join(' · ') : '');
+    }
     const probAlerts = rawAlerts.filter((a) => !dismissedAlerts.has(`${activeAccount}:${a.id}`));
     if (alertsHost) {
         alertsHost.classList.toggle('hidden', probAlerts.length === 0);
@@ -7877,6 +7883,11 @@ function wireEvents() {
         btn.addEventListener('click', () => setViewMode(btn.dataset.view));
     });
     $('viewModeSelect')?.addEventListener('change', (ev) => setViewMode(ev.target.value));
+    $('btnOrganizeCards')?.addEventListener('click', (ev) => {
+        const editing = document.body.classList.toggle('organizing-cards');
+        ev.currentTarget.setAttribute('aria-pressed', String(editing));
+        if (!editing) document.querySelectorAll('.card-move[open]').forEach((menu) => { menu.open = false; });
+    });
 
     document.querySelectorAll('.subtab').forEach((btn) => {
         btn.addEventListener('click', () => setSubtab(btn.dataset.subtab));

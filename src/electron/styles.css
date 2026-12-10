@@ -152,6 +152,8 @@
   --z-modal: 80;
   --z-tooltip: 100;
 }
+
+
 :root[data-font-scale="85"] { --font-scale: 0.85; }
 :root[data-font-scale="92"] { --font-scale: 0.92; }
 :root[data-font-scale="110"] { --font-scale: 1.1; }
@@ -5276,6 +5278,32 @@ button.btn.claim-btn.claim-ready {
 /* Atividade: aviso igual de várias contas numa linha, com um selo por conta */
 .log-accs { display: flex; flex-wrap: wrap; gap: 2px; max-width: 62px; }
 .log-row.multi { border-left-color: var(--border-hi); }
+.log-row .log-all { background: var(--raise); color: var(--text-soft); white-space: nowrap; }
+.log-row > details { grid-column: 2 / -1; color: var(--muted); }
+.log-row > details summary { cursor: pointer; width: fit-content; color: var(--accent-text); }
+.log-row > details div { margin-block: 4px; }
+#logViewMain .log-list { max-height: clamp(280px, 60vh, 920px); }
+.toast-item.has-card { align-items: start; }
+.toast-item.has-card .toast-card { gap: 12px; }
+.toast-item.has-card .toast-card-art { flex: 0 0 64px; width: 64px; height: 64px; }
+.toast-item.has-card .toast-card-art img { width: 60px; height: 60px; image-rendering: pixelated; }
+.toast-item.has-card .toast-card-name { font-size: var(--fs-lg); line-height: 1.3; }
+.toast-item.has-card.catch .toast-body { font-weight: 650; color: var(--text-strong); }
+.toast-item.has-card .toast-card-art {
+  background: radial-gradient(ellipse at bottom, var(--tc-soft), transparent 82%), var(--bg-deep);
+  border: 1px solid color-mix(in srgb, var(--tc) 40%, var(--border));
+}
+.toast-item[data-acc-color] {
+  background: linear-gradient(110deg, var(--tc-soft), transparent 65%), var(--bg-deep);
+}
+.toast-item:is(.shiny, .reward) .toast-icon {
+  border-radius: 4px;
+  box-shadow: inset 0 -2px var(--tc-soft), 0 0 0 1px var(--tc);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-fx="on"] .toast-item.reward .toast-icon { animation: milestone-flash 550ms ease-out 1; }
+}
+@keyframes milestone-flash { from { filter: brightness(1.75); } to { filter: brightness(1); } }
 
 /* ===== Grade sem rolagem (28/11): todas as telas aparecem juntas, sempre ====================
    Antes cada tela tinha um tamanho mínimo e, sem espaço, a grade rolava. Agora as trilhas dividem a área
@@ -7923,4 +7951,84 @@ body.is-popout .monitor-display,
   @media (prefers-reduced-motion: reduce) {
     .ev.shiny::after, .ev.shiny .ico { animation: none; }
   }
+}
+
+/* ===== Polimento compartilhado de controles: relevo leve e foco consistente ===== */
+:root:not([data-fx="off"]) :is(.btn, .top-icon, .icon-btn:not(.btn), .intel-tab, .st-act, .log-scope, .pix-tab, .seg-btn, .mini-seg button, .settings-result) {
+  border-radius: 5px;
+}
+:root[data-fx="off"] :is(.btn, .top-icon, .icon-btn:not(.btn), .intel-tab, .st-act, .log-scope, .pix-tab, .seg-btn, .mini-seg button, .settings-result) { border-radius: 5px; }
+:root:not([data-fx="off"]) :is(.btn, .top-icon, .intel-tab, .st-act, .log-scope) {
+  box-shadow: inset 0 1px 0 0 color-mix(in srgb, var(--text-strong) 7%, transparent);
+  text-shadow: none;
+  letter-spacing: normal;
+}
+:root:not([data-fx="off"]) :is(.btn, .top-icon, .intel-tab, .st-act, .log-scope):hover:not(:disabled) {
+  box-shadow: inset 0 1px 0 0 color-mix(in srgb, var(--text-strong) 9%, transparent), 0 0 0 1px color-mix(in srgb, var(--accent-hi) 42%, transparent);
+}
+:root:not([data-fx="off"]) :is(.btn, .top-icon, .intel-tab, .st-act, .log-scope):active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / .22);
+}
+:root:not([data-fx="off"]) :is(.btn, .top-icon, .intel-tab, .st-act, .log-scope):disabled,
+:root:not([data-fx="off"]) :is(.btn, .top-icon, .intel-tab, .st-act, .log-scope)[aria-disabled="true"] {
+  box-shadow: none;
+}
+:root:not([data-fx="off"]) :is(select, input[type="text"], input[type="number"], input[type="password"], input[type="search"], textarea) {
+  border-radius: 5px;
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / .2);
+}
+:root:not([data-fx="off"]) :is(select, input[type="text"], input[type="number"], input[type="password"], input[type="search"], textarea):focus-visible {
+  box-shadow: 0 0 0 2px var(--bg-deep), 0 0 0 4px color-mix(in srgb, var(--accent-hi) 76%, transparent);
+}
+:root:not([data-fx="off"]) input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--border-hover);
+  border-radius: 4px;
+  background-color: var(--input);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / .18);
+  accent-color: var(--accent-hi);
+}
+:root:not([data-fx="off"]) input[type="checkbox"]::before {
+  width: 8px;
+  height: 6px;
+  background: var(--on-accent);
+}
+:root:not([data-fx="off"]) input[type="checkbox"]:checked {
+  background-color: var(--accent);
+  border-color: var(--accent-hi);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .16);
+}
+:root:not([data-fx="off"]) input[type="checkbox"]:focus-visible {
+  box-shadow: 0 0 0 2px var(--bg-deep), 0 0 0 4px color-mix(in srgb, var(--accent-hi) 76%, transparent);
+}
+:root:not([data-fx="off"]) :is(.segmented, .mini-seg) { box-shadow: inset 0 1px 2px rgb(0 0 0 / .24); }
+:root:not([data-fx="off"]) :is(.seg-btn.active, .mini-seg button.active, .mini-seg button[aria-checked="true"], .pix-tab.active) {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-strong) 10%, transparent), 0 1px 2px rgb(0 0 0 / .16);
+}
+:root:not([data-fx="off"]) :is(.pill-chk, .status-pill, .subtab-badge, .pcard-badge, .tower-badge, .trainer-tag, .bell-tab b, .pvp-pill, .eff-chip, .away-list li, .hunt-guide-badge) { border-radius: 5px; }
+
+/* Pixel type stays on the Nexo mark, short section titles and headline values.
+   Navigation and actions use the UI face so long labels scan cleanly. */
+:root:not([data-font="clean"]):not([data-font="modern"]) :is(
+  .settings-nav button, .subtabs button, .subtab, .btn, .filter-pill,
+  .log-scope, .intel-tab, .st-act, .pill-chk, .adv-chip,
+  .cfg-advanced > summary, .util-acc > summary, .window-bar button
+) {
+  font-family: var(--font-support);
+  font-weight: 600;
+  letter-spacing: .01em;
+  text-shadow: none;
+}
+:root:not([data-font="clean"]):not([data-font="modern"]) .settings-nav button {
+  white-space: nowrap;
+}
+:root:not([data-font="clean"]):not([data-font="modern"]) :is(
+  .settings-nav > span, .cfg-group-title, .menu-label, .pcard-sec-title, .log-row .log-cat
+) {
+  font-family: var(--font-support);
+  font-weight: 700;
+  letter-spacing: .045em;
+  text-shadow: none;
 }

@@ -1396,7 +1396,7 @@ export const stepTwitchChannel = async (ctx, login, { token = '', deviceId = '',
             if (balance < reward.cost) {
                 if (!status.smartNote) {
                     const hrs = extractRewardHours(reward);
-                    status.smartNote = `próx. ${kind.toUpperCase()} (${reward.cost} pts · ${hrs}h)`;
+                    status.smartNote = `Faltam ${reward.cost - balance} pts para ${kind.toUpperCase()} · ${hrs}h`;
                 }
                 continue;
             }
@@ -1896,7 +1896,7 @@ export const stepKickChannel = async (ctx, slug, { token = '', force = false, gu
                     if (points < reward.cost) {
                         if (!status.smartNote) {
                             const hrs = extractRewardHours(reward);
-                            status.smartNote = `próx. ${kind.toUpperCase()} (${reward.cost} pts · ${hrs}h)`;
+                            status.smartNote = `Faltam ${reward.cost - points} pts para ${kind.toUpperCase()} · ${hrs}h`;
                         }
                         continue;
                     }
