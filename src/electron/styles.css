@@ -8024,6 +8024,18 @@ body.is-popout .monitor-display,
 :root:not([data-font="clean"]):not([data-font="modern"]) .settings-nav button {
   white-space: nowrap;
 }
+/* Narrow settings rail: keep full section names visible instead of clipping them. */
+@media (max-width: 640px) {
+  :root:not([data-font="clean"]):not([data-font="modern"]) .settings-nav button {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
+    min-height: 32px;
+    padding: 6px 5px;
+    gap: 5px;
+  }
+  .settings-nav > span { margin-inline: 2px; }
+}
 :root:not([data-font="clean"]):not([data-font="modern"]) :is(
   .settings-nav > span, .cfg-group-title, .menu-label, .pcard-sec-title, .log-row .log-cat
 ) {

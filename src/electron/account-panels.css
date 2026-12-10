@@ -8,11 +8,22 @@
   background: var(--tile);
 }
 #settingsConnections .conn-row .btn { flex-shrink: 0; }
+#settingsConnections .conn-label {
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  line-height: 1.4;
+}
 .connection-advanced { margin-block-start: .75rem; }
 .connection-advanced > summary { width: fit-content; padding: .4rem; }
 #tab-automation > .card { align-self: start; }
 #tab-lives .live-chan-row { justify-content: flex-start; }
-#tab-lives .channel-smart-note { color: var(--accent-text); font-weight: 600; }
+#tab-lives .channel-smart-note {
+  color: var(--accent-text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
 #tab-lives .channel-warning {
   flex-basis: 100%;
   padding: .45rem .6rem;
@@ -39,6 +50,7 @@
   border-radius: var(--r-sm);
 }
 #tab-activity .log-row {
+  font-family: var(--font-support);
   grid-template-columns: 18px auto minmax(0, 1fr) auto;
   gap: 9px;
   padding: 7px 9px;
@@ -85,12 +97,21 @@
   scrollbar-width: thin;
 }
 .toast-item {
+  grid-template-columns: 36px minmax(0, 1fr) 28px;
   border-inline-start: 4px solid var(--tc);
   padding: 12px 12px 14px 14px;
   gap: 11px;
   border-color: color-mix(in srgb, var(--tc) 35%, var(--border));
   box-shadow: 0 14px 34px color-mix(in srgb, #000 78%, transparent), 0 0 0 1px color-mix(in srgb, var(--tc) 13%, transparent);
   backdrop-filter: blur(12px);
+}
+.toast-item[data-acc-color] {
+  /* Category stays legible at a glance; account identity remains in its badge. */
+  border-inline-start-color: var(--tc);
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--acc-c) 7%, transparent), transparent 34%),
+    linear-gradient(135deg, var(--tc-soft), transparent 55%),
+    color-mix(in srgb, var(--tile) 96%, transparent);
 }
 .toast-item::after {
   content: '';
@@ -109,9 +130,21 @@
   font-family: var(--font-support);
 }
 .toast-cat-pill { font-size: 11px; letter-spacing: .06em; }
-.toast-title { font-size: var(--fs-md); font-weight: 700; line-height: 1.3; }
-.toast-body { color: var(--text-strong); line-height: 1.45; }
-.toast-item.has-card { grid-template-columns: 36px minmax(0, 1fr) 20px; }
+.toast-title {
+  font-family: var(--font-support);
+  font-size: var(--fs-md);
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  text-overflow: clip;
+}
+.toast-body { font-family: var(--font-support); color: var(--text-strong); line-height: 1.45; }
+.toast-card-name, .toast-card-sub { font-family: var(--font-support); }
+.toast-item.has-card { grid-template-columns: 36px minmax(0, 1fr) 28px; }
 .toast-item.has-card .toast-card-art { flex-basis: 72px; width: 72px; height: 72px; }
 .toast-item.has-card .toast-card-art img { width: 68px; height: 68px; }
 .toast-item.has-card .toast-card-name { font-size: var(--fs-xl); font-weight: 700; }
@@ -123,6 +156,22 @@
 .toast-item.shiny {
   border-color: color-mix(in srgb, var(--shiny) 76%, var(--border));
   box-shadow: 0 0 18px color-mix(in srgb, var(--shiny) 16%, transparent), 0 10px 28px #000a;
+}
+.toast-close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid color-mix(in srgb, var(--tc) 22%, var(--border));
+  background: color-mix(in srgb, var(--tc) 7%, transparent);
+  color: var(--text-soft);
+  opacity: .88;
+}
+.toast-close:hover,
+.toast-close:focus-visible {
+  border-color: color-mix(in srgb, var(--tc) 52%, var(--border));
+  background: color-mix(in srgb, var(--tc) 17%, var(--tile));
+  color: var(--text-strong);
 }
 .slot-toast {
   width: min(360px, calc(100vw - 28px));

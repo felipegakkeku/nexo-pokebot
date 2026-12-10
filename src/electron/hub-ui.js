@@ -4238,7 +4238,15 @@
             }
             card.classList.toggle('card-off', hidden.has(k));
             card.classList.toggle('is-collapsed', collapsed.has(k));
-            card.querySelector('[data-card-act="collapse"]')?.setAttribute('aria-expanded', String(!collapsed.has(k)));
+            const collapse = card.querySelector('[data-card-act="collapse"]');
+            if (collapse) {
+                const expanded = !collapsed.has(k);
+                const action = expanded ? 'Recolher' : 'Expandir';
+                const label = `${action} ${CARD_LABEL[k] || k}`;
+                collapse.setAttribute('aria-expanded', String(expanded));
+                collapse.setAttribute('aria-label', label);
+                collapse.title = label;
+            }
         });
         document.querySelectorAll('.tab-panel > .cards-restore').forEach((bar) => {
             const pCards = panelCards(bar.parentElement);

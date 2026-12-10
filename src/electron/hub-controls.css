@@ -87,3 +87,64 @@ body:not(.organizing-cards):not(.is-popout) .card-tools > :not(.card-dense, [dat
   #windowBar .view-mode-buttons { display: none; }
   #windowBar .view-mode-select { display: block; }
 }
+
+/* Daily control states shared by account, settings, live and activity tabs. */
+.app-shell :is(
+  .btn, .top-icon, .icon-btn, .acc-tab, .subtab, .seg-btn, .intel-tab, .settings-result,
+  .card-tool, .filter-pill, .pill-chk, .st-act, .log-scope
+) {
+  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease,
+    box-shadow 140ms ease, transform 100ms ease;
+}
+.app-shell :is(button, select, input, textarea, summary, [role="button"], [role="tab"]):focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent-hi) 88%, white);
+  outline-offset: 2px;
+}
+.app-shell :is(button, [role="button"]):not(:disabled):not([aria-disabled="true"]),
+.app-shell summary { cursor: pointer; }
+.app-shell :is(button, [role="button"]):is(:disabled, [aria-disabled="true"]) {
+  cursor: not-allowed;
+  opacity: .55;
+  transform: none;
+  filter: none;
+}
+.app-shell :is(
+  .btn, .top-icon, .icon-btn, .acc-tab, .subtab, .seg-btn, .intel-tab, .settings-result,
+  .card-tool, .filter-pill, .pill-chk, .st-act, .log-scope
+):hover:not(:disabled):not([aria-disabled="true"]):not(.active):not([aria-pressed="true"]):not([aria-current="page"]) {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-hi) 18%, transparent);
+}
+.app-shell :is(button, [role="button"]):active:not(:disabled):not([aria-disabled="true"]) {
+  transform: translateY(1px);
+}
+.app-shell :is(input[type="checkbox"], input[type="radio"]) {
+  accent-color: var(--accent-hi);
+  vertical-align: middle;
+}
+.app-shell :is(select, input:not([type="checkbox"]):not([type="radio"]), textarea):disabled {
+  cursor: not-allowed;
+  opacity: .58;
+}
+.app-shell details > summary {
+  border-radius: var(--r-sm);
+  transition: color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+.app-shell details > summary:hover { color: var(--text-strong); }
+.app-shell .card-tools .card-tool[data-card-act="collapse"] {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: var(--r-sm);
+}
+.app-shell .card.is-collapsed .card-tools .card-tool[data-card-act="collapse"] {
+  color: var(--accent-text);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell :is(
+    .btn, .top-icon, .icon-btn, .acc-tab, .subtab, .seg-btn, .intel-tab, .settings-result,
+    .card-tool, .filter-pill, .pill-chk, .st-act, .log-scope
+  ),
+  .app-shell details > summary { transition: none; }
+}

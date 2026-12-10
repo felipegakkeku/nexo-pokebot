@@ -33,7 +33,7 @@
   to { transform: none; opacity: 1; }
 }
 /* ---- Intensidade: quanto o desenho aparece e quanto os painéis deixam passar ---- */
-:root:not([data-fx="off"])[data-bg] { --px-op: .75; --px-op-scale: 1; --bt-a-bg: 10%; --bt-a-card: 94%; }
+:root:not([data-fx="off"])[data-bg] { --px-op: .9; --px-op-scale: 1; --bt-a-bg: 10%; --bt-a-card: 94%; }
 :root:not([data-fx="off"])[data-bg][data-bg-int="sutil"] { --px-op: .38; --bt-a-bg: 28%; --bt-a-card: 98%; }
 :root:not([data-fx="off"])[data-bg][data-bg-int="forte"] { --px-op: 1; --bt-a-bg: 4%; --bt-a-card: 86%; }
 
@@ -121,6 +121,37 @@
   opacity: calc(var(--px-op) * var(--px-op-scale, 1));
   background: var(--px-hor, none) repeat-x left bottom / 96px 48px;
   image-rendering: pixelated;
+}
+
+/* Pequenos cantos em pixel fecham as molduras das contas sem disputar atenção
+   com o título; o contorno acende um pouco mais na conta selecionada. */
+:root:not([data-fx="off"]) :is(.wv-slot .wv-bar, .pcard[data-acc-color] .pcard-head)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: .48;
+  transition: opacity var(--t-fast) ease;
+  background-image:
+    linear-gradient(var(--fxa, var(--accent-hi)), var(--fxa, var(--accent-hi))),
+    linear-gradient(var(--fxa, var(--accent-hi)), var(--fxa, var(--accent-hi))),
+    linear-gradient(var(--fxa, var(--accent-hi)), var(--fxa, var(--accent-hi))),
+    linear-gradient(var(--fxa, var(--accent-hi)), var(--fxa, var(--accent-hi))),
+    linear-gradient(var(--fxa, var(--accent-hi)), var(--fxa, var(--accent-hi))),
+    linear-gradient(var(--fxa, var(--accent-hi)), var(--fxa, var(--accent-hi))),
+    linear-gradient(var(--fxa, var(--accent-hi)), var(--fxa, var(--accent-hi))),
+    linear-gradient(var(--fxa, var(--accent-hi)), var(--fxa, var(--accent-hi)));
+  background-size: 9px 2px, 2px 9px, 9px 2px, 2px 9px, 9px 2px, 2px 9px, 9px 2px, 2px 9px;
+  background-position: left top, left top, right top, right top, left bottom, left bottom, right bottom, right bottom;
+  background-repeat: no-repeat;
+}
+:root:not([data-fx="off"]) .wv-slot.slot-active .wv-bar::before,
+:root:not([data-fx="off"]) .pcard.active .pcard-head::before,
+:root:not([data-fx="off"]) .wv-slot:hover .wv-bar::before,
+:root:not([data-fx="off"]) .pcard[data-acc-color]:hover .pcard-head::before { opacity: .9; }
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-fx="off"]) :is(.wv-slot .wv-bar, .pcard[data-acc-color] .pcard-head)::before { transition: none; }
 }
 
 /* ---- Amostras do menu de fundos: o tile real, em dobro (fallback gradiente antes de hidratar) ---- */
