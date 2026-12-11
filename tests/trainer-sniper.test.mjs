@@ -575,6 +575,7 @@ test('trainer: rotacao de equipe vai ao Centro, remove concluidos quando 5 vagas
         activeId: 1,
         noCentro: true,
         centroLivreEm: 0,
+        automation: { pokemonTravado: [10, 20] },
         pokemons: [
             { id: 1, nome: 'Carry', level: 5000, slot: 0 },
             { id: 10, nome: 'StepDone', level: 100, slot: 1 },
@@ -748,7 +749,7 @@ test('trainer: rotacao de equipe no modo degrau (padrao) nao quebra e mantem a f
     assert.doesNotThrow(() => evaluateTrainerTeamRotation({ state, config, tracker, nowMs: 20_000 }));
 });
 
-test('trainer: com puxar da Colecao ligado, Pokemon do Deposito na fila nao entra no time; da Colecao entra', () => {
+test('trainer: a fila aceita Pokémon da Coleção e ignora o Depósito com a busca automática ligada ou desligada', () => {
     const state = {
         activeId: 1,
         noCentro: true,
@@ -773,9 +774,12 @@ test('trainer: com puxar da Colecao ligado, Pokemon do Deposito na fila nao entr
     const on = evaluateTrainerTeamRotation({ state, config, tracker: {}, nowMs: 50_000 });
     assert.deepEqual(moved(on), [20]);
 
-    // Com a opcao desligada o comportamento antigo continua: a fila manda, venha de onde vier
     const off = evaluateTrainerTeamRotation({ state, config: { ...config, trainerTeamPullCollection: false }, tracker: {}, nowMs: 50_000 });
-    assert.deepEqual(moved(off).sort((a, b) => a - b), [10, 20]);
+    assert.deepEqual(moved(off), [20]);
+
+    const onlyDepot = { ...config, trainerUseHouses: false, trainerQueue: [{ pokemonId: 10, targetLevel: 150 }] };
+    const bag = { ...state, items: { [XP_SHARE_HELD_ID]: 1 } };
+    assert.deepEqual(evaluateTrainerPlan({ state: bag, config: onlyDepot, nowMs: 70_000 }).actions, []);
 });
 
 test('trainer: nao remove quem bateu a meta quando ha vaga livre ou sem substituto melhor; preenche 5 vagas com os mais fortes', () => {
@@ -850,6 +854,61 @@ test('trainer: nao remove quem bateu a meta quando ha vaga livre ou sem substitu
     // Agora os 4 mais fortes estao no time -> cura e volta para hunt sem ping-pong
     const u3 = evaluateTrainerTeamRotation({ state: stateUpgrade, config: cfg, tracker: trUp, nowMs: 46_000 });
     assert.deepEqual(u3.actions, [{ t: 'centro.curar' }, { t: 'hunt.select', slug: 'kanto-10' }]);
+});
+
+test('trainer: treina captura confirmada na Coleção e recompõe a equipe por nota e nível ao atingir a meta', () => {
+    const config = {
+        trainerEnabled: true,
+        trainerUseTeamSlots: true,
+        trainerTeamPullCollection: true,
+        trainerTeamTargetLevel: 200,
+    };
+    const tracker = {};
+    const oldReserve = { id: 2, nota: 4.5, level: 210, slot: 1 };
+    const capture = { id: 6, nota: 4.5, level: 40, shiny: true, potencia: 5 };
+    const depot = { id: 7, nota: 9, level: 40 };
+    const state = {
+        activeId: 1,
+        noCentro: false,
+        huntSlug: 'kanto-10',
+        automation: { pokemonTravado: [] },
+        pokemons: [
+            { id: 1, nota: 5.5, level: 5000, slot: 0 },
+            oldReserve,
+            { id: 3, nota: 4.6, level: 200, slot: 2 },
+            { id: 4, nota: 4.7, level: 450, slot: 3 },
+            { id: 5, nota: 4.8, level: 500, slot: 4 },
+            capture,
+            depot,
+        ],
+    };
+    const actionsAt = (nowMs) => evaluateTrainerTeamRotation({ state, config, tracker, nowMs }).actions;
+
+    assert.deepEqual(actionsAt(20_000), [], 'Coleção vazia mantém a equipe na hunt');
+    state.automation.pokemonTravado.push(oldReserve.id, capture.id);
+    assert.deepEqual(actionsAt(22_000), [{ t: 'centro.ir' }]);
+    state.noCentro = true;
+    assert.deepEqual(actionsAt(24_000), [{ t: 'team.move', pokemonId: oldReserve.id, slot: null }]);
+    oldReserve.slot = null;
+    assert.deepEqual(actionsAt(26_000), [{ t: 'team.move', pokemonId: capture.id, slot: 1 }]);
+    capture.slot = 1;
+    assert.deepEqual(actionsAt(28_000), [{ t: 'centro.curar' }, { t: 'hunt.select', slug: 'kanto-10' }]);
+    state.noCentro = false;
+    capture.level = 199;
+    assert.deepEqual(actionsAt(40_000), []);
+
+    capture.level = 200;
+    assert.deepEqual(actionsAt(42_000), [{ t: 'centro.ir' }]);
+    state.noCentro = true;
+    assert.deepEqual(actionsAt(44_000), [{ t: 'team.move', pokemonId: capture.id, slot: null }]);
+    capture.slot = null;
+    assert.deepEqual(actionsAt(46_000), [{ t: 'team.move', pokemonId: oldReserve.id, slot: 1 }]);
+    oldReserve.slot = 1;
+    assert.deepEqual(actionsAt(48_000), [{ t: 'centro.curar' }, { t: 'hunt.select', slug: 'kanto-10' }]);
+
+    state.noCentro = false;
+    capture.nota = 4.55;
+    assert.deepEqual(actionsAt(60_000), [{ t: 'centro.ir' }], 'nota maior vence mesmo com nível menor');
 });
 
 test('pvp: evaluateAutoPvpTeam pede pvp.info, salva os 5 mais fortes preservando casas e evita spam', () => {
@@ -1082,8 +1141,8 @@ test('trainer: prefere nota >= 3.5 e Colecao (nunca Depot), substitui reservas n
     };
     const r3 = evaluateTrainerTeamRotation({ state: st3, config: cfg, tracker: {}, nowMs: 30_000 });
     assert.deepEqual(r3.actions, [
-        { t: 'team.move', pokemonId: 10, slot: null },
-    ], 'troca Buizel nota < 3.5 por GoodCol nota >= 3.5 da Colecao');
+        { t: 'team.move', pokemonId: 13, slot: null },
+    ], 'troca o Buizel de menor nota por GoodCol');
 
     // 4) Reserva nao-travado com nota < 3.5 (lixo do Depot) sai direto com team.move SEM enviar colecao.mover
     const st4 = {
