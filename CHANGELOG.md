@@ -4,7 +4,7 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
-## 1.0.29
+## 1.0.30
 
 - **11 faixas em pixel art na barra de layouts**: a arte muda com o tema da interface e acompanha o Hub inclusive com papel de parede personalizado.
 - **Painel responsivo por conta**: cards recolhidos deixam espaço para os próximos, o painel se adapta à largura disponível e cada conta pode restaurar seu próprio layout. A Grade ganha gráfico de abates e o resumo exibe os eventos abaixo das métricas.

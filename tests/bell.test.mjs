@@ -33,6 +33,7 @@ w.eval(`
   var escapeHtml=(t)=>String(t??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   var selectAccount=(a)=>{window.__sel=a}; var setSubtab=(t)=>{window.__tab=t}; var setViewMode=()=>{};
   var applyConfigTo=()=>{}; var sendAction=()=>{}; var claimTwitchChest=()=>{};
+  var accountConnectionAction=()=>null;
   var STATUS_LABELS={}; var flashUntil={};
 `);
 try { w.eval(iconsSrc); } catch (e) { errors.push('icons: ' + e.message); }
