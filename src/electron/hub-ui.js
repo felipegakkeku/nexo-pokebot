@@ -645,8 +645,14 @@
           <div class="sl-kpis">
             <div class="sl-kpi xp"><div class="hero-top"><span class="hero-lbl">${IC('zap')}XP/h</span><span class="hero-meta" data-k="xpSess"></span></div><div class="hero-main"><b data-k="xp"></b><small data-k="xpTr"></small></div><i data-k="xpSpark"></i></div>
             <div class="sl-kpi gold"><div class="hero-top"><span class="hero-lbl">${IC('coins')}Lucro/h</span><span class="hero-meta" data-k="goldSess"></span></div><div class="hero-main"><b data-k="gold"></b><small data-k="goldSpent"></small></div><i data-k="goldSpark"></i></div>
-            <div class="sl-kpi catch"><div class="hero-top"><span class="hero-lbl">${IC('pokeball')}Capturas</span><span class="hero-meta" data-k="capturesSub"></span></div><div class="hero-main"><b data-k="captures"></b><small data-k="capturesSub2"></small><span class="sum-shiny-inline" data-k="shinyInline"></span></div><i data-k="capSpark"></i></div>
+            <div class="sl-kpi catch"><div class="hero-top"><span class="hero-lbl">${IC('pokeball')}Capturas</span><span class="hero-meta" data-k="capturesSub"></span></div><div class="hero-main"><b data-k="captures"></b><small data-k="capturesSub2"></small></div></div>
             <div class="sl-kpi kills"><div class="hero-top"><span class="hero-lbl">${IC('swords')}Abates</span><span class="hero-meta" data-k="killsHour"></span></div><div class="hero-main"><b data-k="kills"></b><small data-k="killsSub"></small></div></div>
+          </div>
+          <div class="sl-kpis sl-kpis-detail">
+            <div class="sl-kpi catch"><span class="hero-lbl">Capturas por abate</span><div class="hero-main"><b data-k="capPct"></b></div><i data-k="capSpark"></i></div>
+            <div class="sl-kpi shiny"><span class="hero-lbl">Shinies</span><div class="hero-main"><b data-k="shinyInline"></b></div></div>
+            <div class="sl-kpi"><span class="hero-lbl">Tempo por abate</span><div class="hero-main"><b data-k="killTime"></b></div></div>
+            <div class="sl-kpi"><span class="hero-lbl">Tempo ativo</span><div class="hero-main"><b data-k="activeTime"></b></div></div>
           </div>
           <div class="monitor-charts" data-k="charts"></div>
           <div class="sl-pvp" hidden></div>
@@ -894,7 +900,8 @@
         const slCapPctVal = m.kills > 0 ? `${String(Number(m.capturePerKillPct.toFixed(1))).replace('.', ',')}%` : '-';
         const capPerHour = Number(st.uptimeSec || 0) > 0 ? Math.round(m.captures / (Number(st.uptimeSec) / 3600)) : 0;
         setText('captures', fmtCompact(m.captures));
-        setHtml('capturesSub', `<b>${slCapPctVal}</b>${capPerHour > 0 ? ` · ${fmtCompact(capPerHour)}/h` : ''}`);
+        setText('capturesSub', capPerHour > 0 ? `${fmtCompact(capPerHour)}/h` : '');
+        setText('capPct', slCapPctVal);
         {
             const secPerCap = m.captures > 0 && Number(st.uptimeSec || 0) > 0 ? Number(st.uptimeSec) / m.captures : 0;
             const tpc = secPerCap >= 3600
@@ -912,7 +919,7 @@
                 slShinyEl.title = title;
             }
         }
-        setHtml('shinyInline', `${IC('sparkles')}<b>${m.shiniesCaptured}</b>/${m.shiniesSeen}${slMissed ? ` <span class="miss-tag" title="Vistos e não capturados">${slMissed} escap${slMissed > 1 ? 'aram' : 'ou'}</span>` : ''}`);
+        setHtml('shinyInline', `${m.shiniesCaptured}/${m.shiniesSeen}${slMissed ? ` <small class="miss-tag" title="Vistos e não capturados">${slMissed} escap${slMissed > 1 ? 'aram' : 'ou'}</small>` : ''}`);
         if (!stagePrefs.hidden.includes('graphs')) {
             const goldTone = m.netGoldPerHour < 0 ? 'neg' : 'gold';
             const slSparkSig = `${hist[acc].length}|${hist[acc][hist[acc].length - 1]?.t || 0}|${goldTone}`;
@@ -932,16 +939,16 @@
         const slKillsPerHour = slKillsPerMin > 0 ? Math.round(slKillsPerMin * 60) : 0;
         setText('kills', fmtCompact(m.kills));
         setHtml('killsHour', slKillsPerHour > 0 ? `<b>${fmtCompact(slKillsPerHour)}/h</b>` : '');
-        setText('killsSub', `${String(m.killsPerMin || 0).replace('.', ',')}/min · ${st.avgKillSec ? `${String(st.avgKillSec).replace('.', ',')}s` : '-'}`);
+        setText('killsSub', `${String(m.killsPerMin || 0).replace('.', ',')}/min`);
+        const killSeconds = Number(st.avgKillSec) || m.secPerKill;
+        setText('killTime', killSeconds > 0 ? `${String(Number(killSeconds.toFixed(2))).replace('.', ',')}s` : '-');
+        setText('activeTime', fmtSlUptime(st.uptimeSec));
         const slBalls = Number(st.ballsThrown || 0);
         const slSelectiveThrow = s.config?.caidosEnabled === false || (m.kills >= 5 && slBalls < m.kills * 0.85);
         const slBallHtml = slSelectiveThrow
             ? `<span class="sl-meta-item" title="Bolas lançadas na sessão">${IC('pokeball')}<b>${slBalls === 0 ? 'sem arremessar' : `${fmtNum(slBalls)} bolas`}</b></span>`
             : '';
-        setHtml('metaStrip',
-            slBallHtml +
-            `<span class="sl-meta-item" title="Tempo ativo nesta sessão">${IC('clock')}<b>${fmtSlUptime(st.uptimeSec)}</b></span>`
-        );
+        setHtml('metaStrip', slBallHtml);
         syncBuffViewButtons(host);
         const bbox = q('.sl-buffs');
         const bHtml = buffView === 'detalhe'
@@ -3287,8 +3294,8 @@
             if (!extra) {
                 extra = document.createElement('div');
                 extra.className = 'pcard-extra';
-                extra.innerHTML = '<div class="pcard-sec-title">Eventos recentes</div><ul class="pcard-events" aria-label="Eventos recentes"></ul><div class="pcard-sec-title">Buffs das lives</div><div class="pcard-buffs"></div>';
-                card.querySelector('.pcard-drops')?.after(extra);
+                extra.innerHTML = '<div class="pcard-sec-title">Buffs das lives</div><div class="pcard-buffs"></div><div class="pcard-sec-title">Eventos recentes</div><ul class="pcard-events" aria-label="Eventos recentes"></ul>';
+                card.querySelector('.pcard-actions')?.after(extra);
                 const panelBtn = card.querySelector('[data-pc-act="panel"]');
                 if (panelBtn && !panelBtn.dataset.icon) { panelBtn.dataset.icon = 'panel'; window.nexoIcons?.hydrate(card); }
                 const gameBtn = card.querySelector('[data-pc-act="game"]');

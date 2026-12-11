@@ -436,27 +436,11 @@ body:not(.organizing-cards):not(.is-popout) .card-tools > :not(.card-dense, [dat
     inset 0 0 0 1px color-mix(in srgb, var(--tc) 30%, transparent);
 }
 .app-shell .wv-summary[data-sum-density="full"] .wv-sum-sprite {
-  width: calc(48px * var(--ui-scale));
-  height: calc(48px * var(--ui-scale));
   border-radius: 6px;
-}
-.app-shell .wv-summary[data-sum-density="full"] .wv-sum-sprite img {
-  width: calc(44px * var(--ui-scale));
-  height: calc(44px * var(--ui-scale));
 }
 .app-shell .wv-summary[data-sum-density="full"] :is(.wv-sum-hp, .wv-sum-xp) {
   height: 3px;
   border-radius: 2px;
-}
-@container wvsum (max-width: 230px) {
-  .app-shell .wv-summary[data-sum-density="full"] .wv-sum-sprite {
-    width: calc(42px * var(--ui-scale));
-    height: calc(42px * var(--ui-scale));
-  }
-  .app-shell .wv-summary[data-sum-density="full"] .wv-sum-sprite img {
-    width: calc(38px * var(--ui-scale));
-    height: calc(38px * var(--ui-scale));
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .app-shell :is(
