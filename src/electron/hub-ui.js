@@ -132,6 +132,7 @@
             list.push({
                 t: now, uptime: st.uptimeSec, kills: m.kills, captures: m.captures,
                 xpRate: m.xpPerHour, goldRate: m.netGoldPerHour,
+                killRate: m.killsPerMin > 0 ? m.killsPerMin * 60 : (st.uptimeSec > 0 ? m.kills * 3600 / st.uptimeSec : 0),
                 capPerKill: m.kills > 0 ? m.capturePerKillPct : null,
             });
             if (list.length > HIST_MAX) list.shift();
@@ -187,7 +188,7 @@
             d += ` C${f(xs[i] + w)},${f(ys[i] + t[i] * w)} ${f(xs[i + 1] - w)},${f(ys[i + 1] - t[i + 1] * w)} ${f(xs[i + 1])},${f(ys[i + 1])}`;
         }
         const tr = (label) => window.nexoI18n?.t(label) || label;
-        const unit = key === 'xpRate' ? ' XP/h' : key === 'goldRate' ? ' gold/h' : '%';
+        const unit = key === 'xpRate' ? ' XP/h' : key === 'goldRate' ? ' gold/h' : key === 'killRate' ? ' /h' : '%';
         const fmt = (value) => key === 'capPerKill' ? Number(value.toFixed(2)).toLocaleString(document.documentElement.lang || 'pt-BR') : fmtNum(Math.round(value));
         const change = `${tr('Variação no período')}: ${delta > 0 ? '+' : ''}${fmt(delta)}${key === 'capPerKill' ? ' p.p.' : unit}`;
         const bins = points.map((p, i) => {
@@ -646,7 +647,7 @@
             <div class="sl-kpi xp"><div class="hero-top"><span class="hero-lbl">${IC('zap')}XP/h</span><span class="hero-meta" data-k="xpSess"></span></div><div class="hero-main"><b data-k="xp"></b><small data-k="xpTr"></small></div><i data-k="xpSpark"></i></div>
             <div class="sl-kpi gold"><div class="hero-top"><span class="hero-lbl">${IC('coins')}Lucro/h</span><span class="hero-meta" data-k="goldSess"></span></div><div class="hero-main"><b data-k="gold"></b><small data-k="goldSpent"></small></div><i data-k="goldSpark"></i></div>
             <div class="sl-kpi catch"><div class="hero-top"><span class="hero-lbl">${IC('pokeball')}Capturas</span><span class="hero-meta" data-k="capturesSub"></span></div><div class="hero-main"><b data-k="captures"></b><small data-k="capturesSub2"></small></div></div>
-            <div class="sl-kpi kills"><div class="hero-top"><span class="hero-lbl">${IC('swords')}Abates</span><span class="hero-meta" data-k="killsHour"></span></div><div class="hero-main"><b data-k="kills"></b><small data-k="killsSub"></small></div></div>
+            <div class="sl-kpi kills"><div class="hero-top"><span class="hero-lbl">${IC('swords')}Abates</span><span class="hero-meta" data-k="killsHour"></span></div><div class="hero-main"><b data-k="kills"></b><small data-k="killsSub"></small></div><i data-k="killSpark"></i></div>
           </div>
           <div class="sl-kpis sl-kpis-detail">
             <div class="sl-kpi catch"><span class="hero-lbl">Capturas por abate</span><div class="hero-main"><b data-k="capPct"></b></div><i data-k="capSpark"></i></div>
@@ -928,6 +929,7 @@
                 setHtml('xpSpark', historySpark(hist[acc], 'xpRate', 'xp'));
                 setHtml('goldSpark', historySpark(hist[acc], 'goldRate', goldTone));
                 setHtml('capSpark', historySpark(hist[acc], 'capPerKill', 'catch'));
+                setHtml('killSpark', historySpark(hist[acc], 'killRate', 'kills'));
             }
             const standalone = q('.monitor-charts');
             if (stagePrefs.hidden.includes('kpis') && standalone.dataset.sig !== slSparkSig) {
@@ -2614,7 +2616,6 @@
         colFocusSelect: 'Define qual trajeto do /hunt priorizar ao escolher o próximo mapa da Pokédex ou Top Catch (XP/h, Ouro/h, Shiny/h, Otimizado: XP + captura, ou menor nível).',
         cAutoCraftShinyEgg: 'Fabrica automaticamente um Ovo Shiny sempre que juntar 10 fragmentos.',
         cAutoSacrificeRedeem: 'Resgata automaticamente a barra de Sacrifício ao atingir >= 50 pontos (sem boost ativo).',
-        cAutoOferendaOnFull: 'Gira com cinco Pokémon elegíveis do mesmo tipo quando o Depot estiver em alerta ou cheio.',
         cAutoOptimizeGear: 'Equipa automaticamente a melhor Bicicleta e otimiza o uso das Casas.',
         cAutoExtendListings: 'Pede um dia extra quando faltam menos de seis horas e o saldo cobre a diária acima da reserva.',
         cAutoRaidEnroll: 'Inscreve a conta na janela da edição informada pelo jogo se houver Boss Token.',
@@ -3491,7 +3492,8 @@
                 avgKill !== '-' ? avgKill : '',
             ].filter(Boolean).join(' · ');
             body = top('swords', 'Abates', `<span class="hero-meta">${killsPerHour > 0 ? `<b>${fmtCompact(killsPerHour)}/h</b>` : ''}</span>`)
-                + `<div class="hero-main"><span class="hero-val">${fmtNum(m.kills)}</span><span class="hero-sub">${pace || 'aguardando'}</span></div>`;
+                + `<div class="hero-main"><span class="hero-val">${fmtNum(m.kills)}</span><span class="hero-sub">${pace || 'aguardando'}</span></div>`
+                + graph('killRate', 'kills');
         }
         return `<div class="hero sum-tile ${tone}" data-sum-tile="${id}"${sumEdit ? ' draggable="true"' : ''}${title ? ` title="${esc(title)}"` : ''}>`
             + `${body}<button type="button" class="sum-x" data-sum-act="hide" data-sum-id="${id}" title="Fechar este quadro" aria-label="Fechar o quadro ${esc(sumTileLabel(id))}">×</button></div>`;
@@ -4077,35 +4079,34 @@
     }
 
     const PRESETS_KEY = 'nexo.farmPresets.v1';
-    const BUILTIN_PRESETS = {
-        topcatch: {
-            label: 'Top Catch',
-            config: { farmObjective: 'topcatch', farmObjectiveFocus: 'fast', huntGuideMode: 'auto', caidosEnabled: true, ballEconomy: false, preferredBall: 'auto', restockEnabled: true },
-        },
-        outland: {
-            label: 'Outland Lucro',
-            config: { farmObjective: 'off', huntGuideMetric: 'ouro', huntGuideMode: 'auto', caidosEnabled: true, ballEconomy: true, autoCraftShinyEgg: true, autoExtendListings: true, autoOptimizeGear: true },
-        },
-        shiny: {
-            label: 'Shiny & Safari',
-            config: { farmObjective: 'off', huntGuideMetric: 'shiny', huntGuideMode: 'auto', caidosEnabled: true, ballEconomy: false, preferredBall: 'ultra', autoCraftShinyEgg: true, autoMisticoEnter: true },
-        },
-        afk: {
-            label: 'Madrugada AFK',
-            config: { caidosEnabled: true, ensureNativeAutoHeal: true, restockEnabled: true, minGoldReserve: 250000, targetPotions: 80, targetRevives: 40, ballEconomy: true, standbyOn4001: true, autoCraftShinyEgg: true },
-        },
-    };
+    const BUILTIN_PRESETS = globalThis.nexoFarmPresets || {};
     async function applyFarmPreset(label, config) {
         if (!config) return;
         const acc = editingAccount();
         if (!await flushSave(acc)) return;
-        const res = await tryApplyConfig(acc, config);
+        const approved = await nexoConfirm({
+            title: `${label} · ${accountLabel(acc)}`,
+            message: globalThis.nexoFarmPresetPreview?.(config) || [],
+            confirmLabel: 'Aplicar perfil',
+        });
+        if (!approved || !await flushSave(acc)) return;
+        const state = accountConfigState(acc);
+        const current = snapshots[acc]?.config || state.base || {};
+        const previous = Object.fromEntries(Object.keys(config)
+            .filter((key) => current[key] !== undefined && JSON.stringify(current[key]) !== JSON.stringify(config[key]))
+            .map((key) => [key, current[key]]));
+        state.inFlight = tryApplyConfig(acc, config);
+        const res = await state.inFlight;
+        state.inFlight = null;
         if (res.ok) {
+            state.base = { ...state.base, ...config };
+            state.undo = Object.keys(previous).length ? { config: previous, until: Date.now() + 20_000 } : null;
             setSaveState(`${IC('check')}Perfil "${escapeHtml(label)}" aplicado`, 'ok', acc);
             window.nexoToast?.({ kind: 'ok', title: `Perfil: ${label}`, text: `Configurações aplicadas na Conta ${acc}.`, account: acc });
         } else {
             setSaveState(IC('alert') + ' Falha ao aplicar perfil: ' + escapeHtml(res.error), 'err', acc);
         }
+        if (state.draft) void flushSave(acc);
     }
     function renderCustomPresets() {
         const list = $('presetCustomList');

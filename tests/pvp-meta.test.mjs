@@ -45,7 +45,6 @@ import {
     MAX_CASAS_EM_USO,
     findBestBikeUpgrade,
     findCraftableSets,
-    TETO_DEPOT,
     TETO_COLECAO,
     computeCapStatus,
     selectOferendaBatches,
@@ -303,15 +302,16 @@ test('bicicletas, casas, craft, teto de depot/colecao, oferenda e Black Friday',
     assert.equal(craft.find((c) => c.id === 70013)?.sets, 1);
     assert.equal(craft.find((c) => c.id === 70017)?.sets, 2);
 
-    assert.equal(TETO_DEPOT, 3000);
     assert.equal(TETO_COLECAO, 3000);
     const pokes = [
-        ...Array.from({ length: 2700 }, (_, i) => ({ id: i + 1 })),
+        ...Array.from({ length: 3100 }, (_, i) => ({ id: i + 1 })),
         ...Array.from({ length: 2850 }, (_, i) => ({ id: 10000 + i })),
     ];
     const colSet = new Set(Array.from({ length: 2850 }, (_, i) => 10000 + i));
     const cap = computeCapStatus(pokes, colSet);
-    assert.equal(cap.depot.warn, true);
+    assert.equal(cap.depot.count, 3100);
+    assert.equal(cap.depot.cap, null);
+    assert.equal(cap.depot.warn, false);
     assert.equal(cap.depot.danger, false);
     assert.equal(cap.colecao.danger, true);
     assert.equal(cap.anyDanger, true);

@@ -2325,7 +2325,8 @@ function alertTick() {
         if (capBand && capBand !== base.capBand) {
             const depCount = Number(cap?.depot?.count || 0);
             const colCount = Number(cap?.colecao?.count || 0);
-            const alvo = colCount > depCount ? `Coleção (${colCount}/3000)` : `Depósito (${depCount}/3000)`;
+            const alvo = cap?.depot?.cap === null || Number(cap?.colecao?.pct || 0) > Number(cap?.depot?.pct || 0)
+                ? `Coleção (${colCount}/3000)` : `Depósito (${depCount}/3000)`;
             emitBell('depotCapDanger', acc, `${nick}: ${alvo} em ${Math.round(maxCapPct)}%. Venda, sacrifique ou limpe excedentes.`);
             notifyWindows('depotCapDanger', acc, `Capacidade crítica: Conta ${acc}`, `${nick}: ${alvo} em ${Math.round(maxCapPct)}%. Venda, sacrifique ou limpe excedentes.`);
         }
@@ -2762,7 +2763,7 @@ function registerIpcHandlers() {
         } else if (act === 'login-kick') {
             ok = controller.startLogin('kick', { interactive: payload.interactive === true });
         } else if (act === 'login-pokeidle') {
-            ok = controller.startLogin('pokeidle', { interactive: payload.interactive === true });
+            ok = controller.startLogin('pokeidle', { interactive: payload.interactive === true, forceBrowser: payload.forceBrowser === true });
         } else if (act === 'open-lives') {
             ok = await controller.openLives(payload.url);
         } else if (act === 'open-live-chat') {

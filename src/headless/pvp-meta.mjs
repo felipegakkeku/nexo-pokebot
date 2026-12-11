@@ -850,8 +850,7 @@ export function findCraftableSets(items = {}, minQty = 5) {
     return out;
 }
 
-// ---------- Teto de Depot e Colecao ----------
-export const TETO_DEPOT = 3000;
+// ---------- Ocupação de Depot e Coleção ----------
 export const TETO_COLECAO = 3000;
 
 function formatCapBucket(count, cap) {
@@ -870,7 +869,7 @@ function formatCapBucket(count, cap) {
 }
 
 /**
- * Calcula lotacao de Depot e Colecao contra o teto de 3000 cada (alerta >= 90%, perigo >= 95%).
+ * Conta o Depot sem teto e calcula a lotação da Coleção (alerta >= 90%, perigo >= 95%).
  * @param {Array<object>} pokemons Lista de Pokemon da conta.
  * @param {Set<number|string>|Array<number|string>|null} [colecaoSet] IDs na colecao.
  * @returns {{ depot: object, colecao: object, anyWarn: boolean, anyDanger: boolean }} Status de capacidade.
@@ -893,7 +892,7 @@ export function computeCapStatus(pokemons = [], colecaoSet = null) {
         }
     }
 
-    const depot = formatCapBucket(depotCount, TETO_DEPOT);
+    const depot = { count: depotCount, cap: null, pct: 0, level: 'ok', warn: false, danger: false, full: false };
     const colecao = formatCapBucket(colecaoCount, TETO_COLECAO);
     return {
         depot,

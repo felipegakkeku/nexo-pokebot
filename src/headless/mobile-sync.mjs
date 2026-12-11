@@ -13,6 +13,7 @@ import { renderQrSvg } from './qr-svg.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '..', '..');
 const MOBILE_HUB_HTML_PATH = join(HERE, 'mobile-hub.html');
+const FARM_PRESETS_PATH = join(HERE, 'farm-presets.js');
 const ICON_PNG_PATH = join(REPO_ROOT, 'assets', 'nexo-pokebot-icon.png');
 const PEER_FILENAME = '.pokebot-mobile-peer.json';
 const PAIR_CODE_TTL_MS = 5 * 60_000;
@@ -923,6 +924,12 @@ export async function createMobileSyncServer({
                 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Nexo-Token',
             });
             res.end();
+            return;
+        }
+
+        if (req.method === 'GET' && urlPath === '/farm-presets.js' && existsSync(FARM_PRESETS_PATH)) {
+            res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+            res.end(readFileSync(FARM_PRESETS_PATH));
             return;
         }
 

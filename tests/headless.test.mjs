@@ -1910,6 +1910,13 @@ test('desktop: lista perfis do Chrome, abre login da Conta 2 sem CDP, troca perf
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ action: 'set-config', config: { browserProfile: 'Profile 2' } }),
             });
+            assert.equal(controller.startLogin('pokeidle', { interactive: true, forceBrowser: true }), true);
+            for (let i = 0; i < 40 && controller.getSnapshot().loginInProgress; i++) {
+                await new Promise((resolve) => setTimeout(resolve, 40));
+            }
+            assert.equal(launchCalls.length, 2, 'primeiro vínculo abre navegador mesmo com sessão pré-existente');
+            assert.equal(launchCalls[1].existingProfile.name, 'Profile 2');
+            assert.equal(controller.getSnapshot().session?.nick, 'PerfilDois');
             const reloadRes = await fetch(`${srv.url}/api/action`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -4711,6 +4718,7 @@ test('wave2: frames recebidos, gameIntel completo, gym-lost, sessionRolls e prob
     // A Raid e semanal (segunda 16h BRT) e ja passou; o aviso de Raid fechando e conferido mais abaixo.
     const t0 = Date.UTC(2026, 10, 30, 20, 40, 0);
     let nowMs = t0;
+    const sentFrames = [];
     const controller = createHeadlessController({
         configPath: null,
         disableBrowserProfileSync: true,
@@ -4718,16 +4726,16 @@ test('wave2: frames recebidos, gameIntel completo, gym-lost, sessionRolls e prob
         disableVotePolling: true,
         disableAdvisor: true,
         nowFn: () => nowMs,
-        initialConfig: { restockEnabled: false, ensureNativeAutoHeal: false, caidosEnabled: false, dailyPassEnabled: false, preyEnabled: false, incubatorEnabled: false, liveEnabled: false },
+        initialConfig: { restockEnabled: false, ensureNativeAutoHeal: false, caidosEnabled: true, ballMaxGoldPerThrow: 5, autoOferendaOnFull: true, dailyPassEnabled: false, preyEnabled: false, incubatorEnabled: false, liveEnabled: false },
     });
     try {
         const hooks = controller.attachExternalBridge({
             isReady: () => true,
-            send: () => true,
+            send: (frame) => { sentFrames.push(frame); return true; },
             close: () => {},
         }, { waitForWelcome: true });
 
-        const depotBulk = Array.from({ length: 2705 }, (_, i) => ({
+        const depotBulk = Array.from({ length: 3105 }, (_, i) => ({
             id: 1000 + i,
             speciesId: 19,
             nome: 'Rattata',
@@ -4743,6 +4751,7 @@ test('wave2: frames recebidos, gameIntel completo, gym-lost, sessionRolls e prob
                 level: 1000,
                 activeId: 1,
                 huntSlug: 'outland-25k',
+                balls: { 2: 3 },
                 bonusLootPct: 15,
                 items: { 70091: 2, 70094: 1, 70095: 12 },
                 automation: { autoColecao: 'manter', autoVendaDepot: true },
@@ -4781,6 +4790,8 @@ test('wave2: frames recebidos, gameIntel completo, gym-lost, sessionRolls e prob
 
         const snap = controller.getSnapshot({ includeHunts: false });
         const intel = snap.gameIntel;
+        assert.match(snap.automationWait.capture, /até 5 gold/);
+        assert.equal(sentFrames.some((frame) => frame.t === 'oferenda.girar'), false);
 
         assert.equal(intel.incubator.eggsInBag.shiny, 1);
         assert.equal(intel.autoColecaoState.regra, 'manter');
@@ -4825,11 +4836,11 @@ test('wave2: frames recebidos, gameIntel completo, gym-lost, sessionRolls e prob
             'gym-lost',
             'pvp-decay',
             'loot-leverage-25k',
-            'depot-cap',
         ]) {
             assert.ok(alertIds.has(reqId), `probAlerts faltando ${reqId}`);
         }
-        assert.equal(intel.probAlerts.find((a) => a.id === 'depot-cap').action, 'quick-clean');
+        assert.equal(intel.cap.depot.cap, null);
+        assert.equal(alertIds.has('depot-cap'), false, 'Depot ilimitado não gera alerta de lotação');
         assert.equal(alertIds.has('event-closing'), false, 'Raid de segunda 16h ja passou: nao deve avisar');
         assert.equal(intel.upcomingEvents.raid.dayLabel, 'Segunda 16h BRT');
 

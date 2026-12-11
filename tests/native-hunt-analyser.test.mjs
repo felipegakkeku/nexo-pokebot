@@ -41,6 +41,35 @@ import {
     analyzeNativeHunts,
 } from '../src/headless/native-hunt-analyser.mjs';
 
+test('shiny/h usa estágio, bola, bônus separados e zera na Outland ou sem arremessos', () => {
+    const speciesById = new Map([
+        [1, { pokeId: 1, evolvesToId: 2 }],
+        [2, { pokeId: 2, evolvesToId: 3 }],
+        [3, { pokeId: 3 }],
+    ]);
+    const hunts = [
+        { slug: 'first', area: 'kanto', nivel: 150, especies: [{ pokeId: 1, pontos: 100 }] },
+        { slug: 'last', area: 'johto', nivel: 150, especies: [{ pokeId: 3, pontos: 100 }] },
+        { slug: 'outland', area: 'outland', nivel: 150, especies: [{ pokeId: 1, pontos: 100 }] },
+    ];
+    const estimate = (trainer, captureConfig = {}) => Object.fromEntries(
+        analyzeNativeHunts({ hunts, trainer, speciesById, captureConfig, nowMs: 10_000 }).ranked
+            .map(({ slug, shinyH, killsH }) => [slug, Number((shinyH / killsH * 24_000 * 100).toFixed(2))]),
+    );
+    assert.deepEqual(estimate({ balls: { 4: 1 } }), { first: 1.46, last: 0.94, outland: 0 });
+    assert.deepEqual(estimate({ balls: { 1: 1 } }), { first: 0.37, last: 0.3, outland: 0 });
+    assert.deepEqual(estimate({ balls: {} }), { first: 0, last: 0, outland: 0 });
+    assert.deepEqual(estimate({ balls: { 4: 1 } }, { caidosEnabled: false }), { first: 0, last: 0, outland: 0 });
+    const boosted = estimate({
+        balls: { 5: 1 },
+        loja: { vip: true, boosts: { captura: 20_000, shiny: 20_000 } },
+        automation: { autoBallSemParar: true, ballIds: [5] },
+        twitch: { bonus: { captura: 20_000, shiny: 20_000 } },
+    });
+    assert.equal(boosted.first, 15.5);
+    assert.equal(boosted.outland, 0);
+});
+
 test('constantes oficiais de hunt e recompensas conferem com pokeidle.io v1.492.0', () => {
     assert.equal(MS_ONDA, 2600);
     assert.equal(MAX_MOBS, 16);

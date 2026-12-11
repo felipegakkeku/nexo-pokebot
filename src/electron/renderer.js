@@ -1650,10 +1650,45 @@ function accountConnectionAction(snapshot) {
 }
 
 const pendingAccountActions = new Set();
+async function firstLoginInBrowser(acc) {
+    const dialog = $('firstLoginDialog');
+    if (dialog.open) return null;
+    const tr = (s) => window.nexoI18n?.t(s) || s;
+    const select = $('firstLoginProfile');
+    let profiles = snapshots[acc]?.browserProfiles || [];
+    if (!profiles.length) {
+        const details = await window.pokeHub.getAllSnapshots({ activeAccount: acc }).catch(() => null);
+        profiles = details?.[acc]?.browserProfiles || [];
+    }
+    if (dialog.open) return null;
+    const assigned = new Set(ACCOUNTS.filter((other) => other !== acc).map((other) => snapshots[other]?.browserProfileSetting));
+    const isolated = new Option(tr('Criar um perfil separado para esta conta'), 'isolated');
+    select.replaceChildren(isolated, ...profiles.filter((p) => p.id && p.id !== 'isolated').map((p) => {
+        const option = new Option(p.label, p.id);
+        option.disabled = assigned.has(p.id);
+        return option;
+    }));
+    setText($('firstLoginTitle'), `${tr('Conectar PokeIdle')} · ${tr('Conta')} ${acc}`);
+    dialog.returnValue = 'cancel';
+    const choice = new Promise((resolve) => dialog.addEventListener('close', () => resolve(dialog.returnValue), { once: true }));
+    dialog.showModal();
+    if (await choice !== 'open') return null;
+    const config = await sendAction('set-config', { config: { browserProfile: select.value } }, acc);
+    if (!config?.ok) return config;
+    return sendAction('login-pokeidle', { interactive: true, forceBrowser: true }, acc);
+}
+
 async function runAccountAction(acc, action) {
     if (pendingAccountActions.has(acc)) return;
     pendingAccountActions.add(acc);
     try {
+        if (['game', 'start', 'login-pokeidle'].includes(action) && !webviews.has(acc) && !snapshots[acc]?.session) {
+            if (snapshots[acc]?.loginInProgress) return;
+            const result = await firstLoginInBrowser(acc);
+            if (result && !result.ok) throw new Error(result.error || 'Não foi possível abrir o navegador.');
+            return;
+        }
+        if ((action === 'game' || action === 'start') && !webviews.has(acc) && accountConnectionAction(snapshots[acc])) action = 'login-pokeidle';
         if (action === 'game') return await openEmbeddedForAccount(acc);
         if (action === 'eco') {
             const result = await closeEmbeddedForAccount(acc, { startHeadless: true });
@@ -2601,7 +2636,6 @@ function readConfigForm() {
         autoCraftShinyEgg: Boolean($('cAutoCraftShinyEgg')?.checked ?? true),
         autoSacrificeRedeem: Boolean($('cAutoSacrificeRedeem')?.checked),
         autoSacrificeMinPts: Number($('cAutoSacrificeMinPts')?.value || 50) || 50,
-        autoOferendaOnFull: Boolean($('cAutoOferendaOnFull')?.checked),
         autoRaidEnroll: Boolean($('cAutoRaidEnroll')?.checked),
         autoRaidTeam: Boolean($('cAutoRaidTeam')?.checked),
         autoShowdownEnroll: Boolean($('cAutoShowdownEnroll')?.checked),
@@ -3059,7 +3093,6 @@ function renderAccountSettings() {
             if ($('cAutoSacrificeMinPts') && document.activeElement !== $('cAutoSacrificeMinPts')) {
                 $('cAutoSacrificeMinPts').value = String(values.autoSacrificeMinPts || 50);
             }
-            if ($('cAutoOferendaOnFull')) $('cAutoOferendaOnFull').checked = Boolean(values.autoOferendaOnFull);
             if ($('cAutoRaidEnroll')) $('cAutoRaidEnroll').checked = Boolean(values.autoRaidEnroll);
             if ($('cAutoRaidTeam')) $('cAutoRaidTeam').checked = Boolean(values.autoRaidTeam);
             if ($('cAutoShowdownEnroll')) $('cAutoShowdownEnroll').checked = Boolean(values.autoShowdownEnroll);
@@ -3401,6 +3434,7 @@ function renderConfigCards() {
     const acc = configAccount();
     const data = snapshots[acc];
     if (!data) return;
+    renderAutomationWait(data);
     if (acc !== configCardsAccount) {
         configCardsAccount = acc;
         if (sniperRuleEdit) setSniperRuleEditor();
@@ -3424,6 +3458,16 @@ function renderConfigCards() {
 function renderTrainerCard(data, acc = configAccount()) {
     const tr = data?.xpTrainer;
     const cfg = data?.config || {};
+    const rotation = $('trainerRotationStatus');
+    if (rotation) {
+        const training = tr?.teamPreview?.training || [];
+        const reserves = tr?.teamPreview?.farmReserves || [];
+        rotation.hidden = training.length === 0;
+        rotation.textContent = training.length ? [
+            `Em treino · ${training.map((pk) => `${pk.name} Nv ${pk.level} → ${pk.targetLevel}`).join(', ')}`,
+            reserves.length ? `Reservas previstas para o farm · ${reserves.map((pk) => `${pk.name} Nv ${pk.level}`).join(', ')}` : '',
+        ].filter(Boolean).join(' · ') : '';
+    }
     if (!tr) return;
     const expShareWait = tr.expShareReadyAt ? fmtCountdownShort(tr.expShareReadyAt) : '';
     setText($('trainerNext'), tr.enabled && cfg.trainerUseExpShare !== false && tr.nextExpShare
@@ -4014,7 +4058,7 @@ function renderAdvisorCard(data) {
 
 const DROP_ACTIONS = { guardar: ['Guardar', 'collect'], anunciar: ['Anunciar', 'market'], vender: ['Vender', 'depot'], deixar: ['Depot', 'keep'] };
 const DROP_FIELDS = [
-    ['cDropKeepNota', 'dropKeepNota', 7],
+    ['cDropKeepNota', 'dropKeepNota', 3.5],
     ['cDropKeepMult', 'dropKeepFinalMult', 3],
     ['cDropPricePct', 'dropPricePct', 100],
     ['cDropListDays', 'dropListDays', 1],
@@ -5876,15 +5920,24 @@ async function runGameAction(action, payload = {}, label = '', acc = activeAccou
     return res;
 }
 
-function renderTopIntelBar(data) {
+function renderAutomationWait(data) {
+    const waits = data?.automationWait || {};
     const restock = data?.restockActivity;
-    const restockText = restock?.requests?.length
+    const restockText = waits.restock || (restock?.requests?.length
         ? `Último pedido: ${restock.requests.map(({ name, qty }) => `${name} ×${fmtNum(qty)}`).join(' · ')}`
-        : restock?.blockedByGold ? `Aguardando saldo acima da reserva de ${fmtNum(restock.reserveGold)} gold.`
-        : 'Com saldo limitado, a reposição prioriza poções, revives e bolas, nessa ordem.';
+        : 'Com saldo limitado, a reposição prioriza poções, revives e bolas, nessa ordem.');
     setText($('restockActivity'), restockText);
     setText($('autoOferendaActivity'), data?.autoOferendaNote || '');
+    for (const [id, message] of [['captureWait', waits.capture], ['dropOfferingWait', waits.offering]]) {
+        const el = $(id);
+        if (!el) continue;
+        el.hidden = !message;
+        setText(el, message || '');
+    }
     if ($('btnRestockNow')) $('btnRestockNow').title = restockText;
+}
+
+function renderTopIntelBar(data) {
     const gi = data?.gameIntel || {};
     const bf = gi.blackFriday;
     const bfBanner = $('blackFridayBanner');
@@ -5930,17 +5983,17 @@ function renderTopIntelBar(data) {
             const dObj = cap.depot && typeof cap.depot === 'object' ? cap.depot : null;
             const cObj = cap.colecao && typeof cap.colecao === 'object' ? cap.colecao : null;
             const dCount = Number(dObj ? dObj.count : cap.depot) || 0;
-            const dMax = Number(dObj ? dObj.max : cap.max) || 3000;
+            const dMax = dObj?.cap === null ? null : (Number(dObj?.cap ?? dObj?.max ?? cap.max) || 3000);
             const cCount = Number(cObj ? cObj.count : cap.colecao) || 0;
-            const cMax = Number(cObj ? cObj.max : cap.max) || 3000;
-            const dPct = Math.round(Number(dObj?.pct ?? cap.depotPct ?? (dCount / Math.max(1, dMax)) * 100) || 0);
+            const cMax = Number(cObj?.cap ?? cObj?.max ?? cap.max) || 3000;
+            const dPct = dMax == null ? 0 : Math.round(Number(dObj?.pct ?? cap.depotPct ?? (dCount / dMax) * 100) || 0);
             const cPct = Math.round(Number(cObj?.pct ?? cap.colecaoPct ?? (cCount / Math.max(1, cMax)) * 100) || 0);
             const warn = Boolean(cap.anyWarn || dObj?.warn || cObj?.warn || dPct >= 90 || cPct >= 90);
             const danger = Boolean(cap.anyDanger || dObj?.danger || cObj?.danger || dPct >= 95 || cPct >= 95);
-            setText(capEl, `Depot ${fmtNum(dCount)}/${fmtNum(dMax)} · Col ${fmtNum(cCount)}/${fmtNum(cMax)}`);
+            setText(capEl, `Depot ${fmtNum(dCount)}${dMax == null ? '' : `/${fmtNum(dMax)}`} · Col ${fmtNum(cCount)}/${fmtNum(cMax)}`);
             capEl.classList.toggle('is-warn', warn && !danger);
             capEl.classList.toggle('is-danger', danger);
-            capEl.title = `Capacidade: Depot ${dPct}% · Coleção ${cPct}%`;
+            capEl.title = dMax == null ? `Depot ilimitado · Coleção ${cPct}%` : `Capacidade: Depot ${dPct}% · Coleção ${cPct}%`;
         }
     }
 
@@ -8645,6 +8698,7 @@ function wireEvents() {
         const acc = configAccount();
         const lp = snapshots[acc]?.loginInProgress;
         if (lp === 'pokeidle') runConnectionAction('cancel-login', {}, acc);
+        else if (!snapshots[acc]?.session) void runAccountAction(acc, 'login-pokeidle');
         else runConnectionAction('login-pokeidle', { interactive: true }, acc);
     });
     $('btnLoginTwitch').addEventListener('click', () => {
@@ -8660,7 +8714,11 @@ function wireEvents() {
         else runConnectionAction('login-kick', { interactive: true }, acc);
     });
 
-    $('btnReloadSess').addEventListener('click', () => runConnectionAction('reload-session', {}, configAccount()));
+    $('btnReloadSess').addEventListener('click', () => {
+        const acc = configAccount();
+        if (!snapshots[acc]?.session) void runAccountAction(acc, 'login-pokeidle');
+        else void runConnectionAction('reload-session', {}, acc);
+    });
     $('btnClearWebview').addEventListener('click', async () => {
         const acc = configAccount();
         const accepted = await nexoConfirm({

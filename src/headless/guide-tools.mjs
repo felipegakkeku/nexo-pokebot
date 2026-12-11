@@ -488,6 +488,8 @@ export function compareCandidatePokemon({
     typeChart = null,
     diaSazonal = null,
     bikeRarity = null,
+    captureConfig,
+    ballPrices,
     nowMs = Date.now(),
 } = {}) {
     if (!candidate) return null;
@@ -519,6 +521,8 @@ export function compareCandidatePokemon({
             typeChart: chart,
             diaSazonal: seasonal,
             bikeRarity,
+            captureConfig,
+            ballPrices,
             nowMs,
         });
     };

@@ -363,7 +363,7 @@ const fmt = (n) => Number(n || 0).toLocaleString('pt-BR');
  */
 export function advisePokemons({
     pokemons = [], locationOf, species, salesBySpecies, sacrifice = {}, busyIds = new Set(), nowMs = Date.now(),
-    planOf = null, stonePriceOf = () => null, keepNota = 7, keepFinalMult = 3, netOf = (price) => price,
+    planOf = null, stonePriceOf = () => null, keepNota = MERCADO_POKEMON_MIN.nota, keepFinalMult = 3, netOf = (price) => price,
 }) {
     const out = [];
     let sacLeft = Math.max(0, SACRIFICIO_TETO_PONTOS - (Number(sacrifice.pts) || 0));
@@ -452,13 +452,11 @@ export function advisePokemons({
         const nowValue = Math.max(depot, marketNetGold || 0);
         const finalGain = finalMarket?.currency === 'gold' && finalMarket.confidence !== 'baixa'
             ? finalMarket.price - (best?.stoneCostKnown ? best.stoneCost : 0) : null;
-        // Nota máxima: considera forma Mega alcançável, forma final ou a nota atual.
-        const maxNota = Math.max(bestMega?.nota ?? -1, best?.nota ?? -1, nota ?? -1);
-        const maxNotaMega = bestMega?.nota != null && bestMega.nota >= Math.max(best?.nota ?? -1, nota ?? -1);
-        const maxNotaRef = !maxNotaMega && best?.nota != null && best.nota >= (nota ?? -1) ? best : null;
-        const keepByNota = maxNota >= 0 && maxNota >= keepNota - 1e-9;
-        const keepByValue = keepFinalMult > 0 && finalGain != null && finalGain >= nowValue * keepFinalMult;
-        const highStats = (iv != null && iv >= 155) || (quality != null && quality >= 1.6) || potencia >= 4;
+        const maxNota = Math.max(best?.nota ?? -1, nota ?? -1);
+        const maxNotaRef = best?.nota != null && best.nota >= (nota ?? -1) ? best : null;
+        const reachesMarket = maxNota >= MERCADO_POKEMON_MIN.nota - 1e-9;
+        const keepByNota = reachesMarket && maxNota >= keepNota - 1e-9;
+        const keepByValue = reachesMarket && keepFinalMult > 0 && finalGain != null && finalGain >= nowValue * keepFinalMult;
         let action = 'depot';
         let reason = `Depot paga ${fmt(depot)} gold.`;
         if (protectedSpecial || pk.shiny || legend || potencia === 5 || mega) {
@@ -486,10 +484,7 @@ export function advisePokemons({
             reason = 'Em uso (ativo, casa, Exp. Share ou fila do Treinador).';
         } else if (r.loc === 'depot' && keepByNota) {
             action = 'guardar';
-            if (maxNotaMega) {
-                reason = `Como Mega (${bestMega.name}) chega a nota ${maxNota.toFixed(1)}. Vale guardar na coleção.`;
-                if (megaMarket) reason += ` Mega vende ~${fmt(megaMarket.price)} ${megaMarket.currency === 'orb' ? 'gemas' : 'gold'}.`;
-            } else if (maxNotaRef) {
+            if (maxNotaRef) {
                 reason = `Na forma final (${maxNotaRef.name}${maxNotaRef.level ? `, Nv ${fmt(maxNotaRef.level)}` : ''}) chega a nota ${maxNota.toFixed(1)}. Vale guardar na coleção para treinar.`;
                 if (finalMarket?.currency === 'gold') reason += ` Lá vende ~${fmt(finalMarket.price)} gold.`;
             } else {
@@ -499,14 +494,6 @@ export function advisePokemons({
             action = 'guardar';
             const pedraTxt = best.stoneCostKnown && best.stoneCost ? ` (já tirando ~${fmt(best.stoneCost)} de pedras)` : '';
             reason = `Evoluído até ${best.name} (Nv ${fmt(best.level)}) vende ~${fmt(finalMarket.price)} gold${pedraTxt}; hoje vale ~${fmt(nowValue)}.`;
-        } else if (r.loc === 'depot' && highStats) {
-            action = 'guardar';
-            const statParts = [];
-            if (potencia >= 4) statParts.push(`P${potencia}`);
-            if (iv != null && iv >= 155) statParts.push(`IV ${iv}/192`);
-            if (quality != null && quality >= 1.6) statParts.push(`Q ${quality.toFixed(2)}`);
-            if (canMega) statParts.push('tem Mega');
-            reason = `Status fortes (${statParts.join(', ')}): vale guardar na coleção em vez de mandar ao depot.`;
         } else if (evolveGain && evolveGain.price - (evolveGain.stone || 0) > nowValue * 1.2) {
             action = 'evoluir';
             const pedraTxt = evolveGain.stone ? ` menos ~${fmt(evolveGain.stone)} da ${evolveGain.stoneName || 'pedra'}` : '';

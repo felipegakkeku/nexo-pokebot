@@ -33,7 +33,9 @@
 }
 .connection-advanced { margin-block-start: .75rem; }
 .connection-advanced > summary { width: fit-content; padding: .4rem; }
-#tab-automation > .card { align-self: start; }
+@container pane (min-width: 860px) {
+  #tab-automation > .card { align-self: start; }
+}
 #tab-lives .live-chan-row { justify-content: flex-start; }
 #tab-lives .channel-smart-note {
   color: var(--accent-text);

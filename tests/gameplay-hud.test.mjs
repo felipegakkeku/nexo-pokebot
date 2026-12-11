@@ -189,6 +189,15 @@ test('gameplay: evaluatePostReviveHeal escolhe pocao economica com potionOptimiz
         evaluatePostReviveHeal(highHpState, { potionOptimize: true }, { lastNormalReviveAt: now - 1000 }, now),
         [{ t: 'item.use', itemId: ITEM_IDS.HYPER_POTION }]
     );
+    const goldenState = {
+        ...highHpState,
+        pokemons: [{ id: 1, hp: 300, maxHp: 3200 }],
+        items: { ...highHpState.items, [ITEM_IDS.GOLDEN_POTION]: 1 },
+    };
+    assert.deepEqual(
+        evaluatePostReviveHeal(goldenState, {}, { lastNormalReviveAt: now - 1000 }, now),
+        [{ t: 'item.use', itemId: ITEM_IDS.GOLDEN_POTION }]
+    );
 });
 
 test('hudv1: barra sobre o jogo, Mini-HUD e renderer estao conformes CSP e sem travessao', () => {

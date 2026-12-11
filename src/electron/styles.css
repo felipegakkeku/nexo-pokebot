@@ -2823,6 +2823,7 @@ kbd {
 .spark.xp { --sc: var(--teal-hi); }
 .spark.gold { --sc: var(--shiny); }
 .spark.catch { --sc: var(--teal); }
+.spark.kills { --sc: var(--accent-hi); }
 .spark.neg { --sc: var(--red); }
 .eff-chip.catch-hi { border-color: color-mix(in srgb, var(--teal) 40%, var(--border)); background: color-mix(in srgb, var(--teal) 7%, var(--tile)); }
 .eff-chip.catch-hi b { color: color-mix(in srgb, var(--teal) 75%, var(--text-strong)); }

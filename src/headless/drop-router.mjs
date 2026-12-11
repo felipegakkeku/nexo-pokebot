@@ -3,7 +3,8 @@
 // Destino dos drops: para cada Pokémon novo que cai no depot, decide entre guardar na coleção,
 // anunciar no mercado pela média ou seguir o resto (deixar, vender no depot, sacrificar ou oferenda), conforme a config.
 // Taxas e diária do anúncio seguem o jogo (shared/taxa-mercado.mjs e o diálogo de dias do mercado).
-import { isProtectedSpecial, motivosEspecial, taxaOrbDaVenda, liquidoVenda } from './pvp-meta.mjs';
+import { isProtectedSpecial, motivosEspecial, taxaOrbDaVenda, liquidoVenda, selectOferendaBatches } from './pvp-meta.mjs';
+import { AUTO_COLLECTION_NOTA_DEFAULT } from './auto-collection.mjs';
 
 export const TAXA_GOLD_PADRAO = 0.15;
 export const DIARIA_PADRAO = 100_000;
@@ -14,7 +15,7 @@ const fmt = (n) => Number(n || 0).toLocaleString('pt-BR');
 export const DROP_DEFAULTS = Object.freeze({
     dropRouteEnabled: false,
     dropRouteMode: 'sugerir',
-    dropKeepNota: 7,
+    dropKeepNota: AUTO_COLLECTION_NOTA_DEFAULT,
     dropKeepFinalMult: 3,
     dropSellMarket: true,
     dropPricePct: 100,
@@ -102,7 +103,7 @@ export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
     const c = { ...DROP_DEFAULTS, ...cfg };
     if (!row) return { action: 'deixar', reason: 'Sem dados.' };
     const specialReasons = getSpecialBlockReasons(row);
-    if (specialReasons.length > 0) {
+    if (specialReasons.some((reason) => ['shiny', 'lendario', 'p5', 'mega'].includes(reason))) {
         return {
             action: 'guardar',
             protectedSpecial: true,
@@ -112,8 +113,9 @@ export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
     }
     const best = row.potential;
     // Regra 1 (sozinha basta): nota máxima. Vale a da forma final ou a de agora, quando ele já é a forma final.
-    const maxNota = Math.max(row.maxNota ?? -1, best?.nota ?? -1, row.nota ?? -1);
-    if (maxNota >= 0 && maxNota >= Number(c.dropKeepNota) - 1e-9) {
+    const maxNota = Math.max(best?.nota ?? -1, row.nota ?? -1);
+    const reachesMarket = maxNota >= AUTO_COLLECTION_NOTA_DEFAULT - 1e-9;
+    if (reachesMarket && maxNota >= Number(c.dropKeepNota) - 1e-9) {
         const viaFinal = best?.nota != null && best.nota >= maxNota - 1e-9;
         return {
             action: 'guardar',
@@ -126,7 +128,7 @@ export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
     // A forma final vende muito mais do que ele vale hoje, mesmo pagando as pedras: guarda para treinar.
     const fm = best?.market;
     const mult = Number(c.dropKeepFinalMult) || 0;
-    if (mult > 0 && (maxNota < 0 || maxNota >= 3.5 - 1e-9) && fm?.currency === 'gold' && (CONFIANCA[fm.confidence] ?? 0) >= (CONFIANCA[c.dropMinConfidence] ?? 1)) {
+    if (mult > 0 && best?.nota >= AUTO_COLLECTION_NOTA_DEFAULT - 1e-9 && fm?.currency === 'gold' && (CONFIANCA[fm.confidence] ?? 0) >= (CONFIANCA[c.dropMinConfidence] ?? 1)) {
         const hoje = Math.max(1, Number(row.nowValue) || row.depot || 1);
         const ganho = fm.price - (best.stoneCost || 0);
         if (ganho >= hoje * mult) {
@@ -151,6 +153,7 @@ export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
             };
         }
     }
+    if (specialReasons.length) return { action: 'deixar', protectedSpecial: true, reason: 'Pokémon protegido permanece no Depot.' };
     if (c.dropRest === 'vender') {
         return { action: 'vender', reason: `Nada melhor que o depot: vende por ${fmt(row.depot)} gold.` };
     }
@@ -158,9 +161,27 @@ export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
         return { action: 'sacrifice', reason: `Segue para sacrifício (depot pagaria ${fmt(row.depot)} gold).` };
     }
     if (c.dropRest === 'oferenda') {
+        if (maxNota < 0 || maxNota >= AUTO_COLLECTION_NOTA_DEFAULT) {
+            return { action: 'deixar', reason: 'Oferenda automática exige nota conhecida abaixo de 3,5.' };
+        }
         return { action: 'oferenda', reason: `Aguarda lote 5/5 para oferenda (depot pagaria ${fmt(row.depot)} gold).` };
     }
     return { action: 'deixar', reason: `Fica no depot (paga ${fmt(row.depot)} gold).` };
+}
+
+export function isDropOfferingCandidate({ pokemon, nota }, maxNota = AUTO_COLLECTION_NOTA_DEFAULT) {
+    return pokemon?.id != null && Number.isFinite(nota) && nota >= 0 && nota < maxNota
+        && Number(pokemon.potencia ?? 1) < 4 && getSpecialBlockReasons(pokemon).length === 0;
+}
+
+export function buildDropOffering(candidates, maxNota = AUTO_COLLECTION_NOTA_DEFAULT) {
+    const ordered = candidates
+        .filter((candidate) => isDropOfferingCandidate(candidate, maxNota))
+        .sort((a, b) => a.nota - b.nota)
+        .map(({ pokemon }) => pokemon);
+    const distinct = [...new Map(ordered.map((pk) => [String(pk.id), pk])).values()];
+    const batch = selectOferendaBatches(distinct)[0] ?? selectOferendaBatches(distinct, null, { monoTypeOnly: false })[0];
+    return batch ? frameForDecision(batch.pokemonIds, { action: 'oferenda' }, { pokemons: batch.pokemons }) : null;
 }
 
 /** Frame do jogo para executar a decisão (sempre bloqueando ações destrutivas em especiais). */
@@ -189,8 +210,9 @@ export function frameForDecision(id, d, extra = {}) {
             : (Array.isArray(id)
                 ? id.map(Number).filter(Number.isFinite)
                 : (Array.isArray(extra?.oferendaBatch) ? extra.oferendaBatch.map(Number).filter(Number.isFinite) : []));
-        if (ids.length < 5) return null;
-        return { t: 'oferenda.girar', pokemonIds: ids.slice(0, 5) };
+        const distinctIds = [...new Set(ids.map(Number).filter((id) => Number.isInteger(id) && id > 0))];
+        if (distinctIds.length < 5) return null;
+        return { t: 'oferenda.girar', pokemonIds: distinctIds.slice(0, 5) };
     }
     if (d.action === 'anunciar') {
         return {
@@ -225,7 +247,7 @@ export function normalizeDropPatch(patch, next) {
     if (patch.dropMinConfidence !== undefined) {
         next.dropMinConfidence = ['baixa', 'media', 'alta'].includes(patch.dropMinConfidence) ? patch.dropMinConfidence : 'media';
     }
-    num('dropKeepNota', 0, 10, 0.1);
+    num('dropKeepNota', AUTO_COLLECTION_NOTA_DEFAULT, 10, 0.1);
     if (next.dropKeepNota !== undefined) next.dropKeepNota = Math.round(next.dropKeepNota * 10) / 10;
     num('dropPricePct', 50, 200);
     num('dropKeepFinalMult', 0, 50, 0.5);

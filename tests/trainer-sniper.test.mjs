@@ -8,6 +8,7 @@ import {
     evaluateTrainerPlan,
     evaluateTrainerTeamRotation,
     evaluateTrainerAutoEvolve,
+    getHousePokemonIds,
     selectStrongestPvpTeam,
     evaluateAutoPvpTeam,
     evaluateSniperSummary,
@@ -19,7 +20,38 @@ import { createHeadlessController } from '../src/headless/gui-server.mjs';
 import { applyPvpMessage, evaluatePvpQueue, evaluateAutoPokedexEvolve } from '../src/headless/protocol-engine.mjs';
 import { advisePokemons, buildSpeciesIndex } from '../src/headless/economy-advisor.mjs';
 import { planFinalEvolution, findPokedexEvolutions } from '../src/headless/evolution-plan.mjs';
-import { decideDrop } from '../src/headless/drop-router.mjs';
+import { buildDropOffering, decideDrop, frameForDecision } from '../src/headless/drop-router.mjs';
+
+test('destino dos drops: só guarda potencial que atinge o Mercado antes da Mega', () => {
+    const pokemon = { nota: 2.1, level: 40, depot: 5000, maxNota: 6, potentialMega: { nota: 6 } };
+    assert.equal(decideDrop({ ...pokemon, potential: { nota: 3.49 } }).action, 'deixar');
+    assert.equal(decideDrop({ ...pokemon, potential: { nota: 3.5, name: 'Forma final' } }).action, 'guardar');
+    assert.equal(decideDrop({ ...pokemon, level: 101 }).action, 'deixar');
+    assert.equal(decideDrop({ ...pokemon, shiny: true }).action, 'guardar');
+    const species = buildSpeciesIndex([{ pokeId: 1, name: 'Bulbasaur', rarity: 'COMMON', type1: 'GRASS' }]);
+    const advice = (nota) => advisePokemons({
+        pokemons: [{ id: 10, speciesId: 1, level: 40, nota: 2.1 }],
+        species,
+        locationOf: () => 'depot',
+        planOf: () => ({ best: { name: 'Venusaur', nota }, bestMega: { name: 'Mega Venusaur', nota: 6 } }),
+    })[0];
+    assert.equal(advice(3.49).action, 'depot');
+    assert.equal(advice(3.5).action, 'guardar');
+});
+
+test('destino dos drops: monta somente lotes de cinco elegíveis e prefere um único tipo', () => {
+    const candidate = (id, nota = 1, fields = {}) => ({ nota, pokemon: { id, level: 40, type1: 'FIRE', ...fields } });
+    const four = [1, 2, 3, 4].map((id) => candidate(id));
+    const blocked = [candidate(5, null), candidate(6, 3.5), candidate(7, 1, { shiny: true }), candidate(8, 1, { potencia: 4 })];
+    assert.equal(buildDropOffering([...four, ...blocked, candidate(4)]), null);
+    assert.equal(frameForDecision([1, 2, 3, 4, 4], { action: 'oferenda' }), null);
+    assert.deepEqual(buildDropOffering([...four, ...blocked, candidate(9, 0.5, { type1: 'WATER' }), candidate(10, 2)]), {
+        t: 'oferenda.girar', pokemonIds: [1, 2, 3, 4, 10],
+    });
+    assert.deepEqual(buildDropOffering([...four, candidate(9, 0.5, { type1: 'WATER' })]), {
+        t: 'oferenda.girar', pokemonIds: [9, 1, 2, 3, 4],
+    });
+});
 
 test('trainer: escadinha (50 em 50) rotaciona Exp. Share respeitando cooldown de 60s', () => {
     const tracker = {};
@@ -99,6 +131,48 @@ test('trainer: Casa prioriza Equipe/Colecao, rejeita Depot e preserva Pokemon fo
     const res = evaluateTrainerPlan({ state, config, tracker, nowMs: 50_000 });
     assert.deepEqual(res.actions, [
         { t: 'xpshare.escolher', casaId: 9, slot: 1, pokemonId: 20 },
+    ]);
+});
+
+test('trainer: quando há postos livres escolhe a Casa com maior XP Share', () => {
+    const state = {
+        automation: { pokemonTravado: [20] },
+        casa: { lista: [
+            { id: 1, rar: 'comum', postos: [null] },
+            { id: 2, rar: 'lendaria', postos: [null, null] },
+        ] },
+        pokemons: [{ id: 20, level: 50 }],
+    };
+    const config = { trainerEnabled: true, trainerQueue: [{ pokemonId: 20, targetLevel: 200 }] };
+    assert.deepEqual(evaluateTrainerPlan({ state, config, nowMs: 90_000 }).actions, [
+        { t: 'xpshare.escolher', casaId: 2, slot: 0, pokemonId: 20 },
+    ]);
+});
+
+test('trainer: reconhece os postos com ID ou objeto e preserva reservas em Casa que cairiam no Depósito', () => {
+    const state = {
+        activeId: 1,
+        noCentro: true,
+        automation: { pokemonTravado: [3, 6] },
+        casa: { lista: [
+            { id: 10, postos: [{ id: 2 }] },
+            { id: 11 },
+            { id: 12, anunciada: true, postos: [4] },
+        ] },
+        xpShare: { casaId: '11', slots: [9] },
+        pokemons: [
+            { id: 1, level: 500, slot: 0 },
+            { id: 2, level: 100, nota: 1, slot: 1 },
+            { id: 3, level: 400, nota: 4, slot: 2 },
+            { id: 4, level: 450, nota: 5, slot: 3 },
+            { id: 5, level: 450, nota: 6, slot: 4 },
+            { id: 6, level: 40, nota: 5 },
+        ],
+    };
+    const config = { trainerEnabled: true, trainerUseTeamSlots: true, trainerTeamPullCollection: true };
+    assert.deepEqual(getHousePokemonIds(state), new Set(['2', '9']));
+    assert.deepEqual(evaluateTrainerTeamRotation({ state, config, nowMs: 90_000 }).actions, [
+        { t: 'team.move', pokemonId: 3, slot: null },
     ]);
 });
 
@@ -893,6 +967,10 @@ test('trainer: treina captura confirmada na Coleção e recompõe a equipe por n
     assert.deepEqual(actionsAt(26_000), [{ t: 'team.move', pokemonId: capture.id, slot: 1 }]);
     capture.slot = 1;
     assert.deepEqual(actionsAt(28_000), [{ t: 'centro.curar' }, { t: 'hunt.select', slug: 'kanto-10' }]);
+    assert.deepEqual(tracker.teamPreview.training.map(({ id, level, targetLevel }) => ({ id, level, targetLevel })), [
+        { id: capture.id, level: 40, targetLevel: 200 },
+    ]);
+    assert.equal(tracker.teamPreview.farmReserves.at(-1).id, oldReserve.id);
     state.noCentro = false;
     capture.level = 199;
     assert.deepEqual(actionsAt(40_000), []);
@@ -979,10 +1057,10 @@ test('trainer: troca sempre pelo mais fraco do time (mesmo fora de pokemonTravad
         automation: { pokemonTravado: [10, 50] },
         pokemons: [
             { id: 1, nome: 'Carry', level: 5000, slot: 0 },
-            { id: 10, nome: 'Dragonite', level: 2000, potencia: 5, shiny: true, slot: 1 },
-            { id: 11, nome: 'Tyranitar', level: 1500, potencia: 4, slot: 2 },
-            { id: 12, nome: 'Blastoise', level: 1200, potencia: 4, slot: 3 },
-            { id: 13, nome: 'Pidgey', level: 250, potencia: 1, slot: 4 },
+            { id: 10, nome: 'Dragonite', level: 2000, nota: 7, potencia: 5, shiny: true, slot: 1 },
+            { id: 11, nome: 'Tyranitar', level: 1500, nota: 5, potencia: 4, slot: 2 },
+            { id: 12, nome: 'Blastoise', level: 1200, nota: 4.5, potencia: 4, slot: 3 },
+            { id: 13, nome: 'Pidgey', level: 250, nota: 3.5, potencia: 1, slot: 4 },
             { id: 50, nome: 'Larvitar', level: 30 },
         ],
     };
@@ -1007,11 +1085,11 @@ test('trainer: troca sempre pelo mais fraco do time (mesmo fora de pokemonTravad
         automation: { pokemonTravado: [99] },
         pokemons: [
             { id: 1, nome: 'Carry', level: 5000, slot: 0 },
-            { id: 10, nome: 'Tyranitar', level: 1500, potencia: 4, slot: 1 },
-            { id: 11, nome: 'Meganium', level: 1400, potencia: 3, slot: 2 },
-            { id: 12, nome: 'Heracross', level: 1000, potencia: 3, slot: 3 },
-            { id: 13, nome: 'Snover', level: 500, potencia: 1, slot: 4 },
-            { id: 99, nome: 'Garchomp', level: 1900, potencia: 5, quality: 1.7, shiny: true },
+            { id: 10, nome: 'Tyranitar', level: 1500, nota: 5, potencia: 4, slot: 1 },
+            { id: 11, nome: 'Meganium', level: 1400, nota: 4.8, potencia: 3, slot: 2 },
+            { id: 12, nome: 'Heracross', level: 1000, nota: 4.5, potencia: 3, slot: 3 },
+            { id: 13, nome: 'Snover', level: 500, nota: 3.5, potencia: 1, slot: 4 },
+            { id: 99, nome: 'Garchomp', level: 1900, nota: 7.5, potencia: 5, quality: 1.7, shiny: true },
         ],
     };
     const tr2 = {};
@@ -1102,8 +1180,7 @@ test('trainer: prefere nota >= 3.5 e Colecao (nunca Depot), substitui reservas n
     const r1 = evaluateTrainerTeamRotation({ state: st1, config: cfg, tracker: {}, nowMs: 10_000 });
     assert.deepEqual(r1.actions, [
         { t: 'team.move', pokemonId: 20, slot: 1 },
-        { t: 'team.move', pokemonId: 10, slot: 2 },
-    ], 'puxa nota >= 3.5 da Colecao antes de nota < 3.5 e nunca puxa do Depot');
+    ], 'puxa nota >= 3.5 da Colecao e ignora Pokemon fraco ou no Depot');
 
     // 2) Reserva de nota >= 3.5 ja concluido (>= 400) NUNCA e expulso por um nota < 3.5 da Colecao
     const st2 = {

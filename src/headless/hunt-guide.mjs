@@ -140,7 +140,7 @@ export function findHuntExtensionDir(options = {}) {
     return candidates[0]?.dir || null;
 }
 
-function buildEvalCacheKey(welcome, state, activePk, metric, region) {
+function buildEvalCacheKey(welcome, state, activePk, metric, region, captureConfig, ballPrices, speciesById) {
     const now = Date.now();
     const twBonus = state?.twitch?.bonus || {};
     const kkBonus = state?.kick?.bonus || {};
@@ -162,6 +162,19 @@ function buildEvalCacheKey(welcome, state, activePk, metric, region) {
         state?.level || 0,
         state?.diaSazonal?.tipo || '',
         activeFlags,
+        captureConfig?.caidosEnabled,
+        captureConfig?.preferredBall,
+        captureConfig?.highLevelUltraThreshold,
+        captureConfig?.ballEconomy,
+        captureConfig?.ballMaxGoldPerThrow,
+        [50_000, 300_000, 2_500_000].findIndex((threshold) => Number(state?.gold || 0) < threshold),
+        state?.balls == null ? null : [1, 2, 3, 4, 5].map((id) => Number(state.balls[id] || 0) > 0),
+        state?.automation?.autoBallSemParar,
+        state?.automation?.ballIds,
+        ballPrices,
+        speciesById?.size ?? speciesById?.length ?? null,
+        Number(state?.loja?.boosts?.shiny) > now,
+        Number(state?.loja?.boosts?.captura ?? state?.loja?.boosts?.capture) > now,
         state?.bicicletas?.equipadaId ?? state?.bicicleta?.id ?? '',
         state?.outland?.tier ?? '',
         welcome?.hunts?.length || 0,
@@ -489,7 +502,7 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
         };
     };
 
-    const evaluateNative = async ({ welcome, state, activePk = null, metric = 'xp', region = '' } = {}) => {
+    const evaluateNative = async ({ welcome, state, activePk = null, metric = 'xp', region = '', captureConfig, ballPrices, speciesById } = {}) => {
         if (!welcome || !state) return null;
         const resolvedPk = activePk || (state.pokemons || []).find((pk) => pk && String(pk.id) === String(state.activeId));
         if (!resolvedPk?.id) return null;
@@ -537,23 +550,25 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
             hunts: eligibleHunts,
             activePokemon: resolvedPk,
             trainer: state,
-            speciesById: options.speciesById ?? welcome.especies ?? welcome.speciesById ?? null,
+            speciesById: speciesById ?? options.speciesById ?? welcome.especies ?? welcome.speciesById ?? null,
             typeChart: welcome.tabelaTipos ?? null,
             diaSazonal: state.diaSazonal ?? null,
             bikeRarity,
             preySpawnExtra,
+            captureConfig,
+            ballPrices,
         });
         return normalizeNativeResult(raw, { activePk: resolvedPk, metric, region, huntsBySlug });
     };
 
-    const evaluateMetric = async ({ welcome, state, metric = 'xp', region = '' } = {}) => {
+    const evaluateMetric = async ({ welcome, state, metric = 'xp', region = '', captureConfig, ballPrices, speciesById } = {}) => {
         if (!welcome || !state) return null;
         const activePk = (state.pokemons || []).find((pk) => pk && String(pk.id) === String(state.activeId));
         if (!activePk?.id) return null;
         const extDir = getExtensionDir();
-        const canRunExtension = Boolean(extDir && activePk.stats && metric !== 'frag');
+        const canRunExtension = Boolean(extDir && activePk.stats && metric !== 'frag' && metric !== 'shiny');
 
-        const cacheKey = buildEvalCacheKey(welcome, state, activePk, metric, region);
+        const cacheKey = buildEvalCacheKey(welcome, state, activePk, metric, region, captureConfig, ballPrices, speciesById);
         const now = Date.now();
         const cached = evalCache.get(cacheKey);
         if (cached && now - cached.at < EVAL_CACHE_TTL_MS) {
@@ -577,7 +592,7 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
                 }
             }
             if (!res) {
-                res = await evaluateNative({ welcome, state, activePk, metric, region });
+                res = await evaluateNative({ welcome, state, activePk, metric, region, captureConfig, ballPrices, speciesById });
             }
             if (evalCache.size >= MAX_EVAL_CACHE) {
                 const oldest = evalCache.keys().next().value;
@@ -603,10 +618,8 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
             let nativeResult = args.context.nativeResult || null;
             if (!nativeResult && base.source !== 'native' && args.welcome && args.state) {
                 nativeResult = await evaluateNative({
-                    welcome: args.welcome,
-                    state: args.state,
+                    ...args,
                     metric: 'xp',
-                    region: args.region || '',
                 });
             }
             return applyOptimizedRanking(base, { ...args.context, nativeResult });
@@ -618,10 +631,8 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
         let rows = Array.isArray(base.ranked) ? base.ranked : [];
         if (base.source !== 'native' && args.welcome && args.state) {
             const nativeResult = await evaluateNative({
-                welcome: args.welcome,
-                state: args.state,
+                ...args,
                 metric: args.metric || 'xp',
-                region: args.region || '',
             });
             if (nativeResult) {
                 rows = enrichRankedWithNative(rows, nativeResult);
@@ -759,6 +770,7 @@ export function enrichRankedWithNative(ranked, nativeResult) {
         if (!nat) return row;
         return {
             ...row,
+            shinyH: Number.isFinite(nat.shinyH) ? nat.shinyH : row.shinyH,
             fragH: Number(row.fragH) > 0 ? Number(row.fragH) : Number(nat.fragH || 0),
             hoursPerEgg: row.hoursPerEgg != null ? row.hoursPerEgg : (nat.hoursPerEgg ?? null),
             eggChance: Number(row.eggChance) > 0 ? Number(row.eggChance) : Number(nat.eggChance || 0),

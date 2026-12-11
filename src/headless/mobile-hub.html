@@ -419,6 +419,10 @@
     }
 
     .muted { color: var(--muted); font-size: 12px; }
+    #presetPreview { max-width: min(400px, calc(100% - 28px)); color: var(--text); background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); }
+    #presetPreview::backdrop { background: rgb(0 0 0 / 65%); }
+    #presetPreview ul, #automationWaits { padding-inline-start: 20px; }
+    #presetPreview form { display: flex; gap: 8px; justify-content: flex-end; }
 
     /* Active Pokemon Card */
     .poke-row {
@@ -1164,12 +1168,23 @@
       <section id="tabAutomacao" class="tab-pane hidden">
         <div class="card">
           <div class="card-head">
-            <h2 class="card-title">Perfis de Farm (1-tap)</h2>
+            <h2 class="card-title">Perfis de Farm</h2>
           </div>
+          <button type="button" class="btn sm ghost hidden" id="undoPreset">Desfazer perfil</button>
+          <dialog id="presetPreview" aria-labelledby="presetPreviewTitle">
+            <h2 class="card-title" id="presetPreviewTitle"></h2>
+            <ul id="presetPreviewLines"></ul>
+            <form method="dialog">
+              <button class="btn sm" value="cancel" autofocus>Cancelar</button>
+              <button class="btn sm primary" value="apply">Aplicar perfil</button>
+            </form>
+          </dialog>
+          <ul class="muted hidden" id="automationWaits"></ul>
           <div id="presetChips" class="chip-row">
+            <button type="button" class="preset-chip" data-preset="beginner">Primeiros passos</button>
             <button type="button" class="preset-chip" data-preset="topcatch">Top Catch</button>
-            <button type="button" class="preset-chip" data-preset="outland">Outland Lucro</button>
-            <button type="button" class="preset-chip" data-preset="shiny">Shiny &amp; Safari</button>
+            <button type="button" class="preset-chip" data-preset="outland">Farm de Ouro</button>
+            <button type="button" class="preset-chip" data-preset="shiny">Caça Shiny</button>
             <button type="button" class="preset-chip" data-preset="afk">Madrugada AFK</button>
           </div>
         </div>
@@ -1379,6 +1394,7 @@
 
   <div id="toastHost" class="toast-host" aria-live="polite"></div>
 
+  <script src="/farm-presets.js"></script>
   <script>
     (() => {
       'use strict';
@@ -1388,24 +1404,9 @@
       const ACTIVE_ACC_KEY = 'nexo.mobile.activeAccount';
       const ACTIVE_TAB_KEY = 'nexo.mobile.activeTab';
 
-      const FARM_PRESETS = {
-        topcatch: {
-          label: 'Top Catch',
-          config: { farmObjective: 'topcatch', farmObjectiveFocus: 'fast', huntGuideMode: 'auto', caidosEnabled: true, ballEconomy: false, preferredBall: 'auto', restockEnabled: true },
-        },
-        outland: {
-          label: 'Outland Lucro',
-          config: { farmObjective: 'off', huntGuideMetric: 'ouro', huntGuideMode: 'auto', caidosEnabled: true, ballEconomy: true, autoCraftShinyEgg: true, autoExtendListings: true, autoOptimizeGear: true },
-        },
-        shiny: {
-          label: 'Shiny & Safari',
-          config: { farmObjective: 'off', huntGuideMetric: 'shiny', huntGuideMode: 'auto', caidosEnabled: true, ballEconomy: false, preferredBall: 'ultra', autoCraftShinyEgg: true, autoMisticoEnter: true },
-        },
-        afk: {
-          label: 'Madrugada AFK',
-          config: { caidosEnabled: true, ensureNativeAutoHeal: true, restockEnabled: true, minGoldReserve: 250000, targetPotions: 80, targetRevives: 40, ballEconomy: true, standbyOn4001: true, autoCraftShinyEgg: true },
-        },
-      };
+      const FARM_PRESETS = globalThis.nexoFarmPresets || {};
+      const presetUndo = new Map();
+      let presetBusy = false;
 
       const SWITCH_DEFS = [
         { key: 'caidosEnabled', label: 'Capturar caídos', sub: 'Joga Pokébola automaticamente nos derrotados e Shinies' },
@@ -1418,7 +1419,6 @@
         { key: 'ballEconomy', label: 'Economizar Pokébolas', sub: 'Usa bolas mais baratas (pode escapar shiny)' },
         { key: 'autoCraftShinyEgg', label: 'Auto-Ovo Shiny', sub: 'Fabrica Ovo Shiny ao juntar 10 fragmentos' },
         { key: 'autoSacrificeRedeem', label: 'Auto-Sacrifício', sub: 'Resgata a barra de Sacrifício automaticamente' },
-        { key: 'autoOferendaOnFull', label: 'Auto-Oferenda 5/5', sub: 'Gira Oferenda ao fechar 5/5 elegíveis' },
         { key: 'autoOptimizeGear', label: 'Auto-Bike/Casas', sub: 'Equipa melhor Bicicleta e otimiza Casas' },
         { key: 'autoSeasonalSwap', label: 'Auto-Dia Sazonal', sub: 'Troca para Pokémon com bônus sazonal no mapa' },
         { key: 'autoTeamManage', label: 'Auto-Gestão Equipe', sub: 'Protege equipe por HP, nível e fraqueza' },
@@ -1826,11 +1826,11 @@
         }
       }
 
-      async function sendAction(action, payload = {}, okToast = '') {
+      async function sendAction(action, payload = {}, okToast = '', account = state.activeAccount) {
         try {
           const res = await api('/api/action', {
             method: 'POST',
-            body: { account: Number(state.activeAccount), action, payload },
+            body: { account: Number(account), action, payload },
           });
           if (okToast) showToast(okToast, 'ok');
           await fetchSnapshotsOnce().catch(() => {});
@@ -2021,11 +2021,22 @@
         // Automacao
         $('presetChips').addEventListener('click', (ev) => {
           const btn = ev.target.closest('[data-preset]');
-          if (!btn) return;
+          if (!btn || presetBusy) return;
           const preset = FARM_PRESETS[btn.dataset.preset];
-          if (preset) {
-            void sendAction('set-config', { config: preset.config }, `Perfil ${preset.label} aplicado`);
-          }
+          if (preset) void previewFarmPreset(preset);
+        });
+        $('undoPreset').addEventListener('click', async () => {
+          const acc = state.activeAccount;
+          const undo = presetUndo.get(acc);
+          if (presetBusy || !undo || undo.until < Date.now()) return;
+          const current = state.accounts?.[acc]?.config || {};
+          const patch = Object.fromEntries(Object.entries(undo.before).filter(([key]) =>
+            JSON.stringify(current[key]) === JSON.stringify(undo.applied[key])));
+          presetBusy = true;
+          const res = Object.keys(patch).length ? await sendAction('set-config', { config: patch }, 'Perfil desfeito', acc) : { ok: true };
+          if (res?.ok) presetUndo.delete(acc);
+          presetBusy = false;
+          renderAutomacaoTab(getActiveSnapshot());
         });
 
         $('objectiveSeg').addEventListener('click', (ev) => {
@@ -2756,8 +2767,55 @@
           : '<div class="muted">Nenhum evento registrado ainda.</div>';
       }
 
+      async function previewFarmPreset(preset) {
+        const acc = state.activeAccount;
+        const dialog = $('presetPreview');
+        presetBusy = true;
+        $('presetPreviewTitle').textContent = `${preset.label} · Conta ${acc}`;
+        const lines = globalThis.nexoFarmPresetPreview?.(preset.config) || [];
+        $('presetPreviewLines').replaceChildren(...lines.map((line) => {
+          const li = document.createElement('li');
+          li.textContent = line;
+          return li;
+        }));
+        dialog.returnValue = 'cancel';
+        const result = new Promise((resolve) => dialog.addEventListener('close', () => resolve(dialog.returnValue), { once: true }));
+        dialog.showModal();
+        if (await result === 'apply') {
+          const current = state.accounts?.[acc]?.config || {};
+          const before = Object.fromEntries(Object.entries(preset.config)
+            .filter(([key, val]) => current[key] !== undefined && JSON.stringify(current[key]) !== JSON.stringify(val))
+            .map(([key]) => [key, current[key]]));
+          const res = await sendAction('set-config', { config: preset.config }, `Perfil ${preset.label} aplicado`, acc);
+          if (res?.ok) {
+            presetUndo.delete(acc);
+            if (Object.keys(before).length) {
+              presetUndo.set(acc, { before, applied: preset.config, until: Date.now() + 20_000 });
+              setTimeout(() => renderAutomacaoTab(getActiveSnapshot()), 20_100);
+            }
+          }
+        }
+        presetBusy = false;
+        renderAutomacaoTab(getActiveSnapshot());
+      }
+
       function renderAutomacaoTab(snap) {
         const cfg = snap?.config || {};
+        $('undoPreset').classList.toggle('hidden', (presetUndo.get(state.activeAccount)?.until || 0) < Date.now());
+        const training = snap?.xpTrainer?.teamPreview?.training || [];
+        const reserves = snap?.xpTrainer?.teamPreview?.farmReserves || [];
+        const notes = [
+          ...Object.values(snap?.automationWait || {}),
+          cfg.autoOferendaOnFull ? snap?.autoOferendaNote : '',
+          training.length ? `Em treino · ${training.map((pk) => `${pk.name} Nv ${pk.level} → ${pk.targetLevel}`).join(', ')}` : '',
+          reserves.length ? `Reservas previstas para o farm · ${reserves.map((pk) => pk.name).join(', ')}` : '',
+        ].filter(Boolean);
+        $('automationWaits').classList.toggle('hidden', notes.length === 0);
+        $('automationWaits').replaceChildren(...notes.map((note) => {
+          const li = document.createElement('li');
+          li.textContent = note;
+          return li;
+        }));
         const curObj = cfg.farmObjective || 'off';
         document.querySelectorAll('#objectiveSeg [data-obj]').forEach((btn) => {
           btn.classList.toggle('active', btn.dataset.obj === curObj);

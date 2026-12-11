@@ -127,6 +127,24 @@ async function mountHub(t, initialSnapshots = savedAccounts()) {
     return { window, element, click, change, waitFor, confirmDialog, calls, snapshots, actionReplies, soundWrites, emitBell: (data) => onBellEvent(data) };
 }
 
+test('perfil Primeiros passos mostra a prévia, aplica na conta em edição e permite desfazer', async (t) => {
+    const { click, confirmDialog, waitFor, snapshots, element, window } = await mountHub(t);
+    await click('[data-farm-preset="beginner"]');
+    await waitFor(() => window.document.querySelector('dialog.nx-confirm[open] #nxConfirmMsg'), 'prévia do perfil aberta');
+    assert.match(element('#nxConfirmMsg').textContent, /5 gold/);
+    await confirmDialog('cancel');
+    assert.equal(snapshots[1].config.potionOptimize, undefined);
+    await click('[data-farm-preset="beginner"]');
+    await confirmDialog();
+    await waitFor(() => snapshots[1].config.potionOptimize, 'perfil aplicado');
+    assert.equal(snapshots[1].config.ballMaxGoldPerThrow, 5);
+    assert.equal(snapshots[1].config.dropRouteMode, 'sugerir');
+    assert.equal(snapshots[1].config.autoOferendaOnFull, false);
+    assert.equal(snapshots[2].config.potionOptimize, undefined);
+    await click('#btnCfgUndo');
+    await waitFor(() => snapshots[1].config.minGoldReserve === 1000, 'reserva anterior restaurada');
+});
+
 test('cenário do Pokémon fica desativado nos cards mesmo com preferência antiga salva', async (t) => {
     const accounts = savedAccounts();
     for (const [index, dex] of [4, 3, 9, 25].entries()) {
@@ -678,10 +696,11 @@ test('ações da Grade conectam, reconectam, retomam e abrem o jogo da conta ind
     const fixture = savedAccounts();
     fixture[1].status = 'disconnected';
     delete fixture[1].session;
+    fixture[1].browserProfiles = [{ id: 'edge:Profile 3', label: 'Edge · Conta de farm' }];
     fixture[2].status = 'error';
     fixture[2].session.exp = Math.floor(Date.now() / 1000) - 60;
     fixture[4].status = 'connected';
-    const { element, click, calls } = await mountHub(t, fixture);
+    const { element, click, change, waitFor, calls } = await mountHub(t, fixture);
     await click('[data-view="grid"]');
 
     const actions = ['Conectar conta', 'Reconectar', 'Retomar farm', 'Abrir jogo'];
@@ -691,9 +710,17 @@ test('ações da Grade conectam, reconectam, retomam e abrem o jogo da conta ind
         assert.ok(element(selector).closest('.wv-bar'));
         assert.equal(element(`[data-slot-act="game"][data-slot="${index + 1}"]`).hidden, label === 'Abrir jogo');
         await click(selector);
+        if (index === 0) {
+            assert.equal(calls.length, 0);
+            await waitFor(() => element('#firstLoginDialog').open, 'primeiro login explica o navegador externo');
+            await change('#firstLoginProfile', 'edge:Profile 3');
+            element('#firstLoginDialog').close('open');
+            await waitFor(() => calls.some((call) => call.payload?.forceBrowser), 'login externo solicitado');
+        }
     }
     assert.deepEqual(calls, [
-        { action: 'login-pokeidle', account: 1, payload: { interactive: true } },
+        { action: 'set-config', account: 1, payload: { config: { browserProfile: 'edge:Profile 3' } } },
+        { action: 'login-pokeidle', account: 1, payload: { interactive: true, forceBrowser: true } },
         { action: 'login-pokeidle', account: 2, payload: { interactive: true } },
         { action: 'start', account: 3, payload: {} },
         { action: 'attach-webview', account: 4 },

@@ -12,8 +12,9 @@ const stateWith = (maxHp, hpLimiar = 0.5) => ({
     gold: 5_000_000,
 });
 
-test('poção otimizada: Pokémon de muito HP usa Ultimate, de pouco HP usa Small', () => {
-    assert.equal(pickOptimizedPotion(stateWith(8000)).id, 204);
+test('poção otimizada: recomenda Golden acima de 3000 HP e calcula economia abaixo desse limite', () => {
+    assert.equal(pickOptimizedPotion(stateWith(3001)).id, 70070);
+    assert.notEqual(pickOptimizedPotion(stateWith(3000)).id, 70070);
     assert.equal(pickOptimizedPotion(stateWith(300)).id, 200);
 });
 
@@ -21,13 +22,12 @@ test('poção otimizada: Golden cura 50% do HP máximo e custa 2500', () => {
     assert.equal(potionHealFor(70070, 10_000), 5000);
     const gp = (hp) => pickOptimizedPotion(stateWith(hp, 0.3)).ranked.find((p) => p.id === 70070).goldPerHp;
     assert.equal(gp(10_000), 2500 / 5000);
-    // limiar de 30%: a Golden só passa a Ultimate (0,5 gold/HP) acima de 10 mil de HP
-    assert.equal(pickOptimizedPotion(stateWith(9000, 0.3)).id, 204);
+    assert.equal(pickOptimizedPotion(stateWith(9000, 0.3)).id, 70070);
     assert.equal(pickOptimizedPotion(stateWith(12_000, 0.3)).id, 70070);
 });
 
 test('poção otimizada: limiar em porcentagem (50) vale como 0,5 e sem Pokémon ativo não escolhe', () => {
-    assert.equal(pickOptimizedPotion(stateWith(8000, 50)).id, 204);
+    assert.equal(pickOptimizedPotion(stateWith(8000, 50)).useful, pickOptimizedPotion(stateWith(8000, 0.5)).useful);
     assert.equal(pickOptimizedPotion({ pokemons: [], automation: {} }), null);
 });
 
@@ -42,7 +42,6 @@ test('poção otimizada: a Golden Potion entra na conta e vence com Pokémon de 
     const best = pickOptimizedPotion(big);
     assert.equal(best.id, 70070);
     assert.ok(best.ranked.some((p) => p.id === 70070 && p.useful > 0));
-    assert.equal(pickOptimizedPotion(stateWith(8000)).id, 204);
     assert.equal(resolveRestockPotionId(big, { potionOptimize: true }), 70070);
 });
 
@@ -60,18 +59,18 @@ test('poção otimizada: cura da Golden vem do servidor (healPct/healAmount) qua
 
 test('restock otimizado compra a poção escolhida e põe ela em 1º na fila do jogo', () => {
     const st = stateWith(8000);
-    assert.equal(resolveRestockPotionId(st, { potionOptimize: true }), 204);
+    assert.equal(resolveRestockPotionId(st, { potionOptimize: true }), 70070);
     // Automático sem poção marcada também usa o cálculo (antes caía na Small)
-    assert.equal(resolveRestockPotionId(st, { potionOptimize: false }), 204);
+    assert.equal(resolveRestockPotionId(st, { potionOptimize: false }), 70070);
     // Poção fixa ou marcada continua mandando
     assert.equal(resolveRestockPotionId(st, { potionOptimize: false, restockPotionId: 200 }), 200);
     assert.equal(resolveRestockPotionId(st, { potionOptimize: false, preferredPotionIds: [201] }), 201);
     const tracker = {};
     const actions = evaluateHeadlessTick({ state: st, field: null, config: { potionOptimize: true, caidosEnabled: false, minGoldReserve: 0, targetPotions: 10, minPotions: 10, targetBalls: 0, targetRevives: 0 }, tracker, nowMs: 100_000 });
     const auto = actions.find((a) => a.t === 'auto.set');
-    assert.deepEqual(auto.potionIds, [204, 200]);
-    assert.ok(actions.some((a) => a.t === 'shop.buy' && a.id === 204));
-    assert.equal(tracker.potionChoice.id, 204);
+    assert.deepEqual(auto.potionIds, [70070, 200]);
+    assert.ok(actions.some((a) => a.t === 'shop.buy' && a.id === 70070));
+    assert.equal(tracker.potionChoice.id, 70070);
 });
 
 test('Pokébolas: padrão segura shiny com Ultra no nível alto; economia respeita a bola e evita Ultra', () => {
@@ -82,6 +81,16 @@ test('Pokébolas: padrão segura shiny com Ultra no nível alto; economia respei
     assert.equal(pickHeadlessBallForCorpse(corpse, balls, { preferredBall: 'auto', highLevelUltraThreshold: 20, ballEconomy: true }, 5_000_000), 2);
     assert.equal(resolveRestockBallId({ preferredBall: 'auto', ballEconomy: true }, 5_000_000), 2);
     assert.equal(resolveRestockBallId({ preferredBall: 'auto' }, 5_000_000), 4);
+    assert.equal(resolveRestockBallId({ preferredBall: 'ultra', ballMaxGoldPerThrow: 5 }, 5_000_000, 120), 1);
+    assert.equal(resolveRestockBallId({ preferredBall: 'poke', ballMaxGoldPerThrow: 4 }, 5_000_000, 120), null);
+});
+
+test('restock usa poção alternativa quando Golden está sem estoque e acima do orçamento', () => {
+    const state = { ...stateWith(3200), gold: 1200, items: {} };
+    const config = { potionOptimize: true, caidosEnabled: false, minGoldReserve: 0, targetPotions: 10, targetBalls: 0, targetRevives: 0 };
+    const actions = evaluateHeadlessTick({ state, config, nowMs: 100_000 });
+    assert.ok(actions.some((a) => a.t === 'shop.buy' && a.id === 203 && a.qty === 1));
+    assert.equal(actions.some((a) => a.t === 'shop.buy' && a.id === 70070), false);
 });
 
 test('restock com pouco gold: compra poção e revive antes da bola', () => {

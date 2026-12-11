@@ -266,6 +266,12 @@ test('mobile-sync auth: loopback local-token, pairCode single-use, rate limit 42
         assert.equal(info.role, 'mobile');
         assert.equal(info.deviceName, 'CelularTeste');
 
+        const home = await fetch(base).then((response) => response.text());
+        assert.match(home, /data-preset="beginner"/);
+        const presets = await fetch(`${base}/farm-presets.js`);
+        assert.match(presets.headers.get('content-type'), /javascript/);
+        assert.match(await presets.text(), /beginner: preset/);
+
         const manifestRes = await fetch(`${base}/manifest.webmanifest`);
         assert.equal(manifestRes.status, 200);
         const manifest = await manifestRes.json();
@@ -537,6 +543,7 @@ test('buildHeadlessTarGz empacota apenas runtime leve sem dados pessoais ou Elec
 
     assert.ok(names.includes('nexo-pokebot/package.json'));
     assert.ok(names.includes('nexo-pokebot/src/headless/mobile-daemon.mjs'));
+    assert.ok(names.includes('nexo-pokebot/src/headless/farm-presets.js'));
     assert.ok(names.includes('nexo-pokebot/scripts/termux-start.sh'));
     assert.ok(names.some((n) => n.startsWith('nexo-pokebot/src/modules/')));
 

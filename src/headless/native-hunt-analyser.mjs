@@ -4,6 +4,8 @@
 // Sem dependencias de DOM, rede ou estado mutavel global.
 
 import { BICICLETA_VELOCIDADE } from './pvp-meta.mjs';
+import { BALL_IDS, pickHeadlessBallForCorpse } from './ball-selection.mjs';
+import { EVOLUCOES_RAMIFICADAS } from './evolution-plan.mjs';
 
 export const MS_ONDA = 2600;
 export const MAX_MOBS = 16;
@@ -557,14 +559,19 @@ function estimateUnsafe(huntLevel, especiesHunt, activePokemon, typeChart, tipoD
     return worstHit >= hpPk;
 }
 
-function resolveCaptureChance(esp, hunt) {
-    if (!esp || esp.catchRate == null) return 0.02;
-    const catchRate = Number(esp.catchRate) || 0;
-    if (catchRate >= 255) return 1;
-    const isOutland = hunt?.area === 'outland';
-    const fator = isOutland ? FATOR_CAPTURA_DO_DEGRAU[100] : FATOR_CAPTURA_DO_DEGRAU[40];
-    const chance = 0.0075 * ((catchRate * 2) / fator) * 1.4;
-    return Math.max(0.003, Math.min(0.1, chance));
+function resolveCaptureChance(esp, speciesById, parentOf, ballId, boost) {
+    const id = Number(ballId);
+    const efficiency = id === BALL_IDS.BEAST ? 8 : id;
+    if (!(efficiency > 0)) return 0;
+    const branches = EVOLUCOES_RAMIFICADAS[esp?.pokeId] || [];
+    const nextIds = [esp?.evolvesToId, ...branches.map(({ para }) => para)].filter((nextId) => Number(nextId) > 0);
+    const firstOfThree = !parentOf.has(Number(esp?.pokeId)) && nextIds.some((nextId) => {
+        const next = getSpecies(speciesById, nextId);
+        return Number(next?.evolvesToId) > 0 || Boolean(EVOLUCOES_RAMIFICADAS[nextId]?.length);
+    });
+    const stage = firstOfThree ? 20 : (nextIds.length > 0 ? 40 : 100);
+    const base = 0.0075 * (efficiency / FATOR_CAPTURA_DO_DEGRAU[stage]) * 1.4;
+    return Math.min(0.1, Math.max(0.003, base) * boost);
 }
 
 function resolveActiveMoves(activePokemon, activeSpecies, pkLevel, pkTipos, pkAtk, pkSpAtk) {
@@ -675,9 +682,14 @@ export function analyzeNativeHunts({
     diaSazonal = null,
     bikeRarity = null,
     preySpawnExtra = 0,
+    captureConfig = {},
+    ballPrices,
     nowMs = Date.now(),
 } = {}) {
     const huntList = Array.isArray(hunts) ? hunts : Object.values(hunts || {});
+    if (Array.isArray(speciesById)) {
+        speciesById = new Map(speciesById.flatMap((esp, index) => esp ? [[Number(esp.pokeId ?? index), esp]] : []));
+    }
     const activeSpecies = getSpecies(speciesById, activePokemon?.speciesId);
     const pkTipos = getSpeciesTypes(activeSpecies, activePokemon);
     const tipoDia = typeof diaSazonal === 'string' ? diaSazonal : (diaSazonal?.tipo ?? null);
@@ -685,6 +697,15 @@ export function analyzeNativeHunts({
     const { multPk, multTr, bonusLootPct, multShiny } = computeXpAndLootMultipliers(trainer, nowMs);
     const { weakTypes, resistTypes } = defensiveMatchup(pkTipos, typeChart);
     const { parentOf } = buildPreEvolutionSet(speciesById);
+    const liveBoost = (key) => ['twitch', 'kick'].reduce((mult, channel) =>
+        mult * (Number(trainer?.[channel]?.bonus?.[key]) > nowMs ? 1.15 : 1), 1);
+    const captureBoost = Number(trainer?.loja?.boosts?.captura ?? trainer?.loja?.boosts?.capture) > nowMs ? 2 : 1;
+    const captureMultiplier = captureBoost * liveBoost('captura');
+    const shinyMultiplier = multShiny * liveBoost('shiny');
+    const nativeAutoBall = trainer?.loja?.vip && trainer?.automation?.autoBallSemParar;
+    const nativeBallId = nativeAutoBall && Array.isArray(trainer.automation.ballIds)
+        ? trainer.automation.ballIds.find((id) => Number(trainer.balls?.[id]) > 0)
+        : null;
 
     const items = [];
     for (const h of huntList) {
@@ -714,6 +735,15 @@ export function analyzeNativeHunts({
             isOutland,
         });
         const killsH = estimateKillsPerHourWithTtk(h, { bikeSpeed, preySpawnExtra: extraForHunt, combatMs });
+        let ballId = null;
+        if (!isOutland) {
+            if (nativeBallId != null) ballId = nativeBallId;
+            else if (captureConfig.caidosEnabled !== false) {
+                ballId = trainer?.balls
+                    ? pickHeadlessBallForCorpse({ level }, trainer.balls, captureConfig, trainer.gold, ballPrices)
+                    : BALL_IDS.POKE;
+            }
+        }
 
         let xpKill = 0;
         let ouroKill = 0;
@@ -730,7 +760,7 @@ export function analyzeNativeHunts({
                 const espTipos = getSpeciesTypes(entry.esp);
                 seasonalMult += w * multDanoSazonal(tipoDia, pkTipos, espTipos);
                 stoneChance += w * speciesStoneChance(entry.esp ?? { pokeId: entry.pokeId }, h, parentOf);
-                capChance += w * resolveCaptureChance(entry.esp, h);
+                capChance += w * resolveCaptureChance(entry.esp, speciesById, parentOf, ballId, captureMultiplier);
                 void mobLevel;
             }
         } else {
@@ -738,7 +768,7 @@ export function analyzeNativeHunts({
             ouroKill = ouroDoAbate(level, bonusLootPct).total;
             seasonalMult = multDanoSazonal(tipoDia, pkTipos, []);
             stoneChance = 0.5;
-            capChance = 0.02;
+            capChance = resolveCaptureChance(null, speciesById, parentOf, ballId, captureMultiplier);
         }
 
         const outlandMult = isOutland ? (outlandTier(trainer?.outland?.tier ?? trainer?.outlandTier)?.mult || 1) : 1;
@@ -748,7 +778,7 @@ export function analyzeNativeHunts({
         const xpPokemonH = killsH * xpKill * multPk;
         const xpTreinadorH = killsH * xpKill * multTr;
         const ouroH = killsH * ouroKill;
-        const shinyH = killsH * capChance * (1 / 24_000) * multShiny;
+        const shinyH = killsH * capChance * (1 / 24_000) * shinyMultiplier;
 
         const eggStep = isOutland ? 0 : degrauFragmentoOvoShiny(level);
         const eggChance = chanceFragmentoOvoShiny(h);

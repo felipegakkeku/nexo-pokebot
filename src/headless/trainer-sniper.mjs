@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Motor puro para Treinador Automático (Exp. Share 70050 e Casas) e Sniper do Mercado da Comunidade (Gold/Gemas).
-import { taxaOrbDaVenda, findBestBikeUpgrade, CASA_XP_SHARE, passivaParaEspecie, TETO_COLECAO, isMegaSpeciesId } from './pvp-meta.mjs';
+import { taxaOrbDaVenda, findBestBikeUpgrade, CASA_XP_SHARE, passivaParaEspecie, TETO_COLECAO, isMegaSpeciesId, motivosEspecial } from './pvp-meta.mjs';
 import { poderNoGinasio, nivelNoGinasio } from './pvp-simulator.mjs';
 import { notaOf, MERCADO_POKEMON_MIN } from './economy-advisor.mjs';
 import { evolutionTargets, stoneTypeFor, OUTLAND_POKE_MIN, OUTLAND_POKE_MAX } from './evolution-plan.mjs';
@@ -159,12 +159,22 @@ export function getActiveHouses(state = null) {
 }
 
 function getHouseSlots(casa, state) {
-    if (Array.isArray(casa?.postos)) return casa.postos;
-    if (state?.xpShare && state.xpShare.casaId === casa?.id && Array.isArray(state.xpShare.slots)) {
-        return state.xpShare.slots.map((s) => s?.id ?? null);
-    }
+    const postos = Array.isArray(casa?.postos) ? casa.postos : null;
+    const share = state?.xpShare;
+    const currentSlots = casa?.id != null && share?.casaId != null && String(share.casaId) === String(casa.id) && Array.isArray(share.slots)
+        ? share.slots
+        : null;
+    const slots = postos ?? currentSlots;
+    if (slots) return slots.map((entry) => (entry && typeof entry === 'object' ? entry.id : entry) ?? null);
     const cap = Math.max(0, Number(casa?.slots ?? casa?.postosQtd ?? 0) || 0);
     return Array.from({ length: cap }, () => null);
+}
+
+export function getHousePokemonIds(state, houses = getActiveHouses(state)) {
+    return new Set(houses
+        .flatMap((casa) => getHouseSlots(casa, state))
+        .filter((id) => id != null)
+        .map(String));
 }
 
 function trainerLevel(pk) {
@@ -208,8 +218,7 @@ export function evaluateTrainerPlan({
     for (const casa of houses) {
         const postos = getHouseSlots(casa, state);
         for (let slotIdx = 0; slotIdx < postos.length; slotIdx++) {
-            const rawOccupant = postos[slotIdx];
-            const occupantId = rawOccupant != null && typeof rawOccupant === 'object' ? rawOccupant.id : rawOccupant;
+            const occupantId = postos[slotIdx];
             const occupantStr = occupantId != null ? String(occupantId) : null;
             if (occupantStr) {
                 inHouseIds.add(occupantStr);
@@ -299,12 +308,13 @@ export function evaluateTrainerPlan({
     if (config?.trainerEnabled === true && state) {
         // 1) Alocacao nas Casas (somente Equipe e Colecao, sem Exp. Share Held)
         if (config?.trainerUseHouses !== false && houseSlots.length > 0) {
+            const byHouseXp = (a, b) => (CASA_XP_SHARE[b.rarity]?.xpPct ?? 25) - (CASA_XP_SHARE[a.rarity]?.xpPct ?? 25);
             const houseEligible = () =>
                 prioritizedPending.filter(
                     (q) => q.location !== 'depot' && !q.hasExpShare && !q.inHouse && !assignFreeHouseIds.has(q.idStr)
                 );
 
-            for (const slotInfo of houseSlots) {
+            for (const slotInfo of [...houseSlots].sort(byHouseXp)) {
                 const slotKey = `${slotInfo.casaId}:${slotInfo.slot}`;
                 if (nowMs - (tracker.houseSlotAt[slotKey] || 0) < HOUSE_SWAP_COOLDOWN_MS) continue;
 
@@ -444,12 +454,14 @@ export function evaluateTrainerTeamRotation({
     nowMs = Date.now(),
     catalog = {},
     speciesCatalog = null,
+    normalEvolutionNota = () => null,
     combatLockMs = 0,
     hasCatchPriority = false,
     manualCenter = false,
 } = {}) {
     if (!state || config?.trainerEnabled !== true || config?.trainerUseTeamSlots !== true) {
-        if (tracker) tracker.trainerTeamSwapPending = null;
+        tracker.trainerTeamSwapPending = null;
+        tracker.teamPreview = null;
         return { actions: [], logs: [], pending: false };
     }
 
@@ -478,6 +490,7 @@ export function evaluateTrainerTeamRotation({
         ? pokemons.find((p) => p && p.id != null && p.slot != null && String(p.id) === activeId) || null
         : null;
     if (!activePk) {
+        tracker.teamPreview = null;
         return { actions: [], logs: [], pending: Boolean(tracker?.trainerTeamSwapPending) };
     }
 
@@ -486,13 +499,7 @@ export function evaluateTrainerTeamRotation({
         if (pk && pk.id != null) byId.set(String(pk.id), pk);
     }
 
-    const inHouseIds = new Set();
-    for (const casa of getActiveHouses(state)) {
-        for (const rawOcc of getHouseSlots(casa, state)) {
-            const occId = rawOcc != null && typeof rawOcc === 'object' ? rawOcc.id : rawOcc;
-            if (occId != null) inHouseIds.add(String(occId));
-        }
-    }
+    const inHouseIds = getHousePokemonIds(state);
 
     const travadosSet = new Set(
         (Array.isArray(state?.automation?.pokemonTravado) ? state.automation.pokemonTravado : []).map(Number),
@@ -553,7 +560,12 @@ export function evaluateTrainerTeamRotation({
         qualCache.set(k, info);
         return info;
     };
-    const tierOf = (pk) => qualOf(pk).tier;
+    const valuable = (pk) => {
+        const nota = qualOf(pk).nota;
+        return (nota ?? -1) >= TRAINER_PREFERRED_MIN_NOTA
+            || motivosEspecial(pk).some((reason) => ['shiny', 'lendario', 'p5', 'mega'].includes(reason))
+            || (normalEvolutionNota(pk) ?? -1) >= TRAINER_PREFERRED_MIN_NOTA;
+    };
     const byNota = (a, b) => (qualOf(b).nota ?? -1) - (qualOf(a).nota ?? -1);
     const byFarmRank = (a, b) => byNota(a, b) || (trainerLevel(b) - trainerLevel(a));
 
@@ -566,9 +578,7 @@ export function evaluateTrainerTeamRotation({
             if (!travadosSet.has(Number(pk.id))) continue;
             const level = trainerLevel(pk);
             if (level >= teamTargetLv) continue;
-            const q = qualOf(pk);
-            // Nota < 3.5 (tier 2) nao entra na fila de expulsao: so ocupa vaga livre via offTeamFallback.
-            if (q.tier > 1) continue;
+            if (qualOf(pk).nota != null && !valuable(pk)) continue;
             preferredCollectionPool.push({
                 pokemonId: pk.id,
                 idStr,
@@ -607,6 +617,7 @@ export function evaluateTrainerTeamRotation({
         const inQueue = queuedIdSet.has(idStr);
         const inCol = travadosSet.has(Number(pk.id));
         if (!inCol || (!inQueue && config.trainerTeamPullCollection !== true)) continue;
+        if (!inQueue && qualOf(pk).nota != null && !valuable(pk)) continue;
         seenFallback.add(idStr);
         offTeamFallback.push({
             pokemonId: pk.id,
@@ -617,6 +628,18 @@ export function evaluateTrainerTeamRotation({
         });
     }
     offTeamFallback.sort((a, b) => byFarmRank(a.pk, b.pk));
+
+    const describeReserve = (pk) => ({ id: pk.id, name: trainerPokemonLabel(pk, catalog), level: trainerLevel(pk) });
+    const pendingById = new Map(pendingPool.map((candidate) => [candidate.idStr, candidate]));
+    const training = reserveTeam.flatMap((pk) => {
+        const candidate = pendingById.get(String(pk.id));
+        return candidate ? [{ ...describeReserve(pk), targetLevel: candidate.targetLevel }] : [];
+    });
+    tracker.teamPreview = {
+        training,
+        farmReserves: training.length ? [...reserveTeam, ...offTeamFallback.map(({ pk }) => pk)]
+            .sort(byFarmRank).slice(0, MAX_TEAM_SLOTS - 1).map(describeReserve) : [],
+    };
 
     const keptReserves = [];
     const inHouseReserves = [];
@@ -630,7 +653,9 @@ export function evaluateTrainerTeamRotation({
         const holdingXpShare = Number(pk.heldItemId) === XP_SHARE_HELD_ID;
         const qEntry = queueById.get(idStr);
         if (inHouseIds.has(idStr)) {
-            inHouseReserves.push(pk);
+            // Só libera a vaga se o Pokémon continuar elegível para a Casa pela Coleção.
+            if (travadosSet.has(Number(pk.id))) inHouseReserves.push(pk);
+            else keptReserves.push(pk);
             continue;
         }
         if (qEntry) {
@@ -650,7 +675,7 @@ export function evaluateTrainerTeamRotation({
         }
         if (config.trainerTeamPullCollection === true && travadosSet.has(Number(pk.id)) && lv < teamTargetLv) {
             if (holdingXpShare) keptReserves.push(pk);
-            else if (tierOf(pk) === 2) finishedManagedReserves.push(pk);
+            else if (qualOf(pk).nota != null && !valuable(pk)) finishedManagedReserves.push(pk);
             else displaceableReserves.push(pk);
             continue;
         }
@@ -675,12 +700,12 @@ export function evaluateTrainerTeamRotation({
     const lockAttempts = tracker.colecaoLockAttempts && typeof tracker.colecaoLockAttempts === 'object'
         ? tracker.colecaoLockAttempts
         : {};
-    // Protege na Colecao apenas reservas com nota >= 3.5, especiais ou nota desconhecida;
-    // nunca trava lixo do Deposito (nota < 3.5 nao especial) na Colecao.
     const needsCollectionProtect = (p) =>
-        config.trainerTeamPullCollection === true && !travadosSet.has(Number(p.id)) && tierOf(p) <= 1;
-    const canRemove = (p) => !needsCollectionProtect(p)
-        || (colFreeSlots > 0 && Number(lockAttempts[String(p.id)]?.count || 0) < 2);
+        config.trainerTeamPullCollection === true && !travadosSet.has(Number(p.id)) && valuable(p);
+    const canRemove = (p) => {
+        if (needsCollectionProtect(p)) return colFreeSlots > 0 && Number(lockAttempts[String(p.id)]?.count || 0) < 2;
+        return config.trainerTeamPullCollection !== true || travadosSet.has(Number(p.id)) || qualOf(p).nota != null;
+    };
     const nonPendingEvictable = [...finishedManagedReserves, ...otherReserves].filter(canRemove).sort(byWeakestFirst);
     const upgradeableReserves = config.trainerTeamPullCollection === true
         ? nonPendingEvictable

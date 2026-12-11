@@ -4,6 +4,9 @@ import { duracaoDoSafariMs, SAFARI_BONUS_A_CADA, selectBestAutoBoss } from './pv
 import { recordPvpMatch, evaluatePvpMonitor } from './pvp-monitor.mjs';
 import { evaluateTowerTeamSwap } from './tower-engine.mjs';
 import { OUTLAND_TIERS } from './native-hunt-analyser.mjs';
+import { DEFAULT_BALL_PRICES, pickHeadlessBallForCorpse } from './ball-selection.mjs';
+
+export { BALL_IDS, DEFAULT_BALL_PRICES, pickHeadlessBallForCorpse } from './ball-selection.mjs';
 
 export const DEFAULT_WS_URL = 'wss://pokeidle.io';
 export const DEFAULT_ORIGIN = 'https://pokeidle.io';
@@ -49,9 +52,6 @@ export function computeReconnectDelay({ attempt = 1, code = 0, rand = Math.rando
     return Math.round(cap / 2 + rand() * (cap / 2));
 }
 
-export const BALL_IDS = Object.freeze({ POKE: 1, GREAT: 2, SUPER: 3, ULTRA: 4, BEAST: 5 });
-export const DEFAULT_BALL_PRICES = Object.freeze({ 1: 5, 2: 20, 3: 50, 4: 130 });
-
 export const ITEM_IDS = Object.freeze({
     SMALL_POTION: 200,
     GREAT_POTION: 201,
@@ -77,6 +77,7 @@ export const DEFAULT_ITEM_PRICES = Object.freeze({
 export const POTION_HEAL = Object.freeze({ 200: 60, 201: 150, 202: 400, 203: 1000, 204: 3000 });
 // A Golden Potion cura 50% do HP máximo (confirmado pelo usuário) e custa 2500.
 export const GOLDEN_HEAL_PCT = 0.5;
+const GOLDEN_RECOMMENDED_ABOVE_HP = 3000;
 export const POTION_NAMES = Object.freeze({ 200: 'Small Potion', 201: 'Great Potion', 202: 'Ultra Potion', 203: 'Hyper Potion', 204: 'Ultimate Potion', 70070: 'Golden Potion' });
 
 /**
@@ -120,7 +121,7 @@ export function potionHealFor(id, maxHp, catalog = {}) {
 }
 
 /**
- * Escolhe a poção compravel com menor gold por HP curado de verdade no Pokemon ativo.
+ * Recomenda Golden acima de 3000 HP e calcula a melhor relação gold/HP para as demais opções.
  * O jogo so usa a poção quando a vida cai abaixo do limiar, entao faltam (100% - limiar) do HP maximo;
  * o que a poção curar alem disso se perde. Poção que cura menos de 10% do HP nao acompanha o dano
  * (o jogo passa a usar uma por segundo) e so entra se nenhuma outra servir.
@@ -129,7 +130,7 @@ export function potionHealFor(id, maxHp, catalog = {}) {
  * @returns {{id:number,name:string,useful:number,goldPerHp:number,maxHp:number,ranked:Array<object>}|null}
  */
 export function pickOptimizedPotion(state, catalog = {}) {
-    const active = (state?.pokemons || []).find((p) => p && p.id === state?.activeId);
+    const active = (state?.pokemons || []).find((p) => p?.id != null && String(p.id) === String(state?.activeId));
     const maxHp = Number(active?.maxHp ?? active?.hpMax ?? 0);
     if (!(maxHp > 0)) return null;
     let thr = Number(state?.automation?.hpLimiar);
@@ -143,7 +144,9 @@ export function pickOptimizedPotion(state, catalog = {}) {
         return { id, name: POTION_NAMES[id], price, useful, goldPerHp: useful > 0 && price > 0 ? price / useful : Infinity, keepsUp: useful >= maxHp * 0.1 };
     }).filter((p) => Number.isFinite(p.goldPerHp));
     if (ranked.length === 0) return null;
-    ranked.sort((a, b) => (Number(b.keepsUp) - Number(a.keepsUp)) || (a.goldPerHp - b.goldPerHp) || (b.useful - a.useful));
+    const preferredGolden = (p) => Number(maxHp > GOLDEN_RECOMMENDED_ABOVE_HP && p.id === ITEM_IDS.GOLDEN_POTION && p.keepsUp);
+    ranked.sort((a, b) => (preferredGolden(b) - preferredGolden(a))
+        || (Number(b.keepsUp) - Number(a.keepsUp)) || (a.goldPerHp - b.goldPerHp) || (b.useful - a.useful));
     const best = ranked[0];
     return { id: best.id, name: best.name, useful: best.useful, goldPerHp: best.goldPerHp, maxHp, ranked };
 }
@@ -714,7 +717,7 @@ export function computeModeWarnings({
             const col = capStatus.colecao || {};
             const depPct = Number(dep.pct ?? 0);
             const colPct = Number(col.pct ?? 0);
-            const useCol = colPct > depPct;
+            const useCol = dep.cap === null || colPct > depPct;
             const target = useCol ? col : dep;
             capLabel = useCol ? 'Coleção' : 'Depósito';
             capCount = Number(target.count ?? 0);
@@ -734,19 +737,13 @@ export function computeModeWarnings({
         const list = Array.isArray(state.pokemons) ? state.pokemons : (Array.isArray(state.colecao) ? state.colecao : null);
         if (list) {
             const travados = new Set((Array.isArray(state.automation?.pokemonTravado) ? state.automation.pokemonTravado : []).map(String));
-            let depCount = 0;
             let colCount = 0;
             for (const pk of list) {
                 if (!pk || pk.id == null) continue;
                 if (travados.has(String(pk.id)) || pk.colecao || pk.travado || pk.location === 'colecao') colCount++;
-                else if (pk.slot == null) depCount++;
             }
-            if (colCount > depCount) {
-                capCount = colCount;
-                capLabel = 'Coleção';
-            } else {
-                capCount = depCount;
-            }
+            capCount = colCount;
+            capLabel = 'Coleção';
         }
     }
     if (capPct == null && capCount != null && capMax > 0) {
@@ -799,76 +796,23 @@ export function computeModeWarnings({
     return warnings;
 }
 
-const SHINY_BALL_ORDERS = {
-    best: [5, 4, 3, 2, 1],
-    beast: [5, 4, 3, 2, 1],
-    ultra: [4, 3, 2, 1, 5],
-    super: [3, 4, 2, 1, 5],
-    great: [2, 3, 4, 1, 5],
-    poke: [1, 2, 3, 4, 5],
-};
-
-const NORMAL_BALL_ORDERS = {
-    ultra: [4, 3, 2, 1],
-    super: [3, 2, 1, 4],
-    great: [2, 1, 3, 4],
-    poke: [1, 2, 3, 4],
-    beast: [5, 4, 3, 2, 1],
-};
-
-/**
- * Escolhe o ID da melhor Pokebola disponivel no inventario para capturar um caido.
- * @param {object} corpse Alvo caido contendo shiny e level.
- * @param {object} [balls] Mapa de quantidades por ballId.
- * @param {object} [config] Preferencias de captura (shinyBall, preferredBall, highLevelUltraThreshold).
- * @param {number} [playerGold=0] Gold atual do jogador para modo auto.
- * @returns {number|null} ID da bola selecionada ou null se sem estoque.
- */
-export function pickHeadlessBallForCorpse(corpse, balls = {}, config = {}, playerGold = 0, ballPrices = DEFAULT_BALL_PRICES) {
-    let order;
-    // O PokeIdle sorteia o shiny no proprio arremesso (o brilho so aparece quando a bola sai e,
-    // se ela nao fecha, o shiny vai embora com o corpo). Por isso um caido nunca chega aqui marcado
-    // como shiny pelo feed de campo: a bola que pega o shiny e a bola comum, escolhida abaixo.
-    // O ramo shiny fica so como defesa caso o servidor um dia passe a marcar antes.
-    if (corpse?.shiny) {
-        const shinyBall = config?.shinyBall || 'best';
-        order = SHINY_BALL_ORDERS[shinyBall] || SHINY_BALL_ORDERS.best;
-    } else if (!config?.ballEconomy && (corpse?.level || 0) >= (config?.highLevelUltraThreshold ?? 50)) {
-        // Padrao: Ultra em todo caido de nivel alto, porque o shiny sai no arremesso e bola forte segura mais.
-        order = NORMAL_BALL_ORDERS.ultra;
-    } else {
-        const pref = config?.preferredBall || 'auto';
-        if (pref === 'auto' || !NORMAL_BALL_ORDERS[pref]) {
-            const gold = Number(playerGold || 0);
-            if (config?.ballEconomy) order = gold >= 50_000 ? [2, 1, 3, 4] : [1, 2, 3, 4];
-            else if (gold >= 2_500_000) order = [4, 3, 2, 1];
-            else if (gold >= 300_000) order = [3, 2, 1, 4];
-            else if (gold >= 50_000) order = [2, 1, 3, 4];
-            else order = [1, 2, 3, 4];
-        } else {
-            order = NORMAL_BALL_ORDERS[pref];
-        }
-    }
-
-    const maxPrice = Number(config.ballMaxGoldPerThrow) || 0;
-    for (const id of order) {
-        const price = Number(ballPrices[id] ?? DEFAULT_BALL_PRICES[id]);
-        if (!corpse?.shiny && maxPrice > 0 && (!Number.isFinite(price) || price > maxPrice)) continue;
-        if (Number(balls?.[id] ?? balls?.[String(id)] ?? 0) > 0) {
-            return id;
-        }
-    }
-    return null;
-}
-
 /**
  * Resolve o ID compravel de Pokebola (1 a 4) para restock conforme configuracao e gold.
  * @param {object} [config] Configuracao de preferencia de bola.
  * @param {number} [playerGold=0] Gold atual do jogador.
- * @returns {number} ID da bola alvo (1..4).
+ * @param {object} [ballPrices] Preços atuais da loja.
+ * @returns {number|null} ID da bola alvo (1..4) dentro do teto configurado.
  */
-export function resolveRestockBallId(config = {}, playerGold = 0, huntLevel = 0) {
+export function resolveRestockBallId(config = {}, playerGold = 0, huntLevel = 0, ballPrices = DEFAULT_BALL_PRICES) {
     const pref = config?.preferredBall || 'auto';
+    const id = preferredRestockBallId(pref, config, playerGold, huntLevel);
+    const cap = Number(config.ballMaxGoldPerThrow) || 0;
+    const price = Number(ballPrices[id] ?? DEFAULT_BALL_PRICES[id]);
+    if (cap <= 0 || price <= cap) return id;
+    return pickHeadlessBallForCorpse({ level: huntLevel }, { 1: 1, 2: 1, 3: 1, 4: 1 }, config, playerGold, ballPrices);
+}
+
+function preferredRestockBallId(pref, config, playerGold, huntLevel) {
     if (pref === 'poke') return 1;
     if (pref === 'great') return 2;
     if (pref === 'super') return 3;
@@ -1205,7 +1149,8 @@ export function evaluateHeadlessTick({
         if (best) {
             tracker.potionChoice = best;
             const base = preferredPotionIds.length > 0 ? preferredPotionIds : currentPotionIds;
-            preferredPotionIds = [best.id, ...base.filter((id) => id !== best.id && POTION_IDS.includes(id))];
+            const stockedFallbacks = best.ranked.filter((p) => Number(state.items?.[p.id]) > 0).map((p) => p.id);
+            preferredPotionIds = normalizePotionIds([best.id, ...stockedFallbacks, ...base]);
         }
     }
     const needsNativeHeal = Boolean(
@@ -1338,9 +1283,9 @@ export function evaluateHeadlessTick({
         const checks = [];
 
         const currentHuntLevel = Number(catalog.huntsBySlug?.[state.huntSlug]?.nivel || 0);
-        const ballId = resolveRestockBallId(config, currentGold, currentHuntLevel);
+        const ballId = resolveRestockBallId(config, currentGold, currentHuntLevel, catalog.ballPrices);
         const ballTarget = Math.max(0, Math.floor(Number(config.targetBalls ?? 100)));
-        if (ballTarget > 0) {
+        if (ballTarget > 0 && ballId != null) {
             checks.push({
                 kind: 'ball',
                 id: ballId,
@@ -1353,14 +1298,18 @@ export function evaluateHeadlessTick({
 
         const potionTarget = Math.max(0, Math.floor(Number(config.targetPotions ?? 100)));
         if (config.restockSmallPotion !== false && potionTarget > 0) {
-            const potionId = resolveRestockPotionId(state, config, catalog);
+            let potionId = resolveRestockPotionId(state, config, catalog);
+            const priceOfPotion = (id) => Number(catalog.itemPrices?.[id] ?? DEFAULT_ITEM_PRICES[id]);
+            if (Number(state.items?.[potionId] || 0) === 0 && priceOfPotion(potionId) > availableGold) {
+                potionId = tracker.potionChoice?.ranked.find((p) => p.price <= availableGold)?.id ?? potionId;
+            }
             checks.push({
                 kind: 'item',
                 id: potionId,
                 current: Number(state.items?.[potionId] ?? state.items?.[String(potionId)] ?? 0),
                 min: computeEffectiveRestockMin(potionTarget, config.minPotions ?? 20),
                 target: potionTarget,
-                price: Number(catalog.itemPrices?.[potionId] ?? DEFAULT_ITEM_PRICES[potionId] ?? DEFAULT_ITEM_PRICES[ITEM_IDS.SMALL_POTION]),
+                price: priceOfPotion(potionId),
             });
         }
 
@@ -1962,7 +1911,7 @@ export function evaluatePostReviveHeal(state, config = {}, tracker = {}, nowMs =
     if (ownedPotions.length === 0) return [];
 
     let potionId = ownedPotions[0];
-    if (config?.potionOptimize === true) {
+    if (config?.potionOptimize === true || (maxHp > GOLDEN_RECOMMENDED_ABOVE_HP && shouldOptimizePotion(config))) {
         const missingHp = Math.max(1, maxHp - hp);
         const minUseful = Math.min(missingHp, maxHp * 0.5);
         const candidates = ownedPotions.map((id) => ({
@@ -1971,7 +1920,12 @@ export function evaluatePostReviveHeal(state, config = {}, tracker = {}, nowMs =
             price: Number(catalog?.itemPrices?.[id] ?? DEFAULT_ITEM_PRICES[id] ?? Infinity),
         }));
         const enough = candidates.filter((c) => c.heal >= minUseful);
-        if (enough.length > 0) {
+        const golden = maxHp > GOLDEN_RECOMMENDED_ABOVE_HP
+            ? candidates.find((c) => c.id === ITEM_IDS.GOLDEN_POTION && c.heal >= maxHp * 0.1)
+            : null;
+        if (golden) {
+            potionId = golden.id;
+        } else if (enough.length > 0) {
             enough.sort((a, b) => (a.price - b.price) || (a.heal - b.heal));
             potionId = enough[0].id;
         } else {
