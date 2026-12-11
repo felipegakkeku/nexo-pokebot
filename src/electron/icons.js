@@ -1686,7 +1686,7 @@
     // Fundo (gradiente, tipo de Pokémon ou cores próprias). Sempre escuro: a cor vira brilho.
     const BACKDROPS = ['tema', 'liso', 'abissal', 'eclipse', 'aurora', 'nebulosa', 'crepusculo', 'oceano', 'estrelas', 'normal', 'fogo', 'agua', 'planta', 'eletrico', 'gelo', 'lutador', 'venenoso', 'terra', 'voador', 'psiquico', 'inseto', 'pedra', 'fantasma', 'dragao', 'sombrio', 'aco', 'fada', 'pokebola', 'custom'];
     const THEME_BACKDROPS = {
-        indigo: 'nebulosa', floresta: 'planta', cobre: 'terra', 'meia-noite': 'estrelas',
+        marinho: 'oceano', grafite: 'aco', indigo: 'nebulosa', floresta: 'planta', cobre: 'terra', 'meia-noite': 'estrelas',
         vulcao: 'fogo', abissal: 'abissal', eclipse: 'eclipse',
     };
     const BG_ELEMS = ['normal', 'fogo', 'agua', 'planta', 'eletrico', 'gelo', 'lutador', 'venenoso', 'terra', 'voador', 'psiquico', 'inseto', 'pedra', 'fantasma', 'dragao', 'sombrio', 'aco', 'fada', 'pokebola', 'estrelas'];
@@ -1707,7 +1707,7 @@
     }
     function resolveBackdrop() {
         const pick = getBackdropPick();
-        return pick === 'tema' ? THEME_BACKDROPS[root.dataset.theme] || 'liso' : pick;
+        return pick === 'tema' ? THEME_BACKDROPS[root.dataset.theme || 'marinho'] || 'liso' : pick;
     }
     function applyBackdrop() {
         const b = resolveBackdrop();

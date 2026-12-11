@@ -70,6 +70,9 @@
   --bt-glow: 26%;
   --wallpaper-vignette: .68;
   --wallpaper-edge-shade: .26;
+  --chrome-scrim: .34;
+  --monitor-scrim: .48;
+  --card-scrim: .50;
 }
 :root:not([data-fx="off"])[data-bg][data-bg-int="sutil"] {
   --px-op: .35;
@@ -78,6 +81,9 @@
   --bt-a-card: 98%;
   --bt-glow: 13%;
   --wallpaper-vignette: .8;
+  --chrome-scrim: .72;
+  --monitor-scrim: .82;
+  --card-scrim: .80;
 }
 :root:not([data-fx="off"])[data-bg][data-bg-int="forte"] {
   --px-op: 1;
@@ -87,6 +93,9 @@
   --bt-glow: 34%;
   --wallpaper-vignette: .48;
   --wallpaper-edge-shade: .14;
+  --chrome-scrim: .16;
+  --monitor-scrim: .30;
+  --card-scrim: .33;
 }
 
 /* Brasão do slot acompanha a conta mesmo quando ela é reordenada na Grade. */
@@ -148,16 +157,38 @@
   height: 96px;
   background-size: 192px 96px;
 }
-/* O título da conta conserva o destaque escolhido sobre a paisagem. */
-:root:not([data-fx="off"])[data-bg]:not([data-bg-int="sutil"]):not([data-theme="contraste"], [data-theme="oled"]) :is(.topbar, .wv-slot .wv-bar, .pcard .pcard-head, .automation-settings-head) {
-  --header-tint: color-mix(in srgb, var(--acc-c, var(--frame-tint)) 19%, var(--bt-ink));
+/* As superfícies do Hub continuam visíveis mesmo quando um webview cobre o fundo da janela. */
+:root:not([data-fx="off"])[data-bg]:not([data-theme="contraste"], [data-theme="oled"]) :is(.topbar, .window-bar, .wv-slot .wv-bar, .pcard .pcard-head, .automation-settings-head, .wv-slot .wv-summary, .wv-summary .wv-sum-poke) {
+  --surface-scrim: var(--chrome-scrim);
+  --theme-tint: color-mix(in srgb, var(--acc-c, var(--frame-tint)) 18%, var(--bt-ink));
   background-color: var(--bt-ink);
   background-image:
-    linear-gradient(90deg, var(--header-tint), color-mix(in srgb, var(--bt-ink) 59%, transparent) 42%, color-mix(in srgb, var(--bt-ink) 37%, transparent) 68%, var(--bt-ink)),
-    var(--landscape, var(--px-hor, none));
-  background-size: 100% 100%, var(--header-art-size, 96px 48px);
-  background-repeat: no-repeat, var(--header-art-repeat, repeat-x);
-  background-position: center, var(--landscape-focus, center bottom);
+    linear-gradient(100deg, var(--theme-tint), transparent 36%, transparent 72%, color-mix(in srgb, var(--bt-ink) 86%, transparent)),
+    linear-gradient(rgb(0 0 0 / var(--surface-scrim)), rgb(0 0 0 / var(--surface-scrim))),
+    var(--landscape, var(--px-hor, none)),
+    var(--chrome-tile, var(--px-tile, none));
+  background-size: 100% 100%, 100% 100%, var(--scene-size, 160px 80px), 80px 80px;
+  background-repeat: no-repeat, no-repeat, var(--scene-repeat, repeat-x), repeat;
+  background-position: center, center, var(--scene-position, center bottom), center;
+  image-rendering: pixelated;
+}
+:root:not([data-fx="off"])[data-bg]:not([data-theme="contraste"], [data-theme="oled"]) :is(.wv-slot .wv-summary, .wv-summary .wv-sum-poke) {
+  --surface-scrim: var(--monitor-scrim);
+  --scene-size: 256px 128px;
+}
+:root:not([data-fx="off"])[data-bg]:not([data-theme="contraste"], [data-theme="oled"]) .window-bar {
+  border-block-end-color: color-mix(in srgb, var(--frame-tint) 34%, var(--border));
+}
+/* A arte contorna o conteúdo dos cards e aparece inteira no rodapé. */
+:root:not([data-fx="off"])[data-bg]:not([data-theme="contraste"], [data-theme="oled"]) :is(.panels-grid .pcard, .control-pane .card, .automation-settings .card) {
+  background-color: var(--card);
+  background-image:
+    linear-gradient(155deg, color-mix(in srgb, var(--acc-c, var(--frame-tint)) 10%, var(--card-hi)), var(--card) 28%, rgb(0 0 0 / var(--card-scrim)) 100%),
+    var(--landscape, var(--px-hor, none)),
+    var(--chrome-tile, var(--px-tile, none));
+  background-size: 100% 100%, var(--card-scene-size, 256px 128px), 80px 80px;
+  background-repeat: no-repeat, var(--scene-repeat, repeat-x), repeat;
+  background-position: center, var(--landscape-focus, center bottom), center;
   image-rendering: pixelated;
 }
 :root:not([data-fx="off"])[data-bg] body:not(.minihud-body)::after {
@@ -180,12 +211,25 @@
 :root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]) {
   --landscape-shade: .22;
   --bt-a-card: 88%;
-  --header-art-size: cover;
-  --header-art-repeat: no-repeat;
+  --scene-size: auto 164px;
+  --scene-repeat: no-repeat;
+  --scene-position: var(--landscape-focus);
+  --chrome-tile: none;
+  --card-scene-size: max(100%, 320px) auto;
   background-image: linear-gradient(rgb(0 0 0 / var(--landscape-shade)), rgb(0 0 0 / var(--landscape-shade))), var(--landscape);
   background-repeat: no-repeat;
   background-size: cover;
   background-position: var(--landscape-focus);
+}
+:root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]) :is(.topbar, .window-bar) {
+  --scene-size: clamp(480px, 58vw, 1050px) auto;
+  --scene-position: 66% 97%;
+}
+:root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]) .topbar {
+  --scene-position: 66% 85%;
+}
+:root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]):not([data-theme="contraste"], [data-theme="oled"]) :is(.wv-slot .wv-summary, .wv-summary .wv-sum-poke) {
+  --scene-size: max(100%, 420px) auto;
 }
 :root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]) body:not(.minihud-body)::before { content: none; }
 :root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"])[data-bg-int="sutil"] { --landscape-shade: .64; --bt-a-card: 98%; }
@@ -198,7 +242,7 @@
   text-shadow: 0 1px 2px black;
 }
 
-:root:not([data-fx="off"]):not([data-theme="contraste"], [data-theme="oled"]) .window-bar {
+:root:not([data-fx="off"]):not([data-bg]):not([data-theme="contraste"], [data-theme="oled"]) .window-bar {
   background: linear-gradient(90deg, color-mix(in srgb, var(--frame-tint) 12%, var(--bt-ink)), var(--bt-ink) 72%);
   border-block-end-color: color-mix(in srgb, var(--frame-tint) 22%, var(--border));
 }

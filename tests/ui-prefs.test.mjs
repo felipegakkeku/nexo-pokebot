@@ -75,4 +75,10 @@ test('temas ilustrados usam o fundo do tema por padrão e respeitam um fundo sal
     assert.equal(nexoIcons.getBackdrop(), 'planta');
     nexoIcons.setTheme('eclipse');
     assert.equal(nexoIcons.getBackdrop(), 'eclipse');
+    nexoIcons.setTheme('marinho');
+    assert.equal(nexoIcons.getBackdrop(), 'oceano');
+    nexoIcons.setTheme('grafite');
+    assert.equal(nexoIcons.getBackdrop(), 'aco');
+    nexoIcons.setTheme('oled');
+    assert.equal(nexoIcons.getBackdrop(), 'liso');
 });
