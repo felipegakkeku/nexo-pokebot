@@ -233,10 +233,10 @@ body:not(.organizing-cards):not(.is-popout) .card-tools > :not(.card-dense, [dat
 :root:not([data-fx="off"]) .app-shell :is(.card, .wv-slot, .pcard) {
   corner-shape: round;
   border-radius: 3px;
-  border-width: 1px;
-  border-color: color-mix(in srgb, var(--fxa, var(--border-hi)) 34%, var(--border));
-  box-shadow: 0 2px 9px color-mix(in srgb, var(--shadow) 40%, transparent),
-    inset 0 0 0 1px color-mix(in srgb, var(--accent-hi) 5%, transparent);
+  border-width: 2px;
+  border-color: color-mix(in srgb, var(--fxa, var(--accent-hi)) 54%, var(--border-hi));
+  box-shadow: 0 2px 9px color-mix(in srgb, var(--shadow) 44%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--fxa, var(--accent-hi)) 20%, transparent);
 }
 :root:not([data-fx="off"]) .app-shell .card::before,
 :root:not([data-fx="off"]) .app-shell .card::after { content: none; }

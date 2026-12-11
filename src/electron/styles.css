@@ -8086,6 +8086,12 @@ body.is-popout .monitor-display,
     inset 0 0 0 1px color-mix(in srgb, var(--border-hi) 10%, transparent);
 }
 :root[data-fx="off"] :is(.card, .wv-slot, .pcard, .ov-card, .top-popover, .update-popover, .pix-popover, .shiny-modal-card, .automation-settings, .nx-confirm, .tip-pop, .toast-item) { border-radius: 3px; }
+:root:not([data-fx="off"]) :is(.card, .wv-slot, .pcard) {
+  border-width: 2px;
+  border-color: color-mix(in srgb, var(--fxa, var(--accent-hi)) 54%, var(--border-hi));
+  box-shadow: 0 2px 7px color-mix(in srgb, var(--shadow) 42%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--fxa, var(--accent-hi)) 20%, transparent);
+}
 :root:not([data-fx="off"]) .card::before,
 :root:not([data-fx="off"]) .card::after { content: none; }
 :root:not([data-fx="off"]) .card h3 {
@@ -8097,7 +8103,9 @@ body.is-popout .monitor-display,
   corner-shape: round;
   border-width: 1px;
   border-radius: 3px;
+  border-color: color-mix(in srgb, var(--hc, var(--accent-hi)) 54%, var(--border-hi));
   box-shadow: 0 1px 6px color-mix(in srgb, var(--shadow) 30%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--hc, var(--accent-hi)) 18%, transparent),
     inset 0 1px 0 color-mix(in srgb, var(--text-strong) 6%, transparent);
 }
 :root[data-fx="off"] :is(.sum-tile, .wv-sum-poke, .hero, .pcard-stats > div, .sl-kpi, .compact-metrics > div, .bm-plat) { border-radius: 3px; }
