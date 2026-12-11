@@ -51,7 +51,7 @@ test('cada tema define --bt-ink literal sem ciclo com --bg e respeita data-fx=of
     assert.deepEqual(bareBgRules, [], 'regras :root[data-bg] que sobrescrevem superfícies precisam de :not([data-fx="off"])');
 });
 
-test('temas ilustrados usam o fundo do tema por padrão e respeitam um fundo salvo', (t) => {
+test('todos os temas têm um fundo próprio e respeitam um fundo salvo', (t) => {
     const { window } = new JSDOM('', { runScripts: 'outside-only', url: 'https://nexo.test/' });
     t.after(() => window.close());
     window.localStorage.setItem('nexo.fx', 'off');
@@ -80,5 +80,28 @@ test('temas ilustrados usam o fundo do tema por padrão e respeitam um fundo sal
     nexoIcons.setTheme('grafite');
     assert.equal(nexoIcons.getBackdrop(), 'aco');
     nexoIcons.setTheme('oled');
-    assert.equal(nexoIcons.getBackdrop(), 'liso');
+    assert.equal(nexoIcons.getBackdrop(), 'sombrio');
+    nexoIcons.setTheme('contraste');
+    assert.equal(nexoIcons.getBackdrop(), 'gelo');
+    const defaults = nexoIcons.THEMES.map((theme) => {
+        nexoIcons.setTheme(theme);
+        return nexoIcons.getBackdrop();
+    });
+    assert.ok(!defaults.includes('liso'));
+    assert.equal(new Set(defaults).size, nexoIcons.THEMES.length);
+});
+
+test('brasões restauram preferências por conta e ignoram símbolos inválidos', (t) => {
+    const { window } = new JSDOM('', { runScripts: 'outside-only', url: 'https://nexo.test/' });
+    t.after(() => window.close());
+    window.localStorage.setItem('nexo.fx', 'off');
+    window.localStorage.setItem('nexo.crestByAcc', JSON.stringify({ 2: 'cometa', 3: 'inexistente' }));
+    window.eval(icons);
+    const { nexoIcons, document } = window;
+    assert.equal(nexoIcons.getAccountCrest(2), 'cometa');
+    assert.equal(nexoIcons.getAccountCrest(3), 'gota');
+    assert.equal(document.documentElement.style.getPropertyValue('--account-crest-2'), 'var(--px-crest-cometa)');
+    window.localStorage.setItem('nexo.crestByAcc', JSON.stringify({ 2: 'anel' }));
+    window.dispatchEvent(new window.StorageEvent('storage', { key: 'nexo.crestByAcc' }));
+    assert.equal(nexoIcons.getAccountCrest(2), 'anel');
 });

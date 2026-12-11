@@ -2527,6 +2527,14 @@ body:has(#activityDock) .toast-stack.pos-top-center {
 :root[data-accent="turquesa"], [data-acc-color="turquesa"], .accent-sw[data-accent-pick="turquesa"] { --p-fill: #0f766e; --p-hi: #14b8a6; --p-deep: #115e59; --p-text: #5eead4; }
 :root[data-accent="magenta"], [data-acc-color="magenta"], .accent-sw[data-accent-pick="magenta"] { --p-fill: #a21caf; --p-hi: #d946ef; --p-deep: #86198f; --p-text: #f0abfc; }
 :root[data-accent="ardosia"], [data-acc-color="ardosia"], .accent-sw[data-accent-pick="ardosia"] { --p-fill: #475569; --p-hi: #94a3b8; --p-deep: #334155; --p-text: #cbd5e1; }
+:root[data-accent="petroleo"], [data-acc-color="petroleo"], .accent-sw[data-accent-pick="petroleo"] { --p-fill: #175361; --p-hi: #4ba2aa; --p-deep: #123b47; --p-text: #a4dce0; }
+:root[data-accent="safira"], [data-acc-color="safira"], .accent-sw[data-accent-pick="safira"] { --p-fill: #344b9b; --p-hi: #768bff; --p-deep: #253677; --p-text: #c4ceff; }
+:root[data-accent="lavanda"], [data-acc-color="lavanda"], .accent-sw[data-accent-pick="lavanda"] { --p-fill: #68487b; --p-hi: #bc8fdf; --p-deep: #4e365e; --p-text: #e5cbf8; }
+:root[data-accent="rubi"], [data-acc-color="rubi"], .accent-sw[data-accent-pick="rubi"] { --p-fill: #8d2642; --p-hi: #e16e91; --p-deep: #6a1933; --p-text: #ffb7ce; }
+:root[data-accent="coral"], [data-acc-color="coral"], .accent-sw[data-accent-pick="coral"] { --p-fill: #9a432f; --p-hi: #f38c72; --p-deep: #78321f; --p-text: #ffbfad; }
+:root[data-accent="ambar"], [data-acc-color="ambar"], .accent-sw[data-accent-pick="ambar"] { --p-fill: #805016; --p-hi: #dfa64b; --p-deep: #603a10; --p-text: #f9d795; }
+:root[data-accent="salvia"], [data-acc-color="salvia"], .accent-sw[data-accent-pick="salvia"] { --p-fill: #42674d; --p-hi: #96b694; --p-deep: #2f4d38; --p-text: #d0e5c5; }
+:root[data-accent="prata"], [data-acc-color="prata"], .accent-sw[data-accent-pick="prata"] { --p-fill: #505966; --p-hi: #b3c1cc; --p-deep: #39414d; --p-text: #e4edf4; }
 :root[data-accent] { --accent: var(--p-fill); --accent-hi: var(--p-hi); --accent-deep: var(--p-deep); --accent-text: var(--p-text); }
 [data-acc-color] { --acc-c: var(--p-hi); --acc-fill: var(--p-fill); --acc-deep: var(--p-deep); --acc-text: var(--p-text); }
 .accent-sw[data-accent-pick], .accent-sw[data-ui-accent-pick] { background: var(--p-hi); }

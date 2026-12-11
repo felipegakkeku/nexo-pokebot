@@ -10,7 +10,8 @@
     const FONT_SCALES = ['85', '92', '100', '110', '120'];
     const FONT_WEIGHTS = ['normal', 'regular', 'bold'];
     const UI_DENSITIES = ['compact', 'normal', 'comfortable'];
-    const ACCENTS = ['azul', 'ciano', 'violeta', 'rosa', 'esmeralda', 'laranja', 'vermelho', 'amarelo', 'lima', 'turquesa', 'magenta', 'ardosia'];
+    const ACCENTS = ['azul', 'ciano', 'violeta', 'rosa', 'esmeralda', 'laranja', 'vermelho', 'amarelo', 'lima', 'turquesa', 'magenta', 'ardosia',
+        'petroleo', 'safira', 'lavanda', 'rubi', 'coral', 'ambar', 'salvia', 'prata'];
     const read = (k, fallback) => {
         try { return localStorage.getItem(k) || fallback; } catch { return fallback; }
     };
@@ -1615,9 +1616,40 @@
         return `<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}' viewBox='0 0 ${w} ${h}' shape-rendering='crispEdges'>${body}</svg>`;
     }
     const svgUri = (svg) => `url("data:image/svg+xml,${svg.replace(/</g, '%3C').replace(/>/g, '%3E').replace(/#/g, '%23')}")`;
+    const CRESTS = {
+        brasa: '....x... ...xx... ..xxx... ..xxxx.. .xxx.xx. .xxxxxx. ..xxxx.. ...xx...',
+        folha: '.....xxx ...xxxxx ..xxxxxx .xxxxxx. .xxx.xx. .xx.xx.. .xxx.... xx......',
+        gota: '...xx... ...xx... ..xxxx.. .xxxxxx. xxxxxxxx xx.xxxxx .xxxxxx. ..xxxx..',
+        brilho: '...xx... ...xx... ..xxxx.. xxxxxxxx xxxxxxxx ..xxxx.. ...xx... ...xx...',
+        lua: '..xxx... .xx..... xx...... xx...... xx.....x xx....xx .xxxxxx. ..xxxx..',
+        raio: '...xxx.. ..xxx... .xxx.... .xxxxxx. ...xxx.. ..xxx... ..xx.... ..x.....',
+        estrela: '...xx... ...xx... xxxxxxxx .xxxxxx. ..xxxx.. .xxxxxx. .xx..xx. .x....x.',
+        cristal: '...xx... ..xxxx.. .xxxxxx. xxx..xxx xxx..xxx .xxxxxx. ..xxxx.. ...xx...',
+        escudo: 'xxxxxxxx xxxxxxxx xx....xx xx.xx.xx xx.xx.xx .xx..xx. ..xxxx.. ...xx...',
+        flor: '..x..x.. .xxxxxx. .xx..xx. ..xxxx.. ...xx... .x.xx.x. ..xxxx.. ...xx...',
+        montanha: '...xx... ..xxxx.. ..x..x.. .xx..xx. .xxxxxx. xx...xxx xxxxxxxx xxxxxxxx',
+        cometa: '.....xx. ....xxxx ...xxxxx ..xxxxx. .xx.xxx. .x..xx.. xx...... x.......',
+        anel: '..xxxx.. .xx..xx. xx....xx x......x x......x xx....xx .xx..xx. ..xxxx..',
+    };
+    const THEME_MARKS = {
+        marinho: ['gota', '#739cc5'], grafite: ['escudo', '#adb6bf'], oled: ['lua', '#868698'],
+        contraste: ['cristal', '#c4dae9'], indigo: ['cometa', '#ac91ed'], floresta: ['folha', '#6bb88f'],
+        cobre: ['montanha', '#c79573'], 'meia-noite': ['estrela', '#899bd7'], vulcao: ['brasa', '#d78076'],
+        abissal: ['brilho', '#64b7bb'], eclipse: ['anel', '#be86b8'],
+    };
+    const CREST_DEFAULTS = { 1: 'brasa', 2: 'folha', 3: 'gota', 4: 'brilho' };
+    const crestRows = (key) => CRESTS[key].split(' ');
+    const crestMask = (key) => svgUri(gridSvg(crestRows(key), null, '#000'));
+    function themeFrieze(key, color) {
+        const rows = crestRows(key).map((row, y) => {
+            const edge = y === 3 ? '.x.xxxxxx..' : y === 4 ? '...xxx.x...' : '...........';
+            return edge + row + [...edge].reverse().join('');
+        });
+        return svgUri(gridSvg(rows, null, `${color}50`));
+    }
     const GATE = ':root:not([data-fx="off"])';
     // --px-tile serve ao fundo e à amostra do menu; --px-det (detalhe esparso) e --px-hor (horizonte) só ao fundo ativo
-    const pxTileCss = (sel, swSel, rows, pal) => `${GATE}${sel},${GATE} ${swSel}{--px-tile:${svgUri(gridSvg(rows, pal))}}`;
+    const pxTileCss = (selectors, rows, pal) => `${selectors.join(',')}{--px-tile:${svgUri(gridSvg(rows, pal))}}`;
     const pxDetCss = (sel, k, pal, hz) => `${GATE}${sel}{--px-det:${svgUri(gridSvg(detailRows(k), pal))};--px-hor:${hz ? svgUri(gridSvg(horizonRows(hz), pal)) : 'none'}}`;
     let pxBuilt = false;
     let pxCustomKey = '';
@@ -1632,6 +1664,32 @@
         (document.head || root).appendChild(el);
         return el;
     };
+    function loadCrests() {
+        let saved;
+        try { saved = JSON.parse(read('nexo.crestByAcc', '{}')); } catch { saved = {}; }
+        for (const [acc, fallback] of Object.entries(CREST_DEFAULTS)) {
+            const crest = Object.hasOwn(CRESTS, saved?.[acc]) ? saved[acc] : fallback;
+            root.style.setProperty(`--account-crest-${acc}`, `var(--px-crest-${crest})`);
+            accountCrests[acc] = crest;
+        }
+    }
+    const accountCrests = {};
+    const getAccountCrest = (acc) => accountCrests[acc];
+    function setAccountCrest(acc, crest) {
+        if (!Object.hasOwn(CREST_DEFAULTS, acc) || !Object.hasOwn(CRESTS, crest)) return;
+        accountCrests[acc] = crest;
+        root.style.setProperty(`--account-crest-${acc}`, `var(--px-crest-${crest})`);
+        try { localStorage.setItem('nexo.crestByAcc', JSON.stringify(accountCrests)); } catch { /* ignore */ }
+    }
+    loadCrests();
+    const crestTokens = Object.keys(CRESTS).map(key => `--px-crest-${key}:${crestMask(key)};`).join('');
+    const themeTokens = Object.entries(THEME_MARKS).map(([theme, [key, color]]) => {
+        const themeRoot = theme === 'marinho' ? ':root:not([data-theme])' : `:root[data-theme="${theme}"]`;
+        return `${themeRoot}{--theme-mark:var(--px-crest-${key});--theme-frieze:${themeFrieze(key, color)}}`
+            + `.theme-sw[data-theme-pick="${theme}"]{--theme-mark:var(--px-crest-${key})}`;
+    }).join('');
+    const pickerTokens = Object.keys(CRESTS).map(key => `[data-crest-pick="${key}"]{--account-crest:var(--px-crest-${key})}`).join('');
+    pxEl('nexoIdentityArt').textContent = `:root{${crestTokens}}${themeTokens}${pickerTokens}`;
     // ícones: gerados uma vez, só se os efeitos não estiverem desligados. Os tiles das amostras do menu
     // vêm depois do primeiro quadro (um único setTimeout); o do fundo ativo sai na hora.
     function ensurePixel() {
@@ -1653,7 +1711,16 @@
         if (k === 'custom' || !PXPAL[k] || pxTileDone.has(k)) return;
         pxTileDone.add(k);
         if (!pxTileEl) pxTileEl = pxEl('nexoPixelTiles');
-        pxTileEl.textContent += pxTileCss(`[data-bg="${k}"]`, `.bg-sw[data-bg-pick="${k}"]`, TL[k](), dimPal(PXPAL[k]));
+        const themeSwatches = Object.keys(THEME_BACKDROPS)
+            .filter((theme) => THEME_BACKDROPS[theme] === k)
+            .map((theme) => `${GATE} .theme-sw[data-theme-pick="${theme}"]`);
+        const selectors = [
+            `${GATE}[data-bg="${k}"]`,
+            `${GATE} .bg-sw[data-bg-pick="${k}"]`,
+            `${GATE}[data-theme-backdrop="${k}"] .bg-sw[data-bg-pick="tema"]`,
+            ...themeSwatches,
+        ];
+        pxTileEl.textContent += pxTileCss(selectors, TL[k](), dimPal(PXPAL[k]));
     }
     // detalhe e horizonte do fundo ativo, gerados na primeira vez que ele é escolhido
     function pxSyncDetail(k) {
@@ -1671,7 +1738,8 @@
         if (!pxCustomEl) pxCustomEl = pxEl('nexoPixelCustom');
         const k = cus.elem && TL[cus.elem] ? cus.elem : 'custom';
         const pal = customPal(cus.c1, cus.c2);
-        pxCustomEl.textContent = pxTileCss('[data-bg="custom"]', '.bg-sw[data-bg-pick="custom"]', TL[k](), pal) + pxDetCss('[data-bg="custom"]', k, pal, HZ[cus.elem]);
+        pxCustomEl.textContent = pxTileCss([`${GATE}[data-bg="custom"]`, `${GATE} .bg-sw[data-bg-pick="custom"]`], TL[k](), pal)
+            + pxDetCss('[data-bg="custom"]', k, pal, HZ[cus.elem]);
     }
     const pxWanted = () => read('nexo.fx', 'on') !== 'off';
     function pxSync(cus, bd) {
@@ -1686,8 +1754,9 @@
     // Fundo (gradiente, tipo de Pokémon ou cores próprias). Sempre escuro: a cor vira brilho.
     const BACKDROPS = ['tema', 'liso', 'abissal', 'eclipse', 'aurora', 'nebulosa', 'crepusculo', 'oceano', 'estrelas', 'normal', 'fogo', 'agua', 'planta', 'eletrico', 'gelo', 'lutador', 'venenoso', 'terra', 'voador', 'psiquico', 'inseto', 'pedra', 'fantasma', 'dragao', 'sombrio', 'aco', 'fada', 'pokebola', 'custom'];
     const THEME_BACKDROPS = {
-        marinho: 'oceano', grafite: 'aco', indigo: 'nebulosa', floresta: 'planta', cobre: 'terra', 'meia-noite': 'estrelas',
-        vulcao: 'fogo', abissal: 'abissal', eclipse: 'eclipse',
+        marinho: 'oceano', grafite: 'aco', oled: 'sombrio', contraste: 'gelo', indigo: 'nebulosa',
+        floresta: 'planta', cobre: 'terra', 'meia-noite': 'estrelas', vulcao: 'fogo',
+        abissal: 'abissal', eclipse: 'eclipse',
     };
     const BG_ELEMS = ['normal', 'fogo', 'agua', 'planta', 'eletrico', 'gelo', 'lutador', 'venenoso', 'terra', 'voador', 'psiquico', 'inseto', 'pedra', 'fantasma', 'dragao', 'sombrio', 'aco', 'fada', 'pokebola', 'estrelas'];
     const BG_INTS = ['sutil', 'medio', 'forte'];
@@ -1705,12 +1774,14 @@
         const saved = read('nexo.backdrop', 'tema');
         return BACKDROPS.includes(saved) ? saved : 'tema';
     }
+    const themeBackdrop = () => THEME_BACKDROPS[root.dataset.theme || 'marinho'] || 'liso';
     function resolveBackdrop() {
         const pick = getBackdropPick();
-        return pick === 'tema' ? THEME_BACKDROPS[root.dataset.theme || 'marinho'] || 'liso' : pick;
+        return pick === 'tema' ? themeBackdrop() : pick;
     }
     function applyBackdrop() {
         const b = resolveBackdrop();
+        root.dataset.themeBackdrop = themeBackdrop();
         const bi = read('nexo.backdropInt', 'medio');
         root.dataset.bgInt = BG_INTS.includes(bi) ? bi : 'medio';
         const cus = readBgCustom();
@@ -2033,6 +2104,7 @@
         getTheme: () => root.dataset.theme || 'marinho',
         getAccent: () => root.dataset.accent || 'azul',
         accountAccent, accountUiAccent, accountIdentity, setAccountAccent, applyAccountAccent,
+        getAccountCrest, setAccountCrest,
         getAccentNotifOnly, setAccentNotifOnly, getUiAccent, setUiAccent,
         BACKDROPS, setBackdrop, setBackdropCustom, setBackdropIntensity,
         FX_MODES, setFx, getFx: () => root.dataset.fx || 'on',
@@ -2051,6 +2123,7 @@
 
     // Outras janelas (pop-out e mini-HUD) acompanham a troca de tema e cores
     window.addEventListener('storage', (ev) => {
+        if (ev.key === 'nexo.crestByAcc') loadCrests();
         if (ev.key === 'nexo.theme') {
             applyThemeDom(ev.newValue || 'marinho');
             applyBackdrop();

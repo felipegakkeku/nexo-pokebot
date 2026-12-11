@@ -772,10 +772,23 @@ test('Aparência altera o tema do Hub e cor de destaque se aplica apenas à cont
 
     await change('#automationSettingsAccount', '2');
     const activeAccent = window.nexoIcons.accountAccent(1);
-    await click('[data-accent-pick="rosa"]');
-    assert.equal(window.nexoIcons.accountAccent(2), 'rosa');
+    await click('[data-accent-pick="petroleo"]');
+    assert.equal(window.nexoIcons.accountAccent(2), 'petroleo');
     assert.equal(window.nexoIcons.accountAccent(1), activeAccent);
     assert.equal(element('.acc-tab.active').dataset.acc, '1');
+    await click('[data-crest-pick="cristal"]');
+    assert.equal(window.nexoIcons.getAccountCrest(2), 'cristal');
+    assert.equal(window.nexoIcons.getAccountCrest(1), 'brasa');
+    const crystal = element('[data-crest-pick="cristal"]');
+    assert.equal(crystal.getAttribute('aria-checked'), 'true');
+    crystal.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    assert.equal(window.nexoIcons.getAccountCrest(2), 'escudo');
+    assert.equal(window.document.activeElement, element('[data-crest-pick="escudo"]'));
+    assert.equal(JSON.parse(window.localStorage.getItem('nexo.crestByAcc'))['2'], 'escudo');
+    await change('#chkAccentNotifOnly', true);
+    await click('[data-ui-accent-pick="lavanda"]');
+    assert.equal(window.nexoIcons.getUiAccent(), 'lavanda');
+    assert.equal(window.nexoIcons.accountAccent(2), 'petroleo');
 });
 
 test('Exibir dados controla os KPIs nas telas das contas e guarda a preferência', async (t) => {

@@ -43,16 +43,19 @@
   image-rendering: pixelated;
   background:
     linear-gradient(90deg, var(--bt-ink), transparent 76%),
+    var(--chrome-relief) center bottom / 640px auto repeat-x,
     var(--px-hor, none) center bottom / 96px 48px repeat-x,
     var(--px-det, none) center / 168px repeat,
     var(--px-tile, none) center / 48px repeat,
     linear-gradient(120deg, var(--bt-base), color-mix(in srgb, var(--bt1) 24%, var(--bt-ink)));
+  background-blend-mode: normal, screen, normal, normal, normal, normal;
 }
 :root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]) .backdrop-preview::before {
   opacity: 1;
   background:
     linear-gradient(90deg, var(--bt-ink), rgb(0 0 0 / var(--landscape-shade)) 75%),
     var(--landscape) var(--landscape-focus) / cover no-repeat;
+  background-blend-mode: normal;
 }
 @media (prefers-reduced-motion: no-preference) {
   :root[data-fx="on"]:not([data-fx-idle]) .ev-most-recent > .ico {
@@ -73,6 +76,7 @@
   --chrome-scrim: .34;
   --monitor-scrim: .48;
   --card-scrim: .50;
+  --chrome-relief: url("wallpapers/relevo-faixa.webp");
 }
 :root:not([data-fx="off"])[data-bg][data-bg-int="sutil"] {
   --px-op: .35;
@@ -98,31 +102,47 @@
   --card-scrim: .33;
 }
 
-/* Brasão do slot acompanha a conta mesmo quando ela é reordenada na Grade. */
-:is(.acc-tab[data-acc="1"], .wv-slot[data-slot="1"], .pcard[data-acc="1"]) {
-  --crest: polygon(37.5% 0,62.5% 0,62.5% 25%,75% 25%,75% 37.5%,87.5% 37.5%,87.5% 62.5%,100% 62.5%,100% 87.5%,75% 87.5%,75% 100%,25% 100%,25% 87.5%,0 87.5%,0 50%,12.5% 50%,12.5% 37.5%,25% 37.5%,25% 62.5%,37.5% 62.5%);
-  --crest-color: #ff9863;
-}
-:is(.acc-tab[data-acc="2"], .wv-slot[data-slot="2"], .pcard[data-acc="2"]) {
-  --crest: polygon(50% 0,100% 0,100% 50%,87.5% 50%,87.5% 62.5%,75% 62.5%,75% 75%,50% 75%,50% 87.5%,25% 87.5%,25% 100%,0 100%,0 75%,12.5% 75%,12.5% 37.5%,25% 37.5%,25% 12.5%,50% 12.5%);
-  --crest-color: #81db85;
-}
-:is(.acc-tab[data-acc="3"], .wv-slot[data-slot="3"], .pcard[data-acc="3"]) {
-  --crest: polygon(37.5% 0,62.5% 0,62.5% 25%,75% 25%,75% 37.5%,87.5% 37.5%,87.5% 50%,100% 50%,100% 87.5%,75% 87.5%,75% 100%,25% 100%,25% 87.5%,0 87.5%,0 50%,12.5% 50%,12.5% 37.5%,25% 37.5%,25% 25%,37.5% 25%);
-  --crest-color: #79cbff;
-}
-:is(.acc-tab[data-acc="4"], .wv-slot[data-slot="4"], .pcard[data-acc="4"]) {
-  --crest: polygon(37.5% 0,62.5% 0,62.5% 25%,75% 25%,75% 37.5%,100% 37.5%,100% 62.5%,75% 62.5%,75% 75%,62.5% 75%,62.5% 100%,37.5% 100%,37.5% 75%,25% 75%,25% 62.5%,0 62.5%,0 37.5%,25% 37.5%,25% 25%,37.5% 25%);
-  --crest-color: #deb1ff;
-}
-:root:not([data-fx="off"]):not([data-theme="contraste"]) :is(.acc-tab .acc-name, .wv-bar .wv-title, .pcard .pcard-nick)::before {
+/* O brasão acompanha o número da conta ao trocar de layout ou de cor. */
+:is([data-acc="1"], .wv-slot[data-slot="1"]) { --account-crest: var(--account-crest-1); }
+:is([data-acc="2"], .wv-slot[data-slot="2"]) { --account-crest: var(--account-crest-2); }
+:is([data-acc="3"], .wv-slot[data-slot="3"]) { --account-crest: var(--account-crest-3); }
+:is([data-acc="4"], .wv-slot[data-slot="4"]) { --account-crest: var(--account-crest-4); }
+:where(.acc-tab .acc-name, .wv-bar .wv-title, .pcard .pcard-nick, .control-pane[data-acc] #hdrNick, .crest-sw)::before {
   content: '';
   display: inline-block;
-  width: 10px;
-  height: 10px;
+  width: 12px;
+  height: 12px;
   margin-inline-end: 5px;
-  clip-path: var(--crest);
-  background: linear-gradient(135deg, var(--text-strong) 27%, var(--acc-text, var(--crest-color)) 28% 68%, var(--acc-c, var(--crest-color)) 69%);
+  vertical-align: -1px;
+  mask: var(--account-crest, none) center / contain no-repeat;
+  background: linear-gradient(135deg, var(--text-strong) 22%, var(--acc-text, var(--accent-text)) 23% 72%, var(--acc-c, var(--accent-hi)) 73%);
+  image-rendering: pixelated;
+}
+:is(.toast-item[data-acc], .bell-item[data-acc], .acc-pill[data-acc]) .acc-pill-dot {
+  width: 12px;
+  height: 12px;
+  mask: var(--account-crest, none) center / contain no-repeat;
+  image-rendering: pixelated;
+}
+.crest-sw {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  background: var(--tile);
+}
+.crest-sw::before { width: 16px; height: 16px; margin: 0; }
+.crest-sw[aria-checked="true"] { background: var(--card-hi); }
+:root:not([data-fx="off"]) .theme-sw::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  margin-inline-end: 6px;
+  flex: none;
+  mask: var(--theme-mark, none) center / contain no-repeat;
+  background: var(--text-strong);
+  image-rendering: pixelated;
 }
 @media (prefers-reduced-motion: no-preference) {
   :root[data-fx="on"]:not([data-fx-idle]):not([data-theme="contraste"]) .acc-tab.active .acc-name::before {
@@ -148,9 +168,11 @@
   opacity: calc(var(--px-op) * var(--px-op-scale, 1));
   background-image:
     radial-gradient(ellipse 75% 66% at 50% 40%, rgb(0 0 0 / var(--wallpaper-vignette)), rgb(0 0 0 / var(--wallpaper-edge-shade))),
-    var(--px-det, none), var(--px-tile, none);
-  background-repeat: no-repeat, repeat, repeat;
-  background-size: 100% 100%, 168px 168px, 48px 48px;
+    var(--chrome-relief), var(--px-det, none), var(--px-tile, none);
+  background-repeat: no-repeat, repeat-x, repeat, repeat;
+  background-size: 100% 100%, 960px auto, 168px 168px, 48px 48px;
+  background-position: center, center bottom, top left, top left;
+  background-blend-mode: normal, screen, normal, normal;
   image-rendering: pixelated;
 }
 :root:not([data-fx="off"])[data-bg-int="forte"] body:not(.minihud-body)::after {
@@ -158,38 +180,43 @@
   background-size: 192px 96px;
 }
 /* As superfícies do Hub continuam visíveis mesmo quando um webview cobre o fundo da janela. */
-:root:not([data-fx="off"])[data-bg]:not([data-theme="contraste"], [data-theme="oled"]) :is(.topbar, .window-bar, .wv-slot .wv-bar, .pcard .pcard-head, .automation-settings-head, .control-pane .acc-header, .wv-slot .wv-summary, .wv-summary .wv-sum-poke) {
-  --surface-scrim: var(--chrome-scrim);
+:root:not([data-fx="off"])[data-bg] :is(.topbar, .window-bar, .wv-slot .wv-bar, .pcard .pcard-head, .automation-settings-head, .control-pane .acc-header, .wv-slot .wv-summary, .wv-summary .wv-sum-poke) {
+  --surface-scrim: max(var(--chrome-scrim), var(--theme-scrim-floor, 0));
   --theme-tint: color-mix(in srgb, var(--acc-c, var(--frame-tint)) 18%, var(--bt-ink));
   background-color: var(--bt-ink);
   background-image:
+    var(--theme-frieze, none),
     linear-gradient(100deg, var(--theme-tint), transparent 36%, transparent 72%, color-mix(in srgb, var(--bt-ink) 86%, transparent)),
-    var(--scene-feather, none),
     linear-gradient(rgb(0 0 0 / var(--surface-scrim)), rgb(0 0 0 / var(--surface-scrim))),
-    var(--landscape, var(--px-hor, none)),
+    var(--chrome-relief),
+    var(--surface-art, var(--px-hor, none)),
     var(--chrome-tile, var(--px-tile, none));
-  background-size: 100% 100%, var(--scene-width, 100%) 100%, 100% 100%, var(--scene-size, 160px 80px), 80px 80px;
-  background-repeat: no-repeat, no-repeat, no-repeat, var(--scene-repeat, repeat-x), repeat;
-  background-position: center, var(--scene-x, 50%) center, center, var(--scene-x, 50%) var(--scene-y, bottom), center;
+  background-size: 60px 16px, 100% 100%, 100% 100%, 640px auto, var(--scene-size, 160px 80px), 80px 80px;
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat-x, var(--scene-repeat, repeat-x), repeat;
+  background-position: center bottom, center, center, center 48%, center var(--scene-y, bottom), center;
+  background-blend-mode: normal, normal, normal, screen, normal, normal;
   image-rendering: pixelated;
 }
-:root:not([data-fx="off"])[data-bg]:not([data-theme="contraste"], [data-theme="oled"]) :is(.wv-slot .wv-summary, .wv-summary .wv-sum-poke) {
-  --surface-scrim: var(--monitor-scrim);
+:root:not([data-fx="off"])[data-bg] :is(.wv-slot .wv-summary, .wv-summary .wv-sum-poke) {
+  --surface-scrim: max(var(--monitor-scrim), var(--theme-scrim-floor, 0));
   --scene-size: 256px 128px;
 }
-:root:not([data-fx="off"])[data-bg]:not([data-theme="contraste"], [data-theme="oled"]) .window-bar {
+:root:not([data-fx="off"])[data-bg] .window-bar {
   border-block-end-color: color-mix(in srgb, var(--frame-tint) 34%, var(--border));
 }
 /* A arte contorna o conteúdo dos cards e aparece inteira no rodapé. */
-:root:not([data-fx="off"])[data-bg]:not([data-theme="contraste"], [data-theme="oled"]) :is(.panels-grid .pcard, .control-pane .card, .automation-settings .card) {
+:root:not([data-fx="off"])[data-bg] :is(.panels-grid .pcard, .control-pane .card, .automation-settings .card) {
   background-color: var(--card);
   background-image:
-    linear-gradient(155deg, color-mix(in srgb, var(--acc-c, var(--frame-tint)) 10%, var(--card-hi)), var(--card) 28%, rgb(0 0 0 / var(--card-scrim)) 100%),
+    var(--theme-frieze, none),
+    linear-gradient(155deg, color-mix(in srgb, var(--acc-c, var(--frame-tint)) 10%, var(--card-hi)), var(--card) 28%, rgb(0 0 0 / max(var(--card-scrim), var(--theme-scrim-floor, 0))) 100%),
+    var(--chrome-relief),
     var(--landscape, var(--px-hor, none)),
     var(--chrome-tile, var(--px-tile, none));
-  background-size: 100% 100%, var(--card-scene-size, 256px 128px), 80px 80px;
-  background-repeat: no-repeat, var(--scene-repeat, repeat-x), repeat;
-  background-position: center, var(--landscape-focus, center bottom), center;
+  background-size: 60px 16px, 100% 100%, 640px auto, var(--card-scene-size, 256px 128px), 80px 80px;
+  background-repeat: no-repeat, no-repeat, repeat-x, var(--scene-repeat, repeat-x), repeat;
+  background-position: center bottom, center, center bottom, var(--landscape-focus, center bottom), center;
+  background-blend-mode: normal, normal, screen, normal, normal;
   image-rendering: pixelated;
 }
 :root:not([data-fx="off"])[data-bg] body:not(.minihud-body)::after {
@@ -200,13 +227,17 @@
 }
 
 :root:not([data-fx="off"])[data-bg="abissal"],
-:root:not([data-fx="off"]) :is([data-bg-pick="abissal"], [data-theme-pick="abissal"]) {
+:root:not([data-fx="off"]) :is([data-bg-pick="abissal"], [data-theme-pick="abissal"]),
+:root:not([data-fx="off"])[data-theme-backdrop="abissal"] [data-bg-pick="tema"] {
   --landscape: url("wallpapers/abissal.webp");
+  --landscape-ribbon: url("wallpapers/abissal-faixa.webp");
   --landscape-focus: 45% bottom;
 }
 :root:not([data-fx="off"])[data-bg="eclipse"],
-:root:not([data-fx="off"]) :is([data-bg-pick="eclipse"], [data-theme-pick="eclipse"]) {
+:root:not([data-fx="off"]) :is([data-bg-pick="eclipse"], [data-theme-pick="eclipse"]),
+:root:not([data-fx="off"])[data-theme-backdrop="eclipse"] [data-bg-pick="tema"] {
   --landscape: url("wallpapers/eclipse.webp");
+  --landscape-ribbon: url("wallpapers/eclipse-faixa.webp");
   --landscape-focus: 66% bottom;
 }
 :root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]) {
@@ -214,33 +245,36 @@
   --bt-a-card: 88%;
   --scene-repeat: no-repeat;
   --chrome-tile: none;
+  --chrome-relief: none;
   --card-scene-size: cover;
   background-image: linear-gradient(rgb(0 0 0 / var(--landscape-shade)), rgb(0 0 0 / var(--landscape-shade))), var(--landscape);
   background-repeat: no-repeat;
   background-size: cover;
   background-position: var(--landscape-focus);
 }
-:root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]):not([data-theme="contraste"], [data-theme="oled"]) :is(.topbar, .window-bar, .wv-slot .wv-bar, .pcard .pcard-head, .automation-settings-head, .control-pane .acc-header) {
-  --scene-width: clamp(340px, 66%, 1150px);
-  --scene-size: var(--scene-width) auto;
-  --scene-feather: linear-gradient(90deg, var(--bt-ink) 1%, transparent 26% 74%, var(--bt-ink) 99%);
+:root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]) :where(.topbar, .window-bar, .wv-slot .wv-bar, .pcard .pcard-head, .automation-settings-head, .control-pane .acc-header) {
+  --surface-art: var(--landscape-ribbon);
+  --scene-size: max(100%, 360px) auto;
+  --scene-y: center;
 }
-:root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]):not([data-theme="contraste"], [data-theme="oled"]) :is(.topbar, .window-bar) {
-  --scene-width: clamp(480px, 70vw, 1450px);
-  --scene-x: 63%;
-  --scene-y: 97%;
+:root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]) :is(.topbar, .window-bar) {
+  --scene-size: 100% auto;
+  --scene-y: calc(50% - 25px);
 }
-:root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]):not([data-theme="contraste"], [data-theme="oled"]) .topbar {
-  --scene-y: 87%;
+:root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]) .topbar {
+  --scene-y: calc(50% + 24px);
 }
-:root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]):not([data-theme="contraste"], [data-theme="oled"]) :is(.wv-slot .wv-summary, .wv-summary .wv-sum-poke) {
+:root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]) :is(.wv-slot .wv-summary, .wv-summary .wv-sum-poke) {
+  --surface-art: var(--landscape);
   --scene-size: cover;
+  --scene-y: bottom;
 }
 :root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]) body:not(.minihud-body)::before { content: none; }
 :root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"])[data-bg-int="sutil"] { --landscape-shade: .64; --bt-a-card: 98%; }
 :root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"])[data-bg-int="forte"] { --landscape-shade: 0; --bt-a-card: 76%; }
 :root:not([data-fx="off"])[data-theme="contraste"]:is([data-bg="abissal"], [data-bg="eclipse"]) { --landscape-shade: .64; --bt-a-card: 100%; }
-:root:not([data-fx="off"]) :is([data-bg-pick="abissal"], [data-bg-pick="eclipse"], [data-theme-pick="abissal"], [data-theme-pick="eclipse"]) {
+:root:not([data-fx="off"]) :is([data-bg-pick="abissal"], [data-bg-pick="eclipse"], [data-theme-pick="abissal"], [data-theme-pick="eclipse"]),
+:root:not([data-fx="off"]):is([data-theme-backdrop="abissal"], [data-theme-backdrop="eclipse"]) [data-bg-pick="tema"] {
   background-image: linear-gradient(rgb(0 0 0 / .29), rgb(0 0 0 / .61)), var(--landscape);
   background-position: var(--landscape-focus);
   background-size: cover;
@@ -263,7 +297,8 @@
 }
 
 /* ---- Amostras do menu de fundos: o tile real, em dobro (fallback gradiente antes de hidratar) ---- */
-:root:not([data-fx="off"]) .bg-sw:not([data-bg-pick="liso"], [data-bg-pick="abissal"], [data-bg-pick="eclipse"]) {
+:root:not([data-fx="off"]) .bg-sw:not([data-bg-pick="liso"], [data-bg-pick="abissal"], [data-bg-pick="eclipse"], [data-bg-pick="tema"]),
+:root:not([data-fx="off"])[data-theme-backdrop]:not([data-theme-backdrop="abissal"], [data-theme-backdrop="eclipse"]) [data-bg-pick="tema"] {
   background-image:
     var(--px-tile, none),
     radial-gradient(circle at 85% 0%, color-mix(in srgb, var(--bt1, #334155) 70%, transparent), transparent 70%),
@@ -274,12 +309,22 @@
   image-rendering: pixelated;
   text-shadow: 1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000;
 }
+/* Cada miniatura usa o fundo associado ao tema, inclusive quando outro fundo está ativo. */
+:root:not([data-fx="off"]) .theme-sw:not([data-theme-pick="abissal"], [data-theme-pick="eclipse"]) {
+  background-color: var(--tsw-bg);
+  background-image: linear-gradient(0deg, rgb(0 0 0 / .60), rgb(0 0 0 / .28)), var(--px-tile, none);
+  background-size: 100% 100%, 32px 32px;
+  text-shadow: 0 1px 2px black, 0 0 3px black;
+  image-rendering: pixelated;
+}
 
 :root:not([data-fx="off"])[data-theme="contraste"][data-bg] {
-  --px-op-scale: .35; --bt-glow: 7%; --bt-a-bg: 88%; --bt-a-deep: 100%;
+  --theme-scrim-floor: .68;
+  --px-op-scale: .48; --bt-glow: 7%; --bt-a-bg: 88%; --bt-a-deep: 100%;
 }
 :root:not([data-fx="off"])[data-theme="oled"][data-bg] {
-  --px-op-scale: .55; --bt-glow: 10%; --bt-theme-share: 100%; --bt-a-bg: 72%; --bt-a-deep: 100%; --bt-a-card: 98%;
+  --theme-scrim-floor: .55;
+  --px-op-scale: .70; --bt-glow: 10%; --bt-theme-share: 100%; --bt-a-bg: 72%; --bt-a-deep: 100%; --bt-a-card: 98%;
 }
 :root:not([data-fx="off"])[data-theme="oled"]:is([data-bg="abissal"], [data-bg="eclipse"]) { --landscape-shade: .52; }
 :root:not([data-fx="off"])[data-theme="grafite"][data-bg] { --bt-theme-share: 96%; }

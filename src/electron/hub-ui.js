@@ -3138,6 +3138,16 @@
             if ($('bgElem')) $('bgElem').value = cus.elem;
         }
         document.querySelectorAll('[data-accent-pick]').forEach((b) => b.setAttribute('aria-checked', b.dataset.accentPick === accent ? 'true' : 'false'));
+        const crests = $('accountCrests');
+        if (crests) {
+            crests.dataset.accColor = accent;
+            const selected = window.nexoIcons?.getAccountCrest?.(editingAccount());
+            for (const b of crests.querySelectorAll('[data-crest-pick]')) {
+                const active = b.dataset.crestPick === selected;
+                b.setAttribute('aria-checked', String(active));
+                b.tabIndex = active ? 0 : -1;
+            }
+        }
         const notifOnly = Boolean(window.nexoIcons?.getAccentNotifOnly?.());
         const uiAccent = window.nexoIcons?.getUiAccent?.() || 'azul';
         if ($('chkAccentNotifOnly')) $('chkAccentNotifOnly').checked = notifOnly;
@@ -3780,6 +3790,8 @@
             accColorsSig = sweepSig;
             accColorsAt = nowMs;
             ni.applyAccountAccent(activeAccount);
+            const panel = document.querySelector('.control-pane');
+            if (panel) panel.dataset.acc = String(activeAccount);
         }
         for (const acc of ACCOUNTS) {
             const c = ni.accountUiAccent ? ni.accountUiAccent(acc) : ni.accountAccent(acc);
@@ -4780,6 +4792,24 @@
             applyAccountColors();
             syncMenuState();
         }));
+        const crestPicker = $('accountCrests');
+        crestPicker?.addEventListener('click', (ev) => {
+            const button = ev.target.closest('[data-crest-pick]');
+            if (!button) return;
+            window.nexoIcons?.setAccountCrest?.(editingAccount(), button.dataset.crestPick);
+            syncMenuState();
+        });
+        crestPicker?.addEventListener('keydown', (ev) => {
+            const direction = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[ev.key];
+            if (!direction) return;
+            const buttons = [...crestPicker.querySelectorAll('[data-crest-pick]')];
+            const index = buttons.indexOf(ev.target);
+            if (index < 0) return;
+            ev.preventDefault();
+            const next = buttons[(index + direction + buttons.length) % buttons.length];
+            next.click();
+            next.focus();
+        });
         $('btnAccentAll')?.addEventListener('click', () => {
             const ni = window.nexoIcons;
             ni?.setAccountAccent?.(editingAccount(), ni.accountAccent(editingAccount()), true);
