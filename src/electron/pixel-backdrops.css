@@ -158,18 +158,19 @@
   background-size: 192px 96px;
 }
 /* As superfícies do Hub continuam visíveis mesmo quando um webview cobre o fundo da janela. */
-:root:not([data-fx="off"])[data-bg]:not([data-theme="contraste"], [data-theme="oled"]) :is(.topbar, .window-bar, .wv-slot .wv-bar, .pcard .pcard-head, .automation-settings-head, .wv-slot .wv-summary, .wv-summary .wv-sum-poke) {
+:root:not([data-fx="off"])[data-bg]:not([data-theme="contraste"], [data-theme="oled"]) :is(.topbar, .window-bar, .wv-slot .wv-bar, .pcard .pcard-head, .automation-settings-head, .control-pane .acc-header, .wv-slot .wv-summary, .wv-summary .wv-sum-poke) {
   --surface-scrim: var(--chrome-scrim);
   --theme-tint: color-mix(in srgb, var(--acc-c, var(--frame-tint)) 18%, var(--bt-ink));
   background-color: var(--bt-ink);
   background-image:
     linear-gradient(100deg, var(--theme-tint), transparent 36%, transparent 72%, color-mix(in srgb, var(--bt-ink) 86%, transparent)),
+    var(--scene-feather, none),
     linear-gradient(rgb(0 0 0 / var(--surface-scrim)), rgb(0 0 0 / var(--surface-scrim))),
     var(--landscape, var(--px-hor, none)),
     var(--chrome-tile, var(--px-tile, none));
-  background-size: 100% 100%, 100% 100%, var(--scene-size, 160px 80px), 80px 80px;
-  background-repeat: no-repeat, no-repeat, var(--scene-repeat, repeat-x), repeat;
-  background-position: center, center, var(--scene-position, center bottom), center;
+  background-size: 100% 100%, var(--scene-width, 100%) 100%, 100% 100%, var(--scene-size, 160px 80px), 80px 80px;
+  background-repeat: no-repeat, no-repeat, no-repeat, var(--scene-repeat, repeat-x), repeat;
+  background-position: center, var(--scene-x, 50%) center, center, var(--scene-x, 50%) var(--scene-y, bottom), center;
   image-rendering: pixelated;
 }
 :root:not([data-fx="off"])[data-bg]:not([data-theme="contraste"], [data-theme="oled"]) :is(.wv-slot .wv-summary, .wv-summary .wv-sum-poke) {
@@ -211,25 +212,29 @@
 :root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]) {
   --landscape-shade: .22;
   --bt-a-card: 88%;
-  --scene-size: auto 164px;
   --scene-repeat: no-repeat;
-  --scene-position: var(--landscape-focus);
   --chrome-tile: none;
-  --card-scene-size: max(100%, 320px) auto;
+  --card-scene-size: cover;
   background-image: linear-gradient(rgb(0 0 0 / var(--landscape-shade)), rgb(0 0 0 / var(--landscape-shade))), var(--landscape);
   background-repeat: no-repeat;
   background-size: cover;
   background-position: var(--landscape-focus);
 }
-:root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]) :is(.topbar, .window-bar) {
-  --scene-size: clamp(480px, 58vw, 1050px) auto;
-  --scene-position: 66% 97%;
+:root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]):not([data-theme="contraste"], [data-theme="oled"]) :is(.topbar, .window-bar, .wv-slot .wv-bar, .pcard .pcard-head, .automation-settings-head, .control-pane .acc-header) {
+  --scene-width: clamp(340px, 66%, 1150px);
+  --scene-size: var(--scene-width) auto;
+  --scene-feather: linear-gradient(90deg, var(--bt-ink) 1%, transparent 26% 74%, var(--bt-ink) 99%);
 }
-:root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]) .topbar {
-  --scene-position: 66% 85%;
+:root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]):not([data-theme="contraste"], [data-theme="oled"]) :is(.topbar, .window-bar) {
+  --scene-width: clamp(480px, 70vw, 1450px);
+  --scene-x: 63%;
+  --scene-y: 97%;
+}
+:root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]):not([data-theme="contraste"], [data-theme="oled"]) .topbar {
+  --scene-y: 87%;
 }
 :root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]):not([data-theme="contraste"], [data-theme="oled"]) :is(.wv-slot .wv-summary, .wv-summary .wv-sum-poke) {
-  --scene-size: max(100%, 420px) auto;
+  --scene-size: cover;
 }
 :root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]) body:not(.minihud-body)::before { content: none; }
 :root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"])[data-bg-int="sutil"] { --landscape-shade: .64; --bt-a-card: 98%; }
