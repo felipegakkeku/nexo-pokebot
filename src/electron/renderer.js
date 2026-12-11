@@ -539,8 +539,8 @@ const SPLIT_DOCK_MODES = ['left', 'right', 'hidden'];
 const SUMMARY_DOCK_MODES = ['right', 'left', 'bottom', 'off'];
 const SUMMARY_DENSITY_MODES = ['compact', 'full'];
 const RUNNING_STATUSES = ['connected', 'bridge', 'connecting'];
-const ICON_SOUND_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-const ICON_SOUND_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16.5 9.5l5 5M21.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const ICON_SOUND_ON = window.nexoIcons?.icon?.('volume') || '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const ICON_SOUND_OFF = window.nexoIcons?.icon?.('mute') || '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16.5 9.5l5 5M21.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const audioState = new Map(); // conta -> { muted, playing } enquanto o jogo esta embutido
 let gridState = loadGridState();
 let gridGutters = { v: false, h: false };
@@ -1417,9 +1417,9 @@ const PANEL_CARD_HTML = `
   <div class="pcard-drops"></div>
   <div class="pcard-actions">
     <button type="button" class="btn sm" data-pc-act="run"></button>
-    <button type="button" class="btn sm" data-pc-act="panel">Painel completo</button>
+    <button type="button" class="btn sm" data-pc-act="panel" title="Painel completo" aria-label="Painel completo">Painel</button>
     <button type="button" class="btn sm teal" data-pc-act="game">Abrir jogo</button>
-    <button type="button" class="btn sm" data-open-settings="automation">Configurar conta</button>
+    <button type="button" class="btn sm pcard-settings" data-open-settings="automation" title="Configurar conta" aria-label="Configurar conta">${window.nexoIcons?.icon?.('sliders') || '<span aria-hidden="true">⚙</span>'}</button>
   </div>
   </div>`;
 
@@ -1539,26 +1539,30 @@ function renderPanelsGrid() {
         const xpTrH = metricsApi.fmtCompact(st.xpTrainerPerHour || 0);
         const goldSess = metricsApi.signedCompact(Number(st.netGold ?? st.goldGained ?? 0));
         const tiles = [
-            ['XP/h', metricsApi.fmtCompact(m.xpPerHour), 'rate-xp', `Treinador ${xpTrH}/h · Ses. ${xpSess}`, `Treinador ${xpTrH}/h · Sessão ${xpSess}`],
-            ['Lucro/h', metricsApi.signedCompact(m.netGoldPerHour), m.netGoldPerHour < 0 ? 'rate-profit neg' : 'rate-profit', `Ses. ${goldSess}`, `Sessão ${goldSess} · gasto ${metricsApi.fmtCompact(st.spentGold || 0)}`],
+            ['XP/h', metricsApi.fmtCompact(m.xpPerHour), 'rate-xp', `Treinador ${xpTrH}/h · Sessão ${xpSess}`, 'xpRate'],
+            ['Lucro/h', metricsApi.signedCompact(m.netGoldPerHour), m.netGoldPerHour < 0 ? 'rate-profit neg' : 'rate-profit', `Sessão ${goldSess} · gasto ${metricsApi.fmtCompact(st.spentGold || 0)}`, 'goldRate'],
+            ['Capturas por abate', capPctVal, '', '', 'capPerKill'],
             ['Abates', fmtNum(m.kills), '', '', ''],
             ['Capturas', fmtNum(m.captures), '', '', ''],
             ['Shinies', shinyVal, '', '', ''],
             ['Tempo por abate', avgKillVal, '', '', ''],
-            ['Capturas por abate', capPctVal, '', '', ''],
             ['Tempo ativo', fmtUptime(st.uptimeSec), '', '', ''],
         ];
-        const statsHtml = tiles.map(([k, v, cls, sub, tip]) => `<div${cls ? ` class="${cls}"` : ''}${tip ? ` title="${escapeHtml(tip)}"` : ''}><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(String(v))}${sub ? `<small class="pcard-stat-sub">${escapeHtml(sub)}</small>` : ''}</dd></div>`).join('');
         const statsEl = card.querySelector('.pcard-stats');
-        if (statsEl.dataset.sig !== statsHtml) {
-            statsEl.dataset.sig = statsHtml;
-            statsEl.innerHTML = statsHtml;
+        if (!statsEl.children.length) {
+            statsEl.innerHTML = tiles.map(([label, , , , key]) => `<div><dt>${escapeHtml(label)}</dt><dd><span></span>${key ? `<span data-pcard-spark="${key}" data-monitor-block="graphs"></span>` : ''}</dd></div>`).join('');
+        }
+        for (const [index, [, value, cls, tip]] of tiles.entries()) {
+            const tile = statsEl.children[index];
+            setClass(tile, cls);
+            setText(tile.querySelector('dd > span'), value);
+            if (tip) tile.title = tip;
         }
         const dr = s.drops || {};
         const hitDrops = (dr.featured || []).filter((d) => d.qty > 0).slice(0, 4);
-        card.querySelector('.pcard-drops').textContent = hitDrops.length
-            ? `Drops da sessão: ${hitDrops.map((d) => `${d.name} x${d.qty}`).join(' · ')}`
-            : 'Drops da sessão: nenhum ainda';
+        const drops = card.querySelector('.pcard-drops');
+        drops.hidden = !hitDrops.length;
+        if (hitDrops.length) setText(drops, `Drops da sessão: ${hitDrops.map((d) => `${d.name} x${d.qty}`).join(' · ')}`);
 
         const running = RUNNING_STATUSES.includes(status);
         const runBtn = card.querySelector('[data-pc-act="run"]');
@@ -1639,7 +1643,7 @@ function accountConnectionAction(snapshot) {
     if ((snapshot?.session?.exp > 0 && snapshot.session.exp * 1000 <= Date.now())
         || snapshot?.modeWarnings?.some((warning) => warning.code === 'session-expired' || warning.code === 'session-unreadable')
         || (snapshot?.status === 'error' && /sess(?:ão|ao).*(?:expirad|inv[aá]lid)|token.*expirad/i.test(snapshot.lastError || ''))) {
-        return { label: 'Reconectar', action: 'login-pokeidle' };
+        return { label: 'Reconectar', action: 'login-pokeidle', reconnect: true };
     }
     if (!snapshot?.session) return { label: 'Conectar conta', action: 'login-pokeidle' };
     return null;
@@ -3152,8 +3156,17 @@ function renderAccountSettings() {
     const gameOk = !connection || status === 'connected' || status === 'bridge';
     const gameLabel = gameOk ? 'Conta vinculada · ' + nick : (data.session ? 'Sessão precisa de atenção' : 'Sem sessão');
     setText($('pokeLoginState'), `PokeIdle · ${lp === 'pokeidle' ? 'Aguardando login no navegador…' : gameLabel}`);
-    setText($('twitchLoginState'), `Twitch · ${lp === 'twitch' ? 'Faça login no Chrome e feche a janela…' : (lv.hasTwitchToken ? 'Conectada' : 'Desconectada')}`);
-    setText($('kickLoginState'), `Kick · ${lp === 'kick' ? 'Faça login no Chrome e feche a janela…' : (lv.hasKickToken ? 'Conectada' : 'Desconectada')}`);
+    for (const [platform, label, token, id] of [
+        ['twitch', 'Twitch', lv.hasTwitchToken, 'twitchLoginState'],
+        ['kick', 'Kick', lv.hasKickToken, 'kickLoginState'],
+    ]) {
+        const status = $(id);
+        const pending = lp === platform;
+        const expired = liveSessionExpired(lv, platform);
+        status.dataset.state = pending || expired ? 'attention' : token ? 'connected' : 'disconnected';
+        const connectionLabel = expired ? 'Reconexão necessária' : token ? 'Conectada' : 'Desconectada';
+        setText(status, `${label} · ${pending ? 'Faça login no Chrome e feche a janela…' : connectionLabel}`);
+    }
 
     const bPk = $('btnLoginPokeIdle');
     const bTw = $('btnLoginTwitch');
@@ -4184,6 +4197,10 @@ function requestLivesRefresh() {
     void window.pokeHub.action(activeAccount, 'refresh-lives', {}).catch?.(() => {});
 }
 
+function liveSessionExpired(lv, platform) {
+    return Object.values(lv[platform] || {}).some((entry) => /sessão.*(?:inválida|expirada|não reconhecida)|\b(?:401|403)\b/i.test(entry?.error || ''));
+}
+
 function renderLives(lv) {
     const acc = activeAccount;
     const snap = snapshots[acc];
@@ -4207,7 +4224,7 @@ function renderLives(lv) {
             const time = new Date(retryAt).toLocaleTimeString();
             accessNotes.push(`${label} · ${window.nexoI18n?.t('Nova tentativa após') || 'Nova tentativa após'} ${time}`);
         }
-        if (Object.values(lv[platform] || {}).some((entry) => /sessão.*(?:inválida|expirada|não reconhecida)|\b(?:401|403)\b/i.test(entry?.error || ''))) {
+        if (liveSessionExpired(lv, platform)) {
             accessNotes.push(`${label} · ${window.nexoI18n?.t('Reconexão necessária') || 'Reconexão necessária'}`);
             actionRequired = true;
         }
@@ -4989,12 +5006,19 @@ function showToast({
     if (card) main.append(buildToastCard(card, { shiny: meta.tone === 'shiny' }));
     if (bodyTxt) {
         const body = document.createElement('div');
-        setClass(body, 'toast-body');
-        setText(body, bodyTxt);
+        setClass(body, card?.sold ? 'toast-body toast-sale' : 'toast-body');
+        if (card?.sold) {
+            const coin = window.nexoIcons?.icon?.('coins');
+            if (coin) body.innerHTML = coin;
+            const amount = document.createElement('span');
+            setText(amount, bodyTxt);
+            body.append(amount);
+        } else setText(body, bodyTxt);
         main.append(body);
     }
     if (onClick && actionLabel) {
-        const act = document.createElement('span');
+        const act = document.createElement('button');
+        act.type = 'button';
         setClass(act, 'toast-action');
         setText(act, actionLabel);
         main.append(act);
@@ -5028,16 +5052,21 @@ function showToast({
         startedAt = Date.now();
         timer = setTimeout(dismiss, remaining);
     };
-    // Pausa enquanto o mouse esta em cima, para dar tempo de ler a ficha
-    item.addEventListener('mouseenter', () => {
+    const pause = () => {
+        if (dismissed || item.classList.contains('paused')) return;
         clearTimeout(timer);
         remaining = Math.max(800, remaining - (Date.now() - startedAt));
         item.classList.add('paused');
-    });
-    item.addEventListener('mouseleave', () => {
+    };
+    const resume = () => {
+        if (dismissed || item.matches(':hover, :focus-within') || !item.classList.contains('paused')) return;
         item.classList.remove('paused');
-        if (!dismissed) arm();
-    });
+        arm();
+    };
+    item.addEventListener('mouseenter', pause);
+    item.addEventListener('mouseleave', resume);
+    item.addEventListener('focusin', pause);
+    item.addEventListener('focusout', () => queueMicrotask(resume));
     close.addEventListener('click', (ev) => {
         ev.stopPropagation();
         dismiss();
@@ -5332,12 +5361,13 @@ function processActivityToasts(allSnaps) {
                 showToast({
                     kind: 'catch',
                     title: `Captura · ${accLabel}`,
-                    text: c.saleGold > 0 ? `Vendido (${fmtNum(c.saleGold)} gold)` : 'Captura comum',
+                    text: c.saleGold > 0 ? `Vendido por ${fmtNum(c.saleGold)} gold` : '',
                     account: acc,
                     event: 'capture',
                     forceToast: snap.config?.notifyCatchToast === true,
                     dedupeId: `catch:${c.id}`,
                     card: {
+                        sold: c.saleGold > 0,
                         speciesId: c.speciesId,
                         spriteDex: cDex,
                         sprite: pokemonSpriteUrl(c.speciesId, false, cDex, c.name),
@@ -7686,9 +7716,10 @@ async function confirmAndResetAccountSession(acc = activeAccount) {
 window.nexoResetAccountSession = confirmAndResetAccountSession;
 
 async function confirmAndResetAllSessions() {
+    const affected = ACCOUNTS.map((acc) => `Conta ${acc} · ${accountNick(acc)}`);
     const accepted = await nexoConfirm({
         title: 'Zerar sessão (4 contas)',
-        message: 'Zera os contadores, drops, eventos do Hub, a sessão do jogo e as capturas do jogo das 4 contas. Isso não pode ser desfeito.',
+        message: ['Zera os contadores, drops, eventos do Hub, a sessão do jogo e as capturas do jogo. Isso não pode ser desfeito.', ...affected],
         confirmLabel: 'Zerar todas',
         danger: true,
     });
@@ -8022,7 +8053,10 @@ function wireEvents() {
 
     $('btnResetStats').addEventListener('click', () => void confirmAndResetAccountSession(activeAccount));
     $('btnResetSessionQuick')?.addEventListener('click', () => void confirmAndResetAccountSession(activeAccount));
-    $('btnGridResetAll')?.addEventListener('click', () => void confirmAndResetAllSessions());
+    $('btnGridResetAll')?.addEventListener('click', () => {
+        $('gridActionsMenu')?.hidePopover?.();
+        void confirmAndResetAllSessions();
+    });
     $('dropFilterBar').addEventListener('click', async (ev) => {
         const btn = ev.target.closest('button');
         if (!btn) return;
@@ -8733,7 +8767,7 @@ function wireEvents() {
     document.querySelectorAll('.wv-options').forEach((menu) => {
         menu.addEventListener('click', (ev) => {
             const btn = ev.target.closest('button');
-            if (btn && typeof menu.hidePopover === 'function' && menu.matches(':popover-open')) menu.hidePopover();
+            if (btn && !btn.hasAttribute('popovertarget') && typeof menu.hidePopover === 'function' && menu.matches(':popover-open')) menu.hidePopover();
         });
     });
 

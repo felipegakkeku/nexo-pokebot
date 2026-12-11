@@ -1,39 +1,39 @@
-/* Keep the trigger in the same place while the choices are open. */
+/* Menus open over the game and leave their triggers in place. */
 .sl-actions-menu:popover-open {
   box-sizing: border-box;
   display: grid;
   gap: 3px;
   position: fixed;
   position-area: block-end span-inline-end;
-  position-try-fallbacks: flip-block, flip-inline;
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
   inset: auto;
   margin: 4px 0;
-  padding: 5px;
-  min-width: min(140px, calc(100vw - 24px));
+  padding: 7px;
+  min-width: min(180px, calc(100vw - 24px));
   max-width: calc(100vw - 24px);
   max-height: min(60vh, 340px);
   overflow: auto;
   color: var(--text);
-  background: var(--card);
-  border: 1px solid var(--border-hi);
-  box-shadow: 0 5px 16px #0009;
 }
 .sl-actions-menu .sl-cb-btn {
   box-sizing: border-box;
   width: 100%;
-  min-height: 30px;
+  min-height: 34px;
   justify-content: flex-start;
   padding-inline: 10px;
+  text-align: start;
 }
 .sl-actions-menu [data-sl-act="reset-session"] {
-  order: 1;
+  margin-block-start: 5px;
   color: var(--err-text);
-  border-block-start: 1px solid var(--border-hi);
+  border-color: color-mix(in srgb, var(--red) 30%, var(--border));
 }
 .sl-actions-trigger::after { content: '▾'; }
-.sl-actions-trigger { min-height: 26px; }
+.sl-actions-trigger { min-height: 30px; }
 .wv-options .sl-compact-actions { display: none; }
 @container wvslot (max-height: 390px) {
+  .stage-live .sl-custom-bar { display: contents; }
+  .stage-live .sl-custom-bar > .sl-actions-trigger { display: none; }
   .wv-slot:has(.wv-placeholder.has-live) .wv-options .sl-compact-actions { display: flex; }
 }
 .volume-popover:popover-open {
@@ -44,16 +44,69 @@
   align-items: center;
   position: fixed;
   position-area: block-end span-inline-start;
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
   inset: auto;
   margin: 4px 0;
   padding: 10px;
-  background: var(--card);
-  color: var(--text);
-  border: 1px solid var(--border-hi);
   max-width: calc(100vw - 24px);
 }
 .volume-popover label { grid-column: 1 / -1; }
 .volume-popover input { width: 100%; }
+.app-shell :is(.sl-actions-menu, .wv-options, .volume-popover, .layout-menu, .monitor-display-options) {
+  box-sizing: border-box;
+  border: 1px solid var(--border-hi);
+  border-radius: 3px;
+  background: var(--bg-elev);
+  color: var(--text);
+  box-shadow: var(--shadow-3);
+}
+.app-shell :is(.layout-menu, .wv-options):popover-open {
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+}
+.app-shell .wv-options {
+  padding: 7px;
+  min-width: min(180px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+}
+.app-shell .wv-options .btn.sm:not([hidden]) {
+  min-height: 34px;
+  white-space: normal;
+}
+.app-shell .monitor-display-options {
+  width: min(330px, calc(100vw - 24px));
+  min-width: 0;
+}
+@supports (position-area: block-end) {
+  .app-shell .monitor-display > summary { anchor-name: --monitor-display-trigger; }
+  .app-shell .monitor-display-options {
+    position: fixed;
+    position-anchor: --monitor-display-trigger;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+    inset: auto;
+    margin-block-start: 5px;
+  }
+}
+.app-shell .monitor-display-options label {
+  min-height: 28px;
+  line-height: 1.2;
+}
+.app-shell .monitor-display-options fieldset {
+  min-width: 0;
+  border-block-end: 1px solid var(--border);
+  padding-block-end: 8px;
+}
+.app-shell .monitor-display-options fieldset:last-child {
+  border-block-end: 0;
+  padding-block-end: 0;
+}
+.app-shell :is(.layout-caption, .layout-density > label, .monitor-display-options legend) {
+  color: var(--text-soft);
+  font-size: var(--fs-sm);
+  font-weight: 650;
+}
 .sl-actions-trigger:focus-visible,
 .volume-popover :focus-visible,
 #btnOrganizeCards:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
@@ -64,28 +117,121 @@ body:not(.organizing-cards):not(.is-popout) .card-tools > :not(.card-dense, [dat
   border-color: var(--accent-hi);
   background: var(--raise);
 }
-@media (min-width: 1180px) {
-  .top-actions :is(#btnSettings, #btnAllHeadless, #btnMobileSync, #btnPixToggle),
-  #windowBar :is(.seg-btn, .layout-trigger, #monitorDisplay > summary, #btnGridResetAll, #btnGridMuteAll) {
-    gap: 5px;
-    padding-inline: 7px;
-  }
-  .top-actions :is(.btn-txt, .pix-label),
-  #windowBar :is(.seg-label, .btn-txt) {
-    max-width: none;
-    opacity: 1;
-    transition: none;
-  }
+/* Width changes only at breakpoints. Compact controls keep their accessible names. */
+#windowBar :is(.seg-btn, .grid-tb-btn, .view-mode-select),
+.window-bar-restore .grid-tb-btn {
+  box-sizing: border-box;
+  min-height: 30px;
+  min-width: 30px;
+  padding-inline: 8px;
 }
-@media (max-width: 1179px) {
-  .top-actions :is(#btnSettings, #btnAllHeadless, #btnMobileSync, #btnPixToggle) :is(.btn-txt, .pix-label) {
+#windowBar .view-mode-select { width: max-content; max-width: 100%; }
+#windowBar #btnGridMuteAll { min-width: 12em; }
+#windowBar #btnGridMuteAll .btn-txt { display: inline; }
+#windowBar :is(.layout-menu, .volume-popover) .grid-tb-btn { min-height: 32px; }
+#windowBar .grid-tb-btn:has(> svg):not(:has(.btn-txt)) { justify-content: center; }
+#windowBar .layout-choices .grid-tb-btn {
+  justify-content: stretch;
+  min-height: 49px;
+  padding-inline: 3px;
+  text-align: center;
+  line-height: 1.15;
+}
+#windowBar .layout-summary .grid-tb-btn { justify-content: center; padding-inline: 3px; }
+#windowBar .layout-menu #gridHint:not(:empty) {
+  display: block;
+  min-width: 0;
+}
+#windowBar .layout-trigger::after,
+#windowBar #monitorDisplay > summary::after { content: '▾'; }
+
+@media (max-width: 1280px) {
+  .top-actions :is(#btnSettings, #btnMobileSync, #btnPixToggle) :is(.btn-txt, .pix-label) {
     position: absolute;
     clip-path: inset(50%);
     width: 1px;
     height: 1px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .app-shell .top-actions :is(#btnSettings, #btnMobileSync, #btnPixToggle) {
+    width: 34px;
+    padding: 0;
+    justify-content: center;
   }
   #windowBar .view-mode-buttons { display: none; }
   #windowBar .view-mode-select { display: block; }
+}
+#windowBar .grid-actions-menu {
+  position-area: block-end span-inline-start;
+  justify-self: end;
+  width: min(245px, calc(100vw - 16px));
+  padding: 8px;
+}
+#windowBar .grid-actions-menu .grid-tb-btn { text-align: start; white-space: normal; }
+@media (max-width: 760px) {
+  #windowBar #btnGridMuteAll { min-width: 30px; justify-content: center; }
+  #windowBar #btnGridMuteAll .btn-txt {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+}
+
+/* Give each account a stable footprint across selection and hover. */
+.app-shell .account-tabs {
+  padding: 3px;
+  scroll-padding-inline: 3px;
+}
+.app-shell .account-tabs > .acc-tab-wrap {
+  flex: 1 0 0;
+  min-width: 44px;
+  max-width: 196px;
+}
+.app-shell .account-tabs .acc-tab {
+  box-sizing: border-box;
+  min-height: 34px;
+  overflow: hidden;
+}
+.app-shell .account-tabs .acc-tab .acc-avatar {
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+}
+.app-shell .account-tabs .acc-sprite {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+}
+.app-shell .account-tabs .acc-avatar:not(:has(.acc-sprite:not([hidden]))) {
+  width: 12px;
+  background: transparent;
+}
+.app-shell .account-tabs .acc-meta {
+  display: flex;
+  margin-left: 2px;
+}
+.app-shell .account-tabs .acc-name { max-width: none; }
+.app-shell .account-tabs .acc-tab:focus-visible { outline-offset: -2px; }
+@media (max-width: 1100px) {
+  .app-shell .account-tabs .acc-tab .acc-avatar {
+    width: 9px;
+    height: 9px;
+    background: transparent;
+  }
+  .app-shell .account-tabs .acc-sprite { display: none; }
+  .app-shell .account-tabs .acc-avatar .acc-dot {
+    position: static;
+    width: 9px;
+    height: 9px;
+    border: 0;
+  }
+}
+@media (max-width: 480px) {
+  .app-shell .account-tabs .acc-tab .acc-avatar { display: none; }
+  .app-shell .account-tabs .acc-tab { padding-inline: 4px; }
 }
 
 /* Daily control states shared by account, settings, live and activity tabs. */
@@ -142,68 +288,106 @@ body:not(.organizing-cards):not(.is-popout) .card-tools > :not(.card-dense, [dat
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
-/* Top toolbar: softer labeled actions, quieter utility icons, equal click targets. */
-.app-shell .top-actions > .btn.sm {
-  min-height: 32px;
+/* Use one control height even when a toolbar icon shows a badge or opens a panel. */
+.app-shell .top-actions > .btn.sm,
+.app-shell .top-actions .top-icon {
+  box-sizing: border-box;
+  min-width: 34px;
+  min-height: 34px;
   border-radius: 3px;
 }
+.app-shell .top-actions .top-icon:not(.pix-btn) {
+  width: 34px;
+  padding: 0;
+}
+.app-shell .top-actions .update-btn .btn-label {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
 .app-shell .top-actions > .btn.sm:not(.eco-btn) {
-  border-color: color-mix(in srgb, var(--border-hi) 76%, transparent);
-  background: color-mix(in srgb, var(--tile) 92%, var(--text-strong) 3%);
+  border-color: color-mix(in srgb, var(--border-hi) 62%, var(--border));
+  background: var(--tile);
 }
 .app-shell .top-actions > .btn.sm:not(.eco-btn):hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--accent-hi) 65%, var(--border));
   background: var(--hover);
 }
-.app-shell .top-actions > .eco-btn { min-height: 32px; border-radius: 3px; }
 .app-shell .top-actions .top-icon:not(.pix-btn):not(.has-alerts):not(.has-update):not([aria-expanded="true"]) {
-  width: 32px;
-  min-width: 32px;
-  height: 32px;
-  padding: 0;
-  border-color: color-mix(in srgb, var(--border-hi) 70%, transparent);
-  background: color-mix(in srgb, var(--tile) 88%, transparent);
-  border-radius: 3px;
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-strong) 5%, transparent);
+  border-color: color-mix(in srgb, var(--border-hi) 62%, var(--border));
+  background: var(--tile);
 }
 .app-shell .top-actions .top-icon:not(.pix-btn):is(:hover, :focus-visible) {
   border-color: var(--border-hi);
   background: var(--hover);
 }
-.app-shell .top-actions .top-icon[aria-expanded="true"] {
+.app-shell :is(
+  .top-actions .top-icon[aria-expanded="true"],
+  .wb-group:has(+ .layout-menu:popover-open) .layout-trigger,
+  .monitor-display[open] > summary,
+  [popovertarget="gridVolumePopover"]:has(+ .volume-popover:popover-open),
+  .wv-options-trigger:has(+ .wv-options:popover-open),
+  .sl-actions-trigger:has(+ .sl-actions-menu:popover-open)
+) {
+  color: var(--accent-text);
   border-color: var(--accent-hi);
-  background: color-mix(in srgb, var(--accent) 12%, var(--tile));
+  background: color-mix(in srgb, var(--accent) 14%, var(--tile));
 }
 
-/* Slot controls: make the main action distinct and the two icon actions easier to hit. */
-.app-shell .workspace.mode-grid .wv-slot .wv-bar-actions { gap: 6px; }
-.app-shell .workspace.mode-grid .wv-slot .wv-bar-actions .btn.sm {
-  min-height: 30px;
-  border-radius: 3px;
+/* Keep the account's primary action visible and place secondary actions beside it. */
+.app-shell .wv-bar-actions { gap: 6px; }
+.app-shell .wv-bar-actions > .btn.sm { min-height: 32px; }
+.app-shell .wv-bar-actions > .wv-main-action {
+  min-width: min(112px, 28cqw);
+  justify-content: center;
+  padding-inline: 10px;
 }
-.app-shell .workspace.mode-grid .wv-slot .wv-bar-actions .wv-main-action {
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-strong) 9%, transparent),
-    0 1px 4px color-mix(in srgb, var(--shadow) 35%, transparent);
+.app-shell .wv-bar-actions > :is(.wv-max-toggle, .wv-options-trigger) {
+  flex-basis: 32px;
+  width: 32px;
+  padding: 0;
 }
-.app-shell .workspace.mode-grid .wv-slot .wv-bar-actions :is(.wv-max-toggle, .wv-options-trigger) {
-  min-width: 30px;
-  min-height: 30px;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--tile) 78%, transparent);
-  border-color: color-mix(in srgb, var(--border-hi) 72%, transparent);
+.app-shell .wv-bar-actions > :is(.wv-max-toggle, .wv-options-trigger):not([aria-pressed="true"]):not(:has(+ :popover-open)) {
+  border-color: color-mix(in srgb, var(--border-hi) 62%, var(--border));
+  background: var(--tile);
 }
-.app-shell .workspace.mode-grid .wv-slot .wv-bar-actions :is(.wv-max-toggle, .wv-options-trigger):hover:not(:disabled) {
-  border-color: var(--accent-hi);
-  background: color-mix(in srgb, var(--accent) 14%, var(--hover));
+.app-shell .wv-bar-actions > :is(.wv-max-toggle, .wv-options-trigger):hover:not(:disabled) {
+  border-color: var(--border-hover);
+  background: var(--hover);
 }
 @container wvslot (max-width: 380px) {
-  .app-shell .workspace.mode-grid .wv-slot .wv-bar-actions { gap: 4px; }
-  .app-shell .workspace.mode-grid .wv-slot .wv-bar-actions .btn.sm { min-height: 26px; }
-  .app-shell .workspace.mode-grid .wv-slot .wv-bar-actions :is(.wv-max-toggle, .wv-options-trigger) {
-    min-width: 26px;
-    min-height: 26px;
+  .app-shell .wv-bar-actions { gap: 4px; }
+  .app-shell .wv-bar-actions > .btn.sm { min-height: 30px; }
+  .app-shell .wv-bar-actions > :is(.wv-max-toggle, .wv-options-trigger) {
+    flex-basis: 30px;
+    width: 30px;
   }
+  .app-shell .wv-bar-actions > .wv-main-action { padding-inline: 6px; }
 }
+.app-shell .panels-grid .pcard-actions { flex-wrap: wrap; }
+.app-shell .panels-grid .pcard-actions > .btn {
+  min-height: 30px;
+  min-width: min-content;
+  white-space: normal;
+}
+
+/* Flat frame with a restrained highlight on controls that open menus. */
+.app-shell :is(.sl-cb-btn, .grid-tb-btn, .seg-btn, .wv-options .btn) {
+  border-radius: 3px;
+  font-family: var(--font-display);
+}
+.app-shell :is(.sl-cb-btn, .grid-tb-btn, .wv-options .btn):hover:not(:disabled) {
+  color: var(--text-strong);
+  border-color: var(--border-hover);
+  background-color: var(--hover);
+}
+.app-shell :is(.sl-cb-btn[data-sl-act="reset-session"], #btnGridResetAll):hover:not(:disabled) {
+  color: var(--err-text);
+  border-color: color-mix(in srgb, var(--red) 45%, var(--border-hi));
+}
+.app-shell :is(.acc-tab, .sl-cb-btn):hover:not(:active) { transform: none; }
 
 /* Replace the segmented cut-corner look with one quiet, continuous frame. */
 :root:not([data-fx="off"]) .app-shell :is(
@@ -230,24 +414,9 @@ body:not(.organizing-cards):not(.is-popout) .card-tools > :not(.card-dense, [dat
   transform: translateY(1px);
   box-shadow: inset 0 1px 2px color-mix(in srgb, var(--shadow) 38%, transparent);
 }
-:root:not([data-fx="off"]) .app-shell :is(.card, .wv-slot, .pcard) {
-  corner-shape: round;
-  border-radius: 3px;
-  border-width: 2px;
-  border-color: color-mix(in srgb, var(--fxa, var(--accent-hi)) 54%, var(--border-hi));
-  box-shadow: 0 2px 9px color-mix(in srgb, var(--shadow) 44%, transparent),
-    inset 0 0 0 1px color-mix(in srgb, var(--fxa, var(--accent-hi)) 20%, transparent);
-}
-:root:not([data-fx="off"]) .app-shell .card::before,
-:root:not([data-fx="off"]) .app-shell .card::after { content: none; }
 :root:not([data-fx="off"]) .app-shell :is(.wv-slot, .pcard)[data-acc-color]::before { opacity: .48; }
 :root:not([data-fx="off"]) .app-shell .wv-slot[data-acc-color].slot-active::before,
 :root:not([data-fx="off"]) .app-shell .pcard[data-acc-color]:hover::before { opacity: .62; }
-:root:not([data-fx="off"]) .app-shell .card h3 {
-  corner-shape: round;
-  border-radius: 3px;
-  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--accent-hi) 28%, transparent);
-}
 :root:not([data-fx="off"]) .app-shell .toast-item {
   corner-shape: round;
   border-radius: 3px;

@@ -15,6 +15,8 @@ export const THEME_BACKGROUNDS = Object.freeze({
     cobre: '#191517',
     'meia-noite': '#070a12',
     vulcao: '#110b0c',
+    abissal: '#040e13',
+    eclipse: '#120a16',
 });
 export const DEFAULT_THEME = 'marinho';
 

@@ -22,10 +22,11 @@
     const RUNNING = new Set(['connected', 'bridge']);
     // Colore os dados do Pokémon nas linhas de evento (ouro, potencial, IV, Q, N, nível). Recebe texto cru e devolve HTML seguro.
     const EV_TOKENS = /(Vendido por )([\d.,]+(?:\s?[a-zA-ZçãéÇ]+)?)|\b(P[1-9])\b|\bIV (\d+)|\bQ ([\d.,]+)|\bN ([\d.,]+)|\(Nv (\d+)\)|\b(venceu|perdeu)\b|\(([+-]\d+)\)|(\d+)V (\d+)D/g;
-    function evTextHtml(text) {
+    function evTextHtml(text, showSaleLabel = false) {
         const safe = escapeHtml(text);
         return safe.replace(EV_TOKENS, (m, sold, gold, pot, iv, q, n, lv, res, dl, w, l) => {
-            if (sold) return `<span class="ev-sold" title="${sold}${gold}">${IC('coins', 'ev-coin-ico')}<b class="ev-gold">${gold.replace(/\s*gold\b/i, '')}</b></span>`;
+            if (sold) return `<span class="ev-sold" title="${sold}${gold}">${IC('coins', 'ev-coin-ico')}<b class="ev-gold">${showSaleLabel ? sold + gold : gold.replace(/\s*gold\b/i, '')}</b></span>`;
+            if (showSaleLabel) return m;
             if (pot) return `<b class="ev-pot ev-${pot.toLowerCase()}">${pot}</b>`;
             if (iv) { const v = Number(iv); return `IV <b class="ev-iv ${v >= 160 ? 'top' : v >= 120 ? 'hi' : v >= 80 ? 'mid' : 'lo'}">${iv}</b>`; }
             if (q) return `Q <b class="ev-q">${q}</b>`;
@@ -139,21 +140,23 @@
     // Curva suave: reduz para no máximo 48 pontos (média por faixa) e liga com spline monótona,
     // que não ultrapassa os valores reais. Taxas usam escala local para revelar variações pequenas.
     const SPARK_MAX_POINTS = 48;
-    function sparkSvg(values, cls = '', localScale = false) {
-        let vals = values.filter((v) => Number.isFinite(v));
-        if (vals.length < 2) return `<svg class="spark ${cls} empty" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="26" x2="100" y2="26"/></svg>`;
-        if (vals.length > SPARK_MAX_POINTS) {
-            const step = vals.length / SPARK_MAX_POINTS;
-            vals = Array.from({ length: SPARK_MAX_POINTS }, (_, i) => {
+    function sparkSvg(list, cls, key) {
+        let points = list.filter((p) => Number.isFinite(p[key]));
+        if (points.length < 2) return `<svg class="spark ${cls} empty" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="26" x2="100" y2="26"/></svg>`;
+        const delta = points.at(-1)[key] - points[0][key];
+        if (points.length > SPARK_MAX_POINTS) {
+            const step = points.length / SPARK_MAX_POINTS;
+            points = Array.from({ length: SPARK_MAX_POINTS }, (_, i) => {
                 const from = Math.floor(i * step);
                 const to = Math.max(from + 1, Math.floor((i + 1) * step));
-                const slice = vals.slice(from, to);
-                return slice.reduce((a, b) => a + b, 0) / slice.length;
+                const bucket = points.slice(from, to);
+                return { t: bucket.at(-1).t, from: bucket[0].t, [key]: bucket.reduce((a, p) => a + p[key], 0) / bucket.length };
             });
         }
+        const vals = points.map((p) => p[key]);
         let min = Math.min(0, ...vals);
         let max = Math.max(0, ...vals);
-        if (localScale) {
+        if (key === 'xpRate' || key === 'goldRate') {
             const center = (Math.min(...vals) + Math.max(...vals)) / 2;
             const span = Math.max(Math.max(...vals) - Math.min(...vals), Math.max(Math.abs(center) * 0.0025, 1)) * 1.12;
             min = center - span / 2;
@@ -183,7 +186,18 @@
             const w = dx[i] / 3;
             d += ` C${f(xs[i] + w)},${f(ys[i] + t[i] * w)} ${f(xs[i + 1] - w)},${f(ys[i + 1] - t[i + 1] * w)} ${f(xs[i + 1])},${f(ys[i + 1])}`;
         }
-        return `<svg class="spark ${cls}" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><path class="spark-area" d="${d} L100,28 L0,28 Z"/><path class="spark-line" d="${d}"/></svg>`;
+        const tr = (label) => window.nexoI18n?.t(label) || label;
+        const unit = key === 'xpRate' ? ' XP/h' : key === 'goldRate' ? ' gold/h' : '%';
+        const fmt = (value) => key === 'capPerKill' ? Number(value.toFixed(2)).toLocaleString(document.documentElement.lang || 'pt-BR') : fmtNum(Math.round(value));
+        const change = `${tr('Variação no período')}: ${delta > 0 ? '+' : ''}${fmt(delta)}${key === 'capPerKill' ? ' p.p.' : unit}`;
+        const bins = points.map((p, i) => {
+            const left = i ? (xs[i - 1] + xs[i]) / 2 : 0;
+            const right = i < n - 1 ? (xs[i] + xs[i + 1]) / 2 : 100;
+            const time = p.from && p.from !== p.t ? `${tr('Média das amostras')} ${clockOf(p.from)}–${clockOf(p.t)}` : clockOf(p.t);
+            const label = `${time} · ${fmt(p[key])}${unit}\n${change}`;
+            return `<rect class="spark-hit" x="${f(left)}" y="0" width="${f(right - left)}" height="28"><title>${esc(label)}</title></rect>`;
+        }).join('');
+        return `<svg class="spark ${cls}" viewBox="0 0 100 28" preserveAspectRatio="none" role="img" aria-label="${esc(change)}"><path class="spark-area" d="${d} L100,28 L0,28 Z"/><path class="spark-line" d="${d}"/>${bins}</svg>`;
     }
     function trendOf(acc, key) {
         const list = hist[acc];
@@ -199,7 +213,7 @@
     }
     const historySparks = new WeakMap();
     function historySpark(list, key, tone) {
-        const version = list.at(-1)?.t;
+        const version = `${list.at(-1)?.t}|${document.documentElement.lang}`;
         let cache = historySparks.get(list);
         if (!cache || cache.version !== version) {
             cache = { version, html: new Map() };
@@ -207,8 +221,7 @@
         }
         const id = `${key}:${tone}`;
         if (!cache.html.has(id)) {
-            const localScale = key === 'xpRate' || key === 'goldRate';
-            cache.html.set(id, sparkSvg(list.map((point) => point[key]), tone, localScale));
+            cache.html.set(id, sparkSvg(list, tone, key));
         }
         return cache.html.get(id);
     }
@@ -613,12 +626,12 @@
       <div class="sl-custom-bar">
         <button type="button" class="sl-cb-btn sl-actions-trigger" popovertarget="stage-actions-ACCOUNT" aria-controls="stage-actions-ACCOUNT">Ações do farm</button>
         <div class="sl-actions-menu" id="stage-actions-ACCOUNT" popover="auto" role="group" aria-label="Ações do farm">
-        <button type="button" class="sl-cb-btn" data-sl-act="restock" title="Repor bolas, poções e revives">${IC('cart')}Repor</button>
-        <button type="button" class="sl-cb-btn" data-sl-act="center" title="Ir ao Centro Pokémon">${IC('hospital')}Centro</button>
-        <button type="button" class="sl-cb-btn" data-sl-act="prey" title="Rolar ou escolher Prey">${IC('crosshair')}Prey</button>
-        <button type="button" class="sl-cb-btn" data-sl-act="reset-session" title="Zerar sessão do Hub e do jogo, capturas e eventos desta conta">${IC('trash')}Zerar</button>
-        <button type="button" class="sl-cb-btn" data-sl-opt="swap" aria-pressed="false" title="Inverte Eventos e Buffs/Drops de lado">${IC('refresh')}Inverter</button>
-        <button type="button" class="sl-cb-btn" data-sl-opt="stack" aria-pressed="false" title="Alterna entre 2 colunas ou 1 coluna">${IC('columns')}1 col.</button>
+          <button type="button" class="sl-cb-btn" data-sl-act="restock" title="Repor bolas, poções e revives" autofocus>${IC('cart')}Repor itens</button>
+          <button type="button" class="sl-cb-btn" data-sl-act="center">${IC('hospital')}Ir ao Centro Pokémon</button>
+          <button type="button" class="sl-cb-btn" data-sl-act="prey" title="Rolar ou escolher Prey">${IC('crosshair')}Rolar Prey</button>
+          <button type="button" class="sl-cb-btn" data-sl-opt="swap" aria-pressed="false">${IC('refresh')}Inverter eventos e buffs</button>
+          <button type="button" class="sl-cb-btn" data-sl-opt="stack" aria-pressed="false">${IC('columns')}Usar uma coluna</button>
+          <button type="button" class="sl-cb-btn" data-sl-act="reset-session" title="Zerar sessão do Hub e do jogo, capturas e eventos desta conta">${IC('trash')}Zerar sessão</button>
         </div>
       </div>
       <div class="sl-hero">
@@ -646,13 +659,13 @@
           <ul class="sl-events" tabindex="0" aria-label="Eventos recentes"></ul>
         </div>
         <div class="sl-col sl-side">
-          <div class="sl-ev-head"><h4>${IC('tv')}Buffs das lives</h4><div class="bview-seg" role="radiogroup" aria-label="Como mostrar os buffs"><button type="button" data-bview-pick="flat" role="radio">Flat</button><button type="button" data-bview-pick="detalhe" role="radio">Detalhado</button></div></div>
+          <div class="sl-ev-head"><h4>${IC('tv')}Buffs das lives</h4><div class="bview-seg" role="radiogroup" aria-label="Como mostrar os buffs"><button type="button" data-bview-pick="flat" role="radio">Resumo</button><button type="button" data-bview-pick="detalhe" role="radio">Detalhado</button></div></div>
           <div class="sl-buffs"></div>
           <h4>${IC('package')}Drops da sessão</h4>
           <div class="sl-drops"></div>
         </div>
       </div>`;
-    // Flat ou detalhado: a mesma escolha vale para Visão geral, aba Lives e tela grande.
+    // A escolha vale para Visão geral, aba Lives e tela grande.
     let buffView = LS.get('nexo.buffView', 'flat') === 'detalhe' ? 'detalhe' : 'flat';
     document.documentElement.dataset.buffView = buffView;
     document.addEventListener('click', (ev) => {
@@ -689,10 +702,20 @@
         const ts = Number(entry.ts) || 0;
         return `<li class="ev ${esc(vKind)}" data-acc="${acc}" data-acc-color="${esc(color)}" data-event-time="${ts}">${IC(icon)}<span class="ev-latest-label">Mais recente</span><span class="ev-text" title="${esc(cleanText)}">${evTextHtml(line)}</span><time>${ts ? clockOf(ts) : '–'}</time></li>`;
     }
+    function closeStageActions(menu, closeSlotMenu = false) {
+        if (!menu?.hidePopover) return;
+        const slotMenu = menu.closest('.wv-slot')?.querySelector('.wv-options:popover-open');
+        menu.hidePopover();
+        if (closeSlotMenu) slotMenu?.hidePopover();
+        const trigger = slotMenu
+            ? (closeSlotMenu ? slotMenu.previousElementSibling : slotMenu.querySelector('.sl-compact-actions'))
+            : menu.previousElementSibling;
+        trigger?.focus();
+    }
     document.addEventListener('click', (ev) => {
         const slAct = ev.target.closest?.('[data-sl-act]');
         if (slAct) {
-            slAct.closest('.sl-actions-menu')?.hidePopover();
+            closeStageActions(slAct.closest('.sl-actions-menu'), true);
             const stageEl = slAct.closest('[id^="stageLive-"]');
             const acc = Number(stageEl?.id?.replace('stageLive-', '') || activeAccount);
             const act = slAct.dataset.slAct;
@@ -704,7 +727,7 @@
         }
         const slOpt = ev.target.closest?.('[data-sl-opt]');
         if (slOpt) {
-            slOpt.closest('.sl-actions-menu')?.hidePopover();
+            closeStageActions(slOpt.closest('.sl-actions-menu'), true);
             if (slOpt.dataset.slOpt === 'swap') stagePrefs.swapped = !stagePrefs.swapped;
             else if (slOpt.dataset.slOpt === 'stack') stagePrefs.stacked = !stagePrefs.stacked;
             LS.set('nexo.stagePrefs', stagePrefs);
@@ -752,6 +775,12 @@
         if (!host.dataset.built) {
             host.dataset.built = '1';
             host.innerHTML = STAGE_HTML.replaceAll('stage-actions-ACCOUNT', `stage-actions-${acc}`);
+            host.querySelector('.sl-actions-menu').addEventListener('keydown', (ev) => {
+                if (ev.key !== 'Escape') return;
+                ev.preventDefault();
+                ev.stopPropagation();
+                closeStageActions(ev.currentTarget);
+            });
             const slotOptions = $(`wv-options-${acc}`);
             if (slotOptions && !slotOptions.querySelector('.sl-compact-actions')) {
                 const trigger = host.querySelector('.sl-actions-trigger').cloneNode(true);
@@ -1141,7 +1170,8 @@
         const sprite = card?.sprite ? `<img src="${esc(card.sprite)}" alt="" />` : IC(meta.icon || KIND_ICON[kind] || 'info');
         const body = card ? `${escapeHtml(card.name || '')}${card.level ? ` Nv ${card.level}` : ''}` : escapeHtml(meta.cleanText || text);
         const headLabel = meta.cat === 'live' ? `Conta ${acc} · Live` : String(title || `Conta ${acc}`).split(' · ')[0];
-        item.innerHTML = `${sprite}<span class="st-text"><b>${escapeHtml(headLabel)}</b><span>${body}</span></span>${onClick && actionLabel ? `<button type="button" class="st-act">${escapeHtml(actionLabel)}</button>` : ''}`;
+        const sale = card?.sold && text ? `<span class="toast-sale">${IC('coins')}<span>${escapeHtml(text)}</span></span>` : '';
+        item.innerHTML = `${sprite}<span class="st-text"><b>${escapeHtml(headLabel)}</b><span>${body}</span>${sale}</span>${onClick && actionLabel ? `<button type="button" class="st-act">${escapeHtml(actionLabel)}</button>` : ''}`;
         const life = kind === 'shiny' ? 9000 : 6000;
         const kill = () => { item.classList.add('out'); setTimeout(() => item.remove(), 220); };
         item.addEventListener('click', () => {
@@ -1172,6 +1202,8 @@
     // Pendências (aba "Precisa de você"): o prefixo da chave diz o tipo
     const BELL_NEED_KINDS = [
         ['mw', 'Avisos de modo e configuração'],
+        ['session', 'Sessão precisa de reconexão'],
+        ['farm', 'Avisos importantes do farm'],
         ['err', 'Conta com erro'],
         ['pause', 'Conta pausada'],
         ['chest', 'Caixinha +50 liberada'],
@@ -1214,15 +1246,21 @@
     let bellAccFilter = 0; // 0 = todas as contas
     let bellCfgOpen = false;
     let saveFeedTimer = null;
+    const pendingFarmAlert = (r) => !r.read && !bellNeedOff.includes('farm') && r.event === 'accWarn' && ['connections', 'automation'].includes(r.section);
+    const limitedBellFeed = (max) => {
+        const pending = bellFeed.filter(pendingFarmAlert).slice(0, max);
+        return [...pending, ...bellFeed.filter((r) => !pendingFarmAlert(r)).slice(0, max - pending.length)]
+            .sort((a, b) => b.id - a.id);
+    };
     function saveBellFeed() {
         if (saveFeedTimer) return;
         saveFeedTimer = setTimeout(() => {
             saveFeedTimer = null;
-            LS.set(BELL_FEED_KEY, bellFeed.slice(0, 60));
+            LS.set(BELL_FEED_KEY, limitedBellFeed(60));
         }, 1000);
     }
     const bellFeedText = (r) => (r.event === 'capture' ? `+${r.count} captura${r.count > 1 ? 's' : ''}` : String(r.text || ''));
-    function pushBell({ event, account, text = '', count = 1, ts = Date.now() }) {
+    function pushBell({ event, account, text = '', count = 1, ts = Date.now(), farmAlert }) {
         if (POPOUT || !BELL_EVENTS[event] || !bellOn(event)) return;
         const acc = ACCOUNTS.includes(Number(account)) ? Number(account) : 0;
         const n = Math.max(1, Math.floor(Number(count)) || 1);
@@ -1239,18 +1277,28 @@
                 return;
             }
         }
-        bellFeed.unshift({ id: ++bellSeq, ts, acc, event, text: String(text).slice(0, 300), count: n, read: false });
-        if (bellFeed.length > BELL_FEED_MAX) bellFeed.length = BELL_FEED_MAX;
+        const row = { id: ++bellSeq, ts, acc, event, text: String(text).slice(0, 300), count: n, read: false };
+        if (acc && event === 'accWarn' && ['connections', 'automation'].includes(farmAlert?.section)) {
+            row.section = farmAlert.section;
+            const repeated = bellFeed.findIndex((r) => pendingFarmAlert(r) && r.acc === acc && r.section === row.section && r.text === row.text);
+            if (repeated >= 0) bellFeed.splice(repeated, 1);
+        }
+        bellFeed.unshift(row);
+        if (bellFeed.length > BELL_FEED_MAX) bellFeed = limitedBellFeed(BELL_FEED_MAX);
         saveBellFeed();
+        return row;
     }
     function bellFromMain(d = {}) {
-        pushBell(d);
+        const row = pushBell(d);
         renderBell();
         if (d.farmAlert && soundCfg?.events?.accWarn?.toast !== false) {
             const acc = Number(d.account);
             showToast({
                 kind: 'warn', account: acc, title: 'Aviso da conta', text: d.text,
-                actionLabel: 'Configurações', onClick: () => openSettings(d.farmAlert.section, acc),
+                actionLabel: 'Configurações', onClick: () => {
+                    if (row && pendingFarmAlert(row)) dismissBell([`farm:${row.id}`]);
+                    openSettings(d.farmAlert.section, acc);
+                },
             });
         }
     }
@@ -1259,10 +1307,10 @@
         pushBell(d);
         renderBell();
     }
-    const unreadOf = (acc) => bellFeed.filter((r) => !r.read && (!acc || r.acc === acc)).length;
+    const unreadOf = (acc) => bellFeed.filter((r) => !r.read && !pendingFarmAlert(r) && (!acc || r.acc === acc)).length;
     function markBellRead(acc = 0) {
         let changed = false;
-        for (const r of bellFeed) if (!r.read && (!acc || r.acc === acc)) { r.read = true; changed = true; }
+        for (const r of bellFeed) if (!r.read && !pendingFarmAlert(r) && (!acc || r.acc === acc)) { r.read = true; changed = true; }
         if (changed) saveBellFeed();
         return changed;
     }
@@ -1274,25 +1322,34 @@
             const s = snapshots[acc];
             if (!s) continue;
             const who = `Conta ${acc} · ${nickOf(acc)}`;
+            const reconnect = accountConnectionAction(s)?.reconnect;
+            if (reconnect) {
+                items.push({
+                    key: `session:${acc}:${s.session?.exp || s.lastError || ''}`, sev: 'danger', icon: 'link', acc,
+                    title: 'Sessão precisa de reconexão',
+                    actions: [['Abrir conexões', () => openBellSettings('connections', acc)]],
+                });
+            }
             for (const w of s.modeWarnings || []) {
+                if (reconnect && ['session-expired', 'session-unreadable'].includes(w.code)) continue;
                 items.push({
                     key: `mw:${acc}:${w.code}`, sev: w.severity === 'danger' ? 'danger' : 'warn', icon: 'alert', acc,
                     title: w.title, text: `${who}. ${w.detail || ''}`,
                     actions: w.fixConfig ? [['Corrigir', () => void applyConfigTo(acc, w.fixConfig)]] : [['Ver conta', () => goAccount(acc, 'overview')]],
                 });
             }
-            if (s.status === 'error') {
+            if (s.status === 'error' && !reconnect) {
                 items.push({
                     key: `err:${acc}:${s.lastError || ''}`, sev: 'danger', icon: 'x', acc,
                     title: 'Conta com erro', text: `${who}. ${s.lastError || 'Veja o registro para detalhes.'}`,
                     actions: [['Iniciar de novo', () => void sendAction('start', {}, acc)], ['Ver registro', () => goAccount(acc, 'activity')]],
                 });
             }
-            if (s.status === 'paused' && s.session) {
+            if (s.status === 'paused' && s.session && !reconnect) {
                 items.push({
                     key: `pause:${acc}:${s.stats?.startedAt || ''}`, sev: 'warn', icon: 'pause', acc,
                     title: 'Conta pausada', text: `${who} não está farmando.`,
-                    actions: [['Retomar', () => void sendAction('start', {}, acc)]],
+                    actions: [['Retomar', () => void sendAction('start', {}, acc)], ['Ver conta', () => goAccount(acc, 'overview')]],
                 });
             }
             if (s.config?.liveAutoClaimChest === false) {
@@ -1328,7 +1385,18 @@
                 actions: [['Ver atualização', () => $('btnUpdateToggle')?.click()]],
             });
         }
-        return items.filter((it) => !dismissed[it.key] && !bellNeedOff.includes(String(it.key).split(':')[0]));
+        for (const row of bellFeed.filter(pendingFarmAlert)) {
+            items.push({
+                key: `farm:${row.id}`, sev: 'danger', icon: 'alert', acc: row.acc, title: 'Aviso importante do farm', text: row.text,
+                actions: [[row.section === 'connections' ? 'Abrir conexões' : 'Abrir automação', () => openBellSettings(row.section, row.acc)]],
+            });
+        }
+        return items.filter((it) => !dismissed[it.key] && !bellNeedOff.includes(String(it.key).split(':')[0]))
+            .sort((a, b) => Number(b.sev === 'danger') - Number(a.sev === 'danger'));
+    }
+    function openBellSettings(section, acc) {
+        setPopover('bell', false);
+        openSettings(section, acc);
     }
     function goAccount(acc, tab) {
         selectAccount(acc);
@@ -1354,7 +1422,7 @@
             const acts = (it.actions || []).map(([label], ai) => `<button type="button" class="btn sm" data-bell="${idx}" data-bell-act="${ai}">${escapeHtml(label)}</button>`).join('');
             return `<li class="bell-item ${it.sev}"${hasAcc ? ` data-acc="${it.acc}" data-acc-color="${esc(accColor)}"` : ''}>
                 <span class="bell-ico">${IC(it.icon)}</span>
-                <div class="bell-body">${hasAcc ? bellAccPill(it.acc) : ''}<b>${escapeHtml(it.title)}</b><span>${escapeHtml(bodyTxt)}</span>
+                <div class="bell-body">${hasAcc ? bellAccPill(it.acc) : ''}<b>${escapeHtml(it.title)}</b>${bodyTxt ? `<span>${escapeHtml(bodyTxt)}</span>` : ''}
                   ${acts ? `<div class="bell-acts">${acts}</div>` : ''}
                 </div>
                 <button type="button" class="bell-x" data-bell-dismiss="${idx}" title="Dispensar" aria-label="Dispensar aviso">${IC('x')}</button>
@@ -1464,7 +1532,12 @@
     }
     function dismissBell(keys) {
         const now = Date.now();
-        for (const k of keys) dismissed[k] = now;
+        for (const k of keys) {
+            if (k.startsWith('farm:')) {
+                const row = bellFeed.find((r) => r.id === Number(k.slice(5)));
+                if (row) { row.read = true; saveBellFeed(); }
+            } else dismissed[k] = now;
+        }
         LS.set(DISMISS_KEY, dismissed);
         lastBellSig = '';
         renderBell();
@@ -1718,7 +1791,7 @@
         const english = document.documentElement.lang?.startsWith('en');
         const hl = (t) => {
             const safe = escapeHtml(t);
-            if (!q) return safe;
+            if (!q) return evTextHtml(t, true);
             const i = safe.toLowerCase().indexOf(escapeHtml(q));
             if (i < 0) return safe;
             return `${safe.slice(0, i)}<mark>${safe.slice(i, i + escapeHtml(q).length)}</mark>${safe.slice(i + escapeHtml(q).length)}`;
@@ -2712,7 +2785,8 @@
             if (e.ts <= since || e.event === 'shinyCaught' || e.event === 'shinyMiss') continue;
             const cat = awayCatOf(e);
             if (!cat || !cats[cat]) continue;
-            highlights.push({ ts: e.ts, cls: e.kind, icon: KIND_ICON[e.kind] || 'info', html: `<span>${escapeHtml(e.text || e.title)}${e.account ? ` · Conta ${e.account}` : ''}</span>` });
+            const detail = e.text || e.card?.name || e.title;
+            highlights.push({ ts: e.ts, cls: e.kind, icon: KIND_ICON[e.kind] || 'info', html: `<span>${escapeHtml(detail)}${e.account ? ` · Conta ${e.account}` : ''}</span>` });
         }
         if (!rows.length && !highlights.length && !$('hubOverlay')?.classList.contains('ov-away')) return;
         highlights.sort((a, b) => b.ts - a.ts);
@@ -3051,7 +3125,8 @@
         const uiDensity = window.nexoIcons?.getUiDensity?.() || 'padrao';
         if ($('uiDensity') && $('uiDensity').value !== uiDensity) $('uiDensity').value = uiDensity;
         const bg = window.nexoIcons?.getBackdrop?.() || 'liso';
-        document.querySelectorAll('[data-bg-pick]').forEach((b) => b.setAttribute('aria-checked', b.dataset.bgPick === bg ? 'true' : 'false'));
+        const bgPick = window.nexoIcons?.getBackdropPick?.() || bg;
+        document.querySelectorAll('[data-bg-pick]').forEach((b) => b.setAttribute('aria-checked', b.dataset.bgPick === bgPick ? 'true' : 'false'));
         $('bgCustom')?.classList.toggle('hidden', bg !== 'custom');
         $('bgIntSeg')?.classList.toggle('hidden', bg === 'liso');
         const bgi = window.nexoIcons?.getBackdropIntensity?.() || 'medio';
@@ -3202,7 +3277,7 @@
             if (!extra) {
                 extra = document.createElement('div');
                 extra.className = 'pcard-extra';
-                extra.innerHTML = '<div class="pcard-spark"></div><div class="pcard-sec-title" title="Quanto de cada buff das lives já foi assistido, perto da meta">Buffs das lives</div><div class="pcard-buffs"></div><div class="pcard-sec-title">Eventos recentes</div><ul class="pcard-events"></ul>';
+                extra.innerHTML = '<div class="pcard-sec-title">Eventos recentes</div><ul class="pcard-events" aria-label="Eventos recentes"></ul><div class="pcard-sec-title">Buffs das lives</div><div class="pcard-buffs"></div>';
                 card.querySelector('.pcard-drops')?.after(extra);
                 const panelBtn = card.querySelector('[data-pc-act="panel"]');
                 if (panelBtn && !panelBtn.dataset.icon) { panelBtn.dataset.icon = 'panel'; window.nexoIcons?.hydrate(card); }
@@ -3210,13 +3285,16 @@
                 if (gameBtn && !gameBtn.dataset.icon) { gameBtn.dataset.icon = 'gamepad'; window.nexoIcons?.hydrate(card); }
             }
             const list = hist[acc];
-            const spark = extra.querySelector('.pcard-spark');
             const pGoldRate = Number(list[list.length - 1]?.goldRate ?? snapshots[acc]?.stats?.netGoldPerHour ?? 0);
             const pGoldTone = pGoldRate < 0 ? 'neg' : 'gold';
-            const sparkSig = `${list.length}|${list[list.length - 1]?.t || 0}|${pGoldTone}`;
-            if (!stagePrefs.hidden.includes('graphs') && spark.dataset.sig !== sparkSig) {
-                spark.dataset.sig = sparkSig;
-                spark.innerHTML = accountChartsHtml(list, pGoldRate);
+            const sparkSig = `${list.length}|${list[list.length - 1]?.t || 0}|${pGoldTone}|${document.documentElement.lang}`;
+            if (!stagePrefs.hidden.includes('graphs')) {
+                for (const [key, tone] of [['xpRate', 'xp'], ['goldRate', pGoldTone], ['capPerKill', 'catch']]) {
+                    const spark = card.querySelector(`[data-pcard-spark="${key}"]`);
+                    if (!spark || spark.dataset.sig === sparkSig) continue;
+                    spark.dataset.sig = sparkSig;
+                    spark.innerHTML = historySpark(list, key, tone);
+                }
             }
             const buffs = stagePrefs.hidden.includes('buffs') ? '' : flatBuffsHtml(acc, { mini: true });
             const bbox = extra.querySelector('.pcard-buffs');
@@ -3230,10 +3308,11 @@
             const sig = `${accColor}|${evFilter.join(',')}|${evs.map((e) => e.id).join(',')}|${Math.floor(Date.now() / 30_000)}`;
             if (ul.dataset.sig !== sig) {
                 ul.dataset.sig = sig;
+                ul.tabIndex = evs.length ? 0 : -1;
                 ul.innerHTML = evs.map((e) => {
                     const meta = classifyLogEntry(e);
                     return `<li class="ev ${esc(meta.vKind)}" data-acc="${acc}" data-acc-color="${esc(accColor)}">${IC(meta.icon)}<span class="ev-text">${evTextHtml(meta.cleanText)}</span><time>${relTime(e.ts)}</time></li>`;
-                }).join('') || '<li class="ev empty">Nenhum evento dos tipos selecionados.</li>';
+                }).join('') || '<li class="ev empty">Sem eventos recentes</li>';
             }
         }
     }
@@ -4661,7 +4740,8 @@
                 if (r) {
                     r.read = true;
                     saveBellFeed();
-                    if (ACCOUNTS.includes(r.acc)) goAccount(r.acc, 'activity');
+                    if (ACCOUNTS.includes(r.acc) && ['connections', 'automation'].includes(r.section)) openBellSettings(r.section, r.acc);
+                    else if (ACCOUNTS.includes(r.acc)) goAccount(r.acc, 'activity');
                     else { lastBellSig = ''; renderBell(); }
                 }
                 return;

@@ -180,6 +180,8 @@
                 <button type="button" class="swatch theme-sw" data-theme-pick="cobre" role="radio" title="Tema Cobre" aria-label="Tema Cobre">Cobre</button>
                 <button type="button" class="swatch theme-sw" data-theme-pick="meia-noite" role="radio" title="Tema Meia-Noite" aria-label="Tema Meia-Noite">Meia-Noite</button>
                 <button type="button" class="swatch theme-sw" data-theme-pick="vulcao" role="radio" title="Tema Vulcão" aria-label="Tema Vulcão">Vulcão</button>
+                <button type="button" class="swatch theme-sw" data-theme-pick="abissal" role="radio" title="Tema Abissal" aria-label="Tema Abissal">Abissal</button>
+                <button type="button" class="swatch theme-sw" data-theme-pick="eclipse" role="radio" title="Tema Eclipse" aria-label="Tema Eclipse">Eclipse</button>
               </div>
               <label class="habitat-setting">Efeitos visuais
                 <select id="fxMode" title="Brilhos, bordas, camadas dos fundos e animações. Desligados deixa o visual simples e mais leve.">
@@ -260,12 +262,15 @@
             <div class="menu-sec hidden" id="settingsBackdrop">
               <div class="menu-label" data-icon="sparkles">Fundo</div>
               <div class="bg-grid" id="bgSwatches" role="radiogroup" aria-label="Fundo">
+                <button type="button" class="bg-sw" data-bg-pick="tema" role="radio" title="Usar o fundo do tema">Do tema</button>
                 <button type="button" class="bg-sw" data-bg-pick="liso" role="radio" title="Liso: só as cores do tema">Liso</button>
                 <button type="button" class="bg-sw" data-bg-pick="aurora" role="radio" title="Aurora">Aurora</button>
                 <button type="button" class="bg-sw" data-bg-pick="nebulosa" role="radio" title="Nebulosa">Nebulosa</button>
                 <button type="button" class="bg-sw" data-bg-pick="crepusculo" role="radio" title="Crepúsculo">Crepúsculo</button>
                 <button type="button" class="bg-sw" data-bg-pick="oceano" role="radio" title="Oceano">Oceano</button>
                 <button type="button" class="bg-sw" data-bg-pick="estrelas" role="radio" title="Estrelas">Estrelas</button>
+                <button type="button" class="bg-sw" data-bg-pick="abissal" role="radio" title="Abissal">Abissal</button>
+                <button type="button" class="bg-sw" data-bg-pick="eclipse" role="radio" title="Eclipse">Eclipse</button>
                 <button type="button" class="bg-sw" data-bg-pick="custom" role="radio" title="Escolha as suas cores">Seu</button>
               </div>
               <div class="bg-group">Tipos de Pokémon</div>
@@ -300,7 +305,10 @@
                 <button type="button" data-bgint-pick="medio" role="radio">Médio</button>
                 <button type="button" data-bgint-pick="forte" role="radio">Forte</button>
               </div>
-              <div class="menu-hint">O fundo combina com o tema acima e continua sempre escuro.</div>
+              <figure class="backdrop-preview">
+                <figcaption>Prévia do fundo</figcaption>
+                <div class="backdrop-preview-card"><strong>Conta 1</strong><span>Desempenho do farm</span></div>
+              </figure>
             </div>
             <div class="menu-sec hidden" id="settingsDisplay">
               <div class="menu-label" data-icon="hud">Barra sobre o jogo</div>
@@ -452,7 +460,6 @@
         <span class="grid-tb-chips" id="gridHiddenChips"></span>
       </div>
       <div class="wb-group wb-end" data-wb="grid">
-        <button type="button" class="grid-tb-btn" id="btnGridResetAll" data-icon="trash" title="Zerar sessão do Hub e do jogo, capturas e eventos de todas as 4 contas"><span class="btn-txt">Zerar todas</span></button>
         <button type="button" class="grid-tb-btn" popovertarget="gridVolumePopover" data-icon="volume" aria-label="Volume do jogo" title="Volume do jogo"></button>
         <div class="volume-popover" id="gridVolumePopover" popover="auto">
           <label for="gridGameVolume">Volume do jogo</label>
@@ -460,6 +467,10 @@
           <span class="grid-vol-val" id="gridGameVolumeVal">100%</span>
         </div>
         <button type="button" class="grid-tb-btn" id="btnGridMuteAll" title="Silencia ou liga o som de todas as telas de jogo"><span class="btn-txt">Silenciar todas</span></button>
+        <button type="button" class="grid-tb-btn" popovertarget="gridActionsMenu" data-icon="more" title="Ações da Grade" aria-label="Ações da Grade"></button>
+        <div class="layout-menu grid-actions-menu" id="gridActionsMenu" popover="auto" role="group" aria-label="Ações da Grade">
+          <button type="button" class="grid-tb-btn" id="btnGridResetAll" data-icon="trash">Zerar sessão das quatro contas</button>
+        </div>
       </div>
     </div>
 
@@ -535,7 +546,7 @@
           <div id="tab-overview" class="tab-panel">
             <div class="mode-warn-banner hidden" id="modeWarnBanner" role="alert"></div>
             <div class="card" data-card="poke">
-              <h3>Pokémon ativo</h3>
+              <h3><span data-icon="pokeball" aria-hidden="true"></span>Pokémon ativo</h3>
               <div class="poke-row">
                 <div class="poke-sprite" id="pokeSprite">?</div>
                 <div class="u-flex-1">
@@ -555,7 +566,7 @@
 
             <div class="card" data-card="perf">
               <div class="card-head-row">
-                <h3>Desempenho e eficiência</h3>
+                <h3><span data-icon="activity" aria-hidden="true"></span>Desempenho e eficiência</h3>
                 <button type="button" class="btn sm" id="btnResetStats" title="Zerar sessão do Hub e do jogo, capturas do jogo e eventos desta conta">Zerar sessão</button>
               </div>
               <div class="hero-kpis" id="heroKpis"></div>
@@ -587,8 +598,8 @@
 
             <div class="card" data-card="buffs" id="ovBuffsCard">
               <div class="card-head-row">
-                <h3>Buffs das lives</h3>
-                <div class="bview-seg" role="radiogroup" aria-label="Como mostrar os buffs" data-resumo="hide"><button type="button" data-bview-pick="flat" role="radio">Flat</button><button type="button" data-bview-pick="detalhe" role="radio">Detalhado</button></div>
+                <h3><span data-icon="zap" aria-hidden="true"></span>Buffs das lives</h3>
+                <div class="bview-seg" role="radiogroup" aria-label="Como mostrar os buffs" data-resumo="hide"><button type="button" data-bview-pick="flat" role="radio">Resumo</button><button type="button" data-bview-pick="detalhe" role="radio">Detalhado</button></div>
                 <button type="button" class="btn sm" id="btnOvGoLives" title="Abrir a aba Lives com canais e o gestor de buffs">Ver lives</button>
               </div>
               <div class="lb-box" id="ovBuffs"><span class="hint-text">Conecte a conta para ver os buffs.</span></div>
@@ -597,7 +608,7 @@
 
             <div class="card collection-card" id="collectionCard" data-card="collection">
               <div class="card-head-row">
-                <h3>Pokédex &amp; Top Catch</h3>
+                <h3><span data-icon="trophy" aria-hidden="true"></span>Pokédex &amp; Top Catch</h3>
                 <div class="col-head-tools">
                   <span class="col-mode-pill" id="colModePill" title="Objetivo de coleção. Muda em Automação, no card Hunt e objetivo"></span>
                   <span class="tc-timer-pill" id="tcTimer" title="Tempo restante da semana atual do evento Top Catch (reseta domingo 00h Brasília)">Sem dados</span>
@@ -837,7 +848,7 @@
             </div>
 
             <div class="card" id="captureCard" data-card="capture" data-config-group="farm">
-              <h3>Captura e cura</h3>
+              <h3><span data-icon="pokeball" aria-hidden="true"></span>Captura e cura</h3>
               <div class="cfg-zone">
                 <div class="toggle-list">
                   <label class="toggle-item with-sub"><input type="checkbox" id="cCaidos" /><span class="toggle-copy"><span>Capturar Pokémon caídos</span><span class="toggle-sub">O shiny é sorteado no arremesso: toda bola jogada é uma chance (funciona também no Modo Economia do jogo com 0% GPU)</span></span></label>
@@ -883,7 +894,7 @@
             </div>
 
             <div class="card" id="buyCard" data-card="buy" data-config-group="purchases">
-              <h3>Compras e reservas</h3>
+              <h3><span data-icon="coins" aria-hidden="true"></span>Compras e reservas</h3>
               <div class="cfg-zone">
                 <div class="toggle-list">
                   <label class="toggle-item"><input type="checkbox" id="cRestock" /> Repor itens no mercado</label>
@@ -919,7 +930,7 @@
             </div>
 
             <div class="card" id="dailyCard" data-card="daily" data-config-group="routines">
-              <h3>Rotinas diárias e ovos</h3>
+              <h3><span data-icon="clock" aria-hidden="true"></span>Rotinas diárias e ovos</h3>
               <div class="cfg-zone">
                 <div class="toggle-list">
                   <label class="toggle-item"><input type="checkbox" id="cPass" /> Resgatar o passe diário</label>
@@ -988,7 +999,7 @@
             </div>
 
             <div class="card" id="teamCard" data-card="team" data-config-group="team">
-              <h3>Equipe e PvP</h3>
+              <h3><span data-icon="swords" aria-hidden="true"></span>Equipe e PvP</h3>
               <div class="cfg-zone">
                 <div class="cfg-group-title" data-resumo="hide">Equipe</div>
                 <div class="toggle-list">
@@ -1016,7 +1027,7 @@
             </div>
 
             <div class="card" id="econCard" data-card="econ" data-config-group="economy">
-              <h3>Otimização e economia</h3>
+              <h3><span data-icon="sliders" aria-hidden="true"></span>Otimização e economia</h3>
               <div class="cfg-zone">
                 <div class="toggle-list">
                   <label class="toggle-item"><input type="checkbox" id="cAutoSacrificeRedeem" /> Resgatar barra de Sacrifício automaticamente</label>
@@ -1914,7 +1925,7 @@
           <!-- CONEXÕES -->
           <div id="tab-connections" class="tab-panel hidden">
             <div class="card" id="settingsConnections" data-card="conn">
-              <h3>Contas vinculadas</h3>
+              <h3><span data-icon="link" aria-hidden="true"></span>Contas vinculadas</h3>
               <div class="field u-mb-sm" data-resumo="hide">
                 <label for="cBrowserProfile">Perfil externo do Chrome, Edge ou Brave (opcional)</label>
                 <select id="cBrowserProfile"></select>
@@ -1983,7 +1994,7 @@
                 <span class="hint-text" id="liveAccessNote"></span>
                 <button type="button" class="btn sm" data-open-settings="connections" id="liveAccessAction" hidden>Contas e conexões</button>
               </div>
-              <div class="bview-row" data-resumo="hide"><div class="bview-seg" role="radiogroup" aria-label="Como mostrar os buffs"><button type="button" data-bview-pick="flat" role="radio">Flat</button><button type="button" data-bview-pick="detalhe" role="radio">Detalhado</button></div></div>
+              <div class="bview-row" data-resumo="hide"><div class="bview-seg" role="radiogroup" aria-label="Como mostrar os buffs"><button type="button" data-bview-pick="flat" role="radio">Resumo</button><button type="button" data-bview-pick="detalhe" role="radio">Detalhado</button></div></div>
               <div class="buff-manager" id="buffManager"></div>
               <div class="pbuffs-host" id="buffFlat"></div>
             </div>
@@ -2003,7 +2014,7 @@
           <div id="tab-activity" class="tab-panel hidden">
             <div class="card" data-card="activityLog">
               <div class="activity-head">
-                <h3>Registro de eventos</h3>
+                <h3><span data-icon="activity" aria-hidden="true"></span>Registro de eventos</h3>
                 <button type="button" class="link-btn" data-open-settings="notifications" aria-haspopup="dialog">Configurar notificações</button>
               </div>
               <div class="log-view" id="logViewMain" data-log-view="main"></div>
@@ -2029,8 +2040,8 @@
               <span class="wv-hunt" id="slotHunt-1"></span>
             </div>
             <div class="wv-bar-actions">
-              <button type="button" class="btn sm icon-btn grid-only wv-max-toggle" data-slot-act="max" data-slot="1" title="Maximizar tela" aria-label="Maximizar tela da Conta 1" aria-pressed="false" data-icon="maximize"></button>
               <button type="button" class="btn sm primary wv-main-action" data-slot-act="primary" data-slot="1">Conectar conta</button>
+              <button type="button" class="btn sm icon-btn grid-only wv-max-toggle" data-slot-act="max" data-slot="1" title="Maximizar tela" aria-label="Maximizar tela da Conta 1" aria-pressed="false" data-icon="maximize"></button>
               <button type="button" class="btn sm icon-btn wv-options-trigger" popovertarget="wv-options-1" aria-label="Opções da Conta 1" title="Opções da Conta 1" data-icon="more"></button>
               <div class="wv-options" id="wv-options-1" popover="auto" role="group" aria-label="Ações da Conta 1">
                 <button type="button" class="btn sm" data-slot-act="game" data-slot="1" hidden>Abrir jogo</button>
@@ -2070,8 +2081,8 @@
               <span class="wv-hunt" id="slotHunt-2"></span>
             </div>
             <div class="wv-bar-actions">
-              <button type="button" class="btn sm icon-btn grid-only wv-max-toggle" data-slot-act="max" data-slot="2" title="Maximizar tela" aria-label="Maximizar tela da Conta 2" aria-pressed="false" data-icon="maximize"></button>
               <button type="button" class="btn sm primary wv-main-action" data-slot-act="primary" data-slot="2">Conectar conta</button>
+              <button type="button" class="btn sm icon-btn grid-only wv-max-toggle" data-slot-act="max" data-slot="2" title="Maximizar tela" aria-label="Maximizar tela da Conta 2" aria-pressed="false" data-icon="maximize"></button>
               <button type="button" class="btn sm icon-btn wv-options-trigger" popovertarget="wv-options-2" aria-label="Opções da Conta 2" title="Opções da Conta 2" data-icon="more"></button>
               <div class="wv-options" id="wv-options-2" popover="auto" role="group" aria-label="Ações da Conta 2">
                 <button type="button" class="btn sm" data-slot-act="game" data-slot="2" hidden>Abrir jogo</button>
@@ -2111,8 +2122,8 @@
               <span class="wv-hunt" id="slotHunt-3"></span>
             </div>
             <div class="wv-bar-actions">
-              <button type="button" class="btn sm icon-btn grid-only wv-max-toggle" data-slot-act="max" data-slot="3" title="Maximizar tela" aria-label="Maximizar tela da Conta 3" aria-pressed="false" data-icon="maximize"></button>
               <button type="button" class="btn sm primary wv-main-action" data-slot-act="primary" data-slot="3">Conectar conta</button>
+              <button type="button" class="btn sm icon-btn grid-only wv-max-toggle" data-slot-act="max" data-slot="3" title="Maximizar tela" aria-label="Maximizar tela da Conta 3" aria-pressed="false" data-icon="maximize"></button>
               <button type="button" class="btn sm icon-btn wv-options-trigger" popovertarget="wv-options-3" aria-label="Opções da Conta 3" title="Opções da Conta 3" data-icon="more"></button>
               <div class="wv-options" id="wv-options-3" popover="auto" role="group" aria-label="Ações da Conta 3">
                 <button type="button" class="btn sm" data-slot-act="game" data-slot="3" hidden>Abrir jogo</button>
@@ -2152,8 +2163,8 @@
               <span class="wv-hunt" id="slotHunt-4"></span>
             </div>
             <div class="wv-bar-actions">
-              <button type="button" class="btn sm icon-btn grid-only wv-max-toggle" data-slot-act="max" data-slot="4" title="Maximizar tela" aria-label="Maximizar tela da Conta 4" aria-pressed="false" data-icon="maximize"></button>
               <button type="button" class="btn sm primary wv-main-action" data-slot-act="primary" data-slot="4">Conectar conta</button>
+              <button type="button" class="btn sm icon-btn grid-only wv-max-toggle" data-slot-act="max" data-slot="4" title="Maximizar tela" aria-label="Maximizar tela da Conta 4" aria-pressed="false" data-icon="maximize"></button>
               <button type="button" class="btn sm icon-btn wv-options-trigger" popovertarget="wv-options-4" aria-label="Opções da Conta 4" title="Opções da Conta 4" data-icon="more"></button>
               <div class="wv-options" id="wv-options-4" popover="auto" role="group" aria-label="Ações da Conta 4">
                 <button type="button" class="btn sm" data-slot-act="game" data-slot="4" hidden>Abrir jogo</button>
@@ -2316,7 +2327,7 @@
     <header class="automation-settings-head">
       <h2 id="automationSettingsTitle">Configurações</h2>
       <label class="settings-search"><span>Buscar configuração</span><input type="search" id="settingsSearch" placeholder="Ex.: reserva de gold" /></label>
-      <form method="dialog"><button type="submit" class="btn sm" aria-label="Fechar configurações">Fechar</button></form>
+      <form method="dialog"><button type="submit" class="btn sm settings-close" data-icon="x" aria-label="Fechar configurações" title="Fechar configurações"></button></form>
     </header>
     <div class="settings-layout">
       <nav class="settings-nav" aria-label="Seções de configurações">

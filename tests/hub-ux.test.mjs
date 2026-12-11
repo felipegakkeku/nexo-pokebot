@@ -43,9 +43,11 @@ async function mountHub(t, initialSnapshots = savedAccounts()) {
     const snapshots = structuredClone(initialSnapshots);
     const actionReplies = new Map();
     const soundWrites = [];
+    let onBellEvent;
     let sound = { enabled: true, events: {} };
     window.pokeHub = new Proxy({
         getWebviewPreload: async () => '',
+        onBellEvent: (handler) => { onBellEvent = handler; },
         getAllSnapshots: async () => structuredClone(snapshots),
         attachWebview: async (account) => {
             calls.push({ action: 'attach-webview', account });
@@ -122,7 +124,7 @@ async function mountHub(t, initialSnapshots = savedAccounts()) {
         await waitFor(() => window.document.querySelector('dialog.nx-confirm[open]'), 'confirmação aberta');
         await click(`dialog.nx-confirm [data-nx-confirm="${choice}"]`);
     };
-    return { window, element, click, change, waitFor, confirmDialog, calls, snapshots, actionReplies, soundWrites };
+    return { window, element, click, change, waitFor, confirmDialog, calls, snapshots, actionReplies, soundWrites, emitBell: (data) => onBellEvent(data) };
 }
 
 test('cenário do Pokémon fica desativado nos cards mesmo com preferência antiga salva', async (t) => {
@@ -196,6 +198,47 @@ test('Lives troca a lista focada antes que uma edição possa atingir outra cont
     const write = calls.find(({ payload }) => payload?.config?.liveChannelRewards);
     assert.equal(write.account, 2);
     assert.deepEqual(write.payload.config.liveChannelRewards, { 'kick:canal-2': 'xp' });
+});
+
+test('Lives e Conexões indicam que uma sessão expirada precisa ser reconectada', async (t) => {
+    const accounts = savedAccounts();
+    accounts[1].lives = {
+        hasTwitchToken: true,
+        hasKickToken: true,
+        twitch: { canal: { error: 'Sessão expirada' } },
+        channels: [],
+    };
+    const { element, click } = await mountHub(t, accounts);
+    await click('[data-subtab="lives"]');
+    assert.match(element('#liveAccessNote').textContent, /Twitch · Reconexão necessária/);
+    await click('#btnSettings');
+    await click('[data-settings-tab="connections"]');
+    assert.equal(element('#twitchLoginState').dataset.state, 'attention');
+    assert.equal(element('#twitchLoginState').textContent, 'Twitch · Reconexão necessária');
+    assert.equal(element('#kickLoginState').dataset.state, 'connected');
+});
+
+test('o sino guarda avisos importantes e abre as configurações da conta afetada', async (t) => {
+    const accounts = savedAccounts();
+    accounts[3].session.exp = Math.floor(Date.now() / 1000) - 60;
+    const { element, click, emitBell } = await mountHub(t, accounts);
+    emitBell({ event: 'accWarn', account: 2, text: 'Estoque zerado · Ultra Ball', farmAlert: { section: 'automation' } });
+    await click('#btnBell');
+    assert.match(element('#bellList').textContent, /Sessão precisa de reconexão/);
+    assert.match(element('#bellList').textContent, /Estoque zerado/);
+    await click('[data-bell-tab="feed"]');
+    await click('#btnBellClear');
+    await click('[data-bell-tab="need"]');
+    assert.match(element('#bellList').textContent, /Estoque zerado/);
+    await click('#bellList [data-acc="2"] [data-bell-act="0"]');
+    assert.equal(element('#automationSettingsAccount').value, '2');
+    assert.equal(element('#settingsSectionTitle').textContent, 'Automação');
+    element('#automationSettings').close();
+    await click('#btnBell');
+    assert.doesNotMatch(element('#bellList').textContent, /Estoque zerado/);
+    await click('#bellList [data-acc="3"] [data-bell-act="0"]');
+    assert.equal(element('#automationSettingsAccount').value, '3');
+    assert.match(element('#settingsSectionTitle').textContent, /conexões/i);
 });
 
 test('Hunt atual usa a confirmação do jogo quando o destino anterior ficou no perfil', async (t) => {
@@ -1046,6 +1089,12 @@ test('ações destrutivas pedem confirmação: Cancelar e Esc não enviam nada, 
     await waitFor(() => calls.some(({ action }) => action === 'reset-stats'), 'sessão zerada após confirmar');
     assert.equal(window.document.querySelectorAll('dialog.nx-confirm').length, 1, 'um único diálogo reaproveitado');
 
+    assert.ok(element('#gridActionsMenu').contains(element('#btnGridResetAll')));
+    await click('#btnGridResetAll');
+    for (const account of [1, 2, 3, 4]) assert.match(element('.nx-confirm-msg').textContent, new RegExp(`Conta ${account} · Treinador ${account}`));
+    await confirmDialog('cancel');
+    assert.equal(calls.filter(({ action }) => action === 'reset-stats').length, 1);
+
     await click('#btnSettings');
     await change('#automationSettingsAccount', '3');
     await click('#btnClearWebview');
@@ -1192,7 +1241,8 @@ test('cartões ocultam, recolhem, alternam resumo e registro preserva cores dist
 
     // Resumo das contas mostra os 3 gráficos (XP/h, Lucro/h, Capturas)
     await click('[data-view="panels-grid"]');
-    assert.equal(doc.querySelectorAll('.pcard[data-acc="1"] .pcard-spark .spark').length, 3);
+    assert.equal(doc.querySelectorAll('.pcard[data-acc="1"] .pcard-stats dd [data-pcard-spark] .spark').length, 3);
+    assert.equal(element('.pcard[data-acc="1"] .pcard-drops').hidden, true);
 
     // RESUMO_CARDS inclui hunt/sniper e exclui link; clicar em <h3> dentro de Configurações não recolhe o cartão
     assert.ok(doc.querySelector('.card[data-card="hunt"] [data-card-act="dense"]'));
@@ -1251,7 +1301,7 @@ test('toasts de captura e drop respeitam configuração por conta sem duplicar C
 
     const now = Date.now();
     snapshots[1].recentCatches = [
-        { id: 1, ts: now, pokemonId: 'p1', speciesId: 1, spriteDex: 1, name: 'Bulbasaur', level: 12, hunt: 'Viridian', saleGold: 0, rollParts: ['IV 20/31'], collection: false },
+        { id: 1, ts: now, pokemonId: 'p1', speciesId: 1, spriteDex: 1, name: 'Bulbasaur', level: 12, hunt: 'Viridian', saleGold: 265794, rollParts: ['IV 20/31'], collection: false },
         { id: 2, ts: now + 1, pokemonId: 'p2', speciesId: 7, spriteDex: 7, name: 'Squirtle', level: 15, hunt: 'Cerulean', saleGold: 0, rollParts: [], collection: true },
     ];
     snapshots[1].collectionCatches = [
@@ -1277,6 +1327,7 @@ test('toasts de captura e drop respeitam configuração por conta sem duplicar C
     assert.equal(catchToasts[0].querySelector('.toast-cat-pill')?.textContent, 'CAPTURA');
     assert.equal(catchToasts[0].querySelectorAll('.sparkle').length, 0);
     assert.equal(catchToasts[0].querySelector('.toast-card-art img')?.dataset.spriteShiny, '0');
+    assert.match(catchToasts[0].querySelector('.toast-sale')?.textContent, /Vendido por 265\.794 gold/);
     assert.match(catchToasts[0].textContent, /Bulbasaur/);
     assert.match(catchToasts[0].textContent, /C1 · Treinador 1/);
     assert.equal(toasts.some((el) => el.textContent.includes('Charmander')), false);

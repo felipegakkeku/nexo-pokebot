@@ -4,24 +4,55 @@
    As imagens (tiles, detalhes, horizonte e máscaras dos ícones) são geradas UMA vez por icons.js e entram
    como variáveis: --px-tile (tile 16x16), --px-det (detalhe esparso 56x56), --px-hor (faixa de horizonte 32x16)
    e --pxm (máscara 12x12 de cada ícone). Aqui só ficam as camadas e o tamanho em múltiplos inteiros.
-   Contrato: tudo atrás de :root:not([data-fx="off"]). Sem animação, sem JS por quadro.
+   Contrato: efeitos estáticos em data-fx="lite"; movimentos pontuais em data-fx="on".
    Pixel de 3 px nos fundos (tile 48 px, detalhe 168 px, horizonte 48 px de altura), 2 px nas amostras. */
 
 @layer fx {
-/* Tema legível no cabeçalho mesmo quando a conta ocupa uma coluna estreita. */
-:root:not([data-fx="off"]):is([data-bg="fogo"], [data-bg="planta"], [data-bg="agua"]) .wv-bar {
-  border-block-start: 2px solid color-mix(in srgb, var(--bt1) 50%, var(--acc-c, var(--border)));
+.backdrop-preview {
+  position: relative;
+  margin: 8px 0 0;
+  isolation: isolate;
+  display: grid;
+  align-content: space-between;
+  gap: 16px;
+  min-height: 122px;
+  padding: 12px;
+  border: 1px solid var(--border-hi);
+  border-radius: 3px;
+  background: var(--bt-ink);
 }
-:root:not([data-fx="off"]):is([data-bg="fogo"], [data-bg="planta"], [data-bg="agua"]) .wv-slot::after {
+.backdrop-preview figcaption { color: var(--text-soft); font-size: var(--fs-xs); }
+.backdrop-preview-card {
+  display: grid;
+  gap: 3px;
+  width: fit-content;
+  padding: 8px 12px;
+  border: 1px solid var(--border-hi);
+  border-radius: 3px;
+  background: var(--card);
+  color: var(--text);
+}
+.backdrop-preview-card strong { font-family: var(--font-display); }
+.backdrop-preview-card span { color: var(--text-soft); font-size: var(--fs-xs); }
+:root:not([data-fx="off"])[data-bg] .backdrop-preview::before {
   content: '';
   position: absolute;
-  inset: auto 8px 2px;
-  height: 5px;
-  pointer-events: none;
-  background: var(--px-det) repeat-x right 56%;
-  background-size: 112px 112px;
+  inset: 0;
+  z-index: -1;
+  opacity: calc(var(--px-op) * var(--px-op-scale, 1));
   image-rendering: pixelated;
-  opacity: var(--px-op, .64);
+  background:
+    linear-gradient(90deg, var(--bt-ink), transparent 76%),
+    var(--px-hor, none) center bottom / 96px 48px repeat-x,
+    var(--px-det, none) center / 168px repeat,
+    var(--px-tile, none) center / 48px repeat,
+    linear-gradient(120deg, var(--bt-base), color-mix(in srgb, var(--bt1) 24%, var(--bt-ink)));
+}
+:root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]) .backdrop-preview::before {
+  opacity: 1;
+  background:
+    linear-gradient(90deg, var(--bt-ink), rgb(0 0 0 / var(--landscape-shade)) 75%),
+    var(--landscape) var(--landscape-focus) / cover no-repeat;
 }
 @media (prefers-reduced-motion: no-preference) {
   :root[data-fx="on"]:not([data-fx-idle]) .ev-most-recent > .ico {
@@ -32,45 +63,57 @@
   from { transform: translateY(3px); opacity: .45; }
   to { transform: none; opacity: 1; }
 }
-/* ---- Intensidade: quanto o desenho aparece e quanto os painéis deixam passar ---- */
-:root:not([data-fx="off"])[data-bg] { --px-op: .9; --px-op-scale: 1; --bt-a-bg: 10%; --bt-a-card: 94%; }
-:root:not([data-fx="off"])[data-bg][data-bg-int="sutil"] { --px-op: .38; --bt-a-bg: 28%; --bt-a-card: 98%; }
-:root:not([data-fx="off"])[data-bg][data-bg-int="forte"] { --px-op: 1; --bt-a-bg: 4%; --bt-a-card: 86%; }
-
-/* Tintas noturnas: os controles e textos conservam as cores de contraste do tema. */
-:root[data-theme="marinho"] { --bt-ink: #040914; --card: #0c1524; --tile: #080e19; }
-:root[data-theme="grafite"] { --bt-ink: #090a0b; --card: #131417; --tile: #0e1011; }
-:root[data-theme="indigo"] { --bt-ink: #070513; --card: #131020; --tile: #0d0a16; }
-:root[data-theme="floresta"] { --bt-ink: #030c08; --card: #0b1912; --tile: #07110d; }
-:root[data-theme="cobre"] { --bt-ink: #100906; --card: #201612; --tile: #140e0b; }
-:root[data-theme="meia-noite"] { --bt-ink: #030610; --card: #0b1223; --tile: #070b16; }
-:root[data-theme="vulcao"] { --bt-ink: #0c0406; --card: #1a0c0f; --tile: #10080a; }
+/* A textura fica mais visível nas bordas e sob os espaços livres da Grade. */
+:root:not([data-fx="off"])[data-bg] {
+  --px-op: .78;
+  --bt-a-card: 91%;
+  --bt-glow: 26%;
+  --wallpaper-vignette: .68;
+  --wallpaper-edge-shade: .26;
+}
+:root:not([data-fx="off"])[data-bg][data-bg-int="sutil"] {
+  --px-op: .35;
+  --bt-a-bg: 28%;
+  --bt-a-deep: 94%;
+  --bt-a-card: 98%;
+  --bt-glow: 13%;
+  --wallpaper-vignette: .8;
+}
+:root:not([data-fx="off"])[data-bg][data-bg-int="forte"] {
+  --px-op: 1;
+  --bt-a-bg: 4%;
+  --bt-a-deep: 66%;
+  --bt-a-card: 81%;
+  --bt-glow: 34%;
+  --wallpaper-vignette: .48;
+  --wallpaper-edge-shade: .14;
+}
 
 /* Brasão do slot acompanha a conta mesmo quando ela é reordenada na Grade. */
-:is(.acc-tab[data-acc="1"], .wv-slot[data-slot="1"]) {
+:is(.acc-tab[data-acc="1"], .wv-slot[data-slot="1"], .pcard[data-acc="1"]) {
   --crest: polygon(37.5% 0,62.5% 0,62.5% 25%,75% 25%,75% 37.5%,87.5% 37.5%,87.5% 62.5%,100% 62.5%,100% 87.5%,75% 87.5%,75% 100%,25% 100%,25% 87.5%,0 87.5%,0 50%,12.5% 50%,12.5% 37.5%,25% 37.5%,25% 62.5%,37.5% 62.5%);
   --crest-color: #ff9863;
 }
-:is(.acc-tab[data-acc="2"], .wv-slot[data-slot="2"]) {
+:is(.acc-tab[data-acc="2"], .wv-slot[data-slot="2"], .pcard[data-acc="2"]) {
   --crest: polygon(50% 0,100% 0,100% 50%,87.5% 50%,87.5% 62.5%,75% 62.5%,75% 75%,50% 75%,50% 87.5%,25% 87.5%,25% 100%,0 100%,0 75%,12.5% 75%,12.5% 37.5%,25% 37.5%,25% 12.5%,50% 12.5%);
   --crest-color: #81db85;
 }
-:is(.acc-tab[data-acc="3"], .wv-slot[data-slot="3"]) {
+:is(.acc-tab[data-acc="3"], .wv-slot[data-slot="3"], .pcard[data-acc="3"]) {
   --crest: polygon(37.5% 0,62.5% 0,62.5% 25%,75% 25%,75% 37.5%,87.5% 37.5%,87.5% 50%,100% 50%,100% 87.5%,75% 87.5%,75% 100%,25% 100%,25% 87.5%,0 87.5%,0 50%,12.5% 50%,12.5% 37.5%,25% 37.5%,25% 25%,37.5% 25%);
   --crest-color: #79cbff;
 }
-:is(.acc-tab[data-acc="4"], .wv-slot[data-slot="4"]) {
+:is(.acc-tab[data-acc="4"], .wv-slot[data-slot="4"], .pcard[data-acc="4"]) {
   --crest: polygon(37.5% 0,62.5% 0,62.5% 25%,75% 25%,75% 37.5%,100% 37.5%,100% 62.5%,75% 62.5%,75% 75%,62.5% 75%,62.5% 100%,37.5% 100%,37.5% 75%,25% 75%,25% 62.5%,0 62.5%,0 37.5%,25% 37.5%,25% 25%,37.5% 25%);
   --crest-color: #deb1ff;
 }
-:root:not([data-fx="off"]):not([data-theme="contraste"]) :is(.acc-tab .acc-name, .wv-bar .wv-title)::before {
+:root:not([data-fx="off"]):not([data-theme="contraste"]) :is(.acc-tab .acc-name, .wv-bar .wv-title, .pcard .pcard-nick)::before {
   content: '';
   display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-inline-end: 4px;
+  width: 10px;
+  height: 10px;
+  margin-inline-end: 5px;
   clip-path: var(--crest);
-  background: linear-gradient(135deg, #fff 25%, var(--crest-color) 26% 68%, color-mix(in srgb, var(--crest-color) 65%, black) 69%);
+  background: linear-gradient(135deg, var(--text-strong) 27%, var(--acc-text, var(--crest-color)) 28% 68%, var(--acc-c, var(--crest-color)) 69%);
 }
 @media (prefers-reduced-motion: no-preference) {
   :root[data-fx="on"]:not([data-fx-idle]):not([data-theme="contraste"]) .acc-tab.active .acc-name::before {
@@ -86,34 +129,35 @@
 :root:not([data-fx="off"])[data-bg] {
   background-image:
     linear-gradient(180deg, rgb(0 0 0 / .28), transparent 140px),
-    radial-gradient(ellipse 70% 55% at 15% 10%, color-mix(in srgb, var(--bt1) var(--bt-glow, 22%), transparent), transparent 68%),
-    radial-gradient(ellipse 65% 55% at 88% 92%, color-mix(in srgb, var(--bt2) calc(var(--bt-glow, 22%) * .88), transparent), transparent 70%),
+    radial-gradient(ellipse 70% 55% at 15% 10%, color-mix(in srgb, var(--bt1) var(--bt-glow), transparent), transparent 68%),
+    radial-gradient(ellipse 65% 55% at 88% 92%, color-mix(in srgb, var(--bt2) calc(var(--bt-glow) * .88), transparent), transparent 70%),
     linear-gradient(175deg, color-mix(in srgb, var(--bt1) 10%, var(--bt-ink)), var(--bt-ink) 55%, color-mix(in srgb, var(--bt2) 8%, var(--bt-ink)));
   background-attachment: fixed;
 }
 :root:not([data-fx="off"])[data-bg] body:not(.minihud-body)::before {
   content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
   opacity: calc(var(--px-op) * var(--px-op-scale, 1));
-  background-image: var(--px-det, none), var(--px-tile, none);
-  background-repeat: repeat, repeat;
-  background-size: 168px 168px, 48px 48px;
-  background-position: 0 0, 0 0;
+  background-image:
+    radial-gradient(ellipse 75% 66% at 50% 40%, rgb(0 0 0 / var(--wallpaper-vignette)), rgb(0 0 0 / var(--wallpaper-edge-shade))),
+    var(--px-det, none), var(--px-tile, none);
+  background-repeat: no-repeat, repeat, repeat;
+  background-size: 100% 100%, 168px 168px, 48px 48px;
   image-rendering: pixelated;
 }
 :root:not([data-fx="off"])[data-bg-int="forte"] body:not(.minihud-body)::after {
   height: 96px;
   background-size: 192px 96px;
 }
-/* Uma vinheta do horizonte ocupa apenas o fundo do cabeçalho. O gradiente
-   mantém as legendas e os comandos legíveis mesmo sobre fundos luminosos. */
-:root:not([data-fx="off"])[data-bg]:not([data-bg="liso"]):not([data-bg-int="sutil"]):not([data-theme="contraste"]) :is(.topbar, .wv-slot .wv-bar, .pcard .pcard-head) {
+/* O título da conta conserva o destaque escolhido sobre a paisagem. */
+:root:not([data-fx="off"])[data-bg]:not([data-bg-int="sutil"]):not([data-theme="contraste"], [data-theme="oled"]) :is(.topbar, .wv-slot .wv-bar, .pcard .pcard-head, .automation-settings-head) {
+  --header-tint: color-mix(in srgb, var(--acc-c, var(--frame-tint)) 19%, var(--bt-ink));
   background-color: var(--bt-ink);
   background-image:
-    linear-gradient(90deg, var(--bt-ink), color-mix(in srgb, var(--bt-ink) 65%, transparent) 43%, color-mix(in srgb, var(--bt-ink) 32%, transparent) 70%, var(--bt-ink)),
-    var(--px-hor, none);
-  background-size: 100% 100%, 96px 48px;
-  background-repeat: no-repeat, repeat-x;
-  background-position: center, center bottom;
+    linear-gradient(90deg, var(--header-tint), color-mix(in srgb, var(--bt-ink) 59%, transparent) 42%, color-mix(in srgb, var(--bt-ink) 37%, transparent) 68%, var(--bt-ink)),
+    var(--landscape, var(--px-hor, none));
+  background-size: 100% 100%, var(--header-art-size, 96px 48px);
+  background-repeat: no-repeat, var(--header-art-repeat, repeat-x);
+  background-position: center, var(--landscape-focus, center bottom);
   image-rendering: pixelated;
 }
 :root:not([data-fx="off"])[data-bg] body:not(.minihud-body)::after {
@@ -123,39 +167,54 @@
   image-rendering: pixelated;
 }
 
-/* Pequenos cantos em pixel fecham as molduras das contas sem disputar atenção
-   com o título; o contorno acende um pouco mais na conta selecionada. */
-:root:not([data-fx="off"]) :is(.wv-slot .wv-bar, .pcard[data-acc-color] .pcard-head)::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  opacity: .48;
-  transition: opacity var(--t-fast) ease;
-  background-image:
-    linear-gradient(var(--fxa, var(--accent-hi)), var(--fxa, var(--accent-hi))),
-    linear-gradient(var(--fxa, var(--accent-hi)), var(--fxa, var(--accent-hi))),
-    linear-gradient(var(--fxa, var(--accent-hi)), var(--fxa, var(--accent-hi))),
-    linear-gradient(var(--fxa, var(--accent-hi)), var(--fxa, var(--accent-hi))),
-    linear-gradient(var(--fxa, var(--accent-hi)), var(--fxa, var(--accent-hi))),
-    linear-gradient(var(--fxa, var(--accent-hi)), var(--fxa, var(--accent-hi))),
-    linear-gradient(var(--fxa, var(--accent-hi)), var(--fxa, var(--accent-hi))),
-    linear-gradient(var(--fxa, var(--accent-hi)), var(--fxa, var(--accent-hi)));
-  background-size: 9px 2px, 2px 9px, 9px 2px, 2px 9px, 9px 2px, 2px 9px, 9px 2px, 2px 9px;
-  background-position: left top, left top, right top, right top, left bottom, left bottom, right bottom, right bottom;
-  background-repeat: no-repeat;
+:root:not([data-fx="off"])[data-bg="abissal"],
+:root:not([data-fx="off"]) :is([data-bg-pick="abissal"], [data-theme-pick="abissal"]) {
+  --landscape: url("wallpapers/abissal.webp");
+  --landscape-focus: 45% bottom;
 }
-:root:not([data-fx="off"]) .wv-slot.slot-active .wv-bar::before,
-:root:not([data-fx="off"]) .pcard.active .pcard-head::before,
-:root:not([data-fx="off"]) .wv-slot:hover .wv-bar::before,
-:root:not([data-fx="off"]) .pcard[data-acc-color]:hover .pcard-head::before { opacity: .9; }
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-fx="off"]) :is(.wv-slot .wv-bar, .pcard[data-acc-color] .pcard-head)::before { transition: none; }
+:root:not([data-fx="off"])[data-bg="eclipse"],
+:root:not([data-fx="off"]) :is([data-bg-pick="eclipse"], [data-theme-pick="eclipse"]) {
+  --landscape: url("wallpapers/eclipse.webp");
+  --landscape-focus: 66% bottom;
+}
+:root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]) {
+  --landscape-shade: .22;
+  --bt-a-card: 88%;
+  --header-art-size: cover;
+  --header-art-repeat: no-repeat;
+  background-image: linear-gradient(rgb(0 0 0 / var(--landscape-shade)), rgb(0 0 0 / var(--landscape-shade))), var(--landscape);
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-position: var(--landscape-focus);
+}
+:root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]) body:not(.minihud-body)::before { content: none; }
+:root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"])[data-bg-int="sutil"] { --landscape-shade: .64; --bt-a-card: 98%; }
+:root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"])[data-bg-int="forte"] { --landscape-shade: 0; --bt-a-card: 76%; }
+:root:not([data-fx="off"])[data-theme="contraste"]:is([data-bg="abissal"], [data-bg="eclipse"]) { --landscape-shade: .64; --bt-a-card: 100%; }
+:root:not([data-fx="off"]) :is([data-bg-pick="abissal"], [data-bg-pick="eclipse"], [data-theme-pick="abissal"], [data-theme-pick="eclipse"]) {
+  background-image: linear-gradient(rgb(0 0 0 / .29), rgb(0 0 0 / .61)), var(--landscape);
+  background-position: var(--landscape-focus);
+  background-size: cover;
+  text-shadow: 0 1px 2px black;
+}
+
+:root:not([data-fx="off"]):not([data-theme="contraste"], [data-theme="oled"]) .window-bar {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--frame-tint) 12%, var(--bt-ink)), var(--bt-ink) 72%);
+  border-block-end-color: color-mix(in srgb, var(--frame-tint) 22%, var(--border));
+}
+:root:not([data-fx="off"]):not([data-theme="contraste"], [data-theme="oled"]) .window-bar .seg-btn.active {
+  background: color-mix(in srgb, var(--accent) 34%, var(--card-hi));
+  border-color: var(--accent-hi);
+  color: var(--text-strong);
+}
+
+/* Filete contínuo entre o cabeçalho e o conteúdo da conta. */
+:root:not([data-fx="off"]) :is(.wv-slot .wv-bar, .pcard[data-acc-color] .pcard-head) {
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--fxa, var(--accent-hi)) 23%, var(--border));
 }
 
 /* ---- Amostras do menu de fundos: o tile real, em dobro (fallback gradiente antes de hidratar) ---- */
-:root:not([data-fx="off"]) .bg-sw:not([data-bg-pick="liso"]) {
+:root:not([data-fx="off"]) .bg-sw:not([data-bg-pick="liso"], [data-bg-pick="abissal"], [data-bg-pick="eclipse"]) {
   background-image:
     var(--px-tile, none),
     radial-gradient(circle at 85% 0%, color-mix(in srgb, var(--bt1, #334155) 70%, transparent), transparent 70%),
@@ -168,11 +227,13 @@
 }
 
 :root:not([data-fx="off"])[data-theme="contraste"][data-bg] {
-  --px-op-scale: 0.35; --bt-a-bg: 88%; --bt-a-card: 100%; --card: #0f0f12; --tile: #08080a;
+  --px-op-scale: .35; --bt-glow: 7%; --bt-a-bg: 88%; --bt-a-deep: 100%;
 }
 :root:not([data-fx="off"])[data-theme="oled"][data-bg] {
-  --px-op-scale: 0.55; --bt-a-bg: 72%; --bt-a-card: 98%;
+  --px-op-scale: .55; --bt-glow: 10%; --bt-theme-share: 100%; --bt-a-bg: 72%; --bt-a-deep: 100%; --bt-a-card: 98%;
 }
+:root:not([data-fx="off"])[data-theme="oled"]:is([data-bg="abissal"], [data-bg="eclipse"]) { --landscape-shade: .52; }
+:root:not([data-fx="off"])[data-theme="grafite"][data-bg] { --bt-theme-share: 96%; }
 
 /* ---- Ícones pixel: máscara 12x12 pintada com currentColor; o <use> vetorial fica escondido ----
    Com data-fx="off" nada disso vale e o conjunto vetorial volta sozinho, sem recriar o DOM. */

@@ -5,7 +5,7 @@
 // e injeta um único conjunto de ícones SVG (traço 2px, grade 24x24).
 (function () {
     const root = document.documentElement;
-    const THEMES = ['marinho', 'grafite', 'oled', 'contraste', 'indigo', 'floresta', 'cobre', 'meia-noite', 'vulcao'];
+    const THEMES = ['marinho', 'grafite', 'oled', 'contraste', 'indigo', 'floresta', 'cobre', 'meia-noite', 'vulcao', 'abissal', 'eclipse'];
     const FONT_MODES = ['pixel', 'clean', 'modern'];
     const FONT_SCALES = ['85', '92', '100', '110', '120'];
     const FONT_WEIGHTS = ['normal', 'regular', 'bold'];
@@ -1678,13 +1678,17 @@
         if (!pxWanted()) return;
         ensurePixel();
         pxSyncCustom(cus || readBgCustom());
-        const k = bd || read('nexo.backdrop', 'liso');
+        const k = bd || resolveBackdrop();
         pxSyncTile(k);
         pxSyncDetail(k);
     }
 
     // Fundo (gradiente, tipo de Pokémon ou cores próprias). Sempre escuro: a cor vira brilho.
-    const BACKDROPS = ['liso', 'aurora', 'nebulosa', 'crepusculo', 'oceano', 'estrelas', 'normal', 'fogo', 'agua', 'planta', 'eletrico', 'gelo', 'lutador', 'venenoso', 'terra', 'voador', 'psiquico', 'inseto', 'pedra', 'fantasma', 'dragao', 'sombrio', 'aco', 'fada', 'pokebola', 'custom'];
+    const BACKDROPS = ['tema', 'liso', 'abissal', 'eclipse', 'aurora', 'nebulosa', 'crepusculo', 'oceano', 'estrelas', 'normal', 'fogo', 'agua', 'planta', 'eletrico', 'gelo', 'lutador', 'venenoso', 'terra', 'voador', 'psiquico', 'inseto', 'pedra', 'fantasma', 'dragao', 'sombrio', 'aco', 'fada', 'pokebola', 'custom'];
+    const THEME_BACKDROPS = {
+        indigo: 'nebulosa', floresta: 'planta', cobre: 'terra', 'meia-noite': 'estrelas',
+        vulcao: 'fogo', abissal: 'abissal', eclipse: 'eclipse',
+    };
     const BG_ELEMS = ['normal', 'fogo', 'agua', 'planta', 'eletrico', 'gelo', 'lutador', 'venenoso', 'terra', 'voador', 'psiquico', 'inseto', 'pedra', 'fantasma', 'dragao', 'sombrio', 'aco', 'fada', 'pokebola', 'estrelas'];
     const BG_INTS = ['sutil', 'medio', 'forte'];
     const HEX = /^#[0-9a-f]{6}$/i;
@@ -1697,14 +1701,22 @@
             elem: BG_ELEMS.includes(c?.elem) ? c.elem : '',
         };
     }
+    function getBackdropPick() {
+        const saved = read('nexo.backdrop', 'tema');
+        return BACKDROPS.includes(saved) ? saved : 'tema';
+    }
+    function resolveBackdrop() {
+        const pick = getBackdropPick();
+        return pick === 'tema' ? THEME_BACKDROPS[root.dataset.theme] || 'liso' : pick;
+    }
     function applyBackdrop() {
-        const b = read('nexo.backdrop', 'liso');
+        const b = resolveBackdrop();
         const bi = read('nexo.backdropInt', 'medio');
         root.dataset.bgInt = BG_INTS.includes(bi) ? bi : 'medio';
         const cus = readBgCustom();
         root.style.setProperty('--bgc1', cus.c1);
         root.style.setProperty('--bgc2', cus.c2);
-        if (!BACKDROPS.includes(b) || b === 'liso') delete root.dataset.bg;
+        if (b === 'liso') delete root.dataset.bg;
         else root.dataset.bg = b;
         if (b === 'custom') {
             root.style.setProperty('--bt1', cus.c1);
@@ -1905,7 +1917,7 @@
     function setTheme(theme) {
         const t = applyThemeDom(theme);
         try { localStorage.setItem('nexo.theme', t); } catch { /* ignore */ }
-        pxSync();
+        applyBackdrop();
         syncThemePref(t);
     }
     // O processo principal guarda o tema para pintar o fundo das janelas antes de o CSS carregar.
@@ -1916,7 +1928,7 @@
         try { Promise.resolve(window.pokeHub?.setThemePref?.(t)).catch(() => {}); } catch { /* ignore */ }
     }
     function setBackdrop(b) {
-        try { localStorage.setItem('nexo.backdrop', BACKDROPS.includes(b) ? b : 'liso'); } catch { /* ignore */ }
+        try { localStorage.setItem('nexo.backdrop', BACKDROPS.includes(b) ? b : 'tema'); } catch { /* ignore */ }
         applyBackdrop();
     }
     function setFx(v) {
@@ -2029,7 +2041,7 @@
         FONT_WEIGHTS, getFontWeight, setFontWeight,
         UI_DENSITIES, getUiDensity, setUiDensity,
         getBackdropIntensity: () => root.dataset.bgInt || 'medio',
-        getBackdrop: () => root.dataset.bg || 'liso',
+        getBackdrop: () => root.dataset.bg || 'liso', getBackdropPick,
         getBackdropCustom: readBgCustom,
     };
 
@@ -2041,7 +2053,7 @@
     window.addEventListener('storage', (ev) => {
         if (ev.key === 'nexo.theme') {
             applyThemeDom(ev.newValue || 'marinho');
-            pxSync();
+            applyBackdrop();
         }
         if (ev.key === 'nexo.accent' && !document.querySelector('.acc-tab, .popout-acc')) setAccent(ev.newValue || 'azul');
         if (ev.key === 'nexo.accentByAcc' || ev.key === 'nexo.accentNotifOnly' || ev.key === 'nexo.uiAccent') {

@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { JSDOM } from 'jsdom';
 import { THEME_BACKGROUNDS, normalizeTheme, readUiPrefs, themeBackground, writeUiPrefs } from '../src/desktop/ui-prefs.mjs';
 
 const css = readFileSync(new URL('../src/electron/styles.css', import.meta.url), 'utf8');
@@ -48,4 +49,30 @@ test('cada tema define --bt-ink literal sem ciclo com --bg e respeita data-fx=of
     }
     const bareBgRules = css.split(/\r?\n/).filter((line) => /^\s*:root\[data-bg\]/.test(line));
     assert.deepEqual(bareBgRules, [], 'regras :root[data-bg] que sobrescrevem superfícies precisam de :not([data-fx="off"])');
+});
+
+test('temas ilustrados usam o fundo do tema por padrão e respeitam um fundo salvo', (t) => {
+    const { window } = new JSDOM('', { runScripts: 'outside-only', url: 'https://nexo.test/' });
+    t.after(() => window.close());
+    window.localStorage.setItem('nexo.fx', 'off');
+    window.localStorage.setItem('nexo.theme', 'eclipse');
+    window.eval(icons);
+
+    const { nexoIcons } = window;
+    assert.equal(nexoIcons.getTheme(), 'eclipse');
+    assert.equal(nexoIcons.getBackdrop(), 'eclipse');
+    nexoIcons.setTheme('abissal');
+    assert.equal(window.localStorage.getItem('nexo.theme'), 'abissal');
+    assert.equal(nexoIcons.getBackdrop(), 'abissal');
+    nexoIcons.setBackdrop('liso');
+    nexoIcons.setTheme('eclipse');
+    assert.equal(nexoIcons.getBackdrop(), 'liso');
+    nexoIcons.setBackdrop('abissal');
+    nexoIcons.setTheme('floresta');
+    assert.equal(nexoIcons.getBackdrop(), 'abissal');
+    nexoIcons.setBackdrop('tema');
+    assert.equal(nexoIcons.getBackdropPick(), 'tema');
+    assert.equal(nexoIcons.getBackdrop(), 'planta');
+    nexoIcons.setTheme('eclipse');
+    assert.equal(nexoIcons.getBackdrop(), 'eclipse');
 });
