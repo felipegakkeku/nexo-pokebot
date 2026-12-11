@@ -3532,6 +3532,9 @@ body.mh-compact .mh-status-pill { grid-column: 3 / 5; }
   }
   :is(#tab-overview, #tab-automation, #tab-lives, #tab-connections, #tab-activity) > :is(.cards-restore, .mode-warn-banner, .cfg-scope-bar, .overview-summary, .auto-cat-tabs) { grid-column: 1 / -1; }
   :is(#tab-overview, #tab-automation, #tab-lives, #tab-connections, #tab-activity, .dock-extra-cards) > .card:is([data-card="poke"], [data-card="perf"], [data-card="huntControl"], [data-card="alerts"], [data-card="advisor"], [data-card="sniper"], [data-card="events"], [data-card="hunt"]):not(.is-collapsed):not(.is-resumo) { grid-column: 1 / -1; }
+  /* Cards pequenos não devem herdar a altura dos cards longos na mesma linha. */
+  :is(#tab-overview, #tab-automation, #tab-lives, #tab-connections, #tab-activity, .dock-extra-cards) > .card.is-collapsed,
+  :is(#tab-overview, #tab-automation, #tab-lives, #tab-connections, #tab-activity, .dock-extra-cards) > .card[data-card="quick"] { align-self: start; }
 }
 @container pane (min-width: 1380px) {
   :is(#tab-overview, #tab-automation, #tab-lives, #tab-connections, #tab-activity):not(.hidden),
