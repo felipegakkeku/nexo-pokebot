@@ -24,7 +24,9 @@ import { buildDropOffering, decideDrop, frameForDecision } from '../src/headless
 
 test('destino dos drops: só guarda potencial que atinge o Mercado antes da Mega', () => {
     const pokemon = { nota: 2.1, level: 40, depot: 5000, maxNota: 6, potentialMega: { nota: 6 } };
-    assert.equal(decideDrop({ ...pokemon, potential: { nota: 3.49 } }).action, 'deixar');
+    const belowMarket = decideDrop({ ...pokemon, potential: { nota: 3.49 } });
+    assert.equal(belowMarket.action, 'deixar');
+    assert.match(belowMarket.reason, /evolução normal.*abaixo de 3,5/);
     assert.equal(decideDrop({ ...pokemon, potential: { nota: 3.5, name: 'Forma final' } }).action, 'guardar');
     assert.equal(decideDrop({ ...pokemon, level: 101 }).action, 'deixar');
     assert.equal(decideDrop({ ...pokemon, shiny: true }).action, 'guardar');
@@ -627,6 +629,7 @@ test('trainer: rotacao de equipe vai ao Centro, remove concluidos quando 5 vagas
         { t: 'team.move', pokemonId: 20, slot: 3 },
     ]);
     assert.equal(step3.pending, true);
+    assert.match(step3.logs[0].text, /fila de treino.*Nv 150.*Coleção.*Nv 200/);
 
     // Passo 4: equipe atualizada (5/5), mas centroLivreEm ainda nao liberou -> aguarda no Centro
     state.pokemons[7].slot = 1;
@@ -992,48 +995,61 @@ test('trainer: treina captura confirmada na Coleção e recompõe a equipe por n
 test('pvp: evaluateAutoPvpTeam pede pvp.info, salva os 5 mais fortes preservando casas e evita spam', () => {
     const pvp = {};
     const tracker = {};
+    const stats = { hp: 100, atk: 100, def: 100, spAtk: 100, spDef: 100, speed: 100 };
+    const speciesCatalog = new Map([[1, { baseStats: stats }], [2, {
+        baseStats: { ...stats, hp: 150, spAtk: 160 },
+        attacks: [{ power: 130, cooldownMs: 1000, learnLevel: 1 }],
+    }], [3, { baseStats: { hp: 20, atk: 20, def: 20, spAtk: 20, spDef: 20, speed: 20 } }]]);
     const state = {
         pokemons: [
             { id: 1, nome: 'MonA', level: 1000, potencia: 4, quality: 1.5, shiny: true },
             { id: 2, nome: 'MonB', level: 900, potencia: 4, quality: 1.4 },
             { id: 3, nome: 'MonC', level: 800, potencia: 3, quality: 1.3 },
             { id: 4, nome: 'MonD', level: 700, potencia: 3, quality: 1.2 },
-            { id: 5, nome: 'MonE', level: 100, potencia: 1, quality: 1.0 },
-            { id: 6, nome: 'MonF', level: 1500, potencia: 5, quality: 1.7, shiny: true },
-        ],
+            { id: 5, nome: 'MonE', level: 2000, potencia: 1, quality: 1.0, stats: { atk: 999_999 } },
+            { id: 6, nome: 'MonF', level: 350, potencia: 5, quality: 1.7, shiny: true, naColecao: true },
+        ].map((pk) => ({ ...pk, speciesId: pk.id === 6 ? 2 : (pk.id === 5 ? 3 : 1) })),
     };
-    const cfg = { pvpAutoTeam: true };
+    const cfg = { pvpAutoTeam: true, pvpQueue: true };
+    const evaluate = (nowMs, catalog = speciesCatalog) =>
+        evaluateAutoPvpTeam({ state, pvp, config: cfg, tracker, nowMs, speciesCatalog: catalog });
 
     // Antes de receber pvp.info -> solicita pvp.info completo (sem soCaixa) e bloqueia race com pvpQueue no mesmo tick
-    const rInfo = evaluateAutoPvpTeam({ state, pvp, config: cfg, tracker, nowMs: 50_000 });
+    const rInfo = evaluate(50_000);
     assert.deepEqual(rInfo.actions, [{ t: 'pvp.info' }]);
-    assert.deepEqual(evaluatePvpQueue(pvp, { pvpQueue: true }, 50_000), [], 'pvpQueue nao deve entrar na fila antes da resposta de pvp.info');
+    assert.deepEqual(evaluatePvpQueue(pvp, cfg, 50_000), [], 'pvpQueue nao deve entrar na fila antes da resposta de pvp.info');
 
     // Servidor devolve time atual [1,2,3,4,5] com casas customizadas para 1 e 2
     applyPvpMessage(pvp, { t: 'pvp', time: [1, 2, 3, 4, 5], casas: { '1': 0, '2': 1 } }, 51_000);
     assert.equal(pvp.timeLoaded, true);
+    const partialCatalog = new Map(speciesCatalog);
+    partialCatalog.delete(2);
+    assert.deepEqual(evaluate(53_000, partialCatalog).actions, []);
+    assert.deepEqual(evaluatePvpQueue(pvp, cfg, 100_000), [], 'catálogo parcial não libera a fila');
 
     // Na fila -> nao salva durante busca de partida
     pvp.na = true;
-    assert.deepEqual(evaluateAutoPvpTeam({ state, pvp, config: cfg, tracker, nowMs: 52_000 }).actions, []);
+    assert.deepEqual(evaluate(54_000).actions, []);
     pvp.na = false;
 
     // Fora da fila -> detecta que MonF (6) e mais forte que MonE (5) e salva top 5 preservando casas 0 e 1
-    const rSave = evaluateAutoPvpTeam({ state, pvp, config: cfg, tracker, nowMs: 55_000 });
+    const rSave = evaluate(110_000);
     assert.equal(rSave.actions.length, 1);
     assert.equal(rSave.actions[0].t, 'pvp.time.salvar');
     assert.deepEqual(rSave.actions[0].pokemonIds.slice().sort((a, b) => a - b), [1, 2, 3, 4, 6]);
     assert.equal(rSave.actions[0].casas['1'], 0, 'preserva casa existente do Pokemon 1');
     assert.equal(rSave.actions[0].casas['2'], 1, 'preserva casa existente do Pokemon 2');
     assert.equal(new Set(Object.values(rSave.actions[0].casas)).size, 5, '5 casas distintas no tabuleiro');
+    assert.deepEqual(evaluatePvpQueue(pvp, cfg, 110_000), [], 'aguarda a confirmação da escalação');
 
     // Servidor confirma timeSalvo -> proxima avaliacao nao envia nada (zero spam)
-    applyPvpMessage(pvp, { t: 'pvp', timeSalvo: rSave.actions[0].pokemonIds, casasSalvas: rSave.actions[0].casas }, 56_000);
-    const rNoop = evaluateAutoPvpTeam({ state, pvp, config: cfg, tracker, nowMs: 120_000 });
+    applyPvpMessage(pvp, { t: 'pvp', timeSalvo: rSave.actions[0].pokemonIds, casasSalvas: rSave.actions[0].casas }, 111_000);
+    const rNoop = evaluate(111_000);
     assert.deepEqual(rNoop.actions, []);
+    assert.deepEqual(evaluatePvpQueue(pvp, cfg, 111_000), [{ t: 'pvp.fila.entrar' }]);
 
     // Sanity check direto em selectStrongestPvpTeam
-    const top = selectStrongestPvpTeam(state.pokemons);
+    const top = selectStrongestPvpTeam(state.pokemons, speciesCatalog);
     assert.equal(top.pokemonIds.length, 5);
     assert.equal(top.pokemonIds[0], 6);
 });
@@ -1216,10 +1232,19 @@ test('trainer: prefere nota >= 3.5 e Colecao (nunca Depot), substitui reservas n
             { id: 50, nome: 'GoodCol', level: 150, nota: 4.5, potencia: 2 },
         ],
     };
-    const r3 = evaluateTrainerTeamRotation({ state: st3, config: cfg, tracker: {}, nowMs: 30_000 });
+    const tracker3 = {};
+    const rotate3 = (nowMs) => evaluateTrainerTeamRotation({
+        state: st3, config: cfg, tracker: tracker3, nowMs, normalEvolutionNota: (pk) => pk.nota,
+    });
+    const r3 = rotate3(30_000);
     assert.deepEqual(r3.actions, [
-        { t: 'team.move', pokemonId: 13, slot: null },
-    ], 'troca o Buizel de menor nota por GoodCol');
+        { t: 'colecao.mover', pokemonId: 13, para: 'depot' },
+    ], 'muda o destino do Buizel de menor nota antes de liberar a vaga');
+    assert.deepEqual(rotate3(32_000).actions, [], 'espera o servidor confirmar o destino');
+    st3.automation.pokemonTravado = st3.automation.pokemonTravado.filter((id) => id !== 13);
+    assert.deepEqual(rotate3(32_001).actions, [{ t: 'team.move', pokemonId: 13, slot: null }]);
+    st3.pokemons.find((pk) => pk.id === 13).slot = null;
+    assert.deepEqual(rotate3(34_000).actions, [{ t: 'team.move', pokemonId: 50, slot: 4 }]);
 
     // 4) Reserva nao-travado com nota < 3.5 (lixo do Depot) sai direto com team.move SEM enviar colecao.mover
     const st4 = {
@@ -1275,4 +1300,34 @@ test('trainer: prefere nota >= 3.5 e Colecao (nunca Depot), substitui reservas n
     const dropDec = decideDrop(rows[0], { dropKeepNota: 3.5, dropKeepFinalMult: 10, dropRest: 'deixar' });
     assert.notEqual(rows[0].action, 'guardar', 'Buizel com forma final nota < 3.5 nao deve sugerir guardar');
     assert.notEqual(dropDec.action, 'guardar', 'dropKeepFinalMult nao deve mover Buizel nota < 3.5 para Colecao');
+});
+
+test('trainer: retirada após a meta preserva potencial normal e especiais, e não retira sem confirmação do Depósito', () => {
+    const fixture = (extra = {}) => ({
+        activeId: 1, noCentro: true, centroLivreEm: 0,
+        automation: { pokemonTravado: [2, 6] },
+        pokemons: [
+            { id: 1, nome: 'Ativo', slot: 0, level: 500, nota: 4 },
+            { id: 2, nome: 'Reserva', slot: 1, level: 200, nota: 2.8, ...extra },
+            { id: 3, nome: 'Reserva 3', slot: 2, level: 500, nota: 5 },
+            { id: 4, nome: 'Reserva 4', slot: 3, level: 500, nota: 5 },
+            { id: 5, nome: 'Reserva 5', slot: 4, level: 500, nota: 5 },
+            { id: 6, nome: 'Substituto', level: 500, nota: 4.5 },
+        ],
+    });
+    const config = { trainerEnabled: true, trainerUseTeamSlots: true, trainerTeamPullCollection: true,
+        trainerTeamTargetLevel: 200, trainerQueue: [{ pokemonId: 2, targetLevel: 200 }] };
+    const rotate = (state, potential, tracker = {}, nowMs = 20_000) =>
+        evaluateTrainerTeamRotation({ state, config, tracker, nowMs, normalEvolutionNota: () => potential }).actions;
+    assert.deepEqual(rotate(fixture(), 3.5), [{ t: 'team.move', pokemonId: 2, slot: null }]);
+    assert.deepEqual(rotate(fixture({ shiny: true }), 3.2), [{ t: 'team.move', pokemonId: 2, slot: null }]);
+    assert.deepEqual(rotate(fixture(), null), [{ t: 'team.move', pokemonId: 2, slot: null }]);
+
+    const state = fixture();
+    const tracker = {};
+    const depot = [{ t: 'colecao.mover', pokemonId: 2, para: 'depot' }];
+    assert.deepEqual(rotate(state, 3.2, tracker), depot);
+    assert.deepEqual(rotate(state, 3.2, tracker, 22_000), []);
+    assert.deepEqual(rotate(state, 3.2, tracker, 25_000), depot);
+    assert.deepEqual(rotate(state, 3.2, tracker, 31_000), [], 'não retira um Pokémon com a Coleção ainda marcada após duas tentativas');
 });

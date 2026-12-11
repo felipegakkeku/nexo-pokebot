@@ -86,6 +86,39 @@ const fetch = (input, init = {}) => {
     return globalThis.fetch(input, { ...init, headers: { 'X-Nexo-Token': token, ...(init.headers || {}) } });
 };
 
+test('Indique & Ganhe só envia o código para uma sessão elegível e preserva a indicação cadastrada', async () => {
+    const issued = [];
+    const token = makeFakeJwt({ nick: 'ContaTeste', exp: Date.now() + 3_600_000 });
+    let affiliate = { podeAplicar: true };
+    const controller = createHeadlessController({
+        configPath: null, disableAdvisor: true, disableVotePolling: true,
+        resolveSession: () => ({ nick: 'ContaTeste', token, prefs: {} }),
+        fetch: async (url, init) => {
+            issued.push([new URL(url).pathname, JSON.parse(init.body), init.redirect]);
+            if (url.endsWith('/me')) return Response.json(affiliate);
+            affiliate = { indicadoPor: 'F4GM4PK', podeAplicar: false };
+            return Response.json({});
+        },
+    });
+    try {
+        controller.getRawSession();
+        assert.equal((await controller.applySupportReferral('OutraConta')).outcome, 'unavailable');
+        assert.deepEqual(issued, []);
+        affiliate = { podeAplicar: false };
+        assert.equal((await controller.applySupportReferral('ContaTeste')).outcome, 'ineligible');
+        affiliate = { podeAplicar: true, indicadoPor: 'OUTRO' };
+        assert.equal((await controller.applySupportReferral('ContaTeste')).outcome, 'existing');
+        affiliate = { podeAplicar: true };
+        assert.equal((await controller.applySupportReferral('ContaTeste')).outcome, 'applied');
+        assert.equal((await controller.applySupportReferral('ContaTeste')).outcome, 'existing');
+        assert.deepEqual(issued.filter(([path]) => path !== '/affiliate/me'), [
+            ['/affiliate/aplicar', { code: 'F4GM4PK', token }, 'error'],
+        ]);
+    } finally {
+        controller.stop();
+    }
+});
+
 test('coleção: Pokédex e Top Catch usam conjuntos diferentes e o Top Catch troca de mapa após captura', () => {
     const hunts = [
         { slug: 'perto', nome: 'Perto', nivel: 8, especies: [{ pokeId: 1 }, { pokeId: 2 }] },
@@ -4645,6 +4678,7 @@ test('wave2: novos handlers triggerAction, clamp prey-regions e autoRaidTeam/rev
         hooks.onFrame(JSON.stringify({ t: 'batalha', ev: [{ k: 'revive', itemId: ITEM_IDS.REVIVE }] }));
         hooks.onFrame(JSON.stringify({ t: 'estado', estado: { pokemons: [{ id: 1, speciesId: 6, nome: 'Charizard', level: 200, slot: 0, hp: 50, maxHp: 500 }] } }));
         assert.ok(sent.some((f) => f.t === 'item.use' && f.itemId === 204));
+        assert.ok(controller.getSnapshot().logs.some((log) => /Poções · Uso de Ultimate Potion solicitado.*HP abaixo de 40%/.test(log.text)));
 
         // Novos triggerAction handlers
         sent.length = 0;

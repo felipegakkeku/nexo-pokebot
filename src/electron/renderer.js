@@ -3,6 +3,7 @@
 'use strict';
 
 const GAME_REFERRAL_URL = 'https://pokeidle.io/?ref=F4GM4PK';
+const GAME_REFERRAL_CODE = new URL(GAME_REFERRAL_URL).searchParams.get('ref');
 const GAME_URL = new URL(`/app${new URL(GAME_REFERRAL_URL).search}`, GAME_REFERRAL_URL).href;
 const ACCOUNTS = [1, 2, 3, 4];
 const STATUS_LABELS = {
@@ -8006,6 +8007,56 @@ function wireEvents() {
                 setText($('pixStatus'), 'Selecione o link para copiar.');
             }
         });
+        const referralStatus = $('supportReferralStatus');
+        setText($('supportReferralCode'), GAME_REFERRAL_CODE);
+        $('btnCopySupportReferral').addEventListener('click', async () => {
+            try {
+                await navigator.clipboard.writeText(GAME_REFERRAL_CODE);
+                setText(referralStatus, 'Código de indicação copiado.');
+            } catch {
+                setText(referralStatus, 'Selecione o código para copiar.');
+            }
+        });
+        $('btnApplySupportReferral').addEventListener('click', async ({ currentTarget: button }) => {
+            const tr = (label) => window.nexoI18n?.t(label) || label;
+            const linked = ACCOUNTS.flatMap((acc) => {
+                const nick = snapshots[acc]?.session?.nick;
+                return nick ? [{ acc, nick }] : [];
+            });
+            if (!linked.length) {
+                setText(referralStatus, 'Conecte uma conta do PokeIdle para aplicar o código.');
+                return;
+            }
+            button.disabled = true;
+            try {
+                const accepted = await nexoConfirm({
+                    title: 'Aplicar código de indicação',
+                    message: [
+                        `${tr('Código de indicação')} · ${GAME_REFERRAL_CODE}`,
+                        tr('O jogo verifica as contas elegíveis. A indicação é permanente e pode gerar comissão para quem indicou.'),
+                        ...linked.map(({ acc, nick }) => `${tr('Conta')} ${acc} · ${nick}`),
+                    ],
+                    confirmLabel: 'Aplicar código',
+                });
+                if (!accepted) return;
+                setPixOpen(true);
+                setText(referralStatus, 'Verificando as contas com o PokeIdle…');
+                const statusLabels = {
+                    applied: 'Código aplicado',
+                    existing: 'Indicação já cadastrada',
+                    ineligible: 'Conta inelegível para indicação',
+                    rejected: 'Código recusado pelo jogo',
+                    unavailable: 'Resultado indisponível',
+                };
+                const rows = await Promise.all(linked.map(async ({ acc, nick }) => {
+                    const result = await window.pokeHub.action(acc, 'apply-support-referral', { expectedNick: nick }).catch(() => null);
+                    return `${tr('Conta')} ${acc} · ${tr(statusLabels[result?.outcome] || statusLabels.unavailable)}`;
+                }));
+                setText(referralStatus, rows.join('\n'));
+            } finally {
+                button.disabled = false;
+            }
+        });
     }
 
     if (updToggle && updPop) {
@@ -8845,7 +8896,7 @@ function wireEvents() {
         const acc = configAccount();
         if (!snapshots[acc]?.session) return;
         try {
-            await navigator.clipboard.writeText(new URL(GAME_REFERRAL_URL).searchParams.get('ref'));
+            await navigator.clipboard.writeText(GAME_REFERRAL_CODE);
             showToast({ kind: 'ok', title: 'Indicação no PokeIdle', text: 'Código de indicação copiado.', account: acc });
         } catch {
             showToast({ kind: 'error', title: 'Indicação no PokeIdle', text: 'Não foi possível copiar para a área de transferência.', account: acc });

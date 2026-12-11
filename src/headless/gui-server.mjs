@@ -43,6 +43,7 @@ import {
     DEFAULT_BALL_PRICES,
     DEFAULT_ITEM_PRICES,
     ITEM_IDS,
+    POTION_NAMES,
     BUYABLE_POTION_IDS,
     normalizePotionIds,
     resolveRestockBallId,
@@ -225,6 +226,7 @@ const LOGIN_URLS = Object.freeze({
     pokeidle: 'https://pokeidle.io/app',
 });
 const POKEIDLE_REFERRAL_URL = 'https://pokeidle.io/?ref=F4GM4PK';
+const POKEIDLE_REFERRAL_CODE = new URL(POKEIDLE_REFERRAL_URL).searchParams.get('ref');
 
 const PING_INTERVAL_MS = 25_000;
 const WATCHDOG_INTERVAL_MS = 10_000;
@@ -3400,7 +3402,7 @@ export function createHeadlessController(options = {}) {
     let dropTimer = null;
     let dropPumpTimer = null;
     let dropBaseline = null; // maior id já visto quando o destino começou a olhar
-    const dropDecisions = new Map();
+    const seenDropIds = new Set();
     let dropRecent = [];
     let dropQueue = [];
     let dropListTimes = [];
@@ -3431,7 +3433,7 @@ export function createHeadlessController(options = {}) {
             entry.sent = Boolean(frame && sendFrame(frame));
             if (entry.sent) {
                 if (d.action === 'anunciar') dropListTimes.push(nowFn());
-                pushLog('info', `Destino dos drops: pedido enviado para ${DROP_VERB[d.action]} ${entry.name} Nv ${entry.level}.`);
+                pushLog('info', `Destino dos drops: pedido enviado para ${DROP_VERB[d.action]} ${entry.name} Nv ${entry.level} · ${d.reason}`);
             } else {
                 entry.skipped = true;
             }
@@ -3466,7 +3468,7 @@ export function createHeadlessController(options = {}) {
                 return false;
             });
             tracker.lastAutoOferendaAt = now;
-            pushLog('info', 'Destino dos drops: lote de 5 enviado para Oferenda.');
+            pushLog('info', `Destino dos drops: lote enviado para Oferenda · 5 Pokémon elegíveis com nota abaixo de ${maxNota.toLocaleString('pt-BR')}. Lotes de um só tipo têm prioridade.`);
         }
         dropPumpTimer = setTimeout(() => { dropPumpTimer = null; pumpDropQueue(); }, DROP_STEP_MS);
         dropPumpTimer.unref?.();
@@ -3481,7 +3483,7 @@ export function createHeadlessController(options = {}) {
         // Só o que dropar depois de ligar: nada do que já estava na conta é mexido.
         if (dropBaseline == null) { dropBaseline = maxId; return; }
         const busy = advisorBusyIds(state);
-        const fresh = pokes.filter((pk) => Number(pk?.id) > dropBaseline && !dropDecisions.has(String(pk.id))
+        const fresh = pokes.filter((pk) => Number(pk?.id) > dropBaseline && !seenDropIds.has(String(pk.id))
             && !pk.starter && !busy.has(String(pk.id)) && getPokemonLocation(pk, state) === 'depot');
         if (!fresh.length) { pumpDropQueue(); return; }
         ensureMarketBase();
@@ -3519,12 +3521,15 @@ export function createHeadlessController(options = {}) {
                 id: String(row.id), name: row.name, level: row.level, shiny: row.shiny, action: d.action, reason: d.reason,
                 price: d.price ?? null, dias: d.dias ?? null, potential: row.potential, ts: now, auto, sent: false,
             };
-            dropDecisions.set(entry.id, entry);
+            seenDropIds.add(entry.id);
             dropRecent.unshift(entry);
             if (auto && d.action !== 'deixar') dropQueue.push({ entry, d });
+            if (auto && d.action === 'deixar') {
+                pushLog('info', `Destino dos drops: ${entry.name} Nv ${entry.level} ficou no Depósito · ${d.reason}`);
+            }
         }
         dropRecent = dropRecent.slice(0, 30);
-        if (dropDecisions.size > 5000) for (const k of [...dropDecisions.keys()].slice(0, 2500)) dropDecisions.delete(k);
+        if (seenDropIds.size > 5000) for (const k of [...seenDropIds].slice(0, 2500)) seenDropIds.delete(k);
         pumpDropQueue();
     };
     const dropSnapshot = (state) => {
@@ -5241,8 +5246,27 @@ export function createHeadlessController(options = {}) {
         for (const a of actions) {
             if (!sendFrame(a)) continue;
             sentCount += 1;
+            if ((a.t === 'colecao.mover' && a.para === 'depot') || (a.t === 'team.move' && a.slot === null)) {
+                // Um Pokémon de treino que retorna ao Depósito não é uma nova captura.
+                const id = String(a.pokemonId);
+                seenDropIds.add(id);
+                dropQueue = dropQueue.filter(({ entry }) => {
+                    if (entry.id !== id) return true;
+                    entry.skipped = true;
+                    return false;
+                });
+            }
             if (a?.t === 'shop.buy') {
-                pushLog('shop', `Restock enviado: ${describeShopBuy(a)} x${a.qty}`);
+                if (a.kind === 'item' && POTION_NAMES[a.id]) {
+                    const original = POTION_NAMES[tracker.lastRestockReport?.potionFallbackFrom];
+                    const reason = original ? `${original} sem estoque e fora do orçamento após a reserva de gold`
+                        : 'estoque abaixo da meta de reposição';
+                    pushLog('shop', `Poções · Reposição de ${describeShopBuy(a)} x${a.qty} solicitada · ${reason}.`);
+                } else {
+                    pushLog('shop', `Restock enviado: ${describeShopBuy(a)} x${a.qty}`);
+                }
+            } else if (a?.t === 'item.use' && tracker.postRevivePotionDecision?.id === a.itemId) {
+                pushLog('info', `Poções · Uso de ${POTION_NAMES[a.itemId]} solicitado após Revive · HP abaixo de 40% e ${tracker.postRevivePotionDecision.reason}.`);
             } else if (a?.t === 'passe.resgatar') {
                 pushLog('reward', 'Resgate automatico do Passe Diario enviado.');
             } else if (a?.t === 'chocadeira.colocar') {
@@ -5354,6 +5378,7 @@ export function createHeadlessController(options = {}) {
             towerInfo,
         });
         sendActions(actions);
+        tracker.postRevivePotionDecision = null;
         if (towerLigada && !towerInfo && nowFn() - lastTowerInfoReqAt >= 15_000) {
             requestTowerSync();
         }
@@ -5401,13 +5426,19 @@ export function createHeadlessController(options = {}) {
         }
         tracker.pvp ??= {};
         if (!config.economyPingOnly && config.pvpAutoTeam) {
+            const now = nowFn();
+            if (!advisorSpecies && !options.disableAdvisor
+                && now - (trainerTracker.lastPvpCatalogRequestAt ?? -Infinity) >= 30_000) {
+                trainerTracker.lastPvpCatalogRequestAt = now;
+                void ensureSpeciesCatalog();
+            }
             const autoPvpRes = evaluateAutoPvpTeam({
                 state,
                 pvp: tracker.pvp,
                 config,
                 tracker: trainerTracker,
-                nowMs: nowFn(),
-                speciesCatalog: advisorSpecies?.byId || null,
+                nowMs: now,
+                speciesCatalog: advisorSpecies?.byId || lastWelcome?.especies || null,
             });
             if (autoPvpRes.actions.length) sendActions(autoPvpRes.actions);
             for (const lg of autoPvpRes.logs) pushLog(lg.kind || 'ok', lg.text);
@@ -5423,8 +5454,9 @@ export function createHeadlessController(options = {}) {
                 catalog,
                 speciesCatalog: advisorSpecies || null,
             });
-            if (trRes.actions.length) sendActions(trRes.actions);
-            for (const lg of trRes.logs) pushLog(lg.kind || 'ok', lg.text);
+            if (sendActions(trRes.actions) === trRes.actions.length) {
+                for (const lg of trRes.logs) pushLog(lg.kind || 'ok', lg.text);
+            }
 
             const rotRes = evaluateTrainerTeamRotation({
                 state,
@@ -5433,14 +5465,19 @@ export function createHeadlessController(options = {}) {
                 nowMs: syncedNow,
                 catalog,
                 speciesCatalog: advisorSpecies || null,
-                normalEvolutionNota: (pk) => planOf(pk)?.best?.nota,
+                normalEvolutionNota: (pk) => {
+                    const plan = planOf(pk);
+                    if (!plan) return null;
+                    return plan.best?.nota ?? (plan.finals.length === 0 ? plan.nota : null);
+                },
                 combatLockMs: getCombatLockMs(state),
                 hasCatchPriority: hasFieldCatchPriority(state),
                 manualCenter: tracker.manualCenter === true,
             });
             tracker.trainerTeamSwapPending = trainerTracker.trainerTeamSwapPending || null;
-            if (rotRes.actions.length) sendActions(rotRes.actions);
-            for (const lg of rotRes.logs) pushLog(lg.kind || 'ok', lg.text);
+            if (sendActions(rotRes.actions) === rotRes.actions.length) {
+                for (const lg of rotRes.logs) pushLog(lg.kind || 'ok', lg.text);
+            }
             if (rotRes.pending && state?.noCentro === true) {
                 const centerWait = Math.max(0, Number(state.centroLivreEm || 0) - syncedNow);
                 scheduleTrainerCenterReturnTick(centerWait > 0 ? centerWait + 250 : TEAM_MOVE_COOLDOWN_MS + 150);
@@ -5454,8 +5491,9 @@ export function createHeadlessController(options = {}) {
                 speciesIndex: advisorSpecies,
                 pedras: lastWelcome?.pedrasEvolucao || null,
             });
-            if (evoRes.actions.length) sendActions(evoRes.actions);
-            for (const lg of evoRes.logs) pushLog(lg.kind || 'ok', lg.text);
+            if (sendActions(evoRes.actions) === evoRes.actions.length) {
+                for (const lg of evoRes.logs) pushLog(lg.kind || 'ok', lg.text);
+            }
         } else {
             trainerTracker.trainerTeamSwapPending = null;
             tracker.trainerTeamSwapPending = null;
@@ -5473,12 +5511,11 @@ export function createHeadlessController(options = {}) {
             if (gearActions.length) sendActions(gearActions);
         }
         const choice = tracker.potionChoice;
-        if (config.potionOptimize && choice && choice.id !== tracker.lastPotionChoiceId) {
-            tracker.lastPotionChoiceId = choice.id;
-            // só a escolha: o custo por HP muda com o Pokémon de cada conta, e sem ele as 4 contas
-            // cabem numa linha só na Atividade quando escolhem a mesma poção
-            pushLog('info', `Poção recomendada agora: ${choice.name}.`);
+        const potionDecision = choice ? `${choice.id}|${choice.reason}` : '';
+        if (choice && potionDecision !== tracker.lastPotionChoiceDecision) {
+            pushLog('info', `Poções · ${choice.name} recomendada · ${choice.reason}.`);
         }
+        tracker.lastPotionChoiceDecision = potionDecision;
         const report = tracker.lastRestockReport;
         if (!forceRestock && report?.blockedByGold && nowFn() - (tracker.lastGoldReserveWarnAt || 0) >= 300_000) {
             tracker.lastGoldReserveWarnAt = nowFn();
@@ -6462,7 +6499,8 @@ export function createHeadlessController(options = {}) {
                     if (stop.actions.length) sendActions(stop.actions);
                 }
             }
-            if (!config.economyPingOnly && config.pvpAutoTeam && !tracker.pvp.na && (m.time !== undefined || !prevLoaded || m.partida)) {
+            if (!config.economyPingOnly && config.pvpAutoTeam && !tracker.pvp.na
+                && (m.time !== undefined || m.timeSalvo !== undefined || !prevLoaded || m.partida)) {
                 const stNow = merger.getState();
                 if (stNow) {
                     const autoPvpRes = evaluateAutoPvpTeam({
@@ -6471,7 +6509,7 @@ export function createHeadlessController(options = {}) {
                         config,
                         tracker: trainerTracker,
                         nowMs: nowFn(),
-                        speciesCatalog: advisorSpecies?.byId || null,
+                        speciesCatalog: advisorSpecies?.byId || lastWelcome?.especies || null,
                     });
                     if (autoPvpRes.actions.length) sendActions(autoPvpRes.actions);
                     for (const lg of autoPvpRes.logs) pushLog(lg.kind || 'ok', lg.text);
@@ -9693,6 +9731,37 @@ export function createHeadlessController(options = {}) {
         kickToken: config.liveKickToken || '',
     });
 
+    const applySupportReferral = async (expectedNick) => {
+        const token = session?.token;
+        if (!token || !expectedNick || session.nick !== expectedNick || disposed || loginInProgress) {
+            return { ok: false, outcome: 'unavailable' };
+        }
+        const request = (path, body = {}) => (options.fetch || globalThis.fetch)(`https://pokeidle.io/affiliate/${path}`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ ...body, token }),
+            redirect: 'error',
+            signal: AbortSignal.timeout(8_000),
+        });
+        try {
+            const response = await request('me');
+            if (!response.ok) return { ok: false, outcome: 'unavailable' };
+            const status = await response.json();
+            if (session?.token !== token || session.nick !== expectedNick || disposed || loginInProgress) {
+                return { ok: false, outcome: 'unavailable' };
+            }
+            if (status?.indicadoPor) return { ok: true, outcome: 'existing' };
+            if (typeof status?.podeAplicar !== 'boolean') return { ok: false, outcome: 'unavailable' };
+            if (status?.podeAplicar !== true) return { ok: true, outcome: 'ineligible' };
+            const applied = await request('aplicar', { code: POKEIDLE_REFERRAL_CODE });
+            if (applied.ok) return { ok: true, outcome: 'applied' };
+            const outcome = applied.status >= 400 && applied.status < 500 ? 'rejected' : 'unavailable';
+            return { ok: false, outcome };
+        } catch {
+            return { ok: false, outcome: 'unavailable' };
+        }
+    };
+
     const syncWebviewSession = (rawObj) => {
         try {
             const parsed = parseImportedSessionInput(rawObj);
@@ -9759,6 +9828,7 @@ export function createHeadlessController(options = {}) {
         openPanel,
         openExternalUrl,
         openVote,
+        applySupportReferral,
         refreshVoteStatus,
         goCenter,
         cancelPendingHunt,

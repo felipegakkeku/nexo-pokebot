@@ -180,7 +180,7 @@
   background-size: 192px 96px;
 }
 /* As superfícies do Hub continuam visíveis mesmo quando um webview cobre o fundo da janela. */
-:root:not([data-fx="off"])[data-bg] :is(.topbar, .wv-slot .wv-bar, .pcard .pcard-head, .automation-settings-head, .control-pane .acc-header, .wv-slot .wv-summary, .wv-summary .wv-sum-poke) {
+:root:not([data-fx="off"])[data-bg] :is(.wv-slot .wv-bar, .pcard .pcard-head, .automation-settings-head, .control-pane .acc-header, .wv-slot .wv-summary, .wv-summary .wv-sum-poke) {
   --surface-scrim: max(var(--chrome-scrim), var(--theme-scrim-floor, 0));
   --theme-tint: color-mix(in srgb, var(--acc-c, var(--frame-tint)) 18%, var(--bt-ink));
   background-color: var(--bt-ink);
@@ -249,14 +249,10 @@
   background-size: cover;
   background-position: var(--landscape-focus);
 }
-:root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]) :where(.topbar, .wv-slot .wv-bar, .pcard .pcard-head, .automation-settings-head, .control-pane .acc-header) {
+:root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]) :where(.wv-slot .wv-bar, .pcard .pcard-head, .automation-settings-head, .control-pane .acc-header) {
   --surface-art: var(--landscape-ribbon);
   --scene-size: max(100%, 360px) auto;
   --scene-y: center;
-}
-:root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]) .topbar {
-  --scene-size: 100% auto;
-  --scene-y: calc(50% + 24px);
 }
 :root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]) :is(.wv-slot .wv-summary, .wv-summary .wv-sum-poke) {
   --surface-art: var(--landscape);
@@ -275,7 +271,26 @@
   text-shadow: 0 1px 2px black;
 }
 
-/* A barra de layouts tem uma faixa própria, vinculada ao tema da interface. */
+/* A navegação de contas e a barra de layouts usam artes próprias do tema. */
+:root { --top-strip: url("wallpapers/top/marinho.webp"); }
+:root[data-theme="grafite"] { --top-strip: url("wallpapers/top/grafite.webp"); }
+:root[data-theme="oled"] { --top-strip: url("wallpapers/top/oled.webp"); }
+:root[data-theme="contraste"] { --top-strip: url("wallpapers/top/contraste.webp"); }
+:root[data-theme="indigo"] { --top-strip: url("wallpapers/top/indigo.webp"); }
+:root[data-theme="floresta"] { --top-strip: url("wallpapers/top/floresta.webp"); }
+:root[data-theme="cobre"] { --top-strip: url("wallpapers/top/cobre.webp"); }
+:root[data-theme="meia-noite"] { --top-strip: url("wallpapers/top/meia-noite.webp"); }
+:root[data-theme="vulcao"] { --top-strip: url("wallpapers/top/vulcao.webp"); }
+:root[data-theme="abissal"] { --top-strip: url("wallpapers/top/abissal.webp"); }
+:root[data-theme="eclipse"] { --top-strip: url("wallpapers/top/eclipse.webp"); }
+
+:root:not([data-fx="off"]) .topbar {
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / .35), rgb(0 0 0 / .08) 48% 67%, rgb(0 0 0 / .38)),
+    var(--top-strip) center / max(100%, 820px) 100% no-repeat var(--bg-elev);
+  image-rendering: pixelated;
+}
+
 :root { --layout-strip: url("wallpapers/layout/marinho.webp"); }
 :root[data-theme="grafite"] { --layout-strip: url("wallpapers/layout/grafite.webp"); }
 :root[data-theme="oled"] { --layout-strip: url("wallpapers/layout/oled.webp"); }
@@ -290,10 +305,14 @@
 
 :root:not([data-fx="off"]) .window-bar {
   background:
-    linear-gradient(90deg, rgb(0 0 0 / .34), transparent 38%, transparent 70%, rgb(0 0 0 / .58)),
-    var(--layout-strip) center / 1086px 100% repeat-x var(--card);
-  border-block-end-color: color-mix(in srgb, var(--frame-tint, var(--accent)) 30%, var(--border));
+    linear-gradient(90deg, rgb(0 0 0 / .46), rgb(0 0 0 / .12) 42% 70%, rgb(0 0 0 / .54)),
+    var(--layout-strip) center / clamp(860px, 60vw, 1380px) 100% repeat-x var(--card);
+  border-block-end-color: color-mix(in srgb, var(--frame-tint, var(--accent)) 23%, var(--border));
   image-rendering: pixelated;
+}
+:root:not([data-fx="off"])[data-theme="contraste"] .window-bar {
+  background-color: color-mix(in srgb, var(--accent) 32%, var(--bg-deep));
+  background-blend-mode: normal, luminosity;
 }
 :root:not([data-fx="off"]):not([data-theme="contraste"], [data-theme="oled"]) .window-bar .seg-btn.active {
   background: color-mix(in srgb, var(--accent) 34%, var(--card-hi));

@@ -11,7 +11,8 @@
     const FONT_WEIGHTS = ['normal', 'regular', 'bold'];
     const UI_DENSITIES = ['compact', 'normal', 'comfortable'];
     const ACCENTS = ['azul', 'ciano', 'violeta', 'rosa', 'esmeralda', 'laranja', 'vermelho', 'amarelo', 'lima', 'turquesa', 'magenta', 'ardosia',
-        'petroleo', 'safira', 'lavanda', 'rubi', 'coral', 'ambar', 'salvia', 'prata'];
+        'petroleo', 'safira', 'lavanda', 'rubi', 'coral', 'ambar', 'salvia', 'prata',
+        'gelo', 'menta', 'ameixa', 'terracota', 'marfim', 'oliva'];
     const read = (k, fallback) => {
         try { return localStorage.getItem(k) || fallback; } catch { return fallback; }
     };

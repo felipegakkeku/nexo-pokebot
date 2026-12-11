@@ -1340,6 +1340,8 @@ select:focus, input:focus, textarea:focus {
   top: calc(100% + 8px);
   right: 0;
   width: 310px;
+  max-height: calc(100dvh - 72px);
+  overflow-y: auto;
   z-index: var(--z-popover);
   background: var(--bg-elev);
   border: 1px solid color-mix(in srgb, var(--sky) 40%, transparent);
@@ -1385,6 +1387,10 @@ select:focus, input:focus, textarea:focus {
   gap: 8px;
 }
 .pix-pane.hidden { display: none; }
+.pix-referral { border-top: 1px solid var(--border); padding-top: 8px; }
+.pix-referral > .btn { justify-content: center; }
+.pix-referral .pix-pop-status { white-space: pre-line; }
+.pix-referral .pix-pop-status:empty { display: none; }
 .pix-intl-btn { width: 100%; justify-content: center; }
 .pix-pop-sub {
   font-size: var(--fs-sm);
@@ -2542,6 +2548,12 @@ body:has(#activityDock) .toast-stack.pos-top-center {
 :root[data-accent="ambar"], [data-acc-color="ambar"], .accent-sw[data-accent-pick="ambar"] { --p-fill: #805016; --p-hi: #dfa64b; --p-deep: #603a10; --p-text: #f9d795; }
 :root[data-accent="salvia"], [data-acc-color="salvia"], .accent-sw[data-accent-pick="salvia"] { --p-fill: #42674d; --p-hi: #96b694; --p-deep: #2f4d38; --p-text: #d0e5c5; }
 :root[data-accent="prata"], [data-acc-color="prata"], .accent-sw[data-accent-pick="prata"] { --p-fill: #505966; --p-hi: #b3c1cc; --p-deep: #39414d; --p-text: #e4edf4; }
+:root[data-accent="gelo"], [data-acc-color="gelo"], .accent-sw[data-accent-pick="gelo"] { --p-fill: #326779; --p-hi: #8fd6eb; --p-deep: #244c60; --p-text: #d4f4ff; }
+:root[data-accent="menta"], [data-acc-color="menta"], .accent-sw[data-accent-pick="menta"] { --p-fill: #307456; --p-hi: #77dcb0; --p-deep: #225541; --p-text: #c9f9df; }
+:root[data-accent="ameixa"], [data-acc-color="ameixa"], .accent-sw[data-accent-pick="ameixa"] { --p-fill: #752b64; --p-hi: #d879ba; --p-deep: #59204e; --p-text: #fbd0ed; }
+:root[data-accent="terracota"], [data-acc-color="terracota"], .accent-sw[data-accent-pick="terracota"] { --p-fill: #873f32; --p-hi: #da7659; --p-deep: #623126; --p-text: #ffd3bd; }
+:root[data-accent="marfim"], [data-acc-color="marfim"], .accent-sw[data-accent-pick="marfim"] { --p-fill: #645843; --p-hi: #ebdfc7; --p-deep: #494033; --p-text: #fff5e6; }
+:root[data-accent="oliva"], [data-acc-color="oliva"], .accent-sw[data-accent-pick="oliva"] { --p-fill: #586127; --p-hi: #b1bf66; --p-deep: #41491d; --p-text: #e9efbc; }
 :root[data-accent] { --accent: var(--p-fill); --accent-hi: var(--p-hi); --accent-deep: var(--p-deep); --accent-text: var(--p-text); }
 [data-acc-color] { --acc-c: var(--p-hi); --acc-fill: var(--p-fill); --acc-deep: var(--p-deep); --acc-text: var(--p-text); }
 .accent-sw[data-accent-pick], .accent-sw[data-ui-accent-pick] { background: var(--p-hi); }
@@ -6191,7 +6203,7 @@ body.is-popout .monitor-display,
 .wv-summary[data-sum-density="compact"] .wv-sum-bar-row { grid-template-columns: 16px minmax(0, 1fr) 38px; gap: 4px; margin-top: 2px; }
 .wv-summary[data-sum-density="compact"] .wv-sum-hp { height: 5px; margin-top: 0; }
 .wv-summary[data-sum-density="compact"] .wv-sum-xp { height: 4px; margin-top: 0; }
-:root:is([data-monitor-hidden~="poke"], [data-monitor-hidden~="kpis"]) .monitor-summary {
+.wv-slot:is([data-monitor-hidden~="poke"], [data-monitor-hidden~="kpis"]) .monitor-summary {
   grid-template-columns: minmax(0, 1fr);
 }
 .monitor-summary > * { min-width: 0; margin: 0; }
@@ -6203,7 +6215,7 @@ body.is-popout .monitor-display,
 .wv-summary[data-sum-density="compact"] .monitor-summary .wv-sum-hp-txt {
   margin-top: 1px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
-.wv-slot .wv-summary .monitor-summary .wv-sum-kpis { display: grid; gap: 3px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.wv-slot .wv-summary .monitor-summary .wv-sum-kpis { display: grid; gap: 3px; grid-template-columns: repeat(min(2, var(--sum-compact-count, 4)), minmax(0, 1fr)); }
 .monitor-summary .wv-sum-kpis > div { min-width: 0; padding: 3px 5px; }
 .monitor-summary .wv-sum-kpis :is(dt, dd) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .monitor-summary .wv-sum-kpis > div:nth-child(n+5), .monitor-summary .wv-sum-compact-meta, .monitor-summary .wv-sum-buffs, .monitor-summary .wv-sum-drops, .monitor-summary-frame > .monitor-events, .monitor-summary-frame > .monitor-events-resizer { display: none; }
@@ -6241,7 +6253,7 @@ body.is-popout .monitor-display,
 .compact-shiny { display: inline-flex; align-items: center; gap: 2px; color: var(--shiny); font-size: var(--fs-xs); font-weight: 700; white-space: nowrap; }
 .compact-shiny .ico { width: 10px; height: 10px; }
 @container wvsum (min-width: 340px) {
-  .wv-slot .wv-summary .monitor-summary .wv-sum-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .wv-slot .wv-summary .monitor-summary .wv-sum-kpis { grid-template-columns: repeat(var(--sum-compact-count, 4), minmax(0, 1fr)); }
 }
 @container wvsum (max-height: 135px) and (max-width: 329px) {
   .monitor-summary { grid-template-columns: minmax(80px, 1fr) minmax(0, 1.3fr); }
@@ -6257,9 +6269,9 @@ body.is-popout .monitor-display,
   .wv-summary .monitor-summary .wv-sum-kpis :is(dt, dd) { margin: 0; font-size: var(--fs-xs); line-height: 1.15; }
 }
 @container wvsum (max-height: 55px) {
-  :root:not([data-monitor-hidden~="kpis"]) .wv-summary[data-sum-density="compact"] .monitor-summary .wv-sum-poke { display: none; }
+  .wv-slot:not([data-monitor-hidden~="kpis"]) .wv-summary[data-sum-density="compact"] .monitor-summary .wv-sum-poke { display: none; }
   .monitor-summary { grid-template-columns: minmax(0, 1fr); }
-  .wv-slot .wv-summary .monitor-summary .wv-sum-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .wv-slot .wv-summary .monitor-summary .wv-sum-kpis { grid-template-columns: repeat(var(--sum-compact-count, 4), minmax(0, 1fr)); }
 }
 @container wvsum ((min-width: 400px) and (min-height: 178px)) or (min-height: 280px) {
   .monitor-summary .wv-sum-buffs { display: flex; flex-wrap: wrap; align-items: center; }
@@ -6508,7 +6520,7 @@ body.is-popout .monitor-display,
 .pcard-overview { display: grid; gap: 6px; min-width: 0; }
 @container account-card (min-width: 540px) {
   .pcard-overview { grid-template-columns: minmax(145px,1fr) minmax(0,2fr); align-items: center; }
-  :root:is([data-monitor-hidden~="poke"],[data-monitor-hidden~="kpis"]) .pcard-overview { grid-template-columns: minmax(0,1fr); }
+  .pcard:is([data-monitor-hidden~="poke"],[data-monitor-hidden~="kpis"]) .pcard-overview { grid-template-columns: minmax(0,1fr); }
 }
 .monitor-summary .compact-metrics .spark { display: block; margin: 2px 0 0; height: clamp(14px, 1.9vh, 22px); }
 .monitor-summary .compact-metrics dd { display: flex; flex-direction: column; flex: 1 1 auto; }
@@ -6838,7 +6850,28 @@ body.is-popout .monitor-display,
 @keyframes fx-flash-a { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes fx-flash-b { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes fx-pulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+@keyframes frame-sweep { to { offset-distance: 100%; } }
 @media (prefers-reduced-motion: no-preference) {
+  :root[data-fx="on"] .workspace:is(.mode-grid, .mode-split) .wv-slot[data-acc-color]::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: var(--z-base);
+    width: 24px;
+    height: 2px;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent 0 16.6%, color-mix(in srgb, var(--fxa) 36%, transparent) 16.6% 50%, var(--fxa) 50% 83.3%, color-mix(in srgb, var(--fxa) 50%, white) 83.3%);
+    offset-path: inset(1px);
+    offset-rotate: auto;
+    animation: frame-sweep 18s steps(160, end) infinite;
+    animation-play-state: var(--fx-play, running);
+    opacity: .62;
+  }
+  :root[data-fx="on"] .workspace .wv-slot[data-acc-color].slot-active::after { opacity: .94; }
+  :root[data-fx="on"] .wv-slot[data-slot="2"]::after { animation-delay: -4.5s; }
+  :root[data-fx="on"] .wv-slot[data-slot="3"]::after { animation-delay: -9s; }
+  :root[data-fx="on"] .wv-slot[data-slot="4"]::after { animation-delay: -13.5s; }
   :root[data-fx="on"] :is(.wv-slot.slot-active .wv-bar, .pcard.active .pcard-head)::after {
     content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 28%; pointer-events: none;
     background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--fxa, var(--accent-hi)) 11%, transparent), transparent);
@@ -7455,7 +7488,7 @@ body.is-popout .monitor-display,
 .wv-sum-pvp .pvp-pill { margin-left: 2px; padding: 0 6px; }
 .wv-sum-meta-row { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
 .wv-sum-meta-row .wv-sum-drops { flex: 1 1 140px; min-width: 0; margin: 0; }
-:root[data-monitor-hidden~="pvp"][data-monitor-hidden~="drops"] .wv-sum-meta-row { display: none; }
+.wv-slot[data-monitor-hidden~="pvp"][data-monitor-hidden~="drops"] .wv-sum-meta-row { display: none; }
 .wv-sum-buffs { gap: 2px 8px; padding: 3px 8px; }
 .wv-sum-buffs .pbuff i { height: 3px; }
 .wv-sum-buffs .pbuff small { display: none; }
@@ -7538,7 +7571,7 @@ body.is-popout .monitor-display,
   .wv-slot .wv-summary[data-sum-density="full"] .monitor-summary {
     grid-template-columns: minmax(134px, 1fr) minmax(0, 3fr);
   }
-  :root:is([data-monitor-hidden~="poke"], [data-monitor-hidden~="kpis"]) .wv-slot .wv-summary[data-sum-density="full"] .monitor-summary {
+  .wv-slot:is([data-monitor-hidden~="poke"], [data-monitor-hidden~="kpis"]) .wv-summary[data-sum-density="full"] .monitor-summary {
     grid-template-columns: minmax(0, 1fr);
   }
   .wv-summary[data-sum-density="full"] .monitor-summary .sum-tilebox:not(.editing) { display: none; }
@@ -7562,7 +7595,7 @@ body.is-popout .monitor-display,
 .sum-tool:hover, .sum-closed button:hover { color: var(--text-strong); border-color: var(--accent-hi); }
 .sum-tool.on { color: var(--text-strong); border-color: var(--accent-hi); background: color-mix(in srgb, var(--accent-hi) 16%, transparent); }
 .sum-closed { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--dim); }
-.sum-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(clamp(112px, 44cqi, 165px), 1fr)); grid-auto-flow: dense; gap: 5px; align-items: stretch; }
+.sum-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(clamp(112px, 44cqi, 165px), 1fr)); grid-auto-flow: dense; grid-auto-rows: 1fr; gap: 5px; align-items: stretch; }
 .sum-tiles[data-sum-count="1"] { grid-template-columns: minmax(0, 1fr); }
 .sum-tiles[data-sum-count="2"],
 .sum-tiles[data-sum-count="4"],
@@ -7703,6 +7736,15 @@ body.is-popout .monitor-display,
 .account-tabs .acc-tab .acc-avatar { display: inline-flex; }
 .account-tabs .acc-tab::after { display: none; }
 @media (max-width: 1000px) { .account-tabs .acc-tab:not(.active) .acc-avatar { display: none; } }
+
+#hubTopbar[data-compact] { min-height: 40px; padding-block: 3px; }
+#hubTopbar[data-compact] .brand { padding-right: 7px; }
+#hubTopbar[data-compact] .acc-meta,
+#hubTopbar[data-compact] :is(.brand-title, .top-actions > .btn .btn-txt, .top-actions .pix-label, .top-actions .top-icon .btn-label) { display: none; }
+#hubTopbar[data-compact] .acc-tab .acc-avatar { display: inline-flex; }
+#hubTopbar[data-compact] .top-actions > .btn { min-inline-size: 34px; min-block-size: 32px; padding: 0 6px; justify-content: center; }
+#hubTopbar:not([data-compact]) #btnToggleTopbarCompact .ico { transform: rotate(180deg); }
+#btnToggleTopbarCompact[aria-pressed="true"] { color: var(--accent-hi); border-color: var(--accent); }
 
 /* ===== Estabilidade de layout ===== */
 /* HUD do jogo: não captura clique fora dos próprios botões, então não bloqueia o jogo por baixo */
@@ -7931,14 +7973,14 @@ body.is-popout .monitor-display,
   .automation-settings-body[data-config-group="lives"] > [data-config-group]:not([data-config-group="lives"]),
   .automation-settings-body[data-config-group="system"] > [data-config-group]:not([data-config-group="system"]),
   .automation-settings-body[data-config-group="profiles"] > [data-config-group]:not([data-config-group="profiles"]) { display: none; }
-  :root[data-monitor-hidden~="poke"] :is([data-monitor-block~="poke"], .pcard-poke, .sl-account-summary > :nth-child(3)),
-  :root[data-monitor-hidden~="kpis"] :is([data-monitor-block~="kpis"], .pcard-stats, .sl-account-summary > :nth-child(4), .wv-placeholder-stats > .mini-stat:not(:first-child):not(:last-child)),
-  :root[data-monitor-hidden~="graphs"] :is([data-monitor-block~="graphs"], .pcard-spark, .sl-kpi .spark, .monitor-summary .hero .spark, .monitor-summary .compact-metrics .spark),
-  :root[data-monitor-hidden~="events"] :is([data-monitor-block~="events"], .pcard-events, .pcard-sec-title:has(+ .pcard-events)),
-  :root[data-monitor-hidden~="buffs"] :is([data-monitor-block~="buffs"], .pcard-buffs, .pcard-sec-title:has(+ .pcard-buffs)),
-  :root[data-monitor-hidden~="drops"] :is([data-monitor-block~="drops"], .pcard-drops, .wv-placeholder-stats > .mini-stat:last-child),
-  :root[data-monitor-hidden~="pvp"] [data-monitor-block~="pvp"],
-  :root[data-monitor-empty] .wv-slot :is(.wv-summary, .wv-sum-resizer) { display: none; }
+  :is(.wv-slot, .pcard)[data-monitor-hidden~="poke"] :is([data-monitor-block~="poke"], .pcard-poke, .sl-account-summary > :nth-child(3)),
+  :is(.wv-slot, .pcard)[data-monitor-hidden~="kpis"] :is([data-monitor-block~="kpis"], .pcard-stats, .sl-account-summary > :nth-child(4), .wv-placeholder-stats > .mini-stat:not(:first-child):not(:last-child)),
+  :is(.wv-slot, .pcard)[data-monitor-hidden~="graphs"] :is([data-monitor-block~="graphs"], .pcard-spark, .sl-kpi .spark, .monitor-summary .hero .spark, .monitor-summary .compact-metrics .spark),
+  :is(.wv-slot, .pcard)[data-monitor-hidden~="events"] :is([data-monitor-block~="events"], .pcard-events, .pcard-sec-title:has(+ .pcard-events)),
+  :is(.wv-slot, .pcard)[data-monitor-hidden~="buffs"] :is([data-monitor-block~="buffs"], .pcard-buffs, .pcard-sec-title:has(+ .pcard-buffs)),
+  :is(.wv-slot, .pcard)[data-monitor-hidden~="drops"] :is([data-monitor-block~="drops"], .pcard-drops, .wv-placeholder-stats > .mini-stat:last-child),
+  :is(.wv-slot, .pcard)[data-monitor-hidden~="pvp"] [data-monitor-block~="pvp"],
+  .wv-slot[data-monitor-empty] :is(.wv-summary, .wv-sum-resizer) { display: none; }
   @media (prefers-reduced-motion: reduce) {
     .ev.shiny::after, .ev.shiny .ico { animation: none; }
   }

@@ -209,7 +209,7 @@ body:not(.organizing-cards):not(.is-popout) .card-tools > :not(.card-dense, [dat
   width: 12px;
   background: transparent;
 }
-.app-shell .account-tabs .acc-meta {
+.app-shell .topbar:not([data-compact]) .account-tabs .acc-meta {
   display: flex;
   margin-left: 2px;
 }

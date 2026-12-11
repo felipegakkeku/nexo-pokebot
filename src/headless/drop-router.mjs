@@ -166,7 +166,10 @@ export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
         }
         return { action: 'oferenda', reason: `Aguarda lote 5/5 para oferenda (depot pagaria ${fmt(row.depot)} gold).` };
     }
-    return { action: 'deixar', reason: `Fica no depot (paga ${fmt(row.depot)} gold).` };
+    const reason = maxNota < 0 ? 'Ainda não há nota suficiente para avaliar a captura.'
+        : !reachesMarket ? 'A nota atual e a evolução normal ficam abaixo de 3,5.'
+        : `Não atingiu o critério configurado para a Coleção e não há anúncio mais vantajoso (Depósito: ${fmt(row.depot)} gold).`;
+    return { action: 'deixar', reason };
 }
 
 export function isDropOfferingCandidate({ pokemon, nota }, maxNota = AUTO_COLLECTION_NOTA_DEFAULT) {

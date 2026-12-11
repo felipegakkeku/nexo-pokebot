@@ -148,7 +148,10 @@ export function pickOptimizedPotion(state, catalog = {}) {
     ranked.sort((a, b) => (preferredGolden(b) - preferredGolden(a))
         || (Number(b.keepsUp) - Number(a.keepsUp)) || (a.goldPerHp - b.goldPerHp) || (b.useful - a.useful));
     const best = ranked[0];
-    return { id: best.id, name: best.name, useful: best.useful, goldPerHp: best.goldPerHp, maxHp, ranked };
+    const reason = preferredGolden(best) ? 'Golden é priorizada acima de 3.000 HP máximo'
+        : best.keepsUp ? 'menor custo por HP útil entre as poções que sustentam a cura'
+        : 'menor custo por HP útil entre as opções avaliadas, com cura limitada';
+    return { id: best.id, name: best.name, useful: best.useful, goldPerHp: best.goldPerHp, maxHp, ranked, reason };
 }
 
 /**
@@ -232,6 +235,7 @@ export function evaluatePvpQueue(pvp, config, nowMs = Date.now()) {
         pvp.lastTry = nowMs;
         return [{ t: 'pvp.info', semLadder: 1, soCaixa: 1 }];
     }
+    if (config.pvpAutoTeam && !config.economyPingOnly && pvp.autoTeamReady !== true) return [];
     if (pvp.na || nowMs < Number(pvp.waitUntil || 0) || nowMs - Number(pvp.lastTry || 0) < PVP_RETRY_MS) return [];
     pvp.lastTry = nowMs;
     return [{ t: 'pvp.fila.entrar' }];
@@ -1297,11 +1301,16 @@ export function evaluateHeadlessTick({
         }
 
         const potionTarget = Math.max(0, Math.floor(Number(config.targetPotions ?? 100)));
+        let potionFallbackFrom = null;
         if (config.restockSmallPotion !== false && potionTarget > 0) {
             let potionId = resolveRestockPotionId(state, config, catalog);
             const priceOfPotion = (id) => Number(catalog.itemPrices?.[id] ?? DEFAULT_ITEM_PRICES[id]);
             if (Number(state.items?.[potionId] || 0) === 0 && priceOfPotion(potionId) > availableGold) {
-                potionId = tracker.potionChoice?.ranked.find((p) => p.price <= availableGold)?.id ?? potionId;
+                const fallback = tracker.potionChoice?.ranked.find((p) => p.price <= availableGold);
+                if (fallback) {
+                    potionFallbackFrom = potionId;
+                    potionId = fallback.id;
+                }
             }
             checks.push({
                 kind: 'item',
@@ -1353,6 +1362,7 @@ export function evaluateHeadlessTick({
             blockedByGold,
             currentGold,
             reserveGold,
+            potionFallbackFrom,
             requests: actions.filter((action) => action.t === 'shop.buy'),
         };
         if (boughtAny || forceRestock) {
@@ -1911,6 +1921,7 @@ export function evaluatePostReviveHeal(state, config = {}, tracker = {}, nowMs =
     if (ownedPotions.length === 0) return [];
 
     let potionId = ownedPotions[0];
+    let reason = 'maior cura em estoque na ordem padrão';
     if (config?.potionOptimize === true || (maxHp > GOLDEN_RECOMMENDED_ABOVE_HP && shouldOptimizePotion(config))) {
         const missingHp = Math.max(1, maxHp - hp);
         const minUseful = Math.min(missingHp, maxHp * 0.5);
@@ -1925,17 +1936,21 @@ export function evaluatePostReviveHeal(state, config = {}, tracker = {}, nowMs =
             : null;
         if (golden) {
             potionId = golden.id;
+            reason = 'Golden disponível e Pokémon acima de 3.000 HP máximo';
         } else if (enough.length > 0) {
             enough.sort((a, b) => (a.price - b.price) || (a.heal - b.heal));
             potionId = enough[0].id;
+            reason = 'menor custo entre as poções em estoque com cura suficiente';
         } else {
             candidates.sort((a, b) => (b.heal - a.heal) || (a.price - b.price));
             potionId = candidates[0].id;
+            reason = 'maior cura em estoque porque todas ficaram abaixo do mínimo';
         }
     }
 
     tracker.lastPostReviveHealAt = nowMs;
     tracker.lastPostReviveHealedForAt = reviveAt;
+    tracker.postRevivePotionDecision = { id: potionId, reason };
     return [{ t: 'item.use', itemId: potionId }];
 }
 

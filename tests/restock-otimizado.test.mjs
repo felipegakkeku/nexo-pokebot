@@ -88,9 +88,11 @@ test('Pokébolas: padrão segura shiny com Ultra no nível alto; economia respei
 test('restock usa poção alternativa quando Golden está sem estoque e acima do orçamento', () => {
     const state = { ...stateWith(3200), gold: 1200, items: {} };
     const config = { potionOptimize: true, caidosEnabled: false, minGoldReserve: 0, targetPotions: 10, targetBalls: 0, targetRevives: 0 };
-    const actions = evaluateHeadlessTick({ state, config, nowMs: 100_000 });
+    const tracker = {};
+    const actions = evaluateHeadlessTick({ state, config, tracker, nowMs: 100_000 });
     assert.ok(actions.some((a) => a.t === 'shop.buy' && a.id === 203 && a.qty === 1));
     assert.equal(actions.some((a) => a.t === 'shop.buy' && a.id === 70070), false);
+    assert.equal(tracker.lastRestockReport.potionFallbackFrom, 70070);
 });
 
 test('restock com pouco gold: compra poção e revive antes da bola', () => {

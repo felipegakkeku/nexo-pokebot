@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Motor puro para Treinador Automático (Exp. Share 70050 e Casas) e Sniper do Mercado da Comunidade (Gold/Gemas).
 import { taxaOrbDaVenda, findBestBikeUpgrade, CASA_XP_SHARE, passivaParaEspecie, TETO_COLECAO, isMegaSpeciesId, motivosEspecial } from './pvp-meta.mjs';
-import { poderNoGinasio, nivelNoGinasio } from './pvp-simulator.mjs';
+import { basesComRefino, poderNoGinasio } from './pvp-simulator.mjs';
 import { notaOf, MERCADO_POKEMON_MIN } from './economy-advisor.mjs';
 import { evolutionTargets, stoneTypeFor, OUTLAND_POKE_MIN, OUTLAND_POKE_MAX } from './evolution-plan.mjs';
 
@@ -15,6 +15,7 @@ export const HELD_XP_SHARE_PCT = 5;
 export const MAX_TEAM_SLOTS = 5;
 export const TEAM_ROTATION_COOLDOWN_MS = 10_000;
 export const TEAM_MOVE_COOLDOWN_MS = 1_200;
+const DEPOT_MOVE_RETRY_MS = 5_000;
 export const TRAINER_EVOLVE_COOLDOWN_MS = 8_000;
 export const HOUSE_SWAP_COOLDOWN_MS = 5_000;
 export const PVP_AUTO_TEAM_SIZE = 5;
@@ -74,34 +75,18 @@ function trainerQualityInfo(pk, speciesCatalog = null) {
 }
 
 /**
- * Calcula a forca de PvP de um Pokemon usando a formula oficial `poderNoGinasio` quando o catalogo
- * de especies esta disponivel, com fallback deterministico por nivel de arena, potencia, qualidade e shiny.
+ * Calcula a força de PvP pela fórmula da arena quando os atributos da espécie estão disponíveis.
  * @param {object|null} pk Objeto do Pokemon.
  * @param {Map|object|null} [speciesCatalog=null] Catalogo de especies.
- * @returns {number}
+ * @returns {number|null}
  */
 export function estimatePokemonPvpPower(pk, speciesCatalog = null) {
-    if (!pk || typeof pk !== 'object') return 0;
+    if (!pk || typeof pk !== 'object') return null;
     const spId = Number(pk.speciesId ?? pk.pokeId ?? 0) || 0;
     const esp = lookupSpeciesFromCatalog(speciesCatalog, spId);
-    if (esp) return poderNoGinasio(pk, esp);
-    const lv = Math.max(1, Number(pk.level ?? pk.nivel ?? 1) || 1);
-    const arenaLv = nivelNoGinasio(lv);
-    const pot = Math.max(1, Math.min(5, Math.round(Number(pk.potencia) || 1)));
-    const potMult = [1, 1.05, 1.1, 1.25, 2][pot - 1] ?? 1;
-    const q = Math.max(0.8, Number(pk.quality ?? pk.qualidade) || 1);
-    const ivs = pk.ivs && typeof pk.ivs === 'object'
-        ? Object.values(pk.ivs).reduce((s, v) => s + (Number(v) || 0), 0)
-        : (Number(pk.iv ?? pk.ivTotal) || 96);
-    const shinyMult = pk.shiny ? 3 : 1;
-    const tmMult = (pk.tmElemental || pk.zmove || pk.zMove) ? 1.25 : 1;
-    const st = pk.stats;
-    const statSum = st
-        ? ((Number(st.hp) || 0) + (Number(st.atk) || 0) + (Number(st.def) || 0)
-            + (Number(st.spAtk) || 0) + (Number(st.spDef) || 0) + (Number(st.speed) || 0))
-        : 0;
-    const base = statSum > 0 ? statSum : (arenaLv * 12);
-    return Math.max(1, Math.round(base * potMult * q * shinyMult * tmMult * (1 + Math.min(192, Math.max(0, ivs)) / 384)));
+    if (!esp || !Object.values(basesComRefino(esp)).every((stat) => Number.isFinite(stat) && stat > 0)) return null;
+    const power = poderNoGinasio(pk, esp);
+    return Number.isFinite(power) ? power : null;
 }
 
 /**
@@ -566,6 +551,15 @@ export function evaluateTrainerTeamRotation({
             || motivosEspecial(pk).some((reason) => ['shiny', 'lendario', 'p5', 'mega'].includes(reason))
             || (normalEvolutionNota(pk) ?? -1) >= TRAINER_PREFERRED_MIN_NOTA;
     };
+    const shouldReturnToDepot = (pk) => {
+        const queued = queueById.get(String(pk.id));
+        if (queued && !queued.done) return false;
+        const { nota } = qualOf(pk);
+        if (nota == null || nota >= TRAINER_PREFERRED_MIN_NOTA - 1e-9) return false;
+        if (motivosEspecial(pk).some((reason) => reason !== 'nivel > 100')) return false;
+        const potential = normalEvolutionNota(pk);
+        return Number.isFinite(potential) && potential < TRAINER_PREFERRED_MIN_NOTA - 1e-9;
+    };
     const byNota = (a, b) => (qualOf(b).nota ?? -1) - (qualOf(a).nota ?? -1);
     const byFarmRank = (a, b) => byNota(a, b) || (trainerLevel(b) - trainerLevel(a));
 
@@ -617,6 +611,7 @@ export function evaluateTrainerTeamRotation({
         const inQueue = queuedIdSet.has(idStr);
         const inCol = travadosSet.has(Number(pk.id));
         if (!inCol || (!inQueue && config.trainerTeamPullCollection !== true)) continue;
+        if (shouldReturnToDepot(pk)) continue;
         if (!inQueue && qualOf(pk).nota != null && !valuable(pk)) continue;
         seenFallback.add(idStr);
         offTeamFallback.push({
@@ -691,7 +686,8 @@ export function evaluateTrainerTeamRotation({
     if (tracker.colecaoLockAttempts && typeof tracker.colecaoLockAttempts === 'object') {
         for (const [k, info] of Object.entries(tracker.colecaoLockAttempts)) {
             const at = Number(info?.at || 0);
-            if (travadosSet.has(Number(k)) || (at > 0 && nowMs - at >= 300_000)) {
+            const confirmed = travadosSet.has(Number(k)) === (info?.para !== 'depot');
+            if (confirmed || (at > 0 && nowMs - at >= 300_000)) {
                 delete tracker.colecaoLockAttempts[k];
             }
         }
@@ -702,14 +698,17 @@ export function evaluateTrainerTeamRotation({
         : {};
     const needsCollectionProtect = (p) =>
         config.trainerTeamPullCollection === true && !travadosSet.has(Number(p.id)) && valuable(p);
+    const needsDepotUnlock = (p) => !inHouseIds.has(String(p.id))
+        && travadosSet.has(Number(p.id)) && shouldReturnToDepot(p);
     const canRemove = (p) => {
         if (needsCollectionProtect(p)) return colFreeSlots > 0 && Number(lockAttempts[String(p.id)]?.count || 0) < 2;
+        if (needsDepotUnlock(p)) return Number(lockAttempts[String(p.id)]?.count || 0) < 2;
         return config.trainerTeamPullCollection !== true || travadosSet.has(Number(p.id)) || qualOf(p).nota != null;
     };
     const nonPendingEvictable = [...finishedManagedReserves, ...otherReserves].filter(canRemove).sort(byWeakestFirst);
     const upgradeableReserves = config.trainerTeamPullCollection === true
         ? nonPendingEvictable
-        : finishedManagedReserves.sort(byWeakestFirst);
+        : finishedManagedReserves.filter(canRemove).sort(byWeakestFirst);
 
     const freeSlots = [0, 1, 2, 3, 4].filter(
         (s) => s !== Number(activePk.slot) && !reserveTeam.some((p) => Number(p.slot) === s),
@@ -758,6 +757,9 @@ export function evaluateTrainerTeamRotation({
     }
 
     const needsSwap = toRemove.length > 0 || toAdd.length > 0;
+    const rotationReason = offTeamPending.length > 0
+        ? 'há Pokémon da fila de treino ou da Coleção abaixo da meta'
+        : 'completar a equipe de farm por nota, com nível como desempate';
 
     if (state.noCentro !== true) {
         if (!needsSwap) {
@@ -772,7 +774,7 @@ export function evaluateTrainerTeamRotation({
         tracker.lastTeamRotationTripAt = nowMs;
         return {
             actions: [{ t: 'centro.ir' }],
-            logs: [{ kind: 'ok', text: 'Treinador: indo ao Centro/Depot para trocar a equipe de treino.' }],
+            logs: [{ kind: 'ok', text: `Treinador: ida ao Centro solicitada · ${rotationReason}.` }],
             pending: true,
         };
     }
@@ -789,6 +791,23 @@ export function evaluateTrainerTeamRotation({
         if (nowMs - Number(tracker.lastTeamMoveSentAt || 0) < TEAM_MOVE_COOLDOWN_MS) {
             return { actions: [], logs: [], pending: true };
         }
+        const toUnlock = toRemove.filter(needsDepotUnlock);
+        if (toUnlock.length > 0) {
+            const ready = toUnlock.filter((p) => nowMs - (lockAttempts[String(p.id)]?.at ?? -Infinity) >= DEPOT_MOVE_RETRY_MS);
+            if (!ready.length) return { actions: [], logs: [], pending: true };
+            tracker.lastTeamMoveSentAt = nowMs;
+            tracker.colecaoLockAttempts ??= {};
+            for (const p of ready) {
+                const key = String(p.id);
+                tracker.colecaoLockAttempts[key] = { count: (lockAttempts[key]?.count ?? 0) + 1, at: nowMs, para: 'depot' };
+            }
+            const names = ready.map((p) => trainerPokemonLabel(p, catalog)).join(', ');
+            return {
+                actions: ready.map((p) => ({ t: 'colecao.mover', pokemonId: p.id, para: 'depot' })),
+                logs: [{ kind: 'ok', text: `Treinador: envio de ${names} ao Depósito solicitado · nota atual e evolução normal abaixo de 3,5.` }],
+                pending: true,
+            };
+        }
         tracker.lastTeamMoveSentAt = nowMs;
         if (config.trainerTeamPullCollection === true) {
             const needLock = toRemove.filter((p) => needsCollectionProtect(p)).slice(0, colFreeSlots);
@@ -799,12 +818,13 @@ export function evaluateTrainerTeamRotation({
                     tracker.colecaoLockAttempts[k] = {
                         count: Number(tracker.colecaoLockAttempts[k]?.count || 0) + 1,
                         at: nowMs,
+                        para: 'colecao',
                     };
                 }
                 const lockNames = needLock.map((p) => trainerPokemonLabel(p, catalog)).join(', ');
                 return {
                     actions: needLock.map((p) => ({ t: 'colecao.mover', pokemonId: p.id, para: 'colecao' })),
-                    logs: [{ kind: 'ok', text: `Treinador: protegendo ${lockNames} na Colecao antes da rotacao.` }],
+                    logs: [{ kind: 'ok', text: `Treinador: envio de ${lockNames} à Coleção solicitado · proteger a reserva antes de abrir vaga na equipe.` }],
                     pending: true,
                 };
             }
@@ -818,7 +838,7 @@ export function evaluateTrainerTeamRotation({
         const names = readyRemove.map((p) => trainerPokemonLabel(p, catalog)).join(', ');
         return {
             actions: readyRemove.map((p) => ({ t: 'team.move', pokemonId: p.id, slot: null })),
-            logs: [{ kind: 'ok', text: `Treinador: removendo ${names} da equipe para rotacao.` }],
+            logs: [{ kind: 'ok', text: `Treinador: retirada de ${names} solicitada · ${rotationReason}.` }],
             pending: true,
         };
     }
@@ -829,10 +849,15 @@ export function evaluateTrainerTeamRotation({
         }
         tracker.lastTeamMoveSentAt = nowMs;
         const actions = toAdd.map((c, idx) => ({ t: 'team.move', pokemonId: c.pokemonId, slot: freeSlots[idx] }));
-        const names = toAdd.map((c) => `${c.name} (Nv ${c.level})`).join(', ');
+        const entries = toAdd.map((c) => {
+            const name = `${c.name} (Nv ${c.level})`;
+            if (!pendingDesiredIds.has(c.idStr)) return `${name} para farm por nota e nível`;
+            const source = queuedIdSet.has(c.idStr) ? 'fila de treino' : 'Coleção';
+            return `${name} da ${source} para treinar até Nv ${c.stepGoal ?? c.targetLevel}`;
+        }).join(' · ');
         return {
             actions,
-            logs: [{ kind: 'ok', text: `Treinador: colocando ${names} na equipe para upar (5% XP).` }],
+            logs: [{ kind: 'ok', text: `Treinador: escalação solicitada · ${entries}.` }],
             pending: true,
         };
     }
@@ -843,7 +868,6 @@ export function evaluateTrainerTeamRotation({
 
     const returnSlug = tracker.trainerTeamSwapPending?.returnHuntSlug || config.targetHuntSlug || tracker.lastHuntSlug || null;
     tracker.trainerTeamSwapPending = null;
-    tracker.colecaoLockAttempts = {};
     tracker.lastTeamRotationTripAt = nowMs;
     const actions = [{ t: 'centro.curar' }];
     if (returnSlug) actions.push({ t: 'hunt.select', slug: returnSlug });
@@ -902,6 +926,7 @@ export function selectStrongestPvpTeam(pokemons = [], speciesCatalog = null, cur
         const spId = Number(pk.speciesId ?? pk.pokeId ?? 0) || 0;
         const esp = lookupSpeciesFromCatalog(speciesCatalog, spId);
         const power = estimatePokemonPvpPower(pk, speciesCatalog);
+        if (power === null) return { pokemonIds: [], casas: {}, members: [], totalPower: 0 };
         const level = Math.max(1, Number(pk.level ?? pk.nivel ?? 1) || 1);
         scored.push({
             id: pk.id,
@@ -972,6 +997,7 @@ export function evaluateAutoPvpTeam({
     if (!state || config?.pvpAutoTeam !== true || config?.economyPingOnly === true) {
         return { actions: [], logs: [] };
     }
+    if (pvp) pvp.autoTeamReady = false;
     if (!pvp?.timeLoaded) {
         if (nowMs - Number(tracker.lastPvpAutoTeamInfoAt || 0) >= PVP_AUTO_TEAM_INFO_RETRY_MS) {
             tracker.lastPvpAutoTeamInfoAt = nowMs;
@@ -986,10 +1012,6 @@ export function evaluateAutoPvpTeam({
     if (pvp.na) {
         return { actions: [], logs: [] };
     }
-    if (nowMs - Number(tracker.lastPvpAutoTeamAt || 0) < PVP_AUTO_TEAM_COOLDOWN_MS) {
-        return { actions: [], logs: [] };
-    }
-
     const pokemons = Array.isArray(state.pokemons) ? state.pokemons : [];
     const curCasas = pvp.casas && typeof pvp.casas === 'object' ? pvp.casas : (state?.pvp?.casas || {});
     const best = selectStrongestPvpTeam(pokemons, speciesCatalog, curCasas, PVP_AUTO_TEAM_SIZE);
@@ -1002,24 +1024,32 @@ export function evaluateAutoPvpTeam({
     const curIds = (Array.isArray(pvp.time) ? pvp.time : []).map(String);
     const curValid = curIds.filter((id) => eligibleById.has(id));
     const bestSet = new Set(best.pokemonIds.map(String));
-    const sameTeam = curValid.length === best.pokemonIds.length
-        && curIds.length === best.pokemonIds.length
-        && curValid.every((id) => bestSet.has(id));
-    if (sameTeam) return { actions: [], logs: [] };
-
-    const curPower = curValid.reduce((s, id) => s + estimatePokemonPvpPower(eligibleById.get(id), speciesCatalog), 0);
-    const missingOrStale = curValid.length < best.pokemonIds.length || curIds.length !== curValid.length;
-    if (!missingOrStale && best.totalPower <= curPower) {
+    const sameTeam = curIds.length === best.pokemonIds.length
+        && new Set(curIds).size === curIds.length
+        && curIds.every((id) => bestSet.has(id));
+    if (sameTeam) {
+        pvp.autoTeamReady = true;
         return { actions: [], logs: [] };
     }
 
+    const curPower = curValid.reduce((s, id) => s + estimatePokemonPvpPower(eligibleById.get(id), speciesCatalog), 0);
+    const missingOrStale = curValid.length !== best.pokemonIds.length
+        || curIds.length !== curValid.length || new Set(curIds).size !== curIds.length;
+    if (!missingOrStale && best.totalPower <= curPower) {
+        pvp.autoTeamReady = true;
+        return { actions: [], logs: [] };
+    }
+
+    if (nowMs - Number(tracker.lastPvpAutoTeamAt || 0) < PVP_AUTO_TEAM_COOLDOWN_MS) {
+        return { actions: [], logs: [] };
+    }
     tracker.lastPvpAutoTeamAt = nowMs;
     const names = best.members.map((m) => m.name).join(', ');
     return {
         actions: [{ t: 'pvp.time.salvar', pokemonIds: best.pokemonIds, casas: best.casas }],
         logs: [{
-            kind: 'ok',
-            text: `PvP: time atualizado automaticamente com os ${best.pokemonIds.length} mais fortes (${names}).`,
+            kind: 'info',
+            text: `PvP: escalação enviada com os ${best.pokemonIds.length} maiores poderes de arena (${names}).`,
         }],
     };
 }

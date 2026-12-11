@@ -820,6 +820,36 @@ test('indicação do PokeIdle é opcional no primeiro login e abre no perfil da 
     assert.equal(calls.filter((call) => call.action === 'login-pokeidle').length, 1);
 });
 
+test('Apoiar copia o código e só solicita aplicação para as contas vinculadas após confirmar', async (t) => {
+    const fixture = savedAccounts();
+    delete fixture[4].session;
+    const { window, element, click, confirmDialog, actionReplies, calls } = await mountHub(t, fixture);
+    const copied = [];
+    Object.defineProperty(window.navigator, 'clipboard', { value: { writeText: async (value) => copied.push(value) } });
+    for (const [index, outcome] of ['applied', 'existing', 'ineligible'].entries()) {
+        actionReplies.set(`apply-support-referral:${index + 1}`, () => ({ ok: true, outcome }));
+    }
+    await click('#btnPixToggle');
+    assert.equal(element('#supportReferralCode').textContent, 'F4GM4PK');
+    await click('#btnCopySupportReferral');
+    assert.deepEqual(copied, ['F4GM4PK']);
+    await click('#btnApplySupportReferral');
+    assert.match(element('#nxConfirmMsg').textContent, /permanente/);
+    await confirmDialog('cancel');
+    assert.equal(calls.length, 0);
+    if (element('#pixPopover').classList.contains('hidden')) await click('#btnPixToggle');
+    await click('#btnApplySupportReferral');
+    await confirmDialog();
+    assert.deepEqual(calls.map(({ account, action, payload }) => [account, action, payload.expectedNick]), [
+        [1, 'apply-support-referral', 'Treinador 1'],
+        [2, 'apply-support-referral', 'Treinador 2'],
+        [3, 'apply-support-referral', 'Treinador 3'],
+    ]);
+    assert.match(element('#supportReferralStatus').textContent, /Conta 1 · Código aplicado/);
+    assert.match(element('#supportReferralStatus').textContent, /Conta 2 · Indicação já cadastrada/);
+    assert.match(element('#supportReferralStatus').textContent, /Conta 3 · Conta inelegível/);
+});
+
 test('Destaque 1+3 segue a conta ativa e permite destacar outra sem mudar a ordenação', async (t) => {
     const fixture = savedAccounts();
     fixture[3].trainer.level = 100;
@@ -920,8 +950,9 @@ test('Exibir dados controla os KPIs nas telas das contas e guarda a preferência
     assert.equal(element(kpis).checked, true);
 
     await change(kpis, false);
-    assert.equal(window.document.documentElement.dataset.monitorHidden, 'kpis');
-    assert.deepEqual(JSON.parse(window.localStorage.getItem('nexo.stagePrefs')).hidden, ['kpis']);
+    assert.equal(element('#wv-slot-1').dataset.monitorHidden, 'kpis');
+    assert.equal(element('#wv-slot-2').dataset.monitorHidden, '');
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('nexo.monitorSectionsByAccount'))[1], ['kpis']);
     assert.equal(element('#stageLive-1').classList.contains('sl-hide-kpis'), true);
     assert.equal(element('#stageLive-1 .monitor-charts').querySelectorAll('.spark').length, 3);
 
@@ -930,8 +961,30 @@ test('Exibir dados controla os KPIs nas telas das contas e guarda a preferência
     assert.equal(element(kpis).checked, false);
     await click('#monitorDisplay summary');
     await change(kpis, true);
-    assert.equal(window.document.documentElement.dataset.monitorHidden, '');
-    assert.deepEqual(JSON.parse(window.localStorage.getItem('nexo.stagePrefs')).hidden, []);
+    assert.equal(element('#wv-slot-1').dataset.monitorHidden, '');
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('nexo.monitorSectionsByAccount'))[1], []);
+});
+
+test('a barra superior alterna o modo compacto e mantém os controles e a conta selecionável', async (t) => {
+    const { window, element, click } = await mountHub(t);
+    const toggle = '#btnToggleTopbarCompact';
+    const bar = element('#hubTopbar');
+    assert.equal(bar.hasAttribute('data-compact'), false);
+    await click(toggle);
+    assert.equal(bar.hasAttribute('data-compact'), true);
+    assert.equal(element(toggle).getAttribute('aria-pressed'), 'true');
+    assert.equal(element(toggle).title, 'Expandir barra superior');
+    assert.equal(window.localStorage.getItem('nexo.topCompact'), 'true');
+    await click('.acc-tab[data-acc="2"]');
+    assert.equal(element('.acc-tab[data-acc="2"]').getAttribute('aria-pressed'), 'true');
+    await click('#btnSettings');
+    assert.equal(element('#automationSettings').open, true);
+    await click('#automationSettings button[aria-label="Fechar configurações"]');
+    await click(toggle);
+    assert.equal(bar.hasAttribute('data-compact'), false);
+    assert.equal(element(toggle).getAttribute('aria-pressed'), 'false');
+    assert.equal(element(toggle).title, 'Recolher barra superior');
+    assert.equal(window.localStorage.getItem('nexo.topCompact'), 'false');
 });
 
 test('maximiza pelo cabeçalho e permite ocultar e restaurar os controles da Grade', async (t) => {
@@ -993,12 +1046,37 @@ test('a barra de PvP fica fixa no resumo, atualiza a fila sem sumir e pode ser o
 
     // Pode ocultar direto pelo X da barra de PvP e restaurar pelo Exibir
     await click('#wv-summary-1 [data-monitor-hide="pvp"]');
-    assert.match(window.document.documentElement.dataset.monitorHidden || '', /\bpvp\b/);
+    assert.match(element('#wv-slot-1').dataset.monitorHidden || '', /\bpvp\b/);
+    assert.doesNotMatch(element('#wv-slot-2').dataset.monitorHidden || '', /\bpvp\b/);
     assert.equal(element('[data-monitor-section="pvp"]').checked, false);
     await click('#monitorDisplay summary');
     await change('[data-monitor-section="pvp"]', true);
-    assert.doesNotMatch(window.document.documentElement.dataset.monitorHidden || '', /\bpvp\b/);
+    assert.doesNotMatch(element('#wv-slot-1').dataset.monitorHidden || '', /\bpvp\b/);
     assert.ok(summary.querySelector('.wv-sum-pvp'));
+});
+
+test('Grade guarda os quadros ocultos individualmente e Exibir acompanha a conta focada', async (t) => {
+    const { window, element, click, change } = await mountHub(t);
+    await click('#btnToggleEmbedded');
+    await click('.acc-tab[data-acc="2"]');
+    await click('#btnToggleEmbedded');
+    await click('[data-view="grid"]');
+    await click('#btnGridSummaryDensity');
+    const card = (account) => `#wv-summary-${account} [data-sum-tile="xp"]`;
+    assert.ok(element(card(1)));
+    assert.ok(element(card(2)));
+    await click(`${card(1)} .sum-x`);
+    assert.equal(window.document.querySelector(card(1)), null);
+    assert.ok(element(card(2)));
+    assert.equal(element('#monitorTilesOptions [data-sum-tile-toggle="xp"]').checked, true);
+    await click('.acc-tab[data-acc="1"]');
+    assert.equal(element('#monitorTilesOptions [data-sum-tile-toggle="xp"]').checked, false);
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('nexo.sumTilesByAccount'))[1].hidden, ['xp']);
+    await click('#btnGridSummaryDensity');
+    assert.equal(window.document.querySelector('#wv-summary-1 [data-sum-compact-tile="xp"]'), null);
+    assert.ok(element('#wv-summary-2 [data-sum-compact-tile="xp"]'));
+    await change('#monitorTilesOptions [data-sum-tile-toggle="xp"]', true);
+    assert.ok(element('#wv-summary-1 [data-sum-compact-tile="xp"]'));
 });
 
 test('Grade mostra mais eventos e destaca apenas o último entre as contas visíveis', async (t) => {
@@ -1028,10 +1106,11 @@ test('Grade mostra mais eventos e destaca apenas o último entre as contas visí
     assert.equal(latest()[0].dataset.acc, '1');
 });
 
-test('Grade mostra o ritmo recente de abates e sinaliza shiny escapado junto ao contador', async (t) => {
+test('Grade mostra o ritmo recente nos quatro gráficos e sinaliza shiny escapado junto ao contador', async (t) => {
     const fixture = savedAccounts();
     fixture[1].status = 'connected';
-    fixture[1].stats = { kills: 500, uptimeSec: 1800, killsPerMin: 15, captures: 10, ballsThrown: 500 };
+    fixture[1].stats = { kills: 500, uptimeSec: 1800, killsPerMin: 15, captures: 10, ballsThrown: 500,
+        xpGained: 100_000, xpPerHour: 200_000, goldGained: 30_000, spentGold: 10_000, netGoldPerHour: 40_000 };
     const { window, click, element, snapshots } = await mountHub(t, fixture);
     await click('#btnToggleEmbedded');
     await click('[data-view="grid"]');
@@ -1045,6 +1124,10 @@ test('Grade mostra o ritmo recente de abates e sinaliza shiny escapado junto ao 
         window.Date.now = () => start + (index + 1) * 10_000;
         stats.uptimeSec += 10;
         stats.kills += kills;
+        stats.xpGained += kills * 1_000;
+        stats.goldGained += 50;
+        stats.spentGold += index > 2 ? 600 : 25;
+        stats.captures += index > 3 ? 1 : 0;
         await window.__hubTest.pollSnapshots();
     }
     const summary = '#wv-summary-1';
@@ -1053,12 +1136,32 @@ test('Grade mostra o ritmo recente de abates e sinaliza shiny escapado junto ao 
     assert.ok(rates.includes('1080') || rates.includes('1.080'), rates.join(', '));
     assert.ok(new Set(rates).size > 1);
     assert.match(killGraph.getAttribute('aria-label'), /Ritmo recente de abates/);
+    const graphPoint = (tone) => element(`${summary} .spark.${tone} .spark-hit title`).textContent;
+    assert.match(graphPoint('xp'), /1\.080\.000 XP\/h/);
+    assert.match(graphPoint('gold'), /9\.000 gold\/h/);
+    assert.match([...window.document.querySelectorAll(`${summary} .spark.gold .spark-hit title`)].at(-1).textContent, /· -[\d.]+ gold\/h/);
+    assert.match(graphPoint('catch'), /Capturas por abate no período recente/);
+    assert.match(element(`${summary} [data-sum-tile="xp"] .hero-val`).textContent, /200\s*k/i);
 
     stats.shiniesSeen = 1;
     await window.__hubTest.pollSnapshots();
     const catchCard = element(`${summary} [data-sum-tile="catch"]`);
     assert.equal(catchCard.querySelector('.sum-shiny-inline .sum-shiny-miss').title, '1 escapou');
     assert.equal(catchCard.querySelector('.sum-shiny-extra'), null);
+
+    snapshots[1].logs = [
+        { id: 1, ts: start, kind: 'info', text: 'Destino dos drops: ficou no Depósito · evolução normal abaixo de 3,5.' },
+        { id: 2, ts: start + 1, kind: 'info', text: 'Poções · Golden Potion recomendada · HP máximo acima de 3.000.' },
+        { id: 3, ts: start + 2, kind: 'ok', text: 'Treinador: escalação solicitada · Bulbasaur da Coleção para treinar até Nv 200.' },
+        { id: 4, ts: start + 3, kind: 'info', text: 'Estado de conexão atualizado' },
+    ];
+    await window.__hubTest.pollSnapshots();
+    await click('[data-view="panel-only"]');
+    await click('[data-subtab="activity"]');
+    await click('#logViewMain [data-f="automation"]');
+    assert.equal(window.document.querySelectorAll('#logViewMain .log-row').length, 3);
+    assert.match(element('#logViewMain').textContent, /evolução normal abaixo de 3,5/);
+    assert.doesNotMatch(element('#logViewMain').textContent, /Estado de conexão atualizado/);
 });
 
 test('Visão geral remove o resumo superior e Grade mantém o resumo da conta', async (t) => {

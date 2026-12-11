@@ -2774,6 +2774,8 @@ function registerIpcHandlers() {
             ok = typeof payload.url === 'string' && await controller.openLives(payload.url, { chatOnly: true });
         } else if (act === 'open-vote') {
             ok = await controller.openVote();
+        } else if (act === 'apply-support-referral') {
+            return controller.applySupportReferral(payload.expectedNick);
         } else if (act === 'open-vote-embedded') {
             ok = await openEmbeddedVotePopup(acc);
         } else if (act === 'open-twitch-chest-embedded') {

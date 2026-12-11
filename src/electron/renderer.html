@@ -69,7 +69,7 @@
       </nav>
 
       <div class="top-actions">
-        <button type="button" class="btn sm settings-trigger" id="btnSettings" data-open-settings="automation" data-icon="sliders" aria-haspopup="dialog" aria-controls="automationSettings" title="Configurações"><span class="btn-txt">Configurações</span></button>
+        <button type="button" class="btn sm settings-trigger" id="btnSettings" data-open-settings="automation" data-icon="sliders" aria-haspopup="dialog" aria-controls="automationSettings" aria-label="Configurações" title="Configurações"><span class="btn-txt">Configurações</span></button>
         <button type="button" class="btn sm eco-btn" id="btnAllHeadless" aria-haspopup="dialog" aria-label="Modo Eco" title="Mover jogos abertos para o modo Eco (segundo plano)" data-icon="leaf"><span class="btn-txt">Modo Eco</span></button>
         <button type="button" class="btn sm mobile-sync-btn" id="btnMobileSync" data-icon="phone" aria-label="Celular" title="Rodar no celular Android (Termux + Sincronização Wi-Fi com QR Code)"><span class="btn-txt">Celular</span></button>
         <div class="bell-wrap" id="bellWrap">
@@ -143,6 +143,16 @@
                 <button type="button" class="btn sm" id="copyIntlUrl">Copiar</button>
               </div>
             </div>
+            <section class="pix-pane pix-referral" aria-labelledby="supportReferralTitle">
+              <strong id="supportReferralTitle">Indique &amp; Ganhe no PokeIdle</strong>
+              <span class="pix-pop-sub">Use o código no jogo para apoiar o Nexo PokeBot.</span>
+              <div class="pix-key-row">
+                <code id="supportReferralCode" data-no-i18n></code>
+                <button type="button" class="btn sm" id="btnCopySupportReferral">Copiar código</button>
+              </div>
+              <button type="button" class="btn sm" id="btnApplySupportReferral">Aplicar nas contas elegíveis</button>
+              <div class="pix-pop-status" id="supportReferralStatus" role="status"></div>
+            </section>
             <div class="pix-pop-status" id="pixStatus" role="status"></div>
             <div class="pix-pop-gold">Ou se preferir envie gold para "gake" no jogo</div>
           </div>
@@ -244,6 +254,12 @@
                 <button type="button" class="swatch accent-sw" data-accent-pick="ambar" role="radio" title="Âmbar" aria-label="Âmbar"></button>
                 <button type="button" class="swatch accent-sw" data-accent-pick="salvia" role="radio" title="Sálvia" aria-label="Sálvia"></button>
                 <button type="button" class="swatch accent-sw" data-accent-pick="prata" role="radio" title="Prata" aria-label="Prata"></button>
+                <button type="button" class="swatch accent-sw" data-accent-pick="gelo" role="radio" title="Azul-gelo" aria-label="Azul-gelo"></button>
+                <button type="button" class="swatch accent-sw" data-accent-pick="menta" role="radio" title="Menta" aria-label="Menta"></button>
+                <button type="button" class="swatch accent-sw" data-accent-pick="ameixa" role="radio" title="Ameixa" aria-label="Ameixa"></button>
+                <button type="button" class="swatch accent-sw" data-accent-pick="terracota" role="radio" title="Terracota" aria-label="Terracota"></button>
+                <button type="button" class="swatch accent-sw" data-accent-pick="marfim" role="radio" title="Marfim" aria-label="Marfim"></button>
+                <button type="button" class="swatch accent-sw" data-accent-pick="oliva" role="radio" title="Oliva" aria-label="Oliva"></button>
               </div>
               <div class="menu-label" id="accountCrestLabel">Brasão da conta</div>
               <div class="swatch-row" id="accountCrests" role="radiogroup" aria-labelledby="accountCrestLabel">
@@ -288,6 +304,12 @@
                   <button type="button" class="swatch accent-sw" data-ui-accent-pick="ambar" data-acc-color="ambar" role="radio" title="Âmbar" aria-label="Âmbar"></button>
                   <button type="button" class="swatch accent-sw" data-ui-accent-pick="salvia" data-acc-color="salvia" role="radio" title="Sálvia" aria-label="Sálvia"></button>
                   <button type="button" class="swatch accent-sw" data-ui-accent-pick="prata" data-acc-color="prata" role="radio" title="Prata" aria-label="Prata"></button>
+                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="gelo" data-acc-color="gelo" role="radio" title="Azul-gelo" aria-label="Azul-gelo"></button>
+                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="menta" data-acc-color="menta" role="radio" title="Menta" aria-label="Menta"></button>
+                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="ameixa" data-acc-color="ameixa" role="radio" title="Ameixa" aria-label="Ameixa"></button>
+                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="terracota" data-acc-color="terracota" role="radio" title="Terracota" aria-label="Terracota"></button>
+                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="marfim" data-acc-color="marfim" role="radio" title="Marfim" aria-label="Marfim"></button>
+                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="oliva" data-acc-color="oliva" role="radio" title="Oliva" aria-label="Oliva"></button>
                 </div>
               </div>
             </div>
@@ -406,6 +428,7 @@
             </div>
           </div>
         </div>
+        <button type="button" class="top-icon" id="btnToggleTopbarCompact" data-icon="chevron" aria-label="Barra superior compacta" aria-pressed="false" title="Recolher barra superior"></button>
       </div>
     </header>
 
