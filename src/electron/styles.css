@@ -6808,7 +6808,7 @@ body.is-popout .monitor-display,
    ESPAÇAMENTO: escala de 2 px (--px-1:2 --px-2:4 --px-3:6 --px-4:8 --px-6:12).
    CANTOS: o tema define a forma pixelada base; a interface finaliza com cantos redondos e contínuos.
    BORDAS: controles com contorno suave; cards com moldura única e realce interno discreto.
-   SOMBRA: o deslocamento duro do tema é suavizado nas superfícies principais em hub-controls.css.
+   SOMBRA: os relevos fortes são reduzidos pela moldura contínua compartilhada no fim da folha.
    ESTADOS: hover = anel interno de 1 px na cor de destaque; active = afunda 2 px (translate + sombra some);
             disabled = chapado, sem sombra; focus-visible = contorno de 2 px amarelo (--px-focus) com folga de 2 px.
    PALETA: deriva dos tokens do tema (--bg, --card, --tile, --border-hi, --accent*), então segue grafite, OLED,
@@ -8031,3 +8031,89 @@ body.is-popout .monitor-display,
   letter-spacing: .045em;
   text-shadow: none;
 }
+
+/* Moldura contínua: controles e superfícies usam o mesmo canto quase quadrado. */
+:root:not([data-fx="off"]) :is(
+  button, [role="button"], .btn, .top-icon, .icon-btn, .acc-tab, .subtab,
+  .seg-btn, .intel-tab, .settings-result, .card-tool, .filter-pill, .pill-chk,
+  .st-act, .log-scope, .pix-tab, .bell-tab, .toast-close, .bell-x,
+  .settings-nav button, .window-bar button, .mini-seg button, details > summary
+) {
+  corner-shape: round;
+  border-radius: 3px;
+  text-shadow: none;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-strong) 6%, transparent);
+}
+:root[data-fx="off"] :is(
+  button, [role="button"], .btn, .top-icon, .icon-btn, .acc-tab, .subtab,
+  .seg-btn, .intel-tab, .settings-result, .card-tool, .filter-pill, .pill-chk,
+  .st-act, .log-scope, .pix-tab, .bell-tab, .toast-close, .bell-x,
+  .settings-nav button, .window-bar button, .mini-seg button, details > summary
+) { border-radius: 3px; }
+:root:not([data-fx="off"]) :is(
+  button, [role="button"], .btn, .top-icon, .icon-btn, .acc-tab, .subtab,
+  .seg-btn, .intel-tab, .settings-result, .card-tool, .filter-pill, .pill-chk,
+  .st-act, .log-scope, .pix-tab, .bell-tab, .toast-close, .bell-x,
+  .settings-nav button, .window-bar button, .mini-seg button
+):hover:not(:disabled):not([aria-disabled="true"]) {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-hi) 34%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--text-strong) 8%, transparent);
+}
+:root:not([data-fx="off"]) :is(
+  button, [role="button"], .btn, .top-icon, .icon-btn, .acc-tab, .subtab,
+  .seg-btn, .intel-tab, .settings-result, .card-tool, .filter-pill, .pill-chk,
+  .st-act, .log-scope, .pix-tab, .bell-tab, .toast-close, .bell-x,
+  .settings-nav button, .window-bar button, .mini-seg button
+):active:not(:disabled):not([aria-disabled="true"]) {
+  transform: translateY(1px);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--shadow) 35%, transparent);
+}
+:root:not([data-fx="off"]) :is(select, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), textarea) {
+  corner-shape: round;
+  border-radius: 3px;
+  border-width: 1px;
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--shadow) 20%, transparent);
+}
+:root[data-fx="off"] :is(select, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), textarea) { border-radius: 3px; }
+:root:not([data-fx="off"]) input[type="checkbox"] { border-radius: 3px; }
+:root[data-fx="off"] input[type="checkbox"] { border-radius: 3px; }
+
+:root:not([data-fx="off"]) :is(.card, .wv-slot, .pcard, .ov-card, .top-popover, .update-popover, .pix-popover, .shiny-modal-card, .automation-settings, .nx-confirm, .tip-pop, .toast-item) {
+  corner-shape: round;
+  border-radius: 3px;
+  border-width: 1px;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--shadow) 34%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--border-hi) 10%, transparent);
+}
+:root[data-fx="off"] :is(.card, .wv-slot, .pcard, .ov-card, .top-popover, .update-popover, .pix-popover, .shiny-modal-card, .automation-settings, .nx-confirm, .tip-pop, .toast-item) { border-radius: 3px; }
+:root:not([data-fx="off"]) .card::before,
+:root:not([data-fx="off"]) .card::after { content: none; }
+:root:not([data-fx="off"]) .card h3 {
+  corner-shape: round;
+  border-radius: 2px;
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--accent-hi) 24%, transparent);
+}
+:root:not([data-fx="off"]) :is(.sum-tile, .wv-sum-poke, .hero, .pcard-stats > div, .sl-kpi, .compact-metrics > div, .bm-plat) {
+  corner-shape: round;
+  border-width: 1px;
+  border-radius: 3px;
+  box-shadow: 0 1px 6px color-mix(in srgb, var(--shadow) 30%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--text-strong) 6%, transparent);
+}
+:root[data-fx="off"] :is(.sum-tile, .wv-sum-poke, .hero, .pcard-stats > div, .sl-kpi, .compact-metrics > div, .bm-plat) { border-radius: 3px; }
+:root:not([data-fx="off"]) .bm-plat {
+  padding: 8px;
+  border: 1px solid color-mix(in srgb, var(--border-hi) 34%, var(--border));
+  background: color-mix(in srgb, var(--tile) 36%, var(--bg-deep));
+}
+:root:not([data-fx="off"]) .sl-side .sl-buffs.buff-manager .bm-plat {
+  padding: 8px;
+  border: 1px solid color-mix(in srgb, var(--border-hi) 34%, var(--border));
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--tile) 36%, var(--bg-deep));
+}
+:root:not([data-fx="off"]) .sl-side .sl-buffs.buff-manager .bm-plat:first-child {
+  border-top-width: 1px;
+}
+:root:not([data-fx="off"]) .subtab { border-bottom-width: 1px; }
+:root:not([data-fx="off"]) .subtab.active { border-bottom-width: 1px; margin-bottom: 0; padding-bottom: 9px; }

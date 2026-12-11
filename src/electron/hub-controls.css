@@ -145,7 +145,7 @@ body:not(.organizing-cards):not(.is-popout) .card-tools > :not(.card-dense, [dat
 /* Top toolbar: softer labeled actions, quieter utility icons, equal click targets. */
 .app-shell .top-actions > .btn.sm {
   min-height: 32px;
-  border-radius: 7px;
+  border-radius: 3px;
 }
 .app-shell .top-actions > .btn.sm:not(.eco-btn) {
   border-color: color-mix(in srgb, var(--border-hi) 76%, transparent);
@@ -155,7 +155,7 @@ body:not(.organizing-cards):not(.is-popout) .card-tools > :not(.card-dense, [dat
   border-color: color-mix(in srgb, var(--accent-hi) 65%, var(--border));
   background: var(--hover);
 }
-.app-shell .top-actions > .eco-btn { min-height: 32px; border-radius: 7px; }
+.app-shell .top-actions > .eco-btn { min-height: 32px; border-radius: 3px; }
 .app-shell .top-actions .top-icon:not(.pix-btn):not(.has-alerts):not(.has-update):not([aria-expanded="true"]) {
   width: 32px;
   min-width: 32px;
@@ -163,7 +163,7 @@ body:not(.organizing-cards):not(.is-popout) .card-tools > :not(.card-dense, [dat
   padding: 0;
   border-color: color-mix(in srgb, var(--border-hi) 70%, transparent);
   background: color-mix(in srgb, var(--tile) 88%, transparent);
-  border-radius: 8px;
+  border-radius: 3px;
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-strong) 5%, transparent);
 }
 .app-shell .top-actions .top-icon:not(.pix-btn):is(:hover, :focus-visible) {
@@ -179,7 +179,7 @@ body:not(.organizing-cards):not(.is-popout) .card-tools > :not(.card-dense, [dat
 .app-shell .workspace.mode-grid .wv-slot .wv-bar-actions { gap: 6px; }
 .app-shell .workspace.mode-grid .wv-slot .wv-bar-actions .btn.sm {
   min-height: 30px;
-  border-radius: 7px;
+  border-radius: 3px;
 }
 .app-shell .workspace.mode-grid .wv-slot .wv-bar-actions .wv-main-action {
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-strong) 9%, transparent),
@@ -188,7 +188,7 @@ body:not(.organizing-cards):not(.is-popout) .card-tools > :not(.card-dense, [dat
 .app-shell .workspace.mode-grid .wv-slot .wv-bar-actions :is(.wv-max-toggle, .wv-options-trigger) {
   min-width: 30px;
   min-height: 30px;
-  border-radius: 7px;
+  border-radius: 3px;
   background: color-mix(in srgb, var(--tile) 78%, transparent);
   border-color: color-mix(in srgb, var(--border-hi) 72%, transparent);
 }
@@ -211,7 +211,7 @@ body:not(.organizing-cards):not(.is-popout) .card-tools > :not(.card-dense, [dat
   .filter-pill, .pill-chk, .card-tool, .subtab, .acc-tab, .bell-tab, .toast-close, .bell-x
 ) {
   corner-shape: round;
-  border-radius: 6px;
+  border-radius: 3px;
   box-shadow: 0 1px 4px color-mix(in srgb, var(--shadow) 34%, transparent),
     inset 0 1px 0 color-mix(in srgb, var(--text-strong) 7%, transparent);
   text-shadow: none;
@@ -232,7 +232,7 @@ body:not(.organizing-cards):not(.is-popout) .card-tools > :not(.card-dense, [dat
 }
 :root:not([data-fx="off"]) .app-shell :is(.card, .wv-slot, .pcard) {
   corner-shape: round;
-  border-radius: 6px;
+  border-radius: 3px;
   border-width: 1px;
   border-color: color-mix(in srgb, var(--fxa, var(--border-hi)) 34%, var(--border));
   box-shadow: 0 2px 9px color-mix(in srgb, var(--shadow) 40%, transparent),
@@ -245,12 +245,12 @@ body:not(.organizing-cards):not(.is-popout) .card-tools > :not(.card-dense, [dat
 :root:not([data-fx="off"]) .app-shell .pcard[data-acc-color]:hover::before { opacity: .62; }
 :root:not([data-fx="off"]) .app-shell .card h3 {
   corner-shape: round;
-  border-radius: 6px;
+  border-radius: 3px;
   box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--accent-hi) 28%, transparent);
 }
 :root:not([data-fx="off"]) .app-shell .toast-item {
   corner-shape: round;
-  border-radius: 8px;
+  border-radius: 3px;
   border-inline-start-width: 1px;
   box-shadow: 0 7px 20px color-mix(in srgb, var(--shadow) 58%, transparent),
     inset 0 0 0 1px color-mix(in srgb, var(--tc) 8%, transparent);
