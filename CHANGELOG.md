@@ -4,6 +4,13 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.29
+
+- **11 faixas em pixel art na barra de layouts**: a arte muda com o tema da interface e acompanha o Hub inclusive com papel de parede personalizado.
+- **Painel responsivo por conta**: cards recolhidos deixam espaço para os próximos, o painel se adapta à largura disponível e cada conta pode restaurar seu próprio layout. A Grade ganha gráfico de abates e o resumo exibe os eventos abaixo das métricas.
+- **XP e recuperação do jogo**: o painel mostra o progresso do Pokémon ativo, conserva a última leitura de HP, XP e hunt em caso de queda e oferece recuperação quando o jogo embutido falha. A primeira conexão abre o navegador externo e permite escolher um perfil para cada conta.
+- **Farm e equipe**: o Treinador prioriza reservas da Coleção por nota e nível e retorna à equipe mais forte ao concluir o treino. Capturas abaixo da nota de venda vão para o Depósito quando uma evolução normal não atinge 3,5. Foram ajustados os presets, a estimativa de shiny por hora, a montagem de lotes de cinco para oferenda e a recomendação de poções.
+
 - **Identidade, controles e notificações do Hub**: temas escuros com superfícies mais profundas, fundos pixelados mais presentes e cantos decorativos nas molduras; botões, foco, estados desativados e recolher/expandir mais claros. Atividade usa tipografia de leitura e agrupa etapas do mesmo sorteio do Sniper; toasts destacam a categoria, preservam a cor da conta e têm fechamento mais fácil. Conexões e Lives mantêm textos longos legíveis em painéis estreitos.
 - **Lives, Conexões e estado de PvP**: o painel informa quantos pontos faltam para o próximo resgate; credenciais e limpeza de sessão ficam em Opções avançadas; quando o monitor interrompe a fila, o motivo aparece junto à opção de PvP.
 - A Grade mantém gráficos independentes dos KPIs e deixa o histórico disponível no próprio cartão, com horário e um único destaque entre as contas visíveis.

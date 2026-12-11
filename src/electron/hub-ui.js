@@ -834,7 +834,7 @@
         const nameHtml = lvTxt ? `${escapeHtml(name)}<span class="sl-poke-lv">${escapeHtml(lvTxt)}</span>` : escapeHtml(name);
         if (nameEl.__h !== nameHtml) { nameEl.__h = nameHtml; nameEl.innerHTML = nameHtml; }
         if (hpEl.textContent !== hpText) hpEl.textContent = hpText;
-        const slXpd = poke ? (window.nexoPkXp?.[acc] || null) : null;
+        const slXpd = activePokemonXp(acc, poke);
         const slXpPct = slXpd && Number.isFinite(slXpd.pct) ? Math.max(0, Math.min(100, slXpd.pct)) : null;
         const slXpRow = q('.sl-poke-xp');
         if (slXpRow) {
@@ -2126,7 +2126,7 @@
         if (l.dockWidth) { dockWidth = l.dockWidth; LS.set('nexo.activityDockW', dockWidth); }
         if (l.hudPos) setHudPos(l.hudPos);
         if (l.cards) { cardState = l.cards; sanitizeCards(); saveCards(); }
-        if (l.paneW != null) { paneW = Number(l.paneW) || 0; LS.set('nexo.paneW', paneW); applyPaneWidth(); }
+        if (l.paneW != null) { paneW = Number(l.paneW) || 0; saveAccountLayout(); applyPaneWidth(); }
         setActivityPinned(Boolean(l.activityPinned));
         if (l.viewMode && l.viewMode !== viewMode) setViewMode(l.viewMode);
         else { applyGridLayout(); renderGridToolbar(); buildDock(); }
@@ -3602,7 +3602,7 @@
             const profitH = m.netGoldPerHour;
             const pct = pk ? Math.max(0, Math.min(100, Number(pk.hpPercent) || 0)) : 0;
             // XP do Pokémon ativo: lida da tela do jogo embutido (renderer.js); sem a barra, some.
-            const xpd = pk ? (window.nexoPkXp?.[acc] || null) : null;
+            const xpd = activePokemonXp(acc, pk);
             const xpPct = xpd && Number.isFinite(xpd.pct) ? Math.max(0, Math.min(100, xpd.pct)) : null;
             const hpColor = pct > 55 ? 'var(--green)' : pct > 25 ? 'var(--amber)' : 'var(--red)';
             const pkDex = pk ? resolvePokemonSpriteDex(pk.speciesId, pk.name, pk.spriteDex) : 0;
@@ -3819,6 +3819,7 @@
         if (name && name.textContent !== label) name.textContent = label;
     }
     function afterRender() {
+        queueCompactCards();
         // Com o painel de desempenho aberto (Ctrl+Shift+D) cada parte é cronometrada; fechado, é chamada direta.
         const T = window.nexoPerfStage || ((_name, fn) => fn());
         T('sampleHistory', sampleHistory);
@@ -4135,7 +4136,10 @@
         alerts: 'Alertas', conn: 'Contas vinculadas', liveStats: 'Recompensas da conta',
         channels: 'Canais e chat', activityLog: 'Registro de eventos', shinyFeed: 'Shinies do servidor',
     };
-    let cardState = LS.get('nexo.cards', null);
+    const legacyCards = LS.get('nexo.cards', null);
+    const legacyPaneW = Number(LS.get('nexo.paneW', 0)) || 0;
+    const accountLayouts = LS.get('nexo.accountLayouts.v1', {}) || {};
+    let cardState = accountLayouts[activeAccount]?.cards ?? legacyCards;
     function sanitizeCards() {
         if (!cardState || typeof cardState !== 'object') cardState = {};
         const clean = (a) => (Array.isArray(a) ? [...new Set(a.filter((k) => CARD_LABEL[k]))] : []);
@@ -4286,7 +4290,7 @@
         document.addEventListener('dragend', finish);
     }
     sanitizeCards();
-    const saveCards = () => LS.set('nexo.cards', cardState);
+    const saveCards = () => saveAccountLayout();
     function setupCards() {
         document.querySelectorAll('.card[data-card]').forEach((card) => {
             if (card.dataset.cardReady) return;
@@ -4328,7 +4332,34 @@
         });
         applyCards();
     }
+    const compactObserved = new Set();
+    let compactFrame = 0;
+    const compactObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(queueCompactCards) : null;
+    function queueCompactCards() {
+        if (!compactObserver || compactFrame) return;
+        compactFrame = requestAnimationFrame(() => {
+            compactFrame = 0;
+            const observed = new Set();
+            for (const panel of document.querySelectorAll('.pane-scroll > .tab-panel, .dock-col-body > .tab-panel, .dock-extra-cards')) {
+                observed.add(panel);
+                const style = getComputedStyle(panel);
+                const compact = style.display === 'grid' && style.gridTemplateColumns.split(' ').filter((size) => parseFloat(size) > 0).length > 1;
+                panel.toggleAttribute('data-compact-cards', compact);
+                if (!compact) continue;
+                for (const card of panel.children) {
+                    observed.add(card);
+                    if (!card.offsetHeight) continue;
+                    const rows = String(Math.ceil((card.offsetHeight + 10) / 2));
+                    if (card.style.getPropertyValue('--compact-rows') !== rows) card.style.setProperty('--compact-rows', rows);
+                }
+            }
+            for (const node of compactObserved) if (!observed.has(node)) { compactObserver.unobserve(node); compactObserved.delete(node); }
+            for (const node of observed) if (!compactObserved.has(node)) { compactObserver.observe(node); compactObserved.add(node); }
+        });
+    }
+
     function applyCards() {
+        queueCompactCards();
         applyCardOrder();
         applyDockCards();
         const hidden = new Set(cardState.hidden);
@@ -4465,7 +4496,19 @@
 
     // ===== Painel lateral com largura arrastável (modo Painel + Jogo) =====
     const PANE_MIN = 380;
-    let paneW = Number(LS.get('nexo.paneW', 0)) || 0;
+    let paneW = Number(accountLayouts[activeAccount]?.paneW ?? legacyPaneW) || 0;
+    function saveAccountLayout() {
+        accountLayouts[activeAccount] = { paneW, cards: cardState };
+        LS.set('nexo.accountLayouts.v1', accountLayouts);
+    }
+    function loadAccountLayout() {
+        const saved = accountLayouts[activeAccount];
+        cardState = saved?.cards ?? legacyCards;
+        paneW = Number(saved?.paneW ?? legacyPaneW) || 0;
+        sanitizeCards();
+        applyCards();
+        applyPaneWidth();
+    }
     function applyPaneWidth() {
         const pane = document.querySelector('.control-pane');
         if (!pane) return;
@@ -4490,7 +4533,7 @@
         grip.setAttribute('aria-orientation', 'vertical');
         grip.setAttribute('aria-label', 'Largura do painel');
         pane.append(grip);
-        grip.addEventListener('dblclick', () => { paneW = 0; LS.set('nexo.paneW', 0); applyPaneWidth(); });
+        grip.addEventListener('dblclick', () => { paneW = 0; saveAccountLayout(); applyPaneWidth(); });
         grip.addEventListener('pointerdown', (ev) => {
             ev.preventDefault();
             grip.setPointerCapture(ev.pointerId);
@@ -4508,7 +4551,7 @@
                 grip.removeEventListener('pointerup', up);
                 document.body.classList.remove('is-resizing');
                 paneW = Math.round(pane.getBoundingClientRect().width);
-                LS.set('nexo.paneW', paneW);
+                saveAccountLayout();
             };
             grip.addEventListener('pointermove', move);
             grip.addEventListener('pointerup', up);
@@ -4551,6 +4594,15 @@
         onSubtab,
         clearAccountSessionUi,
         onViewMode: () => { setPopover('more', false); },
+        onSelectAccount: loadAccountLayout,
+        resetAccountLayout: () => {
+            paneW = 0;
+            cardState = {};
+            sanitizeCards();
+            saveAccountLayout();
+            applyCards();
+            applyPaneWidth();
+        },
         afterViewMode: () => {
             buildDock();
             applyPaneWidth();

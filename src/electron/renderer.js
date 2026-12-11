@@ -174,6 +174,8 @@ function markWebviewStuck(acc, wv, why, retry) {
     wv.__openSince = null;
     wv.__failedSince = null;
     wv.__stuckReloads = (wv.__stuckReloads || 0) + 1;
+    wv.__viewStatus = 'retrying';
+    renderWebviewStatus(acc);
     showToast({ kind: 'warn', title: `Conta ${acc}: jogo travado no carregamento`, text: `${why}. Recarregando (${wv.__stuckReloads}ª vez).`, account: acc });
     try { retry(); } catch { /* ignore */ }
 }
@@ -188,16 +190,38 @@ async function checkStuckWebview(acc, wv) {
     if (!wv.__openSince) return;
     wv.__checking = true;
     let state = '';
-    try { state = String(await wv.executeJavaScript(STUCK_PROBE_JS)); } catch { return; } finally { wv.__checking = false; }
+    try { state = String(await wv.executeJavaScript(STUCK_PROBE_JS)); } catch { state = 'carga'; } finally { wv.__checking = false; }
+    if (webviews.get(acc) !== wv) return;
     if (!state.startsWith('carga')) {
         wv.__openSince = null;
         wv.__stuckReloads = 0;
+        wv.__viewStatus = ['login', 'cloudflare', 'confirmar-email', 'escolher-nick'].includes(state) ? 'login'
+            : state === 'outra pagina' ? 'failed' : 'ready';
+        renderWebviewStatus(acc);
         return;
     }
     if (now - wv.__openSince >= wait) {
         const clean = (wv.__stuckReloads || 0) >= 1;
         markWebviewStuck(acc, wv, `O jogo não abriu em ${Math.round(wait / 1000)} s (${state})${clean ? ', sem cache' : ''}`, clean ? () => wv.reloadIgnoringCache() : () => wv.reload());
     }
+}
+
+function renderWebviewStatus(acc) {
+    const wv = webviews.get(acc);
+    const overlay = wv?.parentElement?.querySelector('.wv-load-status');
+    if (!overlay) return;
+    const reconnect = accountConnectionAction(snapshots[acc])?.reconnect;
+    const phase = reconnect ? 'login' : wv.__viewStatus;
+    const label = reconnect ? 'A sessão precisa ser reconectada.' : ({
+        loading: 'Carregando jogo…', retrying: 'Reconectando o jogo…', failed: 'O jogo não carregou.', login: 'O jogo precisa de login.',
+    })[phase];
+    overlay.hidden = !label;
+    if (!label) return;
+    setText(overlay.firstElementChild, label);
+    const button = overlay.lastElementChild;
+    button.hidden = phase === 'loading' || phase === 'retrying';
+    button.dataset.recovery = phase === 'login' ? 'login' : 'reload';
+    setText(button, phase === 'login' ? 'Reconectar no navegador' : 'Tentar novamente');
 }
 setInterval(() => {
     for (const [acc, wv] of webviews) void checkStuckWebview(acc, wv);
@@ -269,8 +293,19 @@ window.nexoWvZoom = {
     getLayout: wvLayoutGet, setLayout: setWebviewLayout, choices: GAME_SCALE_CHOICES,
 };
 
-// XP do Pokémon ativo, lido da barra do cartão do jogo embutido (some se o jogo não mostrar a barra).
+// A barra do jogo complementa o snapshot quando o servidor não manda o progresso.
 window.nexoPkXp = {};
+const pokemonXpKey = (pk) => pk ? `${pk.id ?? pk.speciesId}:${pk.level}` : '';
+function activePokemonXp(acc, pk = snapshots[acc]?.activePokemon) {
+    if (!pk) return null;
+    const cur = Number(pk.xp);
+    const max = Number(pk.xpNext);
+    if (pk.xp != null && Number.isFinite(cur) && cur >= 0 && Number.isFinite(max) && max > 0) {
+        return { cur, max, pct: Math.min(100, cur / max * 100) };
+    }
+    const live = window.nexoPkXp[acc];
+    return live?.key === pokemonXpKey(pk) ? live : null;
+}
 const PK_XP_PROBE_JS = `(() => {
   const c = document.getElementById('ativo-card'); if (!c) return null;
   const bar = c.querySelector('.barra.xp, .barra.exp, .barra[class*="xp"], .barra[class*="exp"]'); if (!bar) return null;
@@ -306,10 +341,12 @@ function pollPokemonXp() {
     for (const acc of visibleAccs) {
         const wv = webviews.get(acc);
         if (!wv || !wv.__ready || pokemonXpInFlight.has(wv)) continue;
+        const key = pokemonXpKey(snapshots[acc]?.activePokemon);
+        if (!key) continue;
         pokemonXpInFlight.add(wv);
         wv.executeJavaScript(PK_XP_PROBE_JS).then((r) => {
-            if (webviews.get(acc) !== wv) return;
-            if (r && Number.isFinite(r.pct)) window.nexoPkXp[acc] = r; else delete window.nexoPkXp[acc];
+            if (webviews.get(acc) !== wv || key !== pokemonXpKey(snapshots[acc]?.activePokemon)) return;
+            if (r && Number.isFinite(r.pct)) window.nexoPkXp[acc] = { ...r, key }; else delete window.nexoPkXp[acc];
         }).catch(() => {
             if (webviews.get(acc) === wv) delete window.nexoPkXp[acc];
         }).finally(() => pokemonXpInFlight.delete(wv));
@@ -330,6 +367,7 @@ async function openEmbeddedForAccount(acc) {
     }
 
     const wv = document.createElement('webview');
+    wv.__viewStatus = 'loading';
     wv.setAttribute('partition', `persist:conta${acc}`);
     wv.setAttribute('allowpopups', '');
     wv.setAttribute('webpreferences', 'backgroundThrottling=no');
@@ -385,14 +423,25 @@ async function openEmbeddedForAccount(acc) {
         }
     });
 
-    wv.addEventListener('did-start-loading', () => { wv.__failedSince = null; });
-    wv.addEventListener('did-finish-load', () => { wv.__openSince = Date.now(); });
+    wv.addEventListener('did-start-loading', () => {
+        wv.__failedSince = null;
+        wv.__openSince = Date.now();
+        wv.__viewStatus = wv.__stuckReloads ? 'retrying' : 'loading';
+        renderWebviewStatus(acc);
+    });
+    wv.addEventListener('did-finish-load', () => { if (wv.__viewStatus !== 'ready') wv.__openSince = Date.now(); });
     wv.addEventListener('did-fail-load', (ev) => {
-        if (ev.isMainFrame && ev.errorCode !== -3) wv.__failedSince = Date.now();
+        if (ev.isMainFrame && ev.errorCode !== -3) {
+            wv.__failedSince = Date.now();
+            wv.__viewStatus = 'failed';
+            renderWebviewStatus(acc);
+        }
     });
     wv.addEventListener('ipc-message', (ev) => {
         if (ev.channel === 'pb-ws-frame' || ev.channel === 'pb-ws-alive') {
+            wv.__failedSince = null;
             if (wv.__openSince) { wv.__openSince = null; wv.__stuckReloads = 0; }
+            if (wv.__viewStatus !== 'ready') { wv.__viewStatus = 'ready'; renderWebviewStatus(acc); }
             if (ev.channel === 'pb-ws-frame' && typeof ev.args?.[0] === 'string') {
                 window.pokeHub.sendWsFrame(acc, ev.args[0]);
             }
@@ -411,7 +460,19 @@ async function openEmbeddedForAccount(acc) {
     wv.src = GAME_URL;
     webviews.set(acc, wv);
     if (ph) ph.hidden = true;
-    body.appendChild(wv);
+    const overlay = document.createElement('div');
+    overlay.className = 'wv-load-status';
+    overlay.innerHTML = '<span role="status"></span><button type="button" class="btn sm primary"></button>';
+    overlay.lastElementChild.addEventListener('click', (event) => {
+        if (event.currentTarget.dataset.recovery === 'login') {
+            void runAccountAction(acc, 'login-pokeidle', { forceBrowser: true });
+        } else {
+            wv.__stuckReloads = 0;
+            wv.reload();
+        }
+    });
+    body.append(wv, overlay);
+    renderWebviewStatus(acc);
     if (typeof ResizeObserver === 'function') {
         const ro = new ResizeObserver(() => applyWebviewZoom(acc));
         ro.observe(body);
@@ -434,6 +495,7 @@ async function closeEmbeddedForAccount(acc, { startHeadless = false } = {}) {
     wvZoomObservers.delete(acc);
     if (wv) {
         webviews.delete(acc);
+        wv.parentElement?.querySelector('.wv-load-status')?.remove();
         wv.remove();
     }
     delete window.nexoPkXp[acc];
@@ -488,6 +550,7 @@ function selectAccount(acc) {
     if (!ACCOUNTS.includes(acc)) return;
     if (acc === activeAccount) return;
     activeAccount = acc;
+    hubHook('onSelectAccount', acc);
     if (sniperRuleEdit) setSniperRuleEditor();
     updateSniperSaveControls();
     for (const id of ACCOUNTS) {
@@ -1484,7 +1547,7 @@ function renderPanelsGrid() {
         fill.style.background = pct > 55 ? 'var(--green)' : pct > 25 ? 'var(--amber)' : 'var(--red)';
         setText(card.querySelector('.pcard-hp-txt'), pk ? `${fmtNum(pk.hp)} / ${fmtNum(pk.maxHp)} HP (${pct}%)` : '');
 
-        const xpd = pk ? (window.nexoPkXp?.[acc] || null) : null;
+        const xpd = activePokemonXp(acc, pk);
         const xpPct = xpd && Number.isFinite(xpd.pct) ? Math.max(0, Math.min(100, xpd.pct)) : null;
         const xpRow = card.querySelector('.pcard-xp');
         if (xpRow) {
@@ -1678,10 +1741,14 @@ async function firstLoginInBrowser(acc) {
     return sendAction('login-pokeidle', { interactive: true, forceBrowser: true }, acc);
 }
 
-async function runAccountAction(acc, action) {
+async function runAccountAction(acc, action, { forceBrowser = false } = {}) {
     if (pendingAccountActions.has(acc)) return;
     pendingAccountActions.add(acc);
     try {
+        if (action === 'login-pokeidle' && forceBrowser && webviews.has(acc)) {
+            const result = await closeEmbeddedForAccount(acc);
+            if (!result?.ok) throw new Error(result?.error || 'Falha ao fechar o jogo embutido.');
+        }
         if (['game', 'start', 'login-pokeidle'].includes(action) && !webviews.has(acc) && !snapshots[acc]?.session) {
             if (snapshots[acc]?.loginInProgress) return;
             const result = await firstLoginInBrowser(acc);
@@ -1700,6 +1767,7 @@ async function runAccountAction(acc, action) {
             if (!result?.ok) throw new Error(result?.error || 'Falha ao fechar o jogo embutido.');
         }
         const payload = action === 'login-pokeidle' ? { interactive: true } : {};
+        if (forceBrowser) payload.forceBrowser = true;
         const result = await sendAction(action, payload, acc);
         if (!result?.ok) throw new Error(result?.error || 'Não foi possível concluir a ação.');
     } catch (error) {
@@ -1712,6 +1780,24 @@ async function runAccountAction(acc, action) {
 
 function hasStaleGameData(snapshot) {
     return Boolean(snapshot?.lastGameDataAt && Date.now() - snapshot.lastGameDataAt > 45_000);
+}
+
+const lastPokemonReading = new Map();
+function rememberPokemonReading(acc, snapshot) {
+    const nick = snapshot?.session?.nick || snapshot?.trainer?.nick;
+    let saved = lastPokemonReading.get(acc);
+    if (saved && nick && nick !== '-' && saved.nick && nick !== saved.nick) {
+        lastPokemonReading.delete(acc);
+        saved = null;
+    }
+    if (!snapshot?.activePokemon || (saved && !['connected', 'bridge', 'paused'].includes(snapshot.status))) return saved;
+    const at = Number(snapshot.lastGameDataAt) || 0;
+    if (saved && at < saved.at) return saved;
+    const pk = snapshot.activePokemon;
+    const xp = activePokemonXp(acc, pk) ?? (pokemonXpKey(saved?.pk) === pokemonXpKey(pk) ? saved.xp : null);
+    const reading = { nick: nick && nick !== '-' ? nick : saved?.nick, pk, xp, at, hunt: snapshot.trainer?.activeHuntName || snapshot.trainer?.huntName || '' };
+    lastPokemonReading.set(acc, reading);
+    return reading;
 }
 
 function confirmedHunt(snapshot) {
@@ -2391,6 +2477,14 @@ function setViewMode(mode) {
     if (mode === 'split' || mode === 'panel-only') scheduleSubtabRender();
 }
 
+function selectViewMode(mode) {
+    setViewMode(mode);
+    const snap = snapshots[activeAccount];
+    if (mode === 'split' && snap?.status === 'connected' && !webviews.has(activeAccount) && !accountConnectionAction(snap)) {
+        void runAccountAction(activeAccount, 'game');
+    }
+}
+
 // A aba aparece no mesmo quadro do clique; o refresh dos dados vem no quadro
 // seguinte (e trocas rápidas viram um render só). Com o jogo embutido isso
 // evita que o clique espere o render inteiro do painel.
@@ -2849,6 +2943,8 @@ function renderTopTabsAndSlots() {
         const stale = ['connected', 'bridge'].includes(status) && hasStaleGameData(s);
         const stLabel = stale ? 'Dados atrasados' : (STATUS_LABELS[status] || status.toUpperCase());
         const isEmbedded = webviews.has(acc);
+        rememberPokemonReading(acc, s);
+        renderWebviewStatus(acc);
         const warns = Array.isArray(s?.modeWarnings) ? s.modeWarnings : [];
 
         const tabBtn = document.querySelector(`.acc-tab[data-acc="${acc}"]`);
@@ -2909,6 +3005,12 @@ function renderTopTabsAndSlots() {
         }
 
         if (!isEmbedded) {
+            const openGame = $(`wv-ph-${acc}`)?.querySelector('.wv-open-game');
+            if (openGame) {
+                openGame.dataset.accountAction = connection?.action || 'game';
+                setText(openGame, connection?.label || 'Abrir jogo');
+                setDisabled(openGame, pendingAccountActions.has(acc) || Boolean(s?.loginInProgress));
+            }
             const phTitle = $(`phTitle-${acc}`);
             const phSub = $(`phSub-${acc}`);
             const phStats = $(`phStats-${acc}`);
@@ -3252,13 +3354,23 @@ function renderActiveAccountPanel() {
     renderAccountSettings();
 
     // Active Pokemon & Hunt
-    const pk = data.activePokemon;
+    const reading = rememberPokemonReading(activeAccount, data);
+    const isLastReading = Boolean(reading && (!data.activePokemon || !RUNNING_STATUSES.includes(status) || status === 'connecting' || hasStaleGameData(data)));
+    const pk = isLastReading ? reading.pk : data.activePokemon;
     setText($('pokeName'), pk ? `${pk.shiny ? '★ ' : ''}${pk.name} Nv ${pk.level}` : 'Aguardando Pokémon');
     setText($('pokeHpTxt'), pk ? `${fmtNum(pk.hp)} / ${fmtNum(pk.maxHp)} HP (${pk.hpPercent}%)` : '0 / 0 HP');
     const pct = pk ? pk.hpPercent : 0;
     const fill = $('pokeHpFill');
     fill.style.width = `${pct}%`;
     fill.style.background = pct > 55 ? 'var(--green)' : pct > 25 ? 'var(--amber)' : 'var(--red)';
+    const xp = isLastReading ? reading.xp : (activePokemonXp(activeAccount, pk) || reading?.xp);
+    const xpText = $('pokeXpTxt');
+    $('pokeXpRow').hidden = !pk;
+    $('pokeXpTrack').hidden = !xp;
+    setText(xpText, xp ? (xp.max > 0
+        ? `${fmtNum(xp.cur)} / ${fmtNum(xp.max)} XP (${Math.round(xp.pct)}%)`
+        : `${Math.round(xp.pct)}%`) : 'Aguardando XP');
+    $('pokeXpFill').style.width = `${xp ? Math.max(0, Math.min(100, xp.pct)) : 0}%`;
 
     const pkDex = pk ? resolvePokemonSpriteDex(pk.speciesId, pk.name, pk.spriteDex) : 0;
     const spKey = pk && pkDex > 0 ? `${activeAccount}:${pkDex}:${pk.shiny ? 1 : 0}` : '';
@@ -3277,7 +3389,11 @@ function renderActiveAccountPanel() {
         }
     }
 
-    const activeHunt = confirmedHunt(data);
+    const activeHunt = confirmedHunt(data) || (isLastReading ? reading.hunt : '');
+    const readingLabel = $('pokeLastReading');
+    readingLabel.hidden = !isLastReading;
+    setText(readingLabel, isLastReading ? (reading.at
+        ? `Última leitura às ${new Date(reading.at).toLocaleTimeString('pt-BR')}` : 'Última leitura disponível') : '');
     setText($('huntLine'), `Hunt atual: ${activeHunt || (t.noCentro && ['connected', 'bridge'].includes(data.status) ? 'Centro Médico' : '-')}${t.economyActive && activeHunt ? ' · Economia do servidor ligada' : ''}`);
     const guideMode = data.config?.huntGuideMode || 'off';
     setText($('huntGuideLine'), guideMode !== 'off' && data.huntGuide?.note
@@ -6323,7 +6439,7 @@ function renderXpGoalBox(data) {
         return;
     }
     box.classList.remove('hidden');
-    const xpd = window.nexoPkXp?.[activeAccount] || (pk.xpNext > 0 ? { cur: pk.xp || 0, max: pk.xpNext } : null);
+    const xpd = activePokemonXp(activeAccount, pk);
     const items = [];
     const nextNeed = xpNeedRangeClient(pk.level, pk.level + 1, xpd);
     items.push({ lbl: `Próx. (Nv ${fmtNum(pk.level + 1)})`, val: xpPerHour > 0 ? formatEtaClient(nextNeed / xpPerHour) : `${fmtNum(nextNeed)} XP` });
@@ -7964,13 +8080,21 @@ function wireEvents() {
     });
 
     document.querySelectorAll('.seg-btn').forEach((btn) => {
-        btn.addEventListener('click', () => setViewMode(btn.dataset.view));
+        btn.addEventListener('click', () => selectViewMode(btn.dataset.view));
     });
-    $('viewModeSelect')?.addEventListener('change', (ev) => setViewMode(ev.target.value));
+    $('viewModeSelect')?.addEventListener('change', (ev) => selectViewMode(ev.target.value));
     $('btnOrganizeCards')?.addEventListener('click', (ev) => {
         const editing = document.body.classList.toggle('organizing-cards');
         ev.currentTarget.setAttribute('aria-pressed', String(editing));
+        $('btnResetAccountLayout').hidden = !editing;
         if (!editing) document.querySelectorAll('.card-move[open]').forEach((menu) => { menu.open = false; });
+    });
+    $('btnResetAccountLayout')?.addEventListener('click', () => {
+        hubHook('resetAccountLayout');
+        const defaults = makeDefaultSlotSidebars();
+        for (const view of ['split', 'grid']) slotSidebarState[view][activeAccount] = defaults[view][activeAccount];
+        saveSlotSidebarState();
+        applySummaryLayout();
     });
 
     document.querySelectorAll('.subtab').forEach((btn) => {

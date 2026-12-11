@@ -9542,7 +9542,7 @@ export function createHeadlessController(options = {}) {
                 maxHp: Math.max(1, Number(active.maxHp || 1)),
                 hpPercent: Math.max(0, Math.min(100, Math.round((Number(active.hp || 0) / Math.max(1, Number(active.maxHp || 1))) * 100))),
                 shiny: Boolean(active.shiny),
-                xp: Number(active.xp ?? active.exp ?? 0) || null,
+                xp: active.xp == null && active.exp == null ? null : Number(active.xp ?? active.exp),
                 xpNext: Number(active.xpNext ?? active.xpMax ?? active.expMax ?? 0) || null,
                 evolveLevel: Number(activeEsp?.evolveLevel || 0) || null,
                 evolveToName: activeEsp?.evolvesToId ? (advisorSpecies?.byId?.get(Number(activeEsp.evolvesToId))?.name || catalog.pokemonNames?.[activeEsp.evolvesToId] || null) : null,

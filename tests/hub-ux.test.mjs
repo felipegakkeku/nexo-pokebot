@@ -121,7 +121,7 @@ async function mountHub(t, initialSnapshots = savedAccounts()) {
     };
     // Diálogo de confirmação reutilizável (nexoConfirm): espera abrir e responde.
     const confirmDialog = async (choice = 'ok') => {
-        await waitFor(() => window.document.querySelector('dialog.nx-confirm[open]'), 'confirmação aberta');
+        await waitFor(() => window.document.querySelector('dialog[aria-labelledby="nxConfirmTitle"][open]'), 'confirmação aberta');
         await click(`dialog.nx-confirm [data-nx-confirm="${choice}"]`);
     };
     return { window, element, click, change, waitFor, confirmDialog, calls, snapshots, actionReplies, soundWrites, emitBell: (data) => onBellEvent(data) };
@@ -153,6 +153,67 @@ test('cenário do Pokémon fica desativado nos cards mesmo com preferência anti
     const { window } = await mountHub(t, accounts, { storage: { 'nexo.habitatStyle': 'animated' } });
     assert.equal(window.document.getElementById('habitatStyle'), null);
     assert.equal(window.document.documentElement.dataset.habitatStyle, 'off');
+});
+
+test('Painel + Jogo mostra XP da sessão e abre o jogo da conta que estava em segundo plano', async (t) => {
+    const fixture = savedAccounts();
+    fixture[1].status = 'connected';
+    fixture[1].activePokemon = { id: 101, name: 'Charizard', level: 2299, hp: 65, maxHp: 100, hpPercent: 65, xp: 0, xpNext: 200 };
+    const { window, element, click, calls, waitFor, snapshots } = await mountHub(t, fixture);
+    assert.equal(element('#pokeXpRow').hidden, false);
+    assert.equal(element('#pokeXpTxt').textContent, '0 / 200 XP (0%)');
+    assert.equal(element('#wv-ph-1 .wv-open-game').textContent, 'Abrir jogo');
+    assert.equal(calls.some((call) => call.action === 'attach-webview'), false);
+    await click('[data-view="split"]');
+    await waitFor(() => calls.some((call) => call.action === 'attach-webview' && call.account === 1), 'jogo aberto explicitamente');
+    assert.ok(element('#wv-body-1 webview'));
+    assert.equal(element('#wv-ph-1').hidden, true);
+    assert.match(element('#wv-body-1 .wv-load-status').textContent, /Carregando jogo/);
+    const game = element('#wv-body-1 webview');
+    game.dispatchEvent(Object.assign(new window.Event('did-fail-load'), { isMainFrame: true, errorCode: -106 }));
+    assert.equal(element('#wv-body-1 .wv-load-status button').textContent, 'Tentar novamente');
+    assert.equal(element('#wv-body-1 .wv-load-status button').hidden, false);
+    game.dispatchEvent(Object.assign(new window.Event('ipc-message'), { channel: 'pb-ws-alive' }));
+    assert.equal(element('#wv-body-1 .wv-load-status').hidden, true);
+    snapshots[1].modeWarnings = [{ code: 'session-expired' }];
+    await window.__hubTest.pollSnapshots();
+    assert.equal(element('#wv-body-1 .wv-load-status button').textContent, 'Reconectar no navegador');
+    await click('#wv-body-1 .wv-load-status button');
+    assert.ok(calls.some((call) => call.action === 'detach-webview' && call.account === 1));
+    assert.ok(calls.some((call) => call.action === 'login-pokeidle' && call.account === 1 && call.payload.forceBrowser === true));
+});
+
+test('perfil visual recolhe cards por conta e restaura apenas o layout em uso', async (t) => {
+    const { click, element } = await mountHub(t);
+    const card = '[data-card="poke"]';
+    await click(`${card} [data-card-act="collapse"]`);
+    assert.ok(element(card).classList.contains('is-collapsed'));
+    await click('.acc-tab[data-acc="2"]');
+    assert.equal(element(card).classList.contains('is-collapsed'), false);
+    await click(`${card} [data-card-act="collapse"]`);
+    await click('#btnOrganizeCards');
+    await click('#btnResetAccountLayout');
+    assert.equal(element(card).classList.contains('is-collapsed'), false);
+    await click('.acc-tab[data-acc="1"]');
+    assert.ok(element(card).classList.contains('is-collapsed'));
+});
+
+test('queda da conexão mantém a última leitura de HP, XP e hunt da conta', async (t) => {
+    const fixture = savedAccounts();
+    fixture[1].status = 'connected';
+    fixture[1].lastGameDataAt = Date.now();
+    fixture[1].trainer.huntName = 'Wormadam Trash';
+    fixture[1].activePokemon = { id: 101, name: 'Charizard', level: 2299, hp: 65, maxHp: 100, hpPercent: 65, xp: 100, xpNext: 200 };
+    const { window, element, snapshots } = await mountHub(t, fixture);
+    assert.equal(element('#pokeLastReading').hidden, true);
+    snapshots[1].status = 'error';
+    snapshots[1].activePokemon = null;
+    snapshots[1].trainer.huntName = '';
+    await window.__hubTest.pollSnapshots();
+    assert.match(element('#pokeHpTxt').textContent, /65 \/ 100 HP/);
+    assert.match(element('#pokeXpTxt').textContent, /100 \/ 200 XP/);
+    assert.match(element('#huntLine').textContent, /Wormadam Trash/);
+    assert.match(element('#pokeLastReading').textContent, /Última leitura às/);
 });
 
 test('os quatro modos preservam o jogo e só a confirmação do Eco inicia Headless', async (t) => {
@@ -1113,11 +1174,11 @@ test('adicionar regra do Sniper grava na conta escolhida e a edição não atrav
 test('ações destrutivas pedem confirmação: Cancelar e Esc não enviam nada, Confirmar executa', async (t) => {
     const { window, element, click, change, confirmDialog, waitFor, calls } = await mountHub(t);
     await click('#btnResetStats');
-    const dialog = element('dialog.nx-confirm');
+    const dialog = element('dialog[aria-labelledby="nxConfirmTitle"]');
     assert.ok(dialog.open);
     assert.equal(window.document.activeElement, element('dialog.nx-confirm [data-nx-confirm="cancel"]'), 'foco no botão seguro');
     assert.ok(element('dialog.nx-confirm [data-nx-confirm="ok"]').classList.contains('danger'));
-    assert.match(element('.nx-confirm-title').textContent, /Zerar sessão/);
+    assert.match(element('#nxConfirmTitle').textContent, /Zerar sessão/);
     await click('dialog.nx-confirm [data-nx-confirm="cancel"]');
     assert.ok(!dialog.open);
     await click('#btnResetStats');
@@ -1127,11 +1188,11 @@ test('ações destrutivas pedem confirmação: Cancelar e Esc não enviam nada, 
     await click('#btnResetStats');
     await confirmDialog();
     await waitFor(() => calls.some(({ action }) => action === 'reset-stats'), 'sessão zerada após confirmar');
-    assert.equal(window.document.querySelectorAll('dialog.nx-confirm').length, 1, 'um único diálogo reaproveitado');
+    assert.equal(window.document.querySelectorAll('dialog[aria-labelledby="nxConfirmTitle"]').length, 1, 'um único diálogo reaproveitado');
 
     assert.ok(element('#gridActionsMenu').contains(element('#btnGridResetAll')));
     await click('#btnGridResetAll');
-    for (const account of [1, 2, 3, 4]) assert.match(element('.nx-confirm-msg').textContent, new RegExp(`Conta ${account} · Treinador ${account}`));
+    for (const account of [1, 2, 3, 4]) assert.match(element('#nxConfirmMsg').textContent, new RegExp(`Conta ${account} · Treinador ${account}`));
     await confirmDialog('cancel');
     assert.equal(calls.filter(({ action }) => action === 'reset-stats').length, 1);
 
@@ -1141,7 +1202,7 @@ test('ações destrutivas pedem confirmação: Cancelar e Esc não enviam nada, 
     await confirmDialog('cancel');
     assert.ok(!calls.some(({ action }) => action === 'clear-webview-data'));
     await click('#btnClearWebview');
-    assert.match(element('.nx-confirm-title').textContent, /Conta 3/);
+    assert.match(element('#nxConfirmTitle').textContent, /Conta 3/);
     await confirmDialog();
     await waitFor(() => calls.some(({ action }) => action === 'clear-webview-data'), 'cache limpo após confirmar');
     assert.deepEqual(calls.filter(({ action }) => action === 'clear-webview-data').map(({ account }) => account), [3]);
@@ -1156,7 +1217,7 @@ test('excluir perfil e layout só acontece depois de confirmar', async (t) => {
     await confirmDialog('cancel');
     assert.ok(window.document.querySelector('[data-del-preset="Meu perfil"]'), 'cancelar mantém o perfil');
     await click('[data-del-preset="Meu perfil"]');
-    assert.match(element('.nx-confirm-msg').textContent, /Meu perfil/);
+    assert.match(element('#nxConfirmMsg').textContent, /Meu perfil/);
     await confirmDialog();
     assert.equal(window.document.querySelector('[data-del-preset="Meu perfil"]'), null);
 
@@ -1183,7 +1244,7 @@ test('lances automáticos do Leilão só são armados na conta escolhida depois 
     await change('#auctionCap', '120', 'input');
     element('#auctionBidForm').dispatchEvent(new window.Event('submit', { cancelable: true, bubbles: true }));
     await setImmediate();
-    assert.match(element('.nx-confirm-msg').textContent, /120 Gemas.*Lote 2.*#902/);
+    assert.match(element('#nxConfirmMsg').textContent, /120 Gemas.*Lote 2.*#902/);
     await confirmDialog('cancel');
     assert.equal(calls.filter(({ action }) => action === 'auction-arm').length, 0);
     element('#auctionBidForm').dispatchEvent(new window.Event('submit', { cancelable: true, bubbles: true }));
@@ -1243,7 +1304,7 @@ test('cartões ocultam, recolhem, alternam resumo e registro preserva cores dist
     await click('#tab-activity [data-card-show="activityLog"]');
     assert.ok(!actCard.classList.contains('card-off'));
 
-    // Grade: modo compacto e completo mostram gráficos de XP, Lucro e Capturas; ferramentas dos quadros ficam em Exibir
+    // Grade: o modo completo também mostra o gráfico de abates.
     await click('#btnToggleEmbedded');
     await click('[data-view="grid"]');
     const compactSparks = doc.querySelectorAll('#wv-summary-1 .compact-metrics .spark');
@@ -1251,7 +1312,8 @@ test('cartões ocultam, recolhem, alternam resumo e registro preserva cores dist
     await click('#btnGridSummaryDensity');
     assert.equal(doc.querySelector('#wv-summary-1 .sum-tools'), null);
     assert.equal(doc.querySelector('#wv-summary-1 .sum-closed'), null);
-    assert.equal(doc.querySelectorAll('#wv-summary-1 .sum-tile .spark').length, 3);
+    assert.equal(doc.querySelectorAll('#wv-summary-1 .sum-tile .spark').length, 4);
+    assert.ok(doc.querySelector('#wv-summary-1 .sum-tile[data-sum-tile="kills"] .spark'));
     assert.ok(doc.querySelector('#wv-summary-1 .wv-sum-poke .wv-sum-uptime [data-sum-uptime]'));
     assert.equal(doc.querySelector('#wv-summary-1 .monitor-summary > .wv-sum-buffs'), null);
     assert.equal(doc.querySelector('#wv-summary-1 .sum-tile[data-sum-tile="uptime"]'), null);

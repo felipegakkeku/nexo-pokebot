@@ -4,4 +4,4 @@ CHANGELOG.md text eol=lf
 *.bat text eol=crlf
 
 src/electron/fonts/*.ttf binary
-src/electron/wallpapers/*.webp binary
+src/electron/wallpapers/**/*.webp binary

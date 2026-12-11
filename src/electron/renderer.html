@@ -541,6 +541,7 @@
             </div>
             <div class="acc-header-right">
               <button type="button" class="btn sm" id="btnOrganizeCards" aria-pressed="false" data-icon="layout">Organizar painel</button>
+              <button type="button" class="btn sm" id="btnResetAccountLayout" data-icon="undo" hidden>Restaurar layout</button>
               <button type="button" class="btn sm" id="btnProbGuide" title="Guia de probabilidades da conta e placar de rolagens">Probabilidades</button>
               <button type="button" class="btn sm" id="btnOpenWeb">Painel Web</button>
             </div>
@@ -587,7 +588,13 @@
                     <span id="pokeHpTxt">0 / 0 HP</span>
                   </div>
                   <div class="hp-track"><div class="hp-fill" id="pokeHpFill"></div></div>
+                  <div id="pokeXpRow" class="wv-sum-bar-row" hidden>
+                    <span class="wv-sum-bar-lbl">XP</span>
+                    <div class="wv-sum-xp" id="pokeXpTrack"><i id="pokeXpFill"></i></div>
+                    <span class="wv-sum-bar-pct" id="pokeXpTxt"></span>
+                  </div>
                   <div class="hunt-note" id="huntLine">Hunt atual: -</div>
+                  <div class="hint-text" id="pokeLastReading" hidden></div>
                   <div class="hunt-guide-badge" id="huntGuideLine" data-resumo="hide"></div>
                 </div>
               </div>

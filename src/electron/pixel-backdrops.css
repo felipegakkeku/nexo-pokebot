@@ -180,7 +180,7 @@
   background-size: 192px 96px;
 }
 /* As superfícies do Hub continuam visíveis mesmo quando um webview cobre o fundo da janela. */
-:root:not([data-fx="off"])[data-bg] :is(.topbar, .window-bar, .wv-slot .wv-bar, .pcard .pcard-head, .automation-settings-head, .control-pane .acc-header, .wv-slot .wv-summary, .wv-summary .wv-sum-poke) {
+:root:not([data-fx="off"])[data-bg] :is(.topbar, .wv-slot .wv-bar, .pcard .pcard-head, .automation-settings-head, .control-pane .acc-header, .wv-slot .wv-summary, .wv-summary .wv-sum-poke) {
   --surface-scrim: max(var(--chrome-scrim), var(--theme-scrim-floor, 0));
   --theme-tint: color-mix(in srgb, var(--acc-c, var(--frame-tint)) 18%, var(--bt-ink));
   background-color: var(--bt-ink);
@@ -200,9 +200,6 @@
 :root:not([data-fx="off"])[data-bg] :is(.wv-slot .wv-summary, .wv-summary .wv-sum-poke) {
   --surface-scrim: max(var(--monitor-scrim), var(--theme-scrim-floor, 0));
   --scene-size: 256px 128px;
-}
-:root:not([data-fx="off"])[data-bg] .window-bar {
-  border-block-end-color: color-mix(in srgb, var(--frame-tint) 34%, var(--border));
 }
 /* A arte contorna o conteúdo dos cards e aparece inteira no rodapé. */
 :root:not([data-fx="off"])[data-bg] :is(.panels-grid .pcard, .control-pane .card, .automation-settings .card) {
@@ -252,16 +249,13 @@
   background-size: cover;
   background-position: var(--landscape-focus);
 }
-:root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]) :where(.topbar, .window-bar, .wv-slot .wv-bar, .pcard .pcard-head, .automation-settings-head, .control-pane .acc-header) {
+:root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]) :where(.topbar, .wv-slot .wv-bar, .pcard .pcard-head, .automation-settings-head, .control-pane .acc-header) {
   --surface-art: var(--landscape-ribbon);
   --scene-size: max(100%, 360px) auto;
   --scene-y: center;
 }
-:root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]) :is(.topbar, .window-bar) {
-  --scene-size: 100% auto;
-  --scene-y: calc(50% - 25px);
-}
 :root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]) .topbar {
+  --scene-size: 100% auto;
   --scene-y: calc(50% + 24px);
 }
 :root:not([data-fx="off"]):is([data-bg="abissal"], [data-bg="eclipse"]) :is(.wv-slot .wv-summary, .wv-summary .wv-sum-poke) {
@@ -281,9 +275,25 @@
   text-shadow: 0 1px 2px black;
 }
 
-:root:not([data-fx="off"]):not([data-bg]):not([data-theme="contraste"], [data-theme="oled"]) .window-bar {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--frame-tint) 12%, var(--bt-ink)), var(--bt-ink) 72%);
-  border-block-end-color: color-mix(in srgb, var(--frame-tint) 22%, var(--border));
+/* A barra de layouts tem uma faixa própria, vinculada ao tema da interface. */
+:root { --layout-strip: url("wallpapers/layout/marinho.webp"); }
+:root[data-theme="grafite"] { --layout-strip: url("wallpapers/layout/grafite.webp"); }
+:root[data-theme="oled"] { --layout-strip: url("wallpapers/layout/oled.webp"); }
+:root[data-theme="contraste"] { --layout-strip: url("wallpapers/layout/contraste.webp"); }
+:root[data-theme="indigo"] { --layout-strip: url("wallpapers/layout/indigo.webp"); }
+:root[data-theme="floresta"] { --layout-strip: url("wallpapers/layout/floresta.webp"); }
+:root[data-theme="cobre"] { --layout-strip: url("wallpapers/layout/cobre.webp"); }
+:root[data-theme="meia-noite"] { --layout-strip: url("wallpapers/layout/meia-noite.webp"); }
+:root[data-theme="vulcao"] { --layout-strip: url("wallpapers/layout/vulcao.webp"); }
+:root[data-theme="abissal"] { --layout-strip: url("wallpapers/layout/abissal.webp"); }
+:root[data-theme="eclipse"] { --layout-strip: url("wallpapers/layout/eclipse.webp"); }
+
+:root:not([data-fx="off"]) .window-bar {
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / .34), transparent 38%, transparent 70%, rgb(0 0 0 / .58)),
+    var(--layout-strip) center / 1086px 100% repeat-x var(--card);
+  border-block-end-color: color-mix(in srgb, var(--frame-tint, var(--accent)) 30%, var(--border));
+  image-rendering: pixelated;
 }
 :root:not([data-fx="off"]):not([data-theme="contraste"], [data-theme="oled"]) .window-bar .seg-btn.active {
   background: color-mix(in srgb, var(--accent) 34%, var(--card-hi));

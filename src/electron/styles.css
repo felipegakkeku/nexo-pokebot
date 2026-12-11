@@ -778,6 +778,13 @@ select:focus, input:focus, textarea:focus {
   display: flex;
 }
 .wv-body.wv-scroll-game { overflow-x: auto; }
+.wv-load-status {
+  position: absolute; z-index: 3; inset: 12px auto auto 12px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  max-width: calc(100% - 24px); padding: 8px; color: var(--text-strong);
+  background: var(--card); border: 1px solid var(--border-hi); border-radius: var(--r-md);
+}
+.wv-load-status[hidden], .wv-load-status button[hidden], #btnResetAccountLayout[hidden] { display: none; }
 
 .wv-placeholder {
   position: absolute;
@@ -3582,6 +3589,9 @@ body.mh-compact .mh-status-pill { grid-column: 3 / 5; }
   .inv-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
   .quick-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+[data-compact-cards] { grid-auto-rows: 2px; row-gap: 0 !important; align-items: start !important; }
+[data-compact-cards] > * { grid-row-end: span var(--compact-rows, 1); }
+[data-compact-cards] > .card { content-visibility: visible !important; }
 @container card (min-width: 560px) {
   .eff-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
@@ -7310,8 +7320,9 @@ body.is-popout .monitor-display,
 /* Painel + Jogo com o jogo fechado: o palco não repete o painel da esquerda; vira um convite para abrir o jogo */
 :root .wv-slot .wv-placeholder .wv-open-game { display: none; }
 .workspace.mode-split .wv-placeholder.has-live {
-  justify-content: center; align-items: center; text-align: center; gap: 12px; padding: 24px; overflow: hidden;
+  gap: 12px; overflow: auto;
 }
+.workspace.mode-split .wv-placeholder { justify-content: flex-start; align-items: flex-start; text-align: left; padding: 24px; }
 .workspace.mode-split .wv-placeholder.has-live :is(.wv-placeholder-title, .wv-placeholder-sub) { display: block; }
 .workspace.mode-split .wv-placeholder.has-live .wv-placeholder-title { font-size: var(--fs-2xl); color: var(--text-strong); }
 .workspace.mode-split .wv-placeholder.has-live .wv-placeholder-sub { font-size: var(--fs-md); color: var(--muted); max-width: 52ch; }
@@ -7322,9 +7333,12 @@ body.is-popout .monitor-display,
 .workspace.mode-split .stage-live .sl-custom-bar { justify-content: center; }
 .workspace.mode-split .stage-live .sl-cb-btn[data-sl-opt] { display: none; }
 .workspace.mode-split .wv-slot:not(.st-ok) .stage-live { display: none; }
-.workspace.mode-split .wv-placeholder.has-live .wv-open-game {
+.workspace.mode-split .wv-slot .wv-placeholder .wv-open-game:not([hidden]) {
   display: inline-flex; order: 3; min-width: 220px; justify-content: center; padding: 10px 22px; font-size: var(--fs-lg);
 }
+#pokeXpRow { grid-template-columns: auto minmax(0, 1fr) auto; }
+#pokeXpRow[hidden], #pokeXpTrack[hidden] { display: none; }
+#pokeXpTxt { grid-column: 3; }
 .window-bar { padding: 3px 10px; gap: 3px 10px; }
 .auto-cat-tabs { margin-bottom: 2px; }
 .card.auto-cat-hidden { display: none !important; }
