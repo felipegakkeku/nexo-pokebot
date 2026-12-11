@@ -1739,9 +1739,9 @@
                     : `<span class="log-accs">${accs.map(badge).join('')}</span>`;
                 const details = r.steps?.length ? `<details data-operation="${esc(r.key)}"${expanded.has(r.key) ? ' open' : ''}><summary>${english ? 'View steps' : 'Ver etapas'} (${r.steps.length})</summary>${r.steps.map(s => `<div><time>${clockOf(s.ts)}</time> · ${hl(s.text)}</div>`).join('')}</details>` : '';
                 return `<li class="log-row ${esc(m.vKind)}${multi ? ' multi' : ''}" data-acc="${r.acc}"${multi ? '' : ` data-acc-color="${esc(accColor)}"`}>
-                <span class="log-ico">${IC(m.icon)}</span>
+                <span class="log-ico" role="img" aria-label="${escapeHtml(m.tag)}">${IC(m.icon)}</span>
                 ${state.scope === 'all' ? scope : ''}
-                <span class="log-text"${multi ? ` title="${esc(partsTip)}"` : ''}><span class="log-cat ${esc(m.vKind)}">${escapeHtml(m.tag.charAt(0) + m.tag.slice(1).toLowerCase())}</span>${hl(multi ? r.crossText : m.cleanText)}${r.count > 1 ? `<span class="log-count" title="Repetiu ${r.count} vezes">×${r.count}</span>` : ''}</span>
+                <span class="log-text"${multi ? ` title="${esc(partsTip)}"` : ''}>${hl(multi ? r.crossText : m.cleanText)}${r.count > 1 ? `<span class="log-count" title="Repetiu ${r.count} vezes">×${r.count}</span>` : ''}</span>
                 <time class="log-time" title="${clockOf(r.ts)}${r.count > 1 ? ` (primeira às ${clockOf(r.firstTs)})` : ''}">${relTime(r.ts)}</time>${details}
               </li>`;
             }).join('')

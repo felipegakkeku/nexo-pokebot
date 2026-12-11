@@ -62,18 +62,6 @@
 #tab-activity .log-row:is(.warn, .error, .reward, .shiny, .catch) {
   background: linear-gradient(90deg, color-mix(in srgb, var(--lc) 10%, transparent), transparent 72%);
 }
-#tab-activity .log-row .log-cat {
-  display: inline-flex;
-  align-items: center;
-  min-height: 19px;
-  padding: 1px 5px;
-  margin-inline-end: 5px;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--lc) 16%, var(--tile));
-  color: var(--lc);
-  font-weight: 750;
-  letter-spacing: .02em;
-}
 #tab-activity .log-row .log-time {
   font-variant-numeric: tabular-nums;
   color: var(--text-soft);
@@ -262,13 +250,6 @@
 }
 #tab-activity .log-row:hover {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lc) 24%, transparent);
-}
-#tab-activity .log-row .log-cat {
-  min-height: 21px;
-  padding-inline: 7px;
-  border: 1px solid color-mix(in srgb, var(--lc) 28%, transparent);
-  border-radius: 5px;
-  font-size: var(--fs-xs);
 }
 #tab-activity .log-row .log-time { font-size: var(--fs-xs); }
 

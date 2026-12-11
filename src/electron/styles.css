@@ -3050,15 +3050,6 @@ body.hud-dragging { cursor: grabbing; user-select: none; }
 .log-row:not(:has(.log-acc)) { grid-template-columns: 16px minmax(0, 1fr) auto; }
 .log-ico .ico { width: 14px; height: 14px; color: var(--lc); margin-top: 2px; }
 .log-text { color: var(--text-soft); overflow-wrap: anywhere; }
-.log-cat {
-  display: inline-flex; align-items: center;
-  margin-right: 6px; padding: 0 5px; height: 16px;
-  border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.3px;
-  vertical-align: 1px;
-  color: color-mix(in srgb, var(--lc) 88%, var(--text-strong));
-  background: color-mix(in srgb, var(--lc) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--lc) 30%, transparent);
-}
 .log-text mark { background: color-mix(in srgb, var(--shiny) 35%, transparent); color: var(--text-strong); border-radius: 2px; }
 .log-time { font-size: var(--fs-xs); color: var(--dim); white-space: nowrap; padding-top: 1px; }
 .log-count { margin-left: 6px; font-size: var(--fs-xs); font-weight: 700; color: var(--dim); background: var(--raise); padding: 0 5px; border-radius: var(--r-pill); }
@@ -3879,8 +3870,6 @@ select option:disabled {
 :is(.kpi .val, .hero-val, .sl-kpi .hero-main > b, .eff-chip b, .lb-time, .ev time, .log-time, .tc-stat b, .hud-stat b) { font-variant-numeric: tabular-nums; }
 .hero-val { font-weight: 600; letter-spacing: -0.3px; }
 .kpi .val, .sl-kpi .hero-main > b { font-weight: 600; }
-.log-cat { font-weight: 500; letter-spacing: 0; background: transparent; border-color: transparent; padding: 0; margin-right: 8px; color: var(--lc); }
-.log-cat::after { content: '·'; margin-left: 8px; color: var(--dim); }
 
 /* ===== Eventos do painel vivo: escolha do que aparece ===== */
 .sl-ev-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
@@ -8035,7 +8024,7 @@ body.is-popout .monitor-display,
   .settings-nav > span { margin-inline: 2px; }
 }
 :root:not([data-font="clean"]):not([data-font="modern"]) :is(
-  .settings-nav > span, .cfg-group-title, .menu-label, .pcard-sec-title, .log-row .log-cat
+  .settings-nav > span, .cfg-group-title, .menu-label, .pcard-sec-title
 ) {
   font-family: var(--font-display);
   font-weight: 700;
