@@ -439,7 +439,6 @@ body:not(.organizing-cards):not(.is-popout) .card-tools > :not(.card-dense, [dat
   border-radius: 6px;
 }
 .app-shell .wv-summary[data-sum-density="full"] :is(.wv-sum-hp, .wv-sum-xp) {
-  height: 3px;
   border-radius: 2px;
 }
 @media (prefers-reduced-motion: reduce) {

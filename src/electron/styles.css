@@ -5522,11 +5522,16 @@ button.btn.claim-btn.claim-ready {
 .wv-summary[data-sum-density="full"] .wv-sum-poke-info { grid-area: info; }
 .wv-summary[data-sum-density="full"] .wv-sum-poke-foot { grid-area: footer; margin: 0; padding: 1px 0 0; border: 0; }
 .wv-sum-poke .wv-sum-bar-row {
-  max-inline-size: 310px;
   grid-template-columns: 16px minmax(0, 1fr) 32px;
   gap: 4px;
   margin-top: 1px;
   line-height: 1.1;
+}
+.wv-summary[data-sum-density="compact"] .wv-sum-bar-row { max-inline-size: 310px; }
+.wv-summary[data-sum-density="full"] .wv-sum-bar-row {
+  grid-template-columns: 2ch minmax(0, 1fr) 4ch;
+  gap: 6px;
+  margin-top: 3px;
 }
 .wv-sum-poke .wv-sum-poke-foot {
   flex: 1 0 100%;
@@ -5651,8 +5656,7 @@ button.btn.claim-btn.claim-ready {
 .ev-latest-label { display: none; }
 .wv-summary[data-sum-density="full"] .wv-sum-sprite { border-radius: var(--r-lg, var(--r-md)); }
 .wv-summary[data-sum-density="full"] .wv-sum-poke-name { font-size: calc(var(--fs-lg) * 1.1); letter-spacing: 0.1px; }
-.wv-summary[data-sum-density="full"] .wv-sum-hp { height: 4px; margin-top: 0; }
-.wv-summary[data-sum-density="full"] .wv-sum-xp { height: 3px; margin-top: 0; }
+.wv-summary[data-sum-density="full"] :is(.wv-sum-hp, .wv-sum-xp) { height: clamp(5px, 1.5cqi, 7px); margin-top: 0; }
 .wv-summary[data-sum-density="full"] .wv-sum-hp-txt { margin-top: 1px; line-height: 1.2; }
 .wv-sum-bar-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) 42px; align-items: center; gap: 6px; margin-top: 4px; }
 .wv-sum-bar-lbl { font-size: calc(var(--fs-xs) - 1px); font-weight: 700; color: var(--muted); letter-spacing: 0.3px; }
@@ -7617,6 +7621,17 @@ body.is-popout .monitor-display,
 :root[data-fx="off"] .sum-half-shiny { background: transparent; }
 :root[data-fx="off"] .sum-half-shiny .hero-lbl .ico { filter: none; }
 .sum-split-compact { gap: 5px; padding-right: 0; }
+.sum-split-compact .hero-main { flex-wrap: nowrap; gap: 4px; align-items: center; }
+.sum-split-compact .hero-main .hero-sub { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sum-split-compact .sum-shiny-inline { position: relative; flex-shrink: 0; }
+.sum-split-compact .sum-shiny-miss { display: inline-grid; place-items: center; width: 1.3em; height: 1.3em; background: color-mix(in srgb, var(--shiny) 20%, transparent); }
+.sum-shiny-sprites { display: inline-flex; gap: 2px; }
+.sum-shiny-sprites img { width: 14px; height: 14px; object-fit: contain; image-rendering: pixelated; }
+@container wvsum (max-width: 430px) {
+  .sum-shiny-sprites { display: none; }
+}
+.sum-split-compact .sum-shiny-inline .sum-bar { position: absolute; inset: auto 0 -3px; height: 2px; margin: 0; }
+.sum-tile .sum-split-compact > .spark { margin-top: auto; }
 .sum-half-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; font-size: var(--fs-xs); }
 .sum-half:first-child .sum-half-head { padding-right: 0; }
 .sum-half-head b { font-weight: 700; color: var(--text-strong); font-variant-numeric: tabular-nums; }
@@ -7719,6 +7734,7 @@ body.is-popout .monitor-display,
 .nx-confirm-msg { display: flex; flex-direction: column; gap: 6px; font-family: var(--font-support); font-size: var(--fs-md); line-height: 1.45; color: var(--text-soft); }
 .nx-confirm-msg p { margin: 0; }
 .nx-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+#firstLoginDialog .nx-confirm-actions { flex-wrap: wrap; }
 .nx-confirm-actions .btn.danger { background: color-mix(in srgb, var(--red) 80%, var(--shadow)); border-color: var(--red); color: var(--text-strong); }
 
 /* ===== Som da aba: encaixado dentro da ponta direita da aba ativa; some nas inativas e telas muito estreitas ===== */

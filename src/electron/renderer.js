@@ -2,7 +2,8 @@
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 'use strict';
 
-const GAME_URL = 'https://pokeidle.io/app';
+const GAME_REFERRAL_URL = 'https://pokeidle.io/?ref=F4GM4PK';
+const GAME_URL = new URL(`/app${new URL(GAME_REFERRAL_URL).search}`, GAME_REFERRAL_URL).href;
 const ACCOUNTS = [1, 2, 3, 4];
 const STATUS_LABELS = {
     connected: 'Farmando',
@@ -1735,10 +1736,15 @@ async function firstLoginInBrowser(acc) {
     dialog.returnValue = 'cancel';
     const choice = new Promise((resolve) => dialog.addEventListener('close', () => resolve(dialog.returnValue), { once: true }));
     dialog.showModal();
-    if (await choice !== 'open') return null;
+    const selected = await choice;
+    if (selected !== 'open' && selected !== 'referral') return null;
     const config = await sendAction('set-config', { config: { browserProfile: select.value } }, acc);
     if (!config?.ok) return config;
-    return sendAction('login-pokeidle', { interactive: true, forceBrowser: true }, acc);
+    return sendAction('login-pokeidle', {
+        interactive: true,
+        forceBrowser: true,
+        ...(selected === 'referral' ? { useReferral: true } : {}),
+    }, acc);
 }
 
 async function runAccountAction(acc, action, { forceBrowser = false } = {}) {
@@ -3313,6 +3319,12 @@ function renderAccountSettings() {
     setText(bTw, lp === 'twitch' ? 'Cancelar login' : (lv.hasTwitchToken ? 'Reconectar Twitch' : 'Conectar Twitch'));
     setText(bKk, lp === 'kick' ? 'Cancelar login' : (lv.hasKickToken ? 'Reconectar Kick' : 'Conectar Kick'));
     setText($('btnReloadSess'), data.browserProfile ? 'Usar sessão do Chrome' : 'Recarregar sessão');
+    const referral = $('pokeReferral');
+    if (referral.dataset.account !== String(acc)) {
+        referral.dataset.account = String(acc);
+        referral.open = false;
+    }
+    referral.hidden = !data.session;
     const connectionStatus = $('settingsConnectionStatus');
     if (connectionStatus.dataset.account !== String(acc)) setText(connectionStatus, '');
 
@@ -8824,6 +8836,20 @@ function wireEvents() {
         if (lp === 'pokeidle') runConnectionAction('cancel-login', {}, acc);
         else if (!snapshots[acc]?.session) void runAccountAction(acc, 'login-pokeidle');
         else runConnectionAction('login-pokeidle', { interactive: true }, acc);
+    });
+    $('btnOpenPokeReferral').addEventListener('click', () => {
+        const acc = configAccount();
+        if (snapshots[acc]?.session) void window.pokeHub.openExternal(GAME_REFERRAL_URL, acc);
+    });
+    $('btnCopyPokeReferral').addEventListener('click', async () => {
+        const acc = configAccount();
+        if (!snapshots[acc]?.session) return;
+        try {
+            await navigator.clipboard.writeText(new URL(GAME_REFERRAL_URL).searchParams.get('ref'));
+            showToast({ kind: 'ok', title: 'Indicação no PokeIdle', text: 'Código de indicação copiado.', account: acc });
+        } catch {
+            showToast({ kind: 'error', title: 'Indicação no PokeIdle', text: 'Não foi possível copiar para a área de transferência.', account: acc });
+        }
     });
     $('btnLoginTwitch').addEventListener('click', () => {
         const acc = configAccount();

@@ -1880,7 +1880,7 @@ test('desktop: lista perfis do Chrome, abre login da Conta 2 sem CDP, troca perf
             const loginRes = await fetch(`${srv.url}/api/action`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action: 'login-pokeidle', interactive: true }),
+                body: JSON.stringify({ action: 'login-pokeidle', interactive: true, useReferral: true }),
             });
             assert.equal((await loginRes.json()).ok, true);
 
@@ -1891,6 +1891,7 @@ test('desktop: lista perfis do Chrome, abre login da Conta 2 sem CDP, troca perf
                 if (snap.session?.nick === 'ContaDois') break;
             }
             assert.equal(launchCalls.length, 1);
+            assert.deepEqual(launchCalls[0].urls, ['https://pokeidle.io/?ref=F4GM4PK']);
             assert.equal(launchCalls[0].opts.enableRemoteDebugging, false);
             assert.equal(snap.session?.nick, 'ContaDois');
             assert.equal(snap.status, 'paused');
@@ -1915,6 +1916,7 @@ test('desktop: lista perfis do Chrome, abre login da Conta 2 sem CDP, troca perf
                 await new Promise((resolve) => setTimeout(resolve, 40));
             }
             assert.equal(launchCalls.length, 2, 'primeiro vínculo abre navegador mesmo com sessão pré-existente');
+            assert.deepEqual(launchCalls[1].urls, ['https://pokeidle.io/app']);
             assert.equal(launchCalls[1].existingProfile.name, 'Profile 2');
             assert.equal(controller.getSnapshot().session?.nick, 'PerfilDois');
             const reloadRes = await fetch(`${srv.url}/api/action`, {

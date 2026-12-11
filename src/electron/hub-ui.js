@@ -110,9 +110,10 @@
     const isEmbedded = (acc) => webviews.has(acc);
 
     // ===== S15: histórico curto para as minicurvas =====
-    // Guarda até 30 min das mesmas taxas de sessão que aparecem nos KPIs.
+    // Guarda até 30 min de taxas. O gráfico de abates acompanha o ritmo recente.
     const HIST_EVERY_MS = 10_000;
     const HIST_MAX = 180;
+    const KILL_RATE_WINDOW_SEC = 60;
     const hist = { 1: [], 2: [], 3: [], 4: [] };
     const rateAvailable = (st) => Number(st?.uptimeSec) >= 60;
     const rateText = (st, value, format) => rateAvailable(st) ? format(value) : '…';
@@ -129,10 +130,15 @@
             if (reset) list.length = 0;
             else if (last && now - last.t < HIST_EVERY_MS) continue;
             if (!rateAvailable(st)) continue;
+            const baseline = list.findLast((point) => st.uptimeSec - point.uptime >= KILL_RATE_WINDOW_SEC)
+                || list[0];
+            const elapsed = baseline ? st.uptimeSec - baseline.uptime : 0;
+            const killRate = elapsed >= KILL_RATE_WINDOW_SEC / 2 && elapsed <= KILL_RATE_WINDOW_SEC * 2
+                ? (m.kills - baseline.kills) * 3600 / elapsed : null;
             list.push({
                 t: now, uptime: st.uptimeSec, kills: m.kills, captures: m.captures,
                 xpRate: m.xpPerHour, goldRate: m.netGoldPerHour,
-                killRate: m.killsPerMin > 0 ? m.killsPerMin * 60 : (st.uptimeSec > 0 ? m.kills * 3600 / st.uptimeSec : 0),
+                killRate,
                 capPerKill: m.kills > 0 ? m.capturePerKillPct : null,
             });
             if (list.length > HIST_MAX) list.shift();
@@ -157,7 +163,7 @@
         const vals = points.map((p) => p[key]);
         let min = Math.min(0, ...vals);
         let max = Math.max(0, ...vals);
-        if (key === 'xpRate' || key === 'goldRate') {
+        if (key === 'xpRate' || key === 'goldRate' || key === 'killRate') {
             const center = (Math.min(...vals) + Math.max(...vals)) / 2;
             const span = Math.max(Math.max(...vals) - Math.min(...vals), Math.max(Math.abs(center) * 0.0025, 1)) * 1.12;
             min = center - span / 2;
@@ -191,14 +197,15 @@
         const unit = key === 'xpRate' ? ' XP/h' : key === 'goldRate' ? ' gold/h' : key === 'killRate' ? ' /h' : '%';
         const fmt = (value) => key === 'capPerKill' ? Number(value.toFixed(2)).toLocaleString(document.documentElement.lang || 'pt-BR') : fmtNum(Math.round(value));
         const change = `${tr('Variação no período')}: ${delta > 0 ? '+' : ''}${fmt(delta)}${key === 'capPerKill' ? ' p.p.' : unit}`;
+        const prefix = key === 'killRate' ? `${tr('Ritmo recente de abates')} · ` : '';
         const bins = points.map((p, i) => {
             const left = i ? (xs[i - 1] + xs[i]) / 2 : 0;
             const right = i < n - 1 ? (xs[i] + xs[i + 1]) / 2 : 100;
             const time = p.from && p.from !== p.t ? `${tr('Média das amostras')} ${clockOf(p.from)}–${clockOf(p.t)}` : clockOf(p.t);
             const label = `${time} · ${fmt(p[key])}${unit}\n${change}`;
-            return `<rect class="spark-hit" x="${f(left)}" y="0" width="${f(right - left)}" height="28"><title>${esc(label)}</title></rect>`;
+            return `<rect class="spark-hit" x="${f(left)}" y="0" width="${f(right - left)}" height="28"><title>${esc(prefix + label)}</title></rect>`;
         }).join('');
-        return `<svg class="spark ${cls}" viewBox="0 0 100 28" preserveAspectRatio="none" role="img" aria-label="${esc(change)}"><path class="spark-area" d="${d} L100,28 L0,28 Z"/><path class="spark-line" d="${d}"/>${bins}</svg>`;
+        return `<svg class="spark ${cls}" viewBox="0 0 100 28" preserveAspectRatio="none" role="img" aria-label="${esc(prefix + change)}"><path class="spark-area" d="${d} L100,28 L0,28 Z"/><path class="spark-line" d="${d}"/>${bins}</svg>`;
     }
     function trendOf(acc, key) {
         const list = hist[acc];
@@ -3468,20 +3475,20 @@
                 const url = pokemonSpriteUrl(o.speciesId, true, dex, o.name);
                 return url ? `<img src="${url}" data-sprite-dex="${dex}" data-sprite-shiny="1" alt="${esc(o.name)}" title="${esc(o.name)} · ${relTime(o.ts)}" loading="lazy" />` : '';
             }).join('');
-            const missTag = hd.missed ? `<span class="miss-tag" title="Vistos e não capturados">${hd.missed} escap${hd.missed > 1 ? 'aram' : 'ou'}</span>` : '';
             if (hd.missed) tone = 'catch has-miss';
             title += ` Shinies: ${m.shiniesCaptured} capturados de ${m.shiniesSeen} vistos.`;
             const shSeen = m.shiniesSeen;
             const shCap = m.shiniesCaptured;
             const shPct = shSeen > 0 ? Math.round((shCap / shSeen) * 100) : 0;
+            const missBadge = hd.missed ? `<span class="sum-shiny-miss" title="${hd.missed} escap${hd.missed > 1 ? 'aram' : 'ou'}">!</span>` : '';
+            const shinyProgress = `<span class="sum-bar shiny${shSeen === 0 ? ' is-zero' : ''}" aria-hidden="true"><i style="width:${Math.max(0, Math.min(100, shPct)).toFixed(1)}%"></i></span>`;
+            const shinyStatus = `<span class="sum-shiny-inline${shCap > 0 || shSeen > 0 ? ' has-shiny' : ''}" title="Shinies: ${shCap} capturados · ${shSeen} vistos">${sprites ? `<span class="sum-shiny-sprites">${sprites}</span>` : ''}${IC('sparkles')}<b>${shCap}</b>/${shSeen}${missBadge}${shinyProgress}</span>`;
             const captureStatus = hd.caps > 0 ? hd.timePerCapTxt : (m.kills > 0 ? 'sem capturas ainda' : '');
             const throwStatus = hd.selectiveThrow ? (hd.balls === 0 ? 'sem arremessar' : `${fmtCompact(hd.balls)} bolas`) : '';
             const capSub = [captureStatus, throwStatus].filter(Boolean).join(' · ');
             body = `<div class="sum-split sum-split-compact">`
                 + top('pokeball', 'Capturas', `<span class="hero-meta"><b>${hd.capPctTxt}</b>${hd.capPerHour > 0 ? ` · ${fmtCompact(hd.capPerHour)}/h` : ''}</span>`)
-                + `<div class="hero-main"><span class="hero-val">${fmtCompact(hd.caps)}</span>${capSub ? `<span class="hero-sub">${capSub}</span>` : ''}<span class="sum-shiny-inline${shCap > 0 || shSeen > 0 ? ' has-shiny' : ''}" title="Shinies: ${shCap} capturados · ${shSeen} vistos">${IC('sparkles')}<b>${shCap}</b>/${shSeen}</span></div>`
-                + `<span class="sum-bar shiny${shSeen === 0 ? ' is-zero' : ''}"><i style="width:${Math.max(0, Math.min(100, shPct)).toFixed(1)}%"></i></span>`
-                + (sprites || missTag ? `<div class="sum-shiny-extra">${sprites ? `<span class="hero-sprites">${sprites}</span>` : ''}${missTag}</div>` : '')
+                + `<div class="hero-main"><span class="hero-val">${fmtCompact(hd.caps)}</span>${capSub ? `<span class="hero-sub">${capSub}</span>` : ''}${shinyStatus}</div>`
                 + graph('capPerKill', 'catch')
                 + `</div>`;
         } else if (id === 'kills') {

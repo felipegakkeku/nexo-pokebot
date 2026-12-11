@@ -2763,7 +2763,11 @@ function registerIpcHandlers() {
         } else if (act === 'login-kick') {
             ok = controller.startLogin('kick', { interactive: payload.interactive === true });
         } else if (act === 'login-pokeidle') {
-            ok = controller.startLogin('pokeidle', { interactive: payload.interactive === true, forceBrowser: payload.forceBrowser === true });
+            ok = controller.startLogin('pokeidle', {
+                interactive: payload.interactive === true,
+                forceBrowser: payload.forceBrowser === true,
+                useReferral: payload.useReferral === true,
+            });
         } else if (act === 'open-lives') {
             ok = await controller.openLives(payload.url);
         } else if (act === 'open-live-chat') {

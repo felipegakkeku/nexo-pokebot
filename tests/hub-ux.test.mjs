@@ -167,6 +167,8 @@ test('Painel + Jogo mostra XP da sessão e abre o jogo da conta que estava em se
     await click('[data-view="split"]');
     await waitFor(() => calls.some((call) => call.action === 'attach-webview' && call.account === 1), 'jogo aberto explicitamente');
     assert.ok(element('#wv-body-1 webview'));
+    assert.equal(element('#wv-body-1 webview').src, 'https://pokeidle.io/app?ref=F4GM4PK');
+    assert.equal(element('#wv-body-1 webview').getAttribute('partition'), 'persist:conta1');
     assert.equal(element('#wv-ph-1').hidden, true);
     assert.match(element('#wv-body-1 .wv-load-status').textContent, /Carregando jogo/);
     const game = element('#wv-body-1 webview');
@@ -775,10 +777,12 @@ test('ações da Grade conectam, reconectam, retomam e abrem o jogo da conta ind
             assert.equal(calls.length, 0);
             await waitFor(() => element('#firstLoginDialog').open, 'primeiro login explica o navegador externo');
             await change('#firstLoginProfile', 'edge:Profile 3');
-            element('#firstLoginDialog').close('open');
+            await click('#firstLoginDialog button[value="open"]');
             await waitFor(() => calls.some((call) => call.payload?.forceBrowser), 'login externo solicitado');
         }
     }
+    assert.equal(element('#wv-body-4 webview').src, 'https://pokeidle.io/app?ref=F4GM4PK');
+    assert.equal(element('#wv-body-4 webview').getAttribute('partition'), 'persist:conta4');
     assert.deepEqual(calls, [
         { action: 'set-config', account: 1, payload: { config: { browserProfile: 'edge:Profile 3' } } },
         { action: 'login-pokeidle', account: 1, payload: { interactive: true, forceBrowser: true } },
@@ -786,6 +790,34 @@ test('ações da Grade conectam, reconectam, retomam e abrem o jogo da conta ind
         { action: 'start', account: 3, payload: {} },
         { action: 'attach-webview', account: 4 },
     ]);
+});
+
+test('indicação do PokeIdle é opcional no primeiro login e abre no perfil da conta vinculada', async (t) => {
+    const fixture = savedAccounts();
+    delete fixture[1].session;
+    const { window, element, click, change, calls, waitFor } = await mountHub(t, fixture);
+    const opened = [];
+    const copied = [];
+    window.pokeHub.openExternal = async (...args) => { opened.push(args); return true; };
+    Object.defineProperty(window.navigator, 'clipboard', { value: { writeText: async (value) => copied.push(value) } });
+
+    await click('#btnSettings');
+    assert.equal(element('#pokeReferral').hidden, true);
+    await click('#btnLoginPokeIdle');
+    await waitFor(() => element('#firstLoginDialog').open, 'primeiro login disponível');
+    await click('#firstLoginDialog button.primary[value="referral"]');
+    await waitFor(() => calls.some((call) => call.payload?.useReferral), 'cadastro com indicação solicitado');
+    assert.deepEqual(calls.find((call) => call.action === 'login-pokeidle'), {
+        action: 'login-pokeidle', account: 1, payload: { interactive: true, forceBrowser: true, useReferral: true },
+    });
+
+    await change('#automationSettingsAccount', '2');
+    assert.equal(element('#pokeReferral').hidden, false);
+    await click('#btnOpenPokeReferral');
+    await click('#btnCopyPokeReferral');
+    assert.deepEqual(opened, [['https://pokeidle.io/?ref=F4GM4PK', 2]]);
+    assert.deepEqual(copied, ['F4GM4PK']);
+    assert.equal(calls.filter((call) => call.action === 'login-pokeidle').length, 1);
 });
 
 test('Destaque 1+3 segue a conta ativa e permite destacar outra sem mudar a ordenação', async (t) => {
@@ -994,6 +1026,39 @@ test('Grade mostra mais eventos e destaca apenas o último entre as contas visí
     await waitFor(() => latest()[0]?.textContent.includes('Snover'), 'o evento novo assume o destaque');
     assert.equal(latest().length, 1);
     assert.equal(latest()[0].dataset.acc, '1');
+});
+
+test('Grade mostra o ritmo recente de abates e sinaliza shiny escapado junto ao contador', async (t) => {
+    const fixture = savedAccounts();
+    fixture[1].status = 'connected';
+    fixture[1].stats = { kills: 500, uptimeSec: 1800, killsPerMin: 15, captures: 10, ballsThrown: 500 };
+    const { window, click, element, snapshots } = await mountHub(t, fixture);
+    await click('#btnToggleEmbedded');
+    await click('[data-view="grid"]');
+    await click('#btnGridSummaryDensity');
+
+    const stats = snapshots[1].stats;
+    const start = Date.now();
+    window.Date.now = () => start;
+    await window.__hubTest.pollSnapshots();
+    for (const [index, kills] of [3, 3, 3, 8, 8, 8, 8, 8].entries()) {
+        window.Date.now = () => start + (index + 1) * 10_000;
+        stats.uptimeSec += 10;
+        stats.kills += kills;
+        await window.__hubTest.pollSnapshots();
+    }
+    const summary = '#wv-summary-1';
+    const killGraph = element(`${summary} .spark.kills`);
+    const rates = [...killGraph.querySelectorAll('.spark-hit title')].map((node) => node.textContent.match(/· ([\d.]+) \/h/)?.[1]);
+    assert.ok(rates.includes('1080') || rates.includes('1.080'), rates.join(', '));
+    assert.ok(new Set(rates).size > 1);
+    assert.match(killGraph.getAttribute('aria-label'), /Ritmo recente de abates/);
+
+    stats.shiniesSeen = 1;
+    await window.__hubTest.pollSnapshots();
+    const catchCard = element(`${summary} [data-sum-tile="catch"]`);
+    assert.equal(catchCard.querySelector('.sum-shiny-inline .sum-shiny-miss').title, '1 escapou');
+    assert.equal(catchCard.querySelector('.sum-shiny-extra'), null);
 });
 
 test('Visão geral remove o resumo superior e Grade mantém o resumo da conta', async (t) => {

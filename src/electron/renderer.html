@@ -1976,6 +1976,14 @@
                 <span class="conn-label" id="pokeLoginState">PokeIdle</span>
                 <button type="button" class="btn primary sm" id="btnLoginPokeIdle">Logar PokeIdle</button>
               </div>
+              <details class="cfg-advanced connection-advanced" id="pokeReferral" data-resumo="hide" hidden>
+                <summary>Indicação no PokeIdle</summary>
+                <p class="hint-text">Se esta conta ainda não tiver uma indicação, confira no jogo em Indique &amp; Ganhe se você pode inserir o código.</p>
+                <div class="conn-tools">
+                  <button type="button" class="btn sm" id="btnCopyPokeReferral"><span>Copiar código</span> <code>F4GM4PK</code></button>
+                  <button type="button" class="btn sm" id="btnOpenPokeReferral">Abrir link de indicação</button>
+                </div>
+              </details>
               <div class="conn-row">
                 <span class="conn-label" id="twitchLoginState">Twitch</span>
                 <button type="button" class="btn purple sm" id="btnLoginTwitch">Conectar Twitch</button>
@@ -2464,7 +2472,8 @@
       <p>Entre no PokeIdle no navegador externo. Depois de vincular a sessão, você pode abrir o jogo dentro do Hub.</p>
       <div class="nx-confirm-actions">
         <button class="btn" value="cancel" autofocus>Cancelar</button>
-        <button class="btn primary" value="open">Abrir navegador</button>
+        <button class="btn" value="open">Entrar sem indicação</button>
+        <button class="btn primary" value="referral">Abrir link de indicação</button>
       </div>
     </form>
   </dialog>

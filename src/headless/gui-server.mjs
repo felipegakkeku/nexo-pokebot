@@ -224,6 +224,7 @@ const LOGIN_URLS = Object.freeze({
     kick: 'https://kick.com',
     pokeidle: 'https://pokeidle.io/app',
 });
+const POKEIDLE_REFERRAL_URL = 'https://pokeidle.io/?ref=F4GM4PK';
 
 const PING_INTERVAL_MS = 25_000;
 const WATCHDOG_INTERVAL_MS = 10_000;
@@ -1849,7 +1850,7 @@ async function extractCredentialsViaCdp(cdp, provider, { collectAllCookies = fal
  * @returns {Promise<object|null>} Credenciais capturadas do provedor.
  */
 export async function openInteractiveLogin(provider, options = {}) {
-    const targetUrl = LOGIN_URLS[provider];
+    const targetUrl = provider === 'pokeidle' && options.useReferral === true ? POKEIDLE_REFERRAL_URL : LOGIN_URLS[provider];
     if (!targetUrl) throw new Error(`Provedor de login desconhecido: ${provider}`);
 
     const headless = Boolean(options.headless);
@@ -6722,6 +6723,7 @@ export function createHeadlessController(options = {}) {
         previousGameToken,
         interactive,
         forceBrowser,
+        useReferral,
         signal,
     }) => {
         const profileDir = targetExistingProfile ? null : getIsolatedProfileDir();
@@ -6740,7 +6742,8 @@ export function createHeadlessController(options = {}) {
         if (canReuse && !forceBrowser) {
             return { ...initial, keepBrowserOpen: true };
         }
-        await browserLauncher(exe, profileDir, [LOGIN_URLS[provider]], targetExistingProfile, {
+        const targetUrl = useReferral ? POKEIDLE_REFERRAL_URL : LOGIN_URLS[provider];
+        await browserLauncher(exe, profileDir, [targetUrl], targetExistingProfile, {
             enableRemoteDebugging: false,
         });
         if (canReuse) return { ...initial, keepBrowserOpen: true };
@@ -6761,7 +6764,7 @@ export function createHeadlessController(options = {}) {
         throw new Error(signal.aborted ? 'Login cancelado.' : 'O navegador não gravou uma nova sessão do Pokeidle a tempo.');
     };
 
-    const startLogin = (provider, { interactive = false, forceBrowser = false } = {}) => {
+    const startLogin = (provider, { interactive = false, forceBrowser = false, useReferral = false } = {}) => {
         const clean = String(provider || '').toLowerCase();
         if (!LOGIN_URLS[clean]) return false;
         if (loginInProgress) {
@@ -6797,7 +6800,8 @@ export function createHeadlessController(options = {}) {
             const loginOptions = {
                 ...browserOptions,
                 interactive,
-                forceBrowser,
+                forceBrowser: forceBrowser || (clean === 'pokeidle' && useReferral),
+                useReferral: clean === 'pokeidle' && useReferral,
                 previousNick,
                 previousGameToken,
                 previousToken,
@@ -10166,7 +10170,11 @@ export async function startGuiServer(options = {}) {
             } else if (action === 'login-kick') {
                 ok = controller.startLogin('kick', { interactive: body.interactive === true });
             } else if (action === 'login-pokeidle') {
-                ok = controller.startLogin('pokeidle', { interactive: body.interactive === true });
+                ok = controller.startLogin('pokeidle', {
+                    interactive: body.interactive === true,
+                    forceBrowser: body.forceBrowser === true,
+                    useReferral: body.useReferral === true,
+                });
             } else if (action === 'oauth-login') {
                 ok = controller.startLogin(body.provider);
             } else if (action === 'shutdown') {
