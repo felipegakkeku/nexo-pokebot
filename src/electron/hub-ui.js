@@ -137,9 +137,9 @@
         }
     }
     // Curva suave: reduz para no máximo 48 pontos (média por faixa) e liga com spline monótona,
-    // que não ultrapassa os valores reais. O traço termina num ponto que marca o valor atual.
+    // que não ultrapassa os valores reais. Taxas usam escala local para revelar variações pequenas.
     const SPARK_MAX_POINTS = 48;
-    function sparkSvg(values, cls = '') {
+    function sparkSvg(values, cls = '', localScale = false) {
         let vals = values.filter((v) => Number.isFinite(v));
         if (vals.length < 2) return `<svg class="spark ${cls} empty" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="26" x2="100" y2="26"/></svg>`;
         if (vals.length > SPARK_MAX_POINTS) {
@@ -151,11 +151,17 @@
                 return slice.reduce((a, b) => a + b, 0) / slice.length;
             });
         }
-        const min = Math.min(0, ...vals);
-        const max = Math.max(0, ...vals);
+        let min = Math.min(0, ...vals);
+        let max = Math.max(0, ...vals);
+        if (localScale) {
+            const center = (Math.min(...vals) + Math.max(...vals)) / 2;
+            const span = Math.max(Math.max(...vals) - Math.min(...vals), Math.max(Math.abs(center) * 0.0025, 1)) * 1.12;
+            min = center - span / 2;
+            max = center + span / 2;
+        }
         const span = max - min || 1;
         const xs = vals.map((_, i) => (i / (vals.length - 1)) * 100);
-        const ys = vals.map((v) => 26 - ((v - min) / span) * 23);
+        const ys = vals.map((v) => 26 - (Math.max(0, Math.min(1, (v - min) / span))) * 23);
         // tangentes de Fritsch-Carlson (monótona)
         const n = vals.length;
         const dx = xs.slice(1).map((x, i) => x - xs[i]);
@@ -200,7 +206,10 @@
             historySparks.set(list, cache);
         }
         const id = `${key}:${tone}`;
-        if (!cache.html.has(id)) cache.html.set(id, sparkSvg(list.map((point) => point[key]), tone));
+        if (!cache.html.has(id)) {
+            const localScale = key === 'xpRate' || key === 'goldRate';
+            cache.html.set(id, sparkSvg(list.map((point) => point[key]), tone, localScale));
+        }
         return cache.html.get(id);
     }
     function accountChartsHtml(list, profit) {

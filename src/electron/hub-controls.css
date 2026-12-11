@@ -182,8 +182,8 @@ body:not(.organizing-cards):not(.is-popout) .card-tools > :not(.card-dense, [dat
   border-radius: 7px;
 }
 .app-shell .workspace.mode-grid .wv-slot .wv-bar-actions .wv-main-action {
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-strong) 14%, transparent),
-    0 2px 5px color-mix(in srgb, var(--shadow) 28%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-strong) 9%, transparent),
+    0 1px 4px color-mix(in srgb, var(--shadow) 35%, transparent);
 }
 .app-shell .workspace.mode-grid .wv-slot .wv-bar-actions :is(.wv-max-toggle, .wv-options-trigger) {
   min-width: 30px;
@@ -202,6 +202,91 @@ body:not(.organizing-cards):not(.is-popout) .card-tools > :not(.card-dense, [dat
   .app-shell .workspace.mode-grid .wv-slot .wv-bar-actions :is(.wv-max-toggle, .wv-options-trigger) {
     min-width: 26px;
     min-height: 26px;
+  }
+}
+
+/* Replace the segmented cut-corner look with one quiet, continuous frame. */
+:root:not([data-fx="off"]) .app-shell :is(
+  .btn, .top-icon, .intel-tab, .st-act, .log-scope, .seg-btn, .settings-result, .icon-btn,
+  .filter-pill, .pill-chk, .card-tool, .subtab, .acc-tab, .bell-tab, .toast-close, .bell-x
+) {
+  corner-shape: round;
+  border-radius: 6px;
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--shadow) 34%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--text-strong) 7%, transparent);
+  text-shadow: none;
+}
+:root:not([data-fx="off"]) .app-shell :is(
+  .btn, .top-icon, .intel-tab, .st-act, .log-scope, .seg-btn, .settings-result,
+  .filter-pill, .pill-chk, .card-tool
+):hover:not(:disabled):not([aria-disabled="true"]) {
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--shadow) 38%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--accent-hi) 32%, transparent);
+}
+:root:not([data-fx="off"]) .app-shell :is(
+  .btn, .top-icon, .intel-tab, .st-act, .log-scope, .seg-btn, .settings-result,
+  .filter-pill, .pill-chk, .card-tool
+):active:not(:disabled):not([aria-disabled="true"]) {
+  transform: translateY(1px);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--shadow) 38%, transparent);
+}
+:root:not([data-fx="off"]) .app-shell :is(.card, .wv-slot, .pcard) {
+  corner-shape: round;
+  border-radius: 6px;
+  border-width: 1px;
+  border-color: color-mix(in srgb, var(--fxa, var(--border-hi)) 34%, var(--border));
+  box-shadow: 0 2px 9px color-mix(in srgb, var(--shadow) 40%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--accent-hi) 5%, transparent);
+}
+:root:not([data-fx="off"]) .app-shell .card::before,
+:root:not([data-fx="off"]) .app-shell .card::after { content: none; }
+:root:not([data-fx="off"]) .app-shell :is(.wv-slot, .pcard)[data-acc-color]::before { opacity: .48; }
+:root:not([data-fx="off"]) .app-shell .wv-slot[data-acc-color].slot-active::before,
+:root:not([data-fx="off"]) .app-shell .pcard[data-acc-color]:hover::before { opacity: .62; }
+:root:not([data-fx="off"]) .app-shell .card h3 {
+  corner-shape: round;
+  border-radius: 6px;
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--accent-hi) 28%, transparent);
+}
+:root:not([data-fx="off"]) .app-shell .toast-item {
+  corner-shape: round;
+  border-radius: 8px;
+  border-inline-start-width: 1px;
+  box-shadow: 0 7px 20px color-mix(in srgb, var(--shadow) 58%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--tc) 8%, transparent);
+}
+:root:not([data-fx="off"]) .app-shell .toast-item::after { content: none; }
+:root:not([data-fx="off"]) .app-shell .toast-item.shiny {
+  box-shadow: 0 0 12px color-mix(in srgb, var(--shiny) 12%, transparent),
+    0 7px 20px color-mix(in srgb, var(--shadow) 58%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--shiny) 12%, transparent);
+}
+:root:not([data-fx="off"]) .app-shell .toast-item.actionable:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 9px 24px color-mix(in srgb, var(--shadow) 62%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--tc) 30%, transparent);
+}
+.app-shell .wv-summary[data-sum-density="full"] .wv-sum-sprite {
+  width: calc(48px * var(--ui-scale));
+  height: calc(48px * var(--ui-scale));
+  border-radius: 6px;
+}
+.app-shell .wv-summary[data-sum-density="full"] .wv-sum-sprite img {
+  width: calc(44px * var(--ui-scale));
+  height: calc(44px * var(--ui-scale));
+}
+.app-shell .wv-summary[data-sum-density="full"] :is(.wv-sum-hp, .wv-sum-xp) {
+  height: 3px;
+  border-radius: 2px;
+}
+@container wvsum (max-width: 230px) {
+  .app-shell .wv-summary[data-sum-density="full"] .wv-sum-sprite {
+    width: calc(42px * var(--ui-scale));
+    height: calc(42px * var(--ui-scale));
+  }
+  .app-shell .wv-summary[data-sum-density="full"] .wv-sum-sprite img {
+    width: calc(38px * var(--ui-scale));
+    height: calc(38px * var(--ui-scale));
   }
 }
 @media (prefers-reduced-motion: reduce) {

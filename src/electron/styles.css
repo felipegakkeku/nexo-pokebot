@@ -6817,16 +6817,15 @@ body.is-popout .monitor-display,
    Animações só em transform/opacity, em steps() de 1 a 6 quadros, sob prefers-reduced-motion: no-preference,
    e pausam com data-fx-idle (var --fx-play). Sem blur, sem filter, sem backdrop-filter, sem gradiente suave.
    ESPAÇAMENTO: escala de 2 px (--px-1:2 --px-2:4 --px-3:6 --px-4:8 --px-6:12).
-   CANTOS: raio 2 px (controles) e 4 px (caixas) com corner-shape: notch sob @supports.
-   BORDAS: controles 1 px (cor de estado herdada) + realce interno de 1 px no topo + sombra interna de 2 px embaixo.
-           Caixas (cards, diálogos): 2 px externos + anel interno de 1 px (borda dupla de caixa de diálogo).
-   SOMBRA: dura, deslocada 2 px (controles) ou 4 px (diálogos), sem desfoque: 2px 2px 0 0 var(--px-drop).
+   CANTOS: o tema define a forma pixelada base; a interface finaliza com cantos redondos e contínuos.
+   BORDAS: controles com contorno suave; cards com moldura única e realce interno discreto.
+   SOMBRA: o deslocamento duro do tema é suavizado nas superfícies principais em hub-controls.css.
    ESTADOS: hover = anel interno de 1 px na cor de destaque; active = afunda 2 px (translate + sombra some);
             disabled = chapado, sem sombra; focus-visible = contorno de 2 px amarelo (--px-focus) com folga de 2 px.
    PALETA: deriva dos tokens do tema (--bg, --card, --tile, --border-hi, --accent*), então segue grafite, OLED,
            índigo etc. Realce = branco 14%, sombra = preto 34%, queda = preto 55%.
-   DECORAÇÃO: separador pontilhado de 2 px (--px-dash), colchetes de canto 6x6 nos cards, seta ▶ em degrau
-              (clip-path) como cursor do item selecionado, barras de HP segmentadas, rolagem de polegar quadrado. */
+   DECORAÇÃO: separador pontilhado de 2 px (--px-dash), seta ▶ em degrau (clip-path) como cursor selecionado,
+              barras de HP segmentadas e rolagem de polegar quadrado. */
 :root:not([data-fx="off"]) {
   --px-1: 2px; --px-2: 4px; --px-3: 6px; --px-4: 8px; --px-6: 12px;
   --px-r: 2px; --px-r-box: 4px;
@@ -8009,14 +8008,13 @@ body.is-popout .monitor-display,
 }
 :root:not([data-fx="off"]) :is(.pill-chk, .status-pill, .subtab-badge, .pcard-badge, .tower-badge, .trainer-tag, .bell-tab b, .pvp-pill, .eff-chip, .away-list li, .hunt-guide-badge) { border-radius: 5px; }
 
-/* Pixel type stays on the Nexo mark, short section titles and headline values.
-   Navigation and actions use the UI face so long labels scan cleanly. */
+/* Keep navigation, actions and log category chips in the selected pixel type. */
 :root:not([data-font="clean"]):not([data-font="modern"]) :is(
   .settings-nav button, .subtabs button, .subtab, .btn, .filter-pill,
   .log-scope, .intel-tab, .st-act, .pill-chk, .adv-chip,
   .cfg-advanced > summary, .util-acc > summary, .window-bar button
 ) {
-  font-family: var(--font-support);
+  font-family: var(--font-display);
   font-weight: 600;
   letter-spacing: .01em;
   text-shadow: none;
@@ -8039,7 +8037,7 @@ body.is-popout .monitor-display,
 :root:not([data-font="clean"]):not([data-font="modern"]) :is(
   .settings-nav > span, .cfg-group-title, .menu-label, .pcard-sec-title, .log-row .log-cat
 ) {
-  font-family: var(--font-support);
+  font-family: var(--font-display);
   font-weight: 700;
   letter-spacing: .045em;
   text-shadow: none;

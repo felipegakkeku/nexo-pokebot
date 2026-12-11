@@ -113,17 +113,6 @@
     linear-gradient(135deg, var(--tc-soft), transparent 55%),
     color-mix(in srgb, var(--tile) 96%, transparent);
 }
-.toast-item::after {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto auto;
-  width: 10px;
-  height: 10px;
-  pointer-events: none;
-  background: linear-gradient(var(--tc), var(--tc)) right top / 8px 2px no-repeat,
-    linear-gradient(var(--tc), var(--tc)) right top / 2px 8px no-repeat;
-  opacity: .75;
-}
 .toast-icon { width: 36px; height: 36px; }
 .toast-icon :is(.ico, svg) { width: 18px; height: 18px; }
 .toast-cat-pill, .toast-acc-pill, .toast-time, .toast-action, .toast-close {
@@ -196,6 +185,7 @@
   min-height: 76px;
   padding: 13px 13px 15px;
   border-radius: 9px;
+  border-inline-start-width: 1px;
   background:
     linear-gradient(135deg, color-mix(in srgb, var(--tc) 11%, transparent), transparent 48%),
     linear-gradient(180deg, color-mix(in srgb, var(--tile) 84%, var(--bg-elev)), var(--bg-deep));
@@ -215,12 +205,6 @@
   box-shadow: 0 18px 42px color-mix(in srgb, var(--shadow) 78%, transparent),
     0 0 0 1px color-mix(in srgb, var(--tc) 24%, transparent),
     inset 0 1px 0 color-mix(in srgb, var(--text-strong) 8%, transparent);
-}
-.toast-item::after {
-  width: 13px;
-  height: 13px;
-  background: linear-gradient(var(--tc), var(--tc)) right top / 10px 2px no-repeat,
-    linear-gradient(var(--tc), var(--tc)) right top / 2px 10px no-repeat;
 }
 .toast-icon { width: 40px; height: 40px; border-radius: 8px; }
 .toast-icon :is(.ico, svg) { width: 20px; height: 20px; }
@@ -287,6 +271,16 @@
   font-size: var(--fs-xs);
 }
 #tab-activity .log-row .log-time { font-size: var(--fs-xs); }
+
+/* Pixel font selection applies to notification and activity UI as well as headings. */
+:root:not([data-font="clean"]):not([data-font="modern"]) #tab-activity .log-row,
+:root:not([data-font="clean"]):not([data-font="modern"]) .bell-item,
+:root:not([data-font="clean"]):not([data-font="modern"]) .toast-item :is(
+  .toast-cat-pill, .toast-acc-pill, .toast-time, .toast-action, .toast-close,
+  .toast-title, .toast-body, .toast-card-name, .toast-card-sub
+) {
+  font-family: var(--font-display);
+}
 
 .bell-item {
   grid-template-columns: 32px minmax(0, 1fr) 30px;
