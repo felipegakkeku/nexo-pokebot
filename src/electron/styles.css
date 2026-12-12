@@ -2840,7 +2840,7 @@ kbd {
 .trend.down { color: var(--err-text); }
 .trend.flat { color: var(--dim); }
 .spark { display: block; width: 100%; height: 28px; margin-top: 4px; overflow: visible; }
-.spark polyline, .spark line, .spark .spark-line { fill: none; stroke: var(--sc, var(--accent-hi)); stroke-width: 1.8; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.spark polyline, .spark line, .spark .spark-line { fill: none; stroke: var(--sc, var(--accent-hi)); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
 .spark .spark-area { fill: color-mix(in srgb, var(--sc, var(--accent-hi)) 18%, transparent); stroke: none; }
 .spark.empty line { stroke: var(--border-hi); stroke-dasharray: 3 3; }
 .spark-hit { fill: transparent; }
@@ -2848,7 +2848,7 @@ kbd {
 .spark.xp { --sc: var(--teal-hi); }
 .spark.gold { --sc: var(--shiny); }
 .spark.catch { --sc: var(--teal); }
-.spark.kills { --sc: var(--accent-hi); }
+.spark.kills { --sc: color-mix(in srgb, var(--green) 78%, var(--text-strong)); }
 .spark.neg { --sc: var(--red); }
 .eff-chip.catch-hi { border-color: color-mix(in srgb, var(--teal) 40%, var(--border)); background: color-mix(in srgb, var(--teal) 7%, var(--tile)); }
 .eff-chip.catch-hi b { color: color-mix(in srgb, var(--teal) 75%, var(--text-strong)); }
