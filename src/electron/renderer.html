@@ -97,7 +97,7 @@
           <div class="update-popover hidden" id="updatePopover" role="dialog" aria-label="Atualização do Nexo PokeBot">
             <div class="update-pop-head">
               <span class="update-pop-title" id="updatePopTitle">Atualizações</span>
-              <span class="update-ver-tag" id="updatePopVer"></span>
+              <span class="update-ver-tag" id="updatePopVer">v1.0.30</span>
             </div>
             <div class="update-pop-desc" id="updatePopDesc">Verificando Releases do GitHub...</div>
             <div class="update-progress hidden" id="updateProgWrap">
@@ -257,40 +257,40 @@
               <div class="accent-select-field">
                 <select id="accentSwatches" aria-label="Cor de destaque da conta">
                   <optgroup label="Azuis e frios">
-                    <option value="azul">Azul</option>
-                    <option value="safira">Safira</option>
-                    <option value="gelo">Azul-gelo</option>
-                    <option value="ciano">Ciano</option>
-                    <option value="petroleo">Petróleo</option>
+                    <option value="azul" data-acc-color="azul">Azul</option>
+                    <option value="safira" data-acc-color="safira">Safira</option>
+                    <option value="gelo" data-acc-color="gelo">Azul-gelo</option>
+                    <option value="ciano" data-acc-color="ciano">Ciano</option>
+                    <option value="petroleo" data-acc-color="petroleo">Petróleo</option>
                   </optgroup>
                   <optgroup label="Verdes">
-                    <option value="turquesa">Turquesa</option>
-                    <option value="esmeralda">Esmeralda</option>
-                    <option value="menta">Menta</option>
-                    <option value="salvia">Sálvia</option>
-                    <option value="lima">Lima</option>
-                    <option value="oliva">Oliva</option>
+                    <option value="turquesa" data-acc-color="turquesa">Turquesa</option>
+                    <option value="esmeralda" data-acc-color="esmeralda">Esmeralda</option>
+                    <option value="menta" data-acc-color="menta">Menta</option>
+                    <option value="salvia" data-acc-color="salvia">Sálvia</option>
+                    <option value="lima" data-acc-color="lima">Lima</option>
+                    <option value="oliva" data-acc-color="oliva">Oliva</option>
                   </optgroup>
                   <optgroup label="Roxos e rosas">
-                    <option value="violeta">Violeta</option>
-                    <option value="lavanda">Lavanda</option>
-                    <option value="ameixa">Ameixa</option>
-                    <option value="magenta">Magenta</option>
-                    <option value="rosa">Rosa</option>
+                    <option value="violeta" data-acc-color="violeta">Violeta</option>
+                    <option value="lavanda" data-acc-color="lavanda">Lavanda</option>
+                    <option value="ameixa" data-acc-color="ameixa">Ameixa</option>
+                    <option value="magenta" data-acc-color="magenta">Magenta</option>
+                    <option value="rosa" data-acc-color="rosa">Rosa</option>
                   </optgroup>
                   <optgroup label="Quentes">
-                    <option value="vermelho">Vermelho</option>
-                    <option value="rubi">Rubi</option>
-                    <option value="coral">Coral</option>
-                    <option value="terracota">Terracota</option>
-                    <option value="laranja">Laranja</option>
-                    <option value="ambar">Âmbar</option>
-                    <option value="amarelo">Amarelo</option>
+                    <option value="vermelho" data-acc-color="vermelho">Vermelho</option>
+                    <option value="rubi" data-acc-color="rubi">Rubi</option>
+                    <option value="coral" data-acc-color="coral">Coral</option>
+                    <option value="terracota" data-acc-color="terracota">Terracota</option>
+                    <option value="laranja" data-acc-color="laranja">Laranja</option>
+                    <option value="ambar" data-acc-color="ambar">Âmbar</option>
+                    <option value="amarelo" data-acc-color="amarelo">Amarelo</option>
                   </optgroup>
                   <optgroup label="Neutros">
-                    <option value="ardosia">Ardósia</option>
-                    <option value="prata">Prata</option>
-                    <option value="marfim">Marfim</option>
+                    <option value="ardosia" data-acc-color="ardosia">Ardósia</option>
+                    <option value="prata" data-acc-color="prata">Prata</option>
+                    <option value="marfim" data-acc-color="marfim">Marfim</option>
                   </optgroup>
                 </select>
               </div>
@@ -320,42 +320,42 @@
                   <select id="uiAccentSwatches" aria-label="Cor de destaque da interface">
                     <option value="account">Seguir cor da conta</option>
                     <optgroup label="Azuis e frios">
-                      <option value="azul">Azul</option>
-                      <option value="safira">Safira</option>
-                      <option value="gelo">Azul-gelo</option>
-                      <option value="ciano">Ciano</option>
-                      <option value="petroleo">Petróleo</option>
+                      <option value="azul" data-acc-color="azul">Azul</option>
+                      <option value="safira" data-acc-color="safira">Safira</option>
+                      <option value="gelo" data-acc-color="gelo">Azul-gelo</option>
+                      <option value="ciano" data-acc-color="ciano">Ciano</option>
+                      <option value="petroleo" data-acc-color="petroleo">Petróleo</option>
                     </optgroup>
                     <optgroup label="Verdes">
-                      <option value="turquesa">Turquesa</option>
-                      <option value="esmeralda">Esmeralda</option>
-                      <option value="menta">Menta</option>
-                      <option value="salvia">Sálvia</option>
-                      <option value="lima">Lima</option>
-                      <option value="oliva">Oliva</option>
+                      <option value="turquesa" data-acc-color="turquesa">Turquesa</option>
+                      <option value="esmeralda" data-acc-color="esmeralda">Esmeralda</option>
+                      <option value="menta" data-acc-color="menta">Menta</option>
+                      <option value="salvia" data-acc-color="salvia">Sálvia</option>
+                      <option value="lima" data-acc-color="lima">Lima</option>
+                      <option value="oliva" data-acc-color="oliva">Oliva</option>
                     </optgroup>
                     <optgroup label="Roxos e rosas">
-                      <option value="violeta">Violeta</option>
-                      <option value="lavanda">Lavanda</option>
-                      <option value="ameixa">Ameixa</option>
-                      <option value="magenta">Magenta</option>
-                      <option value="rosa">Rosa</option>
+                      <option value="violeta" data-acc-color="violeta">Violeta</option>
+                      <option value="lavanda" data-acc-color="lavanda">Lavanda</option>
+                      <option value="ameixa" data-acc-color="ameixa">Ameixa</option>
+                      <option value="magenta" data-acc-color="magenta">Magenta</option>
+                      <option value="rosa" data-acc-color="rosa">Rosa</option>
                     </optgroup>
                     <optgroup label="Quentes">
-                      <option value="vermelho">Vermelho</option>
-                      <option value="rubi">Rubi</option>
-                      <option value="coral">Coral</option>
-                      <option value="terracota">Terracota</option>
-                      <option value="laranja">Laranja</option>
-                      <option value="ambar">Âmbar</option>
-                      <option value="amarelo">Amarelo</option>
+                      <option value="vermelho" data-acc-color="vermelho">Vermelho</option>
+                      <option value="rubi" data-acc-color="rubi">Rubi</option>
+                      <option value="coral" data-acc-color="coral">Coral</option>
+                      <option value="terracota" data-acc-color="terracota">Terracota</option>
+                      <option value="laranja" data-acc-color="laranja">Laranja</option>
+                      <option value="ambar" data-acc-color="ambar">Âmbar</option>
+                      <option value="amarelo" data-acc-color="amarelo">Amarelo</option>
                     </optgroup>
                     <optgroup label="Neutros">
-                      <option value="ardosia">Ardósia</option>
-                      <option value="prata">Prata</option>
-                      <option value="marfim">Marfim</option>
+                      <option value="ardosia" data-acc-color="ardosia">Ardósia</option>
+                      <option value="prata" data-acc-color="prata">Prata</option>
+                      <option value="marfim" data-acc-color="marfim">Marfim</option>
                     </optgroup>
-                    <option value="custom">Personalizada</option>
+                    <option value="custom" data-acc-color="custom">Personalizada</option>
                   </select>
                 </div>
                 <label class="accent-custom-field" id="uiAccentCustomField" hidden>

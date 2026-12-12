@@ -1347,6 +1347,7 @@ export function evaluateSniperItemListings({
                 ts: syncedNowMs,
                 ruleId: rule.id,
                 listingId: used[0].listing.id,
+                listingIds: used.map(({ listing }) => listing.id),
                 itemId: cleanId,
                 itemName: itemLabel,
                 qty: totalQtd,

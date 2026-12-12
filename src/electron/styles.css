@@ -3634,10 +3634,92 @@ body.mh-compact .mh-status-pill { grid-column: 3 / 5; }
 .accent-select-field select {
   width: 100%;
   min-height: 34px;
-  padding-inline-start: 32px;
+  padding: 6px 10px 6px 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   background-color: var(--input);
   color: var(--text);
   cursor: pointer;
+}
+@supports (appearance: base-select) {
+  .accent-select-field select,
+  .accent-select-field select::picker(select) {
+    appearance: base-select;
+  }
+  .accent-select-field select::picker-icon {
+    color: var(--muted);
+    margin-inline-start: auto;
+    transition: transform .12s ease;
+  }
+  .accent-select-field select:open::picker-icon {
+    transform: rotate(180deg);
+  }
+  .accent-select-field select::picker(select) {
+    box-sizing: border-box;
+    min-width: anchor-size(width);
+    max-height: 320px;
+    margin-top: 4px;
+    padding: 4px;
+    overflow: auto;
+    background: var(--card);
+    color: var(--text);
+    border: 1px solid var(--border-hi);
+    border-radius: 3px;
+    box-shadow: 0 10px 26px rgb(0 0 0 / .55);
+  }
+  .accent-select-field select optgroup {
+    padding: 4px 0 2px;
+    color: var(--muted);
+    font-size: var(--fs-xs);
+    font-weight: 700;
+  }
+  .accent-select-field select option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 8px;
+    border-radius: 2px;
+    color: var(--text);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .accent-select-field select option:hover,
+  .accent-select-field select option:focus {
+    background: var(--hover);
+    color: var(--text-strong);
+  }
+  .accent-select-field select option:checked {
+    background: color-mix(in srgb, var(--p-fill, var(--accent)) 32%, var(--card));
+    color: var(--text-strong);
+  }
+  .accent-select-field select option::checkmark {
+    order: 2;
+    margin-inline-start: auto;
+    color: var(--p-text, var(--accent-text));
+    font-size: 11px;
+  }
+  .accent-select-field select option[data-acc-color]::before,
+  .accent-select-field select option[value="account"]::before {
+    content: '';
+    flex: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+    border: 1px solid var(--p-text, var(--border-hi));
+    background: var(--p-hi, var(--accent-hi));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .22);
+  }
+  .accent-select-field select option[value="account"]::before {
+    border-color: var(--border-hi);
+    background: conic-gradient(#3b82f6 0 25%, #10b981 25% 50%, #f97316 50% 75%, #8b5cf6 75%);
+  }
+  .accent-select-field select option[data-acc-color="custom"]::before {
+    border-color: var(--border-hi);
+    background: var(--ui-accent-custom, linear-gradient(135deg, #3b82f6, #ec4899, #eab308));
+  }
 }
 .accent-select-field::after {
   content: '';
@@ -7283,16 +7365,17 @@ body.is-popout .monitor-display,
   size-adjust: 120%;
   unicode-range: U+0025, U+002B-002F, U+0030-0039, U+003A;
 }
-/* C e Ç com abertura maior, derivados de Pixelify Sans (fonts/OFL.txt). */
+/* C e Ç com abertura maior, derivados de Pixelify Sans (fonts/OFL.txt).
+   Família separada para não competir no matching de font-weight com PixelifySans/Jersey10 (400 700). */
 @font-face {
-  font-family: 'Nexo UI';
+  font-family: 'Nexo Open C';
   src: url('fonts/NexoPixelOpenC-400.woff') format('woff');
   font-weight: 400 500;
   font-display: swap;
   unicode-range: U+0043, U+0063, U+00C7, U+00E7;
 }
 @font-face {
-  font-family: 'Nexo UI';
+  font-family: 'Nexo Open C';
   src: url('fonts/NexoPixelOpenC-700.woff') format('woff');
   font-weight: 501 700;
   font-display: swap;
@@ -7304,7 +7387,7 @@ body.is-popout .monitor-display,
   --font: var(--font-support);
 }
 :root:not([data-font="clean"]):not([data-font="modern"]) {
-  --font-display: 'Nexo UI', var(--font-support);
+  --font-display: 'Nexo Open C', 'Nexo UI', var(--font-support);
 }
 /* Controles herdam a fonte do app (antes o navegador usava a fonte do sistema neles) */
 :where(button, input, select, textarea, optgroup, option, label, summary) {
@@ -7446,11 +7529,11 @@ body.is-popout .monitor-display,
 .workspace.mode-split .wv-placeholder.has-live :is(.wv-placeholder-title, .wv-placeholder-sub) { display: block; }
 .workspace.mode-split .wv-placeholder.has-live .wv-placeholder-title { font-size: var(--fs-2xl); color: var(--text-strong); }
 .workspace.mode-split .wv-placeholder.has-live .wv-placeholder-sub { font-size: var(--fs-md); color: var(--muted); max-width: 52ch; }
-.workspace.mode-split .wv-placeholder.has-live .stage-live { flex: 0 0 auto; width: min(100%, 520px); order: 4; }
+.workspace.mode-split .wv-placeholder.has-live .stage-live { flex: 0 0 auto; width: auto; max-width: 520px; order: 4; }
 .workspace.mode-split .wv-placeholder.has-live .wv-placeholder-title { order: 1; }
 .workspace.mode-split .wv-placeholder.has-live .wv-placeholder-sub { order: 2; }
 .workspace.mode-split .stage-live > :not(.sl-custom-bar) { display: none; }
-.workspace.mode-split .stage-live .sl-custom-bar { justify-content: center; }
+.workspace.mode-split .stage-live .sl-custom-bar { justify-content: flex-start; }
 .workspace.mode-split .stage-live .sl-cb-btn[data-sl-opt] { display: none; }
 .workspace.mode-split .wv-slot:not(.st-ok) .stage-live { display: none; }
 .workspace.mode-split .wv-slot .wv-placeholder .wv-open-game:not([hidden]) {
@@ -8217,8 +8300,27 @@ body.is-popout .monitor-display,
   corner-shape: round;
   border-width: 1px;
   border-radius: 3px;
-  border-color: color-mix(in srgb, var(--hc, var(--frame-tint)) 17%, var(--border));
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-strong) 5%, transparent);
+  border-color: color-mix(in srgb, var(--hc, var(--frame-tint)) 20%, var(--border));
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--hc, var(--frame-tint)) 48%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--text-strong) 6%, transparent);
+}
+:root:not([data-fx="off"]) :is(.card-head, .pcard-head) {
+  padding-bottom: 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--frame-ink, var(--border-hi)) 16%, var(--border));
+}
+:root:not([data-fx="off"]) :is(.poke-sprite-wrap, #pokeSpriteWrap, .wv-sum-sprite) {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-strong) 14%, transparent),
+    inset 0 -2px 0 rgb(0 0 0 / .45),
+    0 2px 6px rgb(0 0 0 / .35);
+}
+:root:not([data-fx="off"]) :is(.automation-settings, .top-popover, .bell-popover, .update-popover, .pix-popover) {
+  box-shadow: inset 0 2px 0 color-mix(in srgb, var(--accent-hi) 42%, transparent),
+    0 12px 32px color-mix(in srgb, var(--shadow) 65%, transparent);
+}
+:root:not([data-fx="off"]) .workspace.mode-split .wv-placeholder.has-live {
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--acc-c, var(--accent)) 8%, transparent) 0%, transparent 180px),
+    repeating-linear-gradient(0deg, transparent 0 23px, rgb(255 255 255 / .018) 23px 24px),
+    repeating-linear-gradient(90deg, transparent 0 23px, rgb(255 255 255 / .018) 23px 24px);
 }
 :root[data-fx="off"] :is(.sum-tile, .wv-sum-poke, .hero, .pcard-stats > div, .sl-kpi, .compact-metrics > div, .bm-plat) { border-radius: 3px; }
 :root:not([data-fx="off"]) .bm-plat {

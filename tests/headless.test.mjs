@@ -4338,6 +4338,8 @@ test('fase1: triggerAction claim-all, sacrifice-run, oferenda-run e prey-regions
                     { id: 13, speciesId: 19, level: 23, type1: 'NORMAL' },
                     { id: 14, speciesId: 19, level: 24, type1: 'NORMAL' },
                     { id: 15, speciesId: 19, level: 25, type1: 'NORMAL' },
+                    { id: 16, speciesId: 19, level: 26, type1: 'NORMAL' },
+                    { id: 17, speciesId: 19, level: 27, type1: 'NORMAL' },
                     { id: 20, speciesId: 19, level: 20, type1: 'NORMAL' }, // travado na colecao
                     { id: 21, speciesId: 19, level: 20, shiny: true },
                     { id: 22, speciesId: 150, level: 50 }, // lendario
@@ -4364,20 +4366,20 @@ test('fase1: triggerAction claim-all, sacrifice-run, oferenda-run e prey-regions
         const sacFrame = sent.find((f) => f.t === 'sacrificio.sacrificar');
         assert.deepEqual(sacFrame, { t: 'sacrificio.sacrificar', pokemonIds: [10, 11] });
 
-        // Oferenda com menos de 5 validos apos filtrar protegidos deve retornar false
+        // Oferenda bloqueia IDs ainda pendentes de sacrificio (10 e 11) e exige multiplos de 5 validos
         sent.length = 0;
         assert.equal(controller.triggerAction('oferenda-run', {
-            pokemonIds: [10, 11, 12, 13, 21, 22, 23],
+            pokemonIds: [10, 11, 12, 13, 14, 15, 21, 22, 23],
         }), false);
         assert.equal(sent.some((f) => f.t === 'oferenda.girar'), false);
 
-        // Oferenda com 6 validos + protegidos deve enviar exatamente 5 (multiplo de 5)
+        // Oferenda com 6 validos disponiveis + protegidos deve enviar exatamente 5 (multiplo de 5)
         assert.equal(controller.triggerAction('oferenda-run', {
-            pokemonIds: [10, 11, 12, 13, 14, 15, 21, 24, 28],
+            pokemonIds: [12, 13, 14, 15, 16, 17, 21, 24, 28],
         }), true);
         const ofFrame = sent.find((f) => f.t === 'oferenda.girar');
         assert.equal(ofFrame?.pokemonIds.length, 5);
-        assert.deepEqual(ofFrame?.pokemonIds, [10, 11, 12, 13, 14]);
+        assert.deepEqual(ofFrame?.pokemonIds, [12, 13, 14, 15, 16]);
 
         // prey-regions exige >= 2 regioes
         assert.equal(controller.triggerAction('prey-regions', { regioes: ['kanto'] }), false);
