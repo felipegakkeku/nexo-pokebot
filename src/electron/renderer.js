@@ -5342,6 +5342,7 @@ function shouldNotifyDrop(drop, cfg = null) {
 function toastGroupOfLog(entry) {
     const k = String(entry?.kind || '');
     const txt = String(entry?.text || '');
+    if (k === 'reward' && /voto di[aá]rio|idlehub\.io.*vot/i.test(txt)) return 'vote';
     if (k === 'live' || (k === 'warn' && (TOAST_LIVE_RE.test(txt) || /\b429\b/.test(txt)))) return 'liveInfo';
     if (k === 'warn') return 'accWarn';
     if (k === 'ok' || k === 'info') return 'routine';
