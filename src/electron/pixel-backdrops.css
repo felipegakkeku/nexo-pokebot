@@ -294,7 +294,7 @@
     linear-gradient(180deg, rgb(0 0 0 / .10), transparent 46%, rgb(0 0 0 / .20)),
     linear-gradient(90deg, rgb(0 0 0 / .28), rgb(0 0 0 / .03) 38% 66%, rgb(0 0 0 / .32)),
     radial-gradient(ellipse 55% 90% at 50% 100%, color-mix(in srgb, var(--frame-tint, var(--accent-hi)) 14%, transparent), transparent 72%),
-    var(--top-strip) center / cover no-repeat var(--bg-elev);
+    var(--top-strip) center bottom / 100% 100% no-repeat var(--bg-elev);
   border-bottom-color: color-mix(in srgb, var(--frame-tint, var(--accent-hi)) 30%, var(--border));
   box-shadow:
     inset 0 -1px 0 color-mix(in srgb, var(--frame-tint, var(--accent-hi)) 30%, transparent),
@@ -310,7 +310,7 @@
   background:
     linear-gradient(180deg, rgb(0 0 0 / .10), transparent 48%, rgb(0 0 0 / .18)),
     linear-gradient(90deg, rgb(0 0 0 / .24), transparent 34% 68%, rgb(0 0 0 / .26)),
-    var(--top-strip) center / cover no-repeat var(--bg-elev);
+    var(--top-strip) center bottom / 100% 100% no-repeat var(--bg-elev);
 }
 
 :root, :root[data-layout-art="marinho"] { --layout-strip: url("wallpapers/layout/marinho.webp"); }
@@ -331,7 +331,7 @@
   background:
     linear-gradient(180deg, rgb(0 0 0 / .10), transparent 50%, rgb(0 0 0 / .18)),
     linear-gradient(90deg, rgb(0 0 0 / .30), rgb(0 0 0 / .04) 36% 70%, rgb(0 0 0 / .34)),
-    var(--layout-strip) center / cover no-repeat var(--card);
+    var(--layout-strip) center bottom / 100% 100% no-repeat var(--card);
   border-block-end-color: color-mix(in srgb, var(--frame-tint, var(--accent)) 28%, var(--border));
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / .06),
