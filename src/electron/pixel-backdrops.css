@@ -289,10 +289,28 @@
 :root[data-theme="eclipse"] { --top-strip: url("wallpapers/top/eclipse.webp"); }
 
 :root:not([data-fx="off"]) .topbar {
+  position: relative;
   background:
-    linear-gradient(90deg, rgb(0 0 0 / .35), rgb(0 0 0 / .08) 48% 67%, rgb(0 0 0 / .38)),
-    var(--top-strip) center / max(100%, 820px) 100% no-repeat var(--bg-elev);
+    linear-gradient(180deg, rgb(0 0 0 / .10), transparent 46%, rgb(0 0 0 / .20)),
+    linear-gradient(90deg, rgb(0 0 0 / .28), rgb(0 0 0 / .03) 38% 66%, rgb(0 0 0 / .32)),
+    radial-gradient(ellipse 55% 90% at 50% 100%, color-mix(in srgb, var(--frame-tint, var(--accent-hi)) 14%, transparent), transparent 72%),
+    var(--top-strip) center / cover no-repeat var(--bg-elev);
+  border-bottom-color: color-mix(in srgb, var(--frame-tint, var(--accent-hi)) 30%, var(--border));
+  box-shadow:
+    inset 0 -1px 0 color-mix(in srgb, var(--frame-tint, var(--accent-hi)) 30%, transparent),
+    0 1px 0 rgb(0 0 0 / .35);
   image-rendering: pixelated;
+}
+:root:not([data-fx="off"]) .topbar > * { position: relative; z-index: var(--z-base, 1); }
+:root:not([data-fx="off"]) .topbar > .top-actions { z-index: var(--z-popover, 40); }
+:root:not([data-fx="off"])[data-theme="contraste"] .topbar {
+  background-color: #000;
+}
+:root:not([data-fx="off"])[data-theme="oled"] .topbar {
+  background:
+    linear-gradient(180deg, rgb(0 0 0 / .10), transparent 48%, rgb(0 0 0 / .18)),
+    linear-gradient(90deg, rgb(0 0 0 / .24), transparent 34% 68%, rgb(0 0 0 / .26)),
+    var(--top-strip) center / cover no-repeat var(--bg-elev);
 }
 
 :root, :root[data-layout-art="marinho"] { --layout-strip: url("wallpapers/layout/marinho.webp"); }
@@ -309,20 +327,73 @@
 :root:is([data-layout-art="eclipse"], [data-theme="eclipse"]:not([data-layout-art])) { --layout-strip: url("wallpapers/layout/eclipse.webp"); }
 
 :root:not([data-fx="off"]) .window-bar {
+  position: relative;
   background:
-    linear-gradient(90deg, rgb(0 0 0 / .46), rgb(0 0 0 / .12) 42% 70%, rgb(0 0 0 / .54)),
-    var(--layout-strip) center / clamp(860px, 60vw, 1380px) 100% repeat-x var(--card);
-  border-block-end-color: color-mix(in srgb, var(--frame-tint, var(--accent)) 23%, var(--border));
+    linear-gradient(180deg, rgb(0 0 0 / .10), transparent 50%, rgb(0 0 0 / .18)),
+    linear-gradient(90deg, rgb(0 0 0 / .30), rgb(0 0 0 / .04) 36% 70%, rgb(0 0 0 / .34)),
+    var(--layout-strip) center / cover no-repeat var(--card);
+  border-block-end-color: color-mix(in srgb, var(--frame-tint, var(--accent)) 28%, var(--border));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / .06),
+    inset 0 -1px 0 color-mix(in srgb, var(--frame-tint, var(--accent)) 22%, transparent);
   image-rendering: pixelated;
 }
+:root:not([data-fx="off"]) .window-bar > * { position: relative; z-index: var(--z-base, 1); }
+:root:not([data-fx="off"]) .window-bar > :is(.win-bar-right, .exibir-wrap) { z-index: var(--z-popover, 40); }
 :root:not([data-fx="off"]):is([data-layout-art="contraste"], [data-theme="contraste"]:not([data-layout-art])) .window-bar {
-  background-color: color-mix(in srgb, var(--accent) 32%, var(--bg-deep));
-  background-blend-mode: normal, luminosity;
+  background-color: #000;
 }
 :root:not([data-fx="off"]):not([data-theme="contraste"], [data-theme="oled"]) .window-bar .seg-btn.active {
   background: color-mix(in srgb, var(--accent) 34%, var(--card-hi));
   border-color: var(--accent-hi);
   color: var(--text-strong);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-fx="on"]:not([data-fx-idle], [data-theme="contraste"]) .topbar::before {
+    content: "";
+    position: absolute;
+    inset: 0 12%;
+    z-index: 0;
+    pointer-events: none;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in srgb, var(--frame-tint, var(--accent-hi)) 14%, transparent) 34%,
+      color-mix(in srgb, var(--accent-hi) 20%, transparent) 50%,
+      color-mix(in srgb, var(--frame-tint, var(--accent-hi)) 12%, transparent) 66%,
+      transparent
+    );
+    animation: topbar-aurora 11s ease-in-out infinite alternate;
+    animation-play-state: var(--fx-play, running);
+  }
+  :root[data-fx="on"]:not([data-fx-idle], [data-theme="contraste"]) body:not(.minihud-body) .app-shell::after {
+    content: "";
+    position: fixed;
+    inset: -12px 0 0 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image:
+      radial-gradient(1.5px 1.5px at 24px 36px, color-mix(in srgb, var(--bt1, var(--accent-hi)) 78%, white), transparent 70%),
+      radial-gradient(1.5px 1.5px at 142px 88px, rgb(255 255 255 / .62), transparent 70%),
+      radial-gradient(1.5px 1.5px at 86px 164px, color-mix(in srgb, var(--bt2, var(--frame-tint)) 75%, white), transparent 70%),
+      radial-gradient(1px 1px at 196px 192px, rgb(255 255 255 / .48), transparent 70%);
+    background-size: 220px 220px;
+    background-repeat: repeat;
+    image-rendering: pixelated;
+    animation: ambient-motes 14s steps(24, end) infinite;
+    animation-play-state: var(--fx-play, running);
+  }
+}
+@keyframes topbar-aurora {
+  0% { transform: translateX(-14%); opacity: .38; }
+  50% { opacity: .82; }
+  100% { transform: translateX(14%); opacity: .42; }
+}
+@keyframes ambient-motes {
+  0% { transform: translateY(0); opacity: .28; }
+  50% { transform: translateY(-6px); opacity: .68; }
+  100% { transform: translateY(-12px); opacity: .28; }
 }
 
 /* Filete contínuo entre o cabeçalho e o conteúdo da conta. */
@@ -350,6 +421,16 @@
   background-size: 100% 100%, 32px 32px;
   text-shadow: 0 1px 2px black, 0 0 3px black;
   image-rendering: pixelated;
+}
+:root:not([data-fx="off"]) :is(.theme-sw, .bg-sw) {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), inset 0 -1px 0 rgb(0 0 0 / .28);
+}
+:root:not([data-fx="off"]) :is(.theme-sw, .bg-sw)[aria-checked="true"] {
+  border-color: var(--text-strong);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / .22),
+    0 0 0 2px var(--accent-hi),
+    0 0 10px -1px color-mix(in srgb, var(--accent-hi) 65%, transparent);
 }
 
 :root:not([data-fx="off"])[data-theme="contraste"][data-bg] {
