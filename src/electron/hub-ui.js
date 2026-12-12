@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 'use strict';
+/* global accountNick, renderPvpAutoTeamSummary */
 // Camada de interface do Hub: carregado depois do renderer.js e usa os globais dele
 // (snapshots, activeAccount, viewMode, $ ...). O renderer chama os ganchos via hubHook().
 (function () {
@@ -540,6 +541,12 @@
             syncCompact();
             sync();
         });
+        topbar?.addEventListener('focusin', (ev) => {
+            if (topCompact && ev.target.matches('.acc-tab:focus-visible[data-tip]')) showTip(ev.target);
+        });
+        topbar?.addEventListener('focusout', (ev) => {
+            if (tipTarget === ev.target) hideTip();
+        });
         if (topbar && typeof ResizeObserver === 'function') {
             const topSize = new ResizeObserver(() => {
                 if (topbar.offsetHeight) document.documentElement.style.setProperty('--topbar-h', `${topbar.offsetHeight}px`);
@@ -940,6 +947,7 @@
                 }
             }
         }
+        renderPvpAutoTeamSummary(slPvpBox, slPvpm?.autoTeamStatus);
         const fields = stageElements.get(host);
         const setText = (k, v) => {
             const el = fields[k];
@@ -2945,7 +2953,7 @@
     // data-config-group no HTML (fonte única), então renomear um título não quebra o filtro.
     const CONFIG_CARDS = ['presets', 'huntControl', 'hunt', 'capture', 'prey', 'buy', 'daily', 'autoEvents', 'team', 'trainer', 'econ', 'utilities', 'auction', 'sniper', 'lives', 'link'];
     const SETTINGS_SECTIONS = {
-        appearance: { label: 'Aparência', account: true, selectors: ['#settingsTheme', '#settingsAccent', '#settingsBackdrop'] },
+        appearance: { label: 'Aparência', account: true, selectors: ['#settingsTheme', '#settingsAccent', '#settingsLayoutArt', '#settingsBackdrop'] },
         display: { label: 'Exibição', selectors: ['#settingsDisplay', '#settingsLayouts'] },
         notifications: { label: 'Notificações', selectors: ['#settingsToast', '#soundCard', '#settingsBellOptions'] },
         'farm-alerts': { label: 'Alertas do farm', account: true, selectors: ['#settingsFarmAlerts'] },
@@ -3193,6 +3201,8 @@
         const lang = window.nexoI18n?.getLang?.() || 'pt-BR';
         document.querySelectorAll('[data-lang-pick]').forEach((b) => b.setAttribute('aria-checked', b.dataset.langPick === lang ? 'true' : 'false'));
         const theme = window.nexoIcons?.getTheme() || 'marinho';
+        const layoutArt = $('layoutArtSelect');
+        if (layoutArt) layoutArt.value = window.nexoIcons?.getLayoutArt() || 'theme';
         const accent = window.nexoIcons?.accountAccent?.(editingAccount()) || window.nexoIcons?.getAccent() || 'azul';
         document.querySelectorAll('[data-theme-pick]').forEach((b) => b.setAttribute('aria-checked', b.dataset.themePick === theme ? 'true' : 'false'));
         const fx = window.nexoIcons?.getFx?.() || 'on';
@@ -3235,13 +3245,27 @@
         }
         const notifOnly = Boolean(window.nexoIcons?.getAccentNotifOnly?.());
         const uiAccent = window.nexoIcons?.getUiAccent?.() || 'azul';
+        const customField = $('uiAccentCustomField');
+        if (customField) customField.hidden = !notifOnly || uiAccent !== 'custom';
+        const customColor = window.nexoIcons?.getUiAccentCustom?.();
+        if (customColor && $('uiAccentCustom')) {
+            $('uiAccentCustom').value = customColor;
+            $('uiAccentHex').textContent = customColor.toUpperCase();
+        }
+        const preview = $('appearancePreview');
+        if (preview) {
+            const account = editingAccount();
+            preview.dataset.accColor = notifOnly ? uiAccent : accent;
+            $('appearancePreviewIdentity').dataset.acc = account;
+            $('appearancePreviewIdentity').dataset.accColor = accent;
+            $('appearancePreviewNick').textContent = accountNick(account);
+        }
         if ($('chkAccentNotifOnly')) $('chkAccentNotifOnly').checked = notifOnly;
-        $('uiAccentBlock')?.classList.toggle('hidden', !notifOnly);
         $('btnAccentAll')?.classList.toggle('hidden', notifOnly);
         const interfaceAccentField = $('uiAccentSwatches');
         if (interfaceAccentField) {
-            interfaceAccentField.value = uiAccent;
-            interfaceAccentField.parentElement.dataset.accColor = uiAccent;
+            interfaceAccentField.value = notifOnly ? uiAccent : 'account';
+            interfaceAccentField.parentElement.dataset.accColor = notifOnly ? uiAccent : accent;
         }
         document.querySelectorAll('[data-hud-pos]').forEach((b) => b.setAttribute('aria-checked', b.dataset.hudPos === hudPos ? 'true' : 'false'));
         window.applyToastPosition?.();
@@ -3725,6 +3749,7 @@
                 delete box.dataset.sig;
             }
             const eventsList = box.querySelector('.wv-sum-events');
+            renderPvpAutoTeamSummary(content, pvpm?.autoTeamStatus);
             const accColor = window.nexoIcons?.accountIdentity?.(acc) || 'azul';
             const eventsSig = `${accColor}|${evFilter.join(',')}|${evs.map((e) => `${e.id}:${e.ts}`).join(',')}`;
             if (eventsList.dataset.sig !== eventsSig) {
@@ -4944,6 +4969,7 @@
         }));
         window.addEventListener('nexo:lang-change', () => syncMenuState());
         document.querySelectorAll('[data-theme-pick]').forEach((b) => b.addEventListener('click', () => { window.nexoIcons?.setTheme(b.dataset.themePick); syncMenuState(); }));
+        $('layoutArtSelect')?.addEventListener('change', (ev) => window.nexoIcons?.setLayoutArt(ev.target.value));
         document.querySelectorAll('[data-bg-pick]').forEach((b) => b.addEventListener('click', () => { window.nexoIcons?.setBackdrop?.(b.dataset.bgPick); syncMenuState(); }));
         for (const [id, key] of [['bgC1', 'c1'], ['bgC2', 'c2']]) {
             $(id)?.addEventListener('input', (ev) => window.nexoIcons?.setBackdropCustom?.({ [key]: ev.target.value }));
@@ -4986,8 +5012,17 @@
             syncMenuState();
         });
         $('uiAccentSwatches')?.addEventListener('change', (ev) => {
-            window.nexoIcons?.setUiAccent?.(ev.target.value);
+            const ni = window.nexoIcons;
+            if (ev.target.value === 'account') ni?.setAccentNotifOnly(false, editingAccount());
+            else {
+                ni?.setAccentNotifOnly(true, editingAccount());
+                ni?.setUiAccent(ev.target.value);
+            }
             applyAccountColors();
+            syncMenuState();
+        });
+        $('uiAccentCustom')?.addEventListener('change', (ev) => {
+            window.nexoIcons?.setUiAccentCustom(ev.target.value);
             syncMenuState();
         });
         document.querySelectorAll('[data-hud-pos]').forEach((b) => b.addEventListener('click', () => setHudPos(b.dataset.hudPos)));

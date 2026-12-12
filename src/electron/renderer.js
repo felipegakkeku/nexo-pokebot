@@ -1365,7 +1365,43 @@ function wireAccountTabDrag() {
     });
 }
 
+function renderPvpAutoTeamSummary(anchor, status) {
+    if (!anchor) return;
+    let section = anchor.nextElementSibling;
+    if (!section?.classList.contains('pvp-auto-team')) {
+        if (!status) return;
+        section = document.createElement('div');
+        section.className = 'pvp-auto-team';
+        section.dataset.monitorBlock = 'pvp';
+        anchor.after(section);
+    }
+    section.hidden = !status;
+    if (!status) return;
+    const t = (label) => window.nexoI18n?.t(label) || label;
+    const members = Array.isArray(status.members) ? status.members : [];
+    const label = ({
+        loading: 'Aguardando dados da arena',
+        catalog: 'Aguardando poder de arena',
+        empty: 'Sem Pokémon elegíveis',
+        pending: 'Escalação pendente',
+        confirmed: 'Escalação confirmada',
+    })[status.phase] || 'Aguardando dados da arena';
+    const rows = members.map((member) => `<li><span>${escapeHtml(member.name)}</span><b>${fmtNum(member.power)}</b></li>`).join('');
+    const signature = JSON.stringify([t(label), t('Detalhes'), t('Poder de arena'), rows]);
+    if (section.dataset.sig === signature) return;
+    section.dataset.sig = signature;
+    const open = Boolean(section.querySelector('details[open]'));
+    setHtml(section, `<span>${escapeHtml(t(label))}${members.length ? ` · ${members.length}` : ''}</span>${rows
+        ? `<details${open ? ' open' : ''}><summary>${escapeHtml(t('Detalhes'))}</summary><ol aria-label="${escapeHtml(t('Poder de arena'))}">${rows}</ol></details>` : ''}`);
+}
+
 function renderGridToolbar() {
+    const layoutSelect = $('compactGridLayout');
+    if (layoutSelect) {
+        layoutSelect.value = gridState.layout;
+        layoutSelect.hidden = viewMode !== 'grid';
+        $('compactGridLabel').hidden = layoutSelect.hidden;
+    }
     document.querySelectorAll('[data-grid-layout]').forEach((b) => {
         const active = b.dataset.gridLayout === gridState.layout;
         b.classList.toggle('active', active);
@@ -1588,6 +1624,7 @@ function renderPanelsGrid() {
                 }
             }
         }
+        renderPvpAutoTeamSummary(pvpBox, pvpm?.autoTeamStatus);
 
         const metricsApi = getMetricsApi();
         const m = metricsApi.normalizeAccountMetrics(st);
@@ -2316,15 +2353,25 @@ async function initSoundControls() {
 }
 
 function initGridControls() {
+    const changeGridLayout = (layout) => {
+        gridState.layout = layout;
+        gridState.max = 0;
+        saveGridState();
+        applyAccountTabOrder();
+        applyGridLayout();
+        applySummaryLayout();
+        renderGridToolbar();
+    };
+    $('compactGridLayout')?.addEventListener('change', (ev) => changeGridLayout(ev.target.value));
     // Os botões vivem na barra de janelas (#windowBar); #gridToolbar fica só como reserva de linha da grade.
     const onGridBarClick = (ev) => {
         const layoutBtn = ev.target.closest('[data-grid-layout]');
         const sumBtn = ev.target.closest('[data-grid-summary]');
         const showBtn = ev.target.closest('[data-grid-show]');
         if (layoutBtn) {
-            gridState.layout = layoutBtn.dataset.gridLayout;
-            gridState.max = 0;
+            changeGridLayout(layoutBtn.dataset.gridLayout);
             $('gridLayoutMenu')?.hidePopover?.();
+            return;
         } else if (sumBtn) {
             const nextDock = sumBtn.dataset.gridSummary;
             const bucket = getSlotSidebarBucket();
@@ -2474,6 +2521,7 @@ function setViewMode(mode) {
         b.setAttribute('aria-pressed', String(selected));
     });
     if ($('viewModeSelect')) $('viewModeSelect').value = mode;
+    if ($('compactViewSelect')) $('compactViewSelect').value = mode;
     applySplitDock();
     applyGridLayout();
     applySummaryLayout();
@@ -2957,8 +3005,16 @@ function renderTopTabsAndSlots() {
         const tabBtn = document.querySelector(`.acc-tab[data-acc="${acc}"]`);
         if (tabBtn) {
             tabBtn.classList.toggle('has-mode-warn', warns.length > 0);
-            const tabTitle = `Conta ${acc} · ${nick} · ${stLabel}`;
+            const t = (label) => window.nexoI18n?.t(label) || label;
+            const account = t(`Conta ${acc}`);
+            const pvpm = s?.gameIntel?.pvpMeta;
+            const queued = Boolean(pvpm?.monitor?.queued || pvpm?.rankIntel?.inQueue);
+            const pokemon = s?.activePokemon?.name;
+            const tabTitle = [account, nick === `Conta ${acc}` ? '' : nick, pokemon,
+                t(!stale && queued ? 'Na fila do PvP' : stLabel)].filter(Boolean).join(' · ');
             if (tabBtn.title !== tabTitle) tabBtn.title = tabTitle;
+            if (tabBtn.dataset.tip !== tabTitle) tabBtn.dataset.tip = tabTitle;
+            if (tabBtn.getAttribute('aria-label') !== tabTitle) tabBtn.setAttribute('aria-label', tabTitle);
         }
         const dot = $(`dot-${acc}`);
         setClass(dot, `acc-dot ${status}`);
@@ -7507,17 +7563,13 @@ function renderUpdateUi(st) {
     const notesEl = $('updatePopNotes');
     const btnInstall = $('btnUpdateInstall');
     const btnCheck = $('btnUpdateCheck');
-    const brandVer = document.querySelector('.brand-ver');
     const chkMainSync = $('chkMainSync');
     if (chkMainSync) {
         chkMainSync.checked = Boolean(st.mainSyncEnabled);
         chkMainSync.disabled = busy_(st) || Boolean(st.isGitRepo);
     }
 
-    const curVer = st.currentVersion || '1.0.17';
-    const shortCur = curVer.replace(/\.0$/, '');
-    if (brandVer) brandVer.textContent = `v${shortCur}`;
-    document.title = `Nexo PokeBot v${shortCur}`;
+    const curVer = st.currentVersion;
 
     const hasUpd = Boolean(st.hasUpdate);
     const busy = st.status === 'checking' || st.status === 'downloading' || st.status === 'extracting' || st.status === 'applying';
@@ -7532,7 +7584,7 @@ function renderUpdateUi(st) {
         setText(btn, 'Atualizar');
     }
 
-    setText(verTag, hasUpd ? `v${curVer} -> v${st.latestVersion}` : `v${curVer}`);
+    setText(verTag, [curVer, hasUpd ? st.latestVersion : ''].filter(Boolean).map((version) => `v${version}`).join(' → '));
     btnCheck.disabled = busy;
 
     if (st.status === 'checking') {
@@ -7598,7 +7650,7 @@ function renderUpdateUi(st) {
     } else {
         setText(title, 'Tudo atualizado');
         desc.textContent = st.checkedAt
-            ? `Você está na v${curVer} com as últimas mudanças.`
+            ? (curVer ? `Você está na v${curVer} com as últimas mudanças.` : 'Você está com as últimas mudanças.')
             : 'Clique em Verificar para buscar Releases e mudanças novas no GitHub.';
         progWrap.classList.add('hidden');
         btnInstall.classList.add('hidden');
@@ -8146,6 +8198,7 @@ function wireEvents() {
         btn.addEventListener('click', () => selectViewMode(btn.dataset.view));
     });
     $('viewModeSelect')?.addEventListener('change', (ev) => selectViewMode(ev.target.value));
+    $('compactViewSelect')?.addEventListener('change', (ev) => selectViewMode(ev.target.value));
     $('btnOrganizeCards')?.addEventListener('click', (ev) => {
         const editing = document.body.classList.toggle('organizing-cards');
         ev.currentTarget.setAttribute('aria-pressed', String(editing));

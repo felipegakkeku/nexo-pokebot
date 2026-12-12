@@ -2554,6 +2554,12 @@ body:has(#activityDock) .toast-stack.pos-top-center {
 :root[data-accent="terracota"], [data-acc-color="terracota"], .accent-sw[data-accent-pick="terracota"] { --p-fill: #873f32; --p-hi: #da7659; --p-deep: #623126; --p-text: #ffd3bd; }
 :root[data-accent="marfim"], [data-acc-color="marfim"], .accent-sw[data-accent-pick="marfim"] { --p-fill: #645843; --p-hi: #ebdfc7; --p-deep: #494033; --p-text: #fff5e6; }
 :root[data-accent="oliva"], [data-acc-color="oliva"], .accent-sw[data-accent-pick="oliva"] { --p-fill: #586127; --p-hi: #b1bf66; --p-deep: #41491d; --p-text: #e9efbc; }
+:root[data-accent="custom"], [data-acc-color="custom"] {
+  --p-hi: var(--ui-accent-custom);
+  --p-fill: color-mix(in srgb, var(--p-hi) 45%, black);
+  --p-deep: color-mix(in srgb, var(--p-hi) 28%, black);
+  --p-text: color-mix(in srgb, var(--p-hi) 48%, white);
+}
 :root[data-accent] { --accent: var(--p-fill); --accent-hi: var(--p-hi); --accent-deep: var(--p-deep); --accent-text: var(--p-text); }
 [data-acc-color] { --acc-c: var(--p-hi); --acc-fill: var(--p-fill); --acc-deep: var(--p-deep); --acc-text: var(--p-text); }
 .accent-sw[data-accent-pick], .accent-sw[data-ui-accent-pick] { background: var(--p-hi); }
@@ -3645,6 +3651,47 @@ body.mh-compact .mh-status-pill { grid-column: 3 / 5; }
   background: var(--p-hi);
   pointer-events: none;
 }
+.accent-custom-field:not([hidden]) { display: flex; align-items: center; gap: 8px; }
+.appearance-preview {
+  display: grid;
+  gap: 5px;
+  padding: 7px;
+  max-width: 390px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg-deep);
+}
+.appearance-preview-head, .appearance-preview-card {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+  background: var(--card);
+  border: 1px solid color-mix(in srgb, var(--acc-c) 36%, var(--border));
+  font-size: var(--fs-sm);
+}
+.appearance-preview-badge { display: flex; align-items: center; min-width: 0; color: var(--acc-text); }
+.appearance-preview-badge b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.appearance-preview-badge::before {
+  content: '';
+  width: 13px;
+  height: 13px;
+  margin-inline-end: 5px;
+  flex: none;
+  background: var(--acc-c);
+  mask: var(--account-crest, none) center / contain no-repeat;
+}
+.appearance-preview-action { margin-inline-start: auto; padding: 3px 6px; white-space: nowrap; color: var(--text-strong); background: var(--acc-fill); }
+.appearance-preview-card > span { margin-inline-start: auto; color: var(--muted); font-size: var(--fs-xs); }
+.appearance-preview-card > i { width: 24%; height: 5px; background: linear-gradient(90deg, var(--acc-c) 68%, var(--input) 68%); }
+.layout-art-preview { width: min(100%, 390px); height: 30px; border: 1px solid var(--border); background: var(--layout-strip, none) center / cover var(--card); }
+#layoutArtSelect { width: min(100%, 228px); min-height: 34px; }
+#hubTopbar:not([data-compact]) .compact-view-controls { display: none; }
+.pvp-auto-team:not([hidden]) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 8px; color: var(--muted); font-size: var(--fs-xs); padding: 3px 6px; }
+.pvp-auto-team details { flex-grow: 1; }
+.pvp-auto-team summary { color: var(--accent-text); cursor: pointer; }
+.pvp-auto-team ol { margin: 4px 0 0; padding-inline-start: 22px; }
+.pvp-auto-team li b { margin-inline-start: 6px; color: var(--text); }
 
 /* ===== Arrastar cards para mudar a ordem ===== */
 .card-grip { cursor: grab; }

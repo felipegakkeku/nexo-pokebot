@@ -9305,6 +9305,8 @@ export function createHeadlessController(options = {}) {
                 pvpMeta: {
                     monitor: pvpMonitorIntel,
                     rankIntel: pvpRankIntel,
+                    autoTeamStatus: config.pvpAutoTeam && !config.economyPingOnly
+                        ? tracker.pvp?.autoTeamStatus ?? { phase: 'loading', members: [] } : null,
                 },
                 raidDetail: {
                     enrolled: Boolean(raidRaw?.eu?.inscrito ?? raidRaw?.inscrito),
@@ -9400,6 +9402,8 @@ export function createHeadlessController(options = {}) {
                     team: pvpTeam,
                     savedTeamIds: Array.isArray(tracker.pvp?.time) ? tracker.pvp.time : null,
                     autoTeamEnabled: Boolean(config.pvpAutoTeam),
+                    autoTeamStatus: config.pvpAutoTeam && !config.economyPingOnly
+                        ? tracker.pvp?.autoTeamStatus ?? { phase: 'loading', members: [] } : null,
                     casas: tracker.pvp?.casas ?? state?.pvp?.casas ?? state?.pvpFormacao?.casas ?? {},
                     rankIntel: pvpRankIntel,
                     monitor: pvpMonitorIntel,

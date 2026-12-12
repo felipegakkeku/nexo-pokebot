@@ -295,17 +295,18 @@
   image-rendering: pixelated;
 }
 
-:root { --layout-strip: url("wallpapers/layout/marinho.webp"); }
-:root[data-theme="grafite"] { --layout-strip: url("wallpapers/layout/grafite.webp"); }
-:root[data-theme="oled"] { --layout-strip: url("wallpapers/layout/oled.webp"); }
-:root[data-theme="contraste"] { --layout-strip: url("wallpapers/layout/contraste.webp"); }
-:root[data-theme="indigo"] { --layout-strip: url("wallpapers/layout/indigo.webp"); }
-:root[data-theme="floresta"] { --layout-strip: url("wallpapers/layout/floresta.webp"); }
-:root[data-theme="cobre"] { --layout-strip: url("wallpapers/layout/cobre.webp"); }
-:root[data-theme="meia-noite"] { --layout-strip: url("wallpapers/layout/meia-noite.webp"); }
-:root[data-theme="vulcao"] { --layout-strip: url("wallpapers/layout/vulcao.webp"); }
-:root[data-theme="abissal"] { --layout-strip: url("wallpapers/layout/abissal.webp"); }
-:root[data-theme="eclipse"] { --layout-strip: url("wallpapers/layout/eclipse.webp"); }
+:root, :root[data-layout-art="marinho"] { --layout-strip: url("wallpapers/layout/marinho.webp"); }
+:root[data-layout-art="plain"] { --layout-strip: none; }
+:root:is([data-layout-art="grafite"], [data-theme="grafite"]:not([data-layout-art])) { --layout-strip: url("wallpapers/layout/grafite.webp"); }
+:root:is([data-layout-art="oled"], [data-theme="oled"]:not([data-layout-art])) { --layout-strip: url("wallpapers/layout/oled.webp"); }
+:root:is([data-layout-art="contraste"], [data-theme="contraste"]:not([data-layout-art])) { --layout-strip: url("wallpapers/layout/contraste.webp"); }
+:root:is([data-layout-art="indigo"], [data-theme="indigo"]:not([data-layout-art])) { --layout-strip: url("wallpapers/layout/indigo.webp"); }
+:root:is([data-layout-art="floresta"], [data-theme="floresta"]:not([data-layout-art])) { --layout-strip: url("wallpapers/layout/floresta.webp"); }
+:root:is([data-layout-art="cobre"], [data-theme="cobre"]:not([data-layout-art])) { --layout-strip: url("wallpapers/layout/cobre.webp"); }
+:root:is([data-layout-art="meia-noite"], [data-theme="meia-noite"]:not([data-layout-art])) { --layout-strip: url("wallpapers/layout/meia-noite.webp"); }
+:root:is([data-layout-art="vulcao"], [data-theme="vulcao"]:not([data-layout-art])) { --layout-strip: url("wallpapers/layout/vulcao.webp"); }
+:root:is([data-layout-art="abissal"], [data-theme="abissal"]:not([data-layout-art])) { --layout-strip: url("wallpapers/layout/abissal.webp"); }
+:root:is([data-layout-art="eclipse"], [data-theme="eclipse"]:not([data-layout-art])) { --layout-strip: url("wallpapers/layout/eclipse.webp"); }
 
 :root:not([data-fx="off"]) .window-bar {
   background:
@@ -314,7 +315,7 @@
   border-block-end-color: color-mix(in srgb, var(--frame-tint, var(--accent)) 23%, var(--border));
   image-rendering: pixelated;
 }
-:root:not([data-fx="off"])[data-theme="contraste"] .window-bar {
+:root:not([data-fx="off"]):is([data-layout-art="contraste"], [data-theme="contraste"]:not([data-layout-art])) .window-bar {
   background-color: color-mix(in srgb, var(--accent) 32%, var(--bg-deep));
   background-blend-mode: normal, luminosity;
 }

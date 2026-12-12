@@ -926,7 +926,7 @@ export function selectStrongestPvpTeam(pokemons = [], speciesCatalog = null, cur
         const spId = Number(pk.speciesId ?? pk.pokeId ?? 0) || 0;
         const esp = lookupSpeciesFromCatalog(speciesCatalog, spId);
         const power = estimatePokemonPvpPower(pk, speciesCatalog);
-        if (power === null) return { pokemonIds: [], casas: {}, members: [], totalPower: 0 };
+        if (power === null) return { pokemonIds: [], casas: {}, members: [], totalPower: 0, waitingForPower: true };
         const level = Math.max(1, Number(pk.level ?? pk.nivel ?? 1) || 1);
         scored.push({
             id: pk.id,
@@ -997,8 +997,11 @@ export function evaluateAutoPvpTeam({
     if (!state || config?.pvpAutoTeam !== true || config?.economyPingOnly === true) {
         return { actions: [], logs: [] };
     }
-    if (pvp) pvp.autoTeamReady = false;
     if (!pvp?.timeLoaded) {
+        if (pvp) {
+            pvp.autoTeamReady = false;
+            pvp.autoTeamStatus = { phase: 'loading', members: [] };
+        }
         if (nowMs - Number(tracker.lastPvpAutoTeamInfoAt || 0) >= PVP_AUTO_TEAM_INFO_RETRY_MS) {
             tracker.lastPvpAutoTeamInfoAt = nowMs;
             if (pvp) {
@@ -1012,10 +1015,16 @@ export function evaluateAutoPvpTeam({
     if (pvp.na) {
         return { actions: [], logs: [] };
     }
+    pvp.autoTeamReady = false;
     const pokemons = Array.isArray(state.pokemons) ? state.pokemons : [];
     const curCasas = pvp.casas && typeof pvp.casas === 'object' ? pvp.casas : (state?.pvp?.casas || {});
     const best = selectStrongestPvpTeam(pokemons, speciesCatalog, curCasas, PVP_AUTO_TEAM_SIZE);
-    if (best.pokemonIds.length === 0) return { actions: [], logs: [] };
+    if (best.pokemonIds.length === 0) {
+        pvp.autoTeamStatus = { phase: best.waitingForPower ? 'catalog' : 'empty', members: [] };
+        return { actions: [], logs: [] };
+    }
+    const proposed = best.members.map(({ id, name, power }) => ({ id, name, power }));
+    pvp.autoTeamStatus = { phase: 'pending', members: proposed };
 
     const eligibleById = new Map();
     for (const pk of pokemons) {
@@ -1029,6 +1038,7 @@ export function evaluateAutoPvpTeam({
         && curIds.every((id) => bestSet.has(id));
     if (sameTeam) {
         pvp.autoTeamReady = true;
+        pvp.autoTeamStatus = { phase: 'confirmed', members: proposed };
         return { actions: [], logs: [] };
     }
 
@@ -1037,6 +1047,12 @@ export function evaluateAutoPvpTeam({
         || curIds.length !== curValid.length || new Set(curIds).size !== curIds.length;
     if (!missingOrStale && best.totalPower <= curPower) {
         pvp.autoTeamReady = true;
+        const members = curValid.map((id) => {
+            const pk = eligibleById.get(id);
+            const esp = lookupSpeciesFromCatalog(speciesCatalog, pk.speciesId ?? pk.pokeId);
+            return { id: pk.id, name: pk.apelido || pk.nome || pk.name || esp?.name || `#${id}`, power: estimatePokemonPvpPower(pk, speciesCatalog) };
+        }).sort((a, b) => b.power - a.power);
+        pvp.autoTeamStatus = { phase: 'confirmed', members };
         return { actions: [], logs: [] };
     }
 

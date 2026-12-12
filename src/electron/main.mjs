@@ -3143,7 +3143,7 @@ async function createMainWindow() {
         show: false,
         autoHideMenuBar: true,
         backgroundColor: windowBackground(), // --bg do tema salvo (padrão marinho: #0c1420): sem flash de outra cor ao abrir
-        title: `Nexo PokeBot v${installedVersion}`,
+        title: 'Nexo PokeBot',
         ...(icon ? { icon } : {}),
         webPreferences: {
             webviewTag: true,

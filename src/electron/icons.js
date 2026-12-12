@@ -17,6 +17,13 @@
         try { return localStorage.getItem(k) || fallback; } catch { return fallback; }
     };
     const theme = read('nexo.theme', 'marinho');
+    function applyLayoutArt(value) {
+        const choice = THEMES.includes(value) || value === 'plain' ? value : 'theme';
+        if (choice === 'theme') delete root.dataset.layoutArt;
+        else root.dataset.layoutArt = choice;
+        return choice;
+    }
+    applyLayoutArt(read('nexo.layoutArt', 'theme'));
     // Cenário do Pokémon desativado nos cards (limpa preferências antigas salvas)
     root.dataset.habitatStyle = 'off';
     const accent = read('nexo.accent', 'azul');
@@ -1878,8 +1885,7 @@
     }
     let accMap = readAccMap();
     function paintAccent(a) {
-        if (!a || a === 'azul') delete root.dataset.accent;
-        else root.dataset.accent = a;
+        root.dataset.accent = a || 'azul';
     }
     paintAccent(accMap['1']);
 
@@ -2045,25 +2051,39 @@
     let accentNotifOnly = read('nexo.accentNotifOnly', '0') === '1';
     const readUiAccent = () => {
         const saved = read('nexo.uiAccent', '');
-        return ACCENTS.includes(saved) ? saved : (accMap['1'] || 'azul');
+        return ACCENTS.includes(saved) || saved === 'custom' ? saved : (accMap['1'] || 'azul');
     };
     let uiAccent = readUiAccent();
+    const validUiAccentHex = (color) => /^#[0-9a-f]{6}$/i.test(color);
+    const readUiAccentCustom = () => {
+        const saved = read('nexo.uiAccentCustom', '');
+        return validUiAccentHex(saved) ? saved : '#22c6e3';
+    };
+    let uiAccentCustom = readUiAccentCustom();
+    root.style.setProperty('--ui-accent-custom', uiAccentCustom);
+    if (accentNotifOnly) paintAccent(uiAccent);
     const getAccentNotifOnly = () => accentNotifOnly;
     const getUiAccent = () => uiAccent;
     const accountUiAccent = (acc) => (accentNotifOnly ? uiAccent : accountAccent(acc));
     function setAccentNotifOnly(on, fallbackAcc = 1) {
         accentNotifOnly = Boolean(on);
         try { localStorage.setItem('nexo.accentNotifOnly', accentNotifOnly ? '1' : '0'); } catch { /* ignore */ }
-        if (accentNotifOnly && !ACCENTS.includes(read('nexo.uiAccent', ''))) {
+        if (accentNotifOnly && !read('nexo.uiAccent', '')) {
             uiAccent = accountAccent(fallbackAcc);
             try { localStorage.setItem('nexo.uiAccent', uiAccent); } catch { /* ignore */ }
         }
         applyAccountAccent(fallbackAcc);
     }
     function setUiAccent(next) {
-        uiAccent = ACCENTS.includes(next) ? next : 'azul';
+        uiAccent = ACCENTS.includes(next) || next === 'custom' ? next : 'azul';
         try { localStorage.setItem('nexo.uiAccent', uiAccent); } catch { /* ignore */ }
         if (accentNotifOnly) paintAccent(uiAccent);
+    }
+    function setUiAccentCustom(color) {
+        if (!validUiAccentHex(color)) return;
+        uiAccentCustom = color;
+        root.style.setProperty('--ui-accent-custom', uiAccentCustom);
+        try { localStorage.setItem('nexo.uiAccentCustom', color); } catch { /* ignore */ }
     }
     // Cor de identidade da conta em notificações e atividades: nunca repete entre contas, mesmo com "mesma cor para todas".
     // Passada 1 reserva a cor explícita de quem não colidiu ainda (evita roubar a escolha da Conta 3 quando 1 e 2 repetem);
@@ -2103,10 +2123,16 @@
     window.nexoIcons = {
         icon, hydrate, setTheme, setAccent, THEMES, ACCENTS,
         getTheme: () => root.dataset.theme || 'marinho',
+        getLayoutArt: () => root.dataset.layoutArt || 'theme',
+        setLayoutArt: (value) => {
+            const choice = applyLayoutArt(value);
+            try { localStorage.setItem('nexo.layoutArt', choice); } catch { /* ignore */ }
+        },
         getAccent: () => root.dataset.accent || 'azul',
         accountAccent, accountUiAccent, accountIdentity, setAccountAccent, applyAccountAccent,
         getAccountCrest, setAccountCrest,
         getAccentNotifOnly, setAccentNotifOnly, getUiAccent, setUiAccent,
+        getUiAccentCustom: () => uiAccentCustom, setUiAccentCustom,
         BACKDROPS, setBackdrop, setBackdropCustom, setBackdropIntensity,
         FX_MODES, setFx, getFx: () => root.dataset.fx || 'on',
         FONT_MODES, setFont, getFont: () => root.dataset.font || 'pixel',
@@ -2124,6 +2150,11 @@
 
     // Outras janelas (pop-out e mini-HUD) acompanham a troca de tema e cores
     window.addEventListener('storage', (ev) => {
+        if (ev.key === 'nexo.layoutArt') applyLayoutArt(ev.newValue);
+        if (ev.key === 'nexo.uiAccentCustom') {
+            uiAccentCustom = readUiAccentCustom();
+            root.style.setProperty('--ui-accent-custom', uiAccentCustom);
+        }
         if (ev.key === 'nexo.crestByAcc') loadCrests();
         if (ev.key === 'nexo.theme') {
             applyThemeDom(ev.newValue || 'marinho');

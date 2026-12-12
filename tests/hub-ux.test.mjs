@@ -941,6 +941,15 @@ test('Aparência altera o tema do Hub e cor de destaque se aplica apenas à cont
     assert.equal(window.nexoIcons.getUiAccent(), 'lavanda');
     assert.equal(element('#uiAccentSwatches').parentElement.dataset.accColor, 'lavanda');
     assert.equal(window.nexoIcons.accountAccent(2), 'petroleo');
+    await change('#layoutArtSelect', 'floresta');
+    await click('[data-theme-pick="abissal"]');
+    assert.equal(window.document.documentElement.dataset.layoutArt, 'floresta');
+    await change('#uiAccentSwatches', 'custom');
+    await change('#uiAccentCustom', '#ed7a42');
+    assert.equal(window.document.documentElement.dataset.accent, 'custom');
+    assert.equal(window.document.documentElement.style.getPropertyValue('--ui-accent-custom'), '#ed7a42');
+    assert.equal(element('#appearancePreview').dataset.accColor, 'custom');
+    assert.equal(element('#appearancePreviewIdentity').dataset.accColor, 'petroleo');
 });
 
 test('Exibir dados controla os KPIs nas telas das contas e guarda a preferência', async (t) => {
@@ -968,7 +977,7 @@ test('Exibir dados controla os KPIs nas telas das contas e guarda a preferência
 });
 
 test('a barra superior alterna o modo compacto e mantém os controles e a conta selecionável', async (t) => {
-    const { window, element, click } = await mountHub(t);
+    const { window, element, click, change } = await mountHub(t);
     const toggle = '#btnToggleTopbarCompact';
     const bar = element('#hubTopbar');
     assert.equal(bar.hasAttribute('data-compact'), false);
@@ -979,6 +988,12 @@ test('a barra superior alterna o modo compacto e mantém os controles e a conta 
     assert.equal(element(toggle).getAttribute('aria-pressed'), 'true');
     assert.equal(element(toggle).title, 'Expandir barra superior');
     assert.equal(window.localStorage.getItem('nexo.topCompact'), 'true');
+    await click('#btnMore');
+    await change('#compactViewSelect', 'grid');
+    await click('#btnMore');
+    await change('#compactGridLayout', 'cols');
+    assert.equal(element('[data-grid-layout="cols"]').getAttribute('aria-pressed'), 'true');
+    await change('#compactViewSelect', 'split');
     await click('.acc-tab[data-acc="2"]');
     assert.equal(element('.acc-tab[data-acc="2"]').getAttribute('aria-pressed'), 'true');
     await click('#btnSettings');
@@ -1043,6 +1058,9 @@ test('a barra de PvP fica fixa no resumo, atualiza a fila sem sumir e pode ser o
     assert.match(strip.textContent, /diamante.*1\.759 PR.*Fora da fila/s);
     assert.doesNotMatch(strip.textContent, /sem partidas/);
     assert.equal(strip.querySelector('.pvp-row'), null);
+    snapshots[1].gameIntel.pvpMeta.autoTeamStatus = { phase: 'confirmed', members: [{ id: 1, name: 'Charizard', power: 2580 }] };
+    await waitFor(() => summary.querySelector('.pvp-auto-team summary'), 'detalhes da escalação');
+    assert.match(summary.querySelector('.pvp-auto-team').textContent, /Escalação confirmada.*Charizard.*2\.580/s);
 
     snapshots[1].gameIntel.pvpMeta.rankIntel.inQueue = true;
     await waitFor(() => /Na fila/.test(summary.querySelector('.wv-sum-pvp')?.textContent || ''), 'status atualizado ao entrar na fila');
