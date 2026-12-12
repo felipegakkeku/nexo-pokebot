@@ -2800,9 +2800,9 @@ kbd {
 .bell-cfg-sec > b { font-size: var(--fs-md); }
 .bell-cfg-grid { display: flex; flex-wrap: wrap; gap: 5px; }
 .acc-notif {
-  position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; z-index: var(--z-base);
+  position: absolute; top: 2px; right: 2px; min-width: 15px; height: 15px; padding: 0 4px; z-index: var(--z-base);
   border-radius: var(--r-pill); background: var(--amber); color: var(--ink-on-gold);
-  font-size: var(--fs-xs); font-weight: 700; line-height: 16px; text-align: center; box-shadow: 0 0 0 2px var(--bg-elev); pointer-events: none;
+  font-size: var(--fs-xs); font-weight: 700; line-height: 15px; text-align: center; box-shadow: 0 0 0 1px var(--bg-elev); pointer-events: none;
 }
 
 /* ===== S15: números grandes ===== */
