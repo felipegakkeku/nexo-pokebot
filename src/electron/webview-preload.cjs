@@ -72,9 +72,19 @@ const MAIN_WORLD_HOOK = `(() => {
             sock.addEventListener('message', (ev) => {
                 if (typeof ev.data !== 'string' || !ev.data.startsWith('{')) return;
                 const typeMatch = ev.data.match(/"t"\\s*:\\s*"([^"]+)"/);
-                if (!typeMatch || !PB_WS_TYPES.has(typeMatch[1])) return;
+                if (typeMatch && PB_WS_TYPES.has(typeMatch[1])) {
                 window.postMessage({ __pbHub: 'ws-frame', data: ev.data }, '*');
-            });
+            }
+            if (ev.data.includes('mktSorteio') && ev.data.includes('fim')) {
+                try {
+                    const parsed = JSON.parse(ev.data);
+                    const hasEnd = (o) => o && (o.t === 'mktSorteio' || o.k === 'mktSorteio') && o.fase === 'fim';
+                    if (hasEnd(parsed) || (Array.isArray(parsed?.eventos) && parsed.eventos.some(hasEnd))) {
+                        scheduleCloseMarketLottery();
+                    }
+                } catch {}
+            }
+        });
             if (window.__pbNeedCampoFeed !== false && sock.readyState === 1) {
                 try {
                     origSend.call(sock, JSON.stringify({ t: 'cliente.economia', ativo: false }));
@@ -143,6 +153,28 @@ const MAIN_WORLD_HOOK = `(() => {
         applyHideMarketLottery();
     };
     applyHideMarketLottery();
+
+    let smkCloseTimer = null;
+    const closeMarketLotteryWindow = () => {
+        try {
+            const nodes = document.querySelectorAll('#smk, .smk, .smk-janela');
+            for (const root of nodes) {
+                const closeBtn = root.querySelector('button, .fechar, .close, [data-close], [aria-label*="fechar" i]');
+                if (closeBtn && typeof closeBtn.click === 'function') {
+                    closeBtn.click();
+                } else {
+                    root.style.display = 'none';
+                }
+            }
+        } catch {}
+    };
+    const scheduleCloseMarketLottery = () => {
+        if (smkCloseTimer) clearTimeout(smkCloseTimer);
+        smkCloseTimer = setTimeout(() => {
+            smkCloseTimer = null;
+            closeMarketLotteryWindow();
+        }, 1200);
+    };
 
     window.__pbGameVolume = 1;
     const pbTrackedMedia = new Set();
