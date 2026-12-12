@@ -196,7 +196,7 @@
               <label class="habitat-setting">Efeitos visuais
                 <select id="fxMode" title="Brilhos, bordas, camadas dos fundos e animações. Desligados deixa o visual simples e mais leve.">
                   <option value="on">Ligados · brilhos e animações lentas</option>
-                  <option value="lite">Reduzidos · camadas sem animação</option>
+                  <option value="lite">Reduzidos · brilho nas molduras</option>
                   <option value="off">Desligados · visual simples</option>
                 </select>
               </label>
@@ -233,33 +233,35 @@
             </div>
             <div class="menu-sec hidden" id="settingsAccent">
               <div class="menu-label accent-acc-label">Cor da <b id="accentAccName">Conta 1</b><button type="button" class="link-btn" id="btnAccentAll" title="Aplica esta cor a todas as contas">Usar em todas</button></div>
-              <div class="swatch-row" id="accentSwatches" role="radiogroup" aria-label="Cor de destaque da conta">
-                <button type="button" class="swatch accent-sw" data-accent-pick="azul" role="radio" title="Azul" aria-label="Destaque azul"></button>
-                <button type="button" class="swatch accent-sw" data-accent-pick="ciano" role="radio" title="Ciano" aria-label="Destaque ciano"></button>
-                <button type="button" class="swatch accent-sw" data-accent-pick="violeta" role="radio" title="Violeta" aria-label="Destaque violeta"></button>
-                <button type="button" class="swatch accent-sw" data-accent-pick="rosa" role="radio" title="Rosa" aria-label="Destaque rosa"></button>
-                <button type="button" class="swatch accent-sw" data-accent-pick="esmeralda" role="radio" title="Esmeralda" aria-label="Destaque esmeralda"></button>
-                <button type="button" class="swatch accent-sw" data-accent-pick="laranja" role="radio" title="Laranja" aria-label="Destaque laranja"></button>
-                <button type="button" class="swatch accent-sw" data-accent-pick="vermelho" role="radio" title="Vermelho" aria-label="Destaque vermelho"></button>
-                <button type="button" class="swatch accent-sw" data-accent-pick="amarelo" role="radio" title="Amarelo" aria-label="Destaque amarelo"></button>
-                <button type="button" class="swatch accent-sw" data-accent-pick="lima" role="radio" title="Lima" aria-label="Destaque lima"></button>
-                <button type="button" class="swatch accent-sw" data-accent-pick="turquesa" role="radio" title="Turquesa" aria-label="Destaque turquesa"></button>
-                <button type="button" class="swatch accent-sw" data-accent-pick="magenta" role="radio" title="Magenta" aria-label="Destaque magenta"></button>
-                <button type="button" class="swatch accent-sw" data-accent-pick="ardosia" role="radio" title="Ardósia" aria-label="Destaque ardósia"></button>
-                <button type="button" class="swatch accent-sw" data-accent-pick="petroleo" role="radio" title="Petróleo" aria-label="Petróleo"></button>
-                <button type="button" class="swatch accent-sw" data-accent-pick="safira" role="radio" title="Safira" aria-label="Safira"></button>
-                <button type="button" class="swatch accent-sw" data-accent-pick="lavanda" role="radio" title="Lavanda" aria-label="Lavanda"></button>
-                <button type="button" class="swatch accent-sw" data-accent-pick="rubi" role="radio" title="Rubi" aria-label="Rubi"></button>
-                <button type="button" class="swatch accent-sw" data-accent-pick="coral" role="radio" title="Coral" aria-label="Coral"></button>
-                <button type="button" class="swatch accent-sw" data-accent-pick="ambar" role="radio" title="Âmbar" aria-label="Âmbar"></button>
-                <button type="button" class="swatch accent-sw" data-accent-pick="salvia" role="radio" title="Sálvia" aria-label="Sálvia"></button>
-                <button type="button" class="swatch accent-sw" data-accent-pick="prata" role="radio" title="Prata" aria-label="Prata"></button>
-                <button type="button" class="swatch accent-sw" data-accent-pick="gelo" role="radio" title="Azul-gelo" aria-label="Azul-gelo"></button>
-                <button type="button" class="swatch accent-sw" data-accent-pick="menta" role="radio" title="Menta" aria-label="Menta"></button>
-                <button type="button" class="swatch accent-sw" data-accent-pick="ameixa" role="radio" title="Ameixa" aria-label="Ameixa"></button>
-                <button type="button" class="swatch accent-sw" data-accent-pick="terracota" role="radio" title="Terracota" aria-label="Terracota"></button>
-                <button type="button" class="swatch accent-sw" data-accent-pick="marfim" role="radio" title="Marfim" aria-label="Marfim"></button>
-                <button type="button" class="swatch accent-sw" data-accent-pick="oliva" role="radio" title="Oliva" aria-label="Oliva"></button>
+              <div class="accent-select-field">
+                <select id="accentSwatches" aria-label="Cor de destaque da conta">
+                  <option value="azul">Azul</option>
+                  <option value="ciano">Ciano</option>
+                  <option value="violeta">Violeta</option>
+                  <option value="rosa">Rosa</option>
+                  <option value="esmeralda">Esmeralda</option>
+                  <option value="laranja">Laranja</option>
+                  <option value="vermelho">Vermelho</option>
+                  <option value="amarelo">Amarelo</option>
+                  <option value="lima">Lima</option>
+                  <option value="turquesa">Turquesa</option>
+                  <option value="magenta">Magenta</option>
+                  <option value="ardosia">Ardósia</option>
+                  <option value="petroleo">Petróleo</option>
+                  <option value="safira">Safira</option>
+                  <option value="lavanda">Lavanda</option>
+                  <option value="rubi">Rubi</option>
+                  <option value="coral">Coral</option>
+                  <option value="ambar">Âmbar</option>
+                  <option value="salvia">Sálvia</option>
+                  <option value="prata">Prata</option>
+                  <option value="gelo">Azul-gelo</option>
+                  <option value="menta">Menta</option>
+                  <option value="ameixa">Ameixa</option>
+                  <option value="terracota">Terracota</option>
+                  <option value="marfim">Marfim</option>
+                  <option value="oliva">Oliva</option>
+                </select>
               </div>
               <div class="menu-label" id="accountCrestLabel">Brasão da conta</div>
               <div class="swatch-row" id="accountCrests" role="radiogroup" aria-labelledby="accountCrestLabel">
@@ -283,33 +285,35 @@
               </label>
               <div class="ui-accent-block hidden" id="uiAccentBlock">
                 <div class="menu-label">Cor de destaque da interface</div>
-                <div class="swatch-row" id="uiAccentSwatches" role="radiogroup" aria-label="Cor de destaque da interface">
-                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="azul" data-acc-color="azul" role="radio" title="Azul" aria-label="Destaque azul"></button>
-                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="ciano" data-acc-color="ciano" role="radio" title="Ciano" aria-label="Destaque ciano"></button>
-                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="violeta" data-acc-color="violeta" role="radio" title="Violeta" aria-label="Destaque violeta"></button>
-                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="rosa" data-acc-color="rosa" role="radio" title="Rosa" aria-label="Destaque rosa"></button>
-                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="esmeralda" data-acc-color="esmeralda" role="radio" title="Esmeralda" aria-label="Destaque esmeralda"></button>
-                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="laranja" data-acc-color="laranja" role="radio" title="Laranja" aria-label="Destaque laranja"></button>
-                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="vermelho" data-acc-color="vermelho" role="radio" title="Vermelho" aria-label="Destaque vermelho"></button>
-                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="amarelo" data-acc-color="amarelo" role="radio" title="Amarelo" aria-label="Destaque amarelo"></button>
-                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="lima" data-acc-color="lima" role="radio" title="Lima" aria-label="Destaque lima"></button>
-                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="turquesa" data-acc-color="turquesa" role="radio" title="Turquesa" aria-label="Destaque turquesa"></button>
-                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="magenta" data-acc-color="magenta" role="radio" title="Magenta" aria-label="Destaque magenta"></button>
-                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="ardosia" data-acc-color="ardosia" role="radio" title="Ardósia" aria-label="Destaque ardósia"></button>
-                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="petroleo" data-acc-color="petroleo" role="radio" title="Petróleo" aria-label="Petróleo"></button>
-                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="safira" data-acc-color="safira" role="radio" title="Safira" aria-label="Safira"></button>
-                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="lavanda" data-acc-color="lavanda" role="radio" title="Lavanda" aria-label="Lavanda"></button>
-                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="rubi" data-acc-color="rubi" role="radio" title="Rubi" aria-label="Rubi"></button>
-                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="coral" data-acc-color="coral" role="radio" title="Coral" aria-label="Coral"></button>
-                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="ambar" data-acc-color="ambar" role="radio" title="Âmbar" aria-label="Âmbar"></button>
-                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="salvia" data-acc-color="salvia" role="radio" title="Sálvia" aria-label="Sálvia"></button>
-                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="prata" data-acc-color="prata" role="radio" title="Prata" aria-label="Prata"></button>
-                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="gelo" data-acc-color="gelo" role="radio" title="Azul-gelo" aria-label="Azul-gelo"></button>
-                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="menta" data-acc-color="menta" role="radio" title="Menta" aria-label="Menta"></button>
-                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="ameixa" data-acc-color="ameixa" role="radio" title="Ameixa" aria-label="Ameixa"></button>
-                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="terracota" data-acc-color="terracota" role="radio" title="Terracota" aria-label="Terracota"></button>
-                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="marfim" data-acc-color="marfim" role="radio" title="Marfim" aria-label="Marfim"></button>
-                  <button type="button" class="swatch accent-sw" data-ui-accent-pick="oliva" data-acc-color="oliva" role="radio" title="Oliva" aria-label="Oliva"></button>
+                <div class="accent-select-field">
+                  <select id="uiAccentSwatches" aria-label="Cor de destaque da interface">
+                    <option value="azul">Azul</option>
+                    <option value="ciano">Ciano</option>
+                    <option value="violeta">Violeta</option>
+                    <option value="rosa">Rosa</option>
+                    <option value="esmeralda">Esmeralda</option>
+                    <option value="laranja">Laranja</option>
+                    <option value="vermelho">Vermelho</option>
+                    <option value="amarelo">Amarelo</option>
+                    <option value="lima">Lima</option>
+                    <option value="turquesa">Turquesa</option>
+                    <option value="magenta">Magenta</option>
+                    <option value="ardosia">Ardósia</option>
+                    <option value="petroleo">Petróleo</option>
+                    <option value="safira">Safira</option>
+                    <option value="lavanda">Lavanda</option>
+                    <option value="rubi">Rubi</option>
+                    <option value="coral">Coral</option>
+                    <option value="ambar">Âmbar</option>
+                    <option value="salvia">Sálvia</option>
+                    <option value="prata">Prata</option>
+                    <option value="gelo">Azul-gelo</option>
+                    <option value="menta">Menta</option>
+                    <option value="ameixa">Ameixa</option>
+                    <option value="terracota">Terracota</option>
+                    <option value="marfim">Marfim</option>
+                    <option value="oliva">Oliva</option>
+                  </select>
                 </div>
               </div>
             </div>

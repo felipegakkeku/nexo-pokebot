@@ -190,6 +190,10 @@ body:not(.organizing-cards):not(.is-popout) .card-tools > :not(.card-dense, [dat
   min-width: 44px;
   max-width: 196px;
 }
+#hubTopbar[data-compact] .account-tabs > .acc-tab-wrap { flex: 0 0 82px; }
+@media (max-width: 1100px) {
+  #hubTopbar[data-compact] .account-tabs > .acc-tab-wrap { flex-basis: 64px; }
+}
 .app-shell .account-tabs .acc-tab {
   box-sizing: border-box;
   min-height: 34px;

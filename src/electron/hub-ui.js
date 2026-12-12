@@ -508,8 +508,9 @@
 
         function sync() {
             if (topbar) topbar.hidden = hidden.has('topbar');
-            if (windowBar) windowBar.hidden = hidden.has('windowbar');
-            if (restore && windowBar) restore.hidden = !windowBar.hidden;
+            const compactChrome = topCompact && !hidden.has('topbar');
+            if (windowBar) windowBar.hidden = hidden.has('windowbar') || compactChrome;
+            if (restore) restore.hidden = !hidden.has('windowbar') || compactChrome;
             document.documentElement.toggleAttribute('data-hide-grid-actions', hidden.has('actions'));
             document.documentElement.toggleAttribute('data-top-autohide', topAutoHide);
             if (!topAutoHide) {
@@ -537,6 +538,7 @@
             topCompact = !topCompact;
             LS.set('nexo.topCompact', topCompact);
             syncCompact();
+            sync();
         });
         if (topbar && typeof ResizeObserver === 'function') {
             const topSize = new ResizeObserver(() => {
@@ -3216,7 +3218,11 @@
             if ($('bgC2') && document.activeElement !== $('bgC2')) $('bgC2').value = cus.c2;
             if ($('bgElem')) $('bgElem').value = cus.elem;
         }
-        document.querySelectorAll('[data-accent-pick]').forEach((b) => b.setAttribute('aria-checked', b.dataset.accentPick === accent ? 'true' : 'false'));
+        const accountAccentField = $('accentSwatches');
+        if (accountAccentField) {
+            accountAccentField.value = accent;
+            accountAccentField.parentElement.dataset.accColor = accent;
+        }
         const crests = $('accountCrests');
         if (crests) {
             crests.dataset.accColor = accent;
@@ -3232,7 +3238,11 @@
         if ($('chkAccentNotifOnly')) $('chkAccentNotifOnly').checked = notifOnly;
         $('uiAccentBlock')?.classList.toggle('hidden', !notifOnly);
         $('btnAccentAll')?.classList.toggle('hidden', notifOnly);
-        document.querySelectorAll('[data-ui-accent-pick]').forEach((b) => b.setAttribute('aria-checked', b.dataset.uiAccentPick === uiAccent ? 'true' : 'false'));
+        const interfaceAccentField = $('uiAccentSwatches');
+        if (interfaceAccentField) {
+            interfaceAccentField.value = uiAccent;
+            interfaceAccentField.parentElement.dataset.accColor = uiAccent;
+        }
         document.querySelectorAll('[data-hud-pos]').forEach((b) => b.setAttribute('aria-checked', b.dataset.hudPos === hudPos ? 'true' : 'false'));
         window.applyToastPosition?.();
         $('btnPinActivityMenu')?.setAttribute('aria-checked', activityPinned ? 'true' : 'false');
@@ -4940,13 +4950,12 @@
         }
         document.querySelectorAll('[data-bgint-pick]').forEach((b) => b.addEventListener('click', () => { window.nexoIcons?.setBackdropIntensity?.(b.dataset.bgintPick); syncMenuState(); }));
         $('bgElem')?.addEventListener('change', (ev) => window.nexoIcons?.setBackdropCustom?.({ elem: ev.target.value }));
-        document.querySelectorAll('[data-accent-pick]').forEach((b) => b.addEventListener('click', () => {
+        $('accentSwatches')?.addEventListener('change', (ev) => {
             const ni = window.nexoIcons;
-            if (ni?.setAccountAccent) ni.setAccountAccent(editingAccount(), b.dataset.accentPick);
-            else ni?.setAccent(b.dataset.accentPick);
+            ni?.setAccountAccent(editingAccount(), ev.target.value);
             applyAccountColors();
             syncMenuState();
-        }));
+        });
         const crestPicker = $('accountCrests');
         crestPicker?.addEventListener('click', (ev) => {
             const button = ev.target.closest('[data-crest-pick]');
@@ -4976,11 +4985,11 @@
             applyAccountColors();
             syncMenuState();
         });
-        document.querySelectorAll('[data-ui-accent-pick]').forEach((b) => b.addEventListener('click', () => {
-            window.nexoIcons?.setUiAccent?.(b.dataset.uiAccentPick);
+        $('uiAccentSwatches')?.addEventListener('change', (ev) => {
+            window.nexoIcons?.setUiAccent?.(ev.target.value);
             applyAccountColors();
             syncMenuState();
-        }));
+        });
         document.querySelectorAll('[data-hud-pos]').forEach((b) => b.addEventListener('click', () => setHudPos(b.dataset.hudPos)));
         $('btnPinActivityMenu')?.addEventListener('click', () => setActivityPinned(!activityPinned));
         $('btnPinActivity')?.addEventListener('click', () => setActivityPinned(!activityPinned));

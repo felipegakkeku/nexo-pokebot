@@ -127,13 +127,17 @@
 .crest-sw {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   background: var(--tile);
 }
-.crest-sw::before { width: 16px; height: 16px; margin: 0; }
-.crest-sw[aria-checked="true"] { background: var(--card-hi); }
+.crest-sw::before { width: 20px; height: 20px; margin: 0; }
+.crest-sw[aria-checked="true"] {
+  background: color-mix(in srgb, var(--acc-fill) 32%, var(--card-hi));
+  border-color: var(--acc-c);
+  box-shadow: inset 0 -2px var(--acc-c);
+}
 :root:not([data-fx="off"]) .theme-sw::before {
   content: '';
   width: 12px;

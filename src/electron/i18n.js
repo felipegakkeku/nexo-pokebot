@@ -128,7 +128,7 @@
         'Efeitos visuais': 'Visual effects',
         'Brilhos, bordas, camadas dos fundos e animações. Desligados deixa o visual simples e mais leve.': 'Glows, borders, background layers and animations. Off keeps the look plain and lighter.',
         'Ligados · brilhos e animações lentas': 'On · glows and slow animations',
-        'Reduzidos · camadas sem animação': 'Reduced · layers, no animation',
+        'Reduzidos · brilho nas molduras': 'Reduced · frame highlights',
         'Desligados · visual simples': 'Off · plain look',
         'Usar em todas': 'Apply to all',
         'Fundo': 'Background',

@@ -1618,19 +1618,19 @@
     }
     const svgUri = (svg) => `url("data:image/svg+xml,${svg.replace(/</g, '%3C').replace(/>/g, '%3E').replace(/#/g, '%23')}")`;
     const CRESTS = {
-        brasa: '....x... ...xx... ..xxx... ..xxxx.. .xxx.xx. .xxxxxx. ..xxxx.. ...xx...',
-        folha: '.....xxx ...xxxxx ..xxxxxx .xxxxxx. .xxx.xx. .xx.xx.. .xxx.... xx......',
-        gota: '...xx... ...xx... ..xxxx.. .xxxxxx. xxxxxxxx xx.xxxxx .xxxxxx. ..xxxx..',
-        brilho: '...xx... ...xx... ..xxxx.. xxxxxxxx xxxxxxxx ..xxxx.. ...xx... ...xx...',
-        lua: '..xxx... .xx..... xx...... xx...... xx.....x xx....xx .xxxxxx. ..xxxx..',
-        raio: '...xxx.. ..xxx... .xxx.... .xxxxxx. ...xxx.. ..xxx... ..xx.... ..x.....',
-        estrela: '...xx... ...xx... xxxxxxxx .xxxxxx. ..xxxx.. .xxxxxx. .xx..xx. .x....x.',
-        cristal: '...xx... ..xxxx.. .xxxxxx. xxx..xxx xxx..xxx .xxxxxx. ..xxxx.. ...xx...',
-        escudo: 'xxxxxxxx xxxxxxxx xx....xx xx.xx.xx xx.xx.xx .xx..xx. ..xxxx.. ...xx...',
-        flor: '..x..x.. .xxxxxx. .xx..xx. ..xxxx.. ...xx... .x.xx.x. ..xxxx.. ...xx...',
-        montanha: '...xx... ..xxxx.. ..x..x.. .xx..xx. .xxxxxx. xx...xxx xxxxxxxx xxxxxxxx',
-        cometa: '.....xx. ....xxxx ...xxxxx ..xxxxx. .xx.xxx. .x..xx.. xx...... x.......',
-        anel: '..xxxx.. .xx..xx. xx....xx x......x x......x xx....xx .xx..xx. ..xxxx..',
+        brasa: '.....x.... ....xx.... ...xxxx... ...xxxx.x. ..xxxxxxx. .xxx..xxx. .xx.xx.xx. .xx.xx.xx. ..xxxxxx.. ...xxxx...',
+        folha: '.......xxx .....xxxxx ...xxxxxxx ..xxx.xxxx .xxx.xxxx. .xx.xxxx.. .x.xxxx... ..xxx..... .x........ x.........',
+        gota: '....xx.... ....xx.... ...xxxx... ...xxxx... ..xxxxxx.. .xx.xxxxx. .xx.xxxxx. .xxx.xxxx. ..xxxxxx.. ...xxxx...',
+        brilho: '....xx.... ....xx.... ....xx.... ...xxxx... xxxxxxxxxx xxxxxxxxxx ...xxxx... ....xx.... ....xx.... ....xx....',
+        lua: '...xxxx... ..xxx..... .xxx...... .xx....... .xx....... .xxx.....x .xxxx...xx ..xxxxxxx. ...xxxxx.. ..........',
+        raio: '.....xxx.. ....xxx... ...xxx.... ..xxx..... .xxxxxxxx. ..xxxxxx.. .....xx... ....xx.... ...xx..... ...x......',
+        estrela: '....xx.... ....xx.... ...xxxx... xxxxxxxxxx .xxxxxxxx. ..xxxxxx.. ..xxxxxx.. ..xx..xx.. .xx....xx. ..........',
+        cristal: '...xxxx... ..xxxxxx.. .xxx.xxx.. xxx.xxx.xx xxx.xx.xxx .xx.x.xxx. ..x.x.xx.. ...xxxx... ....xx.... ..........',
+        escudo: '.xxxxxxxx. .xxxxxxxx. .xx....xx. .xx.xx.xx. .xx.xx.xx. .xx....xx. ..xx..xx.. ...xxxx... ....xx.... ..........',
+        flor: '...x..x... ..xxxxxx.. ..xx..xx.. ...xxxx... ....xx.... .xx.xx.xx. ..xxxxxx.. ...xxxx... ....xx.... ....xx....',
+        montanha: '....xx.... ...xxxx... ...x.xx... ..x.xxxx.. ..xxxxxx.. .xxxx.x.x. .xxx.xxx.x xxxxx.xxxx xxxxxxxxxx ..........',
+        cometa: '.....xxx.. ....xxxxx. ...xx.xxx. ...xxxxxx. ..xxxxxx.. .x..xxx... ......x... ..xx...... .x........ x.........',
+        anel: '...xxxx... ..xx..xx.. .xx....xx. xx......xx xx......xx xx......xx xx......xx .xx....xx. ..xx..xx.. ...xxxx...',
     };
     const THEME_MARKS = {
         marinho: ['gota', '#739cc5'], grafite: ['escudo', '#adb6bf'], oled: ['lua', '#868698'],
@@ -1804,7 +1804,7 @@
     }
     applyBackdrop();
 
-    // Efeitos visuais: "on" (padrão), "lite" (camadas estáticas, sem animação) ou "off" (visual simples).
+    // Efeitos visuais: "on" (padrão), "lite" (camadas estáticas com brilho nas molduras) ou "off" (visual simples).
     // Todo CSS decorativo novo fica atrás de :root:not([data-fx="off"]) e as animações atrás de [data-fx="on"].
     const FX_MODES = ['on', 'lite', 'off'];
     function applyFx() {

@@ -922,8 +922,9 @@ test('Aparência altera o tema do Hub e cor de destaque se aplica apenas à cont
 
     await change('#automationSettingsAccount', '2');
     const activeAccent = window.nexoIcons.accountAccent(1);
-    await click('[data-accent-pick="petroleo"]');
+    await change('#accentSwatches', 'petroleo');
     assert.equal(window.nexoIcons.accountAccent(2), 'petroleo');
+    assert.equal(element('#accentSwatches').parentElement.dataset.accColor, 'petroleo');
     assert.equal(window.nexoIcons.accountAccent(1), activeAccent);
     assert.equal(element('.acc-tab.active').dataset.acc, '1');
     await click('[data-crest-pick="cristal"]');
@@ -936,8 +937,9 @@ test('Aparência altera o tema do Hub e cor de destaque se aplica apenas à cont
     assert.equal(window.document.activeElement, element('[data-crest-pick="escudo"]'));
     assert.equal(JSON.parse(window.localStorage.getItem('nexo.crestByAcc'))['2'], 'escudo');
     await change('#chkAccentNotifOnly', true);
-    await click('[data-ui-accent-pick="lavanda"]');
+    await change('#uiAccentSwatches', 'lavanda');
     assert.equal(window.nexoIcons.getUiAccent(), 'lavanda');
+    assert.equal(element('#uiAccentSwatches').parentElement.dataset.accColor, 'lavanda');
     assert.equal(window.nexoIcons.accountAccent(2), 'petroleo');
 });
 
@@ -972,6 +974,8 @@ test('a barra superior alterna o modo compacto e mantém os controles e a conta 
     assert.equal(bar.hasAttribute('data-compact'), false);
     await click(toggle);
     assert.equal(bar.hasAttribute('data-compact'), true);
+    assert.equal(element('#windowBar').hidden, true);
+    assert.equal(element('#windowBarRestore').hidden, true);
     assert.equal(element(toggle).getAttribute('aria-pressed'), 'true');
     assert.equal(element(toggle).title, 'Expandir barra superior');
     assert.equal(window.localStorage.getItem('nexo.topCompact'), 'true');
@@ -982,6 +986,7 @@ test('a barra superior alterna o modo compacto e mantém os controles e a conta 
     await click('#automationSettings button[aria-label="Fechar configurações"]');
     await click(toggle);
     assert.equal(bar.hasAttribute('data-compact'), false);
+    assert.equal(element('#windowBar').hidden, false);
     assert.equal(element(toggle).getAttribute('aria-pressed'), 'false');
     assert.equal(element(toggle).title, 'Recolher barra superior');
     assert.equal(window.localStorage.getItem('nexo.topCompact'), 'false');
@@ -1453,7 +1458,7 @@ test('cartões ocultam, recolhem, alternam resumo e registro preserva cores dist
     await click('#logViewMain .log-scope');
     await click('#btnSettings');
     await click('[data-settings-tab="appearance"]');
-    await click('[data-accent-pick="esmeralda"]');
+    await change('#accentSwatches', 'esmeralda');
     await click('#btnAccentAll');
     await click('#automationSettings button[aria-label="Fechar configurações"]');
     const row1 = doc.querySelector('#logViewMain .log-row[data-acc="1"]');
@@ -1536,13 +1541,13 @@ test('cartões ocultam, recolhem, alternam resumo e registro preserva cores dist
 
     // accountIdentity preserva a cor explícita de uma conta posterior quando anteriores colidem
     await change('#automationSettingsAccount', '1');
-    await click('[data-accent-pick="esmeralda"]');
+    await change('#accentSwatches', 'esmeralda');
     await change('#automationSettingsAccount', '2');
-    await click('[data-accent-pick="esmeralda"]');
+    await change('#accentSwatches', 'esmeralda');
     await change('#automationSettingsAccount', '3');
-    await click('[data-accent-pick="azul"]');
+    await change('#accentSwatches', 'azul');
     await change('#automationSettingsAccount', '4');
-    await click('[data-accent-pick="violeta"]');
+    await change('#accentSwatches', 'violeta');
     assert.equal(window.nexoIcons.accountIdentity(1), 'esmeralda');
     assert.notEqual(window.nexoIcons.accountIdentity(2), 'esmeralda');
     assert.notEqual(window.nexoIcons.accountIdentity(2), 'azul');
