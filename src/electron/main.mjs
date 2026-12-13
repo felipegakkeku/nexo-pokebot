@@ -2753,7 +2753,15 @@ function registerIpcHandlers() {
                 const conflict = profileConflict(config.browserProfile);
                 if (conflict) return conflict;
             }
-            controller.updateConfig(config);
+            try {
+                controller.updateConfig(config);
+            } catch (err) {
+                return {
+                    ok: false,
+                    error: err?.message || 'Não foi possível salvar a configuração.',
+                    snapshots: snapshotsAfterAction(),
+                };
+            }
         } else if (act === 'restock-now') {
             ok = controller.triggerAction('restock');
         } else if (act === 'claim-pass') {

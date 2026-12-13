@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 import {
@@ -558,6 +559,29 @@ const TABELAS = [GOLPES_EX];
 `);
     assert.equal(parsedDirect.get(150)[0].name, "King's Strike");
     assert.equal(parsedDirect.get(150)[0].cooldownMs, 31_200);
+});
+
+test('audit-fixes: updateConfig grava config mesmo se arquivo existente estiver somente leitura', (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexo-cfg-ro-'));
+    t.after(() => {
+        try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ }
+    });
+    const configPath = path.join(dir, '.pokebot-headless-config.json');
+    fs.writeFileSync(configPath, JSON.stringify({ targetBalls: 50 }, null, 2) + '\n', 'utf8');
+    fs.chmodSync(configPath, 0o444);
+
+    const controller = createHeadlessController({
+        cwd: dir,
+        configPath,
+        disableHeadlessHuntGuide: true,
+        persistHuntHistory: false,
+        resolveSession: () => ({ ok: false, error: 'none', prefs: {} }),
+    });
+    t.after(() => controller.stop());
+
+    controller.updateConfig({ targetBalls: 123 });
+    const saved = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    assert.equal(saved.targetBalls, 123);
 });
 
 test('audit-fixes: arquivos modificados e novo teste nao contem em-dash (U+2014)', () => {

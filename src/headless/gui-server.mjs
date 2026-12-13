@@ -24,7 +24,7 @@ import { comparePokemonPvpAtLevel, simulatePokemonAtLevel } from './pvp-simulato
 import { sanitizeAutoCollectionRule } from './auto-collection.mjs';
 import { findPokedexEvolutions, planFinalEvolution, resolveShinyStone, stoneTypeFor } from './evolution-plan.mjs';
 import { DROP_DEFAULTS, buildDropOffering, decideDrop, frameForDecision, isDropOfferingCandidate, marketRulesOf, netOfListing, normalizeDropPatch } from './drop-router.mjs';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { normalizeFarmAlerts } from '../modules/farm-alerts.mjs';
 import { homedir } from 'node:os';
@@ -1082,7 +1082,19 @@ function persistConfig(configPath, config) {
     const temporaryPath = `${configPath}.${process.pid}.tmp`;
     try {
         writeFileSync(temporaryPath, content, { encoding: 'utf8', mode: 0o600 });
-        renameSync(temporaryPath, configPath);
+        try {
+            renameSync(temporaryPath, configPath);
+        } catch (renameErr) {
+            if (!['EPERM', 'EBUSY', 'EACCES'].includes(renameErr?.code)) throw renameErr;
+            try { if (existsSync(configPath)) chmodSync(configPath, 0o600); } catch { /* segue */ }
+            try {
+                renameSync(temporaryPath, configPath);
+            } catch (retryErr) {
+                if (!['EPERM', 'EBUSY', 'EACCES'].includes(retryErr?.code)) throw retryErr;
+                writeFileSync(configPath, content, { encoding: 'utf8', mode: 0o600 });
+                try { unlinkSync(temporaryPath); } catch { /* limpa temporario */ }
+            }
+        }
     } catch (error) {
         try { unlinkSync(temporaryPath); } catch { /* preserva o erro original */ }
         throw error;

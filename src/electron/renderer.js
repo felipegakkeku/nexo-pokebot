@@ -2873,12 +2873,23 @@ async function applyConfigTo(acc, config) {
 async function saveConfig() {
     const acc = configAccount();
     const config = readConfigForm();
-    const res = await applyConfigTo(acc, config);
-    if (res?.ok && configAccount() === acc) {
-        setConfigDirty(false);
-        setText($('cfgHint'), 'Alterações salvas');
+    try {
+        const res = await applyConfigTo(acc, config);
+        if (res?.ok && configAccount() === acc) {
+            setConfigDirty(false);
+            setText($('cfgHint'), 'Alterações salvas');
+        } else if (res && !res.ok && configAccount() === acc) {
+            const msg = res.error || 'Não foi possível salvar.';
+            setText($('cfgHint'), `Falha ao salvar: ${msg}`);
+            showToast({ kind: 'error', title: `Conta ${acc}`, text: msg, account: acc });
+        }
+        return res;
+    } catch (err) {
+        const msg = err?.message || 'Não foi possível salvar.';
+        if (configAccount() === acc) setText($('cfgHint'), `Falha ao salvar: ${msg}`);
+        showToast({ kind: 'error', title: `Conta ${acc}`, text: msg, account: acc });
+        return { ok: false, error: msg };
     }
-    return res;
 }
 
 let lastModeWarnSig = '';
