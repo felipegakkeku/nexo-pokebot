@@ -561,6 +561,26 @@ const TABELAS = [GOLPES_EX];
     assert.equal(parsedDirect.get(150)[0].cooldownMs, 31_200);
 });
 
+test('audit-fixes: centro medico volta para tracker.lastHuntSlug e nao para targetHuntSlug antigo', () => {
+    const now = 500_000;
+    const state = {
+        noCentro: true,
+        centroLivreEm: 0,
+        huntSlug: null,
+        automation: { autoVoltarHunt: false },
+        pokemons: [{ id: 1, slot: 0, hp: 100, maxHp: 100 }],
+    };
+    const tracker = { lastHuntSlug: 'johto-5', manualCenter: false };
+    const actions = evaluateHeadlessTick({
+        state,
+        catalog: { huntsBySlug: {}, huntsList: [] },
+        config: { huntGuideMode: 'off', farmObjective: 'off', targetHuntSlug: 'kanto-10', ensureNativeAutoHeal: true },
+        tracker,
+        nowMs: now,
+    });
+    assert.deepEqual(actions.filter((a) => a.t === 'hunt.select'), [{ t: 'hunt.select', slug: 'johto-5' }]);
+});
+
 test('audit-fixes: updateConfig grava config mesmo se arquivo existente estiver somente leitura', (t) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexo-cfg-ro-'));
     t.after(() => {

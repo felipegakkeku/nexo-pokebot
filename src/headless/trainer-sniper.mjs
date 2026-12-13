@@ -866,7 +866,7 @@ export function evaluateTrainerTeamRotation({
         return { actions: [], logs: [], pending: true };
     }
 
-    const returnSlug = tracker.trainerTeamSwapPending?.returnHuntSlug || config.targetHuntSlug || tracker.lastHuntSlug || null;
+    const returnSlug = tracker.trainerTeamSwapPending?.returnHuntSlug || tracker.lastHuntSlug || config.targetHuntSlug || null;
     tracker.trainerTeamSwapPending = null;
     tracker.lastTeamRotationTripAt = nowMs;
     const actions = [{ t: 'centro.curar' }];

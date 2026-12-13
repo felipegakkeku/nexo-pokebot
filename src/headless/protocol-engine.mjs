@@ -1380,7 +1380,7 @@ export function evaluateHeadlessTick({
         tracker.lastHealAt = nowMs;
         actions.push({ t: 'centro.curar' });
         if (!pendingTowerEntry && !pendingTrainerSwap && !tracker.manualCenter && config.ensureNativeAutoHeal !== false) {
-            const huntSlug = config.targetHuntSlug || tracker.lastHuntSlug;
+            const huntSlug = tracker.lastHuntSlug || config.targetHuntSlug;
             const stuckInCenter = nowMs - tracker.centerHealSinceAt >= 4_000;
             if (huntSlug && (!state.automation?.autoVoltarHunt || stuckInCenter)) {
                 actions.push({ t: 'hunt.select', slug: huntSlug });

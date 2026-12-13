@@ -7980,6 +7980,11 @@ export function createHeadlessController(options = {}) {
                 if (config.huntGuideMode === 'off') {
                     huntGuideRanking = null;
                     huntGuideStatus = null;
+                    const curState = merger.getState();
+                    if (config.targetHuntSlug && curState?.huntSlug && !curState?.noCentro && config.targetHuntSlug !== curState.huntSlug) {
+                        config = normalizeConfigPatch(config, { targetHuntSlug: curState.huntSlug });
+                        persistConfig(configPath, config);
+                    }
                 }
             }
             if (objectiveChanged) {
