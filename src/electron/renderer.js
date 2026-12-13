@@ -164,9 +164,18 @@ const STUCK_PROBE_JS = `(() => {
   if (shown('sessao-tomada')) return 'aberta em outro lugar';
   if (shown('alerta-conta')) return 'aviso da conta';
   if (/just a moment|um momento/i.test(document.title)) return 'cloudflare';
+  if (window.__pbGameWs && window.__pbGameWs.readyState === 1) return 'ready';
   for (const id of ['login', 'confirmar-email', 'escolher-nick', 'app']) {
     const e = document.getElementById(id);
-    if (e && !e.classList.contains('hidden') && e.offsetParent !== null) return id;
+    if (e && !e.classList.contains('hidden') && e.offsetParent !== null) {
+      if (id === 'app') {
+        const loadingEl = document.getElementById('carga-pct') || document.getElementById('carga-etapa');
+        const stillLoading = loadingEl && !loadingEl.classList.contains('hidden') && loadingEl.offsetParent !== null;
+        const hasHud = Boolean(document.querySelector('#app canvas, #app #cena-sessao, #app #topo, #app #hud, #app .hud'));
+        if (!stillLoading && hasHud) return 'ready';
+      }
+      return id;
+    }
   }
   const p = document.getElementById('carga-pct'), t = document.getElementById('carga-etapa');
   if (!p && !t) return 'outra pagina';
@@ -195,8 +204,18 @@ async function checkStuckWebview(acc, wv) {
     let state = '';
     try { state = String(await wv.executeJavaScript(STUCK_PROBE_JS)); } catch { state = 'carga'; } finally { wv.__checking = false; }
     if (webviews.get(acc) !== wv || wv.__openSince !== openSince) return;
+    if (state === 'ready') {
+        wv.__openSince = null;
+        wv.__failedSince = null;
+        wv.__stuckReloads = 0;
+        if (wv.__viewStatus !== 'ready') {
+            wv.__viewStatus = 'ready';
+            renderWebviewStatus(acc);
+        }
+        return;
+    }
     // O contêiner do jogo pode aparecer antes de a conexão abrir. Só um
-    // frame recebido confirma que a sessão está pronta.
+    // frame recebido ou UI ativa confirma que a sessão está pronta.
     if (state === 'app' || !state || state === 'undefined' || state === 'null') state = 'carga da conexão';
     if (!state.startsWith('carga')) {
         wv.__openSince = null;
@@ -429,14 +448,27 @@ async function openEmbeddedForAccount(acc) {
         }
     });
 
-    wv.addEventListener('did-start-loading', () => {
+    wv.addEventListener('did-start-navigation', (ev) => {
+        if (!ev.isMainFrame || ev.isSameDocument) return;
         wv.__failedSince = null;
         wv.__openSince = Date.now();
         wv.__viewStatus = wv.__stuckReloads ? 'retrying' : 'loading';
         renderWebviewStatus(acc);
     });
+    wv.addEventListener('did-start-loading', () => {
+        if (wv.__viewStatus === 'ready') return;
+        wv.__failedSince = null;
+        if (!wv.__openSince) wv.__openSince = Date.now();
+        wv.__viewStatus = wv.__stuckReloads ? 'retrying' : 'loading';
+        renderWebviewStatus(acc);
+    });
     wv.addEventListener('did-finish-load', () => {
-        if (wv.__viewStatus !== 'ready' && !wv.__openSince) wv.__openSince = Date.now();
+        if (wv.__viewStatus !== 'ready') {
+            if (!wv.__openSince) wv.__openSince = Date.now();
+            setTimeout(() => {
+                if (webviews.get(acc) === wv && wv.__viewStatus !== 'ready') void checkStuckWebview(acc, wv);
+            }, 800);
+        }
     });
     wv.addEventListener('did-fail-load', (ev) => {
         if (ev.isMainFrame && ev.errorCode !== -3) {
@@ -8099,16 +8131,6 @@ function wireEvents() {
                 setText($('pixStatus'), 'Link copiado ✓');
             } catch {
                 setText($('pixStatus'), 'Selecione o link para copiar.');
-            }
-        });
-        const referralStatus = $('supportReferralStatus');
-        setText($('supportReferralCode'), GAME_REFERRAL_CODE);
-        $('btnCopySupportReferral').addEventListener('click', async () => {
-            try {
-                await navigator.clipboard.writeText(GAME_REFERRAL_CODE);
-                setText(referralStatus, 'Código de indicação copiado.');
-            } catch {
-                setText(referralStatus, 'Selecione o código para copiar.');
             }
         });
     }

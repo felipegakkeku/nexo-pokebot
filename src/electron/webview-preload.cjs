@@ -490,7 +490,34 @@ const MAIN_WORLD_HOOK = `(() => {
         if (nativeCAF) nativeCAF(id);
     };
 
+    const isGameReadyInDom = () => {
+        try {
+            if (window.__pbGameWs && window.__pbGameWs.readyState === 1) return true;
+            const app = document.getElementById('app');
+            if (!app || app.classList.contains('hidden') || app.offsetParent === null) return false;
+            const loadingEl = document.getElementById('carga-pct') || document.getElementById('carga-etapa');
+            const stillLoading = loadingEl && !loadingEl.classList.contains('hidden') && loadingEl.offsetParent !== null;
+            if (stillLoading) return false;
+            return Boolean(document.querySelector('#app canvas, #app #cena-sessao, #app #topo, #app #hud, #app .hud'));
+        } catch {
+            return false;
+        }
+    };
+    let aliveSignaled = false;
+    const checkAlive = () => {
+        if (aliveSignaled) return;
+        if (isGameReadyInDom()) {
+            aliveSignaled = true;
+            window.postMessage({ __pbHub: 'ws-alive' }, '*');
+        }
+    };
+    setInterval(checkAlive, 2000);
+    setTimeout(checkAlive, 800);
+    if (typeof document !== 'undefined') {
+        document.addEventListener('DOMContentLoaded', checkAlive, { once: true });
+    }
     if (typeof window.addEventListener === 'function') {
+        window.addEventListener('load', checkAlive, { once: true });
         window.addEventListener('message', (ev) => {
             if (ev.source !== window || !ev.data || typeof ev.data !== 'object' || !ev.data.__pbHubCmd) return;
             const cmd = ev.data.__pbHubCmd;
@@ -531,6 +558,11 @@ window.addEventListener('message', (ev) => {
     if (ev.source !== window || !ev.data || typeof ev.data !== 'object') return;
     if (ev.data.__pbHub === 'ws-frame' && typeof ev.data.data === 'string') {
         ipcRenderer.send('hub:webview-direct-ws-frame', ev.data.data);
+        if (!sentAlive) {
+            sentAlive = true;
+            ipcRenderer.sendToHost('pb-ws-alive', true);
+        }
+    } else if (ev.data.__pbHub === 'ws-alive') {
         if (!sentAlive) {
             sentAlive = true;
             ipcRenderer.sendToHost('pb-ws-alive', true);

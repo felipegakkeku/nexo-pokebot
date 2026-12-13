@@ -1387,10 +1387,6 @@ select:focus, input:focus, textarea:focus {
   gap: 8px;
 }
 .pix-pane.hidden { display: none; }
-.pix-referral { border-top: 1px solid var(--border); padding-top: 8px; }
-.pix-referral > .btn { justify-content: center; }
-.pix-referral .pix-pop-status { white-space: pre-line; }
-.pix-referral .pix-pop-status:empty { display: none; }
 .pix-intl-btn { width: 100%; justify-content: center; }
 .pix-pop-sub {
   font-size: var(--fs-sm);

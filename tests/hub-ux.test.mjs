@@ -876,17 +876,12 @@ test('indicação do PokeIdle é opcional no primeiro login e abre no perfil da 
     assert.equal(calls.filter((call) => call.action === 'login-pokeidle').length, 1);
 });
 
-test('Apoiar informa a aplicação automática e permite copiar o código', async (t) => {
-    const { window, element, click, calls } = await mountHub(t);
-    const copied = [];
-    Object.defineProperty(window.navigator, 'clipboard', { value: { writeText: async (value) => copied.push(value) } });
+test('Apoiar não exibe mais a seção de Indique & Ganhe no popover', async (t) => {
+    const { window, click } = await mountHub(t);
     await click('#btnPixToggle');
-    assert.equal(element('#supportReferralCode').textContent, 'F4GM4PK');
-    await click('#btnCopySupportReferral');
-    assert.deepEqual(copied, ['F4GM4PK']);
-    assert.match(element('.pix-referral .pix-pop-sub').textContent, /conta elegível/);
-    assert.equal(window.document.querySelector('#btnApplySupportReferral'), null);
-    assert.equal(calls.length, 0);
+    assert.equal(window.document.querySelector('.pix-referral'), null);
+    assert.equal(window.document.querySelector('#supportReferralCode'), null);
+    assert.equal(window.document.querySelector('#btnCopySupportReferral'), null);
 });
 
 test('Desligar a troca de hunt salva imediatamente apenas na conta em edição', async (t) => {
@@ -1912,6 +1907,17 @@ test('resolução do watchdog exige a conexão real e ignora resultado de uma le
     await probe;
     assert.equal(reloads, 1);
     assert.equal(wv.__viewStatus, 'ready');
+
+    wv.dispatchEvent(new window.Event('did-start-loading'));
+    assert.equal(wv.__viewStatus, 'ready');
+
+    wv.__viewStatus = 'loading';
+    expired();
+    wv.executeJavaScript = async () => 'ready';
+    await window.__hubTest.checkStuckWebview(1, wv);
+    assert.equal(reloads, 1);
+    assert.equal(wv.__viewStatus, 'ready');
+    assert.equal(element('#wv-body-1 .wv-load-status').hidden, true);
 });
 
 test('Exibir PvP é isolado por conta e o separador de Painel + Jogo responde ao teclado', async (t) => {
