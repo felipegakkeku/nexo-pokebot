@@ -3720,13 +3720,20 @@
         renderWvSummaries();
     });
 
+    function wvSummaryVisible(acc, box) {
+        if (!box || box.hidden) return false;
+        if (viewMode === 'grid') return slotVisibleInGrid(acc);
+        if (viewMode === 'split') return acc === activeAccount && !$(`wv-slot-${acc}`)?.hidden;
+        return false;
+    }
+
     function renderWvSummaries() {
         if (sumDrag) return; // redesenhar no meio do arraste cancela o arraste
         const nextOrient = getMonitorEventsOrient();
         if (nextOrient !== monitorEventsOrient) applyMonitorEventsHeight(null, nextOrient);
         for (const acc of ACCOUNTS) {
             const box = $(`wv-summary-${acc}`);
-            if (!box || box.hidden || (viewMode === 'grid' && !slotVisibleInGrid(acc))) continue;
+            if (!wvSummaryVisible(acc, box)) continue;
             const hiddenSections = monitorHiddenFor(acc);
             if (hiddenSections.length === MONITOR_SECTIONS.length) continue;
             const sumPrefs = sumPrefsFor(acc);
@@ -3943,24 +3950,29 @@
         const sweepSig = `${activeAccount}|${ni.getAccentNotifOnly?.() ? 1 : 0}|${ni.getUiAccent?.() || ''}|${ACCOUNTS.map((acc) => `${ni.accountAccent(acc)}:${ni.accountIdentity?.(acc) || ''}`).join(',')}|${document.getElementsByClassName('pcard').length}`;
         const nowMs = Date.now();
         // A janela pop-out é pequena e monta a própria barra: varre sempre.
-        const sweep = POPOUT || sweepSig !== accColorsSig || nowMs - accColorsAt > 10_000;
+        const sweep = POPOUT || sweepSig !== accColorsSig || nowMs - accColorsAt > 60_000;
         if (sweep) {
             accColorsSig = sweepSig;
             accColorsAt = nowMs;
             ni.applyAccountAccent(activeAccount);
             const panel = document.querySelector('.control-pane');
             if (panel) panel.dataset.acc = String(activeAccount);
-        }
-        for (const acc of ACCOUNTS) {
-            const c = ni.accountUiAccent ? ni.accountUiAccent(acc) : ni.accountAccent(acc);
-            const idColor = ni.accountIdentity ? ni.accountIdentity(acc) : ni.accountAccent(acc);
-            if (!sweep) continue;
-            // Contorno da conta usa o destaque escolhido; registro de eventos/notificações preserva cores distintas por conta (accountIdentity).
-            for (const el of document.querySelectorAll(`.acc-tab[data-acc="${acc}"], .pcard[data-acc="${acc}"], .popout-acc[data-pop-acc="${acc}"], #wv-slot-${acc}`)) {
-                if (el.dataset.accColor !== c) el.dataset.accColor = c;
+            const uiColors = {};
+            const idColors = {};
+            for (const acc of ACCOUNTS) {
+                uiColors[acc] = ni.accountUiAccent ? ni.accountUiAccent(acc) : ni.accountAccent(acc);
+                idColors[acc] = ni.accountIdentity ? ni.accountIdentity(acc) : ni.accountAccent(acc);
             }
-            for (const el of document.querySelectorAll(`.log-row[data-acc="${acc}"]:not(.multi), .log-acc[data-acc="${acc}"], .ev[data-acc="${acc}"], .bell-item[data-acc="${acc}"], .acc-pill[data-acc="${acc}"], .slot-toast[data-acc="${acc}"], .toast-item[data-acc="${acc}"], .mh-row[data-acc="${acc}"]`)) {
-                if (el.dataset.accColor !== idColor) el.dataset.accColor = idColor;
+            // Contorno da conta usa o destaque escolhido; registro de eventos/notificações preserva cores distintas por conta (accountIdentity).
+            for (const el of document.querySelectorAll('.acc-tab[data-acc], .pcard[data-acc], .popout-acc[data-pop-acc], .wv-slot[data-acc]')) {
+                const acc = Number(el.dataset.acc || el.dataset.popAcc);
+                const c = uiColors[acc];
+                if (c && el.dataset.accColor !== c) el.dataset.accColor = c;
+            }
+            for (const el of document.querySelectorAll('.log-row[data-acc]:not(.multi), .log-acc[data-acc], .ev[data-acc], .bell-item[data-acc], .acc-pill[data-acc], .slot-toast[data-acc], .toast-item[data-acc], .mh-row[data-acc]')) {
+                const acc = Number(el.dataset.acc);
+                const idColor = idColors[acc];
+                if (idColor && el.dataset.accColor !== idColor) el.dataset.accColor = idColor;
             }
         }
         const name = $('accentAccName');
@@ -3992,7 +4004,9 @@
         }
         for (const acc of ACCOUNTS) {
             T('renderStageLive', () => renderStageLive(acc));
-            T('renderHud', () => renderHud(acc));
+            if (viewMode === 'grid' ? slotVisibleInGrid(acc) : (viewMode === 'split' && acc === activeAccount)) {
+                T('renderHud', () => renderHud(acc));
+            }
         }
         T('renderPcardsExtra', renderPcardsExtra);
         T('renderWvSummaries', renderWvSummaries);

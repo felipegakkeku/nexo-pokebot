@@ -2597,8 +2597,8 @@ kbd {
 /* ===== S1: abas de conta compactas ===== */
 .acc-tab { position: relative; gap: 7px; padding: 4px 9px 4px 6px; min-width: 0; max-width: 200px; flex: 0 1 auto; }
 .acc-num {
-  display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; flex-shrink: 0;
-  border-radius: 4px; font-size: var(--fs-xs); font-weight: 700; color: var(--dim); background: var(--raise);
+  display: inline-grid; place-items: center; width: 18px; height: 18px; flex-shrink: 0;
+  border-radius: 3px; color: var(--text); background: var(--raise);
 }
 .acc-tab.active .acc-num { background: var(--accent); color: var(--on-accent); }
 .acc-avatar { position: relative; width: 32px; height: 32px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: color-mix(in srgb, var(--muted) 8%, transparent); }
@@ -4844,12 +4844,11 @@ button.btn.claim-btn.claim-ready {
   display: inline-grid;
   place-items: center;
   flex: 0 0 20px;
-  min-height: 20px;
+  inline-size: 20px;
+  block-size: 20px;
   border-radius: var(--r-sm);
   background: color-mix(in srgb, var(--acc-c, var(--accent)) 17%, var(--tile));
   color: var(--text);
-  font-size: var(--fs-xs);
-  font-weight: 700;
 }
 .grid-featured .wv-account-number { box-shadow: inset 0 0 0 1px var(--acc-c, var(--accent)); }
 .wv-options-trigger, .wv-max-toggle { flex: 0 0 28px; width: 28px; }
@@ -6923,7 +6922,8 @@ body.is-popout .monitor-display,
   border-bottom-color: color-mix(in srgb, var(--fxa, var(--accent-hi)) 38%, var(--border));
 }
 :root:not([data-fx="off"]) .wv-slot[data-acc-color] .wv-account-number {
-  background: color-mix(in srgb, var(--fxa) 34%, var(--tile)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--fxa) 55%, transparent);
+  background: color-mix(in srgb, var(--fxa) 27%, var(--bg-deep));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fxa) 60%, transparent);
 }
 :root:not([data-fx="off"]) .wv-slot[data-acc-color] .wv-title { color: var(--acc-text, var(--text-strong)); }
 :root:not([data-fx="off"]) .wv-placeholder {
@@ -7413,7 +7413,7 @@ body.is-popout .monitor-display,
   .status-pill, .focus-badge, .scope-badge, .col-mode-pill, .tc-timer-pill, .trainer-tag, .pcard-badge,
   .tower-badge, .subtab-badge, .menu-label, .pop-title, .window-bar button,
   .util-acc > summary, .cfg-advanced > summary, .hunt-rank-acc > summary,
-  .acc-num, .wv-account-number, .nx-confirm-title
+  .nx-confirm-title
 ) {
   font-family: var(--font-display);
 }
@@ -7435,7 +7435,7 @@ body.is-popout .monitor-display,
 }
 /* Contorno escuro de 1 px nos valores numéricos (legibilidade). text-shadow não tem blur, então é barato. */
 :root:not([data-font="clean"]):not([data-font="modern"]) :where(
-  .hero-val, .sl-kpi .hero-main > b, .acc-num, .wv-account-number
+  .hero-val, .sl-kpi .hero-main > b
 ) {
   text-shadow: -1px 0 var(--bt-ink), 1px 0 var(--bt-ink), 0 -1px var(--bt-ink), 0 1px var(--bt-ink),
     -1px -1px var(--bt-ink), 1px -1px var(--bt-ink), -1px 1px var(--bt-ink), 1px 1px var(--bt-ink);
@@ -7449,7 +7449,7 @@ body.is-popout .monitor-display,
 :root[data-font="clean"] :where(
   .card h3, .cfg-group-title, .settings-section-head h3,
   .subtabs button, .subtab, .settings-nav button, .acc-tab .acc-name, .wv-title, .pcard-nick,
-  .hero-val, .sl-kpi .hero-main > b, .pcard-stats dd, .wv-sum-kpis dd, .acc-num, .wv-account-number,
+  .hero-val, .sl-kpi .hero-main > b, .pcard-stats dd, .wv-sum-kpis dd,
   .automation-settings-head h2, .ov-head h2, .shiny-stats-title
 ) {
   font-family: var(--font-display);
@@ -7477,8 +7477,13 @@ body.is-popout .monitor-display,
   letter-spacing: 0.02em;
   text-shadow: none;
 }
-:root[data-font="modern"] :where(.hero-val, .sl-kpi .hero-main > b, .acc-num, .wv-account-number) {
+:root[data-font="modern"] :where(.hero-val, .sl-kpi .hero-main > b) {
   text-shadow: 0 1px 2px rgb(0 0 0 / .45);
+}
+:is(.acc-num, .wv-account-number) {
+  font: 700 12px/1 var(--font-support);
+  font-variant-numeric: tabular-nums;
+  text-shadow: none;
 }
 /* Inverter / 1 coluna só fazem sentido quando há 2 colunas; em coluna estreita nada muda, então somem */
 @container stage-live (max-width: 620px) {

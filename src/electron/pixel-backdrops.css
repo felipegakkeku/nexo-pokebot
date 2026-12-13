@@ -435,9 +435,10 @@
   background-color: var(--card);
 }
 :root:not([data-fx="off"])[data-bg] .pcard {
+  --card-scene-width: calc(round(up, calc(100% * var(--art-dpr)), 320px) / var(--art-dpr));
   background:
-    linear-gradient(108deg, var(--card) 12%, color-mix(in srgb, var(--card) 50%, transparent)),
-    var(--wallpaper-scene, none) right bottom / var(--scene-2x) no-repeat,
+    linear-gradient(180deg, var(--card), color-mix(in srgb, var(--card) 50%, transparent) 74%),
+    var(--wallpaper-scene, none) center bottom / var(--card-scene-width) auto no-repeat,
     var(--px-tile, none) left top / 48px 48px repeat var(--card);
   image-rendering: pixelated;
 }
@@ -446,12 +447,12 @@
 }
 :root:not([data-fx="off"])[data-bg-int="sutil"][data-bg] .pcard {
   background-image:
-    linear-gradient(108deg, var(--card) 12%, color-mix(in srgb, var(--card) 82%, transparent)),
+    linear-gradient(180deg, var(--card), color-mix(in srgb, var(--card) 82%, transparent) 74%),
     var(--wallpaper-scene, none), var(--px-tile, none);
 }
 :root:not([data-fx="off"])[data-theme="contraste"][data-bg] .pcard {
   background-image:
-    linear-gradient(108deg, var(--card) 60%, color-mix(in srgb, var(--card) 84%, transparent)),
+    linear-gradient(180deg, var(--card) 45%, color-mix(in srgb, var(--card) 84%, transparent) 86%),
     var(--wallpaper-scene, none), var(--px-tile, none);
 }
 :root:not([data-fx="off"]) .automation-settings-body {
