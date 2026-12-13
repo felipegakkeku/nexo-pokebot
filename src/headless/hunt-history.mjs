@@ -11,6 +11,11 @@ export function pairKeyOf(speciesId, pokemonLevel, slug) {
     return `${Number(speciesId) || 0}:${levelBucketOf(pokemonLevel)}:${String(slug)}`;
 }
 
+function scopedPairKey(accountKey, speciesId, pokemonLevel, slug) {
+    const pair = pairKeyOf(speciesId, pokemonLevel, slug);
+    return accountKey ? `${encodeURIComponent(accountKey)}|${pair}` : pair;
+}
+
 /**
  * Cria uma store persistente de historico real por hunt (par especie+faixa+mapa e densidade por mapa).
  * @param {object} [options] Configuracoes de arquivo, persistencia, limite e debounce.
@@ -77,6 +82,7 @@ export function createHuntHistoryStore({
 
     const recordSample = ({
         slug,
+        accountKey = '',
         speciesId = 0,
         pokemonLevel = 0,
         sampleSec = 0,
@@ -118,7 +124,7 @@ export function createHuntHistoryStore({
         const slugStr = String(slug);
         const spId = Number(speciesId) || 0;
         const bucket = levelBucketOf(pokemonLevel);
-        const key = pairKeyOf(spId, pokemonLevel, slugStr);
+        const key = scopedPairKey(accountKey, spId, pokemonLevel, slugStr);
         const prev = state.byPair[key] || null;
         const prevSec = prev?.sampleSec || 0;
         const w = prev ? Math.min(0.45, sec / (sec + prevSec)) : 1;
@@ -130,6 +136,7 @@ export function createHuntHistoryStore({
 
         state.byPair[key] = {
             slug: slugStr,
+            ...(accountKey ? { accountKey } : {}),
             speciesId: spId,
             levelBucket: bucket,
             killsH: ema(prev?.killsH, killsH),
@@ -173,6 +180,7 @@ export function createHuntHistoryStore({
 
     const getMeasuredFor = ({
         slug,
+        accountKey = '',
         speciesId = 0,
         pokemonLevel = 0,
         xpMult = 1,
@@ -180,7 +188,7 @@ export function createHuntHistoryStore({
     } = {}) => {
         if (!slug) return null;
         const slugStr = String(slug);
-        const entry = state.byPair[pairKeyOf(speciesId, pokemonLevel, slugStr)];
+        const entry = state.byPair[scopedPairKey(accountKey, speciesId, pokemonLevel, slugStr)];
         if (entry) {
             const confidence = Math.min(0.75, (entry.sampleSec / 1200) * 0.75) * Math.min(1, entry.kills / 80);
             const unsafeMeasured = (entry.deathsH >= 0.5) || (entry.revivesH >= 0.5);
@@ -217,6 +225,7 @@ export function createHuntHistoryStore({
     };
 
     const getBestMeasured = ({
+        accountKey = '',
         speciesId = 0,
         pokemonLevel = 0,
         xpMult = 1,
@@ -229,7 +238,7 @@ export function createHuntHistoryStore({
         const safeLootMult = Math.max(1, Number(lootMult) || 1);
         const maxItems = Math.max(0, Number(limit) || 10);
         return Object.values(state.byPair)
-            .filter((entry) => entry && entry.speciesId === spId && entry.levelBucket === bucket)
+            .filter((entry) => entry && (entry.accountKey || '') === accountKey && entry.speciesId === spId && entry.levelBucket === bucket)
             .map((entry) => ({
                 slug: entry.slug,
                 confidence: Math.min(0.75, (entry.sampleSec / 1200) * 0.75) * Math.min(1, entry.kills / 80),

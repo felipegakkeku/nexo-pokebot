@@ -119,6 +119,41 @@ test('Indique & Ganhe só envia o código para uma sessão elegível e preserva 
     }
 });
 
+test('Indique & Ganhe verifica a conta conectada e só aplica uma vez se ela for elegível', async (t) => {
+    for (const [nick, affiliate, expected] of [
+        ['Elegivel', { podeAplicar: true }, true],
+        ['JaIndicada', { indicadoPor: 'OUTRO', podeAplicar: true }, false],
+        ['Inelegivel', { podeAplicar: false }, false],
+    ]) {
+        const token = makeFakeJwt({ nick, exp: Date.now() + 3_600_000 });
+        const paths = [];
+        const controller = createHeadlessController({
+            configPath: null, autoApplySupportReferral: true, disableAdvisor: true,
+            disableVotePolling: true, disableHeadlessHuntGuide: true, disableBrowserProfileSync: true,
+            initialConfig: { restockEnabled: false, liveEnabled: false },
+            resolveSession: () => ({ nick, token, prefs: {} }),
+            fetch: async (url, init) => {
+                assert.equal(JSON.parse(init.body).token, token);
+                const path = new URL(url).pathname;
+                paths.push(path);
+                return Response.json(path.endsWith('/me') ? affiliate : {});
+            },
+        });
+        t.after(() => controller.stop());
+        controller.getRawSession();
+        const bridge = controller.attachExternalBridge({ send: () => true, isReady: () => true, close() {} }, { waitForWelcome: true });
+        const welcome = (account) => bridge.onFrame(JSON.stringify({ t: 'welcome', estado: { cheio: true, nick: account } }));
+        welcome('OutraConta');
+        assert.deepEqual(paths, []);
+        welcome(nick);
+        welcome(nick);
+        await new Promise((resolve) => setImmediate(resolve));
+        welcome(nick);
+        assert.deepEqual(paths, expected ? ['/affiliate/me', '/affiliate/aplicar'] : ['/affiliate/me']);
+        controller.stop();
+    }
+});
+
 test('coleção: Pokédex e Top Catch usam conjuntos diferentes e o Top Catch troca de mapa após captura', () => {
     const hunts = [
         { slug: 'perto', nome: 'Perto', nivel: 8, especies: [{ pokeId: 1 }, { pokeId: 2 }] },
@@ -3988,7 +4023,7 @@ test('topcatch troca direto quando o campo só tem caídos já capturados na sem
     }
 });
 
-test('huntGuideMode=notify cancela troca pendente no farm normal, mas Top Catch continua rotacionando apos capturar', () => {
+test('modo de hunt preserva troca manual e Desligar cancela rotação do Top Catch', () => {
     const dir = mkdtempSync(join(tmpdir(), 'pokebot-notify-pause-'));
     try {
         let fakeNow = 1_700_000_300_000;
@@ -4037,27 +4072,35 @@ test('huntGuideMode=notify cancela troca pendente no farm normal, mas Top Catch 
                 },
             }));
 
-            // 1. No farm normal, troca agendada e cancelada ao mudar huntGuideMode para notify
+            // O Guia não cancela uma troca solicitada manualmente.
             controller.setHunt('hunt-b');
             assert.equal(controller.getSnapshot({ includeHunts: false }).trainer.pendingHuntSlug, 'hunt-b');
             controller.updateConfig({ huntGuideMode: 'notify' });
-            assert.equal(controller.getSnapshot({ includeHunts: false }).trainer.pendingHuntSlug, null);
+            assert.equal(controller.getSnapshot({ includeHunts: false }).trainer.pendingHuntSlug, 'hunt-b');
 
             fakeNow += 6000;
             hooks.onFrame(JSON.stringify({
                 t: 'estado',
                 estado: { servidorAgora: fakeNow, centroLivreEm: fakeNow - 100 },
             }));
-            assert.equal(sent.some((m) => m.t === 'hunt.select'), false, 'farm normal em notify nao troca de hunt');
+            assert.deepEqual(sent.filter((m) => m.t === 'hunt.select'), [{ t: 'hunt.select', slug: 'hunt-b' }]);
+            sent.length = 0;
 
             // 2. Com Top Catch ativo (mesmo com huntGuideMode=notify), ao capturar uma especie nova troca para a proxima rota
             controller.updateConfig({ farmObjective: 'topcatch', farmObjectiveFocus: 'fast' });
+            hooks.onFrame(JSON.stringify({ t: 'estado', estado: { centroLivreEm: fakeNow + 5000 } }));
             hooks.onFrame(JSON.stringify({ t: 'topCatch', s: week, ini: true, e: [], n: 0 }));
             hooks.onFrame(JSON.stringify({
                 t: 'batalha',
                 eventos: [{ k: 'capturado', pokemon: { speciesId: 10, nome: 'Caterpie', level: 10 } }],
             }));
-            assert.ok(sent.some((m) => m.t === 'hunt.select' && m.slug === 'hunt-b'), 'Top Catch deve trocar para hunt-b logo apos capturar');
+            assert.equal(controller.getSnapshot({ includeHunts: false }).trainer.pendingHuntSlug, 'hunt-b');
+            controller.updateConfig({ huntGuideMode: 'off' });
+            assert.equal(controller.getSnapshot().config.farmObjective, 'off');
+            assert.equal(controller.getSnapshot().trainer.pendingHuntSlug, null);
+            fakeNow += 6000;
+            hooks.onFrame(JSON.stringify({ t: 'estado', estado: { servidorAgora: fakeNow, centroLivreEm: fakeNow - 100 } }));
+            assert.deepEqual(sent.filter((m) => m.t === 'hunt.select'), []);
         } finally {
             controller.stop();
         }
@@ -4300,6 +4343,61 @@ test('fase1: autoCraftShinyEgg no tick e farmObjective bestiary no controlador',
     }
 });
 
+test('Sniper reserva a quantidade sem confirmação e usa o saldo atualizado após reconectar', () => {
+    let now = Date.UTC(2026, 11, 12, 12);
+    const sent = [];
+    const controller = createHeadlessController({
+        configPath: null,
+        disableBrowserProfileSync: true,
+        disableHeadlessHuntGuide: true,
+        disableVotePolling: true,
+        disableAdvisor: true,
+        nowFn: () => now,
+        initialConfig: {
+            restockEnabled: false,
+            minGoldReserve: 1_000,
+            sniperEnabled: true,
+            sniperRules: [70011, 70012, 70013].map((itemId) => ({
+                id: `rule-${itemId}`, itemId, currency: 'gold', maxPrice: 4_000,
+                maxQty: 1, boughtQty: 0, autoBuy: true, enabled: true,
+            })),
+        },
+    });
+    try {
+        const hooks = controller.attachExternalBridge({
+            isReady: () => true,
+            send: (frame) => { sent.push(frame); return true; },
+            close: () => {},
+        }, { waitForWelcome: true });
+        const receive = (frame) => hooks.onFrame(JSON.stringify(frame));
+        const welcome = (gold) => receive({ t: 'welcome', estado: { cheio: true, id: 1, nick: 'SniperTester', gold } });
+        const listing = (itemId, id) => receive({
+            t: 'market', aba: 'item', itemId, moeda: 'gold',
+            linhas: [{ id, vendedorId: 2, preco: 4_000, qtd: 1 }],
+        });
+        const purchases = () => sent.filter((frame) => frame.t === 'market.comprar').map((frame) => frame.id);
+
+        welcome(9_000);
+        listing(70011, 'first');
+        assert.deepEqual(purchases(), ['first']);
+
+        now += 120_000;
+        welcome(5_000);
+        listing(70011, 'repeat');
+        listing(70012, 'other');
+        assert.deepEqual(purchases(), ['first', 'other']);
+
+        receive({ t: 'batalha', ev: [{ k: 'marketComprado', id: 'other', qtd: 1 }] });
+        listing(70013, 'without-balance');
+        assert.deepEqual(purchases(), ['first', 'other']);
+        receive({ t: 'estado', estado: { gold: 5_000 } });
+        listing(70013, 'with-balance');
+        assert.deepEqual(purchases(), ['first', 'other', 'with-balance']);
+    } finally {
+        controller.stop();
+    }
+});
+
 test('fase1: triggerAction claim-all, sacrifice-run, oferenda-run e prey-regions respeitam protecoes e multiplos de 5', () => {
     const t0 = Date.UTC(2026, 10, 27, 12, 0, 0);
     const sent = [];
@@ -4360,8 +4458,14 @@ test('fase1: triggerAction claim-all, sacrifice-run, oferenda-run e prey-regions
         assert.ok(sent.some((f) => f.t === 'sacrificio.resgatar'));
 
         sent.length = 0;
+        assert.equal(controller.triggerAction('sacrifice-run', { pokemonIds: [10, 11, 16] }), false);
+        assert.ok(sent.some((f) => f.t === 'pvp.info'));
+        assert.ok(!sent.some((f) => f.t === 'sacrificio.sacrificar'));
+        hooks.onFrame(JSON.stringify({ t: 'pvp', time: [16] }));
+
+        sent.length = 0;
         assert.equal(controller.triggerAction('sacrifice-run', {
-            pokemonIds: [1, 10, 11, 20, 21, 22, 23, 24, 25, 26, 27, 28],
+            pokemonIds: [1, 10, 11, 16, 20, 21, 22, 23, 24, 25, 26, 27, 28],
         }), true);
         const sacFrame = sent.find((f) => f.t === 'sacrificio.sacrificar');
         assert.deepEqual(sacFrame, { t: 'sacrificio.sacrificar', pokemonIds: [10, 11] });
@@ -4373,18 +4477,138 @@ test('fase1: triggerAction claim-all, sacrifice-run, oferenda-run e prey-regions
         }), false);
         assert.equal(sent.some((f) => f.t === 'oferenda.girar'), false);
 
-        // Oferenda com 6 validos disponiveis + protegidos deve enviar exatamente 5 (multiplo de 5)
+        // Oferenda com cinco válidos e o Pokémon salvo no PvP deixa a escalação intacta.
         assert.equal(controller.triggerAction('oferenda-run', {
             pokemonIds: [12, 13, 14, 15, 16, 17, 21, 24, 28],
         }), true);
         const ofFrame = sent.find((f) => f.t === 'oferenda.girar');
         assert.equal(ofFrame?.pokemonIds.length, 5);
-        assert.deepEqual(ofFrame?.pokemonIds, [12, 13, 14, 15, 16]);
+        assert.deepEqual(ofFrame?.pokemonIds, [12, 13, 14, 15, 17]);
 
         // prey-regions exige >= 2 regioes
         assert.equal(controller.triggerAction('prey-regions', { regioes: ['kanto'] }), false);
         assert.equal(controller.triggerAction('prey-regions', { cartela: 1, regioes: ['kanto', 'johto'] }), true);
         assert.deepEqual(sent.find((f) => f.t === 'prey.regioes'), { t: 'prey.regioes', cartela: 1, regioes: ['kanto', 'johto'] });
+    } finally {
+        controller.stop();
+    }
+});
+
+test('Sacrifício rápido preserva nota de mercado e exclui anunciados e Pokémon de teste', () => {
+    const now = Date.UTC(2026, 11, 12, 12);
+    const sent = [];
+    const controller = createHeadlessController({
+        configPath: null,
+        disableBrowserProfileSync: true,
+        disableHeadlessHuntGuide: true,
+        disableVotePolling: true,
+        disableAdvisor: true,
+        nowFn: () => now,
+        marketBase: {
+            readSpeciesCache: () => ({ creatures: [{ pokeId: 19, name: 'Rattata', type1: 'NORMAL' }] }),
+            annotateNotas() {},
+            salesBySpecies: () => new Map(),
+            load() {},
+        },
+    });
+    try {
+        const hooks = controller.attachExternalBridge({
+            isReady: () => true,
+            send: (frame) => { sent.push(frame); return true; },
+            close() {},
+        }, { waitForWelcome: true });
+        const receive = (frame) => hooks.onFrame(JSON.stringify(frame));
+        receive({
+            t: 'welcome',
+            estado: {
+                cheio: true,
+                nick: 'Sacrifice',
+                pokemons: [
+                    { id: 1, speciesId: 19, level: 50, nota: 3.8 },
+                    { id: 2, speciesId: 19, level: 50, nota: 3.8, anunciado: true },
+                    { id: 3, speciesId: 19, level: 50, nota: 3.8, ehTeste: true },
+                    { id: 4, speciesId: 19, level: 50, nota: 2 },
+                ],
+            },
+        });
+        receive({ t: 'pvp', time: [] });
+        assert.equal(controller.triggerAction('sacrifice-run'), false, 'sem catálogo, não usa todo o Depósito');
+        controller.getDemandRadar();
+        assert.equal(controller.triggerAction('sacrifice-run'), false, 'com catálogo, não usa Pokémon com nota de venda');
+        assert.equal(controller.triggerAction('sacrifice-run', { pokemonIds: [2, 3] }), false);
+        assert.ok(!sent.some((frame) => frame.t === 'sacrificio.sacrificar'));
+        assert.equal(controller.triggerAction('sacrifice-run', { pokemonIds: [1] }), true);
+        assert.deepEqual(sent.find((frame) => frame.t === 'sacrificio.sacrificar').pokemonIds, [1]);
+    } finally {
+        controller.stop();
+    }
+});
+
+test('Pokédex e Treinador aguardam o Pokémon e o estoque da última pedra antes de evoluir de novo', () => {
+    let now = Date.UTC(2026, 11, 12, 12);
+    const sent = [];
+    const controller = createHeadlessController({
+        configPath: null,
+        disableBrowserProfileSync: true,
+        disableHeadlessHuntGuide: true,
+        disableVotePolling: true,
+        disableAdvisor: true,
+        nowFn: () => now,
+        initialConfig: {
+            autoPokedexEvolve: true,
+            trainerEnabled: true,
+            trainerAutoEvolve: true,
+            trainerUseTeamSlots: true,
+            trainerTeamPullCollection: false,
+        },
+        marketBase: {
+            readSpeciesCache: () => ({ creatures: [
+                { pokeId: 1, name: 'Bulbasaur', type1: 'GRASS', evolvesToId: 2, evolveLevel: 16 },
+                { pokeId: 2, name: 'Ivysaur', type1: 'GRASS', evolvesToId: 3, evolveLevel: 32 },
+                { pokeId: 3, name: 'Venusaur', type1: 'GRASS' },
+                { pokeId: 6, name: 'Charizard', type1: 'FIRE' },
+            ] }),
+            annotateNotas() {},
+            salesBySpecies: () => new Map(),
+            load() {},
+        },
+    });
+    try {
+        controller.getDemandRadar();
+        const hooks = controller.attachExternalBridge({
+            isReady: () => true,
+            send: (frame) => { sent.push(frame); return true; },
+            close() {},
+        }, { waitForWelcome: true });
+        const receive = (frame) => hooks.onFrame(JSON.stringify(frame));
+        const evolves = () => sent.filter((frame) => frame.t === 'pokemon.evoluir');
+        const reserve = { id: 11, speciesId: 1, level: 20, slot: 1 };
+        const welcome = {
+            t: 'welcome',
+            pedrasEvolucao: { GRASS: { itemId: 103, nome: 'Leaf Stone' } },
+            estado: {
+                cheio: true,
+                nick: 'Evolution',
+                activeId: 10,
+                items: { 103: 1 },
+                pokemons: [
+                    { id: 10, speciesId: 6, level: 50, slot: 0 },
+                    reserve,
+                    { id: 12, speciesId: 2, level: 40, slot: 2 },
+                ],
+            },
+        };
+        receive(welcome);
+        assert.deepEqual(evolves(), [{ t: 'pokemon.evoluir', pokemonId: 11, alvoId: 2 }]);
+        now += 12_000;
+        receive(welcome);
+        assert.equal(evolves().length, 1, 'mantém a reserva após reconectar com o estoque anterior');
+        receive({ t: 'estado', estado: { pkMud: [{ ...reserve, speciesId: 2 }] } });
+        assert.equal(evolves().length, 1, 'a espécie mudou, mas o inventário ainda mostra a última pedra');
+        receive({ t: 'estado', estado: { items: {} } });
+        assert.equal(evolves().length, 1);
+        receive({ t: 'estado', estado: { items: { 103: 1 } } });
+        assert.deepEqual(evolves().at(-1), { t: 'pokemon.evoluir', pokemonId: 12, alvoId: 3 });
     } finally {
         controller.stop();
     }
@@ -4678,6 +4902,10 @@ test('wave2: novos handlers triggerAction, clamp prey-regions e autoRaidTeam/rev
         // Revive 205 seguido de estado aciona combo pos-revive (item.use 204)
         sent.length = 0;
         hooks.onFrame(JSON.stringify({ t: 'batalha', ev: [{ k: 'revive', itemId: ITEM_IDS.REVIVE }] }));
+        hooks.onFrame(JSON.stringify({ t: 'estado', estado: { gold: 1000 } }));
+        assert.ok(!sent.some((f) => f.t === 'item.use'), 'HP baixo anterior ao Revive não confirma o novo estado');
+        hooks.onFrame(JSON.stringify({ t: 'estado', estado: { pkMud: [{ id: 1, hp: 0, maxHp: 500, morto: true }] } }));
+        assert.ok(!sent.some((f) => f.t === 'item.use'), 'aguarda confirmação de que o Pokémon está vivo');
         hooks.onFrame(JSON.stringify({ t: 'estado', estado: { pokemons: [{ id: 1, speciesId: 6, nome: 'Charizard', level: 200, slot: 0, hp: 50, maxHp: 500 }] } }));
         assert.ok(sent.some((f) => f.t === 'item.use' && f.itemId === 204));
         assert.ok(controller.getSnapshot().logs.some((log) => /Poções · Uso de Ultimate Potion solicitado.*HP abaixo de 40%/.test(log.text)));

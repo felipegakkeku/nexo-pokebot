@@ -1910,11 +1910,12 @@ export function evaluatePostReviveHeal(state, config = {}, tracker = {}, nowMs =
     if (nowMs - Number(tracker.lastPostReviveHealAt || 0) < 3000) return [];
 
     const active = (state.pokemons || []).find((p) => p && String(p.id) === String(state.activeId));
-    if (!active) return [];
+    if (!active || tracker.awaitingPostReviveHp ||
+        (tracker.postRevivePokemonId != null && String(active.id) !== tracker.postRevivePokemonId)) return [];
     const maxHp = Number(active.maxHp ?? active.hpMax ?? 0);
     if (!(maxHp > 0)) return [];
     const hp = Number(active.hp ?? 0);
-    if (hp / maxHp >= 0.40) return [];
+    if (!Number.isFinite(hp) || hp <= 0 || active.morto === true || hp / maxHp >= 0.40) return [];
 
     const items = state.items && typeof state.items === 'object' ? state.items : {};
     const ownedPotions = HEALING_POTION_ORDER.filter((id) => Number(items[id] ?? items[String(id)] ?? 0) > 0);

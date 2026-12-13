@@ -343,7 +343,7 @@
                 <option value="beast">Beast Ball</option>
               </select>
             </div>
-            <div class="field"><label>Alvo Bolas</label><input type="number" id="cTargetBalls" min="10" /></div>
+            <div class="field"><label>Alvo Bolas (0 desliga)</label><input type="number" id="cTargetBalls" min="0" /></div>
             <div class="field"><label>Alvo Pocoes</label><input type="number" id="cTargetPotions" min="0" /></div>
             <div class="field"><label for="cRestockPotion">Pocao Restock</label>
               <select id="cRestockPotion">
@@ -365,6 +365,7 @@
                 <option value="notify">Avisar sem trocar</option>
                 <option value="auto">Trocar automaticamente</option>
               </select>
+              <span class="sub" id="huntSwitchStatus" role="status"></span>
             </div>
             <div class="field"><label for="cGuideMetric">Prioridade do /hunt</label>
               <select id="cGuideMetric">
@@ -528,6 +529,17 @@
       document.getElementById(id).addEventListener('change', () => { cfgDirty = true; });
       document.getElementById(id).addEventListener('input', () => { cfgDirty = true; });
     }
+    document.getElementById('cGuideMode').addEventListener('change', async (ev) => {
+      const feedback = document.getElementById('huntSwitchStatus');
+      feedback.textContent = '';
+      if (ev.target.value !== 'off') return;
+      document.getElementById('cFarmObjective').value = 'off';
+      feedback.textContent = 'Salvando…';
+      const result = await postAction('set-config', { config: { huntGuideMode: 'off', farmObjective: 'off' } }).catch(() => null);
+      if (ev.target.value === 'off') {
+        feedback.textContent = result?.ok ? 'Troca automática desligada.' : 'Falha ao desligar a troca. Tente salvar novamente.';
+      }
+    });
     document.getElementById('liveChanList').addEventListener('change', async (ev) => {
       const sel = ev.target;
       if (!sel?.dataset?.chanKey) return;
@@ -806,7 +818,7 @@
         liveMaxKickSlots: Number(document.getElementById('cLiveMaxKk').value) || 2,
         liveCustomTwitch: document.getElementById('cLiveCustomTw').value,
         liveCustomKick: document.getElementById('cLiveCustomKk').value,
-        targetBalls: Number(document.getElementById('cTargetBalls').value) || 50,
+        targetBalls: Number(document.getElementById('cTargetBalls').value || '50'),
         targetPotions: Number(document.getElementById('cTargetPotions').value) || 0,
         targetRevives: Number(document.getElementById('cTargetRevives').value) || 0,
         restockRevive: (Number(document.getElementById('cTargetRevives').value) || 0) > 0,

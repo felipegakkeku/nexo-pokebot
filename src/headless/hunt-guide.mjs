@@ -649,6 +649,7 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
                     row,
                     ctx.historyStore.getMeasuredFor({
                         slug: row.slug,
+                        accountKey: ctx.accountKey,
                         speciesId: activePk.speciesId,
                         pokemonLevel: activePk.level,
                         xpMult: ctx.xpMult || 1,
@@ -935,6 +936,7 @@ export function applyOptimizedRanking(result, context = null) {
             row,
             context.historyStore.getMeasuredFor({
                 slug: row.slug,
+                accountKey: context.accountKey,
                 speciesId: context.activePokemon.speciesId,
                 pokemonLevel: context.activePokemon.level,
                 xpMult: context.xpMult || 1,

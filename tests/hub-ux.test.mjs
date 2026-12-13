@@ -9,7 +9,7 @@ const html = readFileSync(new URL('renderer.html', base), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)]
     .map(([, name]) => readFileSync(new URL(name, base), 'utf8'));
 const source = scripts.join('\n').replace(/^init\(\);$/m, 'window.rendererReady = init();')
-    + '\nwindow.__hubTest = { pollSnapshots, snapshotsHave, hydrateSnapshots };';
+    + '\nwindow.__hubTest = { pollSnapshots, snapshotsHave, hydrateSnapshots, checkStuckWebview, processActivityToasts };';
 
 function savedAccounts() {
     return Object.fromEntries([1, 2, 3, 4].map((account) => [
@@ -143,6 +143,29 @@ test('perfil Primeiros passos mostra a prévia, aplica na conta em edição e pe
     assert.equal(snapshots[2].config.potionOptimize, undefined);
     await click('#btnCfgUndo');
     await waitFor(() => snapshots[1].config.minGoldReserve === 1000, 'reserva anterior restaurada');
+});
+
+test('configura Oferenda e reposição zerada somente na conta escolhida', async (t) => {
+    const accounts = savedAccounts();
+    accounts[1].config.targetBalls = 50;
+    accounts[2].config.targetBalls = 90;
+    accounts[2].config.dropRest = 'oferenda';
+    accounts[2].advisor = { enabled: true, drops: { enabled: true, recent: [{ id: 10, action: 'oferenda', name: 'Lote teste', level: 10 }] } };
+    const { click, change, element, snapshots, waitFor } = await mountHub(t, accounts);
+
+    await click('#btnSettings');
+    await change('#automationSettingsAccount', '2');
+    await click('[data-settings-group="economy"]');
+    assert.equal(element('#cDropRest').value, 'oferenda');
+    assert.match(element('#dropRecentList').textContent, /Oferenda/);
+    await change('#cDropRest', 'sacrifice');
+    await click('[data-settings-group="purchases"]');
+    await change('#cTargetBalls', '0');
+
+    await waitFor(() => snapshots[2].config.targetBalls === 0, 'alvo zero salvo');
+    assert.equal(snapshots[2].config.dropRest, 'sacrifice');
+    assert.equal(snapshots[1].config.dropRest, undefined);
+    assert.equal(snapshots[1].config.targetBalls, 50);
 });
 
 test('cenário do Pokémon fica desativado nos cards mesmo com preferência antiga salva', async (t) => {
@@ -457,6 +480,39 @@ test('Configurações abre nos quatro modos e a edição contextual preserva a c
     await click('#automationSettings button[aria-label="Fechar configurações"]');
     assert.equal(snapshots[2].config.farmObjective, 'topcatch');
     assert.notEqual(snapshots[1].config.farmObjective, 'topcatch');
+});
+
+test('Controle de Hunt usa os dados e envia comandos da conta em edição', async (t) => {
+    const fixture = savedAccounts();
+    for (const acc of [1, 2]) {
+        fixture[acc].status = 'connected';
+        Object.assign(fixture[acc].trainer, { huntSlug: `atual-${acc}`, huntName: `Hunt ${acc}`, pendingHuntSlug: `pendente-${acc}` });
+        fixture[acc].huntGuide = { ranked: [{ slug: `melhor-${acc}`, name: `Melhor ${acc}` }] };
+        fixture[acc].gameIntel = {
+            activeStatsMeta: { id: acc * 100 + 1 },
+            pvpMeta: { team: [{ id: acc * 100 + 1, name: `Ativo ${acc}` }, { id: acc * 100 + 2, name: `Reserva ${acc}` }] },
+        };
+    }
+    const { click, change, element, calls } = await mountHub(t, fixture);
+    await click('#btnSettings');
+    await change('#automationSettingsAccount', '2');
+    assert.equal(element('.acc-tab.active').dataset.acc, '1');
+    assert.equal(element('#huntSelect').dataset.account, '2');
+    assert.match(element('#pendingHuntText').textContent, /pendente-2/);
+    assert.equal(element('#quickTeamSelect').value, '201');
+
+    await click('#btnGoCenter');
+    await click('#btnCancelPendingHunt');
+    await click('#huntRankingList [data-rank-hunt="melhor-2"]');
+    await change('#quickTeamSelect', '202');
+    await click('#btnQuickZMove');
+
+    assert.deepEqual(calls.map(({ account, action }) => [account, action]), [
+        [2, 'go-center'], [2, 'cancel-pending-hunt'], [2, 'set-hunt'], [2, 'team-active'], [2, 'zmove-toggle'],
+    ]);
+    assert.equal(calls[2].payload.slug, 'melhor-2');
+    assert.equal(calls[3].payload.pokemonId, 202);
+    assert.equal(calls[4].payload.pokemonId, 201);
 });
 
 test('busca de Configurações navega até o controle de limite', async (t) => {
@@ -820,34 +876,37 @@ test('indicação do PokeIdle é opcional no primeiro login e abre no perfil da 
     assert.equal(calls.filter((call) => call.action === 'login-pokeidle').length, 1);
 });
 
-test('Apoiar copia o código e só solicita aplicação para as contas vinculadas após confirmar', async (t) => {
-    const fixture = savedAccounts();
-    delete fixture[4].session;
-    const { window, element, click, confirmDialog, actionReplies, calls } = await mountHub(t, fixture);
+test('Apoiar informa a aplicação automática e permite copiar o código', async (t) => {
+    const { window, element, click, calls } = await mountHub(t);
     const copied = [];
     Object.defineProperty(window.navigator, 'clipboard', { value: { writeText: async (value) => copied.push(value) } });
-    for (const [index, outcome] of ['applied', 'existing', 'ineligible'].entries()) {
-        actionReplies.set(`apply-support-referral:${index + 1}`, () => ({ ok: true, outcome }));
-    }
     await click('#btnPixToggle');
     assert.equal(element('#supportReferralCode').textContent, 'F4GM4PK');
     await click('#btnCopySupportReferral');
     assert.deepEqual(copied, ['F4GM4PK']);
-    await click('#btnApplySupportReferral');
-    assert.match(element('#nxConfirmMsg').textContent, /permanente/);
-    await confirmDialog('cancel');
+    assert.match(element('.pix-referral .pix-pop-sub').textContent, /conta elegível/);
+    assert.equal(window.document.querySelector('#btnApplySupportReferral'), null);
     assert.equal(calls.length, 0);
-    if (element('#pixPopover').classList.contains('hidden')) await click('#btnPixToggle');
-    await click('#btnApplySupportReferral');
-    await confirmDialog();
-    assert.deepEqual(calls.map(({ account, action, payload }) => [account, action, payload.expectedNick]), [
-        [1, 'apply-support-referral', 'Treinador 1'],
-        [2, 'apply-support-referral', 'Treinador 2'],
-        [3, 'apply-support-referral', 'Treinador 3'],
-    ]);
-    assert.match(element('#supportReferralStatus').textContent, /Conta 1 · Código aplicado/);
-    assert.match(element('#supportReferralStatus').textContent, /Conta 2 · Indicação já cadastrada/);
-    assert.match(element('#supportReferralStatus').textContent, /Conta 3 · Conta inelegível/);
+});
+
+test('Desligar a troca de hunt salva imediatamente apenas na conta em edição', async (t) => {
+    const fixture = savedAccounts();
+    for (const { config } of Object.values(fixture)) {
+        Object.assign(config, { huntGuideMode: 'auto', farmObjective: 'topcatch' });
+    }
+    const { window, click, change, element, calls, snapshots, waitFor } = await mountHub(t, fixture);
+    await click('#btnSettings');
+    await change('#automationSettingsAccount', '2');
+    assert.equal(element('.acc-tab.active').dataset.acc, '1');
+
+    element('#huntGuideRow [data-guide-mode="off"]').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    const save = calls.find(({ action }) => action === 'set-config');
+    assert.equal(save?.account, 2);
+    assert.equal(save?.payload.config.huntGuideMode, 'off');
+    assert.equal(save?.payload.config.farmObjective, 'off');
+    assert.equal(snapshots[1].config.huntGuideMode, 'auto');
+    assert.equal(snapshots[1].config.farmObjective, 'topcatch');
+    await waitFor(() => element('#cfgHint').classList.contains('ok'), 'desligamento confirmado');
 });
 
 test('Destaque 1+3 segue a conta ativa e permite destacar outra sem mudar a ordenação', async (t) => {
@@ -908,7 +967,7 @@ test('preferências globais de notificações e conexões por conta acionam os s
     assert.deepEqual(calls.at(-1), { action: 'login-pokeidle', account: 3, payload: { interactive: true } });
     await click('#btnSettingsMobile');
     assert.equal(element('#automationSettings').open, false);
-    assert.equal(element('#mobileSyncModal').classList.contains('hidden'), false);
+    assert.equal(element('#mobileSyncModal').open, true);
 });
 
 test('Aparência altera o tema do Hub e cor de destaque se aplica apenas à conta em edição', async (t) => {
@@ -1810,4 +1869,98 @@ test('Pokédex por Evolução exibe pendente/★/Shiny Stone e rastreador de Shi
     ];
     await window.__hubTest.pollSnapshots();
     await waitFor(() => /Shiny de amigo: AmigoVip/i.test(element('#toastStack').textContent), 'toast especial de shiny de amigo');
+});
+
+test('perfil externo automático de outro slot é bloqueado em Conexões e no primeiro login', async (t) => {
+    const accounts = savedAccounts();
+    const sharedProfile = { id: 'edge:Profile 3', label: 'Edge · Farm' };
+    accounts[1].browserProfileIdentity = sharedProfile.id;
+    accounts[2].browserProfiles = [{ id: '', label: 'Isolado' }, sharedProfile];
+    accounts[2].session = null;
+    const { window, element, click } = await mountHub(t, accounts);
+
+    window.nexoHubUI.openSettings('connections', 2);
+    const option = element('#cBrowserProfile [value="edge:Profile 3"]');
+    assert.equal(option.disabled, true);
+    assert.match(option.textContent, /Conta 1/);
+    await click('#btnLoginPokeIdle');
+    assert.equal(element('#firstLoginDialog [value="edge:Profile 3"]').disabled, true);
+    assert.equal(element('#firstLoginDialog [value="isolated"]').disabled, false);
+});
+
+test('resolução do watchdog exige a conexão real e ignora resultado de uma leitura atrasada', async (t) => {
+    const { window, element, click } = await mountHub(t);
+    await click('#btnToggleEmbedded');
+    const wv = element('#wv-body-1 webview');
+    const expired = () => { wv.__openSince = Date.now() - 120_000; };
+    let reloads = 0;
+    wv.reload = () => { reloads++; };
+    expired();
+    wv.executeJavaScript = async () => 'app';
+    await window.__hubTest.checkStuckWebview(1, wv);
+    assert.equal(reloads, 1);
+    assert.equal(wv.__viewStatus, 'retrying');
+
+    expired();
+    let finishProbe;
+    wv.executeJavaScript = () => new Promise((resolve) => { finishProbe = resolve; });
+    const probe = window.__hubTest.checkStuckWebview(1, wv);
+    const connected = new window.Event('ipc-message');
+    connected.channel = 'pb-ws-alive';
+    wv.dispatchEvent(connected);
+    finishProbe('app');
+    await probe;
+    assert.equal(reloads, 1);
+    assert.equal(wv.__viewStatus, 'ready');
+});
+
+test('Exibir PvP é isolado por conta e o separador de Painel + Jogo responde ao teclado', async (t) => {
+    const { window, element, change, click } = await mountHub(t);
+    const checkbox = '#monitorDisplayOptions [data-ev-toggle="pvp"]';
+    assert.equal(element(checkbox).checked, false);
+    await change(checkbox, true);
+    await click('.acc-tab[data-acc="2"]');
+    assert.equal(element(checkbox).checked, false);
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('nexo.stageEvFilterByAccount'))[1].includes('pvp'), true);
+    await click('.acc-tab[data-acc="1"]');
+    assert.equal(element(checkbox).checked, true);
+
+    const separator = element('.pane-resizer');
+    const pane = element('#controlPane');
+    const key = (name) => separator.dispatchEvent(new window.KeyboardEvent('keydown', { key: name, bubbles: true }));
+    assert.equal(separator.tabIndex, 0);
+    key('Home');
+    assert.equal(pane.style.width, '380px');
+    key('ArrowRight');
+    assert.equal(pane.style.width, '404px');
+});
+
+test('modal Probabilidades mantém o foco e bloqueia atalhos de troca de conta', async (t) => {
+    const { window, element, click } = await mountHub(t);
+    const trigger = element('#btnProbGuide');
+    trigger.focus();
+    await click('#btnProbGuide');
+    const modal = element('#probGuideModal');
+    assert.equal(modal.open, true);
+    assert.equal(window.document.activeElement, element('#btnCloseProbGuide'));
+    window.document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key: '2', bubbles: true }));
+    assert.equal(element('.acc-tab.active').dataset.acc, '1');
+    await click('#btnCloseProbGuide');
+    assert.equal(modal.open, false);
+});
+
+test('toast de shiny dentro da Grade consulta a conta que capturou', async (t) => {
+    const { window, element, click, snapshots } = await mountHub(t);
+    await click('.acc-tab[data-acc="2"]');
+    await click('#btnToggleEmbedded');
+    await click('.acc-tab[data-acc="1"]');
+    await click('[data-view="grid"]');
+    const requests = [];
+    window.pokeHub.inspectShiny = async (account, entry) => { requests.push([account, entry.pokemonId]); return null; };
+    window.__hubTest.processActivityToasts(snapshots);
+    snapshots[2].ownShinies = [{ name: 'Snover', speciesId: 459, ts: Date.now(), pokemonId: 77 }];
+    window.__hubTest.processActivityToasts(snapshots);
+    await click('#wv-slot-2 .st-act');
+    assert.deepEqual(requests, [[2, 77]]);
+    assert.equal(element('.acc-tab.active').dataset.acc, '1');
 });

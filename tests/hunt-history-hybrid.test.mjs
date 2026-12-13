@@ -149,6 +149,21 @@ test('hunt-history: normaliza XP por xpMult, converge por EMA e compartilha byMa
     assert.equal(best[1].slug, 'rota-1');
 });
 
+test('hunt-history: compartilha densidade do mapa sem misturar o risco de contas ou do histórico antigo', () => {
+    const store = createHuntHistoryStore({ persist: false });
+    const hunt = { slug: 'caverna', speciesId: 6, pokemonLevel: 1930 };
+    store.recordSample({ ...hunt, sampleSec: 40, kills: 1, revives: 1 });
+    store.recordSample({ ...hunt, accountKey: 'ash', sampleSec: 120, kills: 35, deaths: 1 });
+
+    const ash = store.getMeasuredFor({ ...hunt, accountKey: 'ash' });
+    const misty = store.getMeasuredFor({ ...hunt, accountKey: 'misty' });
+    assert.equal(ash.unsafeMeasured, true);
+    assert.equal(misty.unsafeMeasured, false);
+    assert.equal(misty.fromMapOnly, true);
+    assert.deepEqual(store.getBestMeasured({ ...hunt, accountKey: 'misty' }), []);
+    assert.deepEqual(store.getBestMeasured({ ...hunt, accountKey: 'ash' }).map(({ slug }) => slug), ['caverna']);
+});
+
 test('hunt-history: persiste e recarrega em pasta temporaria e respeita maxEntries', (t) => {
     const dir = mkdtempSync(join(tmpdir(), 'nexo-hunt-hist-'));
     t.after(() => rmSync(dir, { recursive: true, force: true }));

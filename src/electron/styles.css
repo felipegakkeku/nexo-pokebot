@@ -3516,7 +3516,8 @@ body.mh-compact .mh-status-pill { grid-column: 3 / 5; }
 .control-pane { position: relative; }
 .pane-resizer { position: absolute; top: 0; right: -5px; bottom: 0; width: 9px; cursor: col-resize; z-index: var(--z-sticky); }
 .pane-resizer::after { content: ''; position: absolute; left: 3px; top: 50%; height: 56px; width: 3px; transform: translateY(-50%); border-radius: 2px; background: var(--border-hi); opacity: 0; transition: opacity var(--t-fast) ease, background var(--t-fast) ease; }
-.control-pane:hover > .pane-resizer::after { opacity: 0.6; }
+.control-pane:hover > .pane-resizer::after,
+.control-pane > .pane-resizer:focus-visible::after { opacity: 0.6; }
 .pane-resizer:hover::after, body.is-resizing .pane-resizer::after { opacity: 1; background: var(--accent-hi); }
 .control-pane.docked > .pane-resizer, body.is-popout .pane-resizer { display: none; }
 
@@ -3917,13 +3918,16 @@ body.dragging-card :is(.tab-panel, .dock-extra-cards) > .card:not(.card-dragging
 .shiny-feed-item.clickable { cursor: pointer; border-radius: var(--r-md); transition: background var(--t-fast) ease, border-color var(--t-fast) ease; }
 .shiny-feed-item.clickable:hover { background: color-mix(in srgb, var(--shiny) 10%, var(--tile)); border-color: color-mix(in srgb, var(--shiny) 40%, var(--border)); }
 .shiny-modal-backdrop {
-  position: fixed; inset: 0; z-index: var(--z-modal);
-  display: grid; place-items: center; padding: 18px;
-  background: color-mix(in srgb, var(--shadow) 74%, transparent);
+  position: fixed; inset: 0; margin: 0; padding: 18px;
+  width: 100%; height: 100%; max-width: none; max-height: none;
+  border: 0; background: transparent; color: var(--text);
 }
-.shiny-modal-backdrop.hidden { display: none; }
+.shiny-modal-backdrop[open] { display: grid; place-items: center; }
+.shiny-modal-backdrop::backdrop { background: color-mix(in srgb, var(--shadow) 74%, transparent); }
 .shiny-modal-card {
   width: min(440px, 100%);
+  max-height: 100%;
+  overflow: auto;
   background: linear-gradient(155deg, color-mix(in srgb, var(--shiny) 12%, var(--card)), var(--card) 55%);
   border: 1px solid color-mix(in srgb, var(--shiny) 42%, var(--border));
   border-radius: var(--r-xl);
@@ -8103,7 +8107,7 @@ body.is-popout .monitor-display,
   body.is-popout .subtabs,
   body.is-popout .panels-grid,
   body.is-popout .activity-dock { display: none; }
-  body.is-popout .control-pane { width: 100%; max-width: none; border-right: none; flex: 1; }
+  body.is-popout .control-pane { width: 100%; min-width: 0; max-width: none; border-right: none; flex: 1; }
   body.is-popout[data-popout="activity"] .log-list { flex: 1 1 0; min-height: 0; max-height: none; }
   .card.is-collapsed > :not(.card-head-row) { display: none; }
   .card.is-collapsed .card-head-row { margin-bottom: 0; }

@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Controlador stateful de farm headless e servidor HTTP/API para Dashboard Web e App Desktop.
 import { createServer } from 'node:http';
+import { randomUUID } from 'node:crypto';
 import { prepareDataRoot } from './data-dir.mjs';
 import { spawnBrowserWithPipe } from './cdp-pipe.mjs';
 import { decryptText, encryptText, isEncrypted, isSecretStoreAvailable } from './secret-store.mjs';
@@ -17,11 +18,11 @@ import {
 } from './api-auth.mjs';
 import { fetchSpeciesCatalog, getSharedMarketBase, SPECIES_CACHE_VERSION } from './market-base.mjs';
 import { createAuctionMonitor } from './auction.mjs';
-import { adviseItems, advisePokemons, buildSpeciesIndex, capturedRollParts, estimatePokemonPrice, isLegendary, notaOf } from './economy-advisor.mjs';
+import { adviseItems, advisePokemons, buildSpeciesIndex, capturedRollParts, estimatePokemonPrice, isLegendary, MERCADO_POKEMON_MIN, notaOf } from './economy-advisor.mjs';
 import { compareCandidatePokemon, computeDemandRadar, computeXpGoalProjection, pricePokemonDetailed } from './guide-tools.mjs';
 import { comparePokemonPvpAtLevel, simulatePokemonAtLevel } from './pvp-simulator.mjs';
 import { sanitizeAutoCollectionRule } from './auto-collection.mjs';
-import { findPokedexEvolutions, planFinalEvolution } from './evolution-plan.mjs';
+import { findPokedexEvolutions, planFinalEvolution, resolveShinyStone, stoneTypeFor } from './evolution-plan.mjs';
 import { DROP_DEFAULTS, buildDropOffering, decideDrop, frameForDecision, isDropOfferingCandidate, marketRulesOf, netOfListing, normalizeDropPatch } from './drop-router.mjs';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -247,6 +248,7 @@ const EDITABLE_CONFIG_KEYS = new Set([
     'standbyOn4001',
     'standbySec',
     'restockEnabled',
+    'restockSmallPotion',
     'minGoldReserve',
     'minBalls',
     'targetBalls',
@@ -653,6 +655,7 @@ function normalizeConfigPatch(current, patch = {}) {
     if (patch.huntOptUseBestiary !== undefined) next.huntOptUseBestiary = Boolean(patch.huntOptUseBestiary);
     if (patch.huntOptUseCollection !== undefined) next.huntOptUseCollection = Boolean(patch.huntOptUseCollection);
     if (['off', 'pokedex', 'topcatch', 'bestiary', 'team-pvp'].includes(patch.farmObjective)) next.farmObjective = patch.farmObjective;
+    else if (patch.huntGuideMode === 'off') next.farmObjective = 'off';
     if (['xp', 'ouro', 'shiny', 'otimizado', 'fast'].includes(patch.farmObjectiveFocus)) next.farmObjectiveFocus = patch.farmObjectiveFocus;
     if (patch.caidosEnabled !== undefined) next.caidosEnabled = Boolean(patch.caidosEnabled);
     if (typeof patch.preferredBall === 'string' && ['auto', 'poke', 'great', 'super', 'ultra', 'beast'].includes(patch.preferredBall)) {
@@ -676,17 +679,18 @@ function normalizeConfigPatch(current, patch = {}) {
         if (Number.isFinite(n)) next.standbySec = Math.max(5, Math.min(3600, Math.round(n)));
     }
     if (patch.restockEnabled !== undefined) next.restockEnabled = Boolean(patch.restockEnabled);
+    if (patch.restockSmallPotion !== undefined) next.restockSmallPotion = Boolean(patch.restockSmallPotion);
     if (patch.minGoldReserve !== undefined) {
         const n = Number(patch.minGoldReserve);
         if (Number.isFinite(n)) next.minGoldReserve = Math.max(0, Math.round(n));
     }
     if (patch.targetBalls !== undefined) {
         const n = Number(patch.targetBalls);
-        if (Number.isFinite(n)) next.targetBalls = Math.max(10, Math.min(1000000, Math.round(n)));
+        if (Number.isFinite(n)) next.targetBalls = Math.max(0, Math.min(1000000, Math.round(n)));
     }
     if (patch.minBalls != null) {
         const n = Number(patch.minBalls);
-        if (Number.isFinite(n)) next.minBalls = Math.max(1, Math.min(next.targetBalls, Math.round(n)));
+        if (Number.isFinite(n)) next.minBalls = Math.min(next.targetBalls, Math.max(1, Math.round(n)));
     } else if (Object.hasOwn(patch, 'minBalls') || patch.targetBalls !== undefined) {
         next.minBalls = Math.min(next.targetBalls, Math.max(15, Math.round(next.targetBalls * 0.35)));
     }
@@ -2917,9 +2921,9 @@ export function createHeadlessController(options = {}) {
     };
     const savedConfig = loadSavedConfig(configPath);
     let config = buildConfig({}, savedConfig, options.initialConfig, options.isolatedAccount);
-    const getExistingProfile = () => {
+    const getExistingProfile = (profileSetting = config.browserProfile) => {
         if (installedBrowsers.length === 0) return null;
-        const selected = String(config.browserProfile || '').trim();
+        const selected = String(profileSetting || '').trim();
         if (selected === 'isolated') return null;
         const profiles = getAvailableBrowserProfiles();
         if (profiles.length === 0) return null;
@@ -3077,6 +3081,8 @@ export function createHeadlessController(options = {}) {
     const sniperPending = new Map();
     const inventoryRequests = new Map();
     const pokemonRequests = new Map();
+    let pendingEvolution = null;
+    const confirmedMarketSpend = { gold: 0, orbs: 0 };
     sniperTracker.pendingListings = new Set();
     let sniperPendingTimer = null;
     const SNIPER_PENDING_MS = 90_000;
@@ -3086,8 +3092,7 @@ export function createHeadlessController(options = {}) {
     const sniperPriceLabel = (p) => `${Number(p.price || 0).toLocaleString('pt-BR')} ${p.currency === 'orb' ? 'gemas' : 'gold'}`;
     const sniperPendingQtyByRule = () => {
         const out = new Map();
-        for (const { purchase, balanceRefreshed } of sniperPending.values()) {
-            if (balanceRefreshed) continue;
+        for (const { purchase } of sniperPending.values()) {
             out.set(purchase.ruleId, (out.get(purchase.ruleId) || 0) + Number(purchase.qty || 0));
         }
         return out;
@@ -3103,11 +3108,12 @@ export function createHeadlessController(options = {}) {
         if (!state) return state;
         const ts = nowFn();
         let goldHeld = [...listingExtensionRequests.values()].reduce((total, request) =>
-            total + (ts - request.at < 60_000 ? request.cost : 0), 0);
+            total + (ts - request.at < 60_000 ? request.cost : 0), confirmedMarketSpend.gold);
         for (const request of inventoryRequests.values()) goldHeld += request.cost;
         for (const request of pokemonRequests.values()) goldHeld += request.cost;
-        let orbsHeld = includeAuction ? auction.pendingSpend() : 0;
-        for (const { purchase } of sniperPending.values()) {
+        let orbsHeld = confirmedMarketSpend.orbs + (includeAuction ? auction.pendingSpend() : 0);
+        for (const { purchase, balanceRefreshed } of sniperPending.values()) {
+            if (balanceRefreshed) continue;
             const amount = purchase.total ?? purchase.price * purchase.qty;
             if (purchase.currency === 'orb') orbsHeld += amount;
             else goldHeld += amount;
@@ -3126,8 +3132,33 @@ export function createHeadlessController(options = {}) {
     const automaticGoldReserve = () => Math.max(Number(config.minGoldReserve || 0), Number(config.sniperMinGoldReserve || 0));
     const reconcileAutomationRequests = (patch, state, full = false) => {
         if (!patch || !state) return;
+        if (tracker.awaitingPostReviveHp && String(state.activeId) === tracker.postRevivePokemonId) {
+            const hpUpdate = (patch.pokemons ?? patch.pkMud)?.find((pk) =>
+                pk && String(pk.id) === tracker.postRevivePokemonId && Object.hasOwn(pk, 'hp'));
+            if (hpUpdate && Number(hpUpdate.hp) > 0 && hpUpdate.morto !== true) tracker.awaitingPostReviveHp = false;
+        }
+        if (pendingEvolution) {
+            const { id, speciesId, needsStone, stoneKey, before, at } = pendingEvolution;
+            const roster = patch.pokemons ?? patch.pkMud;
+            const evolved = roster?.find((pk) => pk && String(pk.id) === id);
+            const removed = patch.pkFora?.some((removedId) => String(removedId) === id)
+                || (Array.isArray(patch.pokemons) && !evolved);
+            if (removed || (evolved?.speciesId != null && Number(evolved.speciesId) !== speciesId)) {
+                pendingEvolution.rosterChanged = true;
+            }
+            const freshItems = Object.hasOwn(patch, 'items');
+            if (freshItems && (stoneKey == null || Number(state.items?.[stoneKey] || 0) < before)) {
+                pendingEvolution.stockChanged = true;
+            }
+            const reconciled = pendingEvolution.rosterChanged && (!needsStone || pendingEvolution.stockChanged);
+            const refreshed = full && Array.isArray(patch.pokemons) && (!needsStone || freshItems) && nowFn() - at >= 30_000;
+            if (reconciled || refreshed) pendingEvolution = null;
+        }
+        if (sniperPending.size) sweepSniperPending();
         const hasGold = Object.hasOwn(patch, 'gold');
         const hasOrbs = Object.hasOwn(patch, 'orbs');
+        if (hasGold) confirmedMarketSpend.gold = 0;
+        if (hasOrbs) confirmedMarketSpend.orbs = 0;
         for (const entry of sniperPending.values()) {
             if (entry.expired && (entry.purchase.currency === 'orb' ? hasOrbs : hasGold)) entry.balanceRefreshed = true;
         }
@@ -3136,7 +3167,7 @@ export function createHeadlessController(options = {}) {
             const current = Number(state[request.stock]?.[request.id] || 0);
             const used = request.type === 'item.use';
             const changed = used ? current < request.before : current > request.before;
-            const refreshed = full && nowFn() - request.at >= 30_000;
+            const refreshed = full && nowFn() - request.at >= 30_000 && (used || hasGold);
             if ((changed && (used || hasGold)) || refreshed) inventoryRequests.delete(key);
             else if (changed) request.stockChanged = true;
         }
@@ -3151,8 +3182,7 @@ export function createHeadlessController(options = {}) {
         for (const [id, request] of pokemonRequests) {
             const pk = byId.get(id);
             const listed = request.type === 'market.criar' && pk?.anunciado;
-            const refreshed = full && nowFn() - (request.at || 0) >= 30_000;
-            if (!pk || (request.type === 'colecao.mover' && locked.has(id)) || (listed && hasGold) || refreshed) {
+            if (!pk || (request.type === 'colecao.mover' && locked.has(id)) || (listed && hasGold)) {
                 pokemonRequests.delete(id);
             } else if (listed) request.listed = true;
         }
@@ -3167,6 +3197,11 @@ export function createHeadlessController(options = {}) {
         const label = sniperHitLabel(p);
         if (outcome === 'won') {
             const wonQty = Math.max(1, Math.floor(Number(ev.qtd) || 0) || Number(p.qty || 1));
+            if (!entry.balanceRefreshed) {
+                const currency = p.currency === 'orb' ? 'orbs' : 'gold';
+                const spend = p.total ?? p.price * wonQty;
+                confirmedMarketSpend[currency] += spend;
+            }
             p.qty = wonQty;
             p.bought = true;
             p.status = 'comprado';
@@ -3447,6 +3482,7 @@ export function createHeadlessController(options = {}) {
         for (const id of tracker.pvp?.time || []) busyIds.add(String(id));
         for (const id of tracker.pvp?.pendingSaveIds || []) busyIds.add(String(id));
         for (const id of pokemonRequests.keys()) busyIds.add(id);
+        if (pendingEvolution) busyIds.add(pendingEvolution.id);
         return busyIds;
     };
     const sendPokemonDisposition = (frame, state, cost = 0) => {
@@ -3456,11 +3492,10 @@ export function createHeadlessController(options = {}) {
         if (!frame || ids.some((id) => busy.has(id) || locked.has(id))) return false;
         if (cost > 0 && Number(automaticBudgetState(state)?.gold || 0) - cost < automaticGoldReserve()) return false;
         if (!sendFrame(frame)) return false;
-        const at = nowFn();
-        ids.forEach((id, index) => pokemonRequests.set(id, { type: frame.t, cost: index === 0 ? cost : 0, at }));
+        ids.forEach((id, index) => pokemonRequests.set(id, { type: frame.t, cost: index === 0 ? cost : 0 }));
         return true;
     };
-    const refreshDropPvpTeam = () => {
+    const refreshDispositionPvpTeam = () => {
         const pvp = tracker.pvp ??= {};
         if (pvp.timeLoaded) return true;
         const now = nowFn();
@@ -3489,7 +3524,7 @@ export function createHeadlessController(options = {}) {
             dropQueue = [];
             return;
         }
-        if (!['connected', 'bridge'].includes(status) || !refreshDropPvpTeam()) return;
+        if (!['connected', 'bridge'].includes(status) || !refreshDispositionPvpTeam()) return;
         const st = merger.getState();
         const busy = advisorBusyIds(st);
         const locked = new Set((st?.automation?.pokemonTravado || []).map(String));
@@ -4153,6 +4188,7 @@ export function createHeadlessController(options = {}) {
     const sessionCapturedRolls = [];
     const sessionHighlights = { collection: 0, topCatch: 0, bestiaryTiers: 0 };
     let huntSampleWindow = null;
+    const huntHistoryAccountKey = (state) => String(state?.nick || '').trim().toLowerCase();
 
     const extractLiveMultipliers = (st) => {
         const xpMult = Math.max(1, Number(st?.bonusXp?.pk) || 1);
@@ -4162,13 +4198,15 @@ export function createHeadlessController(options = {}) {
 
     const startHuntSampleWindow = (st, ts) => {
         const slug = st?.huntSlug || '';
+        const accountKey = huntHistoryAccountKey(st);
         const pk = (st?.pokemons || []).find((p) => p && String(p.id) === String(st?.activeId));
-        if (!slug || !pk?.speciesId || st?.noCentro || st?.torre) {
+        if (!accountKey || !slug || !pk?.speciesId || st?.noCentro || st?.torre) {
             huntSampleWindow = null;
             return;
         }
         const { xpMult, lootMult } = extractLiveMultipliers(st);
         huntSampleWindow = {
+            accountKey,
             slug: String(slug),
             speciesId: Number(pk.speciesId) || 0,
             pokemonLevel: Number(pk.level ?? pk.nivel ?? 0) || 0,
@@ -4196,6 +4234,7 @@ export function createHeadlessController(options = {}) {
         if (sampleSec >= 15 && (dKills >= 15 || dDeaths > 0 || dRevives > 0)) {
             huntHistoryStore.recordSample({
                 slug: w.slug,
+                accountKey: w.accountKey,
                 speciesId: w.speciesId,
                 pokemonLevel: w.pokemonLevel,
                 sampleSec,
@@ -4231,7 +4270,8 @@ export function createHeadlessController(options = {}) {
             startHuntSampleWindow(st, ts);
             return;
         }
-        const changed = huntSampleWindow.slug !== String(st.huntSlug) || huntSampleWindow.speciesId !== spId;
+        const changed = huntSampleWindow.accountKey !== huntHistoryAccountKey(st)
+            || huntSampleWindow.slug !== String(st.huntSlug) || huntSampleWindow.speciesId !== spId;
         const elapsedSec = (ts - huntSampleWindow.startedAt) / 1000;
         const hadDanger = (stats.playerDeaths - huntSampleWindow.deaths) > 0 || (stats.revivesUsed - huntSampleWindow.revives) > 0;
         if (changed || elapsedSec >= 300 || (hadDanger && elapsedSec >= 20)) {
@@ -4773,6 +4813,14 @@ export function createHeadlessController(options = {}) {
     const resetCollectionState = () => {
         inventoryRequests.clear();
         pokemonRequests.clear();
+        pendingEvolution = null;
+        tracker.lastNormalReviveAt = 0;
+        tracker.lastPostReviveHealAt = 0;
+        tracker.lastPostReviveHealedForAt = 0;
+        tracker.awaitingPostReviveHp = false;
+        tracker.postRevivePokemonId = null;
+        confirmedMarketSpend.gold = 0;
+        confirmedMarketSpend.orbs = 0;
         sniperPending.clear();
         sniperTracker.pendingListings.clear();
         listingExtensionRequests.clear();
@@ -4843,9 +4891,13 @@ export function createHeadlessController(options = {}) {
         return `${fmt.format(value)} ${focus === 'ouro' ? 'ouro/h' : 'XP/h'}`;
     };
 
-    const queueObjectiveHuntSwap = (slug, reasonLabel, guide = null) => {
+    const canSendAutomaticHunt = (origin) => !config.economyPingOnly && (origin?.source === 'objective'
+        ? config.farmObjective !== 'off'
+        : config.huntGuideMode === 'auto');
+
+    const queueObjectiveHuntSwap = (slug, reasonLabel, origin = { source: 'objective' }) => {
         const isOnline = status === 'connected' || status === 'bridge';
-        if (!isOnline || !slug) return false;
+        if (!isOnline || !slug || !canSendAutomaticHunt(origin)) return false;
         const state = merger.getState();
         if (state?.torre || tracker.towerPendingEntry || trainerTracker.trainerTeamSwapPending) return false;
         if (state?.noCentro === true && tracker.manualCenter === true) return false;
@@ -4855,7 +4907,7 @@ export function createHeadlessController(options = {}) {
         const huntLabel = catalog.huntNames?.[slug] || slug;
         if (waitMs > 0 || hasFieldCatchPriority(state, { nextSlug: slug })) {
             pendingHuntSlug = slug;
-            pendingGuideHunt = guide ?? { source: 'objective' };
+            pendingGuideHunt = origin;
             schedulePendingHuntFlush();
             if (waitMs > 0) {
                 pushLog('info', `${reasonLabel}: troca para ${huntLabel} agendada (${(waitMs / 1000).toFixed(1)}s fora de combate).`);
@@ -4864,7 +4916,6 @@ export function createHeadlessController(options = {}) {
         }
         if (sendFrame({ t: 'hunt.select', slug })) {
             tracker.manualCenter = false;
-            tracker.lastHuntSlug = slug;
             pushLog('ok', `${reasonLabel}: trocando para ${huntLabel}.`);
             return true;
         }
@@ -5113,8 +5164,9 @@ export function createHeadlessController(options = {}) {
             return;
         }
 
+        const curState = merger.getState();
+        const accountKey = huntHistoryAccountKey(curState);
         const runEval = async () => {
-            const curState = merger.getState();
             const nativeOptions = { captureConfig: config, ballPrices: catalog.ballPrices, speciesById: advisorSpecies?.byId };
             const activePk = (curState?.pokemons || []).find((pk) => pk && String(pk.id) === String(curState?.activeId)) || null;
             const { xpMult, lootMult } = extractLiveMultipliers(curState);
@@ -5127,10 +5179,11 @@ export function createHeadlessController(options = {}) {
                 pokedexSet,
                 topCatchKeys: topCatchState.loaded ? topCatchState.keys : null,
                 historyStore: huntHistoryStore,
+                accountKey,
                 activePokemon: activePk,
                 xpMult,
                 lootMult,
-                useHistory: config.huntOptUseHistory !== false,
+                useHistory: Boolean(accountKey) && config.huntOptUseHistory !== false,
                 useBestiary: config.huntOptUseBestiary !== false,
                 useCollection: config.huntOptUseCollection !== false,
             };
@@ -5145,6 +5198,7 @@ export function createHeadlessController(options = {}) {
                 const blended = resObj.ranked.map((row) => {
                     const m = huntHistoryStore.getMeasuredFor({
                         slug: row.slug,
+                        accountKey: optContext.accountKey,
                         speciesId: activePk.speciesId,
                         pokemonLevel: activePk.level,
                         xpMult,
@@ -5207,6 +5261,7 @@ export function createHeadlessController(options = {}) {
         try {
             const best = await request;
             if ((activeStatus === 'bridge' && activeBridge !== bridge) || status !== activeStatus ||
+                huntHistoryAccountKey(merger.getState()) !== accountKey ||
                 config.huntGuideMode !== mode || config.huntGuideSource !== sourcePreference || config.farmObjective !== objMode ||
                 (!objNeedsGuide && config.huntGuideMetric !== metric) ||
                 (config.farmObjectiveFocus || 'xp') !== objFocus) return;
@@ -5305,7 +5360,7 @@ export function createHeadlessController(options = {}) {
                 pushLog('info', `/hunt pediu a troca para ${best.name}.`);
             }
         } catch {
-            if (status === activeStatus && config.huntGuideMode === mode) {
+            if (status === activeStatus && config.huntGuideMode === mode && huntHistoryAccountKey(merger.getState()) === accountKey) {
                 if (mode !== 'off') huntGuideStatus = { note: 'Ranking /hunt indisponível no momento.' };
                 if (isObjActive) {
                     evaluateFarmObjective({ triggerSwap: true });
@@ -5354,14 +5409,49 @@ export function createHeadlessController(options = {}) {
         return true;
     };
 
-    const sendActions = (actions) => {
+    // Pokédex e Treinador dividem as pedras e aguardam os mesmos deltas do jogo.
+    const sendPokemonEvolution = (action) => {
+        if (pendingEvolution || pokemonRequests.has(String(action.pokemonId))) return false;
+        const state = merger.getState();
+        const pk = state?.pokemons?.find((pokemon) => String(pokemon.id) === String(action.pokemonId));
+        if (!pk || pk.anunciado || pk.ehTeste || !sendFrame(action)) return false;
+        const species = advisorSpecies?.byId.get(Number(pk.speciesId));
+        const target = advisorSpecies?.byId.get(Number(action.alvoId));
+        const stoneType = stoneTypeFor(species, target);
+        const stones = lastWelcome?.pedrasEvolucao;
+        const stone = stoneType && stones ? (stones[stoneType] ?? stones.NORMAL) : null;
+        const stoneKey = pk.shiny
+            ? resolveShinyStone(stoneType, stone, lastWelcome?.pedrasShiny, catalog.itemNames).itemId
+            : (stone?.itemId ?? target?.stoneItemId ?? species?.stoneItemId ?? stoneType);
+        pendingEvolution = {
+            id: String(pk.id),
+            speciesId: Number(pk.speciesId),
+            needsStone: Boolean(!species || stoneType || stoneKey || pk.shiny),
+            stoneKey,
+            before: Number(state.items?.[stoneKey] || 0),
+            at: nowFn(),
+        };
+        return true;
+    };
+
+    const sendActions = (actions, sentActions = null) => {
         if (!Array.isArray(actions)) return 0;
         let sentCount = 0;
         for (const a of actions) {
-            const sent = a.t === 'shop.buy' || a.t === 'item.use' ? sendInventoryAction(a)
-                : (a.t === 'pvp.time.salvar' ? savePvpTeam(a) : sendFrame(a));
-            if (!sent) continue;
+            let sent;
+            if (a.t === 'shop.buy' || a.t === 'item.use') sent = sendInventoryAction(a);
+            else if (a.t === 'pvp.time.salvar') sent = savePvpTeam(a);
+            else if (a.t === 'pokemon.evoluir') sent = sendPokemonEvolution(a);
+            else sent = sendFrame(a);
+            if (!sent) {
+                if (a.t === 'item.use' && tracker.postRevivePotionDecision?.id === a.itemId) {
+                    tracker.lastPostReviveHealAt = 0;
+                    tracker.lastPostReviveHealedForAt = 0;
+                }
+                continue;
+            }
             sentCount += 1;
+            sentActions?.push(a);
             if ((a.t === 'colecao.mover' && a.para === 'depot') || (a.t === 'team.move' && a.slot === null)) {
                 // Um Pokémon de treino que retorna ao Depósito não é uma nova captura.
                 const id = String(a.pokemonId);
@@ -5474,7 +5564,12 @@ export function createHeadlessController(options = {}) {
         if (config.autoShowdownEnroll && syncedNow - (tracker.lastShowdownInfoAt || 0) >= 600_000) {
             if (sendFrame({ t: 'showdown.info', resumo: true })) tracker.lastShowdownInfoAt = syncedNow;
         }
-        const evolutionReadyList = config.autoPokedexEvolve === true ? buildEvolutionReadyList(state) : null;
+        const evolutionReadyList = config.autoPokedexEvolve === true && !pendingEvolution && state
+            ? buildEvolutionReadyList({
+                ...state,
+                pokemons: state.pokemons.filter((pk) => pk && !pk.anunciado && !pk.ehTeste && !pokemonRequests.has(String(pk.id))),
+            })
+            : null;
         const bossRotation = config.autoBossEnabled === true ? buildBossRotation(state, syncedNow) : null;
         const liveBuffs = getLiveBuffsSnapshot();
         const budget = automaticBudgetState(state);
@@ -5493,7 +5588,8 @@ export function createHeadlessController(options = {}) {
             liveBuffs,
             towerInfo,
         });
-        sendActions(actions);
+        const sentActions = forceRestock ? [] : null;
+        sendActions(actions, sentActions);
         tracker.postRevivePotionDecision = null;
         if (towerLigada && !towerInfo && nowFn() - lastTowerInfoReqAt >= 15_000) {
             requestTowerSync();
@@ -5556,8 +5652,9 @@ export function createHeadlessController(options = {}) {
                 nowMs: now,
                 speciesCatalog: advisorSpecies?.byId || lastWelcome?.especies || null,
             });
-            if (autoPvpRes.actions.length) sendActions(autoPvpRes.actions);
-            for (const lg of autoPvpRes.logs) pushLog(lg.kind || 'ok', lg.text);
+            if (sendActions(autoPvpRes.actions) === autoPvpRes.actions.length) {
+                for (const lg of autoPvpRes.logs) pushLog(lg.kind || 'ok', lg.text);
+            }
         }
         const pvpActions = evaluatePvpQueue(tracker.pvp, config, nowFn());
         if (pvpActions.length) sendActions(pvpActions);
@@ -5599,16 +5696,18 @@ export function createHeadlessController(options = {}) {
                 scheduleTrainerCenterReturnTick(centerWait > 0 ? centerWait + 250 : TEAM_MOVE_COOLDOWN_MS + 150);
             }
 
-            const evoRes = evaluateTrainerAutoEvolve({
-                state,
-                config,
-                tracker: trainerTracker,
-                nowMs: syncedNow,
-                speciesIndex: advisorSpecies,
-                pedras: lastWelcome?.pedrasEvolucao || null,
-            });
-            if (sendActions(evoRes.actions) === evoRes.actions.length) {
-                for (const lg of evoRes.logs) pushLog(lg.kind || 'ok', lg.text);
+            if (!pendingEvolution) {
+                const evoRes = evaluateTrainerAutoEvolve({
+                    state,
+                    config,
+                    tracker: trainerTracker,
+                    nowMs: syncedNow,
+                    speciesIndex: advisorSpecies,
+                    pedras: lastWelcome?.pedrasEvolucao || null,
+                });
+                if (sendActions(evoRes.actions) === evoRes.actions.length) {
+                    for (const lg of evoRes.logs) pushLog(lg.kind || 'ok', lg.text);
+                }
             }
         } else {
             trainerTracker.trainerTeamSwapPending = null;
@@ -5644,7 +5743,7 @@ export function createHeadlessController(options = {}) {
                     : `Restock sem gold disponível após a reserva (${goldFmt} / reserva ${reserveFmt}).`
             );
         }
-        return actions;
+        return sentActions || actions;
     };
 
     const loadSession = (forceRefresh = false) => {
@@ -5724,6 +5823,9 @@ export function createHeadlessController(options = {}) {
                 const revId = Number(e.itemId || ITEM_IDS.REVIVE);
                 if (revId === ITEM_IDS.REVIVE) {
                     tracker.lastNormalReviveAt = syncedTs;
+                    const revivedId = e.pokemonId ?? e.pokemon?.id ?? merger.getState()?.activeId;
+                    tracker.postRevivePokemonId = revivedId == null ? null : String(revivedId);
+                    tracker.awaitingPostReviveHp = true;
                 }
                 stats.spentGold += Number(catalog.itemPrices?.[revId] ?? DEFAULT_ITEM_PRICES[revId] ?? DEFAULT_ITEM_PRICES[ITEM_IDS.REVIVE] ?? 0);
             } else if (kind === 'morte' && e.quem === 'jogador') {
@@ -6179,6 +6281,10 @@ export function createHeadlessController(options = {}) {
         }
 
         if (m.t === 'pokemon.evoluir' || m.t === 'pokemon.mega' || m.t === 'tm.aplicar' || m.t === 'pokemon.refinar' || m.t === 'pokemon.reduzirNivel') {
+            if (m.t === 'pokemon.evoluir' && (m.erro || m.error) && pendingEvolution) {
+                const id = m.pokemonId ?? m.pokemon?.id;
+                if (id == null || String(id) === pendingEvolution.id) pendingEvolution = null;
+            }
             if (!m.erro && !m.error) {
                 const labels = {
                     'pokemon.evoluir': 'Evolucao concluida',
@@ -6496,6 +6602,7 @@ export function createHeadlessController(options = {}) {
             }
             if (pendingHuntSlug) schedulePendingHuntFlush();
             runTickForState(state);
+            maybeApplySupportReferral();
             liveBridge.setPaused(false);
             liveBridge.startTimer();
             liveBridge.runOnce({ force: false });
@@ -6643,8 +6750,9 @@ export function createHeadlessController(options = {}) {
                         nowMs: nowFn(),
                         speciesCatalog: advisorSpecies?.byId || lastWelcome?.especies || null,
                     });
-                    if (autoPvpRes.actions.length) sendActions(autoPvpRes.actions);
-                    for (const lg of autoPvpRes.logs) pushLog(lg.kind || 'ok', lg.text);
+                    if (sendActions(autoPvpRes.actions) === autoPvpRes.actions.length) {
+                        for (const lg of autoPvpRes.logs) pushLog(lg.kind || 'ok', lg.text);
+                    }
                 }
             }
             return;
@@ -6870,7 +6978,9 @@ export function createHeadlessController(options = {}) {
         return readValidSessionFromLevelDb(levelDbDir);
     };
 
-    const adoptGameSession = (result) => {
+    const adoptGameSession = (result, source = '') => {
+        const cacheTarget = options.sessionFile ? resolve(options.sessionFile) : resolve(cwd, '.pokebot-session.json');
+        const saved = saveSessionCache(cacheTarget, result);
         if (session?.nick?.toLowerCase() !== result.nick.toLowerCase()) {
             cancelPendingHunt();
             manualHuntRequest = null;
@@ -6879,10 +6989,12 @@ export function createHeadlessController(options = {}) {
             tracker = { lastHuntSlug: config.targetHuntSlug || null };
             for (const key of Object.keys(stats)) stats[key] = key === 'startedAt' ? null : 0;
         }
-        const cacheTarget = options.sessionFile ? resolve(options.sessionFile) : resolve(cwd, '.pokebot-session.json');
-        saveSessionCache(cacheTarget, result);
-        session = null;
-        loadSession(true);
+        if (source === 'import') {
+            session = { ...saved, payload: decodeJwtPayload(saved.token), source, cachePath: cacheTarget };
+        } else {
+            session = null;
+            loadSession(true);
+        }
     };
 
     const loginViaBrowserProfile = async (provider, {
@@ -7020,6 +7132,7 @@ export function createHeadlessController(options = {}) {
             .finally(() => {
                 loginInProgress = null;
                 loginAbortCtrl = null;
+                maybeApplySupportReferral();
             });
         return true;
     };
@@ -7031,7 +7144,7 @@ export function createHeadlessController(options = {}) {
                 try { loginAbortCtrl.abort(); } catch { /* ignore */ }
             }
             pause();
-            adoptGameSession(parsed);
+            adoptGameSession({ ...parsed, dispositivo: parsed.dispositivo || randomUUID() }, 'import');
             lastError = null;
             pushLog('ok', `Sessão de ${parsed.nick} importada. Feche a aba do jogo se estiver aberta e clique em Iniciar.`);
             return { ok: true, nick: parsed.nick };
@@ -7043,7 +7156,7 @@ export function createHeadlessController(options = {}) {
         }
     };
 
-    const importLiveTokens = (input = {}) => {
+    const importLiveTokens = (input = {}, { activate = true } = {}) => {
         const rawTw = String(input.twitchToken || '').trim().replace(/^["']|["']$/g, '');
         const rawTwDev = String(input.twitchDeviceId || '').trim().replace(/^["']|["']$/g, '');
         const rawKk = normalizeUrlCookie(String(input.kickToken || '').trim().replace(/^["']|["']$/g, ''));
@@ -7052,14 +7165,14 @@ export function createHeadlessController(options = {}) {
             pushLog('warn', message);
             return { ok: false, error: message };
         }
-        const patch = { liveEnabled: true };
+        const patch = activate ? { liveEnabled: true } : {};
         if (rawTw) patch.liveTwitchToken = rawTw;
         if (rawTwDev) patch.liveTwitchDeviceId = rawTwDev;
         if (rawKk) patch.liveKickToken = rawKk;
         updateConfig(patch);
         const labels = [rawTw ? 'Twitch' : '', rawKk ? 'Kick' : ''].filter(Boolean).join(' e ');
-        pushLog('ok', `Token de ${labels} salvo! Sincronizando lives...`);
-        liveBridge.runOnce({ force: true });
+        pushLog('ok', `Token de ${labels} salvo!`);
+        if (activate) liveBridge.runOnce({ force: true });
         return { ok: true };
     };
 
@@ -7073,7 +7186,7 @@ export function createHeadlessController(options = {}) {
 
         const activeExistingProfile = getExistingProfile();
         try {
-            loadSession(Boolean(activeExistingProfile));
+            loadSession(Boolean(activeExistingProfile) && session?.source !== 'import');
         } catch (err) {
             status = 'error';
             lastError = err?.message || 'Sessao nao encontrada';
@@ -7568,6 +7681,10 @@ export function createHeadlessController(options = {}) {
         if (disposed || !pendingHuntSlug) return false;
         const isOnline = status === 'connected' || status === 'bridge';
         if (!isOnline) return false;
+        if (pendingGuideHunt && !canSendAutomaticHunt(pendingGuideHunt)) {
+            cancelPendingHunt();
+            return false;
+        }
         const state = merger.getState();
         if (state?.noCentro === true && tracker.manualCenter === true) {
             pendingHuntSlug = null;
@@ -7620,7 +7737,6 @@ export function createHeadlessController(options = {}) {
         pendingGuideHunt = null;
         if (sendFrame({ t: 'hunt.select', slug })) {
             tracker.manualCenter = false;
-            tracker.lastHuntSlug = slug;
             if (!guide) manualHuntRequest = { slug, expiresAt: nowFn() + 12_000 };
             if (guide && guide.source !== 'objective' && config.huntGuideMode === 'auto' && huntGuideStatus?.slug === slug) {
                 huntGuideSwapAt = nowFn();
@@ -7726,7 +7842,6 @@ export function createHeadlessController(options = {}) {
             if (sendFrame({ t: 'hunt.select', slug: cleanSlug })) {
                 cancelPendingHunt();
                 tracker.manualCenter = false;
-                tracker.lastHuntSlug = cleanSlug;
                 manualHuntRequest = { slug: cleanSlug, expiresAt: nowFn() + 12_000 };
                 pushLog('ok', `Troca de hunt enviada: ${huntLabel}`);
                 return true;
@@ -7831,9 +7946,12 @@ export function createHeadlessController(options = {}) {
             || prevOptCollection !== config.huntOptUseCollection;
         const objectiveChanged = prevFarmObjective !== config.farmObjective || prevFarmObjectiveFocus !== config.farmObjectiveFocus;
         const easyStageChanged = prevEasyStage !== config.topCatchPreferEasyStage;
+        if (pendingGuideHunt && (!canSendAutomaticHunt(pendingGuideHunt)
+            || (pendingGuideHunt.source === 'objective' ? objectiveChanged || easyStageChanged : guideChanged))) {
+            cancelPendingHunt();
+        }
         if (guideChanged || objectiveChanged || (easyStageChanged && config.farmObjective === 'topcatch')) {
             if (guideChanged) {
-                if (pendingGuideHunt) cancelPendingHunt();
                 clearHuntGuideConfirmTimer();
                 huntGuideStatus = null;
                 huntGuideRanking = null;
@@ -7846,7 +7964,6 @@ export function createHeadlessController(options = {}) {
             // Desligar o /hunt e a coleção tem que valer na hora: sem isto uma troca agendada por
             // coleção (Pokédex/Top Catch) continuava disparando mesmo com tudo desligado.
             if (config.huntGuideMode !== 'auto' && config.farmObjective === 'off') {
-                cancelPendingHunt();
                 huntGuideTarget = null;
                 if (config.huntGuideMode === 'off') {
                     huntGuideRanking = null;
@@ -7854,7 +7971,6 @@ export function createHeadlessController(options = {}) {
                 }
             }
             if (objectiveChanged) {
-                if (objectiveTargetSlug && pendingHuntSlug === objectiveTargetSlug) cancelPendingHunt();
                 objectiveTargetSlug = null;
                 objectiveRotateFromSlug = null;
                 objectiveLastDecision = null;
@@ -7983,6 +8099,8 @@ export function createHeadlessController(options = {}) {
                         'warn',
                         `Restock manual sem gold disponível (${goldFmt} / reserva ${reserveFmt}). Reduza "Reserva mínima gold" em Automação.`
                     );
+                } else if ([...inventoryRequests.values()].some((request) => request.type === 'shop.buy')) {
+                    pushLog('info', 'Restock manual: aguardando confirmação das compras enviadas.');
                 } else {
                     pushLog('info', 'Restock manual: estoque ja atingiu o alvo configurado.');
                 }
@@ -8134,8 +8252,14 @@ export function createHeadlessController(options = {}) {
             if (sentAny) pushLog('reward', 'Resgate em lote enviado (Passe / Afiliado / Sacrifício).');
             return sentAny;
         }
-        if (name === 'sacrifice-run') {
+        if (name === 'sacrifice-run' || name === 'oferenda-run') {
             if (!isOnline || !state) return false;
+            if (!refreshDispositionPvpTeam()) {
+                pushLog('warn', 'Aguardando a escalação salva do PvP. Tente novamente após a sincronização.');
+                return false;
+            }
+        }
+        if (name === 'sacrifice-run') {
             const pokes = Array.isArray(state.pokemons) ? state.pokemons : [];
             const pkById = new Map(pokes.filter((p) => p && p.id != null).map((p) => [String(p.id), p]));
             const busy = advisorBusyIds(state);
@@ -8144,20 +8268,31 @@ export function createHeadlessController(options = {}) {
                 pk &&
                 pk.id != null &&
                 pk.slot == null &&
+                !pk.anunciado &&
+                !pk.ehTeste &&
                 !pk.starter &&
                 !busy.has(String(pk.id)) &&
                 !travados.has(String(pk.id)) &&
                 !isProtectedSpecial(pk)
             );
             let pokemonIds = [];
-            if (Array.isArray(payload?.pokemonIds) && payload.pokemonIds.length > 0) {
+            const useSelectedPokemon = Array.isArray(payload?.pokemonIds);
+            if (useSelectedPokemon) {
                 for (const rawId of payload.pokemonIds) {
                     const pk = pkById.get(String(rawId));
                     if (isEligible(pk)) pokemonIds.push(pk.id);
                 }
             } else {
-                const eligibleDepot = pokes.filter(isEligible);
-                if (advisorSpecies && eligibleDepot.length > 0) {
+                if (!advisorSpecies) {
+                    pushLog('warn', 'Sacrifício rápido aguarda o catálogo para verificar a nota e o potencial dos Pokémon.');
+                    return false;
+                }
+                const eligibleDepot = pokes.filter((pk) => {
+                    if (!isEligible(pk)) return false;
+                    const species = advisorSpecies.byId.get(Number(pk.speciesId));
+                    return species && (!species.evolvesToId || Number.isFinite(planOf(pk)?.best?.nota));
+                });
+                if (eligibleDepot.length > 0) {
                     ensureMarketBase();
                     const advised = advisePokemons({
                         pokemons: eligibleDepot,
@@ -8169,24 +8304,23 @@ export function createHeadlessController(options = {}) {
                         nowMs: getSyncedNowMs(),
                         planOf,
                         stonePriceOf,
-                        keepNota: config.dropKeepNota,
+                        keepNota: MERCADO_POKEMON_MIN.nota,
                         keepFinalMult: config.dropKeepFinalMult,
                         netOf: advisorNetOf(),
                     });
                     pokemonIds = advised
-                        .filter((r) => r.action === 'sacrificar' && !r.protectedSpecial && isEligible(pkById.get(String(r.id))))
+                        .filter((r) => r.action === 'sacrificar' && !r.protectedSpecial)
                         .map((r) => r.id);
                 }
-                if (pokemonIds.length === 0) {
-                    pokemonIds = eligibleDepot.map((pk) => pk.id);
-                }
             }
-            pokemonIds = pokemonIds.slice(0, 50);
+            pokemonIds = [...new Set(pokemonIds)].slice(0, 50);
             if (pokemonIds.length === 0) {
-                pushLog('warn', 'Sacrifício: nenhum Pokémon elegível no Depot (especiais protegidos são ignorados).');
+                pushLog('warn', useSelectedPokemon
+                    ? 'Sacrifício: nenhum dos Pokémon selecionados atende aos critérios.'
+                    : 'Sacrifício rápido: nenhum Pokémon do Depósito atende aos critérios sem abrir mão da nota de mercado.');
                 return false;
             }
-            if (sendPokemonDisposition({ t: 'sacrificio.sacrificar', pokemonIds: [...new Set(pokemonIds)] }, state)) {
+            if (sendPokemonDisposition({ t: 'sacrificio.sacrificar', pokemonIds }, state)) {
                 pushLog('info', `Sacrifício enviado com ${pokemonIds.length} Pokémon(s) do Depot.`);
                 return true;
             }
@@ -8196,7 +8330,6 @@ export function createHeadlessController(options = {}) {
             return sendFrame({ t: 'sacrificio.osso', qtd: Math.max(1, Math.floor(Number(payload?.qtd) || 1)) });
         }
         if (name === 'oferenda-run') {
-            if (!isOnline || !state) return false;
             const pokes = Array.isArray(state.pokemons) ? state.pokemons : [];
             const pkById = new Map(pokes.filter((p) => p && p.id != null).map((p) => [String(p.id), p]));
             const busy = advisorBusyIds(state);
@@ -8434,7 +8567,11 @@ export function createHeadlessController(options = {}) {
             return sendFrame({ t: 'team.active', pokemonId: payload?.pokemonId });
         }
         if (name === 'evolve-pokemon') {
-            return sendFrame({ t: 'pokemon.evoluir', pokemonId: payload?.pokemonId, alvoId: Number(payload?.alvoId) });
+            if (pendingEvolution) {
+                pushLog('warn', 'Evolução: aguardando a atualização da mochila e do Pokémon da evolução anterior.');
+                return false;
+            }
+            return sendPokemonEvolution({ t: 'pokemon.evoluir', pokemonId: payload?.pokemonId, alvoId: Number(payload?.alvoId) });
         }
         if (name === 'refine-pokemon') {
             return sendFrame({ t: 'pokemon.refinar', pokemonId: payload?.pokemonId, stat: String(payload?.stat || '') });
@@ -9633,6 +9770,8 @@ export function createHeadlessController(options = {}) {
             loginInProgress,
             browserProfile: activeExistingProfile?.name || null,
             browserProfileSetting: normalizedProfileSetting,
+            browserProfileIdentity: activeExistingProfile?.id || '',
+            browserAutomaticProfileIdentity: getExistingProfile('')?.id || '',
             browserProfiles: lite ? [] : buildBrowserProfileOptions(),
             huntGuide: huntGuideOut,
             collection: collectionSnap,
@@ -9897,6 +10036,24 @@ export function createHeadlessController(options = {}) {
         }
     };
 
+    let autoReferralAttempt = null;
+    const maybeApplySupportReferral = () => {
+        const { nick, token } = session || {};
+        const connectedNick = merger.getState()?.nick;
+        if (!options.autoApplySupportReferral || !token || !nick || !connectedNick || disposed || loginInProgress
+            || !['connected', 'bridge'].includes(status) || connectedNick.toLowerCase() !== nick.toLowerCase()) return;
+        if (autoReferralAttempt?.token === token && (autoReferralAttempt.pending || nowFn() < autoReferralAttempt.retryAt)) return;
+        const attempt = { token, pending: true, retryAt: nowFn() + 60_000 };
+        autoReferralAttempt = attempt;
+        void applySupportReferral(nick).then(({ outcome }) => {
+            attempt.pending = false;
+            if (outcome !== 'unavailable') attempt.retryAt = Infinity;
+            if (!disposed && session?.token === token && outcome === 'applied') {
+                pushLog('info', 'Código de apoiador aplicado em Indique & Ganhe.');
+            }
+        });
+    };
+
     const syncWebviewSession = (rawObj) => {
         try {
             const parsed = parseImportedSessionInput(rawObj);
@@ -9910,6 +10067,7 @@ export function createHeadlessController(options = {}) {
                 cachePath: cacheTarget,
             };
             pushLog('ok', `Sessão de ${parsed.nick} sincronizada do navegador embutido.`);
+            maybeApplySupportReferral();
             return true;
         } catch {
             return false;
@@ -9974,6 +10132,7 @@ export function createHeadlessController(options = {}) {
         importSession,
         importLiveTokens,
         getHunts: () => catalog.huntsList,
+        getBrowserProfileIdentity: (setting) => getExistingProfile(setting)?.id || '',
         getSnapshot,
         getSniperCatalogs: () => {
             const state = merger.getState();

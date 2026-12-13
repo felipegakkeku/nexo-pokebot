@@ -31,6 +31,25 @@ import {
     analyzeNativeHunts,
 } from '../src/headless/native-hunt-analyser.mjs';
 import { createHeadlessHuntGuideEvaluator } from '../src/headless/hunt-guide.mjs';
+import { createHeadlessController } from '../src/headless/gui-server.mjs';
+import '../src/headless/farm-presets.js';
+
+test('preset Farm de Ouro mantém o alvo de bolas zerado mesmo com mínimo manual', (t) => {
+    const controller = createHeadlessController({
+        configPath: null,
+        disableBrowserProfileSync: true,
+        disableHeadlessHuntGuide: true,
+        disableVotePolling: true,
+        disableAdvisor: true,
+        initialConfig: { targetBalls: 100, minBalls: 75 },
+    });
+    t.after(() => controller.stop());
+
+    controller.updateConfig(globalThis.nexoFarmPresets.outland.config);
+    controller.updateConfig({ minBalls: 15 });
+    const { caidosEnabled, targetBalls, minBalls } = controller.getSnapshot().config;
+    assert.deepEqual({ caidosEnabled, targetBalls, minBalls }, { caidosEnabled: false, targetBalls: 0, minBalls: 0 });
+});
 
 test('audit-fixes: BICICLETA_VELOCIDADE e CASA_XP_SHARE conferem com valores reais e ranking', () => {
     assert.deepEqual(BICICLETA_VELOCIDADE, {

@@ -113,6 +113,31 @@ function createMockController(accountId, {
     };
 }
 
+test('sincronização valida a sessão antes da configuração e isola falhas por conta', () => {
+    const events = [];
+    const old = createMockController(1, { nick: 'Atual', token: 'atual', status: 'connected', events });
+    const next = createMockController(2, { nick: 'Outra', token: 'outro', status: 'connected', events });
+    const bundle = {
+        schema: 'nexo-sync-v1',
+        accounts: {
+            1: { session: { nick: 'Inválida' }, config: { trainerEnabled: true }, liveCredentials: { twitchToken: 'novo' } },
+            2: { session: { nick: 'Nova', token: 'novo' }, config: { targetBalls: 0 } },
+        },
+    };
+
+    const result = importSyncBundle({ 1: old, 2: next }, bundle, { accounts: [1, 2], autoStart: true });
+
+    assert.equal(result.ok, false);
+    assert.deepEqual(result.imported, [2]);
+    assert.deepEqual(result.started, [2]);
+    assert.deepEqual(result.errors.map(({ account, stage }) => [account, stage]), [[1, 'session']]);
+    assert.equal(old.getRawSession().nick, 'Atual');
+    assert.equal(old.getSnapshot().config.trainerEnabled, undefined);
+    assert.equal(old.getLiveCredentials().twitchToken, '');
+    assert.equal(next.getSnapshot().config.targetBalls, 0);
+    assert.deepEqual(events, ['acc2:importSession', 'acc2:updateConfig', 'acc2:reconnect']);
+});
+
 test('qr-svg: gera matrizes ISO 18004 validas de versao 1 a 10 e SVG limpo', () => {
     // Versao 1 (<= 17 bytes) -> 21x21
     const m1 = generateQrMatrix('http://10.0.0.1');
@@ -340,6 +365,15 @@ test('mobile-sync auth: loopback local-token, pairCode single-use, rate limit 42
         }).then((r) => r.json());
         assert.equal(actHunt.ok, true);
         assert.equal(actHunt.snapshot.trainer.huntSlug, 'johto-5');
+
+        const actConfig = await fetch(`${base}/api/action`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${pair1Data.token}` },
+            body: JSON.stringify({ account: 1, action: 'set-config', payload: { config: { targetBalls: 0, pvpAutoTeam: true } } }),
+        }).then((r) => r.json());
+        assert.equal(actConfig.ok, true);
+        assert.equal(actConfig.snapshot.config.targetBalls, 0);
+        assert.equal(actConfig.snapshot.config.pvpAutoTeam, true);
 
         const actPause = await fetch(`${base}/api/action`, {
             method: 'POST',

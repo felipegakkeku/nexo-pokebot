@@ -416,8 +416,13 @@
         { id: 'live', label: 'Lives', kinds: ['live'] },
         { id: 'alert', label: 'Avisos', kinds: ['warn', 'error'] },
     ];
-    let evFilter = LS.get('nexo.stageEvFilter', ['catch', 'shiny', 'reward', 'alert']);
-    if (!Array.isArray(evFilter)) evFilter = ['catch', 'shiny', 'reward', 'alert'];
+    const defaultEventFilter = ['catch', 'shiny', 'reward', 'alert'];
+    const legacyEventFilter = LS.get('nexo.stageEvFilter', defaultEventFilter);
+    const savedEventFilters = LS.get('nexo.stageEvFilterByAccount', {});
+    const eventFilters = Object.fromEntries(ACCOUNTS.map((acc) => {
+        const saved = savedEventFilters?.[acc];
+        return [acc, Array.isArray(saved) ? saved : Array.isArray(legacyEventFilter) ? legacyEventFilter : defaultEventFilter];
+    }));
     let stagePrefs = LS.get('nexo.stagePrefs', { hidden: [], swapped: false, stacked: false });
     if (!stagePrefs || typeof stagePrefs !== 'object') stagePrefs = { hidden: [], swapped: false, stacked: false };
     if (!Array.isArray(stagePrefs.hidden)) stagePrefs.hidden = [];
@@ -444,6 +449,7 @@
         for (const input of options?.querySelectorAll('[data-monitor-section]') || []) {
             input.checked = !monitorHiddenFor(activeAccount).includes(input.dataset.monitorSection);
         }
+        syncEvFilterInputs();
         for (const acc of ACCOUNTS) {
             const slot = $(`wv-slot-${acc}`);
             if (slot) {
@@ -608,8 +614,21 @@
 
     function syncEvFilterInputs() {
         for (const inp of document.querySelectorAll('#monitorDisplayOptions [data-ev-toggle]')) {
-            inp.checked = evFilter.includes(inp.dataset.evToggle);
+            inp.checked = eventFilters[activeAccount].includes(inp.dataset.evToggle);
         }
+    }
+
+    function setEventFilter(acc, id, enabled) {
+        const filter = eventFilters[acc];
+        if (!filter || filter.includes(id) === enabled) return;
+        eventFilters[acc] = enabled ? [...filter, id] : filter.filter((value) => value !== id);
+        LS.set('nexo.stageEvFilterByAccount', eventFilters);
+        syncEvFilterInputs();
+        const events = $(`stageLive-${acc}`)?.querySelector('.sl-events');
+        if (events) delete events.dataset.sig;
+        renderStageLive(acc);
+        renderPcardsExtra();
+        renderWvSummaries();
     }
 
     function wireMonitorVisibility() {
@@ -630,27 +649,14 @@
         const pvpCheckbox = document.createElement('input');
         pvpCheckbox.type = 'checkbox';
         pvpCheckbox.dataset.evToggle = 'pvp';
-        pvpCheckbox.checked = evFilter.includes('pvp');
+        pvpCheckbox.checked = eventFilters[activeAccount].includes('pvp');
         pvpRow.append(pvpCheckbox, document.createTextNode('Mostrar PvP em Eventos recentes'));
         options.append(pvpRow);
         options.addEventListener('change', (event) => {
             const checkbox = event.target;
             const evId = checkbox.dataset.evToggle;
             if (evId) {
-                if (checkbox.checked) {
-                    if (!evFilter.includes(evId)) evFilter = [...evFilter, evId];
-                } else {
-                    evFilter = evFilter.filter((x) => x !== evId);
-                }
-                LS.set('nexo.stageEvFilter', evFilter);
-                syncEvFilterInputs();
-                for (const acc of ACCOUNTS) {
-                    const ul = $(`stageLive-${acc}`)?.querySelector('.sl-events');
-                    if (ul) ul.dataset.sig = '';
-                    renderStageLive(acc);
-                }
-                renderPcardsExtra();
-                renderWvSummaries();
+                setEventFilter(activeAccount, evId, checkbox.checked);
                 return;
             }
             const id = checkbox.dataset.monitorSection;
@@ -766,6 +772,7 @@
     const MISS_BALL_LABELS = { 1: 'Poke Ball', 2: 'Great Ball', 3: 'Super Ball', 4: 'Ultra Ball', 5: 'Beast Ball' };
     const eventCache = new Map();
     function recentEvents(acc, n) {
+        const evFilter = eventFilters[acc];
         const logs = snapshots[acc]?.logs || [];
         const cached = eventCache.get(acc);
         if (cached?.logs === logs && cached.filter === evFilter) return cached.rows.slice(0, n);
@@ -819,16 +826,9 @@
         const b = ev.target.closest?.('[data-ev-f]');
         if (!b) return;
         const id = b.dataset.evF;
-        evFilter = evFilter.includes(id) ? evFilter.filter((x) => x !== id) : [...evFilter, id];
-        LS.set('nexo.stageEvFilter', evFilter);
-        syncEvFilterInputs();
-        for (const acc of ACCOUNTS) {
-            const ul = $(`stageLive-${acc}`)?.querySelector('.sl-events');
-            if (ul) ul.dataset.sig = '';
-            renderStageLive(acc);
-        }
-        renderPcardsExtra();
-        renderWvSummaries();
+        const slot = b.closest('.wv-slot');
+        const acc = Number(slot?.dataset.slot) || activeAccount;
+        setEventFilter(acc, id, !eventFilters[acc].includes(id));
     });
     function applyStagePrefs(acc) {
         const host = $(`stageLive-${acc}`);
@@ -890,6 +890,7 @@
                 renderAccountSummary(summaryEl, s);
             }
         }
+        const evFilter = eventFilters[acc];
         const filterSig = evFilter.join(',');
         if (host.dataset.filterSig !== filterSig) {
             host.dataset.filterSig = filterSig;
@@ -2264,15 +2265,19 @@
         const state = accountConfigState(acc);
         return state.draft ? configDiff(state.base, state.draft) : null;
     }
-    function onConfigDirty(dirty, acc = editingAccount()) {
+    function onConfigDirty(dirty, acc = editingAccount(), immediate = false) {
         if (!dirty) return true;
         const state = accountConfigState(acc);
         if (!state.base) return true;
         state.draft = readConfigForm();
         state.undo = null;
         state.error = false;
-        setSaveState(IC('clock') + ' Alterações pendentes', 'busy', acc);
         clearTimeout(state.timer);
+        if (immediate) {
+            void flushSave(acc);
+            return true;
+        }
+        setSaveState(IC('clock') + ' Alterações pendentes', 'busy', acc);
         const typing = document.activeElement?.matches?.('input[type="text"], input[type="number"]');
         state.timer = setTimeout(() => void flushSave(acc), typing ? 950 : 400);
         return true;
@@ -2355,8 +2360,6 @@
         'highLevelUltraThreshold',
         'prioritizeExpiring',
         'standbySec',
-        'autoSafariRequireAllBuffs',
-        'autoTowerChoice',
         'liveWatchTwitch',
         'liveWatchKick',
         'liveAutoClaimChest',
@@ -2951,7 +2954,7 @@
     }
     // Cards de configuração da conta, na ordem em que aparecem. O grupo de cada um vem do
     // data-config-group no HTML (fonte única), então renomear um título não quebra o filtro.
-    const CONFIG_CARDS = ['presets', 'huntControl', 'hunt', 'capture', 'prey', 'buy', 'daily', 'autoEvents', 'team', 'trainer', 'econ', 'utilities', 'auction', 'sniper', 'lives', 'link'];
+    const CONFIG_CARDS = ['presets', 'huntControl', 'hunt', 'capture', 'prey', 'buy', 'daily', 'autoEvents', 'team', 'trainer', 'econ', 'utilities', 'auction', 'sniper', 'advisor', 'lives', 'link'];
     const SETTINGS_SECTIONS = {
         appearance: { label: 'Aparência', account: true, selectors: ['#settingsTheme', '#settingsAccent', '#settingsLayoutArt', '#settingsBackdrop'] },
         display: { label: 'Exibição', selectors: ['#settingsDisplay', '#settingsLayouts'] },
@@ -3430,7 +3433,7 @@
             const evs = recentEvents(acc, 6);
             const ul = extra.querySelector('.pcard-events');
             const accColor = window.nexoIcons?.accountIdentity?.(acc) || 'azul';
-            const sig = `${accColor}|${evFilter.join(',')}|${evs.map((e) => e.id).join(',')}|${Math.floor(Date.now() / 30_000)}`;
+            const sig = `${accColor}|${eventFilters[acc].join(',')}|${evs.map((e) => e.id).join(',')}|${Math.floor(Date.now() / 30_000)}`;
             if (ul.dataset.sig !== sig) {
                 ul.dataset.sig = sig;
                 ul.tabIndex = evs.length ? 0 : -1;
@@ -3751,7 +3754,7 @@
             const eventsList = box.querySelector('.wv-sum-events');
             renderPvpAutoTeamSummary(content, pvpm?.autoTeamStatus);
             const accColor = window.nexoIcons?.accountIdentity?.(acc) || 'azul';
-            const eventsSig = `${accColor}|${evFilter.join(',')}|${evs.map((e) => `${e.id}:${e.ts}`).join(',')}`;
+            const eventsSig = `${accColor}|${eventFilters[acc].join(',')}|${evs.map((e) => `${e.id}:${e.ts}`).join(',')}`;
             if (eventsList.dataset.sig !== eventsSig) {
                 eventsList.dataset.sig = eventsSig;
                 eventsList.innerHTML = evs.map((e) => monitorEventHtml(acc, accColor, e, true)).join('') || '<li class="ev empty">Nenhum evento dos tipos selecionados.</li>';
@@ -4622,6 +4625,7 @@
 
     // ===== Painel lateral com largura arrastável (modo Painel + Jogo) =====
     const PANE_MIN = 380;
+    const paneMax = () => Math.max(PANE_MIN, Math.round(window.innerWidth * 0.72));
     let paneW = Number(accountLayouts[activeAccount]?.paneW ?? legacyPaneW) || 0;
     function saveAccountLayout() {
         accountLayouts[activeAccount] = { paneW, cards: cardState };
@@ -4642,24 +4646,43 @@
             pane.style.removeProperty('width');
             pane.style.removeProperty('max-width');
             pane.style.removeProperty('min-width');
-            return;
+        } else {
+            pane.style.width = `${Math.max(PANE_MIN, Math.min(paneMax(), paneW))}px`;
+            pane.style.maxWidth = 'none';
+            pane.style.minWidth = `${PANE_MIN}px`;
         }
-        const max = Math.max(PANE_MIN, Math.round(window.innerWidth * 0.72));
-        pane.style.width = `${Math.max(PANE_MIN, Math.min(max, paneW))}px`;
-        pane.style.maxWidth = 'none';
-        pane.style.minWidth = `${PANE_MIN}px`;
+        const grip = pane.querySelector(':scope > .pane-resizer');
+        grip?.setAttribute('aria-valuemax', String(paneMax()));
+        grip?.setAttribute('aria-valuenow', String(Math.round(pane.getBoundingClientRect().width)));
     }
     function ensurePaneResizer() {
         const pane = document.querySelector('.control-pane');
         if (!pane || POPOUT || pane.querySelector(':scope > .pane-resizer')) return;
         const grip = document.createElement('div');
         grip.className = 'pane-resizer';
-        grip.title = 'Arraste para alargar o painel · duplo clique volta ao tamanho padrão';
+        grip.title = 'Arraste ou use as setas para ajustar a largura · duplo clique volta ao padrão';
+        grip.tabIndex = 0;
         grip.setAttribute('role', 'separator');
         grip.setAttribute('aria-orientation', 'vertical');
         grip.setAttribute('aria-label', 'Largura do painel');
+        grip.setAttribute('aria-controls', pane.id);
+        grip.setAttribute('aria-valuemin', String(PANE_MIN));
         pane.append(grip);
         grip.addEventListener('dblclick', () => { paneW = 0; saveAccountLayout(); applyPaneWidth(); });
+        grip.addEventListener('keydown', (ev) => {
+            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(ev.key)) return;
+            ev.preventDefault();
+            const dockRight = $('workspace')?.classList.contains('split-dock-right');
+            if (ev.key === 'Home') paneW = PANE_MIN;
+            else if (ev.key === 'End') paneW = paneMax();
+            else {
+                const grow = (ev.key === 'ArrowRight') !== dockRight;
+                const width = pane.getBoundingClientRect().width || paneW || 470;
+                paneW = Math.max(PANE_MIN, Math.min(paneMax(), width + (grow ? 24 : -24)));
+            }
+            saveAccountLayout();
+            applyPaneWidth();
+        });
         grip.addEventListener('pointerdown', (ev) => {
             ev.preventDefault();
             grip.setPointerCapture(ev.pointerId);
@@ -4675,12 +4698,14 @@
             const up = () => {
                 grip.removeEventListener('pointermove', move);
                 grip.removeEventListener('pointerup', up);
+                grip.removeEventListener('pointercancel', up);
                 document.body.classList.remove('is-resizing');
                 paneW = Math.round(pane.getBoundingClientRect().width);
                 saveAccountLayout();
             };
             grip.addEventListener('pointermove', move);
             grip.addEventListener('pointerup', up);
+            grip.addEventListener('pointercancel', up);
         });
         applyPaneWidth();
         window.addEventListener('resize', applyPaneWidth);

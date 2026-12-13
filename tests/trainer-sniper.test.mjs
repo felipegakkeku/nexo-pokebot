@@ -1023,7 +1023,7 @@ test('pvp: evaluateAutoPvpTeam pede pvp.info, salva os 5 mais fortes preservando
     applyPvpMessage(pvp, { t: 'pvp', time: [1, 2, 3, 4, 5], casas: { '1': 0, '2': 1 } }, 51_000);
     assert.equal(pvp.timeLoaded, true);
     const partialCatalog = new Map(speciesCatalog);
-    partialCatalog.delete(2);
+    partialCatalog.delete(1);
     assert.deepEqual(evaluate(53_000, partialCatalog).actions, []);
     assert.deepEqual(evaluatePvpQueue(pvp, cfg, 100_000), [], 'catálogo parcial não libera a fila');
 
@@ -1052,6 +1052,15 @@ test('pvp: evaluateAutoPvpTeam pede pvp.info, salva os 5 mais fortes preservando
     const top = selectStrongestPvpTeam(state.pokemons, speciesCatalog);
     assert.equal(top.pokemonIds.length, 5);
     assert.equal(top.pokemonIds[0], 6);
+
+    applyPvpMessage(pvp, { t: 'pvp', time: [], casas: {} }, 145_000);
+    state.pokemons.push({ id: 7, speciesId: 99999, nome: 'Forma sem ficha' });
+    const withUnknown = evaluate(146_000);
+    assert.deepEqual(withUnknown.actions[0].pokemonIds, top.pokemonIds);
+    assert.match(withUnknown.logs[0].text, /Sem poder disponível para 1 Pokémon/);
+
+    applyPvpMessage(pvp, { t: 'pvp', time: [1, 2, 3, 4, 7] }, 147_000);
+    assert.deepEqual(evaluate(180_000).actions, [], 'preserva um membro salvo cujo poder ainda é desconhecido');
 });
 
 test('trainer: troca sempre pelo mais fraco do time (mesmo fora de pokemonTravado) e protege na Colecao antes de remover', () => {

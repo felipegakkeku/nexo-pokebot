@@ -178,6 +178,7 @@ export function importSyncBundle(controllersMap, bundle, { accounts = DEFAULT_AC
     const skipped = [];
     const started = [];
     const errors = [];
+    const fail = (account, stage, error) => errors.push({ account, stage, error: error?.message || String(error) });
 
     for (const acc of accounts) {
         const entry = bundle.accounts[acc] ?? bundle.accounts[String(acc)];
@@ -187,55 +188,47 @@ export function importSyncBundle(controllersMap, bundle, { accounts = DEFAULT_AC
             continue;
         }
 
-        let didImport = false;
-        if (entry.config && typeof entry.config === 'object' && overwriteConfig) {
-            const safePatch = sanitizeConfig(entry.config);
-            if (safePatch && Object.keys(safePatch).length > 0) {
-                ctrl.updateConfig?.(safePatch);
-                didImport = true;
-            }
-        }
-
-        let sessionRejected = false;
-        if (entry.session?.token && entry.session?.nick) {
-            const sessRes = ctrl.importSession?.(entry.session);
-            if (sessRes && sessRes.ok === false) {
-                sessionRejected = true;
-                errors.push({ account: acc, stage: 'session', error: sessRes.error || 'Erro ao importar sessao.' });
-            } else {
-                didImport = true;
-            }
-        }
-
+        const safePatch = overwriteConfig ? sanitizeConfig(entry.config) : null;
+        const hasConfig = Boolean(safePatch && Object.keys(safePatch).length);
         const live = entry.liveCredentials;
-        if (live && typeof live === 'object' && (live.twitchToken || live.kickToken)) {
-            const liveRes = ctrl.importLiveTokens?.(live);
-            if (liveRes && liveRes.ok === false) {
-                errors.push({ account: acc, stage: 'liveCredentials', error: liveRes.error || 'Erro ao importar tokens de live.' });
-            } else {
-                didImport = true;
-            }
+        const hasLive = Boolean(live && typeof live === 'object' && (live.twitchToken || live.kickToken));
+        const hasSession = entry.session != null;
+        if (!hasSession && !hasConfig && !hasLive) {
+            skipped.push(acc);
+            continue;
         }
 
-        if (didImport) {
+        let stage = 'session';
+        try {
+            if (hasSession) {
+                const result = ctrl.importSession?.(entry.session);
+                if (!result?.ok) throw new Error(result?.error || 'Não foi possível importar a sessão.');
+            }
+            if (hasConfig) {
+                stage = 'config';
+                ctrl.updateConfig(safePatch);
+            }
+            if (hasLive) {
+                stage = 'liveCredentials';
+                const result = ctrl.importLiveTokens?.(live, { activate: false });
+                if (!result?.ok) throw new Error(result?.error || 'Não foi possível importar os tokens de live.');
+            }
             imported.push(acc);
             log?.(`[mobile-sync] Conta ${acc} (${entry.session?.nick || 'config'}) importada.`);
-        } else {
-            skipped.push(acc);
-        }
 
-        const hasSessionNow = Boolean(entry.session?.token || ctrl.getRawSession?.()?.token);
-        if (autoStart && hasSessionNow && !sessionRejected) {
-            const startedOk = typeof ctrl.reconnect === 'function' ? ctrl.reconnect() : ctrl.start?.();
-            if (startedOk === true) {
+            if (autoStart && (hasSession || ctrl.getRawSession?.()?.token)) {
+                stage = 'start';
+                const startedOk = typeof ctrl.reconnect === 'function' ? ctrl.reconnect() : ctrl.start?.();
+                if (startedOk !== true) throw new Error('O destino não conseguiu iniciar a conexão.');
                 started.push(acc);
-            } else {
-                errors.push({ account: acc, stage: 'start', error: 'O destino não conseguiu iniciar a conexão.' });
             }
+        } catch (error) {
+            fail(acc, stage, error);
         }
     }
 
-    return { ok: true, imported, skipped, started, errors };
+    const error = errors.map(({ account, error: message }) => `Conta ${account}: ${message}`).join(' | ');
+    return { ok: errors.length === 0, ...(error ? { error } : {}), imported, skipped, started, errors };
 }
 
 function digestToken(value) {
@@ -695,8 +688,12 @@ async function executeControllerAction(ctrl, action, body = {}) {
         return { ok: Boolean(res) };
     }
     if (action === 'set-config') {
-        ctrl.updateConfig?.(body.config || body);
-        return { ok: true };
+        try {
+            ctrl.updateConfig(body.config || body);
+            return { ok: true };
+        } catch (error) {
+            return { ok: false, statusCode: 400, error: error?.message || 'Não foi possível salvar a configuração.' };
+        }
     }
     if (action === 'restock-now') {
         return { ok: Boolean(ctrl.triggerAction?.('restock')) };
@@ -747,7 +744,7 @@ async function executeControllerAction(ctrl, action, body = {}) {
         }
         return { ok: true };
     }
-    if (ctrl.triggerAction?.(action, body.payload || body)) {
+    if (ctrl.triggerAction?.(action, body)) {
         return { ok: true };
     }
     return { ok: false, statusCode: 400, error: `Acao desconhecida: ${action}` };
@@ -1230,7 +1227,8 @@ export async function createMobileSyncServer({
                 sendJson(res, 400, { ok: false, error: 'Informe o campo action.' });
                 return;
             }
-            const result = await executeControllerAction(ctrl, action, body);
+            const payload = body.payload && typeof body.payload === 'object' ? body.payload : body;
+            const result = await executeControllerAction(ctrl, action, payload);
             const snapshot = ctrl.getSnapshot?.({ includeHunts: false, advisorLists: true }) || null;
             if (!result.ok && result.statusCode) {
                 sendJson(res, result.statusCode, { ok: false, error: result.error, snapshot });
@@ -1287,7 +1285,7 @@ export async function createMobileSyncServer({
                 autoStart,
                 log,
             });
-            if (!result.ok) {
+            if (!result.ok && result.errors.some(({ account }) => account == null)) {
                 sendJson(res, 400, result);
                 return;
             }
@@ -1462,7 +1460,7 @@ export async function createMobileSyncServer({
                 const connection = handoff ? await confirmConnections(importResult.started) : {};
                 const resumedRemote = [];
                 if (handoff) {
-                    const failedStarts = new Set(importResult.errors.filter((entry) => entry.stage === 'start' || entry.stage === 'session').map((entry) => entry.account));
+                    const failedStarts = new Set(importResult.errors.map((entry) => entry.account));
                     for (const acc of outData.pausedAccounts || []) {
                         if (!failedStarts.has(acc)) continue;
                         try {
@@ -1478,6 +1476,7 @@ export async function createMobileSyncServer({
                 }
                 sendJson(res, 200, {
                     ok: importResult.ok,
+                    error: importResult.error,
                     handoff,
                     pausedRemote: outData.pausedAccounts || [],
                     resumedRemote,
@@ -1531,7 +1530,7 @@ export async function createMobileSyncServer({
                     signal: AbortSignal.timeout(10000),
                 });
                 const inData = await inResp.json().catch(() => ({}));
-                if (!inResp.ok || inData?.ok === false) {
+                if (!inResp.ok) {
                     sendJson(res, 502, {
                         ok: false,
                         error: inData?.error || 'Falha ao enviar sessoes para o dispositivo pareado.',
@@ -1539,12 +1538,13 @@ export async function createMobileSyncServer({
                     return;
                 }
                 const resumedLocal = [];
-                const failedStarts = new Set((inData.errors || []).filter((entry) => entry.stage === 'start' || entry.stage === 'session').map((entry) => entry.account));
+                const failedStarts = new Set((inData.errors || []).map((entry) => entry.account));
                 for (const acc of pausedLocal) {
                     if (failedStarts.has(acc) && resolveController(resolveMap(), acc)?.reconnect?.() === true) resumedLocal.push(acc);
                 }
                 sendJson(res, 200, {
-                    ok: true,
+                    ok: inData.ok !== false,
+                    error: inData.error,
                     handoff,
                     pausedLocal,
                     resumedLocal,

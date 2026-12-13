@@ -470,6 +470,7 @@ async function startAccountServer(account) {
         isolatedAccount: !isPrimary,
         autoStart: false,
         autoLoginOnMissingSession: false,
+        autoApplySupportReferral: true,
         headlessHuntGuide: sharedHuntGuide,
         huntHistoryStore: sharedHuntHistory,
     };
@@ -2719,6 +2720,16 @@ function registerIpcHandlers() {
             settingsAccount: snapshotScope?.settingsAccount,
             liteOnly: snapshotScope?.liteOnly === true,
         });
+        const profileConflict = (setting) => {
+            const profile = controller.getBrowserProfileIdentity(setting);
+            if (!profile) return null;
+            for (const [other, accountEntry] of servers) {
+                if (other !== acc && accountEntry.instance.controller.getBrowserProfileIdentity() === profile) {
+                    return { ok: false, error: `Este perfil de navegador já está em uso na Conta ${other}.`, snapshots: snapshotsAfterAction() };
+                }
+            }
+            return null;
+        };
         const act = String(action || '');
         let ok = true;
 
@@ -2737,7 +2748,12 @@ function registerIpcHandlers() {
         } else if (act === 'cancel-pending-hunt') {
             ok = controller.triggerAction('cancel-pending-hunt');
         } else if (act === 'set-config') {
-            controller.updateConfig(payload.config || payload);
+            const config = payload.config || payload;
+            if (Object.hasOwn(config, 'browserProfile')) {
+                const conflict = profileConflict(config.browserProfile);
+                if (conflict) return conflict;
+            }
+            controller.updateConfig(config);
         } else if (act === 'restock-now') {
             ok = controller.triggerAction('restock');
         } else if (act === 'claim-pass') {
@@ -2747,6 +2763,8 @@ function registerIpcHandlers() {
         } else if (act === 'heal-now') {
             ok = controller.triggerAction('heal');
         } else if (act === 'reload-session') {
+            const conflict = profileConflict();
+            if (conflict) return conflict;
             ok = controller.triggerAction('reload-session');
         } else if (act === 'cancel-login') {
             ok = controller.triggerAction('cancel-login');
@@ -2763,6 +2781,8 @@ function registerIpcHandlers() {
         } else if (act === 'login-kick') {
             ok = controller.startLogin('kick', { interactive: payload.interactive === true });
         } else if (act === 'login-pokeidle') {
+            const conflict = profileConflict();
+            if (conflict) return conflict;
             ok = controller.startLogin('pokeidle', {
                 interactive: payload.interactive === true,
                 forceBrowser: payload.forceBrowser === true,

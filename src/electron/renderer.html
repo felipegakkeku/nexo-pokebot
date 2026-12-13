@@ -145,12 +145,11 @@
             </div>
             <section class="pix-pane pix-referral" aria-labelledby="supportReferralTitle">
               <strong id="supportReferralTitle">Indique &amp; Ganhe no PokeIdle</strong>
-              <span class="pix-pop-sub">Use o código no jogo para apoiar o Nexo PokeBot.</span>
+              <span class="pix-pop-sub">O Hub aplica o código ao conectar uma conta elegível. A indicação é permanente e pode gerar comissão para quem indicou.</span>
               <div class="pix-key-row">
                 <code id="supportReferralCode" data-no-i18n></code>
                 <button type="button" class="btn sm" id="btnCopySupportReferral">Copiar código</button>
               </div>
-              <button type="button" class="btn sm" id="btnApplySupportReferral">Aplicar nas contas elegíveis</button>
               <div class="pix-pop-status" id="supportReferralStatus" role="status"></div>
             </section>
             <div class="pix-pop-status" id="pixStatus" role="status"></div>
@@ -625,7 +624,7 @@
 
     <main class="workspace mode-split" id="workspace">
       <button type="button" class="split-pane-reopen hidden" id="btnReopenControlPane" title="Mostrar sidebar de controle">Mostrar Painel</button>
-      <section class="control-pane">
+      <section class="control-pane" id="controlPane">
         <div class="acc-header">
           <div class="acc-header-top">
             <div class="acc-header-title">
@@ -1035,7 +1034,7 @@
                   <div class="dep-block">
                     <p class="hint-text" id="restockActivity"></p>
                     <div class="form-grid">
-                      <div class="field"><label for="cTargetBalls">Manter bolas até</label><input type="number" id="cTargetBalls" min="10" step="10" /></div>
+                      <div class="field"><label for="cTargetBalls">Manter bolas até (0 desliga)</label><input type="number" id="cTargetBalls" min="0" step="1" /></div>
                       <div class="field"><label for="cMinBalls">Comprar bolas abaixo de</label><input type="number" id="cMinBalls" min="1" step="10" placeholder="35% do alvo" /></div>
                       <div class="field"><label for="cTargetPotions">Manter poções até</label><input type="number" id="cTargetPotions" min="0" step="10" /></div>
                       <div class="field"><label for="cMinPotions">Comprar poções abaixo de</label><input type="number" id="cMinPotions" min="1" step="10" placeholder="35% do alvo" /></div>
@@ -1105,6 +1104,7 @@
                   </div>
                   <label class="toggle-item"><input type="checkbox" id="cAutoSafariSmart" /> Auto-Safari inteligente (6x tickets com buffs ativos)</label>
                   <div class="dep-block">
+                    <label class="toggle-item"><input type="checkbox" id="cAutoSafariRequireAllBuffs" /> Esperar os três buffs para entrar no Safari</label>
                     <label class="toggle-item">Reserva de Safari Tickets <input type="number" id="cAutoSafariReserveTickets" min="0" max="9999" value="0" /></label>
                   </div>
                 </div>
@@ -1128,6 +1128,7 @@
                     <label class="toggle-item"><input type="checkbox" id="cAutoTowerAvoidNearReset" checked /> Evitar entrar na Torre faltando &lt; 30 min para virar 18h</label>
                     <label class="toggle-item">Reservar Boss Tokens mínimos para Raid <input type="number" id="cAutoTowerReserveTokens" class="u-w-num" min="0" max="999" value="0" aria-label="Reservar Boss Tokens mínimos" /></label>
                   </div>
+                  <label class="toggle-item"><input type="checkbox" id="cAutoTowerChoice" checked /> Escolher recompensas e melhorias automaticamente</label>
                 </div>
               </div>
             </div>
@@ -1601,7 +1602,7 @@
               </details>
             </div>
 
-            <div class="card" id="advisorCard" data-card="advisor">
+            <div class="card" id="advisorCard" data-card="advisor" data-config-group="economy">
               <div class="card-head-row">
                 <h3>Consultor de Economia</h3>
                 <span class="scope-badge" id="advisorBaseBadge">Base local vazia</span>
@@ -1631,7 +1632,7 @@
               <div class="form-grid adv-drop-grid" data-resumo="hide">
                 <div class="field"><label for="cDropKeepNota">Nota mínima para guardar (evolução normal)</label><input type="number" id="cDropKeepNota" min="3.5" max="10" step="0.1" /></div>
                 <div class="field"><label for="cDropKeepMult">Guardar se a final vender ×</label><input type="number" id="cDropKeepMult" min="0" max="50" step="0.5" title="Quantas vezes o valor de hoje a forma final precisa vender (já tirando as pedras). 0 desliga." /></div>
-                <div class="field"><label for="cDropRest">O resto</label><select id="cDropRest"><option value="deixar">Deixar no depot</option><option value="vender">Vender no depot</option></select></div>
+                <div class="field"><label for="cDropRest">Destino dos demais Pokémon</label><select id="cDropRest"><option value="deixar">Deixar no depot</option><option value="vender">Vender no depot</option><option value="sacrifice">Sacrificar elegíveis</option><option value="oferenda">Oferenda em lotes de 5</option></select></div>
               </div>
               <details class="cfg-advanced" data-resumo="hide">
                 <summary>Opções avançadas</summary>
@@ -2342,7 +2343,7 @@
     </main>
   </div>
 
-  <div class="shiny-modal-backdrop hidden" id="shinyInspectModal" role="dialog" aria-modal="true" aria-labelledby="shinyInspectTitle">
+  <dialog class="shiny-modal-backdrop" id="shinyInspectModal" aria-labelledby="shinyInspectTitle">
     <div class="shiny-modal-card">
       <div class="shiny-modal-head">
         <span class="shiny-modal-title" id="shinyInspectTitle">Ficha do Shiny</span>
@@ -2351,8 +2352,8 @@
       <div class="shiny-modal-meta" id="shinyInspectMeta"></div>
       <div class="shiny-modal-body" id="shinyInspectBody"></div>
     </div>
-  </div>
-  <div class="shiny-modal-backdrop hidden" id="probGuideModal" role="dialog" aria-modal="true" aria-labelledby="probGuideTitle">
+  </dialog>
+  <dialog class="shiny-modal-backdrop" id="probGuideModal" aria-labelledby="probGuideTitle">
     <div class="shiny-modal-card prob-guide-card">
       <div class="shiny-modal-head">
         <span class="shiny-modal-title" id="probGuideTitle">Guia &amp; Probabilidades</span>
@@ -2361,8 +2362,8 @@
       <div class="shiny-modal-meta" id="probGuideMeta"></div>
       <div class="prob-guide-body" id="probGuideBody"></div>
     </div>
-  </div>
-  <div class="shiny-modal-backdrop hidden" id="mobileSyncModal" role="dialog" aria-modal="true" aria-labelledby="mobileSyncTitle">
+  </dialog>
+  <dialog class="shiny-modal-backdrop" id="mobileSyncModal" aria-labelledby="mobileSyncTitle">
     <div class="shiny-modal-card mobile-sync-card">
       <div class="shiny-modal-head">
         <span class="shiny-modal-title" id="mobileSyncTitle">Celular (Android &amp; Sincronização LAN)</span>
@@ -2429,7 +2430,7 @@
         </details>
       </div>
     </div>
-  </div>
+  </dialog>
   <dialog id="ecoConfirm" class="eco-confirm" aria-labelledby="ecoConfirmTitle">
     <h2 id="ecoConfirmTitle">Modo Eco</h2>
     <p id="ecoConfirmSummary"></p>

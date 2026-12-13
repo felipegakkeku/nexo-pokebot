@@ -1240,6 +1240,50 @@
             <span class="muted">Salva ao tocar</span>
           </div>
           <div id="switchesList" class="switch-list"></div>
+          <details id="advancedAutomation">
+            <summary>Treinador, compras e destino dos drops</summary>
+            <div class="field"><label for="cfgTrainerTargetLevel">Nível alvo do treino da equipe</label>
+              <input type="number" class="input" id="cfgTrainerTargetLevel" data-auto-number="trainerTeamTargetLevel" min="2" max="10000" />
+            </div>
+            <div class="field"><label for="cfgMinGoldReserve">Reserva de compras (gold)</label>
+              <input type="number" class="input" id="cfgMinGoldReserve" data-auto-number="minGoldReserve" min="0" />
+            </div>
+            <div class="field"><label for="cfgTargetBalls">Manter bolas até (0 desliga)</label>
+              <input type="number" class="input" id="cfgTargetBalls" data-auto-number="targetBalls" min="0" max="1000000" />
+            </div>
+            <div class="field"><label for="cfgDropRouteMode">Destino dos drops</label>
+              <select id="cfgDropRouteMode" class="select" data-auto-select="dropRouteMode">
+                <option value="sugerir">Só sugerir</option><option value="auto">Executar automaticamente</option>
+              </select>
+            </div>
+            <div class="field"><label for="cfgDropRest">Destino dos demais Pokémon</label>
+              <select id="cfgDropRest" class="select" data-auto-select="dropRest">
+                <option value="deixar">Deixar no Depot</option><option value="vender">Vender no Depot</option><option value="sacrifice">Sacrificar elegíveis</option><option value="oferenda">Oferenda em lotes de 5</option>
+              </select>
+            </div>
+          </details>
+          <details id="mobileSniper">
+            <summary>Sniper do Mercado</summary>
+            <div><label for="cfgSniperInterval">Intervalo entre buscas (s)</label>
+              <input type="number" class="input" id="cfgSniperInterval" data-auto-number="sniperIntervalSec" min="10" max="300" />
+            </div>
+            <div><label for="cfgSniperReserveGold">Reserva de gold do Sniper</label>
+              <input type="number" class="input" id="cfgSniperReserveGold" data-auto-number="sniperMinGoldReserve" min="0" />
+            </div>
+            <div><label for="cfgSniperReserveOrbs">Reserva de orbes do Sniper</label>
+              <input type="number" class="input" id="cfgSniperReserveOrbs" data-auto-number="sniperMinOrbsReserve" min="0" />
+            </div>
+            <ul id="mobileSniperRules"></ul>
+            <form id="mobileSniperRuleEdit" class="hidden">
+              <p id="mobileSniperRuleName"></p>
+              <label for="mobileSniperRulePrice">Preço máximo por unidade</label>
+              <input type="number" class="input" id="mobileSniperRulePrice" min="1" required />
+              <label for="mobileSniperRuleQty">Quantidade máxima (0 sem limite)</label>
+              <input type="number" class="input" id="mobileSniperRuleQty" min="0" required />
+              <button type="submit" class="btn" id="mobileSniperRuleSubmit">Salvar limites</button>
+              <button type="button" class="btn" id="mobileSniperRuleCancel">Cancelar</button>
+            </form>
+          </details>
           <div style="margin-top:6px;">
             <label for="cfgAutoBossPrize" class="muted" style="display:block;margin-bottom:4px;">Prêmio prioritário do Auto-Boss</label>
             <select id="cfgAutoBossPrize" class="select">
@@ -1411,11 +1455,12 @@
       const SWITCH_DEFS = [
         { key: 'caidosEnabled', label: 'Capturar caídos', sub: 'Joga Pokébola automaticamente nos derrotados e Shinies' },
         { key: 'ensureNativeAutoHeal', label: 'Cura/Revive do jogo', sub: 'Mantém auto-potion e auto-revive nativos ligados' },
-        { key: 'restockEnabled', label: 'Repor itens', sub: 'Compra Pokébolas, Poções e Revives no mercado' },
+        { key: 'restockEnabled', label: 'Repor itens', sub: 'Compra Pokébolas, Poções e Revives na loja do jogo' },
         { key: 'dailyPassEnabled', label: 'Passe diário', sub: 'Resgata o passe automaticamente quando disponível' },
         { key: 'preyEnabled', label: 'Prey diário', sub: 'Rola o bônus Prey diariamente' },
         { key: 'incubatorEnabled', label: 'Auto-Chocadeira', sub: 'Coloca ovos da mochila nos slots livres' },
         { key: 'pvpQueue', label: 'Fila PvP', sub: 'Entra e retorna para a fila ranqueada' },
+        { key: 'pvpAutoTeam', label: 'Escalação automática do PvP', sub: 'Salva a equipe de maior poder antes da próxima fila' },
         { key: 'ballEconomy', label: 'Economizar Pokébolas', sub: 'Usa bolas mais baratas (pode escapar shiny)' },
         { key: 'autoCraftShinyEgg', label: 'Auto-Ovo Shiny', sub: 'Fabrica Ovo Shiny ao juntar 10 fragmentos' },
         { key: 'autoSacrificeRedeem', label: 'Auto-Sacrifício', sub: 'Resgata a barra de Sacrifício automaticamente' },
@@ -1426,8 +1471,16 @@
         { key: 'autoPokedexEvolve', label: 'Auto-Evolução Pokédex', sub: 'Evolui espécies pendentes na Pokédex' },
         { key: 'autoBossEnabled', label: 'Auto-Boss', sub: 'Entra na rotação diária de Boss das 18h BRT' },
         { key: 'autoSafariSmart', label: 'Auto-Safari 6x', sub: 'Entra com lote de 6 tickets quando buffado' },
+        { key: 'autoSafariRequireAllBuffs', label: 'Esperar três buffs no Safari', sub: 'Exige bônus de XP, Captura e Shiny antes de entrar' },
+        { key: 'autoTowerEnabled', label: 'Auto-Torre Eterna', sub: 'Entra automaticamente na Torre, uma vez por dia' },
+        { key: 'autoTowerChoice', label: 'Escolhas automáticas na Torre', sub: 'Escolhe recompensas e melhorias durante a partida', defaultTrue: true },
         { key: 'autoRaidEnroll', label: 'Auto-Raid', sub: 'Inscreve automaticamente na Raid (segunda 16h)' },
         { key: 'liveEnabled', label: 'Lives', sub: 'Coleta e resgata recompensas Twitch e Kick' },
+        { key: 'trainerEnabled', label: 'Treinador automático', sub: 'Treina a fila e usa os métodos habilitados na conta' },
+        { key: 'trainerUseTeamSlots', label: 'Treinar nas vagas da equipe', sub: 'Usa as vagas de reserva para treino' },
+        { key: 'trainerTeamPullCollection', label: 'Treinar Pokémon da Coleção', sub: 'Completa as vagas de treino com Pokémon elegíveis da Coleção' },
+        { key: 'dropRouteEnabled', label: 'Decidir o destino dos drops', sub: 'Classifica as novas capturas quando o Consultor está ligado' },
+        { key: 'sniperEnabled', label: 'Sniper do Mercado', sub: 'Monitora o mercado e aplica as regras cadastradas nesta conta' },
       ];
 
       const GYM_TYPES = ['normal', 'fire', 'water', 'grass', 'electric', 'ice', 'fighting', 'poison', 'ground', 'flying', 'psychic', 'bug', 'rock', 'ghost', 'dragon', 'dark', 'steel', 'fairy'];
@@ -1597,7 +1650,7 @@
         if (res.status === 401 && !opts.skipAuth) {
           throw Object.assign(new Error(json.error || 'Sessão expirada'), { status: 401 });
         }
-        if (!res.ok || json.ok === false) {
+        if (!res.ok || (json.ok === false && !opts.allowFailed)) {
           throw new Error(json.error || `Erro HTTP ${res.status}`);
         }
         return json;
@@ -2062,6 +2115,43 @@
           void sendAction('set-config', { config: { [inp.dataset.cfgKey]: Boolean(inp.checked) } });
         });
 
+        $('tabAutomacao').addEventListener('change', (ev) => {
+          const { autoSelect, autoNumber } = ev.target.dataset || {};
+          const value = ev.target.value;
+          if (autoSelect) void sendAction('set-config', { config: { [autoSelect]: value } });
+          else if (autoNumber && value !== '' && ev.target.validity.valid) {
+            void sendAction('set-config', { config: { [autoNumber]: Number(value) } });
+          }
+        });
+        const ruleEditor = $('mobileSniperRuleEdit');
+        $('mobileSniperRules').addEventListener('click', (ev) => {
+          const ruleId = ev.target.closest('[data-sniper-rule]')?.dataset.sniperRule;
+          const rule = getActiveSnapshot()?.sniper?.rules?.find((entry) => String(entry.id) === ruleId);
+          if (!rule) return;
+          ruleEditor.dataset.ruleId = ruleId;
+          ruleEditor.dataset.account = state.activeAccount;
+          $('mobileSniperRuleName').textContent = rule.speciesName || rule.itemName || `Regra ${rule.id}`;
+          $('mobileSniperRulePrice').value = rule.maxPrice;
+          $('mobileSniperRuleQty').value = rule.maxQty ?? 0;
+          ruleEditor.classList.remove('hidden');
+          $('mobileSniperRulePrice').focus();
+        });
+        $('mobileSniperRuleCancel').addEventListener('click', () => ruleEditor.classList.add('hidden'));
+        ruleEditor.addEventListener('submit', async (ev) => {
+          ev.preventDefault();
+          const { account, ruleId } = ruleEditor.dataset;
+          if (account !== state.activeAccount || !ruleEditor.reportValidity()) return;
+          const id = getActiveSnapshot()?.sniper?.rules?.find((rule) => String(rule.id) === ruleId)?.id;
+          if (id == null) return;
+          const maxPrice = Number($('mobileSniperRulePrice').value);
+          const maxQty = Number($('mobileSniperRuleQty').value);
+          const submit = $('mobileSniperRuleSubmit');
+          submit.disabled = true;
+          const result = await sendAction('set-config', { config: { sniperRuleEdit: { id, maxPrice, maxQty } } }, 'Limites da regra salvos', account);
+          submit.disabled = false;
+          if (result?.ok && account === ruleEditor.dataset.account && ruleId === ruleEditor.dataset.ruleId) ruleEditor.classList.add('hidden');
+        });
+
         $('cfgAutoBossPrize').addEventListener('change', (ev) => {
           void sendAction('set-config', { config: { autoBossPrize: ev.target.value } });
         });
@@ -2213,11 +2303,12 @@
           }
           try {
             const autoStart = Boolean($('chkAutoStartImport').checked);
-            await api('/api/sync/handoff-in', {
+            const result = await api('/api/sync/handoff-in', {
               method: 'POST',
               body: { bundle, autoStart, overwriteConfig: true },
+              allowFailed: true,
             });
-            showToast('Pacote nexo-sync-v1 importado com sucesso!', 'ok');
+            showToast(result.ok ? 'Pacote nexo-sync-v1 importado com sucesso!' : result.error, result.ok ? 'ok' : 'warn');
             await fetchSnapshotsOnce();
             renderAll();
           } catch (e) {
@@ -2259,6 +2350,7 @@
           const transfer = await api(`/api/peer/${endpoint}`, {
             method: 'POST',
             body: { handoff, accounts: [1, 2, 3, 4] },
+            allowFailed: true,
           });
           if (handoff) {
             const destination = transfer.remote || transfer;
@@ -2274,7 +2366,7 @@
             ].filter(Boolean).join(' · ');
             showToast(status, connected && !pending && !errors ? 'ok' : 'warn');
           } else {
-            showToast('Sessões e configs copiadas!', 'ok');
+            showToast(transfer.ok ? 'Sessões e configs copiadas!' : transfer.error, transfer.ok ? 'ok' : 'warn');
           }
           await fetchSnapshotsOnce();
           await refreshPeerStatus();
@@ -2790,7 +2882,7 @@
           if (res?.ok) {
             presetUndo.delete(acc);
             if (Object.keys(before).length) {
-              presetUndo.set(acc, { before, applied: preset.config, until: Date.now() + 20_000 });
+              presetUndo.set(acc, { before, applied: res.snapshot?.config || preset.config, until: Date.now() + 20_000 });
               setTimeout(() => renderAutomacaoTab(getActiveSnapshot()), 20_100);
             }
           }
@@ -2839,6 +2931,35 @@
           const val = cfg[inp.dataset.cfgKey];
           inp.checked = def?.defaultTrue ? val !== false : Boolean(val);
         });
+        for (const input of $('tabAutomacao').querySelectorAll('[data-auto-number]')) {
+          if (document.activeElement !== input) input.value = cfg[input.dataset.autoNumber] ?? '';
+        }
+        $('cfgDropRouteMode').value = cfg.dropRouteMode || 'sugerir';
+        $('cfgDropRest').value = cfg.dropRest === 'sacrificar' ? 'sacrifice' : (cfg.dropRest || 'deixar');
+        const rules = snap?.sniper?.rules || [];
+        const list = $('mobileSniperRules');
+        const sig = JSON.stringify([state.activeAccount, rules.map(({ id, itemName, speciesName, currency, enabled, maxPrice, maxQty, boughtQty }) =>
+          [id, itemName, speciesName, currency, enabled, maxPrice, maxQty, boughtQty])]);
+        if (sig !== list.dataset.sig) {
+          list.dataset.sig = sig;
+          list.replaceChildren(...rules.map((rule) => {
+            const li = document.createElement('li');
+            const btn = document.createElement('button');
+            const currency = rule.currency === 'orb' ? 'orbes' : 'gold';
+            btn.type = 'button';
+            btn.className = 'btn';
+            btn.dataset.sniperRule = rule.id;
+            btn.textContent = 'Editar limites';
+            li.append(`${rule.itemName || rule.speciesName || `Regra ${rule.id}`} · ${rule.enabled === false ? 'pausada' : 'ativa'} · até ${fmtNum(rule.maxPrice)} ${currency} · ${fmtNum(rule.boughtQty)}/${rule.maxQty || '∞'} `, btn);
+            return li;
+          }));
+          if (!rules.length) {
+            const empty = document.createElement('li');
+            empty.textContent = 'Nenhuma regra cadastrada nesta conta.';
+            list.append(empty);
+          }
+        }
+        if ($('mobileSniperRuleEdit').dataset.account !== state.activeAccount) $('mobileSniperRuleEdit').classList.add('hidden');
       }
 
       function renderEventosTab(snap) {

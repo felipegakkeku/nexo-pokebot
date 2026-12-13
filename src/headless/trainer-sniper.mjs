@@ -911,13 +911,14 @@ function pvpAutoTankScore(pk, esp, speciesCatalog) {
  * @param {Map|object|null} [speciesCatalog=null] Catalogo de especies.
  * @param {Record<string, number>} [currentCasas={}] Casas atuais no tabuleiro PvP (0..29).
  * @param {number} [maxSlots=PVP_AUTO_TEAM_SIZE] Maximo de vagas no PvP (padrao 5).
- * @returns {{ pokemonIds: Array<number|string>, casas: Record<string, number>, members: Array<object>, totalPower: number }}
+ * @returns {{ pokemonIds: Array<number|string>, casas: Record<string, number>, members: Array<object>, totalPower: number, unknownIds: Array<string> }}
  */
 export function selectStrongestPvpTeam(pokemons = [], speciesCatalog = null, currentCasas = {}, maxSlots = PVP_AUTO_TEAM_SIZE) {
     const limit = Math.max(1, Math.min(PVP_AUTO_TEAM_SIZE, Math.floor(Number(maxSlots) || PVP_AUTO_TEAM_SIZE)));
     const list = Array.isArray(pokemons) ? pokemons : [];
     const seen = new Set();
     const scored = [];
+    const unknownIds = [];
     for (const pk of list) {
         if (!pk || pk.id == null || pk.anunciado || pk.ehTeste) continue;
         const idStr = String(pk.id);
@@ -926,7 +927,10 @@ export function selectStrongestPvpTeam(pokemons = [], speciesCatalog = null, cur
         const spId = Number(pk.speciesId ?? pk.pokeId ?? 0) || 0;
         const esp = lookupSpeciesFromCatalog(speciesCatalog, spId);
         const power = estimatePokemonPvpPower(pk, speciesCatalog);
-        if (power === null) return { pokemonIds: [], casas: {}, members: [], totalPower: 0, waitingForPower: true };
+        if (power === null) {
+            unknownIds.push(idStr);
+            continue;
+        }
         const level = Math.max(1, Number(pk.level ?? pk.nivel ?? 1) || 1);
         scored.push({
             id: pk.id,
@@ -941,7 +945,7 @@ export function selectStrongestPvpTeam(pokemons = [], speciesCatalog = null, cur
     scored.sort((a, b) => (b.power - a.power) || (b.level - a.level) || (Number(b.id) - Number(a.id)));
     const chosen = scored.slice(0, limit);
     if (chosen.length === 0) {
-        return { pokemonIds: [], casas: {}, members: [], totalPower: 0 };
+        return { pokemonIds: [], casas: {}, members: [], totalPower: 0, unknownIds };
     }
 
     const casas = {};
@@ -977,7 +981,7 @@ export function selectStrongestPvpTeam(pokemons = [], speciesCatalog = null, cur
 
     const pokemonIds = chosen.map((m) => m.id);
     const totalPower = chosen.reduce((s, m) => s + m.power, 0);
-    return { pokemonIds, casas, members: chosen, totalPower };
+    return { pokemonIds, casas, members: chosen, totalPower, unknownIds };
 }
 
 /**
@@ -1019,8 +1023,12 @@ export function evaluateAutoPvpTeam({
     const pokemons = Array.isArray(state.pokemons) ? state.pokemons : [];
     const curCasas = pvp.casas && typeof pvp.casas === 'object' ? pvp.casas : (state?.pvp?.casas || {});
     const best = selectStrongestPvpTeam(pokemons, speciesCatalog, curCasas, PVP_AUTO_TEAM_SIZE);
-    if (best.pokemonIds.length === 0) {
-        pvp.autoTeamStatus = { phase: best.waitingForPower ? 'catalog' : 'empty', members: [] };
+    const curIds = (Array.isArray(pvp.time) ? pvp.time : []).map(String);
+    const waitingForPower = best.unknownIds.length > 0 && (
+        best.pokemonIds.length < PVP_AUTO_TEAM_SIZE || curIds.some((id) => best.unknownIds.includes(id))
+    );
+    if (waitingForPower || best.pokemonIds.length === 0) {
+        pvp.autoTeamStatus = { phase: waitingForPower ? 'catalog' : 'empty', members: [] };
         return { actions: [], logs: [] };
     }
     const proposed = best.members.map(({ id, name, power }) => ({ id, name, power }));
@@ -1030,7 +1038,6 @@ export function evaluateAutoPvpTeam({
     for (const pk of pokemons) {
         if (pk && pk.id != null && !pk.anunciado && !pk.ehTeste) eligibleById.set(String(pk.id), pk);
     }
-    const curIds = (Array.isArray(pvp.time) ? pvp.time : []).map(String);
     const curValid = curIds.filter((id) => eligibleById.has(id));
     const bestSet = new Set(best.pokemonIds.map(String));
     const sameTeam = curIds.length === best.pokemonIds.length
@@ -1065,7 +1072,8 @@ export function evaluateAutoPvpTeam({
         actions: [{ t: 'pvp.time.salvar', pokemonIds: best.pokemonIds, casas: best.casas }],
         logs: [{
             kind: 'info',
-            text: `PvP: escalação enviada com os ${best.pokemonIds.length} maiores poderes de arena (${names}).`,
+            text: `PvP: escalação enviada com os ${best.pokemonIds.length} maiores poderes de arena (${names}).`
+                + (best.unknownIds.length ? ` Sem poder disponível para ${best.unknownIds.length} Pokémon do elenco.` : ''),
         }],
     };
 }
@@ -1116,6 +1124,7 @@ export function evaluateTrainerAutoEvolve({
 
     for (const pk of pokemons) {
         if (!pk || pk.id == null || !candidateIds.has(String(pk.id))) continue;
+        if (pk.anunciado || pk.ehTeste) continue;
         if (getPokemonLocation(pk, state) === 'depot') continue;
         if (activeId != null && String(pk.id) === activeId) continue;
         if (pk.shiny === true) continue;

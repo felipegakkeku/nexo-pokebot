@@ -189,20 +189,24 @@ async function checkStuckWebview(acc, wv) {
         if (now - wv.__failedSince >= wait / 2) markWebviewStuck(acc, wv, `A página não carregou em ${Math.round(wait / 2000)} s`, () => wv.reload());
         return;
     }
-    if (!wv.__openSince) return;
+    const openSince = wv.__openSince;
+    if (!openSince) return;
     wv.__checking = true;
     let state = '';
     try { state = String(await wv.executeJavaScript(STUCK_PROBE_JS)); } catch { state = 'carga'; } finally { wv.__checking = false; }
-    if (webviews.get(acc) !== wv) return;
+    if (webviews.get(acc) !== wv || wv.__openSince !== openSince) return;
+    // O contêiner do jogo pode aparecer antes de a conexão abrir. Só um
+    // frame recebido confirma que a sessão está pronta.
+    if (state === 'app' || !state || state === 'undefined' || state === 'null') state = 'carga da conexão';
     if (!state.startsWith('carga')) {
         wv.__openSince = null;
         wv.__stuckReloads = 0;
-        wv.__viewStatus = ['login', 'cloudflare', 'confirmar-email', 'escolher-nick'].includes(state) ? 'login'
-            : state === 'outra pagina' ? 'failed' : 'ready';
+        wv.__viewStatus = ['login', 'cloudflare', 'confirmar-email', 'escolher-nick'].includes(state)
+            ? 'login' : state === 'outra pagina' ? 'failed' : 'blocked';
         renderWebviewStatus(acc);
         return;
     }
-    if (now - wv.__openSince >= wait) {
+    if (now - openSince >= wait) {
         const clean = (wv.__stuckReloads || 0) >= 1;
         markWebviewStuck(acc, wv, `O jogo não abriu em ${Math.round(wait / 1000)} s (${state})${clean ? ', sem cache' : ''}`, clean ? () => wv.reloadIgnoringCache() : () => wv.reload());
     }
@@ -431,7 +435,9 @@ async function openEmbeddedForAccount(acc) {
         wv.__viewStatus = wv.__stuckReloads ? 'retrying' : 'loading';
         renderWebviewStatus(acc);
     });
-    wv.addEventListener('did-finish-load', () => { if (wv.__viewStatus !== 'ready') wv.__openSince = Date.now(); });
+    wv.addEventListener('did-finish-load', () => {
+        if (wv.__viewStatus !== 'ready' && !wv.__openSince) wv.__openSince = Date.now();
+    });
     wv.addEventListener('did-fail-load', (ev) => {
         if (ev.isMainFrame && ev.errorCode !== -3) {
             wv.__failedSince = Date.now();
@@ -1752,6 +1758,24 @@ function accountConnectionAction(snapshot) {
 }
 
 const pendingAccountActions = new Set();
+function browserProfileOwners(acc) {
+    const owners = new Map();
+    for (const other of ACCOUNTS) {
+        if (other === acc) continue;
+        const snap = snapshots[other];
+        const id = snap?.browserProfileIdentity || snap?.browserProfileSetting;
+        if (id && id !== 'isolated') owners.set(id, other);
+    }
+    return owners;
+}
+
+function browserProfileOption(profile, owner) {
+    const label = owner ? `${profile.label} · Em uso na Conta ${owner}` : profile.label;
+    const option = new Option(label, profile.id);
+    option.disabled = Boolean(owner);
+    return option;
+}
+
 async function firstLoginInBrowser(acc) {
     const dialog = $('firstLoginDialog');
     if (dialog.open) return null;
@@ -1763,13 +1787,10 @@ async function firstLoginInBrowser(acc) {
         profiles = details?.[acc]?.browserProfiles || [];
     }
     if (dialog.open) return null;
-    const assigned = new Set(ACCOUNTS.filter((other) => other !== acc).map((other) => snapshots[other]?.browserProfileSetting));
+    const owners = browserProfileOwners(acc);
     const isolated = new Option(tr('Criar um perfil separado para esta conta'), 'isolated');
-    select.replaceChildren(isolated, ...profiles.filter((p) => p.id && p.id !== 'isolated').map((p) => {
-        const option = new Option(p.label, p.id);
-        option.disabled = assigned.has(p.id);
-        return option;
-    }));
+    select.replaceChildren(isolated, ...profiles.filter((p) => p.id && p.id !== 'isolated')
+        .map((p) => browserProfileOption(p, owners.get(p.id))));
     setText($('firstLoginTitle'), `${tr('Conectar PokeIdle')} · ${tr('Conta')} ${acc}`);
     dialog.returnValue = 'cancel';
     const choice = new Promise((resolve) => dialog.addEventListener('close', () => resolve(dialog.returnValue), { once: true }));
@@ -2347,9 +2368,6 @@ async function initSoundControls() {
     $('shinyInspectModal')?.addEventListener('click', (ev) => {
         if (ev.target === $('shinyInspectModal')) closeShinyInspectCard();
     });
-    document.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Escape') closeShinyInspectCard();
-    });
 }
 
 function initGridControls() {
@@ -2682,12 +2700,12 @@ function nexoConfirm({ title = 'Confirmar', message = '', confirmLabel = 'Confir
     });
 }
 
-function setConfigDirty(dirty) {
+function setConfigDirty(dirty, immediate = false) {
     const acc = configAccount();
     dirtyByAcc[acc] = dirty;
     $('btnSaveCfg').disabled = !dirty;
     const hint = $('cfgHint');
-    if (hubHook('onConfigDirty', dirty, acc) === true) return;
+    if (hubHook('onConfigDirty', dirty, acc, immediate) === true) return;
     setText(hint, dirty ? 'Alterações pendentes' : '');
     setClass(hint, dirty ? 'hint-text dirty' : 'hint-text');
 }
@@ -2721,6 +2739,7 @@ function readMinField(id) {
 }
 
 function readConfigForm() {
+    const targetBalls = $('cTargetBalls').value === '' ? 50 : Math.max(0, Number($('cTargetBalls').value));
     const targetRevives = Math.max(0, Number($('cTargetRevives').value) || 0);
     const liveTwitchRewards = readCheckedRewards('data-tw-reward');
     const liveKickRewards = readCheckedRewards('data-kk-reward');
@@ -2749,7 +2768,7 @@ function readConfigForm() {
         economyPingOnly: $('cEconomyPingOnly').checked,
         standbyOn4001: $('cStandby').checked,
         preferredBall: $('cBall').value,
-        targetBalls: Number($('cTargetBalls').value) || 50,
+        targetBalls,
         targetPotions: Math.max(0, Number($('cTargetPotions').value) || 0),
         preferredPotionIds: readCheckedPotions(),
         restockPotionId: $('cRestockPotion').value === 'opt' ? 0 : (Number($('cRestockPotion').value) || 0),
@@ -2792,8 +2811,10 @@ function readConfigForm() {
         autoBossEnabled: Boolean($('cAutoBossEnabled')?.checked),
         autoBossPrize: $('cAutoBossPrize')?.value || 'mega',
         autoSafariSmart: Boolean($('cAutoSafariSmart')?.checked),
+        autoSafariRequireAllBuffs: Boolean($('cAutoSafariRequireAllBuffs')?.checked),
         autoSafariReserveTickets: Math.max(0, Math.min(9999, Math.floor(Number($('cAutoSafariReserveTickets')?.value) || 0))),
         autoTowerEnabled: Boolean($('cAutoTowerEnabled')?.checked),
+        autoTowerChoice: $('cAutoTowerChoice')?.checked !== false,
         autoTowerTarget: $('cAutoTowerTarget')?.value === 'auto' ? 'auto' : (Number($('cAutoTowerTarget')?.value) || 'auto'),
         autoTowerTeamSwap: Boolean($('cAutoTowerTeamSwap')?.checked ?? true),
         autoTowerAvoidNearReset: Boolean($('cAutoTowerAvoidNearReset')?.checked ?? true),
@@ -3179,6 +3200,7 @@ function renderFarmAlertForm(acc, config) {
 function renderAccountSettings() {
     const acc = configAccount();
     const data = snapshots[acc];
+    if (isPanelVisible($('huntControlCard'))) renderHuntControls(acc, data);
     renderFarmAlertForm(acc, data?.config);
     if (!data) return;
     const status = data.status || 'disconnected';
@@ -3265,8 +3287,10 @@ function renderAccountSettings() {
             if ($('cAutoBossEnabled')) $('cAutoBossEnabled').checked = Boolean(values.autoBossEnabled);
             if ($('cAutoBossPrize') && document.activeElement !== $('cAutoBossPrize')) $('cAutoBossPrize').value = values.autoBossPrize || 'mega';
             if ($('cAutoSafariSmart')) $('cAutoSafariSmart').checked = Boolean(values.autoSafariSmart);
+            if ($('cAutoSafariRequireAllBuffs')) $('cAutoSafariRequireAllBuffs').checked = Boolean(values.autoSafariRequireAllBuffs);
             if ($('cAutoSafariReserveTickets') && document.activeElement !== $('cAutoSafariReserveTickets')) $('cAutoSafariReserveTickets').value = String(values.autoSafariReserveTickets ?? 0);
             if ($('cAutoTowerEnabled')) $('cAutoTowerEnabled').checked = Boolean(values.autoTowerEnabled);
+            if ($('cAutoTowerChoice')) $('cAutoTowerChoice').checked = values.autoTowerChoice !== false;
             if ($('cAutoTowerTarget') && document.activeElement !== $('cAutoTowerTarget')) {
                 $('cAutoTowerTarget').value = values.autoTowerTarget != null ? String(values.autoTowerTarget) : 'auto';
             }
@@ -3337,12 +3361,13 @@ function renderAccountSettings() {
     const profSel = $('cBrowserProfile');
     const profiles = Array.isArray(data.browserProfiles) ? data.browserProfiles : [];
     const profSetting = data.browserProfileSetting || '';
-    const profSig = `${acc}|${profSetting}|${profiles.map((p) => `${p.id}=${p.label}`).join(';')}`;
+    const profileOwners = browserProfileOwners(acc);
+    const profSig = `${acc}|${profSetting}|${data.browserAutomaticProfileIdentity || ''}|${JSON.stringify([...profileOwners])}|${profiles.map((p) => `${p.id}=${p.label}`).join(';')}`;
     if (profSig !== profSel.dataset.profileSig) {
         profSel.dataset.profileSig = profSig;
         profSel.replaceChildren(
             ...(profiles.length
-                ? profiles.map((p) => new Option(p.label, p.id))
+                ? profiles.map((p) => browserProfileOption(p, profileOwners.get(p.id || data.browserAutomaticProfileIdentity)))
                 : [new Option('Perfil isolado desta conta', '')])
         );
         profSel.value = profSetting;
@@ -3468,37 +3493,6 @@ function renderActiveAccountPanel() {
     setText($('huntGuideLine'), guideMode !== 'off' && data.huntGuide?.note
         ? [`Sugestão /hunt: ${data.huntGuide.note}`, huntGuideSourceText(data.huntGuide), data.huntGuide.execution].filter(Boolean).join(' · ')
         : '');
-    if (isPanelVisible($('huntRankAcc'))) renderHuntRanking(data);
-
-    const huntSel = $('huntSelect');
-    const huntsCount = Number(data.huntsCount || data.hunts?.length || 0);
-    if (huntsCount > 0 && sharedHunts.length === 0 && !huntsLoading) {
-        huntsLoading = true;
-        window.pokeHub.getHunts(activeAccount)
-            .then((list) => {
-                if (Array.isArray(list) && list.length > 0) {
-                    sharedHunts = list;
-                    renderActiveAccountPanel();
-                }
-            })
-            .catch(() => {})
-            .finally(() => { huntsLoading = false; });
-    }
-    if (sharedHunts.length !== huntsPopulatedCount) {
-        huntsPopulatedCount = sharedHunts.length;
-        delete huntSel.dataset.current;
-        window.nexoSearchPicker.update(huntSel, sharedHunts.map((h) => ({
-            id: h.slug, name: h.nome, label: `${h.nome} (Nv ${h.nivel})`,
-        })));
-    }
-    const currentHuntKey = `${activeAccount}|${activeHunt ? t.huntSlug || '' : ''}`;
-    const owner = String(activeAccount);
-    if (huntSel.dataset.account !== owner || (document.activeElement !== huntSel && huntSel.dataset.current !== currentHuntKey)) {
-        huntSel.dataset.account = owner;
-        huntSel.dataset.current = currentHuntKey;
-        window.nexoSearchPicker.select(huntSel, activeHunt ? t.huntSlug : '');
-    }
-    refreshHuntAndCenterButtons();
     if (isPanelVisible($('tab-overview'))) renderCollectionCard(data);
 
     // KPIs e Eficiência
@@ -3602,7 +3596,6 @@ function renderActiveAccountPanel() {
     }
 
     renderConfigCards();
-    if (isPanelVisible($('advisorCard'))) renderAdvisorCard(data);
     renderGameIntel(data);
 
     if (!$('tab-lives').classList.contains('hidden')) renderLives(data.lives || {});
@@ -3627,11 +3620,7 @@ function renderConfigCards() {
     }
     if (isPanelVisible($('trainerCard'))) renderTrainerCard(data, acc);
     if (isPanelVisible($('sniperCard'))) renderSniperCard(data, acc);
-    if (isPanelVisible($('advisorCard')) || isPanelVisible($('cDropRoute'))) {
-        const advChk = $('cAdvisorEnabled');
-        if (advChk) advChk.checked = data.config?.advisorEnabled !== false;
-        renderDropRouting(data.advisor, data.config || {});
-    }
+    if (isPanelVisible($('advisorCard'))) renderAdvisorCard(data, acc);
     if (isPanelVisible($('auctionCard') || $('auctionLot')?.closest('.card') || $('tab-automation'))) {
         renderAuctionCard(data.auction, acc);
     }
@@ -4004,14 +3993,14 @@ function advisorCardVisible() {
 
 function refreshAdvisorLists({ force = false } = {}) {
     if (advisorLists.busy || !window.pokeHub?.getAdvisor) return;
-    const acc = activeAccount;
+    const acc = configAccount();
     const fresh = advisorLists.account === acc && Date.now() - advisorLists.at < ADVISOR_FETCH_MS;
     if (!force && fresh) return;
     if (!advisorCardVisible()) return;
     advisorLists.busy = true;
     window.pokeHub.getAdvisor(acc).then((data) => {
         advisorLists = { account: acc, at: Date.now(), data, busy: false };
-        if (acc === activeAccount && snapshots[acc]) renderAdvisorCard(snapshots[acc]);
+        if (acc === configAccount() && snapshots[acc]) renderAdvisorCard(snapshots[acc], acc);
     }).catch(() => {
         advisorLists.busy = false;
     });
@@ -4100,27 +4089,29 @@ function renderDemandRadarList(radar) {
     }).join(''));
 }
 
-function renderAdvisorCard(data) {
+function renderAdvisorCard(data, acc) {
     const lite = data?.advisor;
     const cfg = data?.config || {};
     const chk = $('cAdvisorEnabled');
     if (chk) chk.checked = cfg.advisorEnabled !== false;
+    renderDropRouting(lite, cfg, acc);
     if (!lite) return;
     if (lite.enabled) refreshAdvisorLists();
-    syncGuideToolsCatalogs(activeAccount);
-    syncPvpSimulatorChoices(data);
-    if (!getSniperCatalogs(activeAccount).marketSpecies.length && data?.sniper?.catalogVersion) {
-        void ensureSniperCatalogs(activeAccount, data.sniper.catalogVersion);
+    if (acc === activeAccount) {
+        syncGuideToolsCatalogs(acc);
+        syncPvpSimulatorChoices(data);
+        if (!getSniperCatalogs(acc).marketSpecies.length && data?.sniper?.catalogVersion) {
+            void ensureSniperCatalogs(acc, data.sniper.catalogVersion);
+        }
     }
-    const full = lite.lite && advisorLists.account === activeAccount ? advisorLists.data : null;
+    const full = lite.lite && advisorLists.account === acc ? advisorLists.data : null;
     if (full?.demandRadar) renderDemandRadarList(full.demandRadar);
     else if (!lastDemandRadar) renderWishlistBar();
     const adv = lite.lite ? { ...lite, items: full?.items, pokemons: full?.pokemons } : lite;
     const pokes = Array.isArray(adv.pokemons) ? adv.pokemons : [];
     const items = Array.isArray(adv.items) ? adv.items : [];
     const b = adv.base || {};
-    renderDropRouting(adv, cfg);
-    const sig = `${activeAccount}|${adv.enabled}|${adv.syncing}|${adv.speciesReady}|${b.total}|${b.lastSyncAt}|${b.mediasAt}|${adv.sacrificePts}|${advisorFilter}|${advisorShowAll}|` +
+    const sig = `${acc}|${adv.enabled}|${adv.syncing}|${adv.speciesReady}|${b.total}|${b.lastSyncAt}|${b.mediasAt}|${adv.sacrificePts}|${advisorFilter}|${advisorShowAll}|` +
         pokes.map((p) => `${p.id}:${p.action}:${p.level}:${p.market?.price || 0}`).join(',') + '|' + items.map((i) => `${i.id}:${i.qty}:${i.valueGold}`).join(',');
     if (sig === lastAdvisorSig) return;
     lastAdvisorSig = sig;
@@ -4241,7 +4232,10 @@ function renderAdvisorCard(data) {
     }
 }
 
-const DROP_ACTIONS = { guardar: ['Guardar', 'collect'], anunciar: ['Anunciar', 'market'], vender: ['Vender', 'depot'], deixar: ['Depot', 'keep'] };
+const DROP_ACTIONS = {
+    guardar: ['Guardar', 'collect'], anunciar: ['Anunciar', 'market'], vender: ['Vender', 'depot'], deixar: ['Depot', 'keep'],
+    sacrifice: ['Sacrifício', 'sacrifice'], sacrificar: ['Sacrifício', 'sacrifice'], oferenda: ['Oferenda', 'sacrifice'],
+};
 const DROP_FIELDS = [
     ['cDropKeepNota', 'dropKeepNota', 3.5],
     ['cDropKeepMult', 'dropKeepFinalMult', 3],
@@ -4253,14 +4247,15 @@ const DROP_FIELDS = [
 const DROP_SELECTS = [['cDropMode', 'dropRouteMode', 'sugerir'], ['cDropRest', 'dropRest', 'deixar'], ['cDropConfidence', 'dropMinConfidence', 'media']];
 let lastDropSig = '';
 
-function renderDropRouting(adv, cfg) {
+function renderDropRouting(adv, cfg, acc) {
     const on = $('cDropRoute');
     if (on) on.checked = cfg.dropRouteEnabled === true;
     const sm = $('cDropSellMarket');
     if (sm) sm.checked = cfg.dropSellMarket !== false;
     for (const [id, key, def] of [...DROP_FIELDS, ...DROP_SELECTS]) {
         const el = $(id);
-        if (el && document.activeElement !== el) el.value = String(cfg[key] ?? def);
+        const value = key === 'dropRest' && cfg[key] === 'sacrificar' ? 'sacrifice' : (cfg[key] ?? def);
+        if (el && document.activeElement !== el) el.value = String(value);
     }
     const dr = adv?.drops || {};
     $('dropWarn')?.classList.toggle('hidden', !(dr.enabled && dr.gameAutoSell));
@@ -4272,7 +4267,7 @@ function renderDropRouting(adv, cfg) {
     const fee = $('dropFeeHint');
     if (fee) fee.textContent = dr.diaria ? `O jogo cobra ${fmtNum(dr.diaria)} gold por dia de anúncio e ${dr.taxaPct}% da venda. O Hub só anuncia se, depois disso, sobrar o lucro mínimo sobre o depot.` : '';
     const recent = Array.isArray(dr.recent) ? dr.recent : [];
-    const sig = `${activeAccount}|${dr.enabled}|${recent.map((e) => `${e.id}:${e.action}:${e.sent}:${e.confirmed}:${e.skipped}`).join(',')}`;
+    const sig = `${acc}|${dr.enabled}|${recent.map((e) => `${e.id}:${e.action}:${e.sent}:${e.confirmed}:${e.skipped}`).join(',')}`;
     if (sig === lastDropSig) return;
     lastDropSig = sig;
     const list = $('dropRecentList');
@@ -4693,9 +4688,44 @@ function isPanelVisible(el) {
     return !el.closest('.tab-panel.hidden, .shiny-modal-backdrop.hidden, dialog:not([open])');
 }
 
+function renderHuntControls(acc, data) {
+    const picker = $('huntSelect');
+    const huntsCount = Number(data?.huntsCount || data?.hunts?.length || 0);
+    if (huntsCount > 0 && sharedHunts.length === 0 && !huntsLoading) {
+        huntsLoading = true;
+        window.pokeHub.getHunts(acc)
+            .then((list) => {
+                if (Array.isArray(list) && list.length > 0) {
+                    sharedHunts = list;
+                    renderAccountSettings();
+                }
+            })
+            .catch(() => {})
+            .finally(() => { huntsLoading = false; });
+    }
+    if (sharedHunts.length !== huntsPopulatedCount) {
+        huntsPopulatedCount = sharedHunts.length;
+        delete picker.dataset.current;
+        window.nexoSearchPicker.update(picker, sharedHunts.map((hunt) => ({
+            id: hunt.slug, name: hunt.nome, label: `${hunt.nome} (Nv ${hunt.nivel})`,
+        })));
+    }
+    const currentSlug = confirmedHunt(data) ? data?.trainer?.huntSlug || '' : '';
+    const currentKey = `${acc}|${currentSlug}`;
+    if (picker.dataset.account !== String(acc) || (document.activeElement !== picker && picker.dataset.current !== currentKey)) {
+        picker.dataset.account = String(acc);
+        picker.dataset.current = currentKey;
+        window.nexoSearchPicker.select(picker, currentSlug);
+    }
+    renderHuntRanking(data, acc);
+    renderHuntIntelControls(data, acc);
+    refreshHuntAndCenterButtons();
+}
+
 /** @returns {boolean} true quando há contagem de décimos rolando (o timer então roda rápido). */
 function refreshHuntAndCenterButtons() {
-    const data = snapshots[activeAccount];
+    const acc = configAccount();
+    const data = snapshots[acc];
     const btnCenter = $('btnGoCenter');
     const btnHunt = $('btnChangeHunt');
     const pendingBar = $('pendingHuntBar');
@@ -4710,7 +4740,7 @@ function refreshHuntAndCenterButtons() {
     const swapLeftMs = t.trocaHuntLivreAt > now ? t.trocaHuntLivreAt - now : 0;
     const lockLeftMs = Math.max(combatLeftMs, swapLeftMs);
     const fmtSec = (ms) => (ms / 1000).toFixed(1).replace('.', ',');
-    const sending = huntChangesPending.has(activeAccount);
+    const sending = huntChangesPending.has(acc);
     const request = isOnline ? t.requestedHunt : null;
     setDisabled(btnHunt, !isOnline || hasStaleGameData(data) || sending || Boolean(request?.awaiting));
     const requestLabel = request?.awaiting ? 'Aguardando confirmação da hunt' : 'Hunt sem confirmação. Tente novamente.';
@@ -4754,7 +4784,7 @@ function refreshHuntAndCenterButtons() {
         }
     }
     if (sending) setText(btnHunt, 'Enviando…');
-    refreshTopCatchTimer(data);
+    refreshTopCatchTimer();
     return isOnline && lockLeftMs > 0;
 }
 
@@ -4874,10 +4904,17 @@ function labelPokemonDetail(key) {
 }
 
 function closeShinyInspectCard() {
-    $('shinyInspectModal')?.classList.add('hidden');
+    $('shinyInspectModal')?.close();
 }
 
-function openShinyInspectCard(entry) {
+function showInfoDialog(modal) {
+    if (!modal.open) {
+        modal.showModal();
+        modal.querySelector('.shiny-modal-head button')?.focus();
+    }
+}
+
+function openShinyInspectCard(entry, account = activeAccount) {
     const modal = $('shinyInspectModal');
     const titleEl = $('shinyInspectTitle');
     const metaEl = $('shinyInspectMeta');
@@ -4937,9 +4974,9 @@ function openShinyInspectCard(entry) {
         }
     };
     paint(null);
-    modal.classList.remove('hidden');
+    showInfoDialog(modal);
     const token = (openShinyInspectCard.token = (openShinyInspectCard.token || 0) + 1);
-    Promise.resolve(window.pokeHub?.inspectShiny?.(activeAccount, entry))
+    Promise.resolve(window.pokeHub?.inspectShiny?.(account, entry))
         .then((info) => {
             if (token === openShinyInspectCard.token) paint(info || { rows: [], hint: 'Sem dados extras deste shiny.' });
         })
@@ -5538,7 +5575,7 @@ function processActivityToasts(allSnaps) {
                     account: acc,
                     event: 'shinyCaught',
                     actionLabel: 'Ver ficha',
-                    onClick: () => openShinyInspectCard({ ...sh, trainer: nick, own: true }),
+                    onClick: () => openShinyInspectCard({ ...sh, trainer: nick, own: true }, acc),
                     card: {
                         speciesId: sh.speciesId,
                         spriteDex: shDex,
@@ -5966,7 +6003,7 @@ function huntGuideSourceText(guide) {
     return [source, priority, region].filter(Boolean).join(' · ');
 }
 
-function renderHuntRanking(data) {
+function renderHuntRanking(data, account) {
     const acc = $('huntRankAcc');
     const host = $('huntRankingList');
     if (!acc || !host) return;
@@ -5974,11 +6011,12 @@ function renderHuntRanking(data) {
     const list = Array.isArray(raw) ? raw.slice(0, 8) : [];
     acc.classList.toggle('hidden', list.length === 0);
     if (!list.length) {
+        lastHuntRankSig = '';
         if (host.innerHTML) host.innerHTML = '';
         return;
     }
     const curSlug = data?.trainer?.huntSlug || '';
-    const sig = `${activeAccount}|${curSlug}|${list.map((r) => `${r.slug}:${r.xpH ?? r.xpPokemonH ?? 0}:${r.goldH ?? r.ouroH ?? 0}:${r.shinyH ?? 0}:${r.fragH ?? 0}:${r.unsafe ? 1 : 0}:${Array.isArray(r.reasons) ? r.reasons.join(',') : ''}`).join(';')}`;
+    const sig = `${account}|${curSlug}|${list.map((r) => `${r.slug}:${r.xpH ?? r.xpPokemonH ?? 0}:${r.goldH ?? r.ouroH ?? 0}:${r.shinyH ?? 0}:${r.fragH ?? 0}:${r.unsafe ? 1 : 0}:${Array.isArray(r.reasons) ? r.reasons.join(',') : ''}`).join(';')}`;
     if (sig === lastHuntRankSig) return;
     lastHuntRankSig = sig;
     const fmtCompactH = (v) => {
@@ -6258,10 +6296,8 @@ function renderTopIntelBar(data) {
     }
 }
 
-function renderPokeAndHuntIntel(data) {
-    const gi = data?.gameIntel || {};
-    const asm = gi.activeStatsMeta;
-    const team = getTeamChoices(data);
+function renderActivePokemonIntel(data) {
+    const asm = data?.gameIntel?.activeStatsMeta;
     const statsRow = $('activeStatsRow');
     if (statsRow) {
         const showRow = Boolean(asm);
@@ -6307,9 +6343,16 @@ function renderPokeAndHuntIntel(data) {
             }
         }
     }
+}
+
+function renderHuntIntelControls(data, acc) {
+    const gi = data?.gameIntel || {};
+    const asm = gi.activeStatsMeta;
+    const team = getTeamChoices(data);
     const teamSel = $('quickTeamSelect');
-    if (teamSel && document.activeElement !== teamSel) {
-        const sig = `${activeAccount}|${team.map((p) => `${p.id}:${p.name}:${p.level}`).join(';')}`;
+    if (teamSel && (teamSel.dataset.account !== String(acc) || document.activeElement !== teamSel)) {
+        teamSel.dataset.account = String(acc);
+        const sig = `${acc}|${team.map((p) => `${p.id}:${p.name}:${p.level}`).join(';')}`;
         if (teamSel.dataset.sig !== sig) {
             teamSel.dataset.sig = sig;
             teamSel.replaceChildren(
@@ -6452,7 +6495,7 @@ function renderPokeAndHuntIntel(data) {
         }
     }
 
-    renderXpGoalBox(data);
+    renderXpGoalBox(data, acc);
     renderIncubatorBox(data);
 }
 
@@ -6496,7 +6539,7 @@ function formatEtaClient(etaHours) {
     return remH > 0 ? `${d}d ${remH}h` : `${d}d`;
 }
 
-function renderXpGoalBox(data) {
+function renderXpGoalBox(data, acc = configAccount()) {
     const box = $('xpGoalBox');
     const pillsEl = $('xpGoalPills');
     if (!box || !pillsEl) return;
@@ -6524,7 +6567,7 @@ function renderXpGoalBox(data) {
         const evName = meta.evolveToName || pk.evolveToName;
         items.push({ lbl: evName ? `Evoluir ${evName} (Nv ${evLv})` : `Evolução (Nv ${evLv})`, val: xpPerHour > 0 ? formatEtaClient(evNeed / xpPerHour) : `${fmtNum(evNeed)} XP` });
     }
-    const customTarget = Number(xpGoalTargetByAcc[activeAccount] || 0);
+    const customTarget = Number(xpGoalTargetByAcc[acc] || 0);
     if (customTarget > pk.level) {
         const cNeed = xpNeedRangeClient(pk.level, customTarget, xpd);
         items.push({ lbl: `Meta Nv ${fmtNum(customTarget)}`, val: xpPerHour > 0 ? formatEtaClient(cNeed / xpPerHour) : `${fmtNum(cNeed)} XP` });
@@ -7232,7 +7275,7 @@ function renderAutomationExtras(data, acc = configAccount()) {
 
 function renderProbGuideModal(data = snapshots[activeAccount]) {
     const modal = $('probGuideModal');
-    if (!modal || modal.classList.contains('hidden')) return;
+    if (!modal?.open) return;
     const gi = data?.gameIntel || {};
     const pg = gi.probGuide || {};
     const sr = gi.sessionRolls || {};
@@ -7294,12 +7337,12 @@ function renderProbGuideModal(data = snapshots[activeAccount]) {
 function openProbGuideModal() {
     const modal = $('probGuideModal');
     if (!modal) return;
-    modal.classList.remove('hidden');
+    showInfoDialog(modal);
     renderProbGuideModal(snapshots[activeAccount]);
 }
 
 function closeProbGuideModal() {
-    $('probGuideModal')?.classList.add('hidden');
+    $('probGuideModal')?.close();
 }
 
 let mobileSyncState = null;
@@ -7416,12 +7459,12 @@ async function refreshMobileSyncState() {
 async function openMobileSyncModal() {
     const modal = $('mobileSyncModal');
     if (!modal) return;
-    modal.classList.remove('hidden');
+    showInfoDialog(modal);
     await refreshMobileSyncState();
 }
 
 function closeMobileSyncModal() {
-    $('mobileSyncModal')?.classList.add('hidden');
+    $('mobileSyncModal')?.close();
 }
 
 async function copyMobileText(text, successText) {
@@ -7450,10 +7493,8 @@ function renderGameIntel(data) {
         }
     }
     renderTopIntelBar(data);
-    if (isPanelVisible($('tab-overview')) || isPanelVisible($('huntControlCard')) || isPanelVisible($('huntIntelBox'))) {
-        renderPokeAndHuntIntel(data);
-    }
     if (isPanelVisible($('tab-overview'))) {
+        renderActivePokemonIntel(data);
         renderEvolutionDexReady(data);
     }
     if (isPanelVisible($('eventsMetaCard'))) renderEventsMetaCard(data);
@@ -8070,46 +8111,6 @@ function wireEvents() {
                 setText(referralStatus, 'Selecione o código para copiar.');
             }
         });
-        $('btnApplySupportReferral').addEventListener('click', async ({ currentTarget: button }) => {
-            const tr = (label) => window.nexoI18n?.t(label) || label;
-            const linked = ACCOUNTS.flatMap((acc) => {
-                const nick = snapshots[acc]?.session?.nick;
-                return nick ? [{ acc, nick }] : [];
-            });
-            if (!linked.length) {
-                setText(referralStatus, 'Conecte uma conta do PokeIdle para aplicar o código.');
-                return;
-            }
-            button.disabled = true;
-            try {
-                const accepted = await nexoConfirm({
-                    title: 'Aplicar código de indicação',
-                    message: [
-                        `${tr('Código de indicação')} · ${GAME_REFERRAL_CODE}`,
-                        tr('O jogo verifica as contas elegíveis. A indicação é permanente e pode gerar comissão para quem indicou.'),
-                        ...linked.map(({ acc, nick }) => `${tr('Conta')} ${acc} · ${nick}`),
-                    ],
-                    confirmLabel: 'Aplicar código',
-                });
-                if (!accepted) return;
-                setPixOpen(true);
-                setText(referralStatus, 'Verificando as contas com o PokeIdle…');
-                const statusLabels = {
-                    applied: 'Código aplicado',
-                    existing: 'Indicação já cadastrada',
-                    ineligible: 'Conta inelegível para indicação',
-                    rejected: 'Código recusado pelo jogo',
-                    unavailable: 'Resultado indisponível',
-                };
-                const rows = await Promise.all(linked.map(async ({ acc, nick }) => {
-                    const result = await window.pokeHub.action(acc, 'apply-support-referral', { expectedNick: nick }).catch(() => null);
-                    return `${tr('Conta')} ${acc} · ${tr(statusLabels[result?.outcome] || statusLabels.unavailable)}`;
-                }));
-                setText(referralStatus, rows.join('\n'));
-            } finally {
-                button.disabled = false;
-            }
-        });
     }
 
     if (updToggle && updPop) {
@@ -8299,7 +8300,7 @@ function wireEvents() {
     $('btnOpenWeb').addEventListener('click', () => sendAction('open-panel'));
 
     $('btnChangeHunt').addEventListener('click', async () => {
-        const acc = activeAccount;
+        const acc = configAccount();
         const picker = $('huntSelect');
         if (Number(picker.dataset.account) !== acc) return;
         const slug = window.nexoSearchPicker.value(picker, true);
@@ -8313,8 +8314,8 @@ function wireEvents() {
             refreshHuntAndCenterButtons();
         }
     });
-    $('btnGoCenter').addEventListener('click', () => sendAction('go-center'));
-    $('btnCancelPendingHunt').addEventListener('click', () => void runGameAction('cancel-pending-hunt'));
+    $('btnGoCenter').addEventListener('click', () => void runConfigAction('go-center'));
+    $('btnCancelPendingHunt').addEventListener('click', () => void runConfigAction('cancel-pending-hunt'));
     $('colModeRow')?.addEventListener('click', (ev) => {
         const btn = ev.target.closest('[data-col-mode]');
         if (!btn) return;
@@ -8333,7 +8334,7 @@ function wireEvents() {
         if ($('cGuideMode')) $('cGuideMode').value = mode;
         if (config.farmObjective && $('cFarmObjective')) $('cFarmObjective').value = config.farmObjective;
         renderConfigModePreview();
-        setConfigDirty(true);
+        setConfigDirty(true, mode !== 'auto');
         renderAccountSettings();
     });
     $('colFocusSelect')?.addEventListener('change', (ev) => {
@@ -8486,7 +8487,8 @@ function wireEvents() {
     const rerenderAdvisor = () => {
         lastAdvisorSig = '';
         refreshAdvisorLists();
-        if (snapshots[activeAccount]) renderAdvisorCard(snapshots[activeAccount]);
+        const acc = configAccount();
+        if (snapshots[acc]) renderAdvisorCard(snapshots[acc], acc);
     };
     $('advisorPokeFilter')?.addEventListener('click', (ev) => {
         const btn = ev.target.closest('[data-adv-filter]');
@@ -8501,10 +8503,11 @@ function wireEvents() {
     });
 
     $('xpGoalTargetInput')?.addEventListener('input', (ev) => {
+        const acc = configAccount();
         const n = Math.floor(Number(ev.target.value) || 0);
-        if (n > 0) xpGoalTargetByAcc[activeAccount] = n;
-        else delete xpGoalTargetByAcc[activeAccount];
-        if (snapshots[activeAccount]) renderXpGoalBox(snapshots[activeAccount]);
+        if (n > 0) xpGoalTargetByAcc[acc] = n;
+        else delete xpGoalTargetByAcc[acc];
+        if (snapshots[acc]) renderXpGoalBox(snapshots[acc], acc);
     });
 
     const setGuideToolsTab = (tabName) => {
@@ -8931,8 +8934,10 @@ function wireEvents() {
         }
     });
 
-    $('cBrowserProfile').addEventListener('change', () => {
-        runConnectionAction('set-config', { config: { browserProfile: $('cBrowserProfile').value } }, configAccount());
+    $('cBrowserProfile').addEventListener('change', async () => {
+        const acc = configAccount();
+        const result = await runConnectionAction('set-config', { config: { browserProfile: $('cBrowserProfile').value } }, acc);
+        if (!result?.ok && configAccount() === acc) $('cBrowserProfile').value = snapshots[acc]?.browserProfileSetting || '';
     });
 
     $('btnLoginPokeIdle').addEventListener('click', () => {
@@ -9095,7 +9100,7 @@ function wireEvents() {
         const val = ev.target.value;
         if (!val) return;
         const pokemonId = Number.isFinite(Number(val)) ? Number(val) : val;
-        void runGameAction('team-active', { pokemonId }, 'Troca de Pokémon ativo');
+        void runConfigAction('team-active', { pokemonId }, 'Troca de Pokémon ativo');
     });
     $('btnQuickZMove')?.addEventListener('click', () => {
         const btn = $('btnQuickZMove');
@@ -9103,29 +9108,29 @@ function wireEvents() {
         if (!idRaw) return;
         const pokemonId = Number.isFinite(Number(idRaw)) ? Number(idRaw) : idRaw;
         const fisico = btn.dataset.fisico !== '1';
-        void runGameAction('zmove-toggle', { pokemonId, fisico }, 'Z-Move');
+        void runConfigAction('zmove-toggle', { pokemonId, fisico }, 'Z-Move');
     });
     $('outlandTierSel')?.addEventListener('change', (ev) => {
         const tier = Number(ev.target.value);
         if (Number.isFinite(tier) && tier >= 1) {
-            void runGameAction('outland-tier', { tier }, `Outland Tier ${tier}`);
+            void runConfigAction('outland-tier', { tier }, `Outland Tier ${tier}`);
         }
     });
     $('eggStepBox')?.addEventListener('click', (ev) => {
         if (ev.target.closest('button[data-intel-act="craft-shiny-egg"]')) {
-            void runGameAction('craft-shiny-egg', {}, 'Fabricar Ovo Shiny');
+            void runConfigAction('craft-shiny-egg', {}, 'Fabricar Ovo Shiny');
         }
     });
     $('incubatorBox')?.addEventListener('click', (ev) => {
         if (ev.target.closest('button[data-intel-act="incubator-run"], #btnIncubatorRun')) {
-            void runGameAction('incubator-run', {}, 'Chocadeira');
+            void runConfigAction('incubator-run', {}, 'Chocadeira');
         }
     });
     $('huntRankingList')?.addEventListener('click', (ev) => {
         const btn = ev.target.closest('button[data-rank-hunt]');
         if (!btn) return;
         const slug = btn.dataset.rankHunt;
-        if (slug) void runGameAction('set-hunt', { slug }, `Trocar hunt (${slug})`);
+        if (slug) void runConfigAction('set-hunt', { slug }, `Trocar hunt (${slug})`);
     });
     $('btnProbGuide')?.addEventListener('click', () => openProbGuideModal());
     $('btnCloseProbGuide')?.addEventListener('click', () => closeProbGuideModal());
@@ -9231,12 +9236,6 @@ function wireEvents() {
             }
         } catch (err) {
             showToast({ kind: 'error', title: 'Celular', text: err?.message || 'Erro ao importar JSON.' });
-        }
-    });
-    document.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Escape') {
-            closeProbGuideModal();
-            closeMobileSyncModal();
         }
     });
     $('evolutionDexBox')?.addEventListener('click', (ev) => {
@@ -9762,7 +9761,7 @@ function wireEvents() {
                 void closeEmbeddedForAccount(num, { startHeadless: false });
             }
         }
-        if (!$('mobileSyncModal')?.classList.contains('hidden')) {
+        if ($('mobileSyncModal')?.open) {
             void refreshMobileSyncState();
         }
     });
