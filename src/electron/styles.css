@@ -3763,7 +3763,7 @@ body.mh-compact .mh-status-pill { grid-column: 3 / 5; }
 .appearance-preview-action { margin-inline-start: auto; padding: 3px 6px; white-space: nowrap; color: var(--text-strong); background: var(--acc-fill); }
 .appearance-preview-card > span { margin-inline-start: auto; color: var(--muted); font-size: var(--fs-xs); }
 .appearance-preview-card > i { width: 24%; height: 5px; background: linear-gradient(90deg, var(--acc-c) 68%, var(--input) 68%); }
-.layout-art-preview { width: min(100%, 390px); height: 30px; border: 1px solid var(--border); background: var(--layout-strip, none) center / cover var(--card); }
+.layout-art-preview { width: min(100%, 390px); height: 30px; border: 1px solid var(--border); background: var(--card); }
 #layoutArtSelect { width: min(100%, 228px); min-height: 34px; }
 #hubTopbar:not([data-compact]) .compact-view-controls { display: none; }
 .pvp-auto-team:not([hidden]) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 8px; color: var(--muted); font-size: var(--fs-xs); padding: 3px 6px; }
@@ -6996,7 +6996,11 @@ body.is-popout .monitor-display,
 :root:not([data-fx="off"]) .pvp-rank-badge { font-variant-numeric: tabular-nums; border-color: color-mix(in srgb, var(--purple) 30%, var(--border)); }
 
 /* ---- Animações (poucas, lentas; só transform e opacity) ---- */
-@keyframes fx-sheen { from { transform: translateX(-130%) skewX(-18deg); } to { transform: translateX(430%) skewX(-18deg); } }
+@keyframes fx-header-edge {
+  0% { clip-path: inset(0 100% 0 0); opacity: 0; }
+  60% { clip-path: inset(0); opacity: .9; }
+  100% { clip-path: inset(0); opacity: 0; }
+}
 @keyframes fx-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes fx-flash-a { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes fx-flash-b { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0; } }
@@ -7022,10 +7026,11 @@ body.is-popout .monitor-display,
   :root:is([data-fx="on"], [data-fx="lite"]) .workspace .wv-slot[data-slot="2"]::after { animation-delay: -2.5s; }
   :root:is([data-fx="on"], [data-fx="lite"]) .workspace .wv-slot[data-slot="3"]::after { animation-delay: -5s; }
   :root:is([data-fx="on"], [data-fx="lite"]) .workspace .wv-slot[data-slot="4"]::after { animation-delay: -7.5s; }
+  :root[data-fx="on"] :is(.wv-slot.slot-active .wv-bar, .pcard.active .pcard-head) { position: relative; }
   :root[data-fx="on"] :is(.wv-slot.slot-active .wv-bar, .pcard.active .pcard-head)::after {
-    content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 28%; pointer-events: none;
-    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--fxa, var(--accent-hi)) 11%, transparent), transparent);
-    animation: fx-sheen 520ms ease-out both; animation-play-state: var(--fx-play, running);
+    content: ''; position: absolute; inset: auto 0 0; height: 2px; pointer-events: none;
+    background: var(--fxa, var(--accent-hi));
+    animation: fx-header-edge 360ms steps(4, end) both; animation-play-state: var(--fx-play, running);
   }
   :root[data-fx="on"] .pcard { animation: fx-rise .26s ease-out backwards; }
   :root[data-fx="on"] .stage-live > * { animation: fx-rise .28s ease-out backwards; }

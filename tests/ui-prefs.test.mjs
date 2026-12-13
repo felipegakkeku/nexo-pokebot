@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,6 +9,26 @@ import { THEME_BACKGROUNDS, normalizeTheme, readUiPrefs, themeBackground, writeU
 
 const css = readFileSync(new URL('../src/electron/styles.css', import.meta.url), 'utf8');
 const icons = readFileSync(new URL('../src/electron/icons.js', import.meta.url), 'utf8');
+const artworkCss = readFileSync(new URL('../src/electron/pixel-backdrops.css', import.meta.url), 'utf8');
+
+test('cada tema referencia um cenário, uma barra superior e uma faixa de layouts em pixel art lossless', () => {
+    const fingerprints = new Set();
+    const dimensions = { scenes: [320, 180], top: [128, 24], layout: [128, 24] };
+    const extraScenes = ['aurora', 'nebulosa', 'crepusculo', 'oceano', 'estrelas'];
+    for (const [section, expected] of Object.entries(dimensions)) {
+        const names = section === 'scenes' ? [...Object.keys(THEME_BACKGROUNDS), ...extraScenes] : Object.keys(THEME_BACKGROUNDS);
+        for (const name of names) {
+            const path = `wallpapers/${section}/${name}.png`;
+            assert.ok(artworkCss.includes(path), `CSS referencia ${path}`);
+            const png = readFileSync(new URL(`../src/electron/${path}`, import.meta.url));
+            assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10], path);
+            assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], expected, path);
+            const fingerprint = createHash('sha256').update(png).digest('hex');
+            assert.ok(!fingerprints.has(fingerprint), `arte própria de ${path}`);
+            fingerprints.add(fingerprint);
+        }
+    }
+});
 
 test('fundo de cada tema bate com o --bg do styles.css', () => {
     const themes = /const THEMES = \[([^\]]+)\]/.exec(icons)[1].match(/'([^']+)'/g).map((s) => s.slice(1, -1));
@@ -77,8 +98,15 @@ test('todos os temas têm um fundo próprio e respeitam um fundo salvo', (t) => 
     assert.equal(nexoIcons.getBackdrop(), 'eclipse');
     nexoIcons.setTheme('marinho');
     assert.equal(nexoIcons.getBackdrop(), 'oceano');
+    assert.equal(window.document.documentElement.dataset.bgPick, 'tema');
+    nexoIcons.setBackdrop('oceano');
+    assert.equal(window.document.documentElement.dataset.bgPick, 'oceano');
+    assert.equal(nexoIcons.getBackdrop(), 'oceano');
+    nexoIcons.setLayoutArt('indigo');
+    nexoIcons.setBackdrop('tema');
     nexoIcons.setTheme('grafite');
     assert.equal(nexoIcons.getBackdrop(), 'aco');
+    assert.equal(nexoIcons.getLayoutArt(), 'indigo');
     nexoIcons.setTheme('oled');
     assert.equal(nexoIcons.getBackdrop(), 'sombrio');
     nexoIcons.setTheme('contraste');

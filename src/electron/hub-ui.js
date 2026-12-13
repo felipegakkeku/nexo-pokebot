@@ -3200,6 +3200,29 @@
         });
     }
     let miniHudOpen = false;
+    function syncAppearancePicker(group, key, selected) {
+        const buttons = [...(group?.querySelectorAll('[role="radio"]') || [])];
+        const tabStop = buttons.find((button) => button.dataset[key] === selected) || buttons[0];
+        for (const button of buttons) {
+            const active = button.dataset[key] === selected;
+            button.setAttribute('aria-checked', String(active));
+            button.tabIndex = button === tabStop ? 0 : -1;
+        }
+    }
+    function wireAppearancePickerKeys(group, selector) {
+        group?.addEventListener('keydown', (event) => {
+            const direction = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
+            if (!direction && event.key !== 'Home' && event.key !== 'End') return;
+            const buttons = [...group.querySelectorAll(selector)];
+            const current = buttons.indexOf(event.target);
+            if (current < 0) return;
+            const next = event.key === 'Home' ? buttons[0] : event.key === 'End' ? buttons.at(-1)
+                : buttons[(current + direction + buttons.length) % buttons.length];
+            event.preventDefault();
+            next.click();
+            next.focus();
+        });
+    }
     function syncMenuState() {
         const lang = window.nexoI18n?.getLang?.() || 'pt-BR';
         document.querySelectorAll('[data-lang-pick]').forEach((b) => b.setAttribute('aria-checked', b.dataset.langPick === lang ? 'true' : 'false'));
@@ -3207,7 +3230,7 @@
         const layoutArt = $('layoutArtSelect');
         if (layoutArt) layoutArt.value = window.nexoIcons?.getLayoutArt() || 'theme';
         const accent = window.nexoIcons?.accountAccent?.(editingAccount()) || window.nexoIcons?.getAccent() || 'azul';
-        document.querySelectorAll('[data-theme-pick]').forEach((b) => b.setAttribute('aria-checked', b.dataset.themePick === theme ? 'true' : 'false'));
+        syncAppearancePicker($('themeSwatches'), 'themePick', theme);
         const fx = window.nexoIcons?.getFx?.() || 'on';
         if ($('fxMode') && $('fxMode').value !== fx) $('fxMode').value = fx;
         const font = window.nexoIcons?.getFont?.() || 'pixel';
@@ -3220,7 +3243,9 @@
         if ($('uiDensity') && $('uiDensity').value !== uiDensity) $('uiDensity').value = uiDensity;
         const bg = window.nexoIcons?.getBackdrop?.() || 'liso';
         const bgPick = window.nexoIcons?.getBackdropPick?.() || bg;
-        document.querySelectorAll('[data-bg-pick]').forEach((b) => b.setAttribute('aria-checked', b.dataset.bgPick === bgPick ? 'true' : 'false'));
+        for (const group of document.querySelectorAll('#settingsBackdrop .bg-grid')) {
+            syncAppearancePicker(group, 'bgPick', bgPick);
+        }
         $('bgCustom')?.classList.toggle('hidden', bg !== 'custom');
         $('bgIntSeg')?.classList.toggle('hidden', bg === 'liso');
         const bgi = window.nexoIcons?.getBackdropIntensity?.() || 'medio';
@@ -3239,12 +3264,7 @@
         const crests = $('accountCrests');
         if (crests) {
             crests.dataset.accColor = accent;
-            const selected = window.nexoIcons?.getAccountCrest?.(editingAccount());
-            for (const b of crests.querySelectorAll('[data-crest-pick]')) {
-                const active = b.dataset.crestPick === selected;
-                b.setAttribute('aria-checked', String(active));
-                b.tabIndex = active ? 0 : -1;
-            }
+            syncAppearancePicker(crests, 'crestPick', window.nexoIcons?.getAccountCrest?.(editingAccount()));
         }
         const notifOnly = Boolean(window.nexoIcons?.getAccentNotifOnly?.());
         const uiAccent = window.nexoIcons?.getUiAccent?.() || 'azul';
@@ -4994,8 +5014,12 @@
         }));
         window.addEventListener('nexo:lang-change', () => syncMenuState());
         document.querySelectorAll('[data-theme-pick]').forEach((b) => b.addEventListener('click', () => { window.nexoIcons?.setTheme(b.dataset.themePick); syncMenuState(); }));
+        wireAppearancePickerKeys($('themeSwatches'), '[data-theme-pick]');
         $('layoutArtSelect')?.addEventListener('change', (ev) => window.nexoIcons?.setLayoutArt(ev.target.value));
-        document.querySelectorAll('[data-bg-pick]').forEach((b) => b.addEventListener('click', () => { window.nexoIcons?.setBackdrop?.(b.dataset.bgPick); syncMenuState(); }));
+        document.querySelectorAll('.bg-sw[data-bg-pick]').forEach((b) => b.addEventListener('click', () => { window.nexoIcons?.setBackdrop?.(b.dataset.bgPick); syncMenuState(); }));
+        for (const group of document.querySelectorAll('#settingsBackdrop .bg-grid')) {
+            wireAppearancePickerKeys(group, '[data-bg-pick]');
+        }
         for (const [id, key] of [['bgC1', 'c1'], ['bgC2', 'c2']]) {
             $(id)?.addEventListener('input', (ev) => window.nexoIcons?.setBackdropCustom?.({ [key]: ev.target.value }));
         }
@@ -5014,17 +5038,7 @@
             window.nexoIcons?.setAccountCrest?.(editingAccount(), button.dataset.crestPick);
             syncMenuState();
         });
-        crestPicker?.addEventListener('keydown', (ev) => {
-            const direction = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[ev.key];
-            if (!direction) return;
-            const buttons = [...crestPicker.querySelectorAll('[data-crest-pick]')];
-            const index = buttons.indexOf(ev.target);
-            if (index < 0) return;
-            ev.preventDefault();
-            const next = buttons[(index + direction + buttons.length) % buttons.length];
-            next.click();
-            next.focus();
-        });
+        wireAppearancePickerKeys(crestPicker, '[data-crest-pick]');
         $('btnAccentAll')?.addEventListener('click', () => {
             const ni = window.nexoIcons;
             ni?.setAccountAccent?.(editingAccount(), ni.accountAccent(editingAccount()), true);

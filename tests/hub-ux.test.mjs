@@ -972,7 +972,16 @@ test('Aparência altera o tema do Hub e cor de destaque se aplica apenas à cont
     assert.equal(window.document.querySelector('[data-settings-tab="accent"]'), null);
     await click('[data-theme-pick="grafite"]');
     assert.equal(window.nexoIcons.getTheme(), 'grafite');
-    assert.equal(element('[data-theme-pick="grafite"]').getAttribute('aria-checked'), 'true');
+    const graphite = element('[data-theme-pick="grafite"]');
+    assert.equal(graphite.getAttribute('aria-checked'), 'true');
+    assert.equal(graphite.tabIndex, 0);
+    graphite.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    assert.equal(window.nexoIcons.getTheme(), 'oled');
+    assert.equal(element('[data-theme-pick="oled"]').tabIndex, 0);
+    assert.equal(graphite.tabIndex, -1);
+    await click('.bg-sw[data-bg-pick="agua"]');
+    assert.equal(window.document.documentElement.dataset.bgPick, 'agua');
+    assert.equal(element('.bg-sw[data-bg-pick="agua"]').getAttribute('aria-checked'), 'true');
 
     await change('#automationSettingsAccount', '2');
     const activeAccent = window.nexoIcons.accountAccent(1);
@@ -998,6 +1007,7 @@ test('Aparência altera o tema do Hub e cor de destaque se aplica apenas à cont
     await change('#layoutArtSelect', 'floresta');
     await click('[data-theme-pick="abissal"]');
     assert.equal(window.document.documentElement.dataset.layoutArt, 'floresta');
+    assert.equal(window.nexoIcons.getBackdropPick(), 'agua');
     await change('#uiAccentSwatches', 'custom');
     await change('#uiAccentCustom', '#ed7a42');
     assert.equal(window.document.documentElement.dataset.accent, 'custom');
