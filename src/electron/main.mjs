@@ -851,9 +851,22 @@ const perf = createPerfSampler({
 // Os snapshots das 4 contas são caros e três consumidores pedem em ritmos próprios (Hub 1,25 s,
 // alertas 2 s, bandeja 5 s). Quem não precisa do dado do último instante passa `maxAgeMs` e
 // reaproveita o que já foi montado; ações do usuário chamam sem argumento e recebem dado fresco.
+const IDLE_ACCOUNT_SNAP_TTL_MS = 2_500;
+const IDLE_SNAP_STATUSES = new Set(['offline', 'paused', 'standby']);
+const accountSnapCache = new Map();
+const snapshotDeltaCache = new WeakMap();
 let snapshotsCache = null;
 let snapshotsCacheAt = 0;
 let snapshotsCacheScope = '';
+
+function invalidateAccountSnapCache(acc = null) {
+    if (acc == null) {
+        accountSnapCache.clear();
+        return;
+    }
+    accountSnapCache.delete(Number(acc));
+}
+
 function getAllSnapshots({ maxAgeMs = 0, activeAccount = null, settingsAccount = null, liteOnly = false } = {}) {
     const now = Date.now();
     const detailed = new Set([activeAccount, settingsAccount].map(Number).filter((acc) => ACCOUNT_IDS.includes(acc)));
@@ -866,29 +879,45 @@ function getAllSnapshots({ maxAgeMs = 0, activeAccount = null, settingsAccount =
     ) {
         return snapshotsCache;
     }
-    snapshotsCache = perf.measureSnapshots(() => buildAllSnapshots({ detailed, liteOnly }));
+    snapshotsCache = perf.measureSnapshots(() => buildAllSnapshots({ detailed, liteOnly, now }));
     snapshotsCacheAt = Date.now();
     snapshotsCacheScope = scope;
     return snapshotsCache;
 }
 
-function buildAllSnapshots({ detailed, liteOnly }) {
+function buildAllSnapshots({ detailed, liteOnly, now = Date.now() }) {
     const out = {};
     for (const acc of ACCOUNT_IDS) {
         const entry = servers.get(acc);
         if (!entry) continue;
+        const isLite = liteOnly || (detailed.size > 0 && !detailed.has(acc));
+        const cached = accountSnapCache.get(acc);
+        if (
+            cached
+            && !entry.attached
+            && (cached.lite === isLite || (!isLite && !cached.lite))
+            && (now - cached.at) < IDLE_ACCOUNT_SNAP_TTL_MS
+            && IDLE_SNAP_STATUSES.has(cached.snap.status)
+            && !cached.snap.loginInProgress
+        ) {
+            out[acc] = cached.snap;
+            continue;
+        }
         const snap = entry.instance.controller.getSnapshot({
             includeHunts: false,
             advisorLists: false,
             includeCatalogs: false,
-            lite: liteOnly || (detailed.size > 0 && !detailed.has(acc)),
+            lite: isLite,
         });
-        out[acc] = {
-            ...snap,
-            account: acc,
-            port: entry.port,
-            embeddedActive: Boolean(entry.attached),
-        };
+        snap.account = acc;
+        snap.port = entry.port;
+        snap.embeddedActive = Boolean(entry.attached);
+        out[acc] = snap;
+        if (!entry.attached && IDLE_SNAP_STATUSES.has(snap.status) && !snap.loginInProgress) {
+            accountSnapCache.set(acc, { snap, lite: isLite, at: now });
+        } else {
+            accountSnapCache.delete(acc);
+        }
     }
     return out;
 }
@@ -2218,7 +2247,7 @@ function broadcastSoundCfg(invalidateEvent = null) {
 }
 
 function alertTick() {
-    const snaps = getAllSnapshots({ maxAgeMs: 1_000, liteOnly: true });
+    const snaps = getAllSnapshots({ maxAgeMs: 1_500, liteOnly: true });
     const nowMs = Date.now();
     for (const acc of ACCOUNT_IDS) {
         const snap = snaps[acc];
@@ -2656,7 +2685,7 @@ function registerIpcHandlers() {
         const snaps = getAllSnapshots(opts || {});
         // Só o Hub principal pede `dedupe`: manda o que já tem e recebe de volta só o que mudou.
         if (opts?.dedupe !== true) return snaps;
-        const { payload, shippedBytes, fullBytes } = shipSnapshots(snaps, opts.have);
+        const { payload, shippedBytes, fullBytes } = shipSnapshots(snaps, opts.have, { cache: snapshotDeltaCache });
         perf.recordShipped(shippedBytes, fullBytes);
         return payload;
     });
@@ -2715,11 +2744,14 @@ function registerIpcHandlers() {
         const entry = servers.get(acc);
         if (!entry) return { ok: false, error: `Conta ${acc} nao inicializada.` };
         const { controller, port, token: apiToken } = entry.instance;
-        const snapshotsAfterAction = () => getAllSnapshots({
-            activeAccount: snapshotScope?.activeAccount ?? acc,
-            settingsAccount: snapshotScope?.settingsAccount,
-            liteOnly: snapshotScope?.liteOnly === true,
-        });
+        const snapshotsAfterAction = () => {
+            invalidateAccountSnapCache(acc);
+            return getAllSnapshots({
+                activeAccount: snapshotScope?.activeAccount ?? acc,
+                settingsAccount: snapshotScope?.settingsAccount,
+                liteOnly: snapshotScope?.liteOnly === true,
+            });
+        };
         const profileConflict = (setting) => {
             const profile = controller.getBrowserProfileIdentity(setting);
             if (!profile) return null;
@@ -2904,6 +2936,7 @@ function registerIpcHandlers() {
 
         const hooks = controller.attachExternalBridge(bridge, { waitForWelcome: true });
         entry.attached = { bridgeId, ...hooks };
+        invalidateAccountSnapCache(acc);
         refreshTrayMenu();
         return { ok: true, bridgeId, seedSession };
     });
@@ -2921,6 +2954,7 @@ function registerIpcHandlers() {
             onDetach();
         }
         const headlessStarted = startHeadless ? entry.instance.controller.start() !== false : false;
+        invalidateAccountSnapCache(acc);
         const snapshots = getAllSnapshots({
             activeAccount: snapshotScope?.activeAccount ?? acc,
             settingsAccount: snapshotScope?.settingsAccount,

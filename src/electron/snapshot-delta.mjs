@@ -8,7 +8,7 @@
 // recebe tudo.
 
 // Blocos menores que isto vão sempre inteiros: não compensa nem calcular o hash.
-export const MIN_DELTA_BLOCK_BYTES = 1024;
+export const MIN_DELTA_BLOCK_BYTES = 192;
 // Peso aproximado do marcador `{"__same":1}` mais a chave que o carrega.
 const STUB_BYTES = 12;
 
@@ -31,9 +31,10 @@ const isPlainObject = (value) => value !== null && typeof value === 'object' && 
  * Não altera os snapshots recebidos (eles são compartilhados com os alertas e a bandeja).
  * @param {Record<string, object>} snapshots Snapshots por conta.
  * @param {Record<string, Record<string, string>>} [have] Hashes que a tela já tem, por conta e por bloco.
+ * @param {{ cache?: WeakMap<object, { textLength: number, hash: string | null }> }} [options] Cache opcional por referência para objetos imutáveis.
  * @returns {{ payload: Record<string, object>, fullBytes: number, shippedBytes: number }}
  */
-export function shipSnapshots(snapshots, have = {}) {
+export function shipSnapshots(snapshots, have = {}, { cache } = {}) {
     const payload = {};
     let fullBytes = 0;
     let shippedBytes = 0;
@@ -45,15 +46,46 @@ export function shipSnapshots(snapshots, have = {}) {
         const known = isPlainObject(have?.[acc]) ? have[acc] : {};
         const hashes = {};
         const ship = (path, value) => {
-            const text = JSON.stringify(value);
-            if (text === undefined) return value;
-            const bytes = text.length + path.length + 4;
-            fullBytes += bytes;
-            if (text.length < MIN_DELTA_BLOCK_BYTES) {
+            if (value === undefined) return value;
+            if (value === null) {
+                const bytes = 4 + path.length + 4;
+                fullBytes += bytes;
                 shippedBytes += bytes;
                 return value;
             }
-            const hash = hashText(text);
+            const t = typeof value;
+            if (t === 'boolean') {
+                const bytes = (value ? 4 : 5) + path.length + 4;
+                fullBytes += bytes;
+                shippedBytes += bytes;
+                return value;
+            }
+            if (t === 'number') {
+                const len = Number.isFinite(value) ? String(value).length : 4;
+                const bytes = len + path.length + 4;
+                fullBytes += bytes;
+                shippedBytes += bytes;
+                return value;
+            }
+            let textLength;
+            let hash = null;
+            const cached = cache && t === 'object' ? cache.get(value) : null;
+            if (cached) {
+                textLength = cached.textLength;
+                hash = cached.hash;
+            } else {
+                const text = JSON.stringify(value);
+                if (text === undefined) return value;
+                textLength = text.length;
+                if (textLength >= MIN_DELTA_BLOCK_BYTES) hash = hashText(text);
+                if (cache && t === 'object') cache.set(value, { textLength, hash });
+            }
+            const bytes = textLength + path.length + 4;
+            fullBytes += bytes;
+            if (hash === null) {
+                shippedBytes += bytes;
+                return value;
+            }
             hashes[path] = hash;
             if (known[path] === hash) {
                 shippedBytes += STUB_BYTES + path.length;

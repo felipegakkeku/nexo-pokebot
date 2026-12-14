@@ -366,6 +366,9 @@
     const STATE_CLASSES = ['st-error', 'st-paused', 'st-warn', 'st-ok', 'st-busy', 'st-idle'];
     function setStateClass(el, cls, flash) {
         if (!el) return;
+        const sig = `${cls}|${flash ? 1 : 0}`;
+        if (el.__stateSig === sig) return;
+        el.__stateSig = sig;
         for (const c of STATE_CLASSES) el.classList.toggle(c, c === cls);
         el.classList.toggle('flash-shiny', Boolean(flash));
     }
@@ -783,7 +786,10 @@
         for (const acc of ACCOUNTS) renderStageLive(acc);
     });
     function syncBuffViewButtons(scope = document) {
-        scope.querySelectorAll('[data-bview-pick]').forEach((b) => b.setAttribute('aria-checked', b.dataset.bviewPick === buffView ? 'true' : 'false'));
+        scope.querySelectorAll('[data-bview-pick]').forEach((b) => {
+            const checked = b.dataset.bviewPick === buffView ? 'true' : 'false';
+            if (b.getAttribute('aria-checked') !== checked) b.setAttribute('aria-checked', checked);
+        });
     }
     const MISS_BALL_LABELS = { 1: 'Poke Ball', 2: 'Great Ball', 3: 'Super Ball', 4: 'Ultra Ball', 5: 'Beast Ball' };
     const eventCache = new Map();
@@ -869,7 +875,7 @@
         const s = snapshots[acc] || {};
         const status = statusOf(acc);
         const live = Boolean(s.session) && ['connected', 'paused', 'connecting', 'standby', 'error'].includes(status) && !isEmbedded(acc);
-        ph.classList.toggle('has-live', live);
+        if (ph.classList.contains('has-live') !== live) ph.classList.toggle('has-live', live);
         if (!live) return;
         if (!host.dataset.built) {
             host.dataset.built = '1';
@@ -894,10 +900,36 @@
             applyStagePrefs(acc);
             return;
         }
-        const q = (sel) => host.querySelector(sel);
         const st = s.stats || {};
-        const m = normalizeMetrics(st);
         const poke = s.activePokemon;
+        const slPvpm = s.gameIntel?.pvpMeta;
+        const slPvpMon = slPvpm?.monitor;
+        const slAutoTeam = slPvpm?.autoTeamStatus;
+        const slList = hist[acc] || [];
+        const slLogs = s.logs || [];
+        const slLivesSig = s.lives
+            ? `${s.lives.hasTwitchToken ? 1 : 0}:${s.lives.hasKickToken ? 1 : 0}:${s.lives.targetHours || 24}:${BUFF_KINDS.map(([k]) => `${Math.round(Number(s.lives.activeBonuses?.twitch?.[k] || 0))},${Math.round(Number(s.lives.activeBonuses?.kick?.[k] || 0))}`).join(';')}`
+            : '';
+        const slDropsSig = (s.drops?.featured || []).map((d) => `${d.key}:${d.qty}`).join(',');
+        const slAccColor = window.nexoIcons?.accountIdentity?.(acc) || 'azul';
+        const stageSig = [
+            hiddenSections.join(','), buffView, document.documentElement.lang, slAccColor,
+            s.status || '', s.trainer?.huntName || '', s.config?.farmObjective || '', s.config?.huntGuideMetric || '',
+            s.config?.pvpQueueEnabled ? 1 : 0, s.config?.caidosEnabled === false ? 0 : 1,
+            s.collection?.mode || '', s.collection?.topCatch?.loaded || '', s.collection?.topCatch?.count || '', s.collection?.targetName || '',
+            st.uptimeSec, st.xpPerHour, st.netGoldPerHour, st.xpGained, st.xpTrainerPerHour, st.spentGold,
+            st.kills, st.captures, st.shiniesCaptured, st.shiniesSeen, st.avgKillSec, st.killsPerMin, st.ballsThrown,
+            poke?.speciesId, poke?.shiny ? 1 : 0, poke?.name, poke?.level, poke?.hpPercent, poke?.hp, poke?.maxHp, poke?.xp, poke?.maxXp, poke?.spriteDex,
+            slPvpm?.rankIntel?.pr || 0, slPvpm?.rankIntel?.inQueue ? 1 : 0, slPvpMon?.queued ? 1 : 0, slPvpMon?.rankLabel || '', slPvpMon?.games || 0, slPvpMon?.wins || 0, slPvpMon?.losses || 0,
+            slAutoTeam ? `${slAutoTeam.phase || ''}:${(slAutoTeam.members || []).map((x) => `${x.name}:${x.power}`).join(',')}` : '',
+            slLivesSig, slDropsSig,
+            slList.length, slList[slList.length - 1]?.t || 0,
+            slLogs.length, slLogs[slLogs.length - 1]?.ts || 0, eventFilters[acc].join(','),
+        ].join('|');
+        if (host.dataset.stageSig === stageSig) return;
+        host.dataset.stageSig = stageSig;
+        const q = (sel) => host.querySelector(sel);
+        const m = normalizeMetrics(st);
         const summaryEl = q('.sl-account-summary');
         if (summaryEl) {
             const sumSig = `${s.status || ''}|${s.trainer?.huntName || ''}|${poke?.name || ''}|${poke?.level || ''}|${s.collection?.mode || ''}|${s.collection?.topCatch?.loaded || ''}|${s.collection?.topCatch?.count || ''}|${s.collection?.targetName || ''}|${s.config?.farmObjective || ''}|${s.config?.huntGuideMetric || ''}|${m.xpPerHour}|${m.netGoldPerHour}|${m.captures}|${m.kills}|${m.shiniesCaptured}`;
@@ -933,15 +965,15 @@
         if (slXpRow) {
             if (slXpRow.hidden !== (slXpPct === null)) slXpRow.hidden = slXpPct === null;
             if (slXpPct !== null) {
-                slXpRow.title = slXpd.max > 0 ? `${fmtNum(slXpd.cur)} / ${fmtNum(slXpd.max)} XP (${Math.round(slXpPct)}%)` : `XP ${Math.round(slXpPct)}%`;
+                const slXpTitle = slXpd.max > 0 ? `${fmtNum(slXpd.cur)} / ${fmtNum(slXpd.max)} XP (${Math.round(slXpPct)}%)` : `XP ${Math.round(slXpPct)}%`;
+                if (slXpRow.title !== slXpTitle) slXpRow.title = slXpTitle;
                 const xpFill = slXpRow.querySelector('.wv-sum-xp i');
-                if (xpFill) xpFill.style.width = `${slXpPct.toFixed(1)}%`;
+                const slXpW = `${slXpPct.toFixed(1)}%`;
+                if (xpFill && xpFill.style.width !== slXpW) xpFill.style.width = slXpW;
                 const xpPctEl = slXpRow.querySelector('.wv-sum-bar-pct');
                 if (xpPctEl && xpPctEl.textContent !== `${Math.round(slXpPct)}%`) xpPctEl.textContent = `${Math.round(slXpPct)}%`;
             }
         }
-        const slPvpm = s.gameIntel?.pvpMeta;
-        const slPvpMon = slPvpm?.monitor;
         const slPvpPr = Number(slPvpm?.rankIntel?.pr || 0);
         const slPvpQueued = Boolean(slPvpMon?.queued || slPvpm?.rankIntel?.inQueue);
         const slPvpQueueCfg = Boolean(s.config?.pvpQueueEnabled);
@@ -3444,7 +3476,8 @@
         for (const card of document.querySelectorAll('#panelsGrid .pcard')) {
             const acc = Number(card.dataset.acc);
             const hiddenSections = monitorHiddenFor(acc);
-            card.dataset.monitorHidden = hiddenSections.join(' ');
+            const mh = hiddenSections.join(' ');
+            if (card.dataset.monitorHidden !== mh) card.dataset.monitorHidden = mh;
             let extra = card.querySelector('.pcard-extra');
             if (!extra) {
                 extra = document.createElement('div');
@@ -3457,9 +3490,18 @@
                 if (gameBtn && !gameBtn.dataset.icon) { gameBtn.dataset.icon = 'gamepad'; window.nexoIcons?.hydrate(card); }
             }
             const list = hist[acc];
-            const pGoldRate = Number(list[list.length - 1]?.goldRate ?? snapshots[acc]?.stats?.netGoldPerHour ?? 0);
+            const s = snapshots[acc] || {};
+            const pGoldRate = Number(list[list.length - 1]?.goldRate ?? s.stats?.netGoldPerHour ?? 0);
             const pGoldTone = pGoldRate < 0 ? 'neg' : 'gold';
             const sparkSig = `${list.length}|${list[list.length - 1]?.t || 0}|${pGoldTone}|${document.documentElement.lang}`;
+            const accColor = window.nexoIcons?.accountIdentity?.(acc) || 'azul';
+            const pLogs = s.logs || [];
+            const pLivesSig = !hiddenSections.includes('buffs') && s.lives
+                ? `${s.lives.hasTwitchToken ? 1 : 0}:${s.lives.hasKickToken ? 1 : 0}:${s.lives.targetHours || 24}:${BUFF_KINDS.map(([k]) => `${Math.round(Number(s.lives.activeBonuses?.twitch?.[k] || 0))},${Math.round(Number(s.lives.activeBonuses?.kick?.[k] || 0))}`).join(';')}`
+                : '';
+            const extraSig = `${mh}|${sparkSig}|${pLivesSig}|${accColor}|${eventFilters[acc].join(',')}|${pLogs.length}|${pLogs[pLogs.length - 1]?.ts || 0}|${Math.floor(Date.now() / 30_000)}`;
+            if (card.dataset.extraSig === extraSig) continue;
+            card.dataset.extraSig = extraSig;
             if (!hiddenSections.includes('graphs')) {
                 for (const [key, tone] of [['xpRate', 'xp'], ['goldRate', pGoldTone], ['capPerKill', 'catch']]) {
                     const spark = card.querySelector(`[data-pcard-spark="${key}"]`);
@@ -3476,7 +3518,6 @@
             }
             const evs = recentEvents(acc, 6);
             const ul = extra.querySelector('.pcard-events');
-            const accColor = window.nexoIcons?.accountIdentity?.(acc) || 'azul';
             const sig = `${accColor}|${eventFilters[acc].join(',')}|${evs.map((e) => e.id).join(',')}|${Math.floor(Date.now() / 30_000)}`;
             if (ul.dataset.sig !== sig) {
                 ul.dataset.sig = sig;
@@ -3742,7 +3783,7 @@
         if (!sumDrag) return;
         sumDrag = null;
         document.querySelectorAll('.sum-tile.dragging, .sum-tile.drop-target').forEach((el) => el.classList.remove('dragging', 'drop-target'));
-        for (const acc of ACCOUNTS) { const b = $(`wv-summary-${acc}`); if (b) delete b.dataset.sig; }
+        for (const acc of ACCOUNTS) { const b = $(`wv-summary-${acc}`); if (b) { delete b.dataset.sig; delete b.dataset.fastSig; } }
         renderMonitorTilesMenu();
         renderWvSummaries();
     });
@@ -3756,6 +3797,7 @@
 
     function renderWvSummaries() {
         if (sumDrag) return; // redesenhar no meio do arraste cancela o arraste
+        if (viewMode !== 'grid' && viewMode !== 'split') return;
         const nextOrient = getMonitorEventsOrient();
         if (nextOrient !== monitorEventsOrient) applyMonitorEventsHeight(null, nextOrient);
         for (const acc of ACCOUNTS) {
@@ -3767,11 +3809,55 @@
             const sumEdit = sumEditAccount === acc;
             const s = snapshots[acc] || {};
             const st = s.stats || {};
-            const m = normalizeMetrics(st);
             const pk = s.activePokemon;
+            const list = hist[acc] || [];
+            const curDock = box.closest('.wv-slot')?.dataset?.summaryEffectiveDock || box.closest('.wv-slot')?.dataset?.summaryDock || 'right';
+            const density = box.dataset.sumDensity === 'full' ? 'full' : 'compact';
+            const pvpm = s.gameIntel?.pvpMeta;
+            const pvpMon = pvpm?.monitor;
+            const pvpPr = Number(pvpm?.rankIntel?.pr || 0);
+            const pvpQueued = Boolean(pvpMon?.queued || pvpm?.rankIntel?.inQueue);
+            const pvpQueueCfg = Boolean(s.config?.pvpQueueEnabled);
+            const autoTeam = pvpm?.autoTeamStatus;
+            const logs = s.logs || [];
+            const accColor = window.nexoIcons?.accountIdentity?.(acc) || 'azul';
+
+            let content = box.querySelector('.monitor-summary');
+            if (!content) {
+                box.innerHTML = `<div class="monitor-summary-frame"><div class="monitor-summary"></div>
+                  <div class="monitor-events-resizer" data-events-resize="${acc}" data-monitor-block="events" role="separator" aria-orientation="horizontal" title="Arraste para regular a altura dos eventos (duplo clique restaura)"></div>
+                  <div class="monitor-events" data-monitor-block="events"><div class="monitor-events-space"><ul class="wv-sum-events" tabindex="0" aria-label="Eventos recentes"></ul></div></div></div>`;
+                content = box.querySelector('.monitor-summary');
+                delete box.dataset.sig;
+                delete box.dataset.fastSig;
+            }
+
+            const fastLivesSig = density === 'full' && s.lives
+                ? `${s.lives.hasTwitchToken ? 1 : 0}:${s.lives.hasKickToken ? 1 : 0}:${s.lives.targetHours || 24}:${BUFF_KINDS.map(([k]) => `${Math.round(Number(s.lives.activeBonuses?.twitch?.[k] || 0))},${Math.round(Number(s.lives.activeBonuses?.kick?.[k] || 0))}`).join(';')}`
+                : '';
+            const fastDropsSig = density === 'full'
+                ? (s.drops?.featured || []).map((d) => `${d.key}:${d.qty}`).join(',')
+                : '';
+            const fastInv = density === 'full' ? inventoryTotals(s) : null;
+            const fastSig = [
+                curDock, density, hiddenSections.join(','), sumPrefs.order.join(','), sumPrefs.hidden.join(','), sumEdit ? 1 : 0,
+                document.documentElement.lang, accColor,
+                s.status || '', s.trainer?.huntName || '',
+                st.uptimeSec, st.xpPerHour, st.netGoldPerHour, st.goldGained, st.netGold, st.spentGold, st.xpGained, st.xpTrainerPerHour,
+                st.kills, st.captures, st.shiniesCaptured, st.shiniesSeen, st.avgKillSec, st.killsPerMin, st.ballsThrown, st.ballsPerCapture,
+                pk?.speciesId, pk?.shiny ? 1 : 0, pk?.name, pk?.level, pk?.hpPercent, pk?.hp, pk?.maxHp, pk?.xp, pk?.maxXp, pk?.spriteDex,
+                list.length, list[list.length - 1]?.t || 0,
+                logs.length, logs[logs.length - 1]?.ts || 0, eventFilters[acc].join(','),
+                autoTeam ? `${autoTeam.phase || ''}:${(autoTeam.members || []).map((x) => `${x.name}:${x.power}`).join(',')}` : '',
+                fastLivesSig, fastDropsSig,
+                density === 'full' ? `${s.collection?.mode || ''}:${s.collection?.topCatch?.loaded || ''}:${s.collection?.topCatch?.count || ''}:${s.collection?.targetName || ''}:${s.config?.farmObjective || ''}:${s.config?.huntGuideMetric || ''}:${fastInv.balls}:${fastInv.potions}:${fastInv.revives}:${pvpQueued ? 1 : 0}:${pvpQueueCfg ? 1 : 0}:${pvpPr}:${pvpMon?.rankLabel || ''}:${pvpMon?.games || 0}:${pvpMon?.wins || 0}:${pvpMon?.losses || 0}:${pvpMon?.netPr || 0}:${(pvpMon?.recent || []).join('')}` : '',
+            ].join('|');
+            if (box.dataset.fastSig === fastSig) continue;
+            box.dataset.fastSig = fastSig;
+
+            const m = normalizeMetrics(st);
             const dr = s.drops || {};
             const hitDrops = (dr.featured || []).filter((d) => d.qty > 0).slice(0, 3);
-            const list = hist[acc] || [];
             const evs = hiddenSections.includes('events') ? [] : recentEvents(acc, 12);
             // No resumo cada fonte vai numa linha ("Kick 3h 56m" / "Twitch 4h 49m"): cabe em coluna estreita sem cortar.
             const buffs = flatBuffsHtml(acc, { mini: true });
@@ -3783,31 +3869,15 @@
             const hpColor = pct > 55 ? 'var(--green)' : pct > 25 ? 'var(--amber)' : 'var(--red)';
             const pkDex = pk ? resolvePokemonSpriteDex(pk.speciesId, pk.name, pk.spriteDex) : 0;
             const url = pkDex > 0 ? pokemonSpriteUrl(pk.speciesId, Boolean(pk.shiny), pkDex, pk.name) : '';
-            const curDock = box.closest('.wv-slot')?.dataset?.summaryEffectiveDock || box.closest('.wv-slot')?.dataset?.summaryDock || 'right';
-            const density = box.dataset.sumDensity === 'full' ? 'full' : 'compact';
             const showGraphs = !hiddenSections.includes('graphs');
             const showKpis = !hiddenSections.includes('kpis');
             const graphs = showGraphs && showKpis;
             const hd = density === 'full' ? heroData(acc) : null;
-            const pvpm = s.gameIntel?.pvpMeta;
-            const pvpMon = pvpm?.monitor;
-            const pvpPr = Number(pvpm?.rankIntel?.pr || 0);
-            const pvpQueued = Boolean(pvpMon?.queued || pvpm?.rankIntel?.inQueue);
-            const pvpQueueCfg = Boolean(s.config?.pvpQueueEnabled);
             const hasPvpData = Boolean(pvpQueued || pvpPr > 0 || pvpMon?.rankLabel || pvpMon?.games > 0 || pvpQueueCfg);
             const showPvp = density === 'full' && hasPvpData;
 
-            let content = box.querySelector('.monitor-summary');
-            if (!content) {
-                box.innerHTML = `<div class="monitor-summary-frame"><div class="monitor-summary"></div>
-                  <div class="monitor-events-resizer" data-events-resize="${acc}" data-monitor-block="events" role="separator" aria-orientation="horizontal" title="Arraste para regular a altura dos eventos (duplo clique restaura)"></div>
-                  <div class="monitor-events" data-monitor-block="events"><div class="monitor-events-space"><ul class="wv-sum-events" tabindex="0" aria-label="Eventos recentes"></ul></div></div></div>`;
-                content = box.querySelector('.monitor-summary');
-                delete box.dataset.sig;
-            }
             const eventsList = box.querySelector('.wv-sum-events');
-            renderPvpAutoTeamSummary(content, pvpm?.autoTeamStatus);
-            const accColor = window.nexoIcons?.accountIdentity?.(acc) || 'azul';
+            renderPvpAutoTeamSummary(content, autoTeam);
             const eventsSig = `${accColor}|${eventFilters[acc].join(',')}|${evs.map((e) => `${e.id}:${e.ts}`).join(',')}`;
             if (eventsList.dataset.sig !== eventsSig) {
                 eventsList.dataset.sig = eventsSig;
@@ -3969,21 +4039,17 @@
     // criados em tempo de execução (eventos, sino, registro) já nascem com data-acc-color; só os fixos
     // (abas, telas, cartões) dependem desta passada, e eles só mudam com a paleta, a conta ativa ou a
     // quantidade de cartões. Fora disso refaz no máximo a cada 10 s, por garantia.
-    let accColorsSig = '';
-    let accColorsAt = 0;
+    let lastAccColorsSig = '';
     function applyAccountColors() {
         const ni = window.nexoIcons;
         if (!ni?.accountAccent) return;
-        const sweepSig = `${activeAccount}|${ni.getAccentNotifOnly?.() ? 1 : 0}|${ni.getUiAccent?.() || ''}|${ACCOUNTS.map((acc) => `${ni.accountAccent(acc)}:${ni.accountIdentity?.(acc) || ''}`).join(',')}|${document.getElementsByClassName('pcard').length}`;
-        const nowMs = Date.now();
-        // A janela pop-out é pequena e monta a própria barra: varre sempre.
-        const sweep = POPOUT || sweepSig !== accColorsSig || nowMs - accColorsAt > 60_000;
-        if (sweep) {
-            accColorsSig = sweepSig;
-            accColorsAt = nowMs;
+        const theme = document.documentElement.dataset.theme || '';
+        const sweepSig = `${activeAccount}|${theme}|${ni.getAccentNotifOnly?.() ? 1 : 0}|${ni.getUiAccent?.() || ''}|${ACCOUNTS.map((acc) => `${ni.accountAccent(acc)}:${ni.accountIdentity?.(acc) || ''}`).join(',')}|${document.getElementsByClassName('pcard').length}|${document.getElementsByClassName('popout-acc').length}`;
+        if (sweepSig !== lastAccColorsSig) {
+            lastAccColorsSig = sweepSig;
             ni.applyAccountAccent(activeAccount);
             const panel = document.querySelector('.control-pane');
-            if (panel) panel.dataset.acc = String(activeAccount);
+            if (panel && panel.dataset.acc !== String(activeAccount)) panel.dataset.acc = String(activeAccount);
             const uiColors = {};
             const idColors = {};
             for (const acc of ACCOUNTS) {
@@ -4793,6 +4859,7 @@
         if (sumEl) {
             delete sumEl.dataset.sparkSig;
             delete sumEl.dataset.sig;
+            delete sumEl.dataset.fastSig;
         }
         for (const view of logViews.values()) view.sig = '';
         renderMainLog();
@@ -4915,7 +4982,7 @@
         document.addEventListener('focusout', (ev) => { if (ev.target.classList?.contains('tip')) hideTip(); });
         document.addEventListener('scroll', hideTip, true);
         window.addEventListener('resize', hideTip);
-        window.addEventListener('nexo:accent-change', () => { accColorsSig = ''; applyAccountColors(); });
+        window.addEventListener('nexo:accent-change', () => { lastAccColorsSig = ''; applyAccountColors(); });
         window.addEventListener('storage', (ev) => {
             if (['nexo.fx', 'nexo.font', 'nexo.fontScale', 'nexo.fontWeight', 'nexo.uiDensity', 'nexo.theme', 'nexo.layoutArt', 'nexo.topbarArt', 'nexo.backdrop', 'nexo.backdropInt', 'nexo.backdropCustom'].includes(ev.key)) syncMenuState();
             if ([MONITOR_EVENTS_H_KEY, MONITOR_EVENTS_H_SIDE_KEY, MONITOR_EVENTS_H_BOTTOM_KEY].includes(ev.key)) applyMonitorEventsHeight(null, getMonitorEventsOrient());

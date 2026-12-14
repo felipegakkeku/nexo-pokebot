@@ -765,7 +765,8 @@ function applySummaryLayout() {
     const allCompact = densities.every((d) => d === 'compact');
     const densBtn = $('btnGridSummaryDensity');
     if (densBtn) {
-        densBtn.textContent = allCompact ? 'Resumido' : 'Completo';
+        const densTxt = allCompact ? 'Resumido' : 'Completo';
+        if (densBtn.textContent !== densTxt) densBtn.textContent = densTxt;
         densBtn.classList.toggle('active', !allCompact);
     }
     let anyAutoCollapsed = false;
@@ -779,18 +780,20 @@ function applySummaryLayout() {
             anyAutoCollapsed = true;
         }
         if (slot) {
-            slot.dataset.summaryDock = show ? cfg.dock : 'off';
-            slot.dataset.summaryEffectiveDock = effectiveDock;
+            const nextDock = show ? cfg.dock : 'off';
+            if (slot.dataset.summaryDock !== nextDock) slot.dataset.summaryDock = nextDock;
+            if (slot.dataset.summaryEffectiveDock !== effectiveDock) slot.dataset.summaryEffectiveDock = effectiveDock;
         }
         const resizer = slot?.querySelector('.wv-sum-resizer');
         if (resizer) {
-            resizer.hidden = !show;
-            resizer.dataset.orient = effectiveDock === 'bottom' ? 'h' : 'v';
+            if (resizer.hidden !== !show) resizer.hidden = !show;
+            const nextOrient = effectiveDock === 'bottom' ? 'h' : 'v';
+            if (resizer.dataset.orient !== nextOrient) resizer.dataset.orient = nextOrient;
         }
         const sumEl = $(`wv-summary-${acc}`);
         if (sumEl) {
-            sumEl.hidden = !show;
-            sumEl.dataset.sumDensity = cfg.density;
+            if (sumEl.hidden !== !show) sumEl.hidden = !show;
+            if (sumEl.dataset.sumDensity !== cfg.density) sumEl.dataset.sumDensity = cfg.density;
             const sz = effectiveDock === 'bottom' ? Number(cfg.sizeBottom || 0) : Number(cfg.sizeSide || 0);
             if (!show || sz <= 0) {
                 sumEl.style.width = '';
@@ -805,17 +808,19 @@ function applySummaryLayout() {
         }
         const btn = document.querySelector(`[data-slot-act="summary"][data-slot="${acc}"]`);
         if (btn) {
-            btn.hidden = !embedded;
+            if (btn.hidden !== !embedded) btn.hidden = !embedded;
             btn.classList.toggle('active-toggle', show);
-            btn.setAttribute('aria-pressed', String(show));
+            const pressed = String(show);
+            if (btn.getAttribute('aria-pressed') !== pressed) btn.setAttribute('aria-pressed', pressed);
             setText(btn, show ? 'Ocultar resumo' : 'Mostrar resumo');
         }
         applyWebviewZoom(acc);
     }
     const dockHint = $('gridDockHint');
     if (dockHint) {
-        dockHint.hidden = !anyAutoCollapsed;
-        dockHint.textContent = anyAutoCollapsed ? 'Janela estreita: exibindo embaixo' : '';
+        if (dockHint.hidden !== !anyAutoCollapsed) dockHint.hidden = !anyAutoCollapsed;
+        const hintTxt = anyAutoCollapsed ? 'Janela estreita: exibindo embaixo' : '';
+        if (dockHint.textContent !== hintTxt) dockHint.textContent = hintTxt;
     }
     requestAnimationFrame(() => {
         for (const acc of ACCOUNTS) applyWebviewZoom(acc);
@@ -1413,7 +1418,7 @@ function renderPvpAutoTeamSummary(anchor, status) {
         section.dataset.monitorBlock = 'pvp';
         anchor.after(section);
     }
-    section.hidden = !status;
+    if (section.hidden !== !status) section.hidden = !status;
     if (!status) return;
     const t = (label) => window.nexoI18n?.t(label) || label;
     const members = Array.isArray(status.members) ? status.members : [];
@@ -1436,9 +1441,11 @@ function renderPvpAutoTeamSummary(anchor, status) {
 function renderGridToolbar() {
     const layoutSelect = $('compactGridLayout');
     if (layoutSelect) {
-        layoutSelect.value = gridState.layout;
-        layoutSelect.hidden = viewMode !== 'grid';
-        $('compactGridLabel').hidden = layoutSelect.hidden;
+        if (layoutSelect.value !== gridState.layout) layoutSelect.value = gridState.layout;
+        const hideSel = viewMode !== 'grid';
+        if (layoutSelect.hidden !== hideSel) layoutSelect.hidden = hideSel;
+        const lbl = $('compactGridLabel');
+        if (lbl && lbl.hidden !== hideSel) lbl.hidden = hideSel;
     }
     document.querySelectorAll('[data-grid-layout]').forEach((b) => {
         const active = b.dataset.gridLayout === gridState.layout;
@@ -1466,7 +1473,7 @@ function renderGridToolbar() {
     if (muteBtn) {
         const embedded = [...webviews.keys()];
         const anyOn = embedded.some((acc) => !isAccountMuted(acc));
-        muteBtn.disabled = embedded.length === 0;
+        setDisabled(muteBtn, embedded.length === 0);
         setHtml(muteBtn, `${anyOn ? ICON_SOUND_OFF : ICON_SOUND_ON}<span class="btn-txt">${anyOn ? 'Silenciar todas' : 'Som em todas'}</span>`);
         muteBtn.title = embedded.length === 0 ? 'Nenhum jogo aberto na grade' : '';
     }
@@ -3122,10 +3129,10 @@ function renderTopTabsAndSlots() {
         const gameHidden = isEmbedded || action === 'game';
         if (game && game.hidden !== gameHidden) game.hidden = gameHidden;
         const reloadBtn = document.querySelector(`[data-slot-act="reload"][data-slot="${acc}"]`);
-        if (reloadBtn) reloadBtn.hidden = !isEmbedded;
+        if (reloadBtn && reloadBtn.hidden !== !isEmbedded) reloadBtn.hidden = !isEmbedded;
         const scaleBtn = document.querySelector(`[data-slot-act="scale"][data-slot="${acc}"]`);
         if (scaleBtn) {
-            scaleBtn.hidden = !isEmbedded;
+            if (scaleBtn.hidden !== !isEmbedded) scaleBtn.hidden = !isEmbedded;
             const sc = window.nexoWvZoom.getScale();
             const lbl = sc > 0 ? `Escala: ${sc}%` : 'Escala: Auto';
             if (scaleBtn.textContent !== lbl) scaleBtn.textContent = lbl;
@@ -3134,7 +3141,8 @@ function renderTopTabsAndSlots() {
         if (!isEmbedded) {
             const openGame = $(`wv-ph-${acc}`)?.querySelector('.wv-open-game');
             if (openGame) {
-                openGame.dataset.accountAction = connection?.action || 'game';
+                const nextAct = connection?.action || 'game';
+                if (openGame.dataset.accountAction !== nextAct) openGame.dataset.accountAction = nextAct;
                 setText(openGame, connection?.label || 'Abrir jogo');
                 setDisabled(openGame, pendingAccountActions.has(acc) || Boolean(s?.loginInProgress));
             }
@@ -4916,7 +4924,8 @@ function setPokemonSpriteImg(img, speciesId, shiny = false, spriteDex = null, na
         if (src) img.src = src;
         else img.removeAttribute('src');
     }
-    img.hidden = !src;
+    const hideImg = !src;
+    if (img.hidden !== hideImg) img.hidden = hideImg;
     return Boolean(src);
 }
 

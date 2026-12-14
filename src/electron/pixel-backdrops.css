@@ -942,6 +942,7 @@
     );
     animation: topbar-aurora 11s ease-in-out infinite alternate;
     animation-play-state: var(--fx-play, running);
+    will-change: transform, opacity;
   }
   :root[data-fx="on"]:not([data-fx-idle], [data-theme="contraste"]) body:not(.minihud-body) .app-shell {
     isolation: isolate;
@@ -952,6 +953,7 @@
     inset: -12px 0 0 0;
     z-index: -1;
     pointer-events: none;
+    will-change: transform, opacity;
     background-image:
       radial-gradient(1.5px 1.5px at 24px 36px, color-mix(in srgb, var(--bt1, var(--accent-hi)) 78%, white), transparent 70%),
       radial-gradient(1.5px 1.5px at 142px 88px, rgb(255 255 255 / .62), transparent 70%),

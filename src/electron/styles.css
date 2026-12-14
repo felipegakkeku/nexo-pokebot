@@ -727,6 +727,7 @@ select:focus, input:focus, textarea:focus {
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   overflow: hidden;
+  contain: layout style;
 }
 .wv-slot.slot-active {
   display: flex;
@@ -2193,6 +2194,7 @@ body:has(#activityDock) .toast-stack.pos-top-center {
   background: var(--bg-elev);
   border: 1px solid var(--border);
   overflow: hidden;
+  contain: layout style;
   transition: border-color var(--t-fast) ease;
 }
 .pcard.active { border-color: var(--blue-hi); }
@@ -2909,7 +2911,7 @@ kbd {
 .sl-poke-hp { font-size: var(--fs-xs); color: var(--dim); }
 .sl-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .sl-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(126px, 1fr)); gap: 8px; margin-top: 4px; }
-.sl-kpi { display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; border-radius: var(--r-md); background: var(--tile); border: 1px solid var(--border); min-width: 0; }
+.sl-kpi { display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; border-radius: var(--r-md); background: var(--tile); border: 1px solid var(--border); min-width: 0; contain: layout style paint; }
 .sl-kpi > span { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: 700; color: var(--dim); }
 .sl-kpi > span .ico { width: 12px; height: 12px; }
 .sl-kpi .hero-main > b { font-size: var(--fs-xl); color: var(--text-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2954,6 +2956,7 @@ kbd {
 .sl-col { padding: 10px 12px; border-radius: var(--r-lg); background: color-mix(in srgb, var(--card) 70%, transparent); border: 1px solid var(--border); min-width: 0; }
 .sl-col h4 { margin: 0 0 7px; display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); letter-spacing: 0.4px; color: var(--dim); }
 .sl-events, .pcard-events { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.sl-events { contain: layout style paint; }
 .ev { --ec: var(--muted); display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 7px; align-items: center; font-size: var(--fs-sm); color: var(--text-soft); }
 .ev .ico { width: 14px; height: 14px; color: var(--ec); }
 .ev-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.45; padding-block: 1px; }
@@ -3083,7 +3086,7 @@ body.hud-dragging { cursor: grabbing; user-select: none; }
 .st-act { border: 1px solid color-mix(in srgb, var(--tc) 55%, transparent); background: color-mix(in srgb, var(--tc) 18%, transparent); color: var(--text); border-radius: var(--r-sm); padding: 3px 7px; font: 700 var(--fs-xs) var(--font); cursor: pointer; white-space: nowrap; }
 
 /* ===== S14: cartões das 4 contas ===== */
-.pcard-extra { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.pcard-extra { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); contain: layout style paint; }
 .pcard-spark { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; align-items: end; font-size: var(--fs-xs); color: var(--dim); font-weight: 600; }
 .pcard-spark-item { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .pcard-spark-item > span { display: flex; align-items: center; gap: 4px; line-height: 1.15; }
@@ -4655,6 +4658,7 @@ button.btn.claim-btn.claim-ready {
   flex-shrink: 0;
   min-width: 0;
   min-height: 0;
+  contain: layout style paint;
 }
 .wv-summary[hidden] { display: none; }
 .wv-slot[data-summary-dock="right"] .wv-summary {
@@ -5816,17 +5820,23 @@ button.btn.claim-btn.claim-ready {
 .wv-sum-poke .wv-sum-poke-foot {
   flex: 1 0 100%;
   width: 100%;
+  min-width: 0;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 4px 8px;
+  gap: 4px 6px;
+  overflow: hidden;
   margin-top: 2px;
   padding: 4px 0 0;
   border-top: 1px dashed color-mix(in srgb, var(--border-hi) 60%, transparent);
 }
 .wv-sum-poke .wv-sum-poke-foot .wv-sum-buffs {
   flex: 0 1 auto;
+  min-width: 0;
   width: auto;
+  flex-wrap: nowrap;
+  overflow: hidden;
+  gap: 3px;
   margin-top: 0;
   padding: 0;
   border: 0;
@@ -5834,6 +5844,8 @@ button.btn.claim-btn.claim-ready {
 .wv-sum-poke .wv-sum-poke-foot .wv-sum-pvp {
   margin-left: auto;
   flex: 0 1 auto;
+  min-width: 0;
+  gap: 4px;
   padding: 0;
   min-height: 0;
   border: 0;
@@ -7143,6 +7155,7 @@ body.is-popout .monitor-display,
     box-shadow: 0 0 12px 2px var(--fxa), 0 0 22px 3px color-mix(in srgb, var(--fxa) 68%, transparent);
     offset-path: inset(2px round 2px);
     offset-rotate: auto;
+    will-change: offset-distance;
     animation: frame-sweep 6.5s linear infinite;
     animation-play-state: var(--fx-play, running);
     opacity: .96;
@@ -7156,6 +7169,7 @@ body.is-popout .monitor-display,
   }
   :root[data-fx="on"]:not([data-fx-idle]) :is(.wv-slot.slot-active, .pcard.active)[data-acc-color]::before {
     z-index: 29;
+    will-change: opacity;
     animation: frame-active-pulse 3.2s ease-in-out infinite;
     animation-play-state: var(--fx-play, running);
   }
@@ -7958,7 +7972,7 @@ body.is-popout .monitor-display,
   .sum-tiles[data-sum-count="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 .sum-empty { grid-column: 1 / -1; padding: 8px; text-align: center; font-size: var(--fs-xs); color: var(--dim); }
-.sum-tile { display: flex; flex-direction: column; height: 100%; padding: calc(4px * var(--ui-pad)) calc(6px * var(--ui-pad)); gap: 2px; }
+.sum-tile { display: flex; flex-direction: column; height: 100%; padding: calc(4px * var(--ui-pad)) calc(6px * var(--ui-pad)); gap: 2px; contain: layout style paint; }
 .sum-tile .hero-top { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; padding-right: 0; }
 .hero-meta { font-size: var(--fs-2xs); color: var(--muted); white-space: nowrap; flex-shrink: 0; }
 @container wvsum (min-width: 360px) {
