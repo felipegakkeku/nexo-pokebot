@@ -3964,8 +3964,8 @@
                 idColors[acc] = ni.accountIdentity ? ni.accountIdentity(acc) : ni.accountAccent(acc);
             }
             // Contorno da conta usa o destaque escolhido; registro de eventos/notificações preserva cores distintas por conta (accountIdentity).
-            for (const el of document.querySelectorAll('.acc-tab[data-acc], .pcard[data-acc], .popout-acc[data-pop-acc], .wv-slot[data-acc]')) {
-                const acc = Number(el.dataset.acc || el.dataset.popAcc);
+            for (const el of document.querySelectorAll('.acc-tab[data-acc], .pcard[data-acc], .popout-acc[data-pop-acc], .wv-slot[data-slot]')) {
+                const acc = Number(el.dataset.acc || el.dataset.popAcc || el.dataset.slot);
                 const c = uiColors[acc];
                 if (c && el.dataset.accColor !== c) el.dataset.accColor = c;
             }
