@@ -595,3 +595,20 @@
   50% { transform: translateY(-6px); opacity: .68; }
   100% { transform: translateY(-12px); opacity: .28; }
 }
+
+/* Luz ao redor do quadro de cada conta: o box-shadow dos frames pixel (2px 2px) sobrescrevia o brilho
+   da cor da conta. Aqui os dois convivem, com especificidade maior que a regra de moldura. */
+:root:not([data-fx="off"]):not([data-fx-x]) :is(.wv-slot, .pcard)[data-acc-color]:not(.st-error):not(.y) {
+  box-shadow:
+    2px 2px 0 var(--bg-deep),
+    0 0 14px -3px color-mix(in srgb, var(--fxa, var(--acc-c, var(--accent-hi))) 55%, transparent),
+    0 6px 22px -14px color-mix(in srgb, var(--fxa, var(--acc-c, var(--accent-hi))) 70%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--fxa, var(--acc-c, var(--accent-hi))) 21%, transparent);
+}
+:root:not([data-fx="off"]):not([data-fx-x]) :is(.wv-slot.slot-active, .pcard.active)[data-acc-color]:not(.st-error):not(.y) {
+  box-shadow:
+    2px 2px 0 var(--bg-deep),
+    0 0 20px -2px color-mix(in srgb, var(--fxa, var(--acc-c, var(--accent-hi))) 70%, transparent),
+    0 6px 22px -12px color-mix(in srgb, var(--fxa, var(--acc-c, var(--accent-hi))) 80%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--fxa, var(--acc-c, var(--accent-hi))) 28%, transparent);
+}
