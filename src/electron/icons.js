@@ -24,6 +24,13 @@
         return choice;
     }
     applyLayoutArt(read('nexo.layoutArt', 'theme'));
+    function applyTopbarArt(value) {
+        const choice = THEMES.includes(value) || value === 'plain' ? value : 'theme';
+        if (choice === 'theme') delete root.dataset.topbarArt;
+        else root.dataset.topbarArt = choice;
+        return choice;
+    }
+    applyTopbarArt(read('nexo.topbarArt', 'theme'));
     // Cenário do Pokémon desativado nos cards (limpa preferências antigas salvas)
     root.dataset.habitatStyle = 'off';
     const accent = read('nexo.accent', 'azul');
@@ -64,19 +71,26 @@
     const rgb2hex = (r) => `#${r.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('')}`;
     const mixHex = (a, b, t) => { const x = hex2rgb(a); const y = hex2rgb(b); return rgb2hex(x.map((v, i) => v + (y[i] - v) * t)); };
     // paleta escura derivada das duas cores do fundo "Seu"
+    const normalizeHex = (h, fallback = '#0c1420') => {
+        if (/^#[0-9a-f]{6}$/i.test(h)) return h;
+        if (/^#[0-9a-f]{3}$/i.test(h)) return `#${h[1]}${h[1]}${h[2]}${h[2]}${h[3]}${h[3]}`;
+        return fallback;
+    };
     function customPal(c1, c2) {
         const ink = getComputedStyle(root).getPropertyValue('--bt-ink').trim() || '#0c1420';
-        const baseInk = /^#[0-9a-f]{6}$/i.test(ink) ? ink : '#0c1420';
+        const baseInk = normalizeHex(ink, '#0c1420');
         const mid = mixHex(c1, c2, 0.5);
         return {
             o: mixHex(baseInk, c1, 0.05), d: mixHex(baseInk, c1, 0.12), b: mixHex(baseInk, c1, 0.2), m: mixHex(baseInk, c1, 0.34),
-            l: mixHex(baseInk, mid, 0.55), h: mixHex(mid, '#ffffff', 0.6), a: mixHex(baseInk, c2, 0.55), c: mixHex(baseInk, c1, 0.45),
+            l: mixHex(baseInk, mid, 0.5), h: mixHex(mid, '#ffffff', 0.45), a: mixHex(baseInk, c2, 0.52), c: mixHex(baseInk, c1, 0.42),
         };
     }
 
     // escurece de leve luz e brilho: o fundo fica presente sem competir com os cards
     const DIM = { m: 0.08, l: 0.2, h: 0.3, a: 0.2, c: 0.08 };
     const dimPal = (p) => { const out = { ...p }; for (const [k, t] of Object.entries(DIM)) out[k] = mixHex(p[k], p.o, t); return out; };
+    // deixa a base do tile semitransparente para o --bt-ink do tema harmonizar qualquer tipo
+    const tilePal = (p) => { const out = dimPal(p); out.b = `${out.b}b8`; out.d = `${out.d}d9`; return out; };
 
     const mkGrid = (w, h, ch) => Array.from({ length: h }, () => Array(w).fill(ch));
     const stamp = (g, spr, x0, y0) => {
@@ -628,7 +642,24 @@
             + `.theme-sw[data-theme-pick="${theme}"]{--theme-mark:${mark};--theme-emblem:${emblem}}`;
     }).join('');
     const pickerTokens = Object.keys(CRESTS).map(key => `[data-crest-pick="${key}"]{--account-crest:var(--px-crest-${key})}`).join('');
-    pxEl('nexoIdentityArt').textContent = `:root{${crestTokens}}${themeTokens}${pickerTokens}`;
+    const previewCss = ''
+        + '#appearancePreview{position:relative;overflow:hidden;border:2px solid color-mix(in srgb,var(--acc-c) 62%,var(--frame-tint,var(--border-hi)))}'
+        + ':root:not([data-fx="off"]) #appearancePreview{box-shadow:2px 2px 0 var(--bg-deep),inset 0 0 0 1px color-mix(in srgb,var(--acc-c) 28%,transparent);'
+        + 'background:linear-gradient(90deg,color-mix(in srgb,var(--bt-ink,var(--bg-deep)) 78%,transparent),color-mix(in srgb,var(--bt-ink,var(--bg-deep)) 45%,transparent)),'
+        + 'var(--wallpaper-scene,none) center bottom/var(--scene-2x,cover) no-repeat,var(--px-hor,none) left bottom/96px 48px repeat-x,'
+        + 'var(--px-tile,none) left top/32px 32px repeat var(--bt-ink,var(--bg-deep));image-rendering:pixelated}'
+        + ':root:is([data-fx="off"],[data-bg-pick="liso"],:not([data-bg])) #appearancePreview{background:var(--bt-ink,var(--bg-deep))}'
+        + ':root:not([data-fx="off"]) .automation-settings .appearance-preview-head{'
+        + 'background:linear-gradient(90deg,rgb(0 0 0/.44),rgb(0 0 0/.16)),var(--topbar-art-strip) left bottom/var(--art-1x) repeat-x var(--bg-elev);'
+        + 'image-rendering:pixelated;border-color:color-mix(in srgb,var(--acc-c) 52%,var(--frame-tint,var(--border-hi)))}'
+        + '.appearance-preview-action.btn{min-height:22px;padding:2px 8px;font-size:var(--fs-xs);font-weight:700;display:inline-flex;align-items:center;gap:4px;'
+        + 'background:var(--acc-fill);border:1px solid var(--acc-c);color:var(--text-strong);'
+        + 'box-shadow:inset 0 1px 0 rgb(255 255 255/.22),0 0 0 1px color-mix(in srgb,var(--acc-c) 35%,transparent);pointer-events:none}'
+        + '.appearance-preview-card{box-shadow:inset 3px 0 0 var(--acc-c),inset 0 -2px 0 color-mix(in srgb,var(--acc-c) 24%,transparent);'
+        + 'border-color:color-mix(in srgb,var(--acc-c) 52%,var(--border-hi))}'
+        + '.appearance-preview-layout{height:10px;border-radius:2px;border:1px solid color-mix(in srgb,var(--frame-tint,var(--border)) 42%,var(--border));background:var(--bg-deep)}'
+        + ':root:not([data-fx="off"]) .appearance-preview-layout{background:var(--layout-strip) left center/var(--art-1x) repeat-x var(--bg-deep);image-rendering:pixelated}';
+    pxEl('nexoIdentityArt').textContent = `:root{${crestTokens}}${themeTokens}${pickerTokens}${previewCss}`;
     // ícones: gerados uma vez, só se os efeitos não estiverem desligados. Os tiles das amostras do menu
     // vêm depois do primeiro quadro (um único setTimeout); o do fundo ativo sai na hora.
     function ensurePixel() {
@@ -659,7 +690,7 @@
             `${GATE}[data-theme-backdrop="${k}"] .bg-sw[data-bg-pick="tema"]`,
             ...themeSwatches,
         ];
-        pxTileEl.textContent += pxTileCss(selectors, TL[k](), dimPal(PXPAL[k]));
+        pxTileEl.textContent += pxTileCss(selectors, TL[k](), tilePal(PXPAL[k]));
     }
     // detalhe e horizonte do fundo ativo, gerados na primeira vez que ele é escolhido
     function pxSyncDetail(k) {
@@ -677,8 +708,8 @@
         if (!pxCustomEl) pxCustomEl = pxEl('nexoPixelCustom');
         const k = cus.elem && TL[cus.elem] ? cus.elem : 'custom';
         const pal = customPal(cus.c1, cus.c2);
-        pxCustomEl.textContent = pxTileCss([`${GATE}[data-bg="custom"]`, `${GATE} .bg-sw[data-bg-pick="custom"]`], TL[k](), pal)
-            + pxDetCss('[data-bg="custom"]', k, pal, HZ[cus.elem]);
+        pxCustomEl.textContent = pxTileCss([`${GATE}[data-bg="custom"]`, `${GATE} .bg-sw[data-bg-pick="custom"]`], TL[k](), tilePal(pal))
+            + pxDetCss('[data-bg="custom"]', k, dimPal(pal), HZ[cus.elem]);
     }
     const pxWanted = () => read('nexo.fx', 'on') !== 'off';
     function pxSync(cus, bd) {
@@ -1060,6 +1091,11 @@
             const choice = applyLayoutArt(value);
             try { localStorage.setItem('nexo.layoutArt', choice); } catch { /* ignore */ }
         },
+        getTopbarArt: () => root.dataset.topbarArt || 'theme',
+        setTopbarArt: (value) => {
+            const choice = applyTopbarArt(value);
+            try { localStorage.setItem('nexo.topbarArt', choice); } catch { /* ignore */ }
+        },
         getAccent: () => root.dataset.accent || 'azul',
         accountAccent, accountUiAccent, accountIdentity, setAccountAccent, applyAccountAccent,
         getAccountCrest, setAccountCrest,
@@ -1083,6 +1119,7 @@
     // Outras janelas (pop-out e mini-HUD) acompanham a troca de tema e cores
     window.addEventListener('storage', (ev) => {
         if (ev.key === 'nexo.layoutArt') applyLayoutArt(ev.newValue);
+        if (ev.key === 'nexo.topbarArt') applyTopbarArt(ev.newValue);
         if (ev.key === 'nexo.uiAccentCustom') {
             uiAccentCustom = readUiAccentCustom();
             root.style.setProperty('--ui-accent-custom', uiAccentCustom);

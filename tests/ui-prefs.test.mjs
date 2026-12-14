@@ -11,9 +11,18 @@ const css = readFileSync(new URL('../src/electron/styles.css', import.meta.url),
 const icons = readFileSync(new URL('../src/electron/icons.js', import.meta.url), 'utf8');
 const artworkCss = readFileSync(new URL('../src/electron/pixel-backdrops.css', import.meta.url), 'utf8');
 
-test('cada tema referencia um cenário, uma barra superior e uma faixa de layouts em pixel art lossless', () => {
+test('cada tema referencia cena, barra superior, faixa de layouts, texturas, slots e ornamentos em pixel art lossless', () => {
     const fingerprints = new Set();
-    const dimensions = { scenes: [320, 180], top: [128, 24], layout: [128, 24] };
+    const dimensions = {
+        scenes: [320, 180],
+        top: [384, 24],
+        layout: [256, 24],
+        cards: [64, 64],
+        settings: [96, 96],
+        'slots-tall': [160, 220],
+        'slots-wide': [320, 96],
+        ornaments: [24, 24],
+    };
     const extraScenes = ['aurora', 'nebulosa', 'crepusculo', 'oceano', 'estrelas'];
     for (const [section, expected] of Object.entries(dimensions)) {
         const names = section === 'scenes' ? [...Object.keys(THEME_BACKGROUNDS), ...extraScenes] : Object.keys(THEME_BACKGROUNDS);
@@ -28,6 +37,7 @@ test('cada tema referencia um cenário, uma barra superior e uma faixa de layout
             fingerprints.add(fingerprint);
         }
     }
+    assert.equal(fingerprints.size, 93);
 });
 
 test('fundo de cada tema bate com o --bg do styles.css', () => {
@@ -70,6 +80,8 @@ test('cada tema define --bt-ink literal sem ciclo com --bg e respeita data-fx=of
     }
     const bareBgRules = css.split(/\r?\n/).filter((line) => /^\s*:root\[data-bg\]/.test(line));
     assert.deepEqual(bareBgRules, [], 'regras :root[data-bg] que sobrescrevem superfícies precisam de :not([data-fx="off"])');
+    const liteSweep = css.split(/\r?\n/).filter((line) => /data-fx="lite"[^\n]*wv-slot[^\n]*::after|frame-sweep/.test(line) && /data-fx="lite"/.test(line));
+    assert.deepEqual(liteSweep, [], 'data-fx="lite" nao deve habilitar animacao continua de frame-sweep');
 });
 
 test('todos os temas têm um fundo próprio e respeitam um fundo salvo', (t) => {

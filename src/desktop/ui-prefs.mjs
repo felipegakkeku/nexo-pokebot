@@ -6,17 +6,17 @@ import { dirname } from 'node:path';
 // Cor de fundo de cada tema (o --bg de styles.css). O processo principal usa para pintar a janela antes
 // de o renderer carregar o CSS: sem isso a janela abre azul-marinho e pisca antes de virar o tema salvo.
 export const THEME_BACKGROUNDS = Object.freeze({
-    marinho: '#0c1420',
-    grafite: '#0e0f12',
+    marinho: '#07131b',
+    grafite: '#0b0d10',
     oled: '#000000',
     contraste: '#000000',
-    indigo: '#0a0a18',
-    floresta: '#08110d',
-    cobre: '#191517',
-    'meia-noite': '#070a12',
-    vulcao: '#110b0c',
-    abissal: '#040e13',
-    eclipse: '#120a16',
+    indigo: '#0a0717',
+    floresta: '#08100a',
+    cobre: '#100b09',
+    'meia-noite': '#060915',
+    vulcao: '#100708',
+    abissal: '#020a0a',
+    eclipse: '#0d0711',
 });
 export const DEFAULT_THEME = 'marinho';
 

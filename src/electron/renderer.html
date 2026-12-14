@@ -12,6 +12,81 @@
   <link rel="stylesheet" href="pixel-backdrops.css" />
   <link rel="stylesheet" href="account-panels.css" />
   <link rel="stylesheet" href="hub-controls.css" />
+  <style>
+    .accent-select-row { display: flex; align-items: center; gap: 8px; }
+    .accent-chip-preview {
+      width: 24px;
+      height: 24px;
+      flex: none;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--p-text, var(--border-hi));
+      background: linear-gradient(135deg, var(--p-hi, var(--accent-hi)), var(--p-fill, var(--accent)));
+      box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), 0 0 0 1px rgb(0 0 0 / .25);
+    }
+    .accent-chip-preview[data-acc-color="custom"] {
+      border-color: var(--border-hi);
+      background: var(--ui-accent-custom, linear-gradient(135deg, #3b82f6, #ec4899, #eab308));
+    }
+    .accent-quick-row { margin-top: 6px; gap: 6px; }
+    .accent-quick-sw {
+      width: 22px;
+      height: 22px;
+      padding: 0;
+      border-radius: var(--r-sm);
+      border: 1px solid color-mix(in srgb, var(--p-text, var(--border-hi)) 65%, var(--border-hi));
+      background: linear-gradient(135deg, var(--p-hi, var(--accent-hi)), var(--p-fill, var(--accent)));
+      box-shadow: inset 0 1px 0 rgb(255 255 255 / .22);
+      cursor: pointer;
+    }
+    .accent-quick-sw[aria-checked="true"] {
+      border-color: var(--text-strong);
+      box-shadow: 0 0 0 2px var(--p-hi, var(--accent-hi)), inset 0 1px 0 rgb(255 255 255 / .28);
+    }
+    .appearance-preview-layout {
+      height: 14px;
+      border: 1px solid color-mix(in srgb, var(--frame-tint) 30%, var(--border-hi));
+      border-radius: var(--r-sm);
+      background: var(--card);
+    }
+    :root:not([data-fx="off"]) .appearance-preview-layout {
+      background:
+        linear-gradient(90deg, rgb(0 0 0 / .16), transparent 45%, rgb(0 0 0 / .16)),
+        var(--layout-strip) left center / var(--art-1x) repeat-x var(--card);
+      image-rendering: pixelated;
+    }
+    .topbar-art-preview {
+      width: min(100%, 390px);
+      height: 30px;
+      border: 1px solid var(--border-hi);
+      border-radius: var(--r-sm);
+      background: var(--bg-elev);
+    }
+    .layout-art-preview[data-art="plain"], .topbar-art-preview[data-art="plain"] { --layout-strip: none; --topbar-art-strip: none; }
+    .layout-art-preview[data-art="theme"] { --layout-strip: var(--theme-layout-strip); }
+    .topbar-art-preview[data-art="theme"] { --topbar-art-strip: var(--top-strip); }
+    .layout-art-preview[data-art="marinho"] { --layout-strip: url("wallpapers/layout/marinho.png"); }
+    .layout-art-preview[data-art="grafite"] { --layout-strip: url("wallpapers/layout/grafite.png"); }
+    .layout-art-preview[data-art="oled"] { --layout-strip: url("wallpapers/layout/oled.png"); }
+    .layout-art-preview[data-art="contraste"] { --layout-strip: url("wallpapers/layout/contraste.png"); }
+    .layout-art-preview[data-art="indigo"] { --layout-strip: url("wallpapers/layout/indigo.png"); }
+    .layout-art-preview[data-art="floresta"] { --layout-strip: url("wallpapers/layout/floresta.png"); }
+    .layout-art-preview[data-art="cobre"] { --layout-strip: url("wallpapers/layout/cobre.png"); }
+    .layout-art-preview[data-art="meia-noite"] { --layout-strip: url("wallpapers/layout/meia-noite.png"); }
+    .layout-art-preview[data-art="vulcao"] { --layout-strip: url("wallpapers/layout/vulcao.png"); }
+    .layout-art-preview[data-art="abissal"] { --layout-strip: url("wallpapers/layout/abissal.png"); }
+    .layout-art-preview[data-art="eclipse"] { --layout-strip: url("wallpapers/layout/eclipse.png"); }
+    .topbar-art-preview[data-art="marinho"] { --topbar-art-strip: url("wallpapers/top/marinho.png"); }
+    .topbar-art-preview[data-art="grafite"] { --topbar-art-strip: url("wallpapers/top/grafite.png"); }
+    .topbar-art-preview[data-art="oled"] { --topbar-art-strip: url("wallpapers/top/oled.png"); }
+    .topbar-art-preview[data-art="contraste"] { --topbar-art-strip: url("wallpapers/top/contraste.png"); }
+    .topbar-art-preview[data-art="indigo"] { --topbar-art-strip: url("wallpapers/top/indigo.png"); }
+    .topbar-art-preview[data-art="floresta"] { --topbar-art-strip: url("wallpapers/top/floresta.png"); }
+    .topbar-art-preview[data-art="cobre"] { --topbar-art-strip: url("wallpapers/top/cobre.png"); }
+    .topbar-art-preview[data-art="meia-noite"] { --topbar-art-strip: url("wallpapers/top/meia-noite.png"); }
+    .topbar-art-preview[data-art="vulcao"] { --topbar-art-strip: url("wallpapers/top/vulcao.png"); }
+    .topbar-art-preview[data-art="abissal"] { --topbar-art-strip: url("wallpapers/top/abissal.png"); }
+    .topbar-art-preview[data-art="eclipse"] { --topbar-art-strip: url("wallpapers/top/eclipse.png"); }
+  </style>
 </head>
 <body>
   <div class="app-shell">
@@ -240,75 +315,14 @@
             <div class="menu-sec hidden" id="settingsAccent">
               <div class="menu-label">Prévia da conta</div>
               <div class="appearance-preview" id="appearancePreview" aria-hidden="true">
-                <div class="appearance-preview-head"><span class="appearance-preview-badge" id="appearancePreviewIdentity"><b id="appearancePreviewNick">Conta 1</b></span><span class="appearance-preview-action" data-icon="gamepad"></span></div>
+                <div class="appearance-preview-head"><span class="appearance-preview-badge" id="appearancePreviewIdentity"><b id="appearancePreviewNick">Conta 1</b></span><button type="button" class="btn btn-primary appearance-preview-action" tabindex="-1" data-icon="gamepad">Ativo</button></div>
                 <div class="appearance-preview-card"><b data-icon="pokeball">Pokémon ativo</b><span>HP</span><i></i></div>
+                <div class="appearance-preview-layout"></div>
               </div>
               <div class="menu-label accent-acc-label">Cor da <b id="accentAccName">Conta 1</b><button type="button" class="link-btn" id="btnAccentAll" title="Aplica esta cor a todas as contas">Usar em todas</button></div>
-              <div class="accent-select-field">
-                <select id="accentSwatches" aria-label="Cor de destaque da conta">
-                  <optgroup label="Azuis e frios">
-                    <option value="azul" data-acc-color="azul">Azul</option>
-                    <option value="safira" data-acc-color="safira">Safira</option>
-                    <option value="gelo" data-acc-color="gelo">Azul-gelo</option>
-                    <option value="ciano" data-acc-color="ciano">Ciano</option>
-                    <option value="petroleo" data-acc-color="petroleo">Petróleo</option>
-                  </optgroup>
-                  <optgroup label="Verdes">
-                    <option value="turquesa" data-acc-color="turquesa">Turquesa</option>
-                    <option value="esmeralda" data-acc-color="esmeralda">Esmeralda</option>
-                    <option value="menta" data-acc-color="menta">Menta</option>
-                    <option value="salvia" data-acc-color="salvia">Sálvia</option>
-                    <option value="lima" data-acc-color="lima">Lima</option>
-                    <option value="oliva" data-acc-color="oliva">Oliva</option>
-                  </optgroup>
-                  <optgroup label="Roxos e rosas">
-                    <option value="violeta" data-acc-color="violeta">Violeta</option>
-                    <option value="lavanda" data-acc-color="lavanda">Lavanda</option>
-                    <option value="ameixa" data-acc-color="ameixa">Ameixa</option>
-                    <option value="magenta" data-acc-color="magenta">Magenta</option>
-                    <option value="rosa" data-acc-color="rosa">Rosa</option>
-                  </optgroup>
-                  <optgroup label="Quentes">
-                    <option value="vermelho" data-acc-color="vermelho">Vermelho</option>
-                    <option value="rubi" data-acc-color="rubi">Rubi</option>
-                    <option value="coral" data-acc-color="coral">Coral</option>
-                    <option value="terracota" data-acc-color="terracota">Terracota</option>
-                    <option value="laranja" data-acc-color="laranja">Laranja</option>
-                    <option value="ambar" data-acc-color="ambar">Âmbar</option>
-                    <option value="amarelo" data-acc-color="amarelo">Amarelo</option>
-                  </optgroup>
-                  <optgroup label="Neutros">
-                    <option value="ardosia" data-acc-color="ardosia">Ardósia</option>
-                    <option value="prata" data-acc-color="prata">Prata</option>
-                    <option value="marfim" data-acc-color="marfim">Marfim</option>
-                  </optgroup>
-                </select>
-              </div>
-              <div class="menu-label" id="accountCrestLabel">Brasão da conta</div>
-              <div class="swatch-row" id="accountCrests" role="radiogroup" aria-labelledby="accountCrestLabel">
-                <button type="button" class="swatch crest-sw" data-crest-pick="brasa" role="radio" title="Brasa" aria-label="Brasa"></button>
-                <button type="button" class="swatch crest-sw" data-crest-pick="folha" role="radio" title="Folha" aria-label="Folha"></button>
-                <button type="button" class="swatch crest-sw" data-crest-pick="gota" role="radio" title="Gota" aria-label="Gota"></button>
-                <button type="button" class="swatch crest-sw" data-crest-pick="brilho" role="radio" title="Brilho" aria-label="Brilho"></button>
-                <button type="button" class="swatch crest-sw" data-crest-pick="lua" role="radio" title="Lua" aria-label="Lua"></button>
-                <button type="button" class="swatch crest-sw" data-crest-pick="raio" role="radio" title="Raio" aria-label="Raio"></button>
-                <button type="button" class="swatch crest-sw" data-crest-pick="estrela" role="radio" title="Estrela" aria-label="Estrela"></button>
-                <button type="button" class="swatch crest-sw" data-crest-pick="cristal" role="radio" title="Cristal" aria-label="Cristal"></button>
-                <button type="button" class="swatch crest-sw" data-crest-pick="escudo" role="radio" title="Escudo" aria-label="Escudo"></button>
-                <button type="button" class="swatch crest-sw" data-crest-pick="flor" role="radio" title="Flor" aria-label="Flor"></button>
-                <button type="button" class="swatch crest-sw" data-crest-pick="montanha" role="radio" title="Montanha" aria-label="Montanha"></button>
-                <button type="button" class="swatch crest-sw" data-crest-pick="cometa" role="radio" title="Cometa" aria-label="Cometa"></button>
-                <button type="button" class="swatch crest-sw" data-crest-pick="anel" role="radio" title="Anel" aria-label="Anel"></button>
-              </div>
-              <label class="toggle-item accent-notif-only" for="chkAccentNotifOnly">
-                <input type="checkbox" id="chkAccentNotifOnly" />
-                <span>Usar cores apenas para notificações e eventos</span>
-              </label>
-              <div class="ui-accent-block" id="uiAccentBlock">
-                <div class="menu-label">Cor de destaque da interface</div>
+              <div class="accent-select-row">
                 <div class="accent-select-field">
-                  <select id="uiAccentSwatches" aria-label="Cor de destaque da interface">
-                    <option value="account">Seguir cor da conta</option>
+                  <select id="accentSwatches" aria-label="Cor de destaque da conta">
                     <optgroup label="Azuis e frios">
                       <option value="azul" data-acc-color="azul">Azul</option>
                       <option value="safira" data-acc-color="safira">Safira</option>
@@ -345,8 +359,90 @@
                       <option value="prata" data-acc-color="prata">Prata</option>
                       <option value="marfim" data-acc-color="marfim">Marfim</option>
                     </optgroup>
-                    <option value="custom" data-acc-color="custom">Personalizada</option>
                   </select>
+                </div>
+                <span class="accent-chip-preview" id="accentChipPreview" aria-hidden="true"></span>
+              </div>
+              <div class="swatch-row accent-quick-row" id="accentQuickSwatches" role="radiogroup" aria-label="Atalhos de cor da conta">
+                <button type="button" class="swatch accent-quick-sw" data-accent-quick="azul" data-acc-color="azul" role="radio" aria-checked="false" title="Azul" aria-label="Azul"></button>
+                <button type="button" class="swatch accent-quick-sw" data-accent-quick="ciano" data-acc-color="ciano" role="radio" aria-checked="false" title="Ciano" aria-label="Ciano"></button>
+                <button type="button" class="swatch accent-quick-sw" data-accent-quick="turquesa" data-acc-color="turquesa" role="radio" aria-checked="false" title="Turquesa" aria-label="Turquesa"></button>
+                <button type="button" class="swatch accent-quick-sw" data-accent-quick="esmeralda" data-acc-color="esmeralda" role="radio" aria-checked="false" title="Esmeralda" aria-label="Esmeralda"></button>
+                <button type="button" class="swatch accent-quick-sw" data-accent-quick="lima" data-acc-color="lima" role="radio" aria-checked="false" title="Lima" aria-label="Lima"></button>
+                <button type="button" class="swatch accent-quick-sw" data-accent-quick="violeta" data-acc-color="violeta" role="radio" aria-checked="false" title="Violeta" aria-label="Violeta"></button>
+                <button type="button" class="swatch accent-quick-sw" data-accent-quick="magenta" data-acc-color="magenta" role="radio" aria-checked="false" title="Magenta" aria-label="Magenta"></button>
+                <button type="button" class="swatch accent-quick-sw" data-accent-quick="rosa" data-acc-color="rosa" role="radio" aria-checked="false" title="Rosa" aria-label="Rosa"></button>
+                <button type="button" class="swatch accent-quick-sw" data-accent-quick="vermelho" data-acc-color="vermelho" role="radio" aria-checked="false" title="Vermelho" aria-label="Vermelho"></button>
+                <button type="button" class="swatch accent-quick-sw" data-accent-quick="laranja" data-acc-color="laranja" role="radio" aria-checked="false" title="Laranja" aria-label="Laranja"></button>
+                <button type="button" class="swatch accent-quick-sw" data-accent-quick="ambar" data-acc-color="ambar" role="radio" aria-checked="false" title="Âmbar" aria-label="Âmbar"></button>
+                <button type="button" class="swatch accent-quick-sw" data-accent-quick="ardosia" data-acc-color="ardosia" role="radio" aria-checked="false" title="Ardósia" aria-label="Ardósia"></button>
+              </div>
+              <div class="menu-label" id="accountCrestLabel">Brasão da conta</div>
+              <div class="swatch-row" id="accountCrests" role="radiogroup" aria-labelledby="accountCrestLabel">
+                <button type="button" class="swatch crest-sw" data-crest-pick="brasa" role="radio" title="Brasa" aria-label="Brasa"></button>
+                <button type="button" class="swatch crest-sw" data-crest-pick="folha" role="radio" title="Folha" aria-label="Folha"></button>
+                <button type="button" class="swatch crest-sw" data-crest-pick="gota" role="radio" title="Gota" aria-label="Gota"></button>
+                <button type="button" class="swatch crest-sw" data-crest-pick="brilho" role="radio" title="Brilho" aria-label="Brilho"></button>
+                <button type="button" class="swatch crest-sw" data-crest-pick="lua" role="radio" title="Lua" aria-label="Lua"></button>
+                <button type="button" class="swatch crest-sw" data-crest-pick="raio" role="radio" title="Raio" aria-label="Raio"></button>
+                <button type="button" class="swatch crest-sw" data-crest-pick="estrela" role="radio" title="Estrela" aria-label="Estrela"></button>
+                <button type="button" class="swatch crest-sw" data-crest-pick="cristal" role="radio" title="Cristal" aria-label="Cristal"></button>
+                <button type="button" class="swatch crest-sw" data-crest-pick="escudo" role="radio" title="Escudo" aria-label="Escudo"></button>
+                <button type="button" class="swatch crest-sw" data-crest-pick="flor" role="radio" title="Flor" aria-label="Flor"></button>
+                <button type="button" class="swatch crest-sw" data-crest-pick="montanha" role="radio" title="Montanha" aria-label="Montanha"></button>
+                <button type="button" class="swatch crest-sw" data-crest-pick="cometa" role="radio" title="Cometa" aria-label="Cometa"></button>
+                <button type="button" class="swatch crest-sw" data-crest-pick="anel" role="radio" title="Anel" aria-label="Anel"></button>
+              </div>
+              <label class="toggle-item accent-notif-only" for="chkAccentNotifOnly">
+                <input type="checkbox" id="chkAccentNotifOnly" />
+                <span>Usar cores apenas para notificações e eventos</span>
+              </label>
+              <div class="ui-accent-block" id="uiAccentBlock">
+                <div class="menu-label">Cor de destaque da interface</div>
+                <div class="accent-select-row">
+                  <div class="accent-select-field">
+                    <select id="uiAccentSwatches" aria-label="Cor de destaque da interface">
+                      <option value="account">Seguir cor da conta</option>
+                      <optgroup label="Azuis e frios">
+                        <option value="azul" data-acc-color="azul">Azul</option>
+                        <option value="safira" data-acc-color="safira">Safira</option>
+                        <option value="gelo" data-acc-color="gelo">Azul-gelo</option>
+                        <option value="ciano" data-acc-color="ciano">Ciano</option>
+                        <option value="petroleo" data-acc-color="petroleo">Petróleo</option>
+                      </optgroup>
+                      <optgroup label="Verdes">
+                        <option value="turquesa" data-acc-color="turquesa">Turquesa</option>
+                        <option value="esmeralda" data-acc-color="esmeralda">Esmeralda</option>
+                        <option value="menta" data-acc-color="menta">Menta</option>
+                        <option value="salvia" data-acc-color="salvia">Sálvia</option>
+                        <option value="lima" data-acc-color="lima">Lima</option>
+                        <option value="oliva" data-acc-color="oliva">Oliva</option>
+                      </optgroup>
+                      <optgroup label="Roxos e rosas">
+                        <option value="violeta" data-acc-color="violeta">Violeta</option>
+                        <option value="lavanda" data-acc-color="lavanda">Lavanda</option>
+                        <option value="ameixa" data-acc-color="ameixa">Ameixa</option>
+                        <option value="magenta" data-acc-color="magenta">Magenta</option>
+                        <option value="rosa" data-acc-color="rosa">Rosa</option>
+                      </optgroup>
+                      <optgroup label="Quentes">
+                        <option value="vermelho" data-acc-color="vermelho">Vermelho</option>
+                        <option value="rubi" data-acc-color="rubi">Rubi</option>
+                        <option value="coral" data-acc-color="coral">Coral</option>
+                        <option value="terracota" data-acc-color="terracota">Terracota</option>
+                        <option value="laranja" data-acc-color="laranja">Laranja</option>
+                        <option value="ambar" data-acc-color="ambar">Âmbar</option>
+                        <option value="amarelo" data-acc-color="amarelo">Amarelo</option>
+                      </optgroup>
+                      <optgroup label="Neutros">
+                        <option value="ardosia" data-acc-color="ardosia">Ardósia</option>
+                        <option value="prata" data-acc-color="prata">Prata</option>
+                        <option value="marfim" data-acc-color="marfim">Marfim</option>
+                      </optgroup>
+                      <option value="custom" data-acc-color="custom">Personalizada</option>
+                    </select>
+                  </div>
+                  <span class="accent-chip-preview" id="uiAccentChipPreview" aria-hidden="true"></span>
                 </div>
                 <label class="accent-custom-field" id="uiAccentCustomField" hidden>
                   <input type="color" id="uiAccentCustom" value="#22c6e3" aria-label="Cor personalizada da interface" />
@@ -372,6 +468,25 @@
                 <option value="eclipse">Eclipse</option>
               </select>
               <div class="layout-art-preview" aria-hidden="true"></div>
+            </div>
+            <div class="menu-sec hidden" id="settingsTopbarArt">
+              <label class="menu-label" for="topbarArtSelect">Arte da barra superior</label>
+              <select id="topbarArtSelect">
+                <option value="theme">Seguir tema</option>
+                <option value="plain">Fundo liso</option>
+                <option value="marinho">Marinho</option>
+                <option value="grafite">Grafite</option>
+                <option value="oled">OLED</option>
+                <option value="contraste">Contraste</option>
+                <option value="indigo">Índigo</option>
+                <option value="floresta">Floresta</option>
+                <option value="cobre">Cobre</option>
+                <option value="meia-noite">Meia-noite</option>
+                <option value="vulcao">Vulcão</option>
+                <option value="abissal">Abissal</option>
+                <option value="eclipse">Eclipse</option>
+              </select>
+              <div class="topbar-art-preview" aria-hidden="true"></div>
             </div>
             <div class="menu-sec hidden" id="settingsBackdrop">
               <div class="menu-label" data-icon="sparkles">Fundo</div>

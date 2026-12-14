@@ -2956,7 +2956,7 @@
     // data-config-group no HTML (fonte única), então renomear um título não quebra o filtro.
     const CONFIG_CARDS = ['presets', 'huntControl', 'hunt', 'capture', 'prey', 'buy', 'daily', 'autoEvents', 'team', 'trainer', 'econ', 'utilities', 'auction', 'sniper', 'advisor', 'lives', 'link'];
     const SETTINGS_SECTIONS = {
-        appearance: { label: 'Aparência', account: true, selectors: ['#settingsTheme', '#settingsAccent', '#settingsLayoutArt', '#settingsBackdrop'] },
+        appearance: { label: 'Aparência', account: true, selectors: ['#settingsTheme', '#settingsAccent', '#settingsLayoutArt', '#settingsTopbarArt', '#settingsBackdrop'] },
         display: { label: 'Exibição', selectors: ['#settingsDisplay', '#settingsLayouts'] },
         notifications: { label: 'Notificações', selectors: ['#settingsToast', '#soundCard', '#settingsBellOptions'] },
         'farm-alerts': { label: 'Alertas do farm', account: true, selectors: ['#settingsFarmAlerts'] },
@@ -3228,7 +3228,15 @@
         document.querySelectorAll('[data-lang-pick]').forEach((b) => b.setAttribute('aria-checked', b.dataset.langPick === lang ? 'true' : 'false'));
         const theme = window.nexoIcons?.getTheme() || 'marinho';
         const layoutArt = $('layoutArtSelect');
-        if (layoutArt) layoutArt.value = window.nexoIcons?.getLayoutArt() || 'theme';
+        const layoutArtVal = window.nexoIcons?.getLayoutArt() || 'theme';
+        if (layoutArt) layoutArt.value = layoutArtVal;
+        const layoutArtPreview = document.querySelector('.layout-art-preview');
+        if (layoutArtPreview) layoutArtPreview.dataset.art = layoutArtVal;
+        const topbarArt = $('topbarArtSelect');
+        const topbarArtVal = window.nexoIcons?.getTopbarArt() || 'theme';
+        if (topbarArt) topbarArt.value = topbarArtVal;
+        const topbarArtPreview = document.querySelector('.topbar-art-preview');
+        if (topbarArtPreview) topbarArtPreview.dataset.art = topbarArtVal;
         const accent = window.nexoIcons?.accountAccent?.(editingAccount()) || window.nexoIcons?.getAccent() || 'azul';
         syncAppearancePicker($('themeSwatches'), 'themePick', theme);
         const fx = window.nexoIcons?.getFx?.() || 'on';
@@ -3261,6 +3269,9 @@
             accountAccentField.value = accent;
             accountAccentField.parentElement.dataset.accColor = accent;
         }
+        const accentChipPreview = $('accentChipPreview');
+        if (accentChipPreview) accentChipPreview.dataset.accColor = accent;
+        syncAppearancePicker($('accentQuickSwatches'), 'accentQuick', accent);
         const crests = $('accountCrests');
         if (crests) {
             crests.dataset.accColor = accent;
@@ -3272,13 +3283,20 @@
         if (customField) customField.hidden = !notifOnly || uiAccent !== 'custom';
         const customColor = window.nexoIcons?.getUiAccentCustom?.();
         if (customColor && $('uiAccentCustom')) {
-            $('uiAccentCustom').value = customColor;
+            if (document.activeElement !== $('uiAccentCustom')) $('uiAccentCustom').value = customColor;
             $('uiAccentHex').textContent = customColor.toUpperCase();
         }
         const preview = $('appearancePreview');
         if (preview) {
             const account = editingAccount();
             preview.dataset.accColor = notifOnly ? uiAccent : accent;
+            preview.dataset.theme = theme;
+            preview.dataset.backdrop = bg;
+            preview.dataset.bgPick = bgPick;
+            preview.dataset.backdropIntensity = bgi;
+            preview.dataset.topbarArt = topbarArtVal;
+            preview.dataset.layoutArt = layoutArtVal;
+            preview.dataset.fx = fx;
             $('appearancePreviewIdentity').dataset.acc = account;
             $('appearancePreviewIdentity').dataset.accColor = accent;
             $('appearancePreviewNick').textContent = accountNick(account);
@@ -3290,6 +3308,8 @@
             interfaceAccentField.value = notifOnly ? uiAccent : 'account';
             interfaceAccentField.parentElement.dataset.accColor = notifOnly ? uiAccent : accent;
         }
+        const uiAccentChipPreview = $('uiAccentChipPreview');
+        if (uiAccentChipPreview) uiAccentChipPreview.dataset.accColor = notifOnly ? uiAccent : accent;
         document.querySelectorAll('[data-hud-pos]').forEach((b) => b.setAttribute('aria-checked', b.dataset.hudPos === hudPos ? 'true' : 'false'));
         window.applyToastPosition?.();
         $('btnPinActivityMenu')?.setAttribute('aria-checked', activityPinned ? 'true' : 'false');
@@ -4818,7 +4838,7 @@
         const fxMode = $('fxMode');
         if (fxMode) {
             fxMode.value = window.nexoIcons?.getFx?.() || 'on';
-            fxMode.addEventListener('change', () => window.nexoIcons?.setFx?.(fxMode.value));
+            fxMode.addEventListener('change', () => { window.nexoIcons?.setFx?.(fxMode.value); syncMenuState(); });
         }
         const fontMode = $('fontMode');
         if (fontMode) {
@@ -4890,7 +4910,7 @@
         window.addEventListener('resize', hideTip);
         window.addEventListener('nexo:accent-change', () => { accColorsSig = ''; applyAccountColors(); });
         window.addEventListener('storage', (ev) => {
-            if (['nexo.fx', 'nexo.font', 'nexo.fontScale', 'nexo.fontWeight', 'nexo.uiDensity', 'nexo.theme', 'nexo.backdrop', 'nexo.backdropInt', 'nexo.backdropCustom'].includes(ev.key)) syncMenuState();
+            if (['nexo.fx', 'nexo.font', 'nexo.fontScale', 'nexo.fontWeight', 'nexo.uiDensity', 'nexo.theme', 'nexo.layoutArt', 'nexo.topbarArt', 'nexo.backdrop', 'nexo.backdropInt', 'nexo.backdropCustom'].includes(ev.key)) syncMenuState();
             if ([MONITOR_EVENTS_H_KEY, MONITOR_EVENTS_H_SIDE_KEY, MONITOR_EVENTS_H_BOTTOM_KEY].includes(ev.key)) applyMonitorEventsHeight(null, getMonitorEventsOrient());
         });
         applyMonitorEventsHeight();
@@ -5029,22 +5049,32 @@
         window.addEventListener('nexo:lang-change', () => syncMenuState());
         document.querySelectorAll('[data-theme-pick]').forEach((b) => b.addEventListener('click', () => { window.nexoIcons?.setTheme(b.dataset.themePick); syncMenuState(); }));
         wireAppearancePickerKeys($('themeSwatches'), '[data-theme-pick]');
-        $('layoutArtSelect')?.addEventListener('change', (ev) => window.nexoIcons?.setLayoutArt(ev.target.value));
+        $('layoutArtSelect')?.addEventListener('change', (ev) => { window.nexoIcons?.setLayoutArt(ev.target.value); syncMenuState(); });
+        $('topbarArtSelect')?.addEventListener('change', (ev) => { window.nexoIcons?.setTopbarArt(ev.target.value); syncMenuState(); });
         document.querySelectorAll('.bg-sw[data-bg-pick]').forEach((b) => b.addEventListener('click', () => { window.nexoIcons?.setBackdrop?.(b.dataset.bgPick); syncMenuState(); }));
         for (const group of document.querySelectorAll('#settingsBackdrop .bg-grid')) {
             wireAppearancePickerKeys(group, '[data-bg-pick]');
         }
         for (const [id, key] of [['bgC1', 'c1'], ['bgC2', 'c2']]) {
-            $(id)?.addEventListener('input', (ev) => window.nexoIcons?.setBackdropCustom?.({ [key]: ev.target.value }));
+            $(id)?.addEventListener('input', (ev) => { window.nexoIcons?.setBackdropCustom?.({ [key]: ev.target.value }); syncMenuState(); });
         }
         document.querySelectorAll('[data-bgint-pick]').forEach((b) => b.addEventListener('click', () => { window.nexoIcons?.setBackdropIntensity?.(b.dataset.bgintPick); syncMenuState(); }));
-        $('bgElem')?.addEventListener('change', (ev) => window.nexoIcons?.setBackdropCustom?.({ elem: ev.target.value }));
+        $('bgElem')?.addEventListener('change', (ev) => { window.nexoIcons?.setBackdropCustom?.({ elem: ev.target.value }); syncMenuState(); });
         $('accentSwatches')?.addEventListener('change', (ev) => {
             const ni = window.nexoIcons;
             ni?.setAccountAccent(editingAccount(), ev.target.value);
             applyAccountColors();
             syncMenuState();
         });
+        const accentQuickPicker = $('accentQuickSwatches');
+        accentQuickPicker?.addEventListener('click', (ev) => {
+            const button = ev.target.closest('[data-accent-quick]');
+            if (!button) return;
+            window.nexoIcons?.setAccountAccent(editingAccount(), button.dataset.accentQuick);
+            applyAccountColors();
+            syncMenuState();
+        });
+        wireAppearancePickerKeys(accentQuickPicker, '[data-accent-quick]');
         const crestPicker = $('accountCrests');
         crestPicker?.addEventListener('click', (ev) => {
             const button = ev.target.closest('[data-crest-pick]');
@@ -5074,10 +5104,12 @@
             applyAccountColors();
             syncMenuState();
         });
-        $('uiAccentCustom')?.addEventListener('change', (ev) => {
+        const onCustomUiAccent = (ev) => {
             window.nexoIcons?.setUiAccentCustom(ev.target.value);
             syncMenuState();
-        });
+        };
+        $('uiAccentCustom')?.addEventListener('input', onCustomUiAccent);
+        $('uiAccentCustom')?.addEventListener('change', onCustomUiAccent);
         document.querySelectorAll('[data-hud-pos]').forEach((b) => b.addEventListener('click', () => setHudPos(b.dataset.hudPos)));
         $('btnPinActivityMenu')?.addEventListener('click', () => setActivityPinned(!activityPinned));
         $('btnPinActivity')?.addEventListener('click', () => setActivityPinned(!activityPinned));
