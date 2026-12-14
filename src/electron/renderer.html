@@ -54,42 +54,11 @@
         var(--layout-strip) left center / var(--art-1x) repeat-x var(--card);
       image-rendering: pixelated;
     }
-    .topbar-art-preview {
-      width: min(100%, 390px);
-      height: 30px;
-      border: 1px solid var(--border-hi);
-      border-radius: var(--r-sm);
-      background: var(--bg-elev);
-    }
-    .layout-art-preview[data-art="plain"], .topbar-art-preview[data-art="plain"] { --layout-strip: none; --topbar-art-strip: none; }
-    .layout-art-preview[data-art="theme"] { --layout-strip: var(--theme-layout-strip); }
-    .topbar-art-preview[data-art="theme"] { --topbar-art-strip: var(--top-strip); }
-    .layout-art-preview[data-art="marinho"] { --layout-strip: url("wallpapers/layout/marinho.png"); }
-    .layout-art-preview[data-art="grafite"] { --layout-strip: url("wallpapers/layout/grafite.png"); }
-    .layout-art-preview[data-art="oled"] { --layout-strip: url("wallpapers/layout/oled.png"); }
-    .layout-art-preview[data-art="contraste"] { --layout-strip: url("wallpapers/layout/contraste.png"); }
-    .layout-art-preview[data-art="indigo"] { --layout-strip: url("wallpapers/layout/indigo.png"); }
-    .layout-art-preview[data-art="floresta"] { --layout-strip: url("wallpapers/layout/floresta.png"); }
-    .layout-art-preview[data-art="cobre"] { --layout-strip: url("wallpapers/layout/cobre.png"); }
-    .layout-art-preview[data-art="meia-noite"] { --layout-strip: url("wallpapers/layout/meia-noite.png"); }
-    .layout-art-preview[data-art="vulcao"] { --layout-strip: url("wallpapers/layout/vulcao.png"); }
-    .layout-art-preview[data-art="abissal"] { --layout-strip: url("wallpapers/layout/abissal.png"); }
-    .layout-art-preview[data-art="eclipse"] { --layout-strip: url("wallpapers/layout/eclipse.png"); }
-    .topbar-art-preview[data-art="marinho"] { --topbar-art-strip: url("wallpapers/top/marinho.png"); }
-    .topbar-art-preview[data-art="grafite"] { --topbar-art-strip: url("wallpapers/top/grafite.png"); }
-    .topbar-art-preview[data-art="oled"] { --topbar-art-strip: url("wallpapers/top/oled.png"); }
-    .topbar-art-preview[data-art="contraste"] { --topbar-art-strip: url("wallpapers/top/contraste.png"); }
-    .topbar-art-preview[data-art="indigo"] { --topbar-art-strip: url("wallpapers/top/indigo.png"); }
-    .topbar-art-preview[data-art="floresta"] { --topbar-art-strip: url("wallpapers/top/floresta.png"); }
-    .topbar-art-preview[data-art="cobre"] { --topbar-art-strip: url("wallpapers/top/cobre.png"); }
-    .topbar-art-preview[data-art="meia-noite"] { --topbar-art-strip: url("wallpapers/top/meia-noite.png"); }
-    .topbar-art-preview[data-art="vulcao"] { --topbar-art-strip: url("wallpapers/top/vulcao.png"); }
-    .topbar-art-preview[data-art="abissal"] { --topbar-art-strip: url("wallpapers/top/abissal.png"); }
-    .topbar-art-preview[data-art="eclipse"] { --topbar-art-strip: url("wallpapers/top/eclipse.png"); }
   </style>
 </head>
 <body>
   <div class="app-shell">
+    <div class="hub-header-band" id="hubHeaderBand">
     <header class="topbar" id="hubTopbar">
       <div class="brand">
         <img src="../../assets/nexo-pokebot-icon.png" width="28" height="28" alt="" class="brand-icon" />
@@ -450,44 +419,6 @@
                 </label>
               </div>
             </div>
-            <div class="menu-sec hidden" id="settingsLayoutArt">
-              <label class="menu-label" for="layoutArtSelect">Arte da barra de layouts</label>
-              <select id="layoutArtSelect">
-                <option value="theme">Seguir tema</option>
-                <option value="plain">Fundo liso</option>
-                <option value="marinho">Marinho</option>
-                <option value="grafite">Grafite</option>
-                <option value="oled">OLED</option>
-                <option value="contraste">Contraste</option>
-                <option value="indigo">Índigo</option>
-                <option value="floresta">Floresta</option>
-                <option value="cobre">Cobre</option>
-                <option value="meia-noite">Meia-noite</option>
-                <option value="vulcao">Vulcão</option>
-                <option value="abissal">Abissal</option>
-                <option value="eclipse">Eclipse</option>
-              </select>
-              <div class="layout-art-preview" aria-hidden="true"></div>
-            </div>
-            <div class="menu-sec hidden" id="settingsTopbarArt">
-              <label class="menu-label" for="topbarArtSelect">Arte da barra superior</label>
-              <select id="topbarArtSelect">
-                <option value="theme">Seguir tema</option>
-                <option value="plain">Fundo liso</option>
-                <option value="marinho">Marinho</option>
-                <option value="grafite">Grafite</option>
-                <option value="oled">OLED</option>
-                <option value="contraste">Contraste</option>
-                <option value="indigo">Índigo</option>
-                <option value="floresta">Floresta</option>
-                <option value="cobre">Cobre</option>
-                <option value="meia-noite">Meia-noite</option>
-                <option value="vulcao">Vulcão</option>
-                <option value="abissal">Abissal</option>
-                <option value="eclipse">Eclipse</option>
-              </select>
-              <div class="topbar-art-preview" aria-hidden="true"></div>
-            </div>
             <div class="menu-sec hidden" id="settingsBackdrop">
               <div class="menu-label" data-icon="sparkles">Fundo</div>
               <div class="bg-grid" id="bgSwatches" role="radiogroup" aria-label="Fundo">
@@ -663,6 +594,7 @@
       <details class="monitor-display" id="monitorDisplay">
         <summary class="grid-tb-btn" data-icon="eye" title="Exibir"><span class="btn-txt">Exibir</span></summary>
         <div class="monitor-display-options">
+          <label class="monitor-display-all"><input type="checkbox" id="exibirAllAccounts" /> Aplicar em todas as contas</label>
           <fieldset id="monitorDisplayOptions"><legend>Dados nas telas das contas</legend></fieldset>
           <fieldset id="monitorTilesOptions"><legend>Quadros do resumo</legend></fieldset>
           <fieldset class="monitor-sort-fieldset">
@@ -702,6 +634,7 @@
           <button type="button" class="grid-tb-btn" id="btnGridResetAll" data-icon="trash">Zerar sessão das quatro contas</button>
         </div>
       </div>
+    </div>
     </div>
 
     <div class="window-bar-restore" id="windowBarRestore" hidden>

@@ -459,14 +459,21 @@
             applyStagePrefs(acc);
         }
     }
+    const targetAccountsForDisplay = () => ($('exibirAllAccounts')?.checked ? ACCOUNTS : [activeAccount]);
     function setMonitorSection(acc, id, visible) {
         if (!MONITOR_SECTIONS.some(([section]) => section === id)) return;
-        const current = monitorHiddenFor(acc);
-        if (visible === !current.includes(id)) return;
-        sectionsByAccount[acc] = visible ? current.filter((section) => section !== id) : [...current, id];
+        const targets = Array.isArray(acc) ? acc : [acc];
+        let changed = false;
+        for (const a of targets) {
+            const current = monitorHiddenFor(a);
+            if (visible === !current.includes(id)) continue;
+            sectionsByAccount[a] = visible ? current.filter((section) => section !== id) : [...current, id];
+            changed = true;
+        }
+        if (!changed) return;
         LS.set('nexo.monitorSectionsByAccount', sectionsByAccount);
         syncMonitorVisibility();
-        renderStageLive(acc);
+        for (const a of targets) renderStageLive(a);
         renderPcardsExtra();
         renderWvSummaries();
     }
@@ -619,14 +626,20 @@
     }
 
     function setEventFilter(acc, id, enabled) {
-        const filter = eventFilters[acc];
-        if (!filter || filter.includes(id) === enabled) return;
-        eventFilters[acc] = enabled ? [...filter, id] : filter.filter((value) => value !== id);
+        const targets = Array.isArray(acc) ? acc : [acc];
+        let changed = false;
+        for (const a of targets) {
+            const filter = eventFilters[a];
+            if (!filter || filter.includes(id) === enabled) continue;
+            eventFilters[a] = enabled ? [...filter, id] : filter.filter((value) => value !== id);
+            const events = $(`stageLive-${a}`)?.querySelector('.sl-events');
+            if (events) delete events.dataset.sig;
+            changed = true;
+        }
+        if (!changed) return;
         LS.set('nexo.stageEvFilterByAccount', eventFilters);
         syncEvFilterInputs();
-        const events = $(`stageLive-${acc}`)?.querySelector('.sl-events');
-        if (events) delete events.dataset.sig;
-        renderStageLive(acc);
+        for (const a of targets) renderStageLive(a);
         renderPcardsExtra();
         renderWvSummaries();
     }
@@ -654,22 +667,25 @@
         options.append(pvpRow);
         options.addEventListener('change', (event) => {
             const checkbox = event.target;
+            if (checkbox.id === 'exibirAllAccounts') return;
             const evId = checkbox.dataset.evToggle;
             if (evId) {
-                setEventFilter(activeAccount, evId, checkbox.checked);
+                setEventFilter(targetAccountsForDisplay(), evId, checkbox.checked);
                 return;
             }
             const id = checkbox.dataset.monitorSection;
             if (!id) return;
-            setMonitorSection(activeAccount, id, checkbox.checked);
+            setMonitorSection(targetAccountsForDisplay(), id, checkbox.checked);
         });
         renderMonitorTilesMenu();
         $('monitorTilesOptions')?.addEventListener('change', (event) => {
             const tileId = event.target?.dataset?.sumTileToggle;
             if (!tileId) return;
-            const sumPrefs = sumPrefsFor(activeAccount);
-            if (event.target.checked) sumPrefs.hidden = sumPrefs.hidden.filter((x) => x !== tileId);
-            else if (!sumPrefs.hidden.includes(tileId)) sumPrefs.hidden = [...sumPrefs.hidden, tileId];
+            for (const a of targetAccountsForDisplay()) {
+                const sumPrefs = sumPrefsFor(a);
+                if (event.target.checked) sumPrefs.hidden = sumPrefs.hidden.filter((x) => x !== tileId);
+                else if (!sumPrefs.hidden.includes(tileId)) sumPrefs.hidden = [...sumPrefs.hidden, tileId];
+            }
             saveSumPrefs();
             renderMonitorTilesMenu();
             renderWvSummaries();
@@ -2956,7 +2972,7 @@
     // data-config-group no HTML (fonte única), então renomear um título não quebra o filtro.
     const CONFIG_CARDS = ['presets', 'huntControl', 'hunt', 'capture', 'prey', 'buy', 'daily', 'autoEvents', 'team', 'trainer', 'econ', 'utilities', 'auction', 'sniper', 'advisor', 'lives', 'link'];
     const SETTINGS_SECTIONS = {
-        appearance: { label: 'Aparência', account: true, selectors: ['#settingsTheme', '#settingsAccent', '#settingsLayoutArt', '#settingsTopbarArt', '#settingsBackdrop'] },
+        appearance: { label: 'Aparência', account: true, selectors: ['#settingsTheme', '#settingsAccent', '#settingsBackdrop'] },
         display: { label: 'Exibição', selectors: ['#settingsDisplay', '#settingsLayouts'] },
         notifications: { label: 'Notificações', selectors: ['#settingsToast', '#soundCard', '#settingsBellOptions'] },
         'farm-alerts': { label: 'Alertas do farm', account: true, selectors: ['#settingsFarmAlerts'] },
@@ -3227,16 +3243,6 @@
         const lang = window.nexoI18n?.getLang?.() || 'pt-BR';
         document.querySelectorAll('[data-lang-pick]').forEach((b) => b.setAttribute('aria-checked', b.dataset.langPick === lang ? 'true' : 'false'));
         const theme = window.nexoIcons?.getTheme() || 'marinho';
-        const layoutArt = $('layoutArtSelect');
-        const layoutArtVal = window.nexoIcons?.getLayoutArt() || 'theme';
-        if (layoutArt) layoutArt.value = layoutArtVal;
-        const layoutArtPreview = document.querySelector('.layout-art-preview');
-        if (layoutArtPreview) layoutArtPreview.dataset.art = layoutArtVal;
-        const topbarArt = $('topbarArtSelect');
-        const topbarArtVal = window.nexoIcons?.getTopbarArt() || 'theme';
-        if (topbarArt) topbarArt.value = topbarArtVal;
-        const topbarArtPreview = document.querySelector('.topbar-art-preview');
-        if (topbarArtPreview) topbarArtPreview.dataset.art = topbarArtVal;
         const accent = window.nexoIcons?.accountAccent?.(editingAccount()) || window.nexoIcons?.getAccent() || 'azul';
         syncAppearancePicker($('themeSwatches'), 'themePick', theme);
         const fx = window.nexoIcons?.getFx?.() || 'on';
@@ -3294,8 +3300,6 @@
             preview.dataset.backdrop = bg;
             preview.dataset.bgPick = bgPick;
             preview.dataset.backdropIntensity = bgi;
-            preview.dataset.topbarArt = topbarArtVal;
-            preview.dataset.layoutArt = layoutArtVal;
             preview.dataset.fx = fx;
             $('appearancePreviewIdentity').dataset.acc = account;
             $('appearancePreviewIdentity').dataset.accColor = accent;
@@ -3684,7 +3688,10 @@
         const sumPrefs = sumPrefsFor(acc);
         if (act === 'hide' && id) { if (!sumPrefs.hidden.includes(id)) sumPrefs.hidden = [...sumPrefs.hidden, id]; }
         else if (act === 'show' && id) sumPrefs.hidden = sumPrefs.hidden.filter((x) => x !== id);
-        else if (act === 'reset') tilesByAccount[acc] = loadSumPrefs(null);
+        else if (act === 'reset') {
+            const targets = !a.closest('.wv-slot') ? targetAccountsForDisplay() : [acc];
+            for (const t of targets) tilesByAccount[t] = loadSumPrefs(null);
+        }
         else if (act === 'edit') {
             sumEditAccount = sumEditAccount === acc ? null : acc;
             if (sumEditAccount === acc && a.closest('#monitorDisplay')) {
@@ -5049,8 +5056,6 @@
         window.addEventListener('nexo:lang-change', () => syncMenuState());
         document.querySelectorAll('[data-theme-pick]').forEach((b) => b.addEventListener('click', () => { window.nexoIcons?.setTheme(b.dataset.themePick); syncMenuState(); }));
         wireAppearancePickerKeys($('themeSwatches'), '[data-theme-pick]');
-        $('layoutArtSelect')?.addEventListener('change', (ev) => { window.nexoIcons?.setLayoutArt(ev.target.value); syncMenuState(); });
-        $('topbarArtSelect')?.addEventListener('change', (ev) => { window.nexoIcons?.setTopbarArt(ev.target.value); syncMenuState(); });
         document.querySelectorAll('.bg-sw[data-bg-pick]').forEach((b) => b.addEventListener('click', () => { window.nexoIcons?.setBackdrop?.(b.dataset.bgPick); syncMenuState(); }));
         for (const group of document.querySelectorAll('#settingsBackdrop .bg-grid')) {
             wireAppearancePickerKeys(group, '[data-bg-pick]');

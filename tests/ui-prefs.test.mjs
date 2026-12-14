@@ -22,6 +22,8 @@ test('cada tema referencia cena, barra superior, faixa de layouts, texturas, slo
         'slots-tall': [320, 440],
         'slots-wide': [640, 192],
         ornaments: [24, 24],
+        frames: [384, 384],
+        header: [1600, 112],
     };
     const extraScenes = ['aurora', 'nebulosa', 'crepusculo', 'oceano', 'estrelas'];
     for (const [section, expected] of Object.entries(dimensions)) {
@@ -37,7 +39,7 @@ test('cada tema referencia cena, barra superior, faixa de layouts, texturas, slo
             fingerprints.add(fingerprint);
         }
     }
-    assert.equal(fingerprints.size, 93);
+    assert.equal(fingerprints.size, 115);
 });
 
 test('fundo de cada tema bate com o --bg do styles.css', () => {

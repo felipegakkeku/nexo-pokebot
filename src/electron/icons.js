@@ -23,14 +23,14 @@
         else root.dataset.layoutArt = choice;
         return choice;
     }
-    applyLayoutArt(read('nexo.layoutArt', 'theme'));
+    delete root.dataset.layoutArt;
     function applyTopbarArt(value) {
         const choice = THEMES.includes(value) || value === 'plain' ? value : 'theme';
         if (choice === 'theme') delete root.dataset.topbarArt;
         else root.dataset.topbarArt = choice;
         return choice;
     }
-    applyTopbarArt(read('nexo.topbarArt', 'theme'));
+    delete root.dataset.topbarArt;
     // Cenário do Pokémon desativado nos cards (limpa preferências antigas salvas)
     root.dataset.habitatStyle = 'off';
     const accent = read('nexo.accent', 'azul');

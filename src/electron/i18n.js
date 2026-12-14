@@ -998,6 +998,7 @@
         'Prévia da coleção': 'Preview collection',
         'Aplicar': 'Apply',
         'Aplicar nas 4 contas': 'Apply to all 4 accounts',
+        'Aplicar em todas as contas': 'Apply to all accounts',
         'Sacrifício, Refino & Utilidades': 'Sacrifice, Refine & Utilities',
         'Sacrifício, Refino e Utilidades': 'Sacrifice, Refine & Utilities',
         'Sacrifício & Oferenda (5/5)': 'Sacrifice & Offering (5/5)',

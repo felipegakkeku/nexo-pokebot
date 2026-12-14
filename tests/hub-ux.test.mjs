@@ -1004,9 +1004,9 @@ test('Aparência altera o tema do Hub e cor de destaque se aplica apenas à cont
     assert.equal(window.nexoIcons.getUiAccent(), 'lavanda');
     assert.equal(element('#uiAccentSwatches').parentElement.dataset.accColor, 'lavanda');
     assert.equal(window.nexoIcons.accountAccent(2), 'petroleo');
-    await change('#layoutArtSelect', 'floresta');
+    assert.equal(window.document.querySelector('#layoutArtSelect'), null);
+    assert.equal(window.document.querySelector('#topbarArtSelect'), null);
     await click('[data-theme-pick="abissal"]');
-    assert.equal(window.document.documentElement.dataset.layoutArt, 'floresta');
     assert.equal(window.nexoIcons.getBackdropPick(), 'agua');
     await change('#uiAccentSwatches', 'custom');
     await change('#uiAccentCustom', '#ed7a42');

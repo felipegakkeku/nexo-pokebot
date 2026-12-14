@@ -105,6 +105,8 @@
   --slot-tall-art: url("wallpapers/slots-tall/marinho.png");
   --slot-wide-art: url("wallpapers/slots-wide/marinho.png");
   --card-ornament: url("wallpapers/ornaments/marinho.png");
+  --card-frame: url("wallpapers/frames/marinho.png");
+  --header-panorama: url("wallpapers/header/marinho.png");
   --frame-radius: 5px;
   --frame-corner: bevel;
   --frame-light: 38%;
@@ -118,6 +120,8 @@
   --slot-tall-art: url("wallpapers/slots-tall/grafite.png");
   --slot-wide-art: url("wallpapers/slots-wide/grafite.png");
   --card-ornament: url("wallpapers/ornaments/grafite.png");
+  --card-frame: url("wallpapers/frames/grafite.png");
+  --header-panorama: url("wallpapers/header/grafite.png");
   --frame-radius: 2px;
   --frame-corner: notch;
   --frame-light: 30%;
@@ -131,6 +135,8 @@
   --slot-tall-art: url("wallpapers/slots-tall/oled.png");
   --slot-wide-art: url("wallpapers/slots-wide/oled.png");
   --card-ornament: url("wallpapers/ornaments/oled.png");
+  --card-frame: url("wallpapers/frames/oled.png");
+  --header-panorama: url("wallpapers/header/oled.png");
   --frame-radius: 2px;
   --frame-corner: notch;
   --frame-light: 38%;
@@ -144,6 +150,8 @@
   --slot-tall-art: url("wallpapers/slots-tall/contraste.png");
   --slot-wide-art: url("wallpapers/slots-wide/contraste.png");
   --card-ornament: url("wallpapers/ornaments/contraste.png");
+  --card-frame: url("wallpapers/frames/contraste.png");
+  --header-panorama: url("wallpapers/header/contraste.png");
   --frame-radius: 2px;
   --frame-corner: bevel;
   --frame-light: 24%;
@@ -157,6 +165,8 @@
   --slot-tall-art: url("wallpapers/slots-tall/indigo.png");
   --slot-wide-art: url("wallpapers/slots-wide/indigo.png");
   --card-ornament: url("wallpapers/ornaments/indigo.png");
+  --card-frame: url("wallpapers/frames/indigo.png");
+  --header-panorama: url("wallpapers/header/indigo.png");
   --frame-radius: 6px;
   --frame-corner: bevel;
   --frame-light: 34%;
@@ -170,6 +180,8 @@
   --slot-tall-art: url("wallpapers/slots-tall/floresta.png");
   --slot-wide-art: url("wallpapers/slots-wide/floresta.png");
   --card-ornament: url("wallpapers/ornaments/floresta.png");
+  --card-frame: url("wallpapers/frames/floresta.png");
+  --header-panorama: url("wallpapers/header/floresta.png");
   --frame-radius: 4px;
   --frame-corner: notch;
   --frame-light: 38%;
@@ -183,6 +195,8 @@
   --slot-tall-art: url("wallpapers/slots-tall/cobre.png");
   --slot-wide-art: url("wallpapers/slots-wide/cobre.png");
   --card-ornament: url("wallpapers/ornaments/cobre.png");
+  --card-frame: url("wallpapers/frames/cobre.png");
+  --header-panorama: url("wallpapers/header/cobre.png");
   --frame-radius: 4px;
   --frame-corner: bevel;
   --frame-light: 32%;
@@ -196,6 +210,8 @@
   --slot-tall-art: url("wallpapers/slots-tall/meia-noite.png");
   --slot-wide-art: url("wallpapers/slots-wide/meia-noite.png");
   --card-ornament: url("wallpapers/ornaments/meia-noite.png");
+  --card-frame: url("wallpapers/frames/meia-noite.png");
+  --header-panorama: url("wallpapers/header/meia-noite.png");
   --frame-radius: 5px;
   --frame-corner: notch;
   --frame-light: 36%;
@@ -209,6 +225,8 @@
   --slot-tall-art: url("wallpapers/slots-tall/vulcao.png");
   --slot-wide-art: url("wallpapers/slots-wide/vulcao.png");
   --card-ornament: url("wallpapers/ornaments/vulcao.png");
+  --card-frame: url("wallpapers/frames/vulcao.png");
+  --header-panorama: url("wallpapers/header/vulcao.png");
   --frame-radius: 5px;
   --frame-corner: bevel;
   --frame-light: 34%;
@@ -222,6 +240,8 @@
   --slot-tall-art: url("wallpapers/slots-tall/abissal.png");
   --slot-wide-art: url("wallpapers/slots-wide/abissal.png");
   --card-ornament: url("wallpapers/ornaments/abissal.png");
+  --card-frame: url("wallpapers/frames/abissal.png");
+  --header-panorama: url("wallpapers/header/abissal.png");
   --frame-radius: 6px;
   --frame-corner: notch;
   --frame-light: 36%;
@@ -235,6 +255,8 @@
   --slot-tall-art: url("wallpapers/slots-tall/eclipse.png");
   --slot-wide-art: url("wallpapers/slots-wide/eclipse.png");
   --card-ornament: url("wallpapers/ornaments/eclipse.png");
+  --card-frame: url("wallpapers/frames/eclipse.png");
+  --header-panorama: url("wallpapers/header/eclipse.png");
   --frame-radius: 7px;
   --frame-corner: bevel;
   --frame-light: 32%;
@@ -406,23 +428,23 @@
   box-shadow: 0 0 0 2px var(--accent-hi);
 }
 
-/* Top and layout strips have independent artwork and crop cleanly when the toolbar wraps. */
-:root:not([data-fx="off"]) .topbar {
-  position: relative;
+/* Unified header band renders one unbroken artwork behind both topbar and window-bar. */
+:root:not([data-fx="off"]) .hub-header-band {
   background:
-    linear-gradient(90deg, rgb(0 0 0 / .38), rgb(0 0 0 / .12) 42%, rgb(0 0 0 / .24)),
-    var(--topbar-art-strip) left bottom / var(--top-art-2x) repeat-x var(--bg-elev);
-  box-shadow: inset 0 -2px color-mix(in srgb, var(--frame-tint) 28%, var(--bg-deep));
-  border-block-end-color: color-mix(in srgb, var(--frame-tint) 42%, var(--border));
-  image-rendering: pixelated;
+    linear-gradient(180deg, rgb(0 0 0 / .36) 0%, rgb(0 0 0 / .14) 50%, rgb(0 0 0 / .42) 100%),
+    var(--header-panorama) center center / auto 100% repeat-x var(--bg-deep);
+  image-rendering: auto;
 }
-:root:not([data-fx="off"]) .window-bar {
+:root:not([data-fx="off"]) .hub-header-band > .topbar {
   position: relative;
-  background:
-    linear-gradient(90deg, rgb(0 0 0 / .46), rgb(0 0 0 / .20) 48%, rgb(0 0 0 / .36)),
-    var(--layout-strip) left center / var(--layout-art-2x) repeat-x var(--bg-deep);
-  border-block-end-color: color-mix(in srgb, var(--frame-tint) 38%, var(--border));
-  image-rendering: pixelated;
+  background: transparent;
+  box-shadow: none;
+  border-block-end: 1px solid color-mix(in srgb, var(--frame-tint) 24%, var(--border));
+}
+:root:not([data-fx="off"]) .hub-header-band > .window-bar {
+  position: relative;
+  background: transparent;
+  border-block-end: 1px solid color-mix(in srgb, var(--frame-tint) 38%, var(--border));
 }
 :root:not([data-fx="off"]) :is(.topbar, .window-bar) > * { position: relative; z-index: var(--z-base, 1); }
 :root:not([data-fx="off"]) .topbar > .top-actions,
@@ -434,7 +456,7 @@
   border-radius: var(--px-r, 2px);
   background:
     linear-gradient(90deg, rgb(0 0 0 / .18), transparent 45%, rgb(0 0 0 / .18)),
-    var(--layout-strip) left center / var(--layout-art-2x) repeat-x var(--bg-deep);
+    var(--layout-strip) center center / calc(1280px / var(--art-dpr)) 100% repeat-x var(--bg-deep);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), inset 0 -1px 0 rgb(0 0 0 / .28);
   image-rendering: pixelated;
 }
@@ -445,7 +467,7 @@
   border-radius: var(--px-r, 2px);
   background:
     linear-gradient(90deg, rgb(0 0 0 / .18), transparent 45%, rgb(0 0 0 / .18)),
-    var(--topbar-art-strip) left bottom / var(--top-art-2x) repeat-x var(--bg-elev);
+    var(--topbar-art-strip) center center / calc(1280px / var(--art-dpr)) 100% repeat-x var(--bg-elev);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), inset 0 -1px 0 rgb(0 0 0 / .28);
   image-rendering: pixelated;
 }
@@ -455,14 +477,6 @@
 @media (max-width: 900px) {
   :root:not([data-fx="off"]) .topbar {
     background-position: center, left top;
-  }
-}
-@media (max-width: 620px) {
-  :root:not([data-fx="off"]) .topbar {
-    background-size: auto, var(--top-art-1x);
-  }
-  :root:not([data-fx="off"]) :is(.window-bar, .wv-bar) {
-    background-size: auto, var(--layout-art-1x);
   }
 }
 
@@ -570,7 +584,7 @@
 :root:not([data-fx="off"]) :is(.wv-bar, .pcard-head, .automation-settings-head, .control-pane .acc-header, .subtabs) {
   background:
     linear-gradient(90deg, var(--card-hi) 10%, color-mix(in srgb, var(--card-hi) 70%, transparent) 65%),
-    var(--theme-layout-strip) right center / var(--wide-strip) repeat-x var(--card-hi);
+    var(--theme-layout-strip) center center / auto 100% repeat-x var(--card-hi);
   border-block-end-color: color-mix(in srgb, var(--acc-c, var(--frame-tint)) 32%, var(--border-hi));
   box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--acc-c, var(--frame-tint)) 15%, transparent);
   image-rendering: pixelated;
@@ -578,7 +592,7 @@
 :root:not([data-fx="off"]) .wv-bar {
   background:
     linear-gradient(90deg, color-mix(in srgb, var(--card-hi) 80%, transparent) 0%, color-mix(in srgb, var(--card-hi) 42%, transparent) 55%, color-mix(in srgb, var(--card-hi) 18%, transparent) 100%),
-    var(--theme-layout-strip) right center / var(--layout-art-2x) repeat-x var(--card-hi);
+    var(--theme-layout-strip) center center / auto 100% repeat-x var(--card-hi);
 }
 :root:not([data-fx="off"]) .automation-settings :is(.settings-nav, .settings-groups, .settings-section-head) {
   background-color: color-mix(in srgb, var(--card-hi) 50%, var(--bg-deep));
@@ -589,7 +603,7 @@
     linear-gradient(90deg, var(--card-hi) 10%, color-mix(in srgb, var(--card-hi) 70%, transparent) 65%),
     var(--theme-layout-strip);
   background-position: 68% bottom, center, right center;
-  background-size: 36px 12px, auto, var(--wide-strip);
+  background-size: 36px 12px, auto, auto 100%;
   background-repeat: no-repeat, no-repeat, repeat-x;
 }
 :root:not([data-fx="off"]) :is(.stage-live, .monitor-summary-frame, .pcard-extra) {
@@ -817,6 +831,65 @@
 :root:not([data-fx="off"]) .theme-sw::before {
   mask: none;
   background: var(--theme-emblem, none) center / 12px 12px no-repeat;
+}
+
+:root:not([data-fx="off"]) .app-shell .workspace .wv-slot {
+  border-style: solid;
+  border-width: 14px;
+  border-radius: 0;
+  border-image-source: var(--card-frame);
+  border-image-slice: 56;
+  border-image-width: 24px;
+  border-image-outset: 0;
+  border-image-repeat: round;
+  box-shadow: 0 4px 16px rgb(0 0 0 / .55);
+}
+:root:not([data-fx="off"]) .app-shell .panels-grid .pcard {
+  border-style: solid;
+  border-width: 12px;
+  border-radius: 0;
+  border-image-source: var(--card-frame);
+  border-image-slice: 56;
+  border-image-width: 22px;
+  border-image-outset: 0;
+  border-image-repeat: round;
+  box-shadow: 0 4px 16px rgb(0 0 0 / .55);
+}
+:root:not([data-fx="off"]) :is(.control-pane .card, .automation-settings .card) {
+  border-style: solid;
+  border-width: 8px;
+  border-radius: 0;
+  border-image-source: var(--card-frame);
+  border-image-slice: 56;
+  border-image-width: 14px;
+  border-image-outset: 0;
+  border-image-repeat: round;
+}
+:root:not([data-fx="off"]) :is(.sl-hero, .sl-kpi, .sl-col, .sl-side, .wv-sum-poke, .sum-tile, .monitor-events, .bm-plat, .hero, .pcard-stats > div) {
+  --tick-ink: color-mix(in srgb, var(--hc, var(--frame-tint)) 74%, var(--border-hi));
+  border-color: color-mix(in srgb, var(--hc, var(--frame-tint)) 34%, var(--border));
+  background-image:
+    linear-gradient(var(--tick-ink), var(--tick-ink)),
+    linear-gradient(var(--tick-ink), var(--tick-ink)),
+    linear-gradient(var(--tick-ink), var(--tick-ink)),
+    linear-gradient(var(--tick-ink), var(--tick-ink)),
+    linear-gradient(135deg, color-mix(in srgb, var(--hc, var(--frame-tint)) 8%, transparent), transparent 60%);
+  background-position: left top, left top, right bottom, right bottom, center;
+  background-size: 10px 2px, 2px 8px, 10px 2px, 2px 8px, auto;
+  background-repeat: no-repeat;
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--hc, var(--frame-tint)) 38%, rgb(255 255 255 / .10)),
+    inset 0 -1px 0 rgb(0 0 0 / .35),
+    inset 1px 0 0 color-mix(in srgb, var(--hc, var(--frame-tint)) 14%, transparent),
+    inset -1px 0 0 rgb(0 0 0 / .22);
+  transition: border-color .14s ease, box-shadow .14s ease;
+}
+:root:not([data-fx="off"]) :is(.sl-hero, .sl-kpi, .sl-col, .sl-side, .wv-sum-poke, .sum-tile, .monitor-events, .bm-plat, .hero, .pcard-stats > div):hover {
+  border-color: color-mix(in srgb, var(--hc, var(--frame-tint)) 56%, var(--border-hi));
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--hc, var(--frame-tint)) 54%, rgb(255 255 255 / .16)),
+    inset 0 -1px 0 rgb(0 0 0 / .38),
+    0 0 0 1px color-mix(in srgb, var(--hc, var(--frame-tint)) 18%, transparent);
 }
 
 /* ---- Ícones pixel: máscara 12x12 pintada com currentColor; o <use> vetorial fica escondido ----
