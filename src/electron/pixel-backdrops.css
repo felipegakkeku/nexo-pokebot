@@ -244,15 +244,15 @@
   --art-dpr: 1;
   --art-1x: calc(128px / var(--art-dpr)) calc(24px / var(--art-dpr));
   --art-2x: calc(256px / var(--art-dpr)) calc(48px / var(--art-dpr));
-  --top-art-1x: calc(384px / var(--art-dpr)) calc(24px / var(--art-dpr));
-  --top-art-2x: calc(768px / var(--art-dpr)) calc(48px / var(--art-dpr));
-  --layout-art-1x: calc(256px / var(--art-dpr)) calc(24px / var(--art-dpr));
-  --layout-art-2x: calc(512px / var(--art-dpr)) calc(48px / var(--art-dpr));
-  --scene-1x: calc(320px / var(--art-dpr)) calc(180px / var(--art-dpr));
-  --scene-2x: calc(640px / var(--art-dpr)) calc(360px / var(--art-dpr));
-  --wallpaper-width: calc(round(up, calc(100vw * var(--art-dpr)), 320px) / var(--art-dpr));
-  /* Arte-fonte 128x24 em dobro: mantém pixels nítidos e repetição no ritmo original. */
-  --wide-strip: calc(256px / var(--art-dpr)) calc(48px / var(--art-dpr));
+  --top-art-1x: calc(640px / var(--art-dpr)) calc(24px / var(--art-dpr));
+  --top-art-2x: calc(1280px / var(--art-dpr)) calc(48px / var(--art-dpr));
+  --layout-art-1x: calc(640px / var(--art-dpr)) calc(24px / var(--art-dpr));
+  --layout-art-2x: calc(1280px / var(--art-dpr)) calc(48px / var(--art-dpr));
+  --scene-1x: calc(640px / var(--art-dpr)) calc(360px / var(--art-dpr));
+  --scene-2x: calc(1280px / var(--art-dpr)) calc(720px / var(--art-dpr));
+  --wallpaper-width: calc(round(up, calc(100vw * var(--art-dpr)), 640px) / var(--art-dpr));
+  /* Arte-fonte 1280x48: mantém pixels nítidos e faixa panorâmica na largura. */
+  --wide-strip: calc(1280px / var(--art-dpr)) calc(48px / var(--art-dpr));
 }
 :root[data-layout-art="plain"] { --layout-strip: none; }
 :root[data-layout-art="marinho"] { --layout-strip: url("wallpapers/layout/marinho.png"); }
@@ -489,13 +489,13 @@
   border-color: color-mix(in srgb, var(--frame-tint) 42%, var(--border-hi));
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--bg-deep) 88%, transparent), color-mix(in srgb, var(--bg) 92%, transparent)),
-    var(--card-texture) left top / 64px 64px repeat var(--bg-deep);
+    var(--card-texture) left top / 128px 128px repeat var(--bg-deep);
   image-rendering: pixelated;
 }
 :root:not([data-fx="off"]) .automation-settings .appearance-preview-head {
   background:
     linear-gradient(90deg, rgb(0 0 0 / .44), rgb(0 0 0 / .16) 48%, rgb(0 0 0 / .28)),
-    var(--topbar-art-strip) left bottom / var(--art-1x) repeat-x var(--bg-elev);
+    var(--topbar-art-strip) left bottom / var(--top-art-1x) repeat-x var(--bg-elev);
   border-color: color-mix(in srgb, var(--acc-c, var(--frame-tint)) 48%, var(--border-hi));
   box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--acc-c, var(--frame-tint)) 28%, transparent);
   image-rendering: pixelated;
@@ -503,7 +503,7 @@
 :root:not([data-fx="off"]) .automation-settings .appearance-preview-card {
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--card) 86%, transparent), color-mix(in srgb, var(--card) 82%, transparent)),
-    var(--card-texture) left top / 64px 64px repeat var(--card);
+    var(--card-texture) left top / 128px 128px repeat var(--card);
   border-width: 2px;
   border-color: color-mix(in srgb, var(--acc-c, var(--frame-tint)) 52%, var(--border-hi));
   box-shadow: 2px 2px 0 var(--bg-deep), inset 0 0 0 1px color-mix(in srgb, var(--acc-c, var(--frame-tint)) 22%, transparent), inset 0 1px 0 rgb(255 255 255 / .10);
@@ -512,7 +512,7 @@
 :root:not([data-fx="off"])[data-theme="oled"] .automation-settings .appearance-preview-card {
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--card) 97%, transparent), color-mix(in srgb, var(--card) 96%, transparent)),
-    var(--card-texture) left top / 64px 64px repeat var(--card);
+    var(--card-texture) left top / 128px 128px repeat var(--card);
 }
 :root:not([data-fx="off"])[data-theme="contraste"] .automation-settings .appearance-preview-card {
   background: var(--card);
@@ -528,7 +528,7 @@
   border-radius: var(--px-r, 2px);
   background:
     linear-gradient(90deg, rgb(0 0 0 / .42), rgb(0 0 0 / .18) 50%, rgb(0 0 0 / .32)),
-    var(--layout-strip) left center / var(--art-1x) repeat-x var(--bg-deep);
+    var(--layout-strip) left center / var(--layout-art-1x) repeat-x var(--bg-deep);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .08);
   image-rendering: pixelated;
 }
@@ -539,7 +539,7 @@
     linear-gradient(90deg, var(--panel-edge) 0 8px, var(--card-rail) 8px 14px) right bottom / 14px 2px no-repeat,
     var(--card-ornament) right 4px bottom 4px / 24px 24px no-repeat,
     linear-gradient(180deg, color-mix(in srgb, var(--card) 86%, transparent), color-mix(in srgb, var(--card) 82%, transparent)) center / auto no-repeat,
-    var(--card-texture) left top / 64px 64px repeat var(--card);
+    var(--card-texture) left top / 128px 128px repeat var(--card);
   image-rendering: pixelated;
 }
 :root:not([data-fx="off"])[data-theme="oled"] :is(.control-pane .card, .automation-settings .card) {
@@ -548,7 +548,7 @@
     linear-gradient(90deg, var(--panel-edge) 0 8px, var(--card-rail) 8px 14px) right bottom / 14px 2px no-repeat,
     var(--card-ornament) right 4px bottom 4px / 24px 24px no-repeat,
     linear-gradient(180deg, color-mix(in srgb, var(--card) 97%, transparent), color-mix(in srgb, var(--card) 96%, transparent)) center / auto no-repeat,
-    var(--card-texture) left top / 64px 64px repeat var(--card);
+    var(--card-texture) left top / 128px 128px repeat var(--card);
 }
 :root:not([data-fx="off"])[data-theme="contraste"] :is(.control-pane .card, .automation-settings .card) {
   background:
@@ -603,13 +603,13 @@
 :root:not([data-fx="off"]):not([data-bg]) :is(.browser-stage, .panels-grid) {
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--bg-deep) 90%, transparent), color-mix(in srgb, var(--bg-deep) 94%, transparent)),
-    var(--card-texture) left top / 64px 64px repeat var(--bg-deep);
+    var(--card-texture) left top / 128px 128px repeat var(--bg-deep);
   image-rendering: pixelated;
 }
 :root:not([data-fx="off"])[data-theme="oled"]:not([data-bg]) :is(.browser-stage, .panels-grid) {
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--bg-deep) 96%, transparent), color-mix(in srgb, var(--bg-deep) 98%, transparent)),
-    var(--card-texture) left top / 64px 64px repeat var(--bg-deep);
+    var(--card-texture) left top / 128px 128px repeat var(--bg-deep);
 }
 :root:not([data-fx="off"])[data-theme="contraste"] :is(.browser-stage, .panels-grid) {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--frame-tint) 36%, transparent);
@@ -621,14 +621,14 @@
   background:
     var(--card-ornament) right 4px bottom 4px / 24px 24px no-repeat,
     linear-gradient(180deg, color-mix(in srgb, var(--card) 86%, transparent), color-mix(in srgb, var(--card) 82%, transparent)) center / auto no-repeat,
-    var(--card-texture) left top / 64px 64px repeat var(--card);
+    var(--card-texture) left top / 128px 128px repeat var(--card);
   image-rendering: pixelated;
 }
 :root:not([data-fx="off"])[data-theme="oled"] :is(.wv-placeholder, .wv-summary) {
   background:
     var(--card-ornament) right 4px bottom 4px / 24px 24px no-repeat,
     linear-gradient(180deg, color-mix(in srgb, var(--card) 97%, transparent), color-mix(in srgb, var(--card) 96%, transparent)) center / auto no-repeat,
-    var(--card-texture) left top / 64px 64px repeat var(--card);
+    var(--card-texture) left top / 128px 128px repeat var(--card);
 }
 :root:not([data-fx="off"])[data-theme="contraste"] :is(.wv-placeholder, .wv-summary) {
   background: var(--card);
@@ -638,7 +638,7 @@
   --slot-scrim-mid: 66%;
   --slot-scrim-bot: 20%;
   --slot-art: var(--wallpaper-scene, none);
-  --slot-art-size: calc(round(up, calc(100% * var(--art-dpr)), 320px) / var(--art-dpr));
+  --slot-art-size: max(100%, calc(640px / var(--art-dpr)));
   background:
     var(--card-ornament) right 4px bottom 4px / 24px 24px no-repeat,
     linear-gradient(
@@ -648,21 +648,21 @@
       color-mix(in srgb, var(--card) var(--slot-scrim-bot), transparent) 100%
     ) center / auto no-repeat,
     var(--slot-art) center bottom / var(--slot-art-size) auto no-repeat,
-    var(--card-texture) left top / 64px 64px repeat var(--card);
+    var(--card-texture) left top / 128px 128px repeat var(--card);
   image-rendering: pixelated;
 }
 :root:not([data-fx="off"])[data-bg] .wv-summary {
   --slot-art: var(--slot-wide-art);
-  --slot-art-size: calc(round(up, calc(100% * var(--art-dpr)), 320px) / var(--art-dpr));
+  --slot-art-size: 100%;
 }
 :root:not([data-fx="off"])[data-bg] .browser-stage[data-layout="cols"] :is(.wv-placeholder, .wv-summary) {
   --slot-art: var(--slot-tall-art);
-  --slot-art-size: calc(round(up, calc(100% * var(--art-dpr)), 160px) / var(--art-dpr));
+  --slot-art-size: 100%;
 }
 :root:not([data-fx="off"])[data-bg] .browser-stage[data-layout="rows"] :is(.wv-placeholder, .wv-summary),
 :root:not([data-fx="off"])[data-bg] .browser-stage[data-layout="focus"] .wv-slot:not(.grid-featured) .wv-placeholder {
   --slot-art: var(--slot-wide-art);
-  --slot-art-size: calc(round(up, calc(100% * var(--art-dpr)), 320px) / var(--art-dpr));
+  --slot-art-size: 100%;
 }
 :root:not([data-fx="off"])[data-bg-int="sutil"][data-bg] :is(.wv-placeholder, .wv-summary) {
   --slot-scrim-top: 96%;
@@ -713,25 +713,25 @@
   background:
     var(--card-ornament) right 4px bottom 4px / 24px 24px no-repeat,
     linear-gradient(180deg, color-mix(in srgb, var(--card) 86%, transparent), color-mix(in srgb, var(--card) 82%, transparent)) center / auto no-repeat,
-    var(--card-texture) left top / 64px 64px repeat var(--card);
+    var(--card-texture) left top / 128px 128px repeat var(--card);
   image-rendering: pixelated;
 }
 :root:not([data-fx="off"])[data-theme="oled"] .pcard {
   background:
     var(--card-ornament) right 4px bottom 4px / 24px 24px no-repeat,
     linear-gradient(180deg, color-mix(in srgb, var(--card) 97%, transparent), color-mix(in srgb, var(--card) 96%, transparent)) center / auto no-repeat,
-    var(--card-texture) left top / 64px 64px repeat var(--card);
+    var(--card-texture) left top / 128px 128px repeat var(--card);
 }
 :root:not([data-fx="off"])[data-theme="contraste"] .pcard {
   background: var(--card);
 }
 :root:not([data-fx="off"])[data-bg] .pcard {
-  --card-scene-width: calc(round(up, calc(100% * var(--art-dpr)), 320px) / var(--art-dpr));
+  --card-scene-width: max(100%, calc(640px / var(--art-dpr)));
   background:
     var(--card-ornament) right 4px bottom 4px / 24px 24px no-repeat,
     linear-gradient(180deg, var(--card), color-mix(in srgb, var(--card) 58%, transparent) 74%) center / auto no-repeat,
     var(--wallpaper-scene, none) center bottom / var(--card-scene-width) auto no-repeat,
-    var(--card-texture) left top / 64px 64px repeat,
+    var(--card-texture) left top / 128px 128px repeat,
     var(--px-tile, none) left top / 48px 48px repeat var(--card);
   image-rendering: pixelated;
 }
@@ -753,13 +753,13 @@
 :root:not([data-fx="off"]) .automation-settings-body {
   background:
     linear-gradient(115deg, color-mix(in srgb, var(--bg-elev) 92%, transparent) 28%, color-mix(in srgb, var(--bg-elev) 86%, transparent)),
-    var(--settings-surface) left top / 96px 96px repeat var(--bg-elev);
+    var(--settings-surface) left top / 192px 192px repeat var(--bg-elev);
   image-rendering: pixelated;
 }
 :root:not([data-fx="off"])[data-theme="oled"] .automation-settings-body {
   background:
     linear-gradient(115deg, color-mix(in srgb, var(--bg-elev) 96%, transparent) 42%, color-mix(in srgb, var(--bg-elev) 92%, transparent)),
-    var(--settings-surface) left top / 96px 96px repeat var(--bg-elev);
+    var(--settings-surface) left top / 192px 192px repeat var(--bg-elev);
 }
 :root:not([data-fx="off"])[data-theme="contraste"] .automation-settings-body {
   background: var(--bg-elev);

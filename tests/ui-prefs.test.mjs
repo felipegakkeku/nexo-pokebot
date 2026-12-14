@@ -14,13 +14,13 @@ const artworkCss = readFileSync(new URL('../src/electron/pixel-backdrops.css', i
 test('cada tema referencia cena, barra superior, faixa de layouts, texturas, slots e ornamentos em pixel art lossless', () => {
     const fingerprints = new Set();
     const dimensions = {
-        scenes: [320, 180],
-        top: [384, 24],
-        layout: [256, 24],
-        cards: [64, 64],
-        settings: [96, 96],
-        'slots-tall': [160, 220],
-        'slots-wide': [320, 96],
+        scenes: [640, 360],
+        top: [1280, 48],
+        layout: [1280, 48],
+        cards: [128, 128],
+        settings: [192, 192],
+        'slots-tall': [320, 440],
+        'slots-wide': [640, 192],
         ornaments: [24, 24],
     };
     const extraScenes = ['aurora', 'nebulosa', 'crepusculo', 'oceano', 'estrelas'];
