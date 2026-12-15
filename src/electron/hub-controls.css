@@ -29,7 +29,7 @@
   border-color: color-mix(in srgb, var(--red) 30%, var(--border));
 }
 .sl-actions-trigger::after { content: '▾'; }
-.sl-actions-trigger { min-height: 30px; }
+.sl-actions-trigger { min-height: 24px; padding: 2px 8px; }
 .wv-options .sl-compact-actions { display: none; }
 @container wvslot (max-height: 390px) {
   .stage-live .sl-custom-bar { display: contents; }

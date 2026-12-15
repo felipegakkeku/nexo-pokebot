@@ -734,17 +734,6 @@
 
     const STAGE_HTML = `
       <dl class="overview-summary sl-account-summary" aria-label="Resumo da conta"></dl>
-      <div class="sl-custom-bar">
-        <button type="button" class="sl-cb-btn sl-actions-trigger" popovertarget="stage-actions-ACCOUNT" aria-controls="stage-actions-ACCOUNT">Ações do farm</button>
-        <div class="sl-actions-menu" id="stage-actions-ACCOUNT" popover="auto" role="group" aria-label="Ações do farm">
-          <button type="button" class="sl-cb-btn" data-sl-act="restock" title="Repor bolas, poções e revives" autofocus>${IC('cart')}Repor itens</button>
-          <button type="button" class="sl-cb-btn" data-sl-act="center">${IC('hospital')}Ir ao Centro Pokémon</button>
-          <button type="button" class="sl-cb-btn" data-sl-act="prey" title="Rolar ou escolher Prey">${IC('crosshair')}Rolar Prey</button>
-          <button type="button" class="sl-cb-btn" data-sl-opt="swap" aria-pressed="false">${IC('refresh')}Inverter eventos e buffs</button>
-          <button type="button" class="sl-cb-btn" data-sl-opt="stack" aria-pressed="false">${IC('columns')}Usar uma coluna</button>
-          <button type="button" class="sl-cb-btn" data-sl-act="reset-session" title="Zerar sessão do Hub e do jogo, capturas e eventos desta conta">${IC('trash')}Zerar sessão</button>
-        </div>
-      </div>
       <div class="sl-hero">
         <div class="sl-poke">
           <div class="sl-ring"><img class="sl-sprite" alt="" /></div>
@@ -766,7 +755,20 @@
             <div class="sl-kpi"><span class="hero-lbl">Tempo ativo</span><div class="hero-main"><b data-k="activeTime"></b></div></div>
           </div>
           <div class="monitor-charts" data-k="charts"></div>
-          <div class="sl-pvp" hidden></div>
+          <div class="sl-hero-foot">
+            <div class="sl-pvp" hidden></div>
+            <div class="sl-custom-bar">
+              <button type="button" class="sl-cb-btn sl-actions-trigger" popovertarget="stage-actions-ACCOUNT" aria-controls="stage-actions-ACCOUNT">Ações do farm</button>
+              <div class="sl-actions-menu" id="stage-actions-ACCOUNT" popover="auto" role="group" aria-label="Ações do farm">
+                <button type="button" class="sl-cb-btn" data-sl-act="restock" title="Repor bolas, poções e revives" autofocus>${IC('cart')}Repor itens</button>
+                <button type="button" class="sl-cb-btn" data-sl-act="center">${IC('hospital')}Ir ao Centro Pokémon</button>
+                <button type="button" class="sl-cb-btn" data-sl-act="prey" title="Rolar ou escolher Prey">${IC('crosshair')}Rolar Prey</button>
+                <button type="button" class="sl-cb-btn" data-sl-opt="swap" aria-pressed="false">${IC('refresh')}Inverter eventos e buffs</button>
+                <button type="button" class="sl-cb-btn" data-sl-opt="stack" aria-pressed="false">${IC('columns')}Usar uma coluna</button>
+                <button type="button" class="sl-cb-btn" data-sl-act="reset-session" title="Zerar sessão do Hub e do jogo, capturas e eventos desta conta">${IC('trash')}Zerar sessão</button>
+              </div>
+            </div>
+          </div>
           <div class="sl-meta-strip" data-k="metaStrip"></div>
         </div>
       </div>
@@ -996,13 +998,16 @@
                 if (slPvpBox.dataset.sig !== slPvpSig) {
                     slPvpBox.dataset.sig = slPvpSig;
                     const score = slPvpMon?.games > 0
-                        ? `<span class="pvp-score"><span class="pvp-w" aria-label="vitórias">✓ ${fmtNum(slPvpMon.wins)}</span> <span class="pvp-l" aria-label="derrotas">✗ ${fmtNum(slPvpMon.losses)}</span></span>`
+                        ? `<span class="pvp-score" title="${fmtNum(slPvpMon.wins)} vitórias / ${fmtNum(slPvpMon.losses)} derrotas"><span class="pvp-w" aria-label="vitórias">${fmtNum(slPvpMon.wins)}</span><span class="pvp-l" aria-label="derrotas">${fmtNum(slPvpMon.losses)}</span></span>`
                         : '';
                     const pill = slPvpQueued
-                        ? '<span class="pvp-pill on">Na fila</span>'
-                        : (slPvpQueueCfg ? '<span class="pvp-pill wait">Aguardando</span>' : '<span class="pvp-pill off">Fora da fila</span>');
+                        ? '<span class="pvp-pill on" title="Na fila"><span class="sr-only">Na fila</span></span>'
+                        : (slPvpQueueCfg
+                            ? '<span class="pvp-pill wait" title="Aguardando fila"><span class="sr-only">Aguardando</span></span>'
+                            : '<span class="pvp-pill off" title="Fora da fila"><span class="sr-only">Fora da fila</span></span>');
                     const rankBadge = window.nexoIcons?.rankBadge?.(slPvpMon?.rankLabel) || (slPvpMon?.rankLabel ? `<b class="pvp-rank" data-liga="${String(slPvpMon.rankLabel).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '')}">${escapeHtml(slPvpMon.rankLabel)}</b>` : '');
-                    slPvpBox.innerHTML = `<div class="wv-sum-pvp" data-monitor-block="pvp"><span class="pvp-ttl" title="PvP">${IC('swords')}</span>${rankBadge}${slPvpPr > 0 ? `<b class="pvp-pr">${fmtNum(slPvpPr)} PR</b>` : ''}${score}${pill}<button type="button" class="wv-pvp-hide" data-monitor-hide="pvp" title="Ocultar barra de PvP (reative em Exibir)" aria-label="Ocultar barra de PvP">×</button></div>`;
+                    const leadIco = rankBadge || `<span class="pvp-ttl" title="PvP">${IC('swords')}</span>`;
+                    slPvpBox.innerHTML = `<div class="wv-sum-pvp" data-monitor-block="pvp">${leadIco}${slPvpPr > 0 ? `<b class="pvp-pr">${fmtNum(slPvpPr)} PR</b>` : ''}${score}${pill}<button type="button" class="wv-pvp-hide" data-monitor-hide="pvp" title="Ocultar barra de PvP (reative em Exibir)" aria-label="Ocultar barra de PvP">×</button></div>`;
                 }
             }
         }
@@ -3494,7 +3499,7 @@
             if (!extra) {
                 extra = document.createElement('div');
                 extra.className = 'pcard-extra';
-                extra.innerHTML = '<div class="pcard-sec-title">Buffs das lives</div><div class="pcard-buffs"></div><div class="pcard-sec-title">Eventos recentes</div><ul class="pcard-events" aria-label="Eventos recentes"></ul>';
+                extra.innerHTML = '<div class="pcard-sec-title">Eventos recentes</div><ul class="pcard-events" aria-label="Eventos recentes"></ul>';
                 card.querySelector('.pcard-actions')?.after(extra);
                 const panelBtn = card.querySelector('[data-pc-act="panel"]');
                 if (panelBtn && !panelBtn.dataset.icon) { panelBtn.dataset.icon = 'panel'; window.nexoIcons?.hydrate(card); }
@@ -3523,10 +3528,13 @@
                 }
             }
             const buffs = hiddenSections.includes('buffs') ? '' : flatBuffsHtml(acc, { mini: true });
-            const bbox = extra.querySelector('.pcard-buffs');
-            if (bbox.dataset.sig !== buffs) {
-                bbox.dataset.sig = buffs;
-                bbox.innerHTML = buffs;
+            const bbox = card.querySelector('.pcard-buffs');
+            if (bbox) {
+                if (bbox.hidden === Boolean(buffs)) bbox.hidden = !buffs;
+                if (bbox.dataset.sig !== buffs) {
+                    bbox.dataset.sig = buffs;
+                    bbox.innerHTML = buffs;
+                }
             }
             const evs = recentEvents(acc, 6);
             const ul = extra.querySelector('.pcard-events');
@@ -3954,14 +3962,17 @@
                 const recent = (pvpMon?.recent || []).map((win) => win ? 'Vitória' : 'Derrota').join(', ');
                 const net = Number(pvpMon?.netPr || 0);
                 const score = pvpMon?.games > 0
-                    ? `<span class="pvp-score" title="${recent ? `Últimas partidas: ${recent}. ` : ''}Saldo: ${net >= 0 ? '+' : ''}${Math.round(net)} PR"><span class="pvp-w" aria-label="vitórias">✓ ${fmtNum(pvpMon.wins)}</span> <span class="pvp-l" aria-label="derrotas">✗ ${fmtNum(pvpMon.losses)}</span></span>`
+                    ? `<span class="pvp-score" title="${recent ? `Últimas partidas: ${recent}. ` : ''}Saldo: ${net >= 0 ? '+' : ''}${Math.round(net)} PR"><span class="pvp-w" aria-label="vitórias">${fmtNum(pvpMon.wins)}</span><span class="pvp-l" aria-label="derrotas">${fmtNum(pvpMon.losses)}</span></span>`
                     : '';
                 const pill = pvpQueued
-                    ? '<span class="pvp-pill on">Na fila</span>'
-                    : (pvpQueueCfg ? '<span class="pvp-pill wait">Aguardando</span>' : '<span class="pvp-pill off">Fora da fila</span>');
+                    ? '<span class="pvp-pill on" title="Na fila"><span class="sr-only">Na fila</span></span>'
+                    : (pvpQueueCfg
+                        ? '<span class="pvp-pill wait" title="Aguardando fila"><span class="sr-only">Aguardando</span></span>'
+                        : '<span class="pvp-pill off" title="Fora da fila"><span class="sr-only">Fora da fila</span></span>');
                 const rankBadge = window.nexoIcons?.rankBadge?.(pvpMon?.rankLabel) || (pvpMon?.rankLabel ? `<b class="pvp-rank" data-liga="${String(pvpMon.rankLabel).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '')}">${escapeHtml(pvpMon.rankLabel)}</b>` : '');
+                const leadIco = rankBadge || `<span class="pvp-ttl" title="PvP">${IC('swords')}</span>`;
                 pvpHtml = `<div class="wv-sum-pvp" data-monitor-block="pvp">
-                  <span class="pvp-ttl" title="PvP">${IC('swords')}</span>${rankBadge}${pvpPr > 0 ? `<b class="pvp-pr">${fmtNum(pvpPr)} PR</b>` : ''}${score}${pill}<button type="button" class="wv-pvp-hide" data-monitor-hide="pvp" title="Ocultar barra de PvP (reative em Exibir)" aria-label="Ocultar barra de PvP">×</button>
+                  ${leadIco}${pvpPr > 0 ? `<b class="pvp-pr">${fmtNum(pvpPr)} PR</b>` : ''}${score}${pill}<button type="button" class="wv-pvp-hide" data-monitor-hide="pvp" title="Ocultar barra de PvP (reative em Exibir)" aria-label="Ocultar barra de PvP">×</button>
                 </div>`;
             }
 

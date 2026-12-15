@@ -1112,7 +1112,7 @@
         } else {
             shape = `<path fill="${d}" d="M2 2h12v7l-6 5-6-5z"/><path fill="${m}" d="M3 3h10v5l-5 4-5-4z"/><path fill="${h}" d="M5 5h6v2l-3 3-3-3z"/><path fill="${g}" d="M7 5h2v2H7z"/>`;
         }
-        const svg = `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">${shape}</svg>`;
+        const svg = `<svg width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">${shape}</svg>`;
         return `<b class="pvp-rank pvp-rank-ico" data-liga="${liga}" title="${esc(label)}">${svg}<span class="sr-only">${esc(label)}</span></b>`;
     }
 
