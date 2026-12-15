@@ -112,7 +112,7 @@ test('metrics-format: normalizeAccountMetrics aplica fallbacks canonicos consist
     assert.equal(explicitZero.secPerKill, 1.5);
 });
 
-test('icons.js: 100% de paridade entre P e PXI_SRC (66 icones 12x12) e entre PXPAL e HZ (24 horizontes)', () => {
+test('icons.js: 100% de paridade entre P e PXI_SRC (66 icones 10x10) e entre PXPAL e HZ (24 horizontes)', () => {
     // Extrai os blocos P, PXI_SRC, PXPAL e HZ diretamente para validar paridade 100%
     const extractBlock = (name) => {
         const re = new RegExp(`const\\s+${name}\\s*=\\s*(\\{[\\s\\S]*?\\n\\s*\\});`);
@@ -133,10 +133,10 @@ test('icons.js: 100% de paridade entre P e PXI_SRC (66 icones 12x12) e entre PXP
 
     for (const [name, mask] of Object.entries(PXI_SRC)) {
         const rows = mask.split(/\s+/).filter(Boolean);
-        assert.equal(rows.length, 12, `mascara pixel ${name} deve ter 12 linhas`);
+        assert.equal(rows.length, 10, `mascara pixel ${name} deve ter 10 linhas`);
         for (const row of rows) {
-            assert.equal(row.length, 12, `linha da mascara pixel ${name} deve ter 12 colunas`);
-            assert.match(row, /^[.#]{12}$/, `mascara pixel ${name} usa apenas "." e "#"`);
+            assert.equal(row.length, 10, `linha da mascara pixel ${name} deve ter 10 colunas`);
+            assert.match(row, /^[.#]{10}$/, `mascara pixel ${name} usa apenas "." e "#"`);
         }
     }
 

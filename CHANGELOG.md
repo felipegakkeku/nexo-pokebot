@@ -4,6 +4,13 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.31
+
+- **Visual HD e molduras RPG 9-slice**: todos os 11 temas e 5 cenários extras receberam ilustrações dedicadas em alta resolução (`1344x756` nas cenas de fundo, `1600x112` no panorama unificado da barra superior e `640x880` / `1280x384` nos slots da Grade), molduras RPG 9-slice com luz percorrendo o contorno (`frame-sweep`), detalhes internos nos cartões e destaque da cor da interface no nome `PokeBot`.
+- **Grade, PvP e Exibir em todas as contas**: emblemas em pixel art por elo de PvP no cabeçalho do resumo, barra de buffs em largura completa no rodapé do Pokémon ativo, status de escalação automática de PvP movido para o cartão de equipe em Automação e opção **Aplicar em todas as contas** no menu `Exibir`.
+- **Desempenho e inicialização assíncrona**: abertura da chave DPAPI (`warmMasterKeyAsync`) e carregamento da base de mercado (`loadAsync`) fora do event loop principal, cache compartilhado de perfis do navegador, particionamento de sub-blocos pesados no delta IPC (`lives.channels`, `xpTrainer.availablePokemons`, `gameIntel.pvpMeta.modeFormations`, etc.) e otimizações no loop de render e contenção de pintura CSS.
+- **Automação e estabilidade**: fechamento automático do pop-up de sorteio do mercado no jogo, isolamento por conta reforçado, persistência mais segura no Windows, preferência pela hunt ativa quando o guia está desligado e roteamento de avisos de voto diário do IdleHub pelo canal de voto.
+
 ## 1.0.30
 
 - **11 faixas em pixel art na barra de layouts**: a arte muda com o tema da interface e acompanha o Hub inclusive com papel de parede personalizado.
