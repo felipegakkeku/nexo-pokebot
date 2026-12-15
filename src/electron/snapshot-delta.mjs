@@ -24,6 +24,13 @@ export function hashText(text) {
 
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
+// Blocos compostos que misturam listas grandes e quase estáticas (channels, availablePokemons,
+// modeFormations, tower.ranking, tiers, podiums) com contadores que mudam a cada tique
+// (decayRemainingMs, remainingMs, elapsedMs, activeBonuses). Partir estes contêineres evita
+// reenviar dezenas de KB quando apenas um contador interno muda.
+const SPLIT_TOP_KEYS = new Set(['gameIntel', 'lives', 'xpTrainer', 'collection', 'drops']);
+const SPLIT_GAME_INTEL_KEYS = new Set(['pvpMeta', 'tower', 'raidDetail', 'outlandTier', 'gyms', 'bikesAndHouses', 'bestiary']);
+
 /**
  * Monta o que vai pelo IPC: cada bloco grande que a tela já tem (mesmo hash) vira `{ __same: 1 }`.
  * `gameIntel` é partido em sub-blocos porque é lá que mora a maior parte do peso estático.
@@ -96,10 +103,20 @@ export function shipSnapshots(snapshots, have = {}, { cache } = {}) {
         };
         const out = {};
         for (const [key, value] of Object.entries(snap)) {
-            if (key === 'gameIntel' && isPlainObject(value)) {
+            if (SPLIT_TOP_KEYS.has(key) && isPlainObject(value)) {
                 const sub = {};
-                for (const [subKey, subValue] of Object.entries(value)) sub[subKey] = ship(`gameIntel.${subKey}`, subValue);
-                out.gameIntel = sub;
+                for (const [subKey, subValue] of Object.entries(value)) {
+                    if (key === 'gameIntel' && SPLIT_GAME_INTEL_KEYS.has(subKey) && isPlainObject(subValue)) {
+                        const leaf = {};
+                        for (const [leafKey, leafValue] of Object.entries(subValue)) {
+                            leaf[leafKey] = ship(`gameIntel.${subKey}.${leafKey}`, leafValue);
+                        }
+                        sub[subKey] = leaf;
+                    } else {
+                        sub[subKey] = ship(`${key}.${subKey}`, subValue);
+                    }
+                }
+                out[key] = sub;
             } else {
                 out[key] = ship(key, value);
             }

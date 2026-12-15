@@ -1622,14 +1622,17 @@
         const btn = $('btnBell');
         const list = $('bellList');
         if (!badge || !btn || !list) return;
-        badge.textContent = total > 9 ? '9+' : String(total);
+        const badgeText = total > 9 ? '9+' : String(total);
+        if (badge.textContent !== badgeText) badge.textContent = badgeText;
         badge.classList.toggle('hidden', total === 0);
         btn.classList.toggle('has-alerts', total > 0);
         btn.classList.toggle('danger', bellItems.some((i) => i.sev === 'danger'));
         const parts = [need ? `${need} pendência${need > 1 ? 's' : ''}` : '', unread ? `${unread} notificaç${unread > 1 ? 'ões novas' : 'ão nova'}` : ''].filter(Boolean);
         const summary = parts.length ? parts.join(' e ') : 'nada pendente';
-        btn.setAttribute('aria-label', `Notificações: ${summary}`);
-        btn.title = `Notificações (tecla B): ${summary}`;
+        const ariaLabel = `Notificações: ${summary}`;
+        const titleLabel = `Notificações (tecla B): ${summary}`;
+        if (btn.getAttribute('aria-label') !== ariaLabel) btn.setAttribute('aria-label', ariaLabel);
+        if (btn.title !== titleLabel) btn.title = titleLabel;
         renderAccBadges();
 
         const open = !$('bellPopover')?.classList.contains('hidden');
@@ -3367,7 +3370,7 @@
     let lastAriaPass = 0;
     function ensureAria(force = false) {
         const now = Date.now();
-        if (!force && now - lastAriaPass < 3000) return;
+        if (!force && now - lastAriaPass < 10_000) return;
         lastAriaPass = now;
         document.querySelectorAll('button:not([aria-label])').forEach((b) => {
             if (b.textContent.trim()) return;
@@ -4074,7 +4077,7 @@
         if (name && name.textContent !== label) name.textContent = label;
     }
     function afterRender() {
-        queueCompactCards();
+        if (viewMode === 'split' || viewMode === 'panel-only' || POPOUT) queueCompactCards();
         // Com o painel de desempenho aberto (Ctrl+Shift+D) cada parte é cronometrada; fechado, é chamada direta.
         const T = window.nexoPerfStage || ((_name, fn) => fn());
         T('sampleHistory', sampleHistory);

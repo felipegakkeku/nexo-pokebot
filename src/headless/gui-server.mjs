@@ -2847,6 +2847,10 @@ function scheduleDerivedRefreshPump() {
     derivedRefreshTimer = setTimeout(pumpDerivedRefresh, DERIVED_REFRESH_GAP_MS);
     derivedRefreshTimer.unref?.();
 }
+const BROWSER_PROFILES_TTL_MS = 300_000;
+const browserProfilesSharedCache = new Map();
+const browserProfilesRefreshing = new Set();
+
 function enqueueDerivedRefresh(job) {
     derivedRefreshQueue.push(job);
     scheduleDerivedRefreshPump();
@@ -2905,31 +2909,44 @@ export function createHeadlessController(options = {}) {
                 ...discoverBrowserUserDataDirs({ cwd, homeDir: homedir() }),
             ]),
         ]);
-    let browserProfilesCache = null;
-    let browserProfilesCacheAt = 0;
-    const BROWSER_PROFILES_TTL_MS = 60_000;
     const getAvailableBrowserProfiles = ({ force = false } = {}) => {
         if (!allowBrowserProfiles || installedBrowsers.length === 0) return [];
-        if (!force && browserProfilesCache && nowFn() - browserProfilesCacheAt < BROWSER_PROFILES_TTL_MS) {
-            return browserProfilesCache;
+        const cacheKey = `${usePrefixedProfileIds ? '1' : '0'}|${installedBrowsers.map((b) => b.exe).join('|')}|${Array.isArray(options.browserUserDataRoots) ? options.browserUserDataRoots.join('|') : 'auto'}`;
+        const hit = browserProfilesSharedCache.get(cacheKey);
+        const now = nowFn();
+        if (!force && hit && now - hit.at < BROWSER_PROFILES_TTL_MS) {
+            return hit.list;
         }
-        const roots = getBrowserUserDataRoots();
-        const out = [];
-        for (const br of installedBrowsers) {
-            const profs = listExistingBrowserProfiles(br.exe, roots);
-            for (const p of profs) {
-                out.push({
-                    ...p,
-                    browser: br.key,
-                    browserLabel: br.label,
-                    exe: br.exe,
-                    id: usePrefixedProfileIds ? `${br.key}:${p.name}` : p.name,
+        const computeProfiles = () => {
+            const roots = getBrowserUserDataRoots();
+            const out = [];
+            for (const br of installedBrowsers) {
+                const profs = listExistingBrowserProfiles(br.exe, roots);
+                for (const p of profs) {
+                    out.push({
+                        ...p,
+                        browser: br.key,
+                        browserLabel: br.label,
+                        exe: br.exe,
+                        id: usePrefixedProfileIds ? `${br.key}:${p.name}` : p.name,
+                    });
+                }
+            }
+            browserProfilesSharedCache.set(cacheKey, { list: out, at: nowFn() });
+            return out;
+        };
+        if (!force && hit) {
+            if (!browserProfilesRefreshing.has(cacheKey)) {
+                browserProfilesRefreshing.add(cacheKey);
+                enqueueDerivedRefresh(() => {
+                    try { computeProfiles(); } catch { /* mantem cache anterior */ } finally {
+                        browserProfilesRefreshing.delete(cacheKey);
+                    }
                 });
             }
+            return hit.list;
         }
-        browserProfilesCache = out;
-        browserProfilesCacheAt = nowFn();
-        return out;
+        return computeProfiles();
     };
     const savedConfig = loadSavedConfig(configPath);
     let config = buildConfig({}, savedConfig, options.initialConfig, options.isolatedAccount);
@@ -8766,18 +8783,18 @@ export function createHeadlessController(options = {}) {
         };
     };
 
-    const DERIVED_MEMO_TTL_MS = 8_000;
+    const DERIVED_MEMO_TTL_MS = 60_000;
     const derivedMemo = new Map();
     const derivedPending = new Set();
-    // `background`: sugestões caras (time PvP, formações, raid) que mudam devagar. Com um valor anterior
-    // na mão, o snapshot devolve esse valor na hora e o recálculo roda depois, um por vez na fila
-    // compartilhada entre as contas, em vez de travar o snapshot por dezenas de ms a cada captura ou TTL.
-    // A primeira montagem (sem valor anterior) continua síncrona.
-    const memoDerived = (name, sig, compute, { background = false } = {}) => {
+    const allowColdBackground = !process.env.NODE_TEST_CONTEXT && options.syncDerived !== true;
+    // `background`: sugestões caras (time PvP, formações, raid, ginásio) que mudam devagar.
+    // Quando há valor anterior ou fallback seguro (fora dos testes), o snapshot devolve na hora
+    // e o recálculo roda em fila compartilhada entre as contas, sem travar o event loop principal.
+    const memoDerived = (name, sig, compute, { background = false, fallback } = {}) => {
         const t = nowFn();
         const hit = derivedMemo.get(name);
         if (hit && hit.sig === sig && t - hit.at < DERIVED_MEMO_TTL_MS) return hit.value;
-        if (hit && background) {
+        if (background && (hit || (allowColdBackground && fallback !== undefined))) {
             if (!derivedPending.has(name)) {
                 derivedPending.add(name);
                 enqueueDerivedRefresh(() => {
@@ -8788,7 +8805,7 @@ export function createHeadlessController(options = {}) {
                     }
                 });
             }
-            return hit.value;
+            return hit ? hit.value : fallback;
         }
         const value = compute();
         derivedMemo.set(name, { sig, at: t, value });
@@ -8823,7 +8840,25 @@ export function createHeadlessController(options = {}) {
         const now = nowFn();
         const state = merger.getState();
         const currentSlug = state?.huntSlug || tracker.lastHuntSlug || null;
-        const active = (state?.pokemons || []).find((p) => p && p.id === state?.activeId) || null;
+        const allPokemons = Array.isArray(state?.pokemons) ? state.pokemons : [];
+        const trainerQueueIds = (config.trainerQueue || []).length
+            ? new Set((config.trainerQueue || []).map((q) => String(q?.pokemonId)))
+            : null;
+        let active = null;
+        let starterPoke = null;
+        const teamPokes = [];
+        const trainerSigParts = [];
+        for (let i = 0; i < allPokemons.length; i++) {
+            const p = allPokemons[i];
+            if (!p) continue;
+            if (!active && p.id === state?.activeId) active = p;
+            if (!starterPoke && p.starter === true) starterPoke = p;
+            if (p.slot != null) teamPokes.push(p);
+            if (p.id != null && (p.slot != null || (trainerQueueIds && trainerQueueIds.has(String(p.id))))) {
+                trainerSigParts.push(`${p.id}:${p.slot ?? ''}:${p.level ?? p.nivel ?? 1}:${p.speciesId ?? 0}:${p.heldItemId ?? 0}`);
+            }
+        }
+        const trainerPokeSig = trainerSigParts.join(',');
         const uptimeMs = stats.startedAt ? Math.max(0, now - stats.startedAt) : 0;
         const uptimeSec = Math.floor(uptimeMs / 1000);
         const hours = uptimeMs > 1000 ? uptimeMs / 3_600_000 : 0;
@@ -9009,13 +9044,9 @@ export function createHeadlessController(options = {}) {
             },
         };
 
-        const trainerPokeSig = (state?.pokemons || [])
-            .filter((p) => p && p.id != null && (p.slot != null || (config.trainerQueue || []).some((q) => String(q?.pokemonId) === String(p.id))))
-            .map((p) => `${p.id}:${p.slot ?? ''}:${p.level ?? p.nivel ?? 1}:${p.speciesId ?? 0}:${p.heldItemId ?? 0}`)
-            .join(',');
         const xpTrainerPlan = memoDerived(
             'xpTrainerPlan',
-            `${(state?.pokemons || []).length}|${state?.activeId ?? ''}|${trainerPokeSig}|${config.trainerEnabled ? 1 : 0}|${config.trainerUseTeamSlots ? 1 : 0}|${config.trainerTeamPullCollection ? 1 : 0}|${config.trainerTeamTargetLevel}|${config.trainerAutoEvolve ? 1 : 0}|${config.trainerMode}|${config.trainerStepLevels}|${JSON.stringify(config.trainerQueue || [])}|${(state?.casa?.lista || []).length}|${Number(state?.items?.[XP_SHARE_HELD_ID] || 0)}`,
+            `${allPokemons.length}|${state?.activeId ?? ''}|${trainerPokeSig}|${config.trainerEnabled ? 1 : 0}|${config.trainerUseTeamSlots ? 1 : 0}|${config.trainerTeamPullCollection ? 1 : 0}|${config.trainerTeamTargetLevel}|${config.trainerAutoEvolve ? 1 : 0}|${config.trainerMode}|${config.trainerStepLevels}|${JSON.stringify(config.trainerQueue || [])}|${(state?.casa?.lista || []).length}|${Number(state?.items?.[XP_SHARE_HELD_ID] || 0)}`,
             () => evaluateTrainerPlan({
                 state,
                 config: { ...config, trainerEnabled: false },
@@ -9030,8 +9061,8 @@ export function createHeadlessController(options = {}) {
             ? []
             : memoDerived(
                 'availablePokemons',
-                `${(state?.pokemons || []).length}|${state?.activeId ?? ''}|${advisorSpecies?.size || 0}|${xpTrainerPlan.summary.queue.map((q) => `${q.pokemonId}:${q.inHouse ? 1 : 0}`).join(',')}|${Object.keys(catalog.pokemonNames || {}).length}`,
-                () => (state?.pokemons || [])
+                `${allPokemons.length}|${state?.activeId ?? ''}|${advisorSpecies?.size || 0}|${xpTrainerPlan.summary.queue.map((q) => `${q.pokemonId}:${q.inHouse ? 1 : 0}`).join(',')}|${Object.keys(catalog.pokemonNames || {}).length}`,
+                () => allPokemons
                     .filter((p) => p && p.id != null)
                     .map((p) => {
                         const spId = Number(p.speciesId || 0) || null;
@@ -9060,7 +9091,7 @@ export function createHeadlessController(options = {}) {
                         || (b.level - a.level)
                         || a.name.localeCompare(b.name))
                     .slice(0, 150),
-                { background: true },
+                { background: true, fallback: [] },
             );
 
         const pendingByRule = sniperPendingQtyByRule();
@@ -9076,8 +9107,8 @@ export function createHeadlessController(options = {}) {
             return { ...r, currentMinPrice, avgPrice, pendingQty: pendingByRule.get(r.id) || 0 };
         });
 
-        const marketSpeciesList = getMemoizedMarketSpecies(state);
-        const catalogVersion = `${(catalog.marketItems || []).length}:${marketSpeciesList.length}`;
+        const marketSpeciesList = includeCatalogs ? getMemoizedMarketSpecies(state) : null;
+        const catalogVersion = `${(catalog.marketItems || []).length}:${marketSpeciesList ? marketSpeciesList.length : Object.keys(catalog.pokemonNames || {}).length}`;
 
         // Intel de jogo consolidada (Fase 1)
         const seasonalWin = getSeasonalTypeWindow(serverNowSnap);
@@ -9111,7 +9142,7 @@ export function createHeadlessController(options = {}) {
         const killsPerMinSnap = mins > 0 ? stats.kills / mins : 0;
         const { bestiarySpecies, bestiaryPctTotal } = memoDerived(
             'bestiary',
-            `${Object.keys(bestiaryRaw).length}|${stats.kills}|${Math.round(killsPerMinSnap * 10)}`,
+            `${Object.keys(bestiaryRaw).length}|${Math.floor(stats.kills / 10)}|${Math.round(killsPerMinSnap)}`,
             () => {
                 let pctTotal = 0;
                 const species = [];
@@ -9132,6 +9163,7 @@ export function createHeadlessController(options = {}) {
                 });
                 return { bestiarySpecies: species, bestiaryPctTotal: pctTotal };
             },
+            { background: true, fallback: { bestiarySpecies: [], bestiaryPctTotal: 0 } },
         );
 
         const bossRotation = lite ? null : buildBossRotation(state, serverNowSnap);
@@ -9219,15 +9251,15 @@ export function createHeadlessController(options = {}) {
             ? []
             : memoDerived(
                 'evolutionDexReady',
-                `${(state?.pokemons || []).length}|${Object.keys(state?.pokedex || {}).length}|${Object.keys(state?.items || {}).length}`,
+                `${allPokemons.length}|${Object.keys(state?.pokedex || {}).length}|${Object.keys(state?.items || {}).length}`,
                 () => buildEvolutionReadyList(state),
+                { background: true, fallback: [] },
             );
 
-        const teamPokes = (state?.pokemons || []).filter((p) => p && p.slot != null);
         // Sugestões derivadas da lista inteira de Pokémon (time PvP, formações, raid): ~35 ms com 3000
         // Pokémon e mudam devagar. Recalcula quando muda o tamanho da lista, a equipe (id/slot/nível),
         // o nível do treinador ou o catálogo, ou depois do TTL (o HP muda a cada tique, não serve de chave).
-        const derivedSig = `${(state?.pokemons || []).length}|${trainerLevel}|${advisorSpecies?.byId?.size || 0}|`
+        const derivedSig = `${allPokemons.length}|${trainerLevel}|${advisorSpecies?.byId?.size || 0}|`
             + teamPokes.map((p) => `${p.id}:${p.slot}:${p.level ?? p.nivel}`).join(',');
         const gymSource = {
             podiums: Array.isArray(gymPodiums) ? gymPodiums : [],
@@ -9240,6 +9272,7 @@ export function createHeadlessController(options = {}) {
                 'gymRec',
                 `${derivedSig}|${Array.isArray(gymPodiums) ? gymPodiums.length : 0}|${gymCooldownAt || 0}|${Math.floor(serverNowSnap / 15_000)}`,
                 () => recommendBestGymForTeam(teamPokes, gymSource, advisorSpecies?.byId, serverNowSnap),
+                { background: true, fallback: null },
             );
 
         const pvpTeam = lite
@@ -9319,7 +9352,7 @@ export function createHeadlessController(options = {}) {
             },
         );
 
-        const liveSnap = lite ? null : (liveBridge.getLivesSnapshot?.() || null);
+        const liveSnap = liveBridge.getLivesSnapshot?.() || null;
         const probGuide = lite
             ? null
             : computeAccountProbGuide({
@@ -9341,7 +9374,7 @@ export function createHeadlessController(options = {}) {
         const sacCanClaim = Number(state?.automation?.sacrificio?.pts || 0) >= 50;
         const affCanClaim = Boolean(state?.afiliado?.pendente || Number(state?.afiliado?.saldo || state?.afiliado?.gold || 0) > 0);
 
-        const teamBuilderSnap = (!lite && state) ? memoDerived('teamBuilder', derivedSig, () => computeTeamBuilderPlan(state), { background: true }) : null;
+        const teamBuilderSnap = (!lite && state) ? memoDerived('teamBuilder', derivedSig, () => computeTeamBuilderPlan(state), { background: true, fallback: null }) : null;
         const probAlerts = [];
         const termsPending = accountTermsVersion !== undefined && accountTermsVersion !== TERMOS_VERSAO_ATUAL;
         if (termsPending) {
@@ -9549,7 +9582,6 @@ export function createHeadlessController(options = {}) {
             history: undefined,
         };
 
-        const starterPoke = (Array.isArray(state?.pokemons) ? state.pokemons : []).find((p) => p && p.starter === true) || null;
         const starterProgress = starterPoke ? (() => {
             const kills = Math.max(0, Math.floor(Number(starterPoke.abatesInicial) || 0));
             const ao2Ready = kills >= 150_000;
@@ -9693,9 +9725,9 @@ export function createHeadlessController(options = {}) {
                     rankIntel: pvpRankIntel,
                     monitor: pvpMonitorIntel,
                     modeFormations: {
-                        ginasio: memoDerived('pvpGinasio', derivedSig, () => buildPvpFormationForMode(state, 'ginasio', advisorSpecies?.byId), { background: true }),
-                        guerra: memoDerived('pvpGuerra', derivedSig, () => buildPvpFormationForMode(state, 'guerra', advisorSpecies?.byId), { background: true }),
-                        padrao: memoDerived('pvpPadrao', derivedSig, () => buildPvpFormationForMode(state, 'padrao', advisorSpecies?.byId), { background: true }),
+                        ginasio: memoDerived('pvpGinasio', derivedSig, () => buildPvpFormationForMode(state, 'ginasio', advisorSpecies?.byId), { background: true, fallback: null }),
+                        guerra: memoDerived('pvpGuerra', derivedSig, () => buildPvpFormationForMode(state, 'guerra', advisorSpecies?.byId), { background: true, fallback: null }),
+                        padrao: memoDerived('pvpPadrao', derivedSig, () => buildPvpFormationForMode(state, 'padrao', advisorSpecies?.byId), { background: true, fallback: null }),
                     },
                     lastTreinoResult,
                     guildBoostPct,
@@ -9709,7 +9741,7 @@ export function createHeadlessController(options = {}) {
                     confirmedIds: raidRaw?.eu?.equipeIds ?? [],
                     teamDeadline: raidRaw?.edicao?.equipeAte ?? null,
                     suggestedTeam: memoDerived('raidTeam', `${derivedSig}|${config.raidPinnedIds.join(',')}`, () =>
-                        selectBestRaidTeam(state?.pokemons || [], advisorSpecies?.byId, 5, config.raidPinnedIds), { background: true }),
+                        selectBestRaidTeam(allPokemons, advisorSpecies?.byId, 5, config.raidPinnedIds), { background: true, fallback: [] }),
                 },
                 guildRaid: computeGuildRaidIntel((guildRaidState || state?.guild) ? { ...(state?.guild || {}), ...(guildRaidState || {}) } : null, serverNowSnap),
                 ownListings: ownListingsIntel,
@@ -9936,7 +9968,7 @@ export function createHeadlessController(options = {}) {
                 potionIds: Array.isArray(state?.automation?.potionIds) ? state.automation.potionIds.map(Number) : [],
                 hpLimiar: Number(state?.automation?.hpLimiar || 0),
             },
-            lives: liveBridge.getLivesSnapshot(),
+            lives: liveSnap,
             vote: (() => {
                 const remMs = getVoteRemainingMs(now);
                 return {

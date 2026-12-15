@@ -3052,6 +3052,23 @@ function renderConfigModePreview() {
     box.replaceChildren(frag);
 }
 
+const slotDomCache = new Map();
+function getSlotDom(acc) {
+    let refs = slotDomCache.get(acc);
+    if (!refs || (refs.tabBtn && !refs.tabBtn.isConnected)) {
+        refs = {
+            tabBtn: document.querySelector(`.acc-tab[data-acc="${acc}"]`),
+            primary: document.querySelector(`[data-slot-act="primary"][data-slot="${acc}"]`),
+            game: document.querySelector(`[data-slot-act="game"][data-slot="${acc}"]`),
+            reloadBtn: document.querySelector(`[data-slot-act="reload"][data-slot="${acc}"]`),
+            scaleBtn: document.querySelector(`[data-slot-act="scale"][data-slot="${acc}"]`),
+            openGame: $(`wv-ph-${acc}`)?.querySelector('.wv-open-game') || null,
+        };
+        slotDomCache.set(acc, refs);
+    }
+    return refs;
+}
+
 function renderTopTabsAndSlots() {
     applyAccountTabOrder();
     if (viewMode === 'grid' && accSortMode !== 'manual' && !$('browserStage')?.classList.contains('dragging')) {
@@ -3071,7 +3088,8 @@ function renderTopTabsAndSlots() {
         renderWebviewStatus(acc);
         const warns = Array.isArray(s?.modeWarnings) ? s.modeWarnings : [];
 
-        const tabBtn = document.querySelector(`.acc-tab[data-acc="${acc}"]`);
+        const slotDom = getSlotDom(acc);
+        const tabBtn = slotDom.tabBtn;
         if (tabBtn) {
             tabBtn.classList.toggle('has-mode-warn', warns.length > 0);
             const t = (label) => window.nexoI18n?.t(label) || label;
@@ -3110,8 +3128,8 @@ function renderTopTabsAndSlots() {
 
         const connection = !isEmbedded ? accountConnectionAction(s) : null;
         const running = RUNNING_STATUSES.includes(status);
-        const primary = document.querySelector(`[data-slot-act="primary"][data-slot="${acc}"]`);
-        const game = document.querySelector(`[data-slot-act="game"][data-slot="${acc}"]`);
+        const primary = slotDom.primary;
+        const game = slotDom.game;
         const action = isEmbedded ? 'eco' : (connection?.action || (running ? 'game' : 'start'));
         if (primary) {
             if (primary.dataset.accountAction !== action) primary.dataset.accountAction = action;
@@ -3126,9 +3144,9 @@ function renderTopTabsAndSlots() {
         }
         const gameHidden = isEmbedded || action === 'game';
         if (game && game.hidden !== gameHidden) game.hidden = gameHidden;
-        const reloadBtn = document.querySelector(`[data-slot-act="reload"][data-slot="${acc}"]`);
+        const reloadBtn = slotDom.reloadBtn;
         if (reloadBtn && reloadBtn.hidden !== !isEmbedded) reloadBtn.hidden = !isEmbedded;
-        const scaleBtn = document.querySelector(`[data-slot-act="scale"][data-slot="${acc}"]`);
+        const scaleBtn = slotDom.scaleBtn;
         if (scaleBtn) {
             if (scaleBtn.hidden !== !isEmbedded) scaleBtn.hidden = !isEmbedded;
             const sc = window.nexoWvZoom.getScale();
@@ -3137,7 +3155,7 @@ function renderTopTabsAndSlots() {
         }
 
         if (!isEmbedded) {
-            const openGame = $(`wv-ph-${acc}`)?.querySelector('.wv-open-game');
+            const openGame = slotDom.openGame;
             if (openGame) {
                 const nextAct = connection?.action || 'game';
                 if (openGame.dataset.accountAction !== nextAct) openGame.dataset.accountAction = nextAct;
@@ -7945,8 +7963,9 @@ function snapshotsHave(prev) {
         if (!hashes || typeof hashes !== 'object') continue;
         const known = {};
         for (const [path, hash] of Object.entries(hashes)) {
-            const [top, sub] = path.split('.');
-            const block = sub ? snap[top]?.[sub] : snap[top];
+            const parts = path.split('.');
+            let block = snap;
+            for (let i = 0; i < parts.length && block != null; i++) block = block[parts[i]];
             if (block !== undefined) known[path] = hash; // só afirma o que de fato guarda
         }
         have[acc] = known;
@@ -7955,18 +7974,20 @@ function snapshotsHave(prev) {
 }
 function hydrateSnapshots(prev, next) {
     const isSame = (value) => value !== null && typeof value === 'object' && value.__same === 1;
-    for (const [acc, snap] of Object.entries(next || {})) {
-        if (!snap || typeof snap !== 'object') continue;
-        const old = prev?.[acc];
-        for (const [key, value] of Object.entries(snap)) {
+    const isPlain = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+    const hydrateLevel = (oldObj, nextObj, depth) => {
+        for (const [key, value] of Object.entries(nextObj)) {
+            if (key === '__h') continue;
             if (isSame(value)) {
-                snap[key] = old?.[key];
-            } else if (key === 'gameIntel' && value && typeof value === 'object') {
-                for (const [subKey, subValue] of Object.entries(value)) {
-                    if (isSame(subValue)) value[subKey] = old?.gameIntel?.[subKey];
-                }
+                nextObj[key] = oldObj?.[key];
+            } else if (depth < 2 && isPlain(value)) {
+                hydrateLevel(oldObj?.[key], value, depth + 1);
             }
         }
+    };
+    for (const [acc, snap] of Object.entries(next || {})) {
+        if (!isPlain(snap)) continue;
+        hydrateLevel(prev?.[acc], snap, 0);
     }
     return next;
 }

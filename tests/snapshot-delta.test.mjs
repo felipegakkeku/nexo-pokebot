@@ -83,3 +83,40 @@ test('perf-meter: recordShipped alimenta o p95 do tamanho enviado e o tamanho ch
         sampler.stop();
     }
 });
+
+test('shipSnapshots: parte contêineres compostos (lives, xpTrainer, gameIntel.pvpMeta) para isolar contadores voláteis', () => {
+    const channels = big('channel', 80);
+    const availablePokemons = big('poke', 100);
+    const modeFormations = { ginasio: big('gym', 40), guerra: big('war', 40) };
+    const s1 = {
+        status: 'connected',
+        lives: { channels, activeBonuses: { twitch: { xp: 120 } } },
+        xpTrainer: { availablePokemons, expShareReadyAt: 1000 },
+        gameIntel: {
+            pvpMeta: {
+                modeFormations,
+                rankIntel: { pr: 2200, decayRemainingMs: 86_000_000 },
+            },
+        },
+    };
+    const first = shipSnapshots({ 1: s1 }, {});
+    const s2 = {
+        status: 'connected',
+        lives: { channels, activeBonuses: { twitch: { xp: 119 } } },
+        xpTrainer: { availablePokemons, expShareReadyAt: 2000 },
+        gameIntel: {
+            pvpMeta: {
+                modeFormations,
+                rankIntel: { pr: 2200, decayRemainingMs: 85_998_750 },
+            },
+        },
+    };
+    const second = shipSnapshots({ 1: s2 }, { 1: first.payload[1].__h });
+    assert.deepEqual(second.payload[1].lives.channels, { __same: 1 });
+    assert.deepEqual(second.payload[1].xpTrainer.availablePokemons, { __same: 1 });
+    assert.deepEqual(second.payload[1].gameIntel.pvpMeta.modeFormations, { __same: 1 });
+    assert.equal(second.payload[1].lives.activeBonuses.twitch.xp, 119);
+    assert.equal(second.payload[1].xpTrainer.expShareReadyAt, 2000);
+    assert.equal(second.payload[1].gameIntel.pvpMeta.rankIntel.decayRemainingMs, 85_998_750);
+    assert.ok(second.shippedBytes < second.fullBytes / 10, `enviado ${second.shippedBytes} de ${second.fullBytes}`);
+});
