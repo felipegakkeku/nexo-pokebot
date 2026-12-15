@@ -36,21 +36,21 @@
 ## Screenshots
 
 <p align="center">
-  <img src="docs/telas/grade-colunas-jogo.webp" alt="Nexo PokeBot 32-bit Columns Grid view showing 4 live accounts, XP/h and Profit/h sparklines, live buffs and PvP" width="100%" />
+  <img src="docs/telas/grade-colunas-jogo.webp" alt="Nexo PokeBot v1.0.32 Columns Grid (Indigo Theme) showing 4 live accounts, 9-slice RPG frames, live catch toast, sparklines, buffs and minimalist PvP" width="100%" />
   <br />
-  <sub><b>Columns Grid (4 live accounts, 32-bit pixel UI)</b>: custom per-account accent colors, real-time XP/h, profit/h and catch sparklines, live stream buffs, inline PvP and clean event feeds.</sub>
+  <sub><b>Columns Grid (Indigo Theme, 4 live accounts)</b>: 9-slice RPG frames, HD unified header panorama, real-time XP/h, profit/h, kills and catch sparklines, live stream buffs, minimalist PvP (rank emblem + queue dot) and live catch toasts.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/telas/painel-e-jogo.webp" alt="Nexo PokeBot Panel + Game view with Hybrid /hunt Guide, Outland Tier and live catch toast" width="100%" />
+  <img src="docs/telas/paineis.webp" alt="Nexo PokeBot Account Cards view (Abyssal Theme) with PvP and live buffs beside the active Pokemon, sparklines and recent events" width="100%" />
   <br />
-  <sub><b>Panel + Game</b>: full telemetry and controls beside the embedded client, with the Hybrid <code>/hunt</code> guide (extension + Hub + real hunt history), Outland Tier, Incubator and live catch alerts.</sub>
+  <sub><b>Account Summary Cards (Abyssal Theme)</b>: executive overview of all 4 accounts with PvP and live buffs beside the active Pokémon, 3 sparklines per account, recent events and floating alerts.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/telas/destaque-1-3.webp" alt="Nexo PokeBot Focus 1+3 Grid layout with 1 active game and 3 Eco Mode panels" width="100%" />
+  <img src="docs/telas/automacao-e-consultor.webp" alt="Nexo PokeBot Account Panel (Copper Theme) with full Overview and Automation cards" width="100%" />
   <br />
-  <sub><b>Focus 1+3 (Active Game + 3 Eco Stage panels)</b>: play actively on your main account while 3 accounts farm in Eco Mode with full real-time telemetry.</sub>
+  <sub><b>Account Panel (Copper Theme)</b>: Overview and all automation modules side by side (Catch &amp; Heal, Restock &amp; Reserves, Team &amp; PvP, Daily Routines, Auto-Events, Lives, Region Prey and XP Trainer).</sub>
 </p>
 
 > [!NOTE]
@@ -154,18 +154,41 @@ flowchart LR
 
 ---
 
-## More Views
+## More Views &amp; Themes
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/telas/paineis.webp" alt="Cards view across 4 accounts" /><br /><sub><b>Cards View</b>: overview of all 4 accounts alongside the Activity feed.</sub></td>
-    <td width="50%"><img src="docs/telas/destaque-1-3.webp" alt="Focus 1+3 Grid layout" /><br /><sub><b>Focus 1+3</b>: play actively on 1 account while 3 farm in Eco Mode.</sub></td>
+    <td width="50%"><img src="docs/telas/grade-colunas-vulcao.webp" alt="Columns Grid in Volcano Theme" /><br /><sub><b>Columns Grid (Volcano Theme)</b>: HD volcanic panorama, ember RPG frames and live catch toast.</sub></td>
+    <td width="50%"><img src="docs/telas/grade-colunas-floresta.webp" alt="Columns Grid in Forest Theme" /><br /><sub><b>Columns Grid (Forest Theme)</b>: 4 live accounts with emerald palette and ornate frames.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/telas/automacao-e-consultor.webp" alt="Automation tab and Economy Advisor" /><br /><sub><b>Automation &amp; Economy Advisor</b>: routines, presets, limits and 7-day market valuation.</sub></td>
-    <td width="50%"><img src="docs/telas/lives.webp" alt="Live Streams buff manager" /><br /><sub><b>Live Streams</b>: smart buff manager (XP, Catch &amp; Shiny) across Twitch and Kick.</sub></td>
+    <td width="50%"><img src="docs/telas/grade-2x2-jogo.webp" alt="2x2 Grid in Copper Theme" /><br /><sub><b>2x2 Grid (Copper Theme)</b>: 4 live game slots in 2x2 layout with compact telemetry.</sub></td>
+    <td width="50%"><img src="docs/telas/grade-2x2-oled.webp" alt="2x2 Grid in OLED Theme" /><br /><sub><b>2x2 Grid (OLED Black Theme)</b>: pure dark contrast keeping focus on games and KPIs.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/telas/painel-e-jogo.webp" alt="Panel + Game in Abyssal Theme" /><br /><sub><b>Panel + Game (Abyssal Theme)</b>: Live Streams buff manager and full telemetry beside the embedded client.</sub></td>
+    <td width="50%"><img src="docs/telas/consultor-economia.webp" alt="Economy Advisor with 50,000 real market sales" /><br /><sub><b>Economy Advisor</b>: 50,000 real market sales, quick/fair/max valuation and 7-day item averages.</sub></td>
   </tr>
 </table>
+
+<details>
+<summary>See more screenshots (Buff Manager, Channels, Market Sniper, Alerts, Hunt Objectives &amp; Eco Mode)</summary>
+<br />
+<table>
+  <tr>
+    <td width="50%"><img src="docs/telas/lives.webp" alt="Smart Buff Manager for Twitch and Kick" /><br /><sub><b>Smart Buff Manager</b>: synchronized Kick &amp; Twitch targets (XP, Catch &amp; Shiny).</sub></td>
+    <td width="50%"><img src="docs/telas/lives-canais.webp" alt="Official Kick and Twitch channels" /><br /><sub><b>Channels &amp; Chat</b>: live points tracking and per-channel buff overrides.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/telas/sniper-mercado.webp" alt="Market Sniper for Gold and Gems" /><br /><sub><b>Market Sniper</b>: automated Gold &amp; Gem rules for items and Pokémon with live floor prices.</sub></td>
+    <td width="50%"><img src="docs/telas/alertas.webp" alt="Custom alerts and sounds" /><br /><sub><b>Alerts &amp; Sounds</b>: per-category volume, custom audio, Hub/Windows/Bell routing and friend Shiny tracker.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/telas/hunt-objetivo.webp" alt="Hunt and collection objectives" /><br /><sub><b>Hunt &amp; Objectives</b>: Normal, Pokédex, Top Catch, Bestiary, PvP Team and auto <code>/hunt</code> rotation.</sub></td>
+    <td width="50%"><img src="docs/telas/destaque-1-3.webp" alt="Focus 1+3 Grid layout" /><br /><sub><b>Focus 1+3 (Game + 3 Eco Panels)</b>: play actively on 1 account while 3 farm in Eco Mode.</sub></td>
+  </tr>
+</table>
+</details>
 
 ---
 

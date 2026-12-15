@@ -36,21 +36,21 @@
 ## Visual em ação
 
 <p align="center">
-  <img src="docs/telas/grade-colunas-jogo.webp" alt="Nexo PokeBot em modo Grade Colunas 32-bit com 4 contas ao vivo, gráficos de XP/h, Lucro/h, buffs e PvP" width="100%" />
+  <img src="docs/telas/grade-colunas-jogo.webp" alt="Nexo PokeBot v1.0.32 em modo Grade Colunas (Tema Índigo) com 4 contas ao vivo, molduras RPG 9-slice, toast de captura, gráficos de XP/h, Lucro/h, buffs e PvP minimalista" width="100%" />
   <br />
-  <sub><b>Grade em Colunas (4 contas ao vivo, visual 32-bit)</b>: cada conta com cor própria, gráficos de XP/h, lucro/h e capturas em tempo real, buffs das lives, PvP inline e eventos recentes.</sub>
+  <sub><b>Grade em Colunas (Tema Índigo, 4 contas ao vivo)</b>: molduras RPG 9-slice, panorama HD no topo, gráficos de XP/h, lucro/h, abates e capturas em tempo real, buffs das lives, PvP minimalista (emblema + bolinha de fila) e toast de captura ao vivo.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/telas/painel-e-jogo.webp" alt="Nexo PokeBot em modo Painel + Jogo com telemetria completa, Guia de Hunt híbrido e toast de captura ao vivo" width="100%" />
+  <img src="docs/telas/paineis.webp" alt="Nexo PokeBot em modo Resumo das contas (Tema Abissal) com PvP e buffs ao lado do Pokémon, sparklines e eventos recentes" width="100%" />
   <br />
-  <sub><b>Painel + Jogo</b>: telemetria completa ao lado do jogo embutido, Guia de Hunt híbrido (extensão + Hub + histórico real), Outland Tier, Chocadeira e notificações de captura ao vivo.</sub>
+  <sub><b>Resumo das contas (Tema Abissal)</b>: visão executiva das 4 contas com PvP e buffs das lives ao lado do Pokémon ativo, 3 gráficos por conta, eventos recentes e notificações flutuantes.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/telas/destaque-1-3.webp" alt="Nexo PokeBot em modo Destaque 1+3 com 1 conta no jogo e 3 contas no Palco Eco" width="100%" />
+  <img src="docs/telas/automacao-e-consultor.webp" alt="Nexo PokeBot Painel da conta (Tema Cobre) com Visão geral e Automação completas" width="100%" />
   <br />
-  <sub><b>Destaque 1+3 (Jogo + 3 Palcos Eco)</b>: jogue na conta principal enquanto as outras 3 farmam no Modo Eco com painéis completos em tempo real.</sub>
+  <sub><b>Painel da conta (Tema Cobre)</b>: Visão geral e todas as automações lado a lado (Captura e cura, Compras e reservas, Equipe e PvP, Rotinas diárias, Eventos automáticos, Lives, Prey por Região e Treinador).</sub>
 </p>
 
 > [!NOTE]
@@ -160,29 +160,38 @@ flowchart LR
 
 ---
 
-## Mais telas do Hub
+## Mais telas e temas do Hub
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/telas/paineis.webp" alt="Tela Painéis com 4 cartões resumidos" /><br /><sub><b>Painéis</b>: visão executiva das 4 contas com Atividade ao lado.</sub></td>
-    <td width="50%"><img src="docs/telas/destaque-1-3.webp" alt="Grade Destaque 1+3 com 1 conta no jogo e 3 em Eco" /><br /><sub><b>Destaque 1+3</b>: jogue manualmente em 1 conta enquanto as outras 3 farmam no Modo Eco.</sub></td>
+    <td width="50%"><img src="docs/telas/grade-colunas-vulcao.webp" alt="Grade Colunas no Tema Vulcão" /><br /><sub><b>Grade Colunas (Tema Vulcão)</b>: panorama vulcânico HD, molduras em brasa e toast de captura.</sub></td>
+    <td width="50%"><img src="docs/telas/grade-colunas-floresta.webp" alt="Grade Colunas no Tema Floresta" /><br /><sub><b>Grade Colunas (Tema Floresta)</b>: 4 contas ao vivo com paleta esmeralda e molduras ornamentadas.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/telas/automacao-e-consultor.webp" alt="Aba Automação e Consultor de Economia" /><br /><sub><b>Automação &amp; Consultor</b>: rotinas, limites, presets e análise de mercado no mesmo lugar.</sub></td>
-    <td width="50%"><img src="docs/telas/lives.webp" alt="Aba Lives com gestor inteligente de buffs Twitch e Kick" /><br /><sub><b>Lives</b>: gestor de bônus (XP, Captura e Shiny) sincronizado entre Twitch e Kick.</sub></td>
+    <td width="50%"><img src="docs/telas/grade-2x2-jogo.webp" alt="Grade 2x2 no Tema Cobre" /><br /><sub><b>Grade 2x2 (Tema Cobre)</b>: 4 jogos lado a lado em grade 2x2 com resumo compacto e panoramas HD.</sub></td>
+    <td width="50%"><img src="docs/telas/grade-2x2-oled.webp" alt="Grade 2x2 no Tema Preto OLED" /><br /><sub><b>Grade 2x2 (Tema Preto OLED)</b>: alto contraste escuro com foco total nos jogos e KPIs.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/telas/painel-e-jogo.webp" alt="Painel + Jogo no Tema Abissal" /><br /><sub><b>Painel + Jogo (Tema Abissal)</b>: aba Lives e telemetria completa ao lado do jogo embutido.</sub></td>
+    <td width="50%"><img src="docs/telas/consultor-economia.webp" alt="Consultor de Economia com 50.000 vendas" /><br /><sub><b>Consultor de Economia</b>: avaliação por 50.000 vendas reais do mercado, preço rápido/justo/máximo e média de 7 dias dos itens.</sub></td>
   </tr>
 </table>
 
 <details>
-<summary>Ver mais capturas (Grade Eco, Ficha do Shiny e modo anterior)</summary>
+<summary>Ver mais capturas (Gestor de Buffs, Canais, Sniper, Alertas, Hunt e Modo Eco)</summary>
 <br />
 <table>
   <tr>
-    <td width="60%"><img src="docs/telas/grade-colunas-eco.webp" alt="Grade em colunas no Modo Eco" /><br /><sub><b>Colunas no Modo Eco</b>: 4 contas farmando sem abrir WebViews do jogo.</sub></td>
-    <td width="40%"><img src="docs/telas/ficha-shiny.webp" alt="Ficha detalhada de Shiny" /><br /><sub><b>Ficha do Shiny</b>: IVs, qualidade, potência, nota e cotação.</sub></td>
+    <td width="50%"><img src="docs/telas/lives.webp" alt="Gestor inteligente de buffs Twitch e Kick" /><br /><sub><b>Gestor inteligente de buffs</b>: metas sincronizadas entre Kick e Twitch (XP, Captura e Shiny).</sub></td>
+    <td width="50%"><img src="docs/telas/lives-canais.webp" alt="Canais oficiais Kick e Twitch" /><br /><sub><b>Canais e chat</b>: acompanhamento de pontos em tempo real e escolha de buff por canal.</sub></td>
   </tr>
   <tr>
-    <td colspan="2"><img src="docs/telas/grade-2x2-jogo.webp" alt="Grade 2x2 com 4 jogos abertos" /><br /><sub><b>Grade 2x2</b>: disposição clássica dos 4 slots lado a lado.</sub></td>
+    <td width="50%"><img src="docs/telas/sniper-mercado.webp" alt="Sniper do Mercado em Gold e Gemas" /><br /><sub><b>Sniper do Mercado</b>: regras automáticas por item ou Pokémon em Gold e Gemas com menor preço atual.</sub></td>
+    <td width="50%"><img src="docs/telas/alertas.webp" alt="Alertas e sons personalizados por categoria" /><br /><sub><b>Alertas e sons</b>: volume individual, som customizado, Hub, Windows e Sino por categoria + rastreador de Shiny de amigos.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/telas/hunt-objetivo.webp" alt="Hunt e objetivo de coleção" /><br /><sub><b>Hunt e objetivo</b>: Normal, Completar Pokédex, Top Catch, Bestiário, Time PvP e troca automática de <code>/hunt</code>.</sub></td>
+    <td width="50%"><img src="docs/telas/destaque-1-3.webp" alt="Grade Destaque 1+3 com 1 conta no jogo e 3 em Eco" /><br /><sub><b>Destaque 1+3 (Jogo + 3 Palcos Eco)</b>: jogue manualmente em 1 conta enquanto as outras 3 farmam no Modo Eco.</sub></td>
   </tr>
 </table>
 </details>
