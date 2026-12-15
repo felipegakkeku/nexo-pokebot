@@ -184,8 +184,7 @@ flowchart LR
     <td width="50%"><img src="docs/telas/alertas.webp" alt="Custom alerts and sounds" /><br /><sub><b>Alerts &amp; Sounds</b>: per-category volume, custom audio, Hub/Windows/Bell routing and friend Shiny tracker.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/telas/hunt-objetivo.webp" alt="Hunt and collection objectives" /><br /><sub><b>Hunt &amp; Objectives</b>: Normal, Pokédex, Top Catch, Bestiary, PvP Team and auto <code>/hunt</code> rotation.</sub></td>
-    <td width="50%"><img src="docs/telas/destaque-1-3.webp" alt="Focus 1+3 Grid layout" /><br /><sub><b>Focus 1+3 (Game + 3 Eco Panels)</b>: play actively on 1 account while 3 farm in Eco Mode.</sub></td>
+    <td colspan="2"><img src="docs/telas/hunt-objetivo.webp" alt="Hunt and collection objectives" /><br /><sub><b>Hunt &amp; Objectives</b>: Normal, Pokédex, Top Catch, Bestiary, PvP Team and auto <code>/hunt</code> rotation.</sub></td>
   </tr>
 </table>
 </details>

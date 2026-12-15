@@ -190,8 +190,7 @@ flowchart LR
     <td width="50%"><img src="docs/telas/alertas.webp" alt="Alertas e sons personalizados por categoria" /><br /><sub><b>Alertas e sons</b>: volume individual, som customizado, Hub, Windows e Sino por categoria + rastreador de Shiny de amigos.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/telas/hunt-objetivo.webp" alt="Hunt e objetivo de coleção" /><br /><sub><b>Hunt e objetivo</b>: Normal, Completar Pokédex, Top Catch, Bestiário, Time PvP e troca automática de <code>/hunt</code>.</sub></td>
-    <td width="50%"><img src="docs/telas/destaque-1-3.webp" alt="Grade Destaque 1+3 com 1 conta no jogo e 3 em Eco" /><br /><sub><b>Destaque 1+3 (Jogo + 3 Palcos Eco)</b>: jogue manualmente em 1 conta enquanto as outras 3 farmam no Modo Eco.</sub></td>
+    <td colspan="2"><img src="docs/telas/hunt-objetivo.webp" alt="Hunt e objetivo de coleção" /><br /><sub><b>Hunt e objetivo</b>: Normal, Completar Pokédex, Top Catch, Bestiário, Time PvP e troca automática de <code>/hunt</code>.</sub></td>
   </tr>
 </table>
 </details>
