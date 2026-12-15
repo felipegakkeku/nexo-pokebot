@@ -1669,8 +1669,6 @@ function renderPanelsGrid() {
                 }
             }
         }
-        renderPvpAutoTeamSummary(pvpBox, pvpm?.autoTeamStatus);
-
         const metricsApi = getMetricsApi();
         const m = metricsApi.normalizeAccountMetrics(st);
         const shinyVal = m.shiniesSeen > m.shiniesCaptured
@@ -7913,6 +7911,7 @@ function renderAllInner() {
     perfStage('resumo das contas', renderPanelsGrid);
     if (viewMode === 'grid') perfStage('barra da grade', renderGridToolbar);
     if (viewMode !== 'grid' || $('automationSettings')?.open) perfStage('painel da conta', renderActiveAccountPanel);
+    renderPvpAutoTeamSummary($('pvpAutoTeamHost'), snapshots[activeAccount]?.gameIntel?.pvpMeta?.autoTeamStatus);
     perfStage('jogos embutidos', syncVisibleWebviews);
     perfStage('afterRender', () => hubHook('afterRender'));
 }

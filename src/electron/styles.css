@@ -4766,36 +4766,36 @@ button.btn.claim-btn.claim-ready {
 .wv-sum-sprite img { width: 30px; height: 30px; object-fit: contain; image-rendering: pixelated; }
 .wv-sum-poke-info { flex: 1; min-width: 0; }
 .wv-sum-poke { position: relative; }
-.wv-sum-poke-head {
+.wv-sum-poke .wv-sum-poke-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 .wv-sum-poke .wv-sum-poke-head .wv-sum-poke-name {
   flex: 0 0 auto;
-  max-width: 55%;
+  max-width: 44%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.wv-sum-poke .wv-sum-poke-head .wv-sum-buffs {
+.wv-sum-poke .wv-sum-poke-head .wv-sum-pvp {
   flex: 0 1 auto;
-  width: auto;
   min-width: 0;
   margin: 0 0 0 auto;
   padding: 0;
+  min-height: 0;
   border: 0;
-  flex-wrap: nowrap;
-  overflow: hidden;
+  background: transparent;
+  box-shadow: none;
   gap: 4px;
 }
 .wv-sum-poke-head .wv-sum-uptime {
   flex: 0 0 auto;
-  margin-left: 4px;
+  margin-left: 6px;
 }
-.wv-sum-poke-head:not(:has(.wv-sum-buffs)) .wv-sum-uptime {
+.wv-sum-poke-head:not(:has(.wv-sum-pvp)) .wv-sum-uptime {
   margin-left: auto;
 }
 .wv-sum-uptime {
@@ -5856,12 +5856,13 @@ button.btn.claim-btn.claim-ready {
   border-top: 1px dashed color-mix(in srgb, var(--border-hi) 60%, transparent);
 }
 .wv-sum-poke .wv-sum-poke-foot .wv-sum-buffs {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-width: 0;
-  width: auto;
+  width: 100%;
+  justify-content: flex-start;
   flex-wrap: nowrap;
   overflow: hidden;
-  gap: 3px;
+  gap: 4px;
   margin-top: 0;
   padding: 0;
   border: 0;

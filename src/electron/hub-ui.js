@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 'use strict';
-/* global accountNick, renderPvpAutoTeamSummary */
+/* global accountNick */
 // Camada de interface do Hub: carregado depois do renderer.js e usa os globais dele
 // (snapshots, activeAccount, viewMode, $ ...). O renderer chama os ganchos via hubHook().
 (function () {
@@ -996,7 +996,6 @@
                 }
             }
         }
-        renderPvpAutoTeamSummary(slPvpBox, slPvpm?.autoTeamStatus);
         const fields = stageElements.get(host);
         const setText = (k, v) => {
             const el = fields[k];
@@ -3877,7 +3876,6 @@
             const showPvp = density === 'full' && hasPvpData;
 
             const eventsList = box.querySelector('.wv-sum-events');
-            renderPvpAutoTeamSummary(content, autoTeam);
             const eventsSig = `${accColor}|${eventFilters[acc].join(',')}|${evs.map((e) => `${e.id}:${e.ts}`).join(',')}`;
             if (eventsList.dataset.sig !== eventsSig) {
                 eventsList.dataset.sig = eventsSig;
@@ -3954,9 +3952,9 @@
                 </div>`;
             }
 
-            const pokeHeadBuffs = buffsInPoke && buffsSection ? buffsSection : '';
-            const pokeFootHtml = buffsInPoke && pvpHtml
-                ? `<div class="wv-sum-poke-foot">${pvpHtml}</div>`
+            const pokeHeadPvp = buffsInPoke && pvpHtml ? pvpHtml : '';
+            const pokeFootHtml = buffsInPoke && buffsSection
+                ? `<div class="wv-sum-poke-foot">${buffsSection}</div>`
                 : '';
 
             const capPctStr = m.kills > 0 ? `${String(Number(m.capturePerKillPct.toFixed(1))).replace('.', ',')}%` : '-';
@@ -3968,7 +3966,7 @@
                 <div class="wv-sum-poke-info">
                   <div class="wv-sum-poke-head">
                     <div class="wv-sum-poke-name">${pk ? `${pk.shiny ? '★ ' : ''}${escapeHtml(pk.name)} Nv ${pk.level}` : 'Aguardando Pokémon'}</div>
-                    ${pokeHeadBuffs}
+                    ${pokeHeadPvp}
                     ${density === 'full' ? `<span class="wv-sum-uptime" title="Tempo da sessão">${IC('clock')}<b data-sum-uptime>${uptimeTxt}</b></span>` : ''}
                   </div>
                   ${pokeBarsHtml}

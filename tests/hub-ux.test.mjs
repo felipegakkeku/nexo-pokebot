@@ -1123,8 +1123,9 @@ test('a barra de PvP fica fixa no resumo, atualiza a fila sem sumir e pode ser o
     assert.doesNotMatch(strip.textContent, /sem partidas/);
     assert.equal(strip.querySelector('.pvp-row'), null);
     snapshots[1].gameIntel.pvpMeta.autoTeamStatus = { phase: 'confirmed', members: [{ id: 1, name: 'Charizard', power: 2580 }] };
-    await waitFor(() => summary.querySelector('.pvp-auto-team summary'), 'detalhes da escalação');
-    assert.match(summary.querySelector('.pvp-auto-team').textContent, /Escalação confirmada.*Charizard.*2\.580/s);
+    await waitFor(() => window.document.querySelector('#teamCard .pvp-auto-team summary'), 'detalhes da escalação');
+    assert.equal(summary.querySelector('.pvp-auto-team'), null);
+    assert.match(element('#teamCard .pvp-auto-team').textContent, /Escalação confirmada.*Charizard.*2\.580/s);
 
     snapshots[1].gameIntel.pvpMeta.rankIntel.inQueue = true;
     await waitFor(() => /Na fila/.test(summary.querySelector('.wv-sum-pvp')?.textContent || ''), 'status atualizado ao entrar na fila');
