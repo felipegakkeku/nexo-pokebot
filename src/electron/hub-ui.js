@@ -991,8 +991,8 @@
                     const pill = slPvpQueued
                         ? '<span class="pvp-pill on">Na fila</span>'
                         : (slPvpQueueCfg ? '<span class="pvp-pill wait">Aguardando</span>' : '<span class="pvp-pill off">Fora da fila</span>');
-                    const liga = slPvpMon?.rankLabel ? String(slPvpMon.rankLabel).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '') : '';
-                    slPvpBox.innerHTML = `<div class="wv-sum-pvp" data-monitor-block="pvp"><span class="pvp-ttl" title="PvP">${IC('swords')}</span>${slPvpMon?.rankLabel ? `<b class="pvp-rank" data-liga="${liga}">${escapeHtml(slPvpMon.rankLabel)}</b>` : ''}${slPvpPr > 0 ? `<b class="pvp-pr">${fmtNum(slPvpPr)} PR</b>` : ''}${score}${pill}<button type="button" class="wv-pvp-hide" data-monitor-hide="pvp" title="Ocultar barra de PvP (reative em Exibir)" aria-label="Ocultar barra de PvP">×</button></div>`;
+                    const rankBadge = window.nexoIcons?.rankBadge?.(slPvpMon?.rankLabel) || (slPvpMon?.rankLabel ? `<b class="pvp-rank" data-liga="${String(slPvpMon.rankLabel).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '')}">${escapeHtml(slPvpMon.rankLabel)}</b>` : '');
+                    slPvpBox.innerHTML = `<div class="wv-sum-pvp" data-monitor-block="pvp"><span class="pvp-ttl" title="PvP">${IC('swords')}</span>${rankBadge}${slPvpPr > 0 ? `<b class="pvp-pr">${fmtNum(slPvpPr)} PR</b>` : ''}${score}${pill}<button type="button" class="wv-pvp-hide" data-monitor-hide="pvp" title="Ocultar barra de PvP (reative em Exibir)" aria-label="Ocultar barra de PvP">×</button></div>`;
                 }
             }
         }
@@ -3948,13 +3948,15 @@
                 const pill = pvpQueued
                     ? '<span class="pvp-pill on">Na fila</span>'
                     : (pvpQueueCfg ? '<span class="pvp-pill wait">Aguardando</span>' : '<span class="pvp-pill off">Fora da fila</span>');
+                const rankBadge = window.nexoIcons?.rankBadge?.(pvpMon?.rankLabel) || (pvpMon?.rankLabel ? `<b class="pvp-rank" data-liga="${String(pvpMon.rankLabel).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '')}">${escapeHtml(pvpMon.rankLabel)}</b>` : '');
                 pvpHtml = `<div class="wv-sum-pvp" data-monitor-block="pvp">
-                  <span class="pvp-ttl" title="PvP">${IC('swords')}</span>${pvpMon?.rankLabel ? `<b class="pvp-rank" data-liga="${String(pvpMon.rankLabel).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '')}">${escapeHtml(pvpMon.rankLabel)}</b>` : ''}${pvpPr > 0 ? `<b class="pvp-pr">${fmtNum(pvpPr)} PR</b>` : ''}${score}${pill}<button type="button" class="wv-pvp-hide" data-monitor-hide="pvp" title="Ocultar barra de PvP (reative em Exibir)" aria-label="Ocultar barra de PvP">×</button>
+                  <span class="pvp-ttl" title="PvP">${IC('swords')}</span>${rankBadge}${pvpPr > 0 ? `<b class="pvp-pr">${fmtNum(pvpPr)} PR</b>` : ''}${score}${pill}<button type="button" class="wv-pvp-hide" data-monitor-hide="pvp" title="Ocultar barra de PvP (reative em Exibir)" aria-label="Ocultar barra de PvP">×</button>
                 </div>`;
             }
 
-            const pokeFootHtml = buffsInPoke && (buffsSection || pvpHtml)
-                ? `<div class="wv-sum-poke-foot">${buffsSection}${pvpHtml}</div>`
+            const pokeHeadBuffs = buffsInPoke && buffsSection ? buffsSection : '';
+            const pokeFootHtml = buffsInPoke && pvpHtml
+                ? `<div class="wv-sum-poke-foot">${pvpHtml}</div>`
                 : '';
 
             const capPctStr = m.kills > 0 ? `${String(Number(m.capturePerKillPct.toFixed(1))).replace('.', ',')}%` : '-';
@@ -3966,6 +3968,7 @@
                 <div class="wv-sum-poke-info">
                   <div class="wv-sum-poke-head">
                     <div class="wv-sum-poke-name">${pk ? `${pk.shiny ? '★ ' : ''}${escapeHtml(pk.name)} Nv ${pk.level}` : 'Aguardando Pokémon'}</div>
+                    ${pokeHeadBuffs}
                     ${density === 'full' ? `<span class="wv-sum-uptime" title="Tempo da sessão">${IC('clock')}<b data-sum-uptime>${uptimeTxt}</b></span>` : ''}
                   </div>
                   ${pokeBarsHtml}

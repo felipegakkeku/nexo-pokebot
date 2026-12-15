@@ -1664,8 +1664,8 @@ function renderPanelsGrid() {
                     const pill = pvpQueued
                         ? '<span class="pvp-pill on">Na fila</span>'
                         : (pvpQueueCfg ? '<span class="pvp-pill wait">Aguardando</span>' : '<span class="pvp-pill off">Fora da fila</span>');
-                    const liga = pvpMon?.rankLabel ? String(pvpMon.rankLabel).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '') : '';
-                    pvpBox.innerHTML = `<div class="wv-sum-pvp" data-monitor-block="pvp"><span class="pvp-ttl" title="PvP">${ico}</span>${pvpMon?.rankLabel ? `<b class="pvp-rank" data-liga="${liga}">${escapeHtml(pvpMon.rankLabel)}</b>` : ''}${pvpPr > 0 ? `<b class="pvp-pr">${fmtNum(pvpPr)} PR</b>` : ''}${score}${pill}<button type="button" class="wv-pvp-hide" data-monitor-hide="pvp" title="Ocultar barra de PvP (reative em Exibir)" aria-label="Ocultar barra de PvP">×</button></div>`;
+                    const rankBadge = window.nexoIcons?.rankBadge?.(pvpMon?.rankLabel) || (pvpMon?.rankLabel ? `<b class="pvp-rank" data-liga="${String(pvpMon.rankLabel).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '')}">${escapeHtml(pvpMon.rankLabel)}</b>` : '');
+                    pvpBox.innerHTML = `<div class="wv-sum-pvp" data-monitor-block="pvp"><span class="pvp-ttl" title="PvP">${ico}</span>${rankBadge}${pvpPr > 0 ? `<b class="pvp-pr">${fmtNum(pvpPr)} PR</b>` : ''}${score}${pill}<button type="button" class="wv-pvp-hide" data-monitor-hide="pvp" title="Ocultar barra de PvP (reative em Exibir)" aria-label="Ocultar barra de PvP">×</button></div>`;
                 }
             }
         }

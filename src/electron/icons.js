@@ -1083,7 +1083,41 @@
         if ((root.dataset.accent || 'azul') !== a) paintAccent(a);
     }
 
+    function rankBadge(rankLabel) {
+        const label = String(rankLabel || '').trim();
+        if (!label) return '';
+        const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        const liga = label.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+        const palettes = {
+            bronze: ['#5A2D0C', '#CD7F32', '#F0B27A', '#FFE3C2'],
+            prata: ['#4B5968', '#B8C6D6', '#EFF5FA', '#FFFFFF'],
+            ouro: ['#7A4E04', '#E5A91A', '#FFE066', '#FFF7C2'],
+            platina: ['#0E4D48', '#2EC4B6', '#8CF5E8', '#E6FFFB'],
+            diamante: ['#133D7A', '#3B9EFF', '#8CE0FF', '#F0FBFF'],
+            mestre: ['#481B82', '#9D5BFF', '#FFD447', '#F2D8FF'],
+            lenda: ['#6B0F1A', '#E63946', '#FFD447', '#FFF0B8'],
+            desafiante: ['#6B0F1A', '#E63946', '#FFD447', '#FFF0B8'],
+            challenger: ['#6B0F1A', '#E63946', '#FFD447', '#FFF0B8'],
+            grandmaster: ['#6B0F1A', '#E63946', '#FFD447', '#FFF0B8'],
+        };
+        const key = Object.keys(palettes).find((k) => liga.includes(k)) || '';
+        const [d, m, h, g] = palettes[key] || ['#3C4654', '#7C8B9E', '#B7C4D4', '#E6EEF8'];
+        let shape = '';
+        if (key === 'diamante') {
+            shape = `<path fill="${d}" d="M4 2h8l3 4-7 8-7-8z"/><path fill="${m}" d="M5 3h6l2 3-5 6-5-6z"/><path fill="${h}" d="M6 4h4l1 2-3 4-3-4z"/><path fill="${g}" d="M7 4h2v2H7z"/>`;
+        } else if (key === 'mestre' || key === 'lenda' || key === 'desafiante' || key === 'challenger' || key === 'grandmaster') {
+            shape = `<path fill="${h}" d="M3 2h2v2h2V1h2v3h2V2h2v4H3z"/><path fill="${d}" d="M2 6h12v4l-6 5-6-5z"/><path fill="${m}" d="M3 7h10v3l-5 4-5-4z"/><path fill="${g}" d="M7 8h2v3H7z"/>`;
+        } else if (key === 'ouro' || key === 'platina') {
+            shape = `<path fill="${d}" d="M1 4h3l1-2h6l1 2h3v3l-2 2-5 5-5-5-2-2z"/><path fill="${m}" d="M3 3h10v5l-5 5-5-5z"/><path fill="${h}" d="M5 4h6v3l-3 3-3-3z"/><path fill="${g}" d="M7 5h2v2H7z"/>`;
+        } else {
+            shape = `<path fill="${d}" d="M2 2h12v7l-6 5-6-5z"/><path fill="${m}" d="M3 3h10v5l-5 4-5-4z"/><path fill="${h}" d="M5 5h6v2l-3 3-3-3z"/><path fill="${g}" d="M7 5h2v2H7z"/>`;
+        }
+        const svg = `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">${shape}</svg>`;
+        return `<b class="pvp-rank pvp-rank-ico" data-liga="${liga}" title="${esc(label)}">${svg}<span class="sr-only">${esc(label)}</span></b>`;
+    }
+
     window.nexoIcons = {
+        rankBadge,
         icon, hydrate, setTheme, setAccent, THEMES, ACCENTS,
         getTheme: () => root.dataset.theme || 'marinho',
         getLayoutArt: () => root.dataset.layoutArt || 'theme',
