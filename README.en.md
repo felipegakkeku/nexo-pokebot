@@ -7,9 +7,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/felipegakkeku/nexo-pokebot/releases/latest"><img src="https://img.shields.io/badge/Release-v1.0.28-0ea5e9?style=for-the-badge&logo=github" alt="Release v1.0.28" /></a>
+  <a href="https://github.com/felipegakkeku/nexo-pokebot/releases/latest"><img src="https://img.shields.io/badge/Release-v1.0.32-0ea5e9?style=for-the-badge&logo=github" alt="Release v1.0.32" /></a>
   <a href="README.md"><img src="https://img.shields.io/badge/Language-PT--BR%20%7C%20English-42e8d1?style=for-the-badge" alt="PT-BR & English" /></a>
-  <img src="https://img.shields.io/badge/Tests-588%20Passing-22c55e?style=for-the-badge&logo=node.js&logoColor=white" alt="588 automated tests" />
+  <img src="https://img.shields.io/badge/Tests-650%20Passing-22c55e?style=for-the-badge&logo=node.js&logoColor=white" alt="650 automated tests" />
   <img src="https://img.shields.io/badge/Ultra--Eco-~60%20MB%20RAM-10b981?style=for-the-badge" alt="Ultra-Eco Mode 60 MB RAM" />
   <img src="https://img.shields.io/badge/Platform-Windows%20%2B%20Android-181919?style=for-the-badge&logo=windows&logoColor=white" alt="Windows and Android" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-64748b?style=for-the-badge" alt="AGPL-3.0 License" /></a>
@@ -71,7 +71,7 @@
       <ul>
         <li><b>4 isolated accounts in 1 window</b> (<code>persist:conta1..4</code>) without spawning heavy separate browser instances, synced with <b>PokeIdle v1.537.3</b>.</li>
         <li><b>4 layout modes with horizontal zero-scroll KPIs</b>: <i>Panel + Game</i>, <i>Grid</i> (Columns, 2x2, Rows, Focus 1+3), <i>Account Panel</i> and <i>Cards</i>, unified under the 32-bit pixel aesthetic.</li>
-        <li><b>Deep customization</b>: <b>9 dark themes</b>, per-account accent colors, <b>Font Scale &amp; UI Density</b> controls, <b>Topbar auto-hide</b>, always-on-top Mini-HUD, draggable in-game overlay bar and <b>Windows auto-start / start minimized to tray</b>.</li>
+        <li><b>Deep customization</b>: <b>11 HD dark themes + 5 extra HD wallpapers</b> with 9-slice RPG frames, unified header panoramas, minimalist PvP rank emblems with queue indicator dot, per-account or unified accent colors, <b>Font Scale &amp; UI Density</b>, <b>Topbar auto-hide</b>, always-on-top Mini-HUD, and <b>Windows auto-start / start minimized to tray</b>.</li>
         <li><b>Live language switcher (English / PT-BR)</b> across Hub, Mini-HUD, pop-outs, tooltips and alerts.</li>
       </ul>
     </td>
@@ -173,7 +173,7 @@ flowchart LR
 
 ### Option 1: Prebuilt Windows Package (no Node.js required)
 
-1. Download **`Nexo-PokeBot-v1.0.28.zip`** from [GitHub Releases](https://github.com/felipegakkeku/nexo-pokebot/releases/latest).
+1. Download **`Nexo-PokeBot-v1.0.32.zip`** from [GitHub Releases](https://github.com/felipegakkeku/nexo-pokebot/releases/latest).
 2. **Extract the entire ZIP** into a local folder (e.g. `C:\Nexo-PokeBot`). Do not launch the `.exe` directly inside the archive.
 3. Launch **`Nexo PokeBot.exe`**.
 4. Open the top-right **More (`⋯`)** menu or **Settings** to switch the interface to **English** right away!
