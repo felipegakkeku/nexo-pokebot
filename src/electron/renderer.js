@@ -366,8 +366,11 @@ function pollPokemonXp() {
     for (const acc of visibleAccs) {
         const wv = webviews.get(acc);
         if (!wv || !wv.__ready || pokemonXpInFlight.has(wv)) continue;
-        const key = pokemonXpKey(snapshots[acc]?.activePokemon);
+        const pk = snapshots[acc]?.activePokemon;
+        const key = pokemonXpKey(pk);
         if (!key) continue;
+        // Se o snapshot já traz xp e xpNext do servidor, não precisa rodar JS no webview.
+        if (pk.xp != null && Number.isFinite(Number(pk.xp)) && Number(pk.xp) >= 0 && Number.isFinite(Number(pk.xpNext)) && Number(pk.xpNext) > 0) continue;
         pokemonXpInFlight.add(wv);
         wv.executeJavaScript(PK_XP_PROBE_JS).then((r) => {
             if (webviews.get(acc) !== wv || key !== pokemonXpKey(snapshots[acc]?.activePokemon)) return;
@@ -7951,7 +7954,7 @@ function snapshotScope() {
     return {
         activeAccount,
         settingsAccount: editingSettings ? configAccount() : null,
-        liteOnly: viewMode === 'grid' && !editingSettings,
+        liteOnly: !hubOnScreen || (viewMode === 'grid' && !editingSettings),
     };
 }
 function sameSnapshotScope(scope) {
@@ -9866,24 +9869,31 @@ function wireEvents() {
 
 function startPolling() {
     if (pollTimer) clearInterval(pollTimer);
+    let lastHiddenPollAt = 0;
     pollTimer = setInterval(() => {
-        if (!document.hidden) {
-            void pollSnapshots();
+        if (document.hidden) return;
+        if (!hubOnScreen) {
+            const now = Date.now();
+            if (now - lastHiddenPollAt < HIDDEN_RENDER_EVERY_MS) return;
+            lastHiddenPollAt = now;
         }
+        void pollSnapshots();
     }, 1250);
     // Pontos das lives: leitura leve a cada 45s enquanto a aba Lives estiver aberta (evita 429)
     setInterval(requestLivesRefresh, 45_000);
-    if (huntCountdownTimer) clearInterval(huntCountdownTimer);
-    // Décimos de segundo só enquanto há trava de centro/troca; sem contagem, um tique por segundo basta.
-    let fastCountdown = true;
-    let lastCountdownAt = 0;
-    huntCountdownTimer = setInterval(() => {
-        if (document.hidden || !hubOnScreen) return;
-        const now = Date.now();
-        if (!fastCountdown && now - lastCountdownAt < 1000) return;
-        lastCountdownAt = now;
-        fastCountdown = refreshHuntAndCenterButtons();
-    }, 120);
+    if (huntCountdownTimer) clearTimeout(huntCountdownTimer);
+    // Décimos de segundo só enquanto há trava de centro/troca; sem contagem, agenda a cada 1 s.
+    const scheduleHuntCountdown = (delayMs) => {
+        huntCountdownTimer = setTimeout(() => {
+            if (document.hidden || !hubOnScreen) {
+                scheduleHuntCountdown(1000);
+                return;
+            }
+            const fast = refreshHuntAndCenterButtons();
+            scheduleHuntCountdown(fast ? 120 : 1000);
+        }, delayMs);
+    };
+    scheduleHuntCountdown(120);
 }
 
 function wireJornadaPilot() {

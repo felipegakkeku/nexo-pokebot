@@ -4,6 +4,13 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.32
+
+- **Redução massiva de RAM e CPU**: cache compartilhado de espécies entre as 4 contas, teto otimizado na base de mercado (`50.000` vendas com `prune` sem alocações extras), reaproveitamento de snapshots leves em rotinas de fundo (baú automático, live watch e mobile), redução do cache de disco do Chromium (`64 MB`), throttling para `5 FPS` e polling de `10s` quando na bandeja, e cache LRU para SVGs de sparklines.
+- **Faixa de PvP minimalista em todas as telas**: emblema `16x16` fixo por elo (sem espadinha redundante e sem encolher em colunas estreitas), placar só com números coloridos, bolinha de status da fila (verde piscando na fila, âmbar aguardando, cinza fora da fila) e tooltip completo com elo, PR, vitórias/derrotas, saldo e fila.
+- **Mais espaço no palco Eco e no `Resumo das contas`**: `Ações do farm` integrado ao rodapé dos KPIs ao lado do PvP no palco Eco, cabeçalhos compactos em `Últimos eventos` e `Buffs das lives`, PvP e Buffs das lives ao lado do Pokémon ativo no `Resumo das contas`, e nome do Pokémon mantido em linha única na Grade.
+- **Barra superior unificada e cores coerentes**: correção do auto-ocultar das barras no topo (`#hubHeaderBand` unificado), panoramas HD `1600x112` para os 5 wallpapers extras (`aurora`, `nebulosa`, `crepusculo`, `oceano`, `estrelas`), remoção dos 22 PNGs legados de `top/` e `layout/`, destaque do evento mais recente respeitando a cor unificada da interface quando cor por conta está só para notificações/atividades, e diagnóstico de conta ativa do `gh` no `sign-release`.
+
 ## 1.0.31
 
 - **Visual HD e molduras RPG 9-slice**: todos os 11 temas e 5 cenários extras receberam ilustrações dedicadas em alta resolução (`1344x756` nas cenas de fundo, `1600x112` no panorama unificado da barra superior e `640x880` / `1280x384` nos slots da Grade), molduras RPG 9-slice com luz percorrendo o contorno (`frame-sweep`), detalhes internos nos cartões e destaque da cor da interface no nome `PokeBot`.

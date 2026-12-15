@@ -80,7 +80,17 @@ async function main() {
     const repo = DEFAULT_UPDATE_REPO;
     const releases = await ghJson(`https://api.github.com/repos/${repo}/releases?per_page=30`, token);
     const rel = Array.isArray(releases) ? releases.find((r) => r?.tag_name === tag) : null;
-    if (!rel) throw new Error(`Release ${tag} não encontrada em ${repo}.`);
+    if (!rel) {
+        const owner = repo.split('/')[0];
+        let hint = '';
+        try {
+            const me = await ghJson('https://api.github.com/user', token);
+            if (me?.login && me.login.toLowerCase() !== owner.toLowerCase()) {
+                hint = ` Conta ativa no gh: "${me.login}" (esperada: "${owner}"). Se a release ainda for rascunho, rode: gh auth switch -u ${owner}`;
+            }
+        } catch { /* diagnostico opcional */ }
+        throw new Error(`Release ${tag} não encontrada em ${repo}.${hint}`);
+    }
 
     const zip = (rel.assets || []).find((a) => /^Nexo-PokeBot-.*\.zip$/i.test(a.name));
     if (!zip) throw new Error('A Release não tem o pacote Nexo-PokeBot-*.zip. O workflow terminou?');

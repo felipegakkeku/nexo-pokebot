@@ -11,12 +11,10 @@ const css = readFileSync(new URL('../src/electron/styles.css', import.meta.url),
 const icons = readFileSync(new URL('../src/electron/icons.js', import.meta.url), 'utf8');
 const artworkCss = readFileSync(new URL('../src/electron/pixel-backdrops.css', import.meta.url), 'utf8');
 
-test('cada tema referencia cena, barra superior, faixa de layouts, texturas, slots e ornamentos em pixel art lossless', () => {
+test('cada tema referencia cena, panorama do cabeçalho, texturas, slots e ornamentos em pixel art lossless', () => {
     const fingerprints = new Set();
     const dimensions = {
         scenes: [1344, 756],
-        top: [1280, 48],
-        layout: [1280, 48],
         cards: [128, 128],
         settings: [192, 192],
         'slots-tall': [640, 880],
@@ -27,7 +25,7 @@ test('cada tema referencia cena, barra superior, faixa de layouts, texturas, slo
     };
     const extraScenes = ['aurora', 'nebulosa', 'crepusculo', 'oceano', 'estrelas'];
     for (const [section, expected] of Object.entries(dimensions)) {
-        const names = section === 'scenes' ? [...Object.keys(THEME_BACKGROUNDS), ...extraScenes] : Object.keys(THEME_BACKGROUNDS);
+        const names = (section === 'scenes' || section === 'header') ? [...Object.keys(THEME_BACKGROUNDS), ...extraScenes] : Object.keys(THEME_BACKGROUNDS);
         for (const name of names) {
             const path = `wallpapers/${section}/${name}.png`;
             assert.ok(artworkCss.includes(path), `CSS referencia ${path}`);
@@ -39,7 +37,7 @@ test('cada tema referencia cena, barra superior, faixa de layouts, texturas, slo
             fingerprints.add(fingerprint);
         }
     }
-    assert.equal(fingerprints.size, 115);
+    assert.equal(fingerprints.size, 98);
 });
 
 test('fundo de cada tema bate com o --bg do styles.css', () => {

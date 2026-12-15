@@ -45,7 +45,8 @@ process.title = 'Nexo PokeBot';
 app.setName('Nexo PokeBot');
 app.setAppUserModelId('com.nexo.pokebot');
 app.setPath('userData', join(DATA_ROOT, '.pokebot-hub-data'));
-app.commandLine.appendSwitch('disk-cache-size', String(256 * 1024 * 1024));
+app.commandLine.appendSwitch('disk-cache-size', String(64 * 1024 * 1024));
+app.commandLine.appendSwitch('media-cache-size', String(16 * 1024 * 1024));
 app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling,MediaRouter');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
@@ -161,6 +162,10 @@ const nativeNoticeKeys = new Set();
 function notifyUpdateEvent(key, title, body) {
     if (nativeNoticeKeys.has(key)) return;
     nativeNoticeKeys.add(key);
+    if (nativeNoticeKeys.size > 50) {
+        const first = nativeNoticeKeys.values().next().value;
+        if (first !== undefined) nativeNoticeKeys.delete(first);
+    }
     if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && mainWindow.isFocused()) return;
     try {
         if (!Notification.isSupported()) return;
@@ -694,7 +699,7 @@ function getMobileAccountsSummary() {
         const ctrl = entry?.instance?.controller;
         const rawSess = ctrl?.getRawSession?.() || null;
         const live = ctrl?.getLiveCredentials?.() || null;
-        const snap = ctrl?.getSnapshot?.({ includeHunts: false, advisorLists: false }) || null;
+        const snap = ctrl?.getSnapshot?.({ includeHunts: false, advisorLists: false, includeCatalogs: false, lite: true }) || null;
         const snapNick = snap?.trainer?.nick && snap.trainer.nick !== '-' ? snap.trainer.nick : null;
         out.push({
             account: acc,
@@ -852,7 +857,7 @@ const perf = createPerfSampler({
 // Os snapshots das 4 contas são caros e três consumidores pedem em ritmos próprios (Hub 1,25 s,
 // alertas 2 s, bandeja 5 s). Quem não precisa do dado do último instante passa `maxAgeMs` e
 // reaproveita o que já foi montado; ações do usuário chamam sem argumento e recebem dado fresco.
-const IDLE_ACCOUNT_SNAP_TTL_MS = 2_500;
+const IDLE_ACCOUNT_SNAP_TTL_MS = 5_000;
 const IDLE_SNAP_STATUSES = new Set(['offline', 'paused', 'standby']);
 const accountSnapCache = new Map();
 const snapshotDeltaCache = new WeakMap();
@@ -953,8 +958,11 @@ function fmtTrayNum(n) {
     return String(Math.round(v));
 }
 
+let lastTrayRefreshAt = 0;
+
 function refreshTrayMenu(snapsArg = null) {
     if (!tray || tray.isDestroyed()) return;
+    lastTrayRefreshAt = Date.now();
     const snaps = snapsArg || getAllSnapshots({ maxAgeMs: 4_000, liteOnly: true });
     const sigParts = [];
     const tooltipParts = [];
@@ -1072,7 +1080,9 @@ function setupTray() {
         });
         tray.on('double-click', () => showMainWindow());
         refreshTrayMenu();
-        const timer = setInterval(refreshTrayMenu, 5000);
+        const timer = setInterval(() => {
+            if (Date.now() - lastTrayRefreshAt >= 10_000) refreshTrayMenu();
+        }, 15_000);
         timer.unref?.();
     } catch {
         tray = null;
@@ -1091,7 +1101,7 @@ function syncWebviewThrottling() {
         const hidden = !hubWindowVisible || !visibleWebviewAccounts.has(acc);
         if (webviewThrottleState.get(acc) === hidden) continue;
         webviewThrottleState.set(acc, hidden);
-        try { wc.setFrameRate?.(hidden ? 12 : 60); } catch { /* ignore */ }
+        try { wc.setFrameRate?.(hidden ? 6 : 60); } catch { /* ignore */ }
         try { wc.send('pb-direct-throttle', { hidden }); } catch { /* ignore */ }
     }
 }
@@ -1579,10 +1589,10 @@ let autoChestTimer = null;
 
 function nextAutoChestCandidate() {
     const now = Date.now();
+    const snaps = getAllSnapshots({ maxAgeMs: 4_000, liteOnly: true });
     for (const acc of ACCOUNT_IDS) {
-        const entry = servers.get(acc);
-        if (!entry) continue;
-        const snap = entry.instance.controller.getSnapshot({ includeHunts: false, advisorLists: false });
+        const snap = snaps[acc];
+        if (!snap) continue;
         if (snap?.config?.liveAutoClaimChest === false || snap?.config?.liveEnabled === false || snap?.config?.liveWatchTwitch === false) continue;
         for (const [channel, st] of Object.entries(snap?.lives?.twitch || {})) {
             if (!st?.manualChest) continue;
@@ -1815,13 +1825,14 @@ async function runHiddenTwitchWatch(acc, channel, job, { watchMs, follow, onProg
 function liveWatchCandidates() {
     const now = Date.now();
     const out = [];
+    const snaps = getAllSnapshots({ maxAgeMs: 4_000, liteOnly: true });
     for (const acc of ACCOUNT_IDS) {
         const entry = servers.get(acc);
         if (!entry) continue;
         const ctrl = entry.instance.controller;
         const creds = ctrl.getLiveCredentials?.() || {};
         if (!creds.twitchToken) continue;
-        const snap = ctrl.getSnapshot({ includeHunts: false, advisorLists: false });
+        const snap = snaps[acc];
         const cfg = snap?.config || {};
         if (cfg.liveEnabled === false) continue;
         const wantWatch = cfg.liveStreakWatch !== false && cfg.liveWatchTwitch !== false;
@@ -2379,6 +2390,10 @@ function alertTick() {
                 const evKey = `${evType}:${refTime}`;
                 if (!base.notifiedEvents.has(evKey)) {
                     base.notifiedEvents.add(evKey);
+                    if (base.notifiedEvents.size > 40) {
+                        const oldest = base.notifiedEvents.values().next().value;
+                        if (oldest !== undefined) base.notifiedEvents.delete(oldest);
+                    }
                     const evLabel = evType === 'raid' ? 'Raid Gigantamax' : 'Showdown';
                     const minLeft = Math.max(1, Math.ceil(remMs / 60_000));
                     emitBell('eventClosing', acc, `${nick} ainda não está inscrito (${minLeft} min restantes).`);
@@ -3251,6 +3266,7 @@ async function createMainWindow() {
         if (!mainWindow || mainWindow.isDestroyed()) return;
         const onScreen = mainWindow.isVisible() && !mainWindow.isMinimized();
         hubWindowVisible = onScreen;
+        try { mainWindow.webContents.setFrameRate?.(onScreen ? 60 : 5); } catch { /* ignore */ }
         syncWebviewThrottling();
         mainWindow.webContents.send('hub:visibility', onScreen);
     };

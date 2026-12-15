@@ -148,7 +148,7 @@
                 killRate: perHour ? kills * perHour : null,
                 capPerKill: kills > 0 ? (m.captures - baseline.captures) / kills * 100 : null,
             });
-            if (list.length > HIST_MAX) list.shift();
+            if (list.length > HIST_MAX) list.splice(0, list.length - HIST_MAX);
         }
     }
     // Curva suave: reduz para no máximo 48 pontos (média por faixa) e liga com spline monótona,
@@ -233,19 +233,53 @@
         if (!base) return 0;
         return (recent - base) / Math.abs(base);
     }
-    const historySparks = new WeakMap();
+    const SPARK_CACHE_MAX = 256;
+    const sparkCache = new Map();
+    function sparkCacheGet(cacheKey) {
+        if (!sparkCache.has(cacheKey)) return undefined;
+        const val = sparkCache.get(cacheKey);
+        sparkCache.delete(cacheKey);
+        sparkCache.set(cacheKey, val);
+        return val;
+    }
+    function sparkCacheSet(cacheKey, val) {
+        if (sparkCache.has(cacheKey)) sparkCache.delete(cacheKey);
+        sparkCache.set(cacheKey, val);
+        if (sparkCache.size > SPARK_CACHE_MAX) {
+            const oldestKey = sparkCache.keys().next().value;
+            if (oldestKey !== undefined) sparkCache.delete(oldestKey);
+        }
+        return val;
+    }
     function historySpark(list, key, tone) {
-        const version = `${list.at(-1)?.t}|${document.documentElement.lang}`;
-        let cache = historySparks.get(list);
-        if (!cache || cache.version !== version) {
-            cache = { version, html: new Map() };
-            historySparks.set(list, cache);
+        const arr = Array.isArray(list) ? list : [];
+        const len = arr.length;
+        const accId = arr === hist[1] ? 1 : arr === hist[2] ? 2 : arr === hist[3] ? 3 : arr === hist[4] ? 4 : 0;
+        const first = len > 0 ? arr[0] : null;
+        const last = len > 0 ? arr[len - 1] : null;
+        const lang = document.documentElement.lang || 'pt-BR';
+        const cacheKey = `${accId}|${key}|${tone}|${lang}|${len}|${first?.t || 0}|${last?.t || 0}|${first?.[key] ?? ''}|${last?.[key] ?? ''}`;
+        const hit = sparkCacheGet(cacheKey);
+        if (hit !== undefined) return hit;
+        return sparkCacheSet(cacheKey, sparkSvg(arr, tone, key));
+    }
+    function pvpStripTooltip({ rankLabel, pr, mon, queued, queueCfg }) {
+        const lines = [];
+        const head = [
+            rankLabel ? `Elo: ${rankLabel}` : '',
+            pr > 0 ? `PR: ${fmtNum(pr)}` : '',
+        ].filter(Boolean).join(' · ');
+        if (head) lines.push(head);
+        if (mon?.games > 0) {
+            lines.push(`Vitórias/Derrotas: ${fmtNum(mon.wins)} / ${fmtNum(mon.losses)}`);
         }
-        const id = `${key}:${tone}`;
-        if (!cache.html.has(id)) {
-            cache.html.set(id, sparkSvg(list, tone, key));
+        if (mon?.netPr != null && Number.isFinite(Number(mon.netPr)) && (mon.games > 0 || Number(mon.netPr) !== 0)) {
+            const net = Math.round(Number(mon.netPr));
+            lines.push(`Saldo de PR: ${net >= 0 ? '+' : ''}${net} PR`);
         }
-        return cache.html.get(id);
+        const queueStatus = queued ? 'Na fila' : (queueCfg ? 'Aguardando fila' : 'Fora da fila');
+        lines.push(`Fila: ${queueStatus}`);
+        return lines.join('\n');
     }
     function accountChartsHtml(list, profit) {
         return [
@@ -923,7 +957,7 @@
             ? `${s.lives.hasTwitchToken ? 1 : 0}:${s.lives.hasKickToken ? 1 : 0}:${s.lives.targetHours || 24}:${BUFF_KINDS.map(([k]) => `${Math.round(Number(s.lives.activeBonuses?.twitch?.[k] || 0))},${Math.round(Number(s.lives.activeBonuses?.kick?.[k] || 0))}`).join(';')}`
             : '';
         const slDropsSig = (s.drops?.featured || []).map((d) => `${d.key}:${d.qty}`).join(',');
-        const slAccColor = window.nexoIcons?.accountIdentity?.(acc) || 'azul';
+        const slAccColor = window.nexoIcons?.accountUiAccent?.(acc) || window.nexoIcons?.accountAccent?.(acc) || 'azul';
         const stageSig = [
             hiddenSections.join(','), buffView, document.documentElement.lang, slAccColor,
             s.status || '', s.trainer?.huntName || '', s.config?.farmObjective || '', s.config?.huntGuideMetric || '',
@@ -932,7 +966,7 @@
             st.uptimeSec, st.xpPerHour, st.netGoldPerHour, st.xpGained, st.xpTrainerPerHour, st.spentGold,
             st.kills, st.captures, st.shiniesCaptured, st.shiniesSeen, st.avgKillSec, st.killsPerMin, st.ballsThrown,
             poke?.speciesId, poke?.shiny ? 1 : 0, poke?.name, poke?.level, poke?.hpPercent, poke?.hp, poke?.maxHp, poke?.xp, poke?.maxXp, poke?.spriteDex,
-            slPvpm?.rankIntel?.pr || 0, slPvpm?.rankIntel?.inQueue ? 1 : 0, slPvpMon?.queued ? 1 : 0, slPvpMon?.rankLabel || '', slPvpMon?.games || 0, slPvpMon?.wins || 0, slPvpMon?.losses || 0,
+            slPvpm?.rankIntel?.pr || 0, slPvpm?.rankIntel?.inQueue ? 1 : 0, slPvpMon?.queued ? 1 : 0, slPvpMon?.rankLabel || '', slPvpMon?.games || 0, slPvpMon?.wins || 0, slPvpMon?.losses || 0, slPvpMon?.netPr || 0,
             slAutoTeam ? `${slAutoTeam.phase || ''}:${(slAutoTeam.members || []).map((x) => `${x.name}:${x.power}`).join(',')}` : '',
             slLivesSig, slDropsSig,
             slList.length, slList[slList.length - 1]?.t || 0,
@@ -994,7 +1028,7 @@
         if (slPvpBox) {
             if (slPvpBox.hidden === slHasPvp) slPvpBox.hidden = !slHasPvp;
             if (slHasPvp) {
-                const slPvpSig = [slPvpQueued, slPvpQueueCfg, slPvpPr, slPvpMon?.rankLabel, slPvpMon?.games, slPvpMon?.wins, slPvpMon?.losses].join(':');
+                const slPvpSig = [slPvpQueued, slPvpQueueCfg, slPvpPr, slPvpMon?.rankLabel, slPvpMon?.games, slPvpMon?.wins, slPvpMon?.losses, slPvpMon?.netPr ?? ''].join(':');
                 if (slPvpBox.dataset.sig !== slPvpSig) {
                     slPvpBox.dataset.sig = slPvpSig;
                     const score = slPvpMon?.games > 0
@@ -1007,7 +1041,14 @@
                             : '<span class="pvp-pill off" title="Fora da fila"><span class="sr-only">Fora da fila</span></span>');
                     const rankBadge = window.nexoIcons?.rankBadge?.(slPvpMon?.rankLabel) || (slPvpMon?.rankLabel ? `<b class="pvp-rank" data-liga="${String(slPvpMon.rankLabel).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '')}">${escapeHtml(slPvpMon.rankLabel)}</b>` : '');
                     const leadIco = rankBadge || `<span class="pvp-ttl" title="PvP">${IC('swords')}</span>`;
-                    slPvpBox.innerHTML = `<div class="wv-sum-pvp" data-monitor-block="pvp">${leadIco}${slPvpPr > 0 ? `<b class="pvp-pr">${fmtNum(slPvpPr)} PR</b>` : ''}${score}${pill}<button type="button" class="wv-pvp-hide" data-monitor-hide="pvp" title="Ocultar barra de PvP (reative em Exibir)" aria-label="Ocultar barra de PvP">×</button></div>`;
+                    const slPvpTip = pvpStripTooltip({
+                        rankLabel: slPvpMon?.rankLabel,
+                        pr: slPvpPr,
+                        mon: slPvpMon,
+                        queued: slPvpQueued,
+                        queueCfg: slPvpQueueCfg,
+                    });
+                    slPvpBox.innerHTML = `<div class="wv-sum-pvp" data-monitor-block="pvp" title="${esc(slPvpTip)}">${leadIco}${slPvpPr > 0 ? `<b class="pvp-pr">${fmtNum(slPvpPr)} PR</b>` : ''}${score}${pill}<button type="button" class="wv-pvp-hide" data-monitor-hide="pvp" title="Ocultar barra de PvP (reative em Exibir)" aria-label="Ocultar barra de PvP">×</button></div>`;
                 }
             }
         }
@@ -1117,7 +1158,7 @@
         const evs = hiddenSections.includes('events') ? [] : recentEvents(acc, 12);
         const evSig = evs.map((e) => `${e.id}:${e.ts}`).join(',');
         const ul = q('.sl-events');
-        const accColor = window.nexoIcons?.accountIdentity?.(acc) || 'azul';
+        const accColor = window.nexoIcons?.accountUiAccent?.(acc) || window.nexoIcons?.accountAccent?.(acc) || 'azul';
         if (ul.dataset.sig !== `${evSig}|${accColor}`) {
             ul.dataset.sig = `${evSig}|${accColor}`;
             ul.innerHTML = evs.length
@@ -3511,7 +3552,7 @@
             const pGoldRate = Number(list[list.length - 1]?.goldRate ?? s.stats?.netGoldPerHour ?? 0);
             const pGoldTone = pGoldRate < 0 ? 'neg' : 'gold';
             const sparkSig = `${list.length}|${list[list.length - 1]?.t || 0}|${pGoldTone}|${document.documentElement.lang}`;
-            const accColor = window.nexoIcons?.accountIdentity?.(acc) || 'azul';
+            const accColor = window.nexoIcons?.accountUiAccent?.(acc) || window.nexoIcons?.accountAccent?.(acc) || 'azul';
             const pLogs = s.logs || [];
             const pLivesSig = !hiddenSections.includes('buffs') && s.lives
                 ? `${s.lives.hasTwitchToken ? 1 : 0}:${s.lives.hasKickToken ? 1 : 0}:${s.lives.targetHours || 24}:${BUFF_KINDS.map(([k]) => `${Math.round(Number(s.lives.activeBonuses?.twitch?.[k] || 0))},${Math.round(Number(s.lives.activeBonuses?.kick?.[k] || 0))}`).join(';')}`
@@ -3840,7 +3881,7 @@
             const pvpQueueCfg = Boolean(s.config?.pvpQueueEnabled);
             const autoTeam = pvpm?.autoTeamStatus;
             const logs = s.logs || [];
-            const accColor = window.nexoIcons?.accountIdentity?.(acc) || 'azul';
+            const accColor = window.nexoIcons?.accountUiAccent?.(acc) || window.nexoIcons?.accountAccent?.(acc) || 'azul';
 
             let content = box.querySelector('.monitor-summary');
             if (!content) {
@@ -3971,7 +4012,14 @@
                         : '<span class="pvp-pill off" title="Fora da fila"><span class="sr-only">Fora da fila</span></span>');
                 const rankBadge = window.nexoIcons?.rankBadge?.(pvpMon?.rankLabel) || (pvpMon?.rankLabel ? `<b class="pvp-rank" data-liga="${String(pvpMon.rankLabel).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '')}">${escapeHtml(pvpMon.rankLabel)}</b>` : '');
                 const leadIco = rankBadge || `<span class="pvp-ttl" title="PvP">${IC('swords')}</span>`;
-                pvpHtml = `<div class="wv-sum-pvp" data-monitor-block="pvp">
+                const pvpTip = pvpStripTooltip({
+                    rankLabel: pvpMon?.rankLabel,
+                    pr: pvpPr,
+                    mon: pvpMon,
+                    queued: pvpQueued,
+                    queueCfg: pvpQueueCfg,
+                });
+                pvpHtml = `<div class="wv-sum-pvp" data-monitor-block="pvp" title="${esc(pvpTip)}">
                   ${leadIco}${pvpPr > 0 ? `<b class="pvp-pr">${fmtNum(pvpPr)} PR</b>` : ''}${score}${pill}<button type="button" class="wv-pvp-hide" data-monitor-hide="pvp" title="Ocultar barra de PvP (reative em Exibir)" aria-label="Ocultar barra de PvP">×</button>
                 </div>`;
             }
@@ -4081,13 +4129,14 @@
                 uiColors[acc] = ni.accountUiAccent ? ni.accountUiAccent(acc) : ni.accountAccent(acc);
                 idColors[acc] = ni.accountIdentity ? ni.accountIdentity(acc) : ni.accountAccent(acc);
             }
-            // Contorno da conta usa o destaque escolhido; registro de eventos/notificações preserva cores distintas por conta (accountIdentity).
-            for (const el of document.querySelectorAll('.acc-tab[data-acc], .pcard[data-acc], .popout-acc[data-pop-acc], .wv-slot[data-slot]')) {
+            // Contorno da conta e eventos internos de cada slot/cartão usam o destaque da interface (uiColors);
+            // locais onde as contas aparecem juntas (Atividades, Sino, Toasts, Mini-HUD) preservam cores por conta (idColors).
+            for (const el of document.querySelectorAll('.acc-tab[data-acc], .pcard[data-acc], .popout-acc[data-pop-acc], .wv-slot[data-slot], .ev[data-acc]')) {
                 const acc = Number(el.dataset.acc || el.dataset.popAcc || el.dataset.slot);
                 const c = uiColors[acc];
                 if (c && el.dataset.accColor !== c) el.dataset.accColor = c;
             }
-            for (const el of document.querySelectorAll('.log-row[data-acc]:not(.multi), .log-acc[data-acc], .ev[data-acc], .bell-item[data-acc], .acc-pill[data-acc], .slot-toast[data-acc], .toast-item[data-acc], .mh-row[data-acc]')) {
+            for (const el of document.querySelectorAll('.log-row[data-acc]:not(.multi), .log-acc[data-acc], .bell-item[data-acc], .acc-pill[data-acc], .slot-toast[data-acc], .toast-item[data-acc], .mh-row[data-acc]')) {
                 const acc = Number(el.dataset.acc);
                 const idColor = idColors[acc];
                 if (idColor && el.dataset.accColor !== idColor) el.dataset.accColor = idColor;

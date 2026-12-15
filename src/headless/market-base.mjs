@@ -12,7 +12,7 @@ export const SPECIES_CACHE_FILE = '.pokebot-species-cache.json';
 /** Arquivo pequeno com a hora da última leitura do mercado: as contas consultam sem abrir a base inteira. */
 export const MARKET_SYNC_FILE = '.pokebot-market-sync.json';
 export const MARKET_WINDOW_DAYS = 30;
-const MAX_SALES = 150_000;
+const MAX_SALES = 50_000;
 
 /** Pasta raiz compartilhada (fora de .pokebot-accounts/<n>). */
 export function resolveSharedRoot(cwd) {
@@ -118,11 +118,25 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
     let loaded = false;
     let diskMtime = 0; // mtime da base na última vez que lemos ou gravamos
 
+    const invalidateCaches = () => {
+        bySpeciesCache = null;
+        statsCache = null;
+    };
+
     const prune = () => {
         const cut = nowFn() - MARKET_WINDOW_DAYS * 86_400_000;
-        data.sales = data.sales.filter((s) => s && s.em >= cut);
-        if (data.sales.length > MAX_SALES) data.sales = data.sales.slice(-MAX_SALES);
-        keys = new Set(data.sales.map((s) => s.k));
+        const n = data.sales.length;
+        if (n > 0 && n <= MAX_SALES && data.sales[0]?.em >= cut && keys.size === n) return;
+        const kept = [];
+        for (let i = 0; i < n; i++) {
+            const s = data.sales[i];
+            if (s && s.em >= cut) kept.push(s);
+        }
+        data.sales = kept.length > MAX_SALES ? kept.slice(-MAX_SALES) : kept;
+        const nextKeys = new Set();
+        for (let i = 0; i < data.sales.length; i++) nextKeys.add(data.sales[i].k);
+        keys = nextKeys;
+        invalidateCaches();
     };
 
     const mergeLoadedDisk = (disk, mt) => {
@@ -133,8 +147,15 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
             if (data.sales.length === 0) {
                 nextSales = isSortedByEm(disk.sales) ? disk.sales : [...disk.sales].sort((a, b) => a.em - b.em);
             } else {
-                const merged = new Map(disk.sales.map((s) => [s.k, s]));
-                for (const s of data.sales) if (!merged.has(s.k)) merged.set(s.k, s);
+                const merged = new Map();
+                for (let i = 0; i < disk.sales.length; i++) {
+                    const s = disk.sales[i];
+                    if (s) merged.set(s.k, s);
+                }
+                for (let i = 0; i < data.sales.length; i++) {
+                    const s = data.sales[i];
+                    if (s && !merged.has(s.k)) merged.set(s.k, s);
+                }
                 nextSales = [...merged.values()].sort((a, b) => a.em - b.em);
             }
             data = {
@@ -146,6 +167,7 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
             };
             prune();
             version++;
+            invalidateCaches();
         }
         return data;
     };
@@ -205,8 +227,10 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
             added++;
         }
         if (added) {
+            if (data.sales.length > MAX_SALES + 2_000) prune();
             dirty = true;
             version++;
+            invalidateCaches();
         }
         return added;
     };
@@ -216,6 +240,7 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
         data.medias = { em: nowFn(), dias: Number(dias) || 7, itens: medias };
         dirty = true;
         version++;
+        invalidateCaches();
     };
 
     const markSynced = (who) => {
@@ -307,7 +332,10 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
                 s.nota = n == null ? null : n;
                 changed++;
             }
-            if (changed) version++;
+            if (changed) {
+                version++;
+                invalidateCaches();
+            }
             return changed;
         },
     };

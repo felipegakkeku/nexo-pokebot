@@ -2850,6 +2850,8 @@ function scheduleDerivedRefreshPump() {
 const BROWSER_PROFILES_TTL_MS = 300_000;
 const browserProfilesSharedCache = new Map();
 const browserProfilesRefreshing = new Set();
+// Indice de especies compartilhado entre as 4 contas no mesmo processo (evita 4x buildSpeciesIndex + leituras do disco a cada 60 s).
+const sharedSpeciesCatalogCache = new Map(); // speciesPath -> { v, em, count, index, itemNames }
 
 function enqueueDerivedRefresh(job) {
     derivedRefreshQueue.push(job);
@@ -3362,13 +3364,45 @@ export function createHeadlessController(options = {}) {
     };
     const applySpeciesCatalog = (cat) => {
         if (!cat?.creatures?.length) return false;
+        const cacheKey = marketBase.speciesPath || '';
+        const cachedEntry = cacheKey ? sharedSpeciesCatalogCache.get(cacheKey) : null;
+        if (
+            cachedEntry
+            && cachedEntry.v === (cat.v ?? SPECIES_CACHE_VERSION)
+            && cachedEntry.em === (Number(cat.em) || 0)
+            && cachedEntry.count === cat.creatures.length
+        ) {
+            advisorSpecies = cachedEntry.index;
+            advisorItemNames = cachedEntry.itemNames;
+            annotateSaleNotas();
+            return true;
+        }
         advisorSpecies = buildSpeciesIndex(cat.creatures);
         advisorItemNames = cat.itemNames || {};
+        if (cacheKey) {
+            sharedSpeciesCatalogCache.set(cacheKey, {
+                v: cat.v ?? SPECIES_CACHE_VERSION,
+                em: Number(cat.em) || 0,
+                count: cat.creatures.length,
+                index: advisorSpecies,
+                itemNames: advisorItemNames,
+            });
+        }
         annotateSaleNotas();
         return true;
     };
     const ensureSpeciesCatalog = async () => {
         if (advisorSpeciesLoading) return;
+        const cacheKey = marketBase.speciesPath || '';
+        const mem = cacheKey ? sharedSpeciesCatalogCache.get(cacheKey) : null;
+        if (mem && mem.v === SPECIES_CACHE_VERSION && nowFn() - mem.em < ADVISOR_SPECIES_TTL_MS) {
+            if (!advisorSpecies) {
+                advisorSpecies = mem.index;
+                advisorItemNames = mem.itemNames;
+                annotateSaleNotas();
+            }
+            return;
+        }
         const cached = typeof marketBase.readSpeciesCacheAsync === 'function'
             ? await marketBase.readSpeciesCacheAsync()
             : marketBase.readSpeciesCache();
@@ -3380,8 +3414,9 @@ export function createHeadlessController(options = {}) {
         try {
             const cat = await fetchSpeciesCatalog((url) => fetchImpl(url, { signal: AbortSignal.timeout(20_000) }));
             if (cat.creatures.length > 100) {
+                const em = nowFn();
                 marketBase.writeSpeciesCache(cat);
-                applySpeciesCatalog(cat);
+                applySpeciesCatalog({ ...cat, v: SPECIES_CACHE_VERSION, em });
             }
         } catch {
             // tenta de novo no próximo ciclo
@@ -3458,6 +3493,7 @@ export function createHeadlessController(options = {}) {
             advisorTimer = setTimeout(tick, 60_000);
             advisorTimer.unref?.();
             if (disposed || !advisorOn()) return;
+            if (!(status === 'connected' || status === 'bridge')) return;
             ensureMarketBase();
             void ensureSpeciesCatalog();
             startAdvisorSync();
@@ -3486,7 +3522,7 @@ export function createHeadlessController(options = {}) {
         if (!advisorSpecies || !pk) return null;
         const k = `${pk.id}|${pk.speciesId}|${pk.level}|${pk.quality}|${pk.potencia}|${advisorSpecies.size}|${marketBase.version}`;
         if (planCache.has(k)) return planCache.get(k);
-        if (planCache.size > 4000) planCache.clear();
+        if (planCache.size > 1000) planCache.clear();
         const plan = planFinalEvolution(pk, advisorSpecies, { pedras: lastWelcome?.pedrasEvolucao || {}, pedrasShiny: lastWelcome?.pedrasShiny || null, itemNames: catalog.itemNames || null, stonePrice: stonePriceOf });
         planCache.set(k, plan);
         return plan;
@@ -4234,6 +4270,7 @@ export function createHeadlessController(options = {}) {
     let guildRaidState = null;
     let lastCsvExport = null;
     const sessionCapturedRolls = [];
+    let sessionCapturedRollsSeq = 0;
     const sessionHighlights = { collection: 0, topCatch: 0, bestiaryTiers: 0 };
     let huntSampleWindow = null;
     const huntHistoryAccountKey = (state) => String(state?.nick || '').trim().toLowerCase();
@@ -4373,9 +4410,10 @@ export function createHeadlessController(options = {}) {
             qualidade: pk.qualidade ?? pk.quality ?? 1,
             speciesId: pk.speciesId ?? pk.pokeId ?? null,
         });
-        if (sessionCapturedRolls.length > 5000) {
-            sessionCapturedRolls.splice(0, sessionCapturedRolls.length - 5000);
+        if (sessionCapturedRolls.length > 2000) {
+            sessionCapturedRolls.splice(0, sessionCapturedRolls.length - 2000);
         }
+        sessionCapturedRollsSeq++;
     };
 
     const checkGymPodiumLoss = (podiums, rawBuffPct, ts, { baseline = false } = {}) => {
@@ -4893,6 +4931,10 @@ export function createHeadlessController(options = {}) {
         lastCsvExport = null;
         flushHuntSample(nowFn(), null, { clear: true });
         sessionCapturedRolls.length = 0;
+        sessionCapturedRollsSeq++;
+        planCache.clear();
+        derivedMemo.clear();
+        advisorCache = { at: 0, key: '', value: null };
         sessionHighlights.collection = 0;
         sessionHighlights.topCatch = 0;
         sessionHighlights.bestiaryTiers = 0;
@@ -8245,6 +8287,10 @@ export function createHeadlessController(options = {}) {
             seenShinySlots.clear();
             pendingShinies.clear();
             sessionCapturedRolls.length = 0;
+            sessionCapturedRollsSeq++;
+            planCache.clear();
+            derivedMemo.clear();
+            advisorCache = { at: 0, key: '', value: null };
             sessionHighlights.collection = 0;
             sessionHighlights.topCatch = 0;
             sessionHighlights.bestiaryTiers = 0;
@@ -9766,7 +9812,7 @@ export function createHeadlessController(options = {}) {
                 ownListings: ownListingsIntel,
                 wikiEconomy: wikiEconomyState,
                 probGuide,
-                sessionRolls: summarizeSessionRolls(sessionCapturedRolls),
+                sessionRolls: memoDerived('sessionRolls', String(sessionCapturedRollsSeq), () => summarizeSessionRolls(sessionCapturedRolls)),
                 sessionHighlights: { ...sessionHighlights },
                 lastCsvExport,
                 lootLeverage,
@@ -10162,6 +10208,10 @@ export function createHeadlessController(options = {}) {
         clearTrainerCenterReturnTimer();
         clearSniperTimers();
         clearAdvisorTimers();
+        planCache.clear();
+        derivedMemo.clear();
+        publicSheetCache.clear();
+        advisorCache = { at: 0, key: '', value: null };
         try { marketBase.save(); } catch { /* ignore */ }
         pendingHuntSlug = null;
         manualHuntRequest = null;

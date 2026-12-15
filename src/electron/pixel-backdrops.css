@@ -98,8 +98,6 @@
 /* Artwork sizes stay in whole multiples of the source pixel grid. */
 :root {
   --theme-wallpaper: url("wallpapers/scenes/marinho.png");
-  --top-strip: url("wallpapers/top/marinho.png");
-  --theme-layout-strip: url("wallpapers/layout/marinho.png");
   --card-texture: url("wallpapers/cards/marinho.png");
   --settings-surface: url("wallpapers/settings/marinho.png");
   --slot-tall-art: url("wallpapers/slots-tall/marinho.png");
@@ -113,8 +111,6 @@
 }
 :root[data-theme="grafite"] {
   --theme-wallpaper: url("wallpapers/scenes/grafite.png");
-  --top-strip: url("wallpapers/top/grafite.png");
-  --theme-layout-strip: url("wallpapers/layout/grafite.png");
   --card-texture: url("wallpapers/cards/grafite.png");
   --settings-surface: url("wallpapers/settings/grafite.png");
   --slot-tall-art: url("wallpapers/slots-tall/grafite.png");
@@ -128,8 +124,6 @@
 }
 :root[data-theme="oled"] {
   --theme-wallpaper: url("wallpapers/scenes/oled.png");
-  --top-strip: url("wallpapers/top/oled.png");
-  --theme-layout-strip: url("wallpapers/layout/oled.png");
   --card-texture: url("wallpapers/cards/oled.png");
   --settings-surface: url("wallpapers/settings/oled.png");
   --slot-tall-art: url("wallpapers/slots-tall/oled.png");
@@ -143,8 +137,6 @@
 }
 :root[data-theme="contraste"] {
   --theme-wallpaper: url("wallpapers/scenes/contraste.png");
-  --top-strip: url("wallpapers/top/contraste.png");
-  --theme-layout-strip: url("wallpapers/layout/contraste.png");
   --card-texture: url("wallpapers/cards/contraste.png");
   --settings-surface: url("wallpapers/settings/contraste.png");
   --slot-tall-art: url("wallpapers/slots-tall/contraste.png");
@@ -158,8 +150,6 @@
 }
 :root[data-theme="indigo"] {
   --theme-wallpaper: url("wallpapers/scenes/indigo.png");
-  --top-strip: url("wallpapers/top/indigo.png");
-  --theme-layout-strip: url("wallpapers/layout/indigo.png");
   --card-texture: url("wallpapers/cards/indigo.png");
   --settings-surface: url("wallpapers/settings/indigo.png");
   --slot-tall-art: url("wallpapers/slots-tall/indigo.png");
@@ -173,8 +163,6 @@
 }
 :root[data-theme="floresta"] {
   --theme-wallpaper: url("wallpapers/scenes/floresta.png");
-  --top-strip: url("wallpapers/top/floresta.png");
-  --theme-layout-strip: url("wallpapers/layout/floresta.png");
   --card-texture: url("wallpapers/cards/floresta.png");
   --settings-surface: url("wallpapers/settings/floresta.png");
   --slot-tall-art: url("wallpapers/slots-tall/floresta.png");
@@ -188,8 +176,6 @@
 }
 :root[data-theme="cobre"] {
   --theme-wallpaper: url("wallpapers/scenes/cobre.png");
-  --top-strip: url("wallpapers/top/cobre.png");
-  --theme-layout-strip: url("wallpapers/layout/cobre.png");
   --card-texture: url("wallpapers/cards/cobre.png");
   --settings-surface: url("wallpapers/settings/cobre.png");
   --slot-tall-art: url("wallpapers/slots-tall/cobre.png");
@@ -203,8 +189,6 @@
 }
 :root[data-theme="meia-noite"] {
   --theme-wallpaper: url("wallpapers/scenes/meia-noite.png");
-  --top-strip: url("wallpapers/top/meia-noite.png");
-  --theme-layout-strip: url("wallpapers/layout/meia-noite.png");
   --card-texture: url("wallpapers/cards/meia-noite.png");
   --settings-surface: url("wallpapers/settings/meia-noite.png");
   --slot-tall-art: url("wallpapers/slots-tall/meia-noite.png");
@@ -218,8 +202,6 @@
 }
 :root[data-theme="vulcao"] {
   --theme-wallpaper: url("wallpapers/scenes/vulcao.png");
-  --top-strip: url("wallpapers/top/vulcao.png");
-  --theme-layout-strip: url("wallpapers/layout/vulcao.png");
   --card-texture: url("wallpapers/cards/vulcao.png");
   --settings-surface: url("wallpapers/settings/vulcao.png");
   --slot-tall-art: url("wallpapers/slots-tall/vulcao.png");
@@ -233,8 +215,6 @@
 }
 :root[data-theme="abissal"] {
   --theme-wallpaper: url("wallpapers/scenes/abissal.png");
-  --top-strip: url("wallpapers/top/abissal.png");
-  --theme-layout-strip: url("wallpapers/layout/abissal.png");
   --card-texture: url("wallpapers/cards/abissal.png");
   --settings-surface: url("wallpapers/settings/abissal.png");
   --slot-tall-art: url("wallpapers/slots-tall/abissal.png");
@@ -248,8 +228,6 @@
 }
 :root[data-theme="eclipse"] {
   --theme-wallpaper: url("wallpapers/scenes/eclipse.png");
-  --top-strip: url("wallpapers/top/eclipse.png");
-  --theme-layout-strip: url("wallpapers/layout/eclipse.png");
   --card-texture: url("wallpapers/cards/eclipse.png");
   --settings-surface: url("wallpapers/settings/eclipse.png");
   --slot-tall-art: url("wallpapers/slots-tall/eclipse.png");
@@ -262,14 +240,11 @@
   --frame-light: 32%;
 }
 :root {
-  --layout-strip: var(--theme-layout-strip);
+  --layout-strip: var(--header-panorama);
+  --topbar-art-strip: var(--header-panorama);
   --art-dpr: 1;
   --art-1x: calc(128px / var(--art-dpr)) calc(24px / var(--art-dpr));
   --art-2x: calc(256px / var(--art-dpr)) calc(48px / var(--art-dpr));
-  --top-art-1x: calc(640px / var(--art-dpr)) calc(24px / var(--art-dpr));
-  --top-art-2x: calc(1280px / var(--art-dpr)) calc(48px / var(--art-dpr));
-  --layout-art-1x: calc(640px / var(--art-dpr)) calc(24px / var(--art-dpr));
-  --layout-art-2x: calc(1280px / var(--art-dpr)) calc(48px / var(--art-dpr));
   --scene-1x: calc(640px / var(--art-dpr)) calc(360px / var(--art-dpr));
   --scene-2x: calc(1280px / var(--art-dpr)) calc(720px / var(--art-dpr));
   --wallpaper-width: calc(round(up, calc(100vw * var(--art-dpr)), 640px) / var(--art-dpr));
@@ -277,30 +252,7 @@
   --wide-strip: calc(1280px / var(--art-dpr)) calc(48px / var(--art-dpr));
 }
 :root[data-layout-art="plain"] { --layout-strip: none; }
-:root[data-layout-art="marinho"] { --layout-strip: url("wallpapers/layout/marinho.png"); }
-:root[data-layout-art="grafite"] { --layout-strip: url("wallpapers/layout/grafite.png"); }
-:root[data-layout-art="oled"] { --layout-strip: url("wallpapers/layout/oled.png"); }
-:root[data-layout-art="contraste"] { --layout-strip: url("wallpapers/layout/contraste.png"); }
-:root[data-layout-art="indigo"] { --layout-strip: url("wallpapers/layout/indigo.png"); }
-:root[data-layout-art="floresta"] { --layout-strip: url("wallpapers/layout/floresta.png"); }
-:root[data-layout-art="cobre"] { --layout-strip: url("wallpapers/layout/cobre.png"); }
-:root[data-layout-art="meia-noite"] { --layout-strip: url("wallpapers/layout/meia-noite.png"); }
-:root[data-layout-art="vulcao"] { --layout-strip: url("wallpapers/layout/vulcao.png"); }
-:root[data-layout-art="abissal"] { --layout-strip: url("wallpapers/layout/abissal.png"); }
-:root[data-layout-art="eclipse"] { --layout-strip: url("wallpapers/layout/eclipse.png"); }
-:root { --topbar-art-strip: var(--top-strip); }
 :root[data-topbar-art="plain"] { --topbar-art-strip: none; }
-:root[data-topbar-art="marinho"] { --topbar-art-strip: url("wallpapers/top/marinho.png"); }
-:root[data-topbar-art="grafite"] { --topbar-art-strip: url("wallpapers/top/grafite.png"); }
-:root[data-topbar-art="oled"] { --topbar-art-strip: url("wallpapers/top/oled.png"); }
-:root[data-topbar-art="contraste"] { --topbar-art-strip: url("wallpapers/top/contraste.png"); }
-:root[data-topbar-art="indigo"] { --topbar-art-strip: url("wallpapers/top/indigo.png"); }
-:root[data-topbar-art="floresta"] { --topbar-art-strip: url("wallpapers/top/floresta.png"); }
-:root[data-topbar-art="cobre"] { --topbar-art-strip: url("wallpapers/top/cobre.png"); }
-:root[data-topbar-art="meia-noite"] { --topbar-art-strip: url("wallpapers/top/meia-noite.png"); }
-:root[data-topbar-art="vulcao"] { --topbar-art-strip: url("wallpapers/top/vulcao.png"); }
-:root[data-topbar-art="abissal"] { --topbar-art-strip: url("wallpapers/top/abissal.png"); }
-:root[data-topbar-art="eclipse"] { --topbar-art-strip: url("wallpapers/top/eclipse.png"); }
 
 :root[data-bg-pick="tema"] { --wallpaper-scene: var(--theme-wallpaper); }
 .bg-sw { --wallpaper-scene: none; }
@@ -311,6 +263,13 @@
 :is(:root[data-bg-pick="estrelas"], .bg-sw[data-bg-pick="estrelas"]) { --wallpaper-scene: url("wallpapers/scenes/estrelas.png"); }
 :is(:root[data-bg-pick="abissal"], .bg-sw[data-bg-pick="abissal"]) { --wallpaper-scene: url("wallpapers/scenes/abissal.png"); }
 :is(:root[data-bg-pick="eclipse"], .bg-sw[data-bg-pick="eclipse"]) { --wallpaper-scene: url("wallpapers/scenes/eclipse.png"); }
+:root[data-bg-pick="aurora"] { --header-panorama: url("wallpapers/header/aurora.png"); }
+:root[data-bg-pick="nebulosa"] { --header-panorama: url("wallpapers/header/nebulosa.png"); }
+:root[data-bg-pick="crepusculo"] { --header-panorama: url("wallpapers/header/crepusculo.png"); }
+:root[data-bg-pick="oceano"] { --header-panorama: url("wallpapers/header/oceano.png"); }
+:root[data-bg-pick="estrelas"] { --header-panorama: url("wallpapers/header/estrelas.png"); }
+:root[data-bg-pick="abissal"] { --header-panorama: url("wallpapers/header/abissal.png"); }
+:root[data-bg-pick="eclipse"] { --header-panorama: url("wallpapers/header/eclipse.png"); }
 .theme-sw[data-theme-pick="marinho"] { --theme-swatch-scene: url("wallpapers/scenes/marinho.png"); }
 .theme-sw[data-theme-pick="grafite"] { --theme-swatch-scene: url("wallpapers/scenes/grafite.png"); }
 .theme-sw[data-theme-pick="oled"] { --theme-swatch-scene: url("wallpapers/scenes/oled.png"); }
@@ -449,30 +408,6 @@
 :root:not([data-fx="off"]) :is(.topbar, .window-bar) > * { position: relative; z-index: var(--z-base, 1); }
 :root:not([data-fx="off"]) .topbar > .top-actions,
 :root:not([data-fx="off"]) .window-bar > :is(.win-bar-right, .exibir-wrap) { z-index: var(--z-popover, 40); }
-:root:not([data-fx="off"]) .layout-art-preview {
-  width: min(100%, 390px);
-  height: 48px;
-  border: 1px solid color-mix(in srgb, var(--frame-tint) 42%, var(--border-hi));
-  border-radius: var(--px-r, 2px);
-  background:
-    linear-gradient(90deg, rgb(0 0 0 / .18), transparent 45%, rgb(0 0 0 / .18)),
-    var(--layout-strip) center center / calc(1280px / var(--art-dpr)) 100% repeat-x var(--bg-deep);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), inset 0 -1px 0 rgb(0 0 0 / .28);
-  image-rendering: pixelated;
-}
-:root:not([data-fx="off"]) .topbar-art-preview {
-  width: min(100%, 390px);
-  height: 48px;
-  border: 1px solid color-mix(in srgb, var(--frame-tint) 42%, var(--border-hi));
-  border-radius: var(--px-r, 2px);
-  background:
-    linear-gradient(90deg, rgb(0 0 0 / .18), transparent 45%, rgb(0 0 0 / .18)),
-    var(--topbar-art-strip) center center / calc(1280px / var(--art-dpr)) 100% repeat-x var(--bg-elev);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), inset 0 -1px 0 rgb(0 0 0 / .28);
-  image-rendering: pixelated;
-}
-:root[data-fx="off"] .topbar-art-preview { background: var(--card); }
-:root[data-fx="off"] .layout-art-preview { background: var(--card); }
 
 @media (max-width: 900px) {
   :root:not([data-fx="off"]) .topbar {
@@ -509,10 +444,10 @@
 :root:not([data-fx="off"]) .automation-settings .appearance-preview-head {
   background:
     linear-gradient(90deg, rgb(0 0 0 / .44), rgb(0 0 0 / .16) 48%, rgb(0 0 0 / .28)),
-    var(--topbar-art-strip) left bottom / var(--top-art-1x) repeat-x var(--bg-elev);
+    var(--topbar-art-strip) center center / auto 100% repeat-x var(--bg-elev);
   border-color: color-mix(in srgb, var(--acc-c, var(--frame-tint)) 48%, var(--border-hi));
   box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--acc-c, var(--frame-tint)) 28%, transparent);
-  image-rendering: pixelated;
+  image-rendering: auto;
 }
 :root:not([data-fx="off"]) .automation-settings .appearance-preview-card {
   background:
@@ -542,9 +477,9 @@
   border-radius: var(--px-r, 2px);
   background:
     linear-gradient(90deg, rgb(0 0 0 / .42), rgb(0 0 0 / .18) 50%, rgb(0 0 0 / .32)),
-    var(--layout-strip) left center / var(--layout-art-1x) repeat-x var(--bg-deep);
+    var(--layout-strip) center center / auto 100% repeat-x var(--bg-deep);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .08);
-  image-rendering: pixelated;
+  image-rendering: auto;
 }
 :root:not([data-fx="off"]) :is(.control-pane .card, .automation-settings .card) {
   --card-rail: var(--frame-tint);
@@ -584,15 +519,15 @@
 :root:not([data-fx="off"]) :is(.wv-bar, .pcard-head, .automation-settings-head, .control-pane .acc-header, .subtabs) {
   background:
     linear-gradient(90deg, var(--card-hi) 10%, color-mix(in srgb, var(--card-hi) 70%, transparent) 65%),
-    var(--theme-layout-strip) center center / auto 100% repeat-x var(--card-hi);
+    var(--header-panorama) center center / auto 100% repeat-x var(--card-hi);
   border-block-end-color: color-mix(in srgb, var(--acc-c, var(--frame-tint)) 32%, var(--border-hi));
   box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--acc-c, var(--frame-tint)) 15%, transparent);
-  image-rendering: pixelated;
+  image-rendering: auto;
 }
 :root:not([data-fx="off"]) .wv-bar {
   background:
     linear-gradient(90deg, color-mix(in srgb, var(--card-hi) 80%, transparent) 0%, color-mix(in srgb, var(--card-hi) 42%, transparent) 55%, color-mix(in srgb, var(--card-hi) 18%, transparent) 100%),
-    var(--theme-layout-strip) center center / auto 100% repeat-x var(--card-hi);
+    var(--header-panorama) center center / auto 100% repeat-x var(--card-hi);
 }
 :root:not([data-fx="off"]) .automation-settings :is(.settings-nav, .settings-groups, .settings-section-head) {
   background-color: color-mix(in srgb, var(--card-hi) 50%, var(--bg-deep));
@@ -601,7 +536,7 @@
   background-image:
     var(--theme-frieze, none),
     linear-gradient(90deg, var(--card-hi) 10%, color-mix(in srgb, var(--card-hi) 70%, transparent) 65%),
-    var(--theme-layout-strip);
+    var(--header-panorama);
   background-position: 68% bottom, center, right center;
   background-size: 36px 12px, auto, auto 100%;
   background-repeat: no-repeat, no-repeat, repeat-x;
