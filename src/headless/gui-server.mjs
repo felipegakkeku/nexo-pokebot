@@ -58,6 +58,7 @@ import {
     isWildCampoMob,
     resolvePokemonSpriteDex,
     evaluateHeadlessTick,
+    getSeasonalDayKey,
     evaluatePvpQueue,
     applyPvpMessage,
     checkPvpMonitor,
@@ -5221,7 +5222,7 @@ export function createHeadlessController(options = {}) {
         return decision;
     };
 
-    const checkHuntGuide = async () => {
+    const checkHuntGuide = async ({ forPrey = false } = {}) => {
         const bridge = activeBridge;
         const mode = config.huntGuideMode;
         const sourcePreference = config.huntGuideSource;
@@ -5229,13 +5230,14 @@ export function createHeadlessController(options = {}) {
         const objFocus = config.farmObjectiveFocus || 'xp';
         const isObjActive = objMode === 'pokedex' || objMode === 'topcatch' || objMode === 'bestiary' || objMode === 'team-pvp';
         const objNeedsGuide = isObjActive && objMode !== 'team-pvp' && !objectiveLastDecision?.completed && objFocus !== 'fast';
+        const silentPreyOnly = Boolean(forPrey) && mode === 'off' && !objNeedsGuide;
         const metric = objNeedsGuide ? objFocus : config.huntGuideMetric;
         const activeStatus = status;
         const isOnline = activeStatus === 'bridge' || activeStatus === 'connected';
         if (isOnline && (objMode === 'topcatch' || merger.getState()?.topCatch)) {
             requestTopCatchSync({ force: false, includeRanking: true });
         }
-        if ((mode === 'off' && !objNeedsGuide) || huntGuideRequest || !isOnline || config.economyPingOnly) {
+        if ((mode === 'off' && !objNeedsGuide && !forPrey) || huntGuideRequest || !isOnline || config.economyPingOnly) {
             if (isObjActive) {
                 evaluateFarmObjective({ triggerSwap: true });
             }
@@ -5384,6 +5386,7 @@ export function createHeadlessController(options = {}) {
                     pokemonId: best.pokemonId,
                 };
             }
+            if (silentPreyOnly) return;
 
             const sameHunt = best.slug === state.huntSlug;
             const note = describeHuntGuide(best, metric) + (best.unsafe ? ' · risco de morte' : '');
@@ -5664,11 +5667,41 @@ export function createHeadlessController(options = {}) {
         const liveBuffs = getLiveBuffsSnapshot();
         const budget = automaticBudgetState(state);
         tracker.trainerTeamSwapPending = trainerTracker.trainerTeamSwapPending || null;
+        const preyNeedsGuideRanking = (() => {
+            if (config.preyEnabled === false || config.preySelection === 'manual' || config.economyPingOnly) return false;
+            const dia = getSeasonalDayKey(syncedNow);
+            const prey = state?.automation?.prey?.dia === dia ? state.automation.prey : null;
+            if (!prey || !Array.isArray(prey.cartelas)) return false;
+            const hasPendingPick = prey.cartelas.some((c) => c && Array.isArray(c.lista) && c.lista.length > 0 && c.pk == null);
+            if (!hasPendingPick) {
+                tracker.preyRankingWaitAt = 0;
+                return false;
+            }
+            const hasFreshRanking = Array.isArray(huntGuideRanking?.ranked)
+                && huntGuideRanking.ranked.length > 0
+                && String(huntGuideRanking.pokemonId) === String(state?.activeId)
+                && nowFn() - Number(huntGuideRanking.fetchedAt || 0) < 300_000;
+            if (hasFreshRanking) {
+                tracker.preyRankingWaitAt = 0;
+                return false;
+            }
+            const canComputeRanking = Boolean((status === 'bridge' && typeof activeBridge?.readHuntGuide === 'function')
+                || (headlessHuntGuide?.evaluate && lastWelcome));
+            if (!canComputeRanking) return false;
+            if (!tracker.preyRankingWaitAt) tracker.preyRankingWaitAt = syncedNow;
+            if (!huntGuideRequest) void checkHuntGuide({ forPrey: true });
+            return syncedNow - tracker.preyRankingWaitAt < 6_000;
+        })();
         const actions = evaluateHeadlessTick({
             state: budget && (raid || showdown) ? { ...budget, raid, showdown } : budget,
             field,
             catalog: evalCatalog,
-            config: { ...config, minGoldReserve: automaticGoldReserve(), targetHuntSlug: effectiveTargetSlug },
+            config: {
+                ...config,
+                minGoldReserve: automaticGoldReserve(),
+                targetHuntSlug: effectiveTargetSlug,
+                preyWaitForRanking: preyNeedsGuideRanking,
+            },
             tracker,
             nowMs: syncedNow,
             forceRestock,

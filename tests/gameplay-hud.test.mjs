@@ -10,6 +10,7 @@ import {
     evaluateHeadlessTick,
     evaluatePostReviveHeal,
     evaluateTeamAutoManage,
+    getSeasonalDayKey,
     resolveRestockBallId,
     selectBestPreySpecies,
     ITEM_IDS,
@@ -222,6 +223,49 @@ test('hudv1: barra sobre o jogo, Mini-HUD e renderer estao conformes CSP e sem t
 
     assert.ok(!minihudHtml.includes('\u2014'), 'minihud.html sem travessao');
     assert.ok(!minihudJs.includes('\u2014'), 'minihud.js sem travessao');
+});
+
+test('prey: desempate no mesmo nivel prioriza vantagem de tipo e preyWaitForRanking aguarda ranking /hunt', () => {
+    const typeChart = {
+        FIRE: { BUG: 2, GRASS: 2, FLYING: 1 },
+        FLYING: { BUG: 2, GRASS: 2, FLYING: 1 },
+    };
+    const speciesById = new Map([
+        [6, { pokeId: 6, type1: 'FIRE', type2: 'FLYING' }],
+        [402, { pokeId: 402, type1: 'BUG', type2: null }],
+        [193, { pokeId: 193, type1: 'BUG', type2: 'FLYING' }],
+        [413, { pokeId: 413, type1: 'BUG', type2: 'GRASS' }],
+    ]);
+    const huntsList = [
+        { slug: 'kricketune', nome: 'Kricketune', nivel: 2000, area: 'sinnoh', especies: [{ pokeId: 402, pontos: 100 }] },
+        { slug: 'yanma', nome: 'Yanma', nivel: 2000, area: 'sinnoh', especies: [{ pokeId: 193, pontos: 100 }] },
+        { slug: 'wormadam', nome: 'Wormadam', nivel: 2000, area: 'sinnoh', especies: [{ pokeId: 413, pontos: 100 }] },
+    ];
+    const huntsBySlug = Object.fromEntries(huntsList.map((h) => [h.slug, h]));
+    const state = {
+        level: 2500,
+        activeId: 'c1',
+        huntSlug: 'combee',
+        pokemons: [{ id: 'c1', speciesId: 6, level: 2450 }],
+        automation: { preyCartela2: 0, prey: { dia: getSeasonalDayKey(1_700_000_000_000), cartelas: [{ lista: [402, 193, 413], pk: null }] } },
+    };
+    const pick = selectBestPreySpecies({
+        lista: [402, 193, 413],
+        state,
+        catalog: { huntsList, huntsBySlug, speciesById, typeChart },
+        config: { preySelection: 'unlocked' },
+    });
+    assert.equal(pick.pk, 413, 'Charizard deve preferir Wormadam (4x) sobre Kricketune (2x) no empate de Nv 2000');
+
+    const held = evaluateHeadlessTick({
+        state,
+        field: createFieldTracker(),
+        catalog: { huntsList, huntsBySlug, speciesById, typeChart },
+        config: { preyEnabled: true, preySelection: 'unlocked', preyWaitForRanking: true },
+        tracker: {},
+        nowMs: 1_700_000_000_000,
+    });
+    assert.equal(held.some((a) => a.t === 'prey.escolher'), false, 'aguarda o ranking /hunt antes de escolher');
 });
 
 test('prey: selectBestPreySpecies evita pegar sempre o primeiro e prioriza hunt atual, alvo, Guia, melhor liberada e deduplicacao', () => {

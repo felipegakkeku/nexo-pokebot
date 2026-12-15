@@ -1048,6 +1048,34 @@ export function selectBestPreySpecies({
         const currentArea = String(currentHunt?.area || '').toLowerCase();
         const activePk = (state?.pokemons || []).find((p) => p && String(p.id) === String(state?.activeId));
         const activeLvl = Number(activePk?.level || state?.level || 0);
+        const speciesById = catalog?.speciesById instanceof Map ? catalog.speciesById : null;
+        const typeChart = catalog?.typeChart && typeof catalog.typeChart === 'object' ? catalog.typeChart : null;
+        const activeEsp = activePk && speciesById ? speciesById.get(Number(activePk.speciesId || 0)) || null : null;
+        const activeTypes = activePk
+            ? (Array.isArray(activePk.tipos) && activePk.tipos.length
+                ? activePk.tipos
+                : [activeEsp?.type1, activeEsp?.type2].filter(Boolean))
+            : [];
+        const matchupMultFor = (spId) => {
+            if (!speciesById || !typeChart || activeTypes.length === 0) return 1;
+            const defEsp = speciesById.get(spId);
+            if (!defEsp) return 1;
+            const defTypes = [defEsp.type1, defEsp.type2].filter(Boolean);
+            if (defTypes.length === 0) return 1;
+            let best = 0;
+            for (const atk of activeTypes) {
+                const row = typeChart[String(atk).toUpperCase()] || typeChart[atk] || null;
+                let m = 1;
+                if (row && typeof row === 'object') {
+                    for (const def of defTypes) {
+                        const v = row[String(def).toUpperCase()] ?? row[def];
+                        if (Number.isFinite(Number(v))) m *= Number(v);
+                    }
+                }
+                if (m > best) best = m;
+            }
+            return best;
+        };
         const objMode = config?.farmObjective || 'off';
         const pokedexSet = objMode === 'pokedex' && state?.pokedex ? getPokedexCapturedSet(state.pokedex) : null;
         const bestiary = objMode === 'bestiary' && state?.bestiario && typeof state.bestiario === 'object'
@@ -1087,6 +1115,7 @@ export function selectBestPreySpecies({
                 missingInCollection: missingPokedex || missingBestiary,
                 matchesOutland,
                 bestLevel: Number(rep.hunt.nivel || 0),
+                typeMult: matchupMultFor(id),
                 sameArea,
                 bestWeight: rep.weight,
                 huntName: String(rep.hunt.nome || rep.hunt.slug),
@@ -1099,6 +1128,7 @@ export function selectBestPreySpecies({
                 (Number(b.missingInCollection) - Number(a.missingInCollection)) ||
                 (Number(b.matchesOutland) - Number(a.matchesOutland)) ||
                 (b.bestLevel - a.bestLevel) ||
+                (b.typeMult - a.typeMult) ||
                 (Number(b.sameArea) - Number(a.sameArea)) ||
                 (b.bestWeight - a.bestWeight)
             );
@@ -1415,7 +1445,7 @@ export function evaluateHeadlessTick({
                 break;
             }
             if (Array.isArray(c.lista) && c.lista.length > 0 && c.pk == null) {
-                if (config.preySelection === 'manual') continue;
+                if (config.preySelection === 'manual' || config.preyWaitForRanking === true) continue;
                 const otherCartela = prey.cartelas?.[1 - i] || null;
                 const otherCartelaPk = otherCartela?.pk != null ? Number(otherCartela.pk) : null;
                 const pick = selectBestPreySpecies({
