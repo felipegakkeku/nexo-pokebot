@@ -494,13 +494,15 @@
         let topHideTimer = null;
         let lastPointerY = 999;
 
+        const headerBand = $('hubHeaderBand');
         const isTopChromeActive = () => {
             const active = document.activeElement;
-            if (active && ((topbar && topbar.contains(active)) || (windowBar && windowBar.contains(active)))) return true;
-            for (const root of [topbar, windowBar]) {
+            if (active && ((headerBand && headerBand.contains(active)) || (topbar && topbar.contains(active)) || (windowBar && windowBar.contains(active)))) return true;
+            for (const root of [headerBand, topbar, windowBar]) {
                 if (!root) continue;
                 if (root.querySelector('details[open], .top-popover:not(.hidden), .update-popover:not(.hidden), .pix-popover:not(.hidden), :popover-open')) return true;
             }
+            if (document.querySelector('.top-popover:not(.hidden), .update-popover:not(.hidden), .pix-popover:not(.hidden), #bellPopover:not(.hidden)')) return true;
             return false;
         };
         const clearHideTimer = () => {
@@ -527,6 +529,7 @@
             if (topbar) topbar.hidden = hidden.has('topbar');
             const compactChrome = topCompact && !hidden.has('topbar');
             if (windowBar) windowBar.hidden = hidden.has('windowbar') || compactChrome;
+            if (headerBand) headerBand.hidden = Boolean(topbar?.hidden && windowBar?.hidden);
             if (restore) restore.hidden = !hidden.has('windowbar') || compactChrome;
             document.documentElement.toggleAttribute('data-hide-grid-actions', hidden.has('actions'));
             document.documentElement.toggleAttribute('data-top-autohide', topAutoHide);
@@ -600,13 +603,20 @@
             const y = Number(ev.clientY);
             if (!Number.isFinite(y)) return;
             lastPointerY = y;
-            const inChrome = Boolean(ev.target?.closest?.('#hubTopbar, #windowBar'));
+            const inChrome = Boolean(ev.target?.closest?.('#hubHeaderBand, #hubTopbar, #windowBar'));
+            const hideCutoff = Math.max(110, (headerBand?.offsetHeight || 100) + 16);
             if (y <= 14 || inChrome || isTopChromeActive()) {
                 revealTopChrome();
-            } else if (y > 110) {
+            } else if (y > hideCutoff) {
                 scheduleHideTopChrome();
             }
         }, { passive: true });
+        headerBand?.addEventListener('pointerleave', () => {
+            if (!topAutoHide) return;
+            setTimeout(() => {
+                if (topAutoHide && lastPointerY > 14 && !isTopChromeActive()) scheduleHideTopChrome();
+            }, 60);
+        });
         for (const el of [topbar, windowBar]) {
             if (!el) continue;
             el.addEventListener('focusin', () => {

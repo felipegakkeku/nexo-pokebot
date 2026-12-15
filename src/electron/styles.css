@@ -8224,7 +8224,7 @@ body.is-popout .monitor-display,
 /* ===== Mini-HUD: número leva a cor da conta; borda esquerda preserva status (.ok/.warn/.err) ===== */
 .mh-row[data-acc-color] .mh-num { color: var(--acc-c); }
 
-/* ===== Auto-ocultar barra superior (#hubTopbar + #windowBar como overlay unificado) ===== */
+/* ===== Auto-ocultar barra superior (#hubHeaderBand como overlay unificado) ===== */
 :root[data-top-autohide] .app-shell { position: relative; }
 :root[data-top-autohide] .app-shell::before {
   content: '';
@@ -8232,36 +8232,34 @@ body.is-popout .monitor-display,
   top: 0;
   left: 0;
   right: 0;
-  height: 6px;
-  z-index: var(--z-popover);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-hi) 28%, transparent), transparent);
+  height: 8px;
+  z-index: calc(var(--z-popover) + 2);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-hi) 32%, transparent), transparent);
   opacity: 0.45;
   pointer-events: auto;
   transition: opacity var(--t-fast) ease;
 }
 :root[data-top-autohide][data-top-reveal] .app-shell::before { opacity: 0; pointer-events: none; }
-:root[data-top-autohide] #hubTopbar,
-:root[data-top-autohide] #windowBar {
+:root[data-top-autohide] #hubHeaderBand {
   position: fixed;
+  top: 0;
   left: 0;
   right: 0;
-  z-index: var(--z-popover);
-  transform: translateY(calc(-100% - var(--topbar-h, 54px) - 8px));
+  z-index: calc(var(--z-popover) + 1);
+  transform: translateY(calc(-100% - 8px));
   opacity: 0;
   pointer-events: none;
+  box-shadow: var(--shadow-2);
   transition: transform 160ms ease, opacity 140ms ease;
 }
-:root[data-top-autohide] #hubTopbar { top: 0; z-index: calc(var(--z-popover) + 1); }
-:root[data-top-autohide] #windowBar { top: var(--topbar-h, 54px); box-shadow: var(--shadow-2); }
-:root[data-top-autohide] #hubTopbar[hidden] ~ #windowBar { top: 0; }
-:root[data-top-autohide][data-top-reveal] :is(#hubTopbar, #windowBar),
-:root[data-top-autohide] :is(#hubTopbar, #windowBar):is(:hover, :focus-within) {
+:root[data-top-autohide][data-top-reveal] #hubHeaderBand,
+:root[data-top-autohide] #hubHeaderBand:is(:hover, :focus-within) {
   transform: translateY(0);
   opacity: 1;
   pointer-events: auto;
 }
 @media (prefers-reduced-motion: reduce) {
-  :root[data-top-autohide] :is(#hubTopbar, #windowBar, .app-shell::before) { transition: none; }
+  :root[data-top-autohide] :is(#hubHeaderBand, .app-shell::before) { transition: none; }
 }
 
 /* ===== Progressive disclosure, estados e utilitarios (#32, #34, #35) ===== */
