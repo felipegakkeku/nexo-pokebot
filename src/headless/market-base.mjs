@@ -3,6 +3,7 @@
 // Base local de mercado: vendas reais do histórico global do jogo, médias de 7 dias dos itens e o
 // catálogo de espécies, guardados no PC e compartilhados entre as contas (pasta raiz do Hub).
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { isMegaSpeciesId } from './pvp-meta.mjs';
 
@@ -26,6 +27,29 @@ function readJson(path) {
     } catch {
         return null;
     }
+}
+
+async function readJsonAsync(path) {
+    try {
+        return JSON.parse(await readFile(path, 'utf8'));
+    } catch {
+        return null;
+    }
+}
+
+async function mtimeOfAsync(path) {
+    try {
+        return (await stat(path)).mtimeMs;
+    } catch {
+        return 0;
+    }
+}
+
+function isSortedByEm(arr) {
+    for (let i = 1; i < arr.length; i++) {
+        if ((arr[i]?.em || 0) < (arr[i - 1]?.em || 0)) return false;
+    }
+    return true;
 }
 
 const mtimeOf = (path) => {
@@ -101,28 +125,51 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
         keys = new Set(data.sales.map((s) => s.k));
     };
 
-    /** Lê a base do disco uma vez; chamadas seguintes só releem se outro processo gravou depois. */
-    const load = ({ force = false } = {}) => {
-        const mt = mtimeOf(basePath);
-        if (loaded && !force && mt === diskMtime) return data;
+    const mergeLoadedDisk = (disk, mt) => {
         loaded = true;
         diskMtime = mt;
-        const disk = readJson(basePath);
         if (disk && Array.isArray(disk.sales)) {
-            // Junta com o que já está em memória (outra conta pode ter gravado antes).
-            const merged = new Map(disk.sales.map((s) => [s.k, s]));
-            for (const s of data.sales) if (!merged.has(s.k)) merged.set(s.k, s);
+            let nextSales;
+            if (data.sales.length === 0) {
+                nextSales = isSortedByEm(disk.sales) ? disk.sales : [...disk.sales].sort((a, b) => a.em - b.em);
+            } else {
+                const merged = new Map(disk.sales.map((s) => [s.k, s]));
+                for (const s of data.sales) if (!merged.has(s.k)) merged.set(s.k, s);
+                nextSales = [...merged.values()].sort((a, b) => a.em - b.em);
+            }
             data = {
                 ...data,
                 ...disk,
                 lastSyncAt: Math.max(Number(disk.lastSyncAt) || 0, data.lastSyncAt || 0),
                 medias: (disk.medias?.em || 0) >= (data.medias?.em || 0) ? disk.medias : data.medias,
-                sales: [...merged.values()].sort((a, b) => a.em - b.em),
+                sales: nextSales,
             };
             prune();
             version++;
         }
         return data;
+    };
+
+    /** Lê a base do disco uma vez; chamadas seguintes só releem se outro processo gravou depois. */
+    const load = ({ force = false } = {}) => {
+        const mt = mtimeOf(basePath);
+        if (loaded && !force && mt === diskMtime) return data;
+        return mergeLoadedDisk(readJson(basePath), mt);
+    };
+
+    let loadingPromise = null;
+    const loadAsync = async ({ force = false } = {}) => {
+        if (loadingPromise && !force) return loadingPromise;
+        const p = (async () => {
+            const mt = await mtimeOfAsync(basePath);
+            if (loaded && !force && mt === diskMtime) return data;
+            const disk = await readJsonAsync(basePath);
+            return mergeLoadedDisk(disk, mt);
+        })().finally(() => {
+            if (loadingPromise === p) loadingPromise = null;
+        });
+        loadingPromise = p;
+        return p;
     };
 
     const save = () => {
@@ -222,6 +269,7 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
     };
 
     const readSpeciesCache = () => readJson(speciesPath);
+    const readSpeciesCacheAsync = () => readJsonAsync(speciesPath);
     const writeSpeciesCache = (catalogData) => {
         try {
             writeJsonAtomic(speciesPath, { v: SPECIES_CACHE_VERSION, em: nowFn(), creatures: catalogData.creatures || [], itemNames: catalogData.itemNames || {} });
@@ -236,6 +284,7 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
         speciesPath,
         get loaded() { return loaded; },
         load,
+        loadAsync,
         save,
         ingestHistory,
         setMedias,
@@ -247,6 +296,7 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
         getMedias: () => data.medias,
         get version() { return version; },
         readSpeciesCache,
+        readSpeciesCacheAsync,
         writeSpeciesCache,
         /** Nota das vendas é calculada depois, quando o catálogo de espécies chega. */
         annotateNotas: (notaFn) => {

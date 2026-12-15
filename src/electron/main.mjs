@@ -12,6 +12,7 @@ import { createFarmAlertMonitor } from '../modules/farm-alerts.mjs';
 import { createMobileSyncServer, exportSyncBundle, importSyncBundle } from '../headless/mobile-sync.mjs';
 import { prepareDataRoot } from '../headless/data-dir.mjs';
 import { createPerfSampler } from './perf-meter.mjs';
+import { warmMasterKeyAsync } from '../headless/secret-store.mjs';
 import { shipSnapshots } from './snapshot-delta.mjs';
 import { createJornadaPilot, createJornadaStorage, JORNADA_POLL_MS } from './jornada-link.mjs';
 import { ensureHuntExtension } from '../headless/hunt-ext-install.mjs';
@@ -2681,12 +2682,20 @@ function registerIpcHandlers() {
     ipcMain.handle('hub:jornada-link', (event, connection) => ownsJornada(event) ? jornadaPilot?.connect(connection) ?? null : null);
     ipcMain.handle('hub:jornada-refresh', (event) => ownsJornada(event) ? jornadaPilot?.refresh() ?? null : null);
     ipcMain.handle('hub:jornada-unlink', (event) => ownsJornada(event) ? jornadaPilot?.unlink() ?? null : null);
-    ipcMain.handle('hub:get-all-snapshots', (_ev, opts = {}) => {
+    const hydratedSnapshotSenders = new WeakSet();
+    ipcMain.handle('hub:get-all-snapshots', (ev, opts = {}) => {
         const snaps = getAllSnapshots(opts || {});
         // Só o Hub principal pede `dedupe`: manda o que já tem e recebe de volta só o que mudou.
         if (opts?.dedupe !== true) return snaps;
         const { payload, shippedBytes, fullBytes } = shipSnapshots(snaps, opts.have, { cache: snapshotDeltaCache });
-        perf.recordShipped(shippedBytes, fullBytes);
+        // A primeira carga de uma janela recém-aberta chega com `have` vazio e sempre baixa o snapshot
+        // inteiro; não entra no p95 de delta contínuo para não mascarar o tráfego real nos primeiros 25 s.
+        const hasHave = opts.have && typeof opts.have === 'object' && Object.keys(opts.have).length > 0;
+        const alreadyHydrated = hydratedSnapshotSenders.has(ev.sender);
+        if (hasHave || alreadyHydrated) {
+            perf.recordShipped(shippedBytes, fullBytes);
+        }
+        hydratedSnapshotSenders.add(ev.sender);
         return payload;
     });
     ipcMain.handle('hub:get-perf', () => perf.read());
@@ -3315,6 +3324,7 @@ registerIpcHandlers();
 app.whenReady().then(async () => {
     // Fica igual ao main antes de abrir as contas (assim ninguém cai no meio do farm).
     if (await bootMainSync()) return;
+    await warmMasterKeyAsync();
     restoreStartupRuntimePrefs();
     updateState.mainReady = mainReadyFromState();
     await Promise.all(ACCOUNT_IDS.map((acc) => startAccountServer(acc)));

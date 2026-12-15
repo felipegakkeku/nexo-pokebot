@@ -10,7 +10,7 @@
 // Como o Node não tem DPAPI nativo, a chave é protegida/aberta uma vez por processo pelo PowerShell do
 // Windows (os dados vão por stdin, nunca pela linha de comando). Sem DPAPI (fora do Windows ou PowerShell
 // bloqueado) nada é criptografado e os arquivos seguem em texto puro, com aviso no log.
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -43,9 +43,8 @@ function powershellPath() {
     return join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 }
 
-// `mode` é sempre 'protect' ou 'unprotect' (constante interna), nunca dado externo.
-function dpapi(mode, base64In) {
-    const script = [
+function dpapiScript(mode) {
+    return [
         'Add-Type -AssemblyName System.Security',
         '$data = [Convert]::FromBase64String([Console]::In.ReadToEnd().Trim())',
         `$entropy = [Text.Encoding]::UTF8.GetBytes('${DPAPI_ENTROPY}')`,
@@ -54,13 +53,32 @@ function dpapi(mode, base64In) {
             : "$out = [Security.Cryptography.ProtectedData]::Unprotect($data, $entropy, 'CurrentUser')",
         '[Convert]::ToBase64String($out)',
     ].join('; ');
-    return execFileSync(powershellPath(), ['-NoProfile', '-NonInteractive', '-Command', script], {
+}
+
+// `mode` é sempre 'protect' ou 'unprotect' (constante interna), nunca dado externo.
+function dpapi(mode, base64In) {
+    return execFileSync(powershellPath(), ['-NoProfile', '-NonInteractive', '-Command', dpapiScript(mode)], {
         input: base64In,
         encoding: 'utf8',
         windowsHide: true,
         timeout: 30_000,
         stdio: ['pipe', 'pipe', 'ignore'],
     }).trim();
+}
+
+function dpapiAsync(mode, base64In) {
+    return new Promise((resolve, reject) => {
+        const child = execFile(
+            powershellPath(),
+            ['-NoProfile', '-NonInteractive', '-Command', dpapiScript(mode)],
+            { encoding: 'utf8', windowsHide: true, timeout: 30_000 },
+            (err, stdout) => {
+                if (err) reject(err);
+                else resolve(String(stdout || '').trim());
+            },
+        );
+        child.stdin?.end(base64In);
+    });
 }
 
 function keyFilePath() {
@@ -89,6 +107,48 @@ function loadOrCreateDpapiKey() {
         const meta = JSON.parse(readFileSync(file, 'utf8'));
         return Buffer.from(dpapi('unprotect', meta.key), 'base64');
     }
+}
+
+async function loadOrCreateDpapiKeyAsync() {
+    if (process.platform !== 'win32') return null;
+    const file = keyFilePath();
+    if (existsSync(file)) {
+        const meta = JSON.parse(readFileSync(file, 'utf8'));
+        const key = Buffer.from(await dpapiAsync('unprotect', meta.key), 'base64');
+        if (key.length !== KEY_BYTES) throw new Error('chave mestra com tamanho inesperado');
+        return key;
+    }
+    const key = randomBytes(KEY_BYTES);
+    const wrapped = await dpapiAsync('protect', key.toString('base64'));
+    mkdirSync(dirname(file), { recursive: true });
+    try {
+        writeFileSync(file, JSON.stringify({ v: 1, wrap: 'dpapi-currentuser', key: wrapped }) + '\n', { encoding: 'utf8', flag: 'wx' });
+        return key;
+    } catch (err) {
+        if (err?.code !== 'EEXIST') throw err;
+        const meta = JSON.parse(readFileSync(file, 'utf8'));
+        return Buffer.from(await dpapiAsync('unprotect', meta.key), 'base64');
+    }
+}
+
+let warmingKeyPromise = null;
+/** Aquece a chave DPAPI sem travar o event loop principal (usa execFile assíncrono). */
+export async function warmMasterKeyAsync() {
+    if (cachedKey !== undefined) return Boolean(cachedKey);
+    if (warmingKeyPromise) return warmingKeyPromise;
+    warmingKeyPromise = (async () => {
+        try {
+            const key = customProvider ? customProvider() : await loadOrCreateDpapiKeyAsync();
+            cachedKey = Buffer.isBuffer(key) && key.length === KEY_BYTES ? key : null;
+        } catch (err) {
+            cachedKey = null;
+            warnOnce(`criptografia DPAPI indisponível (${err?.message || 'erro desconhecido'}); segredos locais seguem em texto puro.`);
+        }
+        return Boolean(cachedKey);
+    })().finally(() => {
+        warmingKeyPromise = null;
+    });
+    return warmingKeyPromise;
 }
 
 function masterKey() {

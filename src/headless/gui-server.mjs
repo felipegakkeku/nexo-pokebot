@@ -2935,7 +2935,8 @@ export function createHeadlessController(options = {}) {
             browserProfilesSharedCache.set(cacheKey, { list: out, at: nowFn() });
             return out;
         };
-        if (!force && hit) {
+        const allowAsyncProfiles = !process.env.NODE_TEST_CONTEXT && options.syncDerived !== true;
+        if (!force && (hit || allowAsyncProfiles)) {
             if (!browserProfilesRefreshing.has(cacheKey)) {
                 browserProfilesRefreshing.add(cacheKey);
                 enqueueDerivedRefresh(() => {
@@ -2944,7 +2945,7 @@ export function createHeadlessController(options = {}) {
                     }
                 });
             }
-            return hit.list;
+            return hit ? hit.list : [];
         }
         return computeProfiles();
     };
@@ -3330,10 +3331,26 @@ export function createHeadlessController(options = {}) {
     let advisorSeq = 0;
     let advisorCache = { at: 0, key: '', value: null };
     const advisorOn = () => config.advisorEnabled !== false && !config.economyPingOnly;
+    let marketBaseLoading = false;
     const ensureMarketBase = () => {
         if (marketBaseLoaded) return;
         marketBaseLoaded = true;
         try { marketBase.load(); } catch { /* base corrompida: começa vazia */ }
+    };
+    const ensureMarketBaseAsync = () => {
+        if (marketBaseLoaded || marketBaseLoading) return;
+        if (process.env.NODE_TEST_CONTEXT || typeof marketBase.loadAsync !== 'function') {
+            ensureMarketBase();
+            return;
+        }
+        marketBaseLoading = true;
+        void marketBase.loadAsync()
+            .then(() => {
+                marketBaseLoaded = true;
+                annotateSaleNotas();
+            })
+            .catch(() => { marketBaseLoaded = true; })
+            .finally(() => { marketBaseLoading = false; });
     };
     const annotateSaleNotas = () => {
         if (!advisorSpecies) return;
@@ -3352,7 +3369,9 @@ export function createHeadlessController(options = {}) {
     };
     const ensureSpeciesCatalog = async () => {
         if (advisorSpeciesLoading) return;
-        const cached = marketBase.readSpeciesCache();
+        const cached = typeof marketBase.readSpeciesCacheAsync === 'function'
+            ? await marketBase.readSpeciesCacheAsync()
+            : marketBase.readSpeciesCache();
         if (!advisorSpecies && cached) applySpeciesCatalog(cached);
         if (cached && cached.v === SPECIES_CACHE_VERSION && nowFn() - (Number(cached.em) || 0) < ADVISOR_SPECIES_TTL_MS) return;
         const fetchImpl = options.fetch || globalThis.fetch;
@@ -3819,7 +3838,7 @@ export function createHeadlessController(options = {}) {
     /** Resumo leve do consultor para o snapshot de 1,25 s; as listas saem só por getAdvisor(). */
     const buildAdvisorLite = (state) => {
         if (!advisorOn()) return { enabled: false, drops: dropSnapshot(state) };
-        ensureMarketBase();
+        ensureMarketBaseAsync();
         return {
             enabled: true,
             lite: true,
@@ -8758,7 +8777,7 @@ export function createHeadlessController(options = {}) {
         }
         const found = memoDerived('sessionIssue', 'x', () => inspectSessionCache(
             options.sessionFile ? resolve(options.sessionFile) : resolve(cwd, '.pokebot-session.json'),
-        ));
+        ), { background: true, fallback: { state: 'missing' } });
         if (found.state !== 'unreadable' && found.state !== 'expired') {
             lastSessionIssueKind = null;
             return null;

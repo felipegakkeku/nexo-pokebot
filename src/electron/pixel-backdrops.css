@@ -367,9 +367,9 @@
     linear-gradient(var(--scene-overlay), var(--scene-overlay)),
     var(--wallpaper-scene, none);
   background-position: center, center bottom;
-  background-size: auto, var(--wallpaper-width) auto;
+  background-size: auto, cover;
   background-repeat: no-repeat;
-  image-rendering: pixelated;
+  image-rendering: auto;
 }
 
 /* Saved elemental and custom backgrounds keep their recolorable pixel tiles. */
@@ -399,10 +399,10 @@
   z-index: -1;
   background:
     linear-gradient(90deg, var(--bt-ink), var(--scene-overlay, transparent) 70%),
-    var(--wallpaper-scene, none) center bottom / var(--scene-2x) no-repeat,
+    var(--wallpaper-scene, none) center bottom / cover no-repeat,
     var(--px-hor, none) left bottom / 96px 48px repeat-x,
     var(--px-tile, none) left top / 48px 48px repeat;
-  image-rendering: pixelated;
+  image-rendering: auto;
 }
 :root:not([data-fx="off"]) :is(.theme-sw, .bg-sw) {
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .12), inset 0 -1px 0 rgb(0 0 0 / .36);
@@ -410,16 +410,16 @@
 :root:not([data-fx="off"]) .theme-sw {
   background:
     linear-gradient(rgb(0 0 0 / .24), rgb(0 0 0 / .62)),
-    var(--theme-swatch-scene) center bottom / var(--scene-1x) no-repeat var(--tsw-bg);
-  image-rendering: pixelated;
+    var(--theme-swatch-scene) center bottom / cover no-repeat var(--tsw-bg);
+  image-rendering: auto;
   text-shadow: 0 1px #000;
 }
 :root:not([data-fx="off"]) .bg-sw:not([data-bg-pick="liso"]) {
   background:
     linear-gradient(rgb(0 0 0 / .18), rgb(0 0 0 / .74)),
-    var(--wallpaper-scene, none) center / var(--scene-1x) no-repeat,
+    var(--wallpaper-scene, none) center / cover no-repeat,
     var(--px-tile, none) left top / 32px 32px repeat color-mix(in srgb, var(--bt1, var(--frame-tint)) 13%, var(--bt-ink));
-  image-rendering: pixelated;
+  image-rendering: auto;
   text-shadow: 0 1px #000;
 }
 :root:not([data-fx="off"]) .bg-sw[data-bg-pick="tema"] { --wallpaper-scene: var(--theme-wallpaper); }
@@ -661,9 +661,9 @@
       color-mix(in srgb, var(--card) var(--slot-scrim-mid), transparent) 55%,
       color-mix(in srgb, var(--card) var(--slot-scrim-bot), transparent) 100%
     ) center / auto no-repeat,
-    var(--slot-art) center bottom / var(--slot-art-size) auto no-repeat,
+    var(--slot-art) center bottom / cover no-repeat,
     var(--card-texture) left top / 128px 128px repeat var(--card);
-  image-rendering: pixelated;
+  image-rendering: auto;
 }
 :root:not([data-fx="off"])[data-bg] .wv-summary {
   --slot-art: var(--slot-wide-art);
@@ -744,10 +744,10 @@
   background:
     var(--card-ornament) right 4px bottom 4px / 24px 24px no-repeat,
     linear-gradient(180deg, var(--card), color-mix(in srgb, var(--card) 58%, transparent) 74%) center / auto no-repeat,
-    var(--wallpaper-scene, none) center bottom / var(--card-scene-width) auto no-repeat,
+    var(--wallpaper-scene, none) center bottom / cover no-repeat,
     var(--card-texture) left top / 128px 128px repeat,
     var(--px-tile, none) left top / 48px 48px repeat var(--card);
-  image-rendering: pixelated;
+  image-rendering: auto;
 }
 :root:not([data-fx="off"])[data-bg] .pcard .pcard-extra {
   background-color: transparent;
@@ -761,7 +761,7 @@
 :root:not([data-fx="off"])[data-theme="contraste"][data-bg] .pcard {
   background:
     linear-gradient(180deg, var(--card) 48%, color-mix(in srgb, var(--card) 88%, transparent) 86%) center / auto no-repeat,
-    var(--wallpaper-scene, none) center bottom / var(--card-scene-width) auto no-repeat,
+    var(--wallpaper-scene, none) center bottom / cover no-repeat,
     var(--px-tile, none) left top / 48px 48px repeat var(--card);
 }
 :root:not([data-fx="off"]) .automation-settings-body {
