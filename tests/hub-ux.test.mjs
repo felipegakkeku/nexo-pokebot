@@ -1050,7 +1050,7 @@ test('a barra superior alterna o modo compacto e mantém os controles e a conta 
     assert.equal(element('#windowBar').hidden, true);
     assert.equal(element('#windowBarRestore').hidden, true);
     assert.equal(element(toggle).getAttribute('aria-pressed'), 'true');
-    assert.equal(element(toggle).title, 'Expandir barra superior');
+    assert.equal(element(toggle).title, 'Fixar barra expandida');
     assert.equal(window.localStorage.getItem('nexo.topCompact'), 'true');
     await click('#btnMore');
     await change('#compactViewSelect', 'grid');
@@ -1067,7 +1067,7 @@ test('a barra superior alterna o modo compacto e mantém os controles e a conta 
     assert.equal(bar.hasAttribute('data-compact'), false);
     assert.equal(element('#windowBar').hidden, false);
     assert.equal(element(toggle).getAttribute('aria-pressed'), 'false');
-    assert.equal(element(toggle).title, 'Recolher barra superior');
+    assert.equal(element(toggle).title, 'Retrair barra (expande ao passar o mouse)');
     assert.equal(window.localStorage.getItem('nexo.topCompact'), 'false');
 });
 

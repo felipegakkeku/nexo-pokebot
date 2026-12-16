@@ -5040,7 +5040,7 @@ button.btn.claim-btn.claim-ready {
   color: var(--text);
 }
 .grid-featured .wv-account-number { box-shadow: inset 0 0 0 1px var(--acc-c, var(--accent)); }
-.wv-options-trigger, .wv-max-toggle { flex: 0 0 28px; width: 28px; }
+.wv-options-trigger, .wv-max-toggle, .wv-settings-trigger { flex: 0 0 28px; width: 28px; }
 :root[data-hide-grid-actions] .workspace.mode-grid .wv-bar-actions { display: none; }
 .wv-options {
   position: fixed;
@@ -8253,6 +8253,7 @@ body.is-popout .monitor-display,
 #hubTopbar[data-compact] .acc-tab .acc-avatar { display: inline-flex; }
 #hubTopbar[data-compact] .top-actions > .btn { min-inline-size: 34px; min-block-size: 32px; padding: 0 6px; justify-content: center; }
 #hubTopbar:not([data-compact]) #btnToggleTopbarCompact .ico { transform: rotate(180deg); }
+#btnToggleTopbarCompact .ico { transition: transform .22s cubic-bezier(.22, 1, .36, 1); }
 #btnToggleTopbarCompact[aria-pressed="true"] { color: var(--accent-hi); border-color: var(--accent); }
 
 /* ===== Estabilidade de layout ===== */
@@ -8303,42 +8304,43 @@ body.is-popout .monitor-display,
 /* ===== Mini-HUD: número leva a cor da conta; borda esquerda preserva status (.ok/.warn/.err) ===== */
 .mh-row[data-acc-color] .mh-num { color: var(--acc-c); }
 
-/* ===== Auto-ocultar barra superior (#hubHeaderBand como overlay unificado) ===== */
-:root[data-top-autohide] .app-shell { position: relative; }
-:root[data-top-autohide] .app-shell::before {
-  content: '';
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 8px;
-  z-index: calc(var(--z-popover) + 2);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-hi) 32%, transparent), transparent);
-  opacity: 0.45;
-  pointer-events: auto;
-  transition: opacity var(--t-fast) ease;
+/* ===== Barra superior retrátil: altura fixa no fluxo para não redimensionar/piscar o jogo; expande sobrepondo com animação ===== */
+#hubHeaderBand[data-top-compact-mode] {
+  height: 40px;
+  overflow: visible;
+  z-index: 40;
 }
-:root[data-top-autohide][data-top-reveal] .app-shell::before { opacity: 0; pointer-events: none; }
-:root[data-top-autohide] #hubHeaderBand {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: calc(var(--z-popover) + 1);
-  transform: translateY(calc(-100% - 8px));
+#hubHeaderBand[data-top-compact-mode] #hubTopbar {
+  position: relative;
+  z-index: 2;
+  transition: min-height .22s cubic-bezier(.22, 1, .36, 1), padding-block .22s cubic-bezier(.22, 1, .36, 1), box-shadow .22s ease;
+}
+#hubHeaderBand[data-top-compact-mode] #windowBar {
+  position: relative;
+  z-index: 1;
+  will-change: transform, opacity;
+  transition: transform .24s cubic-bezier(.22, 1, .36, 1), opacity .2s ease;
+  box-shadow: 0 12px 28px rgb(0 0 0 / .45);
+}
+#hubHeaderBand[data-top-compact-mode]:not([data-top-revealed]) #windowBar {
   opacity: 0;
+  transform: translateY(-100%);
   pointer-events: none;
-  box-shadow: var(--shadow-2);
-  transition: transform 160ms ease, opacity 140ms ease;
 }
-:root[data-top-autohide][data-top-reveal] #hubHeaderBand,
-:root[data-top-autohide] #hubHeaderBand:is(:hover, :focus-within) {
-  transform: translateY(0);
+#hubHeaderBand[data-top-compact-mode][data-top-revealed] #windowBar {
   opacity: 1;
+  transform: translateY(0);
   pointer-events: auto;
+}
+#btnPinTopbarMode[aria-pressed="true"] {
+  color: var(--accent-hi);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 @media (prefers-reduced-motion: reduce) {
-  :root[data-top-autohide] :is(#hubHeaderBand, .app-shell::before) { transition: none; }
+  #btnToggleTopbarCompact .ico,
+  #hubHeaderBand[data-top-compact-mode] #hubTopbar,
+  #hubHeaderBand[data-top-compact-mode] #windowBar { transition: none; }
 }
 
 /* ===== Progressive disclosure, estados e utilitarios (#32, #34, #35) ===== */

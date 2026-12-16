@@ -516,22 +516,27 @@
     }
 
     function wireInterfaceVisibility(menu) {
+        const TOP_RETRACT_DELAY_MS = 2000;
+        const TOP_COLLAPSE_ANIM_MS = 250;
         const options = $('hubDisplayOptions');
         const topbar = $('hubTopbar');
         const compactToggle = $('btnToggleTopbarCompact');
+        const pinModeBtn = $('btnPinTopbarMode');
+        const pinModeMenuBtn = $('btnPinTopbarModeMenu');
         const windowBar = $('windowBar');
         const restore = $('windowBarRestore');
         const stored = LS.get('nexo.hiddenInterface', []);
         const hidden = new Set(Array.isArray(stored) ? stored : []);
-        let topAutoHide = Boolean(LS.get('nexo.topAutoHide', false));
         let topCompact = LS.get('nexo.topCompact', false) === true;
+        let topBarPinned = LS.get('nexo.topBarPinned', false) === true;
+        let topAutoReveal = false;
+        let suppressRevealUntilLeave = false;
+        let pointerInsideHeader = false;
         let topHideTimer = null;
-        let lastPointerY = 999;
+        let topCollapseTimer = null;
 
         const headerBand = $('hubHeaderBand');
-        const isTopChromeActive = () => {
-            const active = document.activeElement;
-            if (active && ((headerBand && headerBand.contains(active)) || (topbar && topbar.contains(active)) || (windowBar && windowBar.contains(active)))) return true;
+        const hasOpenTopPopover = () => {
             for (const root of [headerBand, topbar, windowBar]) {
                 if (!root) continue;
                 if (root.querySelector('details[open], .top-popover:not(.hidden), .update-popover:not(.hidden), .pix-popover:not(.hidden), :popover-open')) return true;
@@ -545,57 +550,104 @@
                 topHideTimer = null;
             }
         };
-        const revealTopChrome = () => {
-            if (!topAutoHide) return;
-            clearHideTimer();
-            document.documentElement.setAttribute('data-top-reveal', '');
-        };
-        const scheduleHideTopChrome = () => {
-            if (!topAutoHide || isTopChromeActive() || topHideTimer) return;
-            topHideTimer = setTimeout(() => {
-                topHideTimer = null;
-                if (!topAutoHide || lastPointerY <= 110 || isTopChromeActive()) return;
-                document.documentElement.removeAttribute('data-top-reveal');
-            }, 240);
+        const clearCollapseTimer = () => {
+            if (topCollapseTimer) {
+                clearTimeout(topCollapseTimer);
+                topCollapseTimer = null;
+            }
         };
 
-        function sync() {
+        function sync({ keepWindowBarForAnim = false } = {}) {
             if (topbar) topbar.hidden = hidden.has('topbar');
-            const compactChrome = topCompact && !hidden.has('topbar');
-            if (windowBar) windowBar.hidden = hidden.has('windowbar') || compactChrome;
+            const compactMode = topCompact && !hidden.has('topbar');
+            const effectiveCompact = topCompact && !topAutoReveal;
+            const compactChrome = effectiveCompact && !hidden.has('topbar');
+            headerBand?.toggleAttribute('data-top-compact-mode', compactMode);
+            headerBand?.toggleAttribute('data-top-revealed', compactMode && topAutoReveal);
+            if (windowBar) windowBar.hidden = hidden.has('windowbar') || (compactChrome && !keepWindowBarForAnim);
             if (headerBand) headerBand.hidden = Boolean(topbar?.hidden && windowBar?.hidden);
             if (restore) restore.hidden = !hidden.has('windowbar') || compactChrome;
             document.documentElement.toggleAttribute('data-hide-grid-actions', hidden.has('actions'));
-            document.documentElement.toggleAttribute('data-top-autohide', topAutoHide);
-            if (!topAutoHide) {
-                clearHideTimer();
-                document.documentElement.removeAttribute('data-top-reveal');
-            }
+            document.documentElement.removeAttribute('data-top-autohide');
+            document.documentElement.removeAttribute('data-top-reveal');
             if (options) {
                 for (const input of options.querySelectorAll('[data-hub-region]')) {
-                    if (input.dataset.hubRegion === 'autohide') {
-                        input.checked = topAutoHide;
-                    } else {
-                        input.checked = !hidden.has(input.dataset.hubRegion);
-                    }
+                    input.checked = !hidden.has(input.dataset.hubRegion);
                 }
             }
         }
         const syncCompact = () => {
-            topbar?.toggleAttribute('data-compact', topCompact);
-            if (!compactToggle) return;
-            compactToggle.setAttribute('aria-pressed', String(topCompact));
-            const title = topCompact ? 'Expandir barra superior' : 'Recolher barra superior';
-            compactToggle.title = window.nexoI18n?.t(title) || title;
+            const effectiveCompact = topCompact && !topAutoReveal;
+            topbar?.toggleAttribute('data-compact', effectiveCompact);
+            if (compactToggle) {
+                compactToggle.setAttribute('aria-pressed', String(topCompact));
+                const title = topBarPinned
+                    ? (topCompact ? 'Expandir barra superior (modo fixo)' : 'Retrair barra superior (modo fixo)')
+                    : (topCompact ? 'Fixar barra expandida' : 'Retrair barra (expande ao passar o mouse)');
+                compactToggle.title = window.nexoI18n?.t(title) || title;
+            }
+            pinModeBtn?.setAttribute('aria-pressed', String(topBarPinned));
+            pinModeBtn?.classList.toggle('active', topBarPinned);
+            pinModeMenuBtn?.setAttribute('aria-checked', String(topBarPinned));
         };
+        const revealTopChrome = () => {
+            clearHideTimer();
+            clearCollapseTimer();
+            if (topAutoReveal) return;
+            if (windowBar && !hidden.has('windowbar') && windowBar.hidden) {
+                windowBar.hidden = false;
+                void windowBar.offsetHeight;
+            }
+            topAutoReveal = true;
+            syncCompact();
+            sync();
+        };
+        const collapseTopChromeSmooth = () => {
+            clearCollapseTimer();
+            if (!topAutoReveal) return;
+            topAutoReveal = false;
+            syncCompact();
+            sync({ keepWindowBarForAnim: true });
+            topCollapseTimer = setTimeout(() => {
+                topCollapseTimer = null;
+                if (topCompact && !topAutoReveal) sync();
+            }, TOP_COLLAPSE_ANIM_MS);
+        };
+        const scheduleRetractTopChrome = () => {
+            if (!topCompact || topBarPinned || !topAutoReveal || topHideTimer) return;
+            topHideTimer = setTimeout(() => {
+                topHideTimer = null;
+                if (!topCompact || topBarPinned || pointerInsideHeader || hasOpenTopPopover()) return;
+                collapseTopChromeSmooth();
+            }, TOP_RETRACT_DELAY_MS);
+        };
+        const togglePinTopbarMode = () => {
+            topBarPinned = !topBarPinned;
+            if (topBarPinned && topCompact && topAutoReveal) {
+                topCompact = false;
+                topAutoReveal = false;
+                LS.set('nexo.topCompact', false);
+            }
+            LS.set('nexo.topBarPinned', topBarPinned);
+            clearHideTimer();
+            clearCollapseTimer();
+            syncCompact();
+            sync();
+        };
+        pinModeBtn?.addEventListener('click', togglePinTopbarMode);
+        pinModeMenuBtn?.addEventListener('click', togglePinTopbarMode);
         compactToggle?.addEventListener('click', () => {
             topCompact = !topCompact;
             LS.set('nexo.topCompact', topCompact);
+            clearHideTimer();
+            clearCollapseTimer();
+            topAutoReveal = false;
+            suppressRevealUntilLeave = topCompact;
             syncCompact();
             sync();
         });
         topbar?.addEventListener('focusin', (ev) => {
-            if (topCompact && ev.target.matches('.acc-tab:focus-visible[data-tip]')) showTip(ev.target);
+            if (topCompact && !topAutoReveal && ev.target.matches('.acc-tab:focus-visible[data-tip]')) showTip(ev.target);
         });
         topbar?.addEventListener('focusout', (ev) => {
             if (tipTarget === ev.target) hideTip();
@@ -611,12 +663,6 @@
         options?.addEventListener('change', (event) => {
             const { checked, dataset: { hubRegion } } = event.target;
             if (!hubRegion) return;
-            if (hubRegion === 'autohide') {
-                topAutoHide = Boolean(checked);
-                LS.set('nexo.topAutoHide', topAutoHide);
-                sync();
-                return;
-            }
             if (checked) hidden.delete(hubRegion);
             else hidden.add(hubRegion);
             LS.set('nexo.hiddenInterface', [...hidden]);
@@ -632,37 +678,38 @@
             sync();
             menu.querySelector('summary')?.focus();
         });
-        window.addEventListener('pointermove', (ev) => {
-            if (!topAutoHide) return;
-            const y = Number(ev.clientY);
-            if (!Number.isFinite(y)) return;
-            lastPointerY = y;
-            const inChrome = Boolean(ev.target?.closest?.('#hubHeaderBand, #hubTopbar, #windowBar'));
-            const hideCutoff = Math.max(110, (headerBand?.offsetHeight || 100) + 16);
-            if (y <= 14 || inChrome || isTopChromeActive()) {
-                revealTopChrome();
-            } else if (y > hideCutoff) {
-                scheduleHideTopChrome();
-            }
-        }, { passive: true });
-        headerBand?.addEventListener('pointerleave', () => {
-            if (!topAutoHide) return;
-            setTimeout(() => {
-                if (topAutoHide && lastPointerY > 14 && !isTopChromeActive()) scheduleHideTopChrome();
-            }, 60);
+        headerBand?.addEventListener('pointerenter', () => {
+            pointerInsideHeader = true;
+            if (!topCompact || topBarPinned || suppressRevealUntilLeave) return;
+            revealTopChrome();
         });
-        for (const el of [topbar, windowBar]) {
-            if (!el) continue;
-            el.addEventListener('focusin', () => {
-                if (topAutoHide) revealTopChrome();
-            });
-            el.addEventListener('focusout', () => {
-                if (!topAutoHide) return;
-                setTimeout(() => {
-                    if (topAutoHide && lastPointerY > 110 && !isTopChromeActive()) scheduleHideTopChrome();
-                }, 0);
-            });
-        }
+        headerBand?.addEventListener('pointerleave', () => {
+            pointerInsideHeader = false;
+            suppressRevealUntilLeave = false;
+            if (!topCompact || topBarPinned) return;
+            const active = document.activeElement;
+            if (active && headerBand.contains(active) && !active.matches('input, textarea, select')) {
+                active.blur();
+            }
+            scheduleRetractTopChrome();
+        });
+        window.addEventListener('blur', () => {
+            pointerInsideHeader = false;
+            suppressRevealUntilLeave = false;
+            if (topCompact && !topBarPinned && topAutoReveal && !hasOpenTopPopover()) {
+                scheduleRetractTopChrome();
+            }
+        });
+        document.addEventListener('click', () => {
+            if (topCompact && !topBarPinned && topAutoReveal && !pointerInsideHeader && !hasOpenTopPopover()) {
+                scheduleRetractTopChrome();
+            }
+        }, true);
+        document.addEventListener('toggle', () => {
+            if (topCompact && !topBarPinned && topAutoReveal && !pointerInsideHeader && !hasOpenTopPopover()) {
+                scheduleRetractTopChrome();
+            }
+        }, true);
         sync();
     }
 

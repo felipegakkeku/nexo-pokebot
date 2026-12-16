@@ -524,6 +524,7 @@
               </div>
             </div>
             <div class="menu-sec menu-items">
+              <button type="button" class="menu-item" id="btnPinTopbarModeMenu" role="menuitemcheckbox" aria-checked="false" data-icon="pin">Fixar barra no modo atual</button>
               <button type="button" class="menu-item" id="btnPinActivityMenu" role="menuitemcheckbox" aria-checked="false" data-icon="pin">Atividade fixa ao lado<kbd>A</kbd></button>
               <button type="button" class="menu-item" id="btnMiniHud" role="menuitemcheckbox" aria-checked="false" data-icon="hud">Mini-HUD sempre visível<kbd>H</kbd></button>
               <button type="button" class="menu-item" id="btnAwake" role="menuitemcheckbox" aria-checked="false" title="Impedir o Windows de suspender enquanto farma" data-icon="coffee">Manter o PC acordado</button>
@@ -613,7 +614,6 @@
             <label><input type="checkbox" data-hub-region="actions" checked /> Botões dos cartões da Grade</label>
             <label><input type="checkbox" data-hub-region="topbar" checked /> Barra superior</label>
             <label><input type="checkbox" data-hub-region="windowbar" checked /> Barra de modos e layout</label>
-            <label><input type="checkbox" data-hub-region="autohide" /> Auto-ocultar barras no topo</label>
           </fieldset>
         </div>
       </details>
@@ -621,16 +621,19 @@
         <span class="grid-tb-label">Ocultas</span>
         <span class="grid-tb-chips" id="gridHiddenChips"></span>
       </div>
-      <div class="wb-group wb-end" data-wb="grid">
-        <button type="button" class="grid-tb-btn" popovertarget="gridVolumePopover" data-icon="volume" aria-label="Volume do jogo" title="Volume do jogo"></button>
-        <div class="volume-popover" id="gridVolumePopover" popover="auto">
-          <label for="gridGameVolume">Volume do jogo</label>
-          <input type="range" id="gridGameVolume" min="0" max="100" step="5" value="100" aria-label="Volume do jogo" />
-          <span class="grid-vol-val" id="gridGameVolumeVal">100%</span>
+      <div class="wb-group wb-end">
+        <div class="wb-group" data-wb="grid">
+          <button type="button" class="grid-tb-btn" popovertarget="gridVolumePopover" data-icon="volume" aria-label="Volume do jogo" title="Volume do jogo"></button>
+          <div class="volume-popover" id="gridVolumePopover" popover="auto">
+            <label for="gridGameVolume">Volume do jogo</label>
+            <input type="range" id="gridGameVolume" min="0" max="100" step="5" value="100" aria-label="Volume do jogo" />
+            <span class="grid-vol-val" id="gridGameVolumeVal">100%</span>
+          </div>
+          <button type="button" class="grid-tb-btn" id="btnGridMuteAll" title="Silencia ou liga o som de todas as telas de jogo"><span class="btn-txt">Silenciar todas</span></button>
         </div>
-        <button type="button" class="grid-tb-btn" id="btnGridMuteAll" title="Silencia ou liga o som de todas as telas de jogo"><span class="btn-txt">Silenciar todas</span></button>
-        <button type="button" class="grid-tb-btn" popovertarget="gridActionsMenu" data-icon="more" title="Ações da Grade" aria-label="Ações da Grade"></button>
-        <div class="layout-menu grid-actions-menu" id="gridActionsMenu" popover="auto" role="group" aria-label="Ações da Grade">
+        <button type="button" class="grid-tb-btn" popovertarget="gridActionsMenu" data-icon="more" title="Mais ações da barra" aria-label="Mais ações da barra"></button>
+        <div class="layout-menu grid-actions-menu" id="gridActionsMenu" popover="auto" role="group" aria-label="Mais ações da barra">
+          <button type="button" class="grid-tb-btn" id="btnPinTopbarMode" data-icon="pin" aria-pressed="false" title="Mantém a barra fixa no estado atual sem expandir ou retrair ao passar o mouse">Fixar barra no modo atual</button>
           <button type="button" class="grid-tb-btn" id="btnGridResetAll" data-icon="trash">Zerar sessão das quatro contas</button>
         </div>
       </div>
@@ -2226,6 +2229,7 @@
             <div class="wv-bar-actions">
               <button type="button" class="btn sm primary wv-main-action" data-slot-act="primary" data-slot="1">Conectar conta</button>
               <button type="button" class="btn sm icon-btn grid-only wv-max-toggle" data-slot-act="max" data-slot="1" title="Maximizar tela" aria-label="Maximizar tela da Conta 1" aria-pressed="false" data-icon="maximize"></button>
+              <button type="button" class="btn sm icon-btn wv-settings-trigger" data-open-settings="automation" data-settings-account="1" title="Configurar conta" aria-label="Configurar Conta 1" data-icon="sliders"></button>
               <button type="button" class="btn sm icon-btn wv-options-trigger" popovertarget="wv-options-1" aria-label="Opções da Conta 1" title="Opções da Conta 1" data-icon="more"></button>
               <div class="wv-options" id="wv-options-1" popover="auto" role="group" aria-label="Ações da Conta 1">
                 <button type="button" class="btn sm" data-slot-act="game" data-slot="1" hidden>Abrir jogo</button>
@@ -2233,7 +2237,6 @@
                 <button type="button" class="btn sm slot-audio is-muted" data-slot-act="mute" data-slot="1" id="slotAudio-1" hidden>Ativar som</button>
                 <button type="button" class="btn sm slot-scale" data-slot-act="scale" data-slot="1" title="Alternar a escala da interface do jogo" hidden>Escala: Auto</button>
                 <button type="button" class="btn sm" data-slot-act="reload" data-slot="1" hidden>Recarregar jogo</button>
-                <button type="button" class="btn sm" data-open-settings="automation" data-settings-account="1" aria-label="Configurar Conta 1">Configurar conta</button>
                 <button type="button" class="btn sm grid-only" data-slot-act="feature" data-slot="1" hidden>Destacar esta conta</button>
                 <button type="button" class="btn sm grid-only" data-slot-act="focus" data-slot="1">Painel + Jogo</button>
                 <button type="button" class="btn sm grid-only" data-slot-act="hide" data-slot="1">Ocultar da grade</button>
@@ -2267,6 +2270,7 @@
             <div class="wv-bar-actions">
               <button type="button" class="btn sm primary wv-main-action" data-slot-act="primary" data-slot="2">Conectar conta</button>
               <button type="button" class="btn sm icon-btn grid-only wv-max-toggle" data-slot-act="max" data-slot="2" title="Maximizar tela" aria-label="Maximizar tela da Conta 2" aria-pressed="false" data-icon="maximize"></button>
+              <button type="button" class="btn sm icon-btn wv-settings-trigger" data-open-settings="automation" data-settings-account="2" title="Configurar conta" aria-label="Configurar Conta 2" data-icon="sliders"></button>
               <button type="button" class="btn sm icon-btn wv-options-trigger" popovertarget="wv-options-2" aria-label="Opções da Conta 2" title="Opções da Conta 2" data-icon="more"></button>
               <div class="wv-options" id="wv-options-2" popover="auto" role="group" aria-label="Ações da Conta 2">
                 <button type="button" class="btn sm" data-slot-act="game" data-slot="2" hidden>Abrir jogo</button>
@@ -2274,7 +2278,6 @@
                 <button type="button" class="btn sm slot-audio is-muted" data-slot-act="mute" data-slot="2" id="slotAudio-2" hidden>Ativar som</button>
                 <button type="button" class="btn sm slot-scale" data-slot-act="scale" data-slot="2" title="Alternar a escala da interface do jogo" hidden>Escala: Auto</button>
                 <button type="button" class="btn sm" data-slot-act="reload" data-slot="2" hidden>Recarregar jogo</button>
-                <button type="button" class="btn sm" data-open-settings="automation" data-settings-account="2" aria-label="Configurar Conta 2">Configurar conta</button>
                 <button type="button" class="btn sm grid-only" data-slot-act="feature" data-slot="2" hidden>Destacar esta conta</button>
                 <button type="button" class="btn sm grid-only" data-slot-act="focus" data-slot="2">Painel + Jogo</button>
                 <button type="button" class="btn sm grid-only" data-slot-act="hide" data-slot="2">Ocultar da grade</button>
@@ -2308,6 +2311,7 @@
             <div class="wv-bar-actions">
               <button type="button" class="btn sm primary wv-main-action" data-slot-act="primary" data-slot="3">Conectar conta</button>
               <button type="button" class="btn sm icon-btn grid-only wv-max-toggle" data-slot-act="max" data-slot="3" title="Maximizar tela" aria-label="Maximizar tela da Conta 3" aria-pressed="false" data-icon="maximize"></button>
+              <button type="button" class="btn sm icon-btn wv-settings-trigger" data-open-settings="automation" data-settings-account="3" title="Configurar conta" aria-label="Configurar Conta 3" data-icon="sliders"></button>
               <button type="button" class="btn sm icon-btn wv-options-trigger" popovertarget="wv-options-3" aria-label="Opções da Conta 3" title="Opções da Conta 3" data-icon="more"></button>
               <div class="wv-options" id="wv-options-3" popover="auto" role="group" aria-label="Ações da Conta 3">
                 <button type="button" class="btn sm" data-slot-act="game" data-slot="3" hidden>Abrir jogo</button>
@@ -2315,7 +2319,6 @@
                 <button type="button" class="btn sm slot-audio is-muted" data-slot-act="mute" data-slot="3" id="slotAudio-3" hidden>Ativar som</button>
                 <button type="button" class="btn sm slot-scale" data-slot-act="scale" data-slot="3" title="Alternar a escala da interface do jogo" hidden>Escala: Auto</button>
                 <button type="button" class="btn sm" data-slot-act="reload" data-slot="3" hidden>Recarregar jogo</button>
-                <button type="button" class="btn sm" data-open-settings="automation" data-settings-account="3" aria-label="Configurar Conta 3">Configurar conta</button>
                 <button type="button" class="btn sm grid-only" data-slot-act="feature" data-slot="3" hidden>Destacar esta conta</button>
                 <button type="button" class="btn sm grid-only" data-slot-act="focus" data-slot="3">Painel + Jogo</button>
                 <button type="button" class="btn sm grid-only" data-slot-act="hide" data-slot="3">Ocultar da grade</button>
@@ -2349,6 +2352,7 @@
             <div class="wv-bar-actions">
               <button type="button" class="btn sm primary wv-main-action" data-slot-act="primary" data-slot="4">Conectar conta</button>
               <button type="button" class="btn sm icon-btn grid-only wv-max-toggle" data-slot-act="max" data-slot="4" title="Maximizar tela" aria-label="Maximizar tela da Conta 4" aria-pressed="false" data-icon="maximize"></button>
+              <button type="button" class="btn sm icon-btn wv-settings-trigger" data-open-settings="automation" data-settings-account="4" title="Configurar conta" aria-label="Configurar Conta 4" data-icon="sliders"></button>
               <button type="button" class="btn sm icon-btn wv-options-trigger" popovertarget="wv-options-4" aria-label="Opções da Conta 4" title="Opções da Conta 4" data-icon="more"></button>
               <div class="wv-options" id="wv-options-4" popover="auto" role="group" aria-label="Ações da Conta 4">
                 <button type="button" class="btn sm" data-slot-act="game" data-slot="4" hidden>Abrir jogo</button>
@@ -2356,7 +2360,6 @@
                 <button type="button" class="btn sm slot-audio is-muted" data-slot-act="mute" data-slot="4" id="slotAudio-4" hidden>Ativar som</button>
                 <button type="button" class="btn sm slot-scale" data-slot-act="scale" data-slot="4" title="Alternar a escala da interface do jogo" hidden>Escala: Auto</button>
                 <button type="button" class="btn sm" data-slot-act="reload" data-slot="4" hidden>Recarregar jogo</button>
-                <button type="button" class="btn sm" data-open-settings="automation" data-settings-account="4" aria-label="Configurar Conta 4">Configurar conta</button>
                 <button type="button" class="btn sm grid-only" data-slot-act="feature" data-slot="4" hidden>Destacar esta conta</button>
                 <button type="button" class="btn sm grid-only" data-slot-act="focus" data-slot="4">Painel + Jogo</button>
                 <button type="button" class="btn sm grid-only" data-slot-act="hide" data-slot="4">Ocultar da grade</button>
