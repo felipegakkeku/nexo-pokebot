@@ -1570,6 +1570,7 @@ test('cartões ocultam, recolhem, alternam resumo e registro preserva cores dist
     assert.equal(doc.querySelector('#wv-summary-1 .sum-closed'), null);
     assert.equal(doc.querySelectorAll('#wv-summary-1 .sum-tile .spark').length, 4);
     assert.ok(doc.querySelector('#wv-summary-1 .sum-tile[data-sum-tile="kills"] .spark'));
+    assert.ok(doc.querySelector('#wv-summary-1 .sum-tile[data-sum-tile="drops"]'));
     assert.ok(doc.querySelector('#wv-summary-1 .wv-sum-poke .wv-sum-uptime [data-sum-uptime]'));
     assert.equal(doc.querySelector('#wv-summary-1 .monitor-summary > .wv-sum-buffs'), null);
     assert.equal(doc.querySelector('#wv-summary-1 .sum-tile[data-sum-tile="uptime"]'), null);
@@ -1606,6 +1607,18 @@ test('cartões ocultam, recolhem, alternam resumo e registro preserva cores dist
     assert.ok(doc.querySelector('.card[data-card="hunt"] [data-card-act="dense"]'));
     assert.ok(doc.querySelector('.card[data-card="sniper"] [data-card-act="dense"]'));
     assert.equal(doc.querySelector('.card[data-card="link"] [data-card-act="dense"]'), null);
+    // Filtro de categoria na aba Automação não pode ocultar #soundCard em Configurações -> Notificações
+    await click('[data-auto-cat="farm"]');
+    assert.equal(element('#soundCard').classList.contains('auto-cat-hidden'), true);
+    await click('#btnSettings');
+    await click('[data-settings-tab="notifications"]');
+    const mountedSound = element('#automationSettingsBody #soundCard');
+    assert.equal(mountedSound.classList.contains('auto-cat-hidden'), false);
+    assert.equal(mountedSound.hidden, false);
+    await click('#automationSettings button[aria-label="Fechar configurações"]');
+    assert.equal(element('#soundCard').classList.contains('auto-cat-hidden'), true);
+    await click('[data-auto-cat="all"]');
+
     await click('#btnSettings');
     await click('#automationSettingsBody .card[data-card="hunt"] h3');
     assert.equal(element('#automationSettingsBody .card[data-card="hunt"]').classList.contains('is-collapsed'), false);
