@@ -516,7 +516,7 @@
     }
 
     function wireInterfaceVisibility(menu) {
-        const TOP_RETRACT_DELAY_MS = 2000;
+        const TOP_RETRACT_DELAY_MS = 1000;
         const TOP_COLLAPSE_ANIM_MS = 250;
         const options = $('hubDisplayOptions');
         const topbar = $('hubTopbar');
