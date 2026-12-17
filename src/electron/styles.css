@@ -647,7 +647,8 @@ select, input[type="number"], input[type="text"], input[type="password"], textar
   width: 100%;
   background: var(--input);
   color: var(--text);
-  border: 1px solid var(--border-hi);
+  /* --border-hover garante ~3:1 do contorno do campo sobre o fundo (WCAG 1.4.11) */
+  border: 1px solid var(--border-hover);
   border-radius: var(--r-md);
   padding: 6px 8px;
   font-size: var(--fs-md);
@@ -3348,7 +3349,7 @@ body.is-popout[data-popout="activity"] .log-list { flex: 1 1 0; min-height: 0; m
 .sound-more summary:hover { color: var(--text); }
 
 /* ===== Mini-HUD ===== */
-body.minihud-body { background: color-mix(in srgb, var(--bg-deep) 94%, transparent); border: 1px solid var(--border-hi); border-radius: 10px; overflow: hidden; height: 100vh; display: flex; flex-direction: column; }
+body.minihud-body { background: color-mix(in srgb, var(--bg-deep) 98%, transparent); border: 1px solid var(--border-hi); border-radius: 10px; overflow: hidden; height: 100vh; display: flex; flex-direction: column; }
 .mh-bar { -webkit-app-region: drag; display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 10px; background: var(--bg-elev); border-bottom: 1px solid var(--border); }
 .mh-brand { font-weight: 700; font-size: var(--fs-sm); }
 .mh-total { flex: 1; min-width: 0; font-size: var(--fs-xs); color: var(--muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
@@ -7390,7 +7391,7 @@ body.is-popout .monitor-display,
   font-variant-numeric: tabular-nums;
 }
 :root:not([data-fx="off"])[data-theme="oled"] {
-  --px-edge-box: #3d3d47;
+  --px-edge-box: var(--border-hi);
   --px-hl: rgb(255 255 255 / .18);
   --px-drop: transparent;
 }
@@ -8766,3 +8767,6 @@ body.is-popout .monitor-display,
   button.btn, .grid-tb-btn, .seg-btn { border: 1px solid ButtonText; }
   button.btn:disabled { border-color: GrayText; color: GrayText; }
 }
+
+/* Tema contraste: botoes desativados continuam legiveis */
+:root[data-theme="contraste"] button.btn:disabled { opacity: .6; }
