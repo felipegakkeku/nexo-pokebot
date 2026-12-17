@@ -3739,6 +3739,11 @@ function renderTrainerCard(data, acc = configAccount()) {
     if ($('cTrainerUseTeamSlots')) $('cTrainerUseTeamSlots').checked = Boolean(cfg.trainerUseTeamSlots);
     if ($('cTrainerTeamPullCollection')) $('cTrainerTeamPullCollection').checked = Boolean(cfg.trainerTeamPullCollection);
     if ($('cTrainerAutoEvolve')) $('cTrainerAutoEvolve').checked = Boolean(cfg.trainerAutoEvolve);
+    if ($('cTrainerAutoCollection')) $('cTrainerAutoCollection').checked = Boolean(cfg.trainerAutoCollection);
+    const autoTargetEl = $('cTrainerAutoTarget');
+    if (autoTargetEl && document.activeElement !== autoTargetEl) autoTargetEl.value = String(cfg.trainerAutoTarget ?? 200);
+    const autoNotaEl = $('cTrainerAutoMinNota');
+    if (autoNotaEl && document.activeElement !== autoNotaEl) autoNotaEl.value = String(cfg.trainerAutoMinNota ?? 0);
     const modeEl = $('cTrainerMode');
     if (modeEl && document.activeElement !== modeEl) modeEl.value = cfg.trainerMode === 'sequential' ? 'sequential' : 'step';
     const stepEl = $('cTrainerStep');
@@ -3766,7 +3771,7 @@ function renderTrainerCard(data, acc = configAccount()) {
     }
 
     const qList = Array.isArray(tr.queue) ? tr.queue : [];
-    const trSig = `${acc}|${tr.mode}|${tr.stepLevels}|${tr.currentStepCeiling}|${qList.map((q) => `${q.idStr}:${q.location}:${q.xpSharePct}:${q.level}:${q.targetLevel}:${q.hasExpShare}:${q.inHouse}:${q.isActive}:${q.done}`).join(';')}`;
+    const trSig = `${acc}|${tr.mode}|${tr.stepLevels}|${tr.currentStepCeiling}|${qList.map((q) => `${q.idStr}:${q.location}:${q.xpSharePct}:${q.level}:${q.targetLevel}:${q.hasExpShare}:${q.inHouse}:${q.isActive}:${q.done}:${q.auto ? 1 : 0}`).join(';')}`;
     if (trSig !== lastTrainerSig) {
         lastTrainerSig = trSig;
         const ul = $('trainerQueueList');
@@ -3794,14 +3799,15 @@ function renderTrainerCard(data, acc = configAccount()) {
                         const need = xpNeedRangeClient(q.level, q.targetLevel, null);
                         if (need > 0 && rate > 0) etaNote = ` · ~${formatEtaClient(need / rate)}`;
                     }
+                    const autoTag = q.auto ? '<span class="trainer-tag" title="Entrou pela opção Treinar tudo da Coleção">Auto</span>' : '';
                     return `<li class="trainer-row${q.done ? ' done' : ''}">` +
                         `<div class="trainer-row-main">` +
-                        `<div class="trainer-row-head"><b>${q.shiny ? '★ ' : ''}${escapeHtml(q.name)}</b>${tagHtml}</div>` +
+                        `<div class="trainer-row-head"><b>${q.shiny ? '★ ' : ''}${escapeHtml(q.name)}</b>${autoTag}${tagHtml}</div>` +
                         `<div class="trainer-row-sub">Nv ${q.level ?? '?'} / alvo Nv ${q.targetLevel}${stepNote}${etaNote} · ${locTxt}</div>` +
                         `<div class="trainer-bar"><span style="width:${pct}%"></span></div></div>` +
                         `<div class="trainer-row-acts">` +
-                        `<button type="button" class="btn sm" data-tr-act="up" data-tr-id="${escapeHtml(q.idStr)}" ${idx === 0 ? 'disabled' : ''} title="Subir">↑</button>` +
-                        `<button type="button" class="btn sm" data-tr-act="down" data-tr-id="${escapeHtml(q.idStr)}" ${idx === qList.length - 1 ? 'disabled' : ''} title="Descer">↓</button>` +
+                        `<button type="button" class="btn sm" data-tr-act="up" data-tr-id="${escapeHtml(q.idStr)}" ${idx === 0 || q.auto ? 'disabled' : ''} title="Subir">↑</button>` +
+                        `<button type="button" class="btn sm" data-tr-act="down" data-tr-id="${escapeHtml(q.idStr)}" ${idx === qList.length - 1 || q.auto || qList[idx + 1]?.auto ? 'disabled' : ''} title="Descer">↓</button>` +
                         `<button type="button" class="btn sm danger" data-tr-act="del" data-tr-id="${escapeHtml(q.idStr)}" title="Remover">×</button>` +
                         `</div></li>`;
                 }).join('');
@@ -8535,6 +8541,9 @@ function wireEvents() {
     $('cTrainerMode')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { trainerMode: ev.target.value } }));
     $('cTrainerStep')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { trainerStepLevels: Number(ev.target.value) || 50 } }));
     $('cTrainerTeamTarget')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { trainerTeamTargetLevel: Number(ev.target.value) || 200 } }));
+    $('cTrainerAutoCollection')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { trainerAutoCollection: ev.target.checked } }));
+    $('cTrainerAutoTarget')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { trainerAutoTarget: Number(ev.target.value) || 200 } }));
+    $('cTrainerAutoMinNota')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { trainerAutoMinNota: Number(ev.target.value) || 0 } }));
     $('btnTrainerAdd')?.addEventListener('click', async () => {
         const idRaw = window.nexoSearchPicker.value($('trainerPokeSelect'), true);
         const targetLvl = Math.max(2, Math.floor(Number($('trainerTargetLvl')?.value || 200) || 200));
@@ -8560,7 +8569,14 @@ function wireEvents() {
         const acc = configAccount();
         const curQueue = [...(snapshots[acc]?.config?.trainerQueue || [])];
         const idx = curQueue.findIndex((q) => String(q.pokemonId) === idStr);
-        if (idx === -1) return;
+        if (idx === -1) {
+            // Item automatico da Colecao: remover = dispensar do treino automatico
+            if (act === 'del') {
+                const skip = [...(snapshots[acc]?.config?.trainerAutoSkip || []).map(String), idStr];
+                await sendAction('set-config', { config: { trainerAutoSkip: skip } }, acc);
+            }
+            return;
+        }
         if (act === 'del') curQueue.splice(idx, 1);
         else if (act === 'up' && idx > 0) [curQueue[idx - 1], curQueue[idx]] = [curQueue[idx], curQueue[idx - 1]];
         else if (act === 'down' && idx < curQueue.length - 1) [curQueue[idx + 1], curQueue[idx]] = [curQueue[idx], curQueue[idx + 1]];

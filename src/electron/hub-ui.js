@@ -2551,6 +2551,9 @@
         'trainerTeamPullCollection',
         'trainerTeamTargetLevel',
         'trainerAutoEvolve',
+        'trainerAutoCollection',
+        'trainerAutoTarget',
+        'trainerAutoMinNota',
         'trainerMode',
         'trainerStepLevels',
     ];
@@ -2629,6 +2632,9 @@
             if ($('cTrainerUseTeamSlots')) out.trainerUseTeamSlots = Boolean($('cTrainerUseTeamSlots').checked);
             if ($('cTrainerTeamPullCollection')) out.trainerTeamPullCollection = Boolean($('cTrainerTeamPullCollection').checked);
             if ($('cTrainerAutoEvolve')) out.trainerAutoEvolve = Boolean($('cTrainerAutoEvolve').checked);
+            if ($('cTrainerAutoCollection')) out.trainerAutoCollection = Boolean($('cTrainerAutoCollection').checked);
+            if ($('cTrainerAutoTarget')) out.trainerAutoTarget = Math.max(2, Math.min(10000, Math.round(Number($('cTrainerAutoTarget').value) || 200)));
+            if ($('cTrainerAutoMinNota')) out.trainerAutoMinNota = Math.max(0, Math.min(10, Number($('cTrainerAutoMinNota').value) || 0));
             if ($('cTrainerMode')) out.trainerMode = $('cTrainerMode').value === 'sequential' ? 'sequential' : 'step';
             if ($('cTrainerStep')) out.trainerStepLevels = Math.max(5, Math.min(1000, Math.round(Number($('cTrainerStep').value) || 50)));
             if ($('cTrainerTeamTarget')) out.trainerTeamTargetLevel = Math.max(2, Math.min(10000, Math.round(Number($('cTrainerTeamTarget').value) || 200)));
