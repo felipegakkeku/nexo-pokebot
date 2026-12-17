@@ -5904,6 +5904,13 @@ export function createHeadlessController(options = {}) {
         return sentActions || actions;
     };
 
+    // Sessao rejeitada: antes de desistir, rele a sessao do navegador 2 vezes (token pode ter sido renovado).
+    const SESSION_INVALID_MAX_RETRIES = 2;
+    const SESSION_INVALID_RETRY_STEP_MS = 20_000;
+    const SESSION_INVALID_RESET_MS = 10 * 60_000;
+    let sessionInvalidRetries = 0;
+    let sessionInvalidAt = 0;
+
     const loadSession = (forceRefresh = false) => {
         if (session && !forceRefresh) return session;
         const activeExistingProfile = getExistingProfile();
@@ -7019,9 +7026,18 @@ export function createHeadlessController(options = {}) {
                 closeSocketQuietly();
                 session = null;
                 status = 'error';
-                pushLog('warn', getExistingProfile()
-                    ? 'Sessão rejeitada. Recarregue o jogo no Chrome, confirme que está logado e clique em Iniciar.'
-                    : 'Sessão rejeitada. Entre novamente no Pokeidle pelo painel de conexões.');
+                const invalidNowMs = nowFn();
+                if (invalidNowMs - sessionInvalidAt > SESSION_INVALID_RESET_MS) sessionInvalidRetries = 0;
+                sessionInvalidAt = invalidNowMs;
+                if (sessionInvalidRetries < SESSION_INVALID_MAX_RETRIES) {
+                    sessionInvalidRetries += 1;
+                    pushLog('warn', `Sessão rejeitada. Relendo a sessão do navegador (tentativa ${sessionInvalidRetries} de ${SESSION_INVALID_MAX_RETRIES}).`);
+                    scheduleReconnect(sessionInvalidRetries * SESSION_INVALID_RETRY_STEP_MS, 'Sessão rejeitada, relendo a sessão');
+                } else {
+                    pushLog('warn', getExistingProfile()
+                        ? 'Sessão rejeitada. Recarregue o jogo no Chrome, confirme que está logado e clique em Iniciar.'
+                        : 'Sessão rejeitada. Entre novamente no Pokeidle pelo painel de conexões.');
+                }
             }
         }
     };
