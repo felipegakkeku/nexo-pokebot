@@ -2899,6 +2899,18 @@ function enqueueDerivedRefresh(job) {
  * @param {object} [options] Opcoes de sessao, configuracao, factories e callbacks.
  * @returns {object} Controlador com start, pause, reconnect, setHunt, updateConfig, triggerAction, getSnapshot e stop.
  */
+/**
+ * Espera do standby apos 4001 (sessao aberta no navegador): dobra a cada vez seguida, ate 30 min.
+ * @param {number} baseSec Espera base configurada.
+ * @param {number} consecutive Quantidade de 4001 seguidos (1 = primeiro).
+ * @returns {number} Segundos de espera.
+ */
+export function computeStandbySec(baseSec, consecutive) {
+    const base = Math.max(5, Number(baseSec) || 180);
+    const n = Math.max(1, Math.floor(Number(consecutive) || 1));
+    return Math.min(Math.max(base, 1800), base * 2 ** (n - 1));
+}
+
 export function createHeadlessController(options = {}) {
     const cwd = options.cwd || process.cwd();
     const configPath = options.configPath !== undefined
@@ -5904,6 +5916,11 @@ export function createHeadlessController(options = {}) {
         return sentActions || actions;
     };
 
+    // 4001 repetido: quem esta jogando no navegador nao deve ser derrubado a cada standby.
+    const STANDBY_4001_RESET_MS = 30 * 60_000;
+    let consecutive4001 = 0;
+    let last4001At = 0;
+
     // Sessao rejeitada: antes de desistir, rele a sessao do navegador 2 vezes (token pode ter sido renovado).
     const SESSION_INVALID_MAX_RETRIES = 2;
     const SESSION_INVALID_RETRY_STEP_MS = 20_000;
@@ -7438,8 +7455,13 @@ export function createHeadlessController(options = {}) {
                 if (code === 4001) {
                     if (config.standbyOn4001) {
                         status = 'standby';
-                        pushLog('warn', `Sessao assumida no navegador (4001). Standby de ${config.standbySec}s...`);
-                        scheduleReconnect(config.standbySec * 1000, 'Sessão aberta no navegador');
+                        const nowMs4001 = nowFn();
+                        if (nowMs4001 - last4001At > STANDBY_4001_RESET_MS) consecutive4001 = 0;
+                        last4001At = nowMs4001;
+                        consecutive4001 += 1;
+                        const standbySec = computeStandbySec(config.standbySec, consecutive4001);
+                        pushLog('warn', `Sessao assumida no navegador (4001). Standby de ${standbySec}s${consecutive4001 > 1 ? ` (${consecutive4001}ª vez seguida, espera maior para não derrubar sua sessão)` : ''}...`);
+                        scheduleReconnect(standbySec * 1000, 'Sessão aberta no navegador');
                     } else {
                         status = 'paused';
                         pushLog('warn', 'Sessao assumida no navegador (4001). Farm pausado.');

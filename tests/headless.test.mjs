@@ -5475,3 +5475,13 @@ test('ativar /hunt auto no Centro inicia a hunt recomendada, enquanto go-center 
         rmSync(dir, { recursive: true, force: true });
     }
 });
+
+test('gui: espera do standby após 4001 dobra a cada vez seguida e para em 30 min', async () => {
+    const { computeStandbySec } = await import('../src/headless/gui-server.mjs');
+    assert.equal(computeStandbySec(180, 1), 180);
+    assert.equal(computeStandbySec(180, 2), 360);
+    assert.equal(computeStandbySec(180, 3), 720);
+    assert.equal(computeStandbySec(180, 10), 1800);
+    assert.equal(computeStandbySec(3600, 3), 3600);
+    assert.equal(computeStandbySec(undefined, 0), 180);
+});
