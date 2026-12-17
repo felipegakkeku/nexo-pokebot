@@ -54,6 +54,8 @@ function resolveTrainerNota(pk, speciesCatalog = null) {
  * tier 1 = nota indisponivel (neutro);
  * tier 2 = nota < 3.5 e nao especial (baixa prioridade, nunca expulsa tier 0 nem vai forcado para Colecao).
  */
+const AUTO_COLLECTION_MAX = 60;
+
 function trainerQualityInfo(pk, speciesCatalog = null) {
     const nota = resolveTrainerNota(pk, speciesCatalog);
     const spId = Number(pk?.speciesId ?? pk?.pokeId ?? 0) || 0;
@@ -167,6 +169,42 @@ function trainerLevel(pk) {
 }
 
 /**
+ * Monta os itens "automaticos" do treino: Pokemon que estao na Colecao e ainda nao bateram a meta.
+ * Entram depois da fila manual, sem ocupar o teto de 40 itens da fila.
+ * @param {object} params Contexto com pokemons, state, config, manualIds (Set) e speciesCatalog.
+ * @returns {Array<object>} Itens no formato da fila, com auto: true.
+ */
+export function collectAutoCollectionQueue({ pokemons = [], state = null, config = {}, manualIds = new Set(), speciesCatalog = null } = {}) {
+    if (config?.trainerAutoCollection !== true) return [];
+    const defaultTarget = Math.max(2, Math.min(10000, Math.floor(Number(config?.trainerAutoTarget || 200) || 200)));
+    const minNota = Math.max(0, Number(config?.trainerAutoMinNota || 0) || 0);
+    const skip = new Set((Array.isArray(config?.trainerAutoSkip) ? config.trainerAutoSkip : []).map(String));
+    const rules = new Map();
+    for (const r of Array.isArray(config?.trainerAutoRules) ? config.trainerAutoRules : []) {
+        const sp = Number(r?.speciesId);
+        const lv = Math.floor(Number(r?.targetLevel));
+        if (Number.isFinite(sp) && Number.isFinite(lv) && lv >= 2) rules.set(sp, Math.min(10000, lv));
+    }
+    const out = [];
+    for (const pk of pokemons) {
+        if (!pk || pk.id == null) continue;
+        const idStr = String(pk.id);
+        if (manualIds.has(idStr) || skip.has(idStr)) continue;
+        if (pk.anunciado || pk.ehTeste) continue;
+        if (getPokemonLocation(pk, state) !== 'colecao') continue;
+        const speciesId = pk.speciesId ?? pk.pokeId ?? null;
+        const targetLevel = rules.get(Number(speciesId)) ?? defaultTarget;
+        const level = Math.max(1, Number(pk.level ?? pk.nivel ?? 1) || 1);
+        if (level >= targetLevel) continue;
+        const nota = resolveTrainerNota(pk, speciesCatalog);
+        if (minNota > 0 && nota != null && nota < minNota) continue;
+        out.push({ pokemonId: pk.id, speciesId, targetLevel, auto: true, _nota: nota ?? 0, _level: level });
+    }
+    out.sort((a, b) => (b._nota - a._nota) || (b._level - a._level) || (Number(a.pokemonId) - Number(b.pokemonId)));
+    return out.slice(0, AUTO_COLLECTION_MAX).map(({ _nota, _level, ...item }) => item);
+}
+
+/**
  * Avalia o plano de treino automático para Exp. Share (70050) e Casas de XP.
  * Sempre retorna resumo completo para a HUD; só gera ações quando config.trainerEnabled === true.
  * @param {object} params Contexto contendo state, config, tracker, nowMs e catalog.
@@ -218,7 +256,12 @@ export function evaluateTrainerPlan({
         }
     }
 
-    const rawQueue = Array.isArray(config?.trainerQueue) ? config.trainerQueue : [];
+    const manualQueue = Array.isArray(config?.trainerQueue) ? config.trainerQueue : [];
+    const manualIds = new Set(manualQueue.filter((q) => q && q.pokemonId != null).map((q) => String(q.pokemonId)));
+    const rawQueue = [
+        ...manualQueue,
+        ...collectAutoCollectionQueue({ pokemons, state, config, manualIds, speciesCatalog }),
+    ];
     const mode = config?.trainerMode === 'sequential' ? 'sequential' : 'step';
     const stepLevels = Math.max(5, Math.min(1000, Math.floor(Number(config?.trainerStepLevels || 50) || 50)));
     const activeIdStr = state?.activeId != null ? String(state.activeId) : null;
@@ -246,6 +289,7 @@ export function evaluateTrainerPlan({
 
         queueItems.push({
             order: idx,
+            auto: raw.auto === true,
             pokemonId: pk ? pk.id : raw.pokemonId,
             idStr,
             name: resolvedName,

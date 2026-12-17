@@ -1340,3 +1340,33 @@ test('trainer: retirada após a meta preserva potencial normal e especiais, e n�
     assert.deepEqual(rotate(state, 3.2, tracker, 25_000), depot);
     assert.deepEqual(rotate(state, 3.2, tracker, 31_000), [], 'não retira um Pokémon com a Coleção ainda marcada após duas tentativas');
 });
+
+test('trainer: auto-treino da Coleção entra depois da fila manual, respeita meta, regras, nota e ignorados', () => {
+    const mk = (id, level, extra = {}) => ({ id, speciesId: id, level, ...extra });
+    const state = {
+        activeId: 99,
+        automation: { pokemonTravado: [1, 2, 3, 4, 5, 6] },
+        pokemons: [mk(1, 10), mk(2, 10), mk(3, 300), mk(4, 10), mk(5, 10, { anunciado: true }), mk(6, 10), mk(7, 10), mk(99, 10, { slot: 0 })],
+        items: {},
+        casa: { lista: [{ id: 1, rar: 'comum', postos: [null] }] },
+    };
+    const base = { trainerEnabled: true, trainerQueue: [{ pokemonId: 1, targetLevel: 50 }] };
+
+    const off = evaluateTrainerPlan({ state, config: base, tracker: {}, nowMs: 1_000_000 });
+    assert.deepEqual(off.summary.queue.map((q) => q.idStr), ['1']);
+
+    const on = evaluateTrainerPlan({
+        state,
+        config: { ...base, trainerAutoCollection: true, trainerAutoTarget: 100, trainerAutoRules: [{ speciesId: 6, targetLevel: 5 }], trainerAutoSkip: [4] },
+        tracker: {},
+        nowMs: 1_000_000,
+    });
+    const ids = on.summary.queue.map((q) => q.idStr);
+    // manual primeiro; 3 ja passou da meta, 4 foi dispensado, 5 anunciado, 6 ja bateu a regra (Nv 5), 7 e depot
+    assert.deepEqual(ids, ['1', '2']);
+    assert.equal(on.summary.queue[0].auto, false);
+    assert.equal(on.summary.queue[1].auto, true);
+    assert.equal(on.summary.queue[1].targetLevel, 100);
+    // a Casa recebe o primeiro Pokemon automatico depois do manual
+    assert.ok(on.actions.some((a) => a.t === 'xpshare.escolher' && a.pokemonId === 1));
+});

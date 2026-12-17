@@ -352,6 +352,11 @@ const EDITABLE_CONFIG_KEYS = new Set([
     'trainerMode',
     'trainerStepLevels',
     'trainerQueue',
+    'trainerAutoCollection',
+    'trainerAutoTarget',
+    'trainerAutoMinNota',
+    'trainerAutoRules',
+    'trainerAutoSkip',
     'sniperEnabled',
     'sniperHideLotteryPopup',
     'sniperIntervalSec',
@@ -625,6 +630,11 @@ function buildConfig(prefs = {}, saved = {}, overrides = {}, isolatedAccount = f
         trainerMode: p.trainerMode === 'sequential' ? 'sequential' : 'step',
         trainerStepLevels: Math.max(5, Math.min(1000, Math.floor(Number(p.trainerStepLevels || 50) || 50))),
         trainerQueue: Array.isArray(p.trainerQueue) ? p.trainerQueue : [],
+        trainerAutoCollection: Boolean(p.trainerAutoCollection ?? false),
+        trainerAutoTarget: Math.max(2, Math.min(10000, Math.floor(Number(p.trainerAutoTarget || 200) || 200))),
+        trainerAutoMinNota: Math.max(0, Math.min(10, Number(p.trainerAutoMinNota || 0) || 0)),
+        trainerAutoRules: Array.isArray(p.trainerAutoRules) ? p.trainerAutoRules : [],
+        trainerAutoSkip: Array.isArray(p.trainerAutoSkip) ? p.trainerAutoSkip : [],
         sniperEnabled: Boolean(p.sniperEnabled ?? false),
         sniperHideLotteryPopup: p.sniperHideLotteryPopup ?? true,
         sniperIntervalSec: Math.max(10, Math.min(300, Math.floor(Number(p.sniperIntervalSec || 30) || 30))),
@@ -948,6 +958,31 @@ function normalizeConfigPatch(current, patch = {}) {
             if (cleaned.length >= 40) break;
         }
         next.trainerQueue = cleaned;
+    }
+    if (patch.trainerAutoCollection !== undefined) next.trainerAutoCollection = Boolean(patch.trainerAutoCollection);
+    if (patch.trainerAutoTarget !== undefined) {
+        const n = Number(patch.trainerAutoTarget);
+        if (Number.isFinite(n)) next.trainerAutoTarget = Math.max(2, Math.min(10000, Math.round(n)));
+    }
+    if (patch.trainerAutoMinNota !== undefined) {
+        const n = Number(patch.trainerAutoMinNota);
+        if (Number.isFinite(n)) next.trainerAutoMinNota = Math.max(0, Math.min(10, n));
+    }
+    if (Array.isArray(patch.trainerAutoRules)) {
+        const seenSp = new Set();
+        const rules = [];
+        for (const r of patch.trainerAutoRules) {
+            const sp = Number(r?.speciesId);
+            const lv = Math.round(Number(r?.targetLevel));
+            if (!Number.isFinite(sp) || !Number.isFinite(lv) || lv < 2 || seenSp.has(sp)) continue;
+            seenSp.add(sp);
+            rules.push({ speciesId: sp, targetLevel: Math.min(10000, lv) });
+            if (rules.length >= 100) break;
+        }
+        next.trainerAutoRules = rules;
+    }
+    if (Array.isArray(patch.trainerAutoSkip)) {
+        next.trainerAutoSkip = [...new Set(patch.trainerAutoSkip.map(String))].slice(-500);
     }
     if (patch.sniperEnabled !== undefined) next.sniperEnabled = Boolean(patch.sniperEnabled);
     if (patch.sniperHideLotteryPopup !== undefined) next.sniperHideLotteryPopup = Boolean(patch.sniperHideLotteryPopup);
@@ -8023,7 +8058,9 @@ export function createHeadlessController(options = {}) {
         if (config.trainerEnabled && (status === 'connected' || status === 'bridge') &&
             (!prevTrainerEnabled || patch.trainerQueue !== undefined || patch.trainerMode !== undefined || patch.trainerStepLevels !== undefined ||
                 patch.trainerUseTeamSlots !== undefined || patch.trainerTeamPullCollection !== undefined ||
-                patch.trainerTeamTargetLevel !== undefined || patch.trainerAutoEvolve !== undefined)) {
+                patch.trainerTeamTargetLevel !== undefined || patch.trainerAutoEvolve !== undefined ||
+                patch.trainerAutoCollection !== undefined || patch.trainerAutoTarget !== undefined || patch.trainerAutoMinNota !== undefined ||
+                patch.trainerAutoRules !== undefined || patch.trainerAutoSkip !== undefined)) {
             const stNow = merger.getState();
             if (stNow) runTickForState(stNow);
         }
@@ -9144,7 +9181,7 @@ export function createHeadlessController(options = {}) {
 
         const xpTrainerPlan = memoDerived(
             'xpTrainerPlan',
-            `${allPokemons.length}|${state?.activeId ?? ''}|${trainerPokeSig}|${config.trainerEnabled ? 1 : 0}|${config.trainerUseTeamSlots ? 1 : 0}|${config.trainerTeamPullCollection ? 1 : 0}|${config.trainerTeamTargetLevel}|${config.trainerAutoEvolve ? 1 : 0}|${config.trainerMode}|${config.trainerStepLevels}|${JSON.stringify(config.trainerQueue || [])}|${(state?.casa?.lista || []).length}|${Number(state?.items?.[XP_SHARE_HELD_ID] || 0)}`,
+            `${allPokemons.length}|${state?.activeId ?? ''}|${trainerPokeSig}|${config.trainerEnabled ? 1 : 0}|${config.trainerUseTeamSlots ? 1 : 0}|${config.trainerTeamPullCollection ? 1 : 0}|${config.trainerTeamTargetLevel}|${config.trainerAutoEvolve ? 1 : 0}|${config.trainerAutoCollection ? 1 : 0}|${config.trainerAutoTarget}|${config.trainerAutoMinNota}|${JSON.stringify(config.trainerAutoRules || [])}|${(config.trainerAutoSkip || []).length}|${config.trainerMode}|${config.trainerStepLevels}|${JSON.stringify(config.trainerQueue || [])}|${(state?.casa?.lista || []).length}|${Number(state?.items?.[XP_SHARE_HELD_ID] || 0)}`,
             () => evaluateTrainerPlan({
                 state,
                 config: { ...config, trainerEnabled: false },
