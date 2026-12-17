@@ -1455,6 +1455,7 @@
         'Contas de destino': 'Target accounts',
         'Registro de eventos': 'Event log',
         'Últimos shinies do servidor': 'Recent server Shinies',
+        'Recolher ou expandir shinies do servidor': 'Collapse or expand server Shinies',
         'Shinies do servidor': 'Server Shinies',
         'Shiny no servidor': 'Server Shiny',
         'Ficha do Shiny': 'Shiny Card',

@@ -2206,6 +2206,11 @@ async function initSoundControls() {
         try { localStorage.setItem(FRIEND_SHINY_KEY, JSON.stringify(clean)); } catch { /* ignore */ }
         renderFriendShinyList();
         lastShinySig = '';
+        const dockList = $('dockShinyFeed');
+        if (dockList) {
+            dockList.dataset.sig = '';
+            syncDockShinyFeed();
+        }
     };
     const renderFriendShinyList = () => {
         const host = document.getElementById('friendShinyList');
@@ -4670,57 +4675,79 @@ function renderLives(lv) {
     }
 }
 
+function renderShinyFeedList(list, feed) {
+    if (!list) return;
+    list.replaceChildren();
+    let friendList = [];
+    try {
+        const rawF = JSON.parse(localStorage.getItem('nexo.friendShinyNicks') || '[]');
+        if (Array.isArray(rawF)) friendList = rawF;
+    } catch { /* ignore */ }
+    for (const entry of feed) {
+        const item = document.createElement('li');
+        setClass(item, 'shiny-feed-item clickable');
+        item.title = 'Clique para abrir o card completo deste shiny';
+        const entryDex = resolvePokemonSpriteDex(entry.speciesId, entry.name, entry.spriteDex);
+        const entryUrl = pokemonSpriteUrl(entry.speciesId, true, entryDex, entry.name);
+        if (entryUrl) {
+            const img = document.createElement('img');
+            setClass(img, 'shiny-feed-sprite');
+            img.alt = '';
+            img.loading = 'lazy';
+            img.src = entryUrl;
+            img.dataset.spriteDex = String(entryDex);
+            img.dataset.spriteShiny = '1';
+            img.dataset.spriteStep = '0';
+            item.append(img);
+        }
+        const txt = document.createElement('span');
+        setClass(txt, 'shiny-feed-text');
+        const name = document.createElement('strong');
+        const lvTxt = entry.level && entry.level !== '?' ? ` (Nv ${entry.level})` : '';
+        setText(name, `${entry.name}${lvTxt}`);
+        const meta = document.createElement('small');
+        setText(meta, `${entry.trainer} · ${entry.egg ? 'Ovo' : 'Captura'} · ${new Date(entry.ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`);
+        const isFriend = entry.trainer && friendList.some((n) => String(n).trim().toLowerCase() === String(entry.trainer).trim().toLowerCase());
+        if (isFriend) {
+            item.classList.add('is-friend');
+            const badge = document.createElement('span');
+            setClass(badge, 'friend-shiny-badge');
+            setText(badge, '★ Amigo');
+            name.append(' ', badge);
+        }
+        txt.append(name, meta);
+        item.append(txt);
+        item.addEventListener('click', () => openShinyInspectCard(entry));
+        list.append(item);
+    }
+    if (!feed.length) list.textContent = 'Aguardando o próximo anúncio do servidor. O histórico começa quando a conta se conecta.';
+}
+
+function syncDockShinyFeed() {
+    const dockList = $('dockShinyFeed');
+    if (!dockList) return;
+    let feed = snapshots[activeAccount]?.recentShinies || [];
+    if (!feed.length) {
+        for (const acc of ACCOUNTS) {
+            const cand = snapshots[acc]?.recentShinies;
+            if (Array.isArray(cand) && cand.length > feed.length) feed = cand;
+        }
+    }
+    const sig = JSON.stringify(feed);
+    if (dockList.dataset.sig === sig) return;
+    dockList.dataset.sig = sig;
+    renderShinyFeedList(dockList, feed);
+}
+window.__nexoSyncDockShinyFeed = syncDockShinyFeed;
+
 function renderActivity(data) {
     const feed = data.recentShinies || [];
     const signature = JSON.stringify(feed);
     if (signature !== lastShinySig) {
         lastShinySig = signature;
-        const list = $('shinyFeed');
-        list.replaceChildren();
-        for (const entry of feed) {
-            const item = document.createElement('li');
-            setClass(item, 'shiny-feed-item clickable');
-            item.title = 'Clique para abrir o card completo deste shiny';
-            const entryDex = resolvePokemonSpriteDex(entry.speciesId, entry.name, entry.spriteDex);
-            const entryUrl = pokemonSpriteUrl(entry.speciesId, true, entryDex, entry.name);
-            if (entryUrl) {
-                const img = document.createElement('img');
-                setClass(img, 'shiny-feed-sprite');
-                img.alt = '';
-                img.loading = 'lazy';
-                img.src = entryUrl;
-                img.dataset.spriteDex = String(entryDex);
-                img.dataset.spriteShiny = '1';
-                img.dataset.spriteStep = '0';
-                item.append(img);
-            }
-            const txt = document.createElement('span');
-            setClass(txt, 'shiny-feed-text');
-            const name = document.createElement('strong');
-            const lvTxt = entry.level && entry.level !== '?' ? ` (Nv ${entry.level})` : '';
-            setText(name, `${entry.name}${lvTxt}`);
-            const meta = document.createElement('small');
-            setText(meta, `${entry.trainer} · ${entry.egg ? 'Ovo' : 'Captura'} · ${new Date(entry.ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`);
-            let friendList = [];
-            try {
-                const rawF = JSON.parse(localStorage.getItem('nexo.friendShinyNicks') || '[]');
-                if (Array.isArray(rawF)) friendList = rawF;
-            } catch { /* ignore */ }
-            const isFriend = entry.trainer && friendList.some((n) => String(n).trim().toLowerCase() === String(entry.trainer).trim().toLowerCase());
-            if (isFriend) {
-                item.classList.add('is-friend');
-                const badge = document.createElement('span');
-                setClass(badge, 'friend-shiny-badge');
-                setText(badge, '★ Amigo');
-                name.append(' ', badge);
-            }
-            txt.append(name, meta);
-            item.append(txt);
-            item.addEventListener('click', () => openShinyInspectCard(entry));
-            list.append(item);
-        }
-        if (!feed.length) list.textContent = 'Aguardando o próximo anúncio do servidor. O histórico começa quando a conta se conecta.';
+        renderShinyFeedList($('shinyFeed'), feed);
     }
+    syncDockShinyFeed();
     // Logs (so atualiza DOM quando houver linha nova)
     const logs = data.logs || [];
     const lastLog = logs[logs.length - 1];
@@ -7938,6 +7965,7 @@ function renderAllInner() {
     perfStage('resumo das contas', renderPanelsGrid);
     if (viewMode === 'grid') perfStage('barra da grade', renderGridToolbar);
     if (viewMode !== 'grid' || $('automationSettings')?.open) perfStage('painel da conta', renderActiveAccountPanel);
+    syncDockShinyFeed();
     renderPvpAutoTeamSummary($('pvpAutoTeamHost'), snapshots[activeAccount]?.gameIntel?.pvpMeta?.autoTeamStatus);
     perfStage('jogos embutidos', syncVisibleWebviews);
     perfStage('afterRender', () => hubHook('afterRender'));

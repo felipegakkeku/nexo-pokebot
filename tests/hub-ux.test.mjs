@@ -1888,6 +1888,16 @@ test('Pokédex por Evolução exibe pendente/★/Shiny Stone e rastreador de Shi
     ];
     await window.__hubTest.pollSnapshots();
     await waitFor(() => /Shiny de amigo: AmigoVip/i.test(element('#toastStack').textContent), 'toast especial de shiny de amigo');
+
+    // Atividade fixa também exibe Últimos shinies do servidor com selo de amigo e recolhe/expande
+    await click('#btnPinActivityMenu');
+    const dockShinyFeed = element('#activityDock #dockShinyFeed');
+    assert.match(dockShinyFeed.textContent, /Charizard \(Nv 500\)/);
+    assert.match(dockShinyFeed.textContent, /★ Amigo/);
+    await click('#activityDock .dock-shiny-head');
+    assert.equal(element('#dockShinySec').classList.contains('is-collapsed'), true);
+    await click('#activityDock .dock-shiny-head');
+    assert.equal(element('#dockShinySec').classList.contains('is-collapsed'), false);
 });
 
 test('perfil externo automático de outro slot é bloqueado em Conexões e no primeiro login', async (t) => {

@@ -2090,6 +2090,14 @@
     // ===== S11: Atividade fixa numa coluna ao lado =====
     let activityPinned = Boolean(LS.get('nexo.activityPinned', false));
     let dockWidth = Number(LS.get('nexo.activityDockW', 340)) || 340;
+    let dockShiniesCollapsed = Boolean(LS.get('nexo.dockShiniesCollapsed', false));
+    function applyDockShiniesState(dock) {
+        const sec = dock?.querySelector('#dockShinySec');
+        const btn = dock?.querySelector('[data-dock-act="toggle-shinies"]');
+        if (!sec) return;
+        sec.classList.toggle('is-collapsed', dockShiniesCollapsed);
+        if (btn) btn.setAttribute('aria-expanded', String(!dockShiniesCollapsed));
+    }
     function ensureActivityDock() {
         const ws = $('workspace');
         let dock = $('activityDock');
@@ -2107,7 +2115,14 @@
               <header class="dock-head"><span>${IC('activity')}Atividade</span>
                 <button type="button" class="btn sm" data-dock-act="popout" title="Abrir o histórico em outra janela">Histórico ${IC('external')}</button>
                 <button type="button" class="icon-btn" data-dock-act="close" title="Desafixar (tecla A)" aria-label="Desafixar a Atividade">${IC('x')}</button></header>
-              <div class="log-view" id="logViewDock"></div>`;
+              <div class="log-view" id="logViewDock"></div>
+              <section class="dock-shiny-sec" id="dockShinySec" aria-label="Últimos shinies do servidor">
+                <div class="dock-shiny-head">
+                  <span>${IC('sparkles')}Últimos shinies do servidor</span>
+                  <button type="button" class="icon-btn dock-shiny-toggle" data-dock-act="toggle-shinies" aria-expanded="true" title="Recolher ou expandir shinies do servidor" aria-label="Recolher ou expandir shinies do servidor">${IC('chevron')}</button>
+                </div>
+                <ul id="dockShinyFeed" class="shiny-feed"></ul>
+              </section>`;
             ws.append(dock);
             dock.querySelector('.dock-head').addEventListener('click', (ev) => {
                 const b = ev.target.closest('[data-dock-act]');
@@ -2115,9 +2130,16 @@
                 if (b.dataset.dockAct === 'close') setActivityPinned(false);
                 if (b.dataset.dockAct === 'popout') void window.pokeHub.popout?.('activity', activeAccount);
             });
+            dock.querySelector('.dock-shiny-head')?.addEventListener('click', () => {
+                dockShiniesCollapsed = !dockShiniesCollapsed;
+                LS.set('nexo.dockShiniesCollapsed', dockShiniesCollapsed);
+                applyDockShiniesState(dock);
+            });
+            applyDockShiniesState(dock);
             wireDockGutter(dock);
             logViews.delete('dock');
             mountLogView($('logViewDock'), 'dock', { scope: 'all' });
+            window.__nexoSyncDockShinyFeed?.();
         }
         ws.classList.add('has-activity-dock');
         dock.style.width = `${dockWidth}px`;

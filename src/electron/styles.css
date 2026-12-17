@@ -3204,8 +3204,29 @@ body.dragging-panel .subtab[draggable] { cursor: grabbing; }
 .dock-gutter:hover, body.is-resizing .dock-gutter { background: color-mix(in srgb, var(--accent-hi) 25%, transparent); }
 .dock-head { display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 12px; border-bottom: 1px solid var(--border); font-weight: 700; }
 .dock-head > span { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; }
-.activity-dock .log-view { flex: 1; padding: 10px; }
+.activity-dock .log-view { flex: 1 1 0; min-height: 0; padding: 10px; }
 .activity-dock .log-list { max-height: none; flex: 1; }
+.dock-shiny-sec {
+  flex: 0 0 auto; display: flex; flex-direction: column; min-height: 0;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--card) 84%, var(--bg));
+}
+.dock-shiny-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  padding: 7px 8px 6px 12px; cursor: pointer; user-select: none;
+  font-size: var(--fs-sm); font-weight: 700; color: var(--shiny-text);
+}
+.dock-shiny-head > span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.dock-shiny-head .ico { color: var(--shiny); }
+.dock-shiny-toggle { width: 22px; height: 22px; padding: 0; color: var(--muted); }
+.dock-shiny-toggle .ico { width: 14px; height: 14px; color: inherit; transition: transform var(--t-fast) ease; }
+.dock-shiny-sec .shiny-feed {
+  margin: 0; padding: 0 8px 8px;
+  max-height: clamp(160px, 32vh, 280px);
+  overflow-y: auto; scrollbar-width: thin;
+}
+.dock-shiny-sec.is-collapsed .shiny-feed { display: none; }
+.dock-shiny-sec.is-collapsed .dock-shiny-toggle .ico { transform: rotate(-90deg); }
 body.is-resizing webview { pointer-events: none; }
 
 /* ===== S12: colunas no modo Só Painel ===== */
