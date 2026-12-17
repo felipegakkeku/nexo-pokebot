@@ -2084,6 +2084,79 @@ function liveShinyWindow(liveBuffs, state, platform, nowMs) {
 }
 
 /**
+ * Janelas (ms restantes) dos tres buffs de Shiny: Lure da loja, Twitch e Kick. Infinity = ativo sem prazo conhecido.
+ * @param {object} state Estado do jogador.
+ * @param {object|null} liveBuffs Status dos buffs de Twitch e Kick.
+ * @param {number} nowMs Timestamp atual em ms.
+ * @returns {number[]} [lure, twitch, kick].
+ */
+export function shinyBuffWindows(state, liveBuffs, nowMs) {
+    const pity = state?.loja?.pityShiny ?? state?.pityShiny;
+    const lureEndsAt = Number(state?.loja?.boosts?.shiny ?? state?.loja?.lureAte ??
+        pity?.lureExpiraEm ?? pity?.lureAte ?? pity?.expiraEm) || 0;
+    const lureWindow = lureEndsAt > 0 ? Math.max(0, lureEndsAt - nowMs) : (state?.loja?.lure ? Infinity : 0);
+    return [lureWindow, liveShinyWindow(liveBuffs, state || {}, 'twitch', nowMs), liveShinyWindow(liveBuffs, state || {}, 'kick', nowMs)];
+}
+
+const SHINY_BUFF_HUNT_RETRY_MS = 20_000;
+const SHINY_BUFF_HUNT_MAX_TRIES = 3;
+
+/**
+ * Decide a troca de hunt guiada pelo buff de Shiny: com o buff ativo vai para a hunt escolhida;
+ * quando o buff acaba volta para a hunt em que estava. Guarda o estado em `tracker`.
+ * @param {object} [params] Contexto.
+ * @param {object} params.state Estado do jogador.
+ * @param {object|null} [params.liveBuffs] Buffs de Twitch/Kick.
+ * @param {object} [params.config] Config (shinyBuffHuntEnabled, shinyBuffHuntSlug).
+ * @param {object} [params.tracker] Rastreador mutavel (shinyBuffReturnSlug, tentativas).
+ * @param {number} [params.nowMs] Timestamp atual em ms.
+ * @returns {{slug: string, phase: 'buff'|'return'}|null} Hunt a selecionar, ou null.
+ */
+export function evaluateShinyBuffHunt({ state = null, liveBuffs = null, config = {}, tracker = {}, nowMs = Date.now() } = {}) {
+    if (!state || !tracker) return null;
+    const target = typeof config?.shinyBuffHuntSlug === 'string' ? config.shinyBuffHuntSlug : '';
+    const enabled = config?.shinyBuffHuntEnabled === true && Boolean(target);
+    const current = state.huntSlug || null;
+    const buffActive = enabled && shinyBuffWindows(state, liveBuffs, nowMs).some((w) => w > 0);
+    const returnSlug = tracker.shinyBuffReturnSlug || null;
+
+    if (!buffActive && !returnSlug) {
+        tracker.shinyBuffTries = 0;
+        return null;
+    }
+    if (!canEnterTimedEvent(state, tracker, nowMs)) return null;
+    if (nowMs - Number(tracker.shinyBuffHuntAt || 0) < SHINY_BUFF_HUNT_RETRY_MS) return null;
+
+    if (buffActive) {
+        if (!current) return null;
+        if (current === target) {
+            tracker.shinyBuffTries = 0;
+            return null;
+        }
+        if (!returnSlug) tracker.shinyBuffReturnSlug = current;
+        if (Number(tracker.shinyBuffTries || 0) >= SHINY_BUFF_HUNT_MAX_TRIES) return null;
+        tracker.shinyBuffTries = Number(tracker.shinyBuffTries || 0) + 1;
+        tracker.shinyBuffHuntAt = nowMs;
+        return { slug: target, phase: 'buff' };
+    }
+
+    // buff acabou (ou a funcao foi desligada): volta para a hunt de antes
+    if (!current || current === returnSlug) {
+        tracker.shinyBuffReturnSlug = null;
+        tracker.shinyBuffTries = 0;
+        return null;
+    }
+    if (Number(tracker.shinyBuffTries || 0) >= SHINY_BUFF_HUNT_MAX_TRIES + 3) {
+        tracker.shinyBuffReturnSlug = null;
+        tracker.shinyBuffTries = 0;
+        return null;
+    }
+    tracker.shinyBuffTries = Number(tracker.shinyBuffTries || 0) + 1;
+    tracker.shinyBuffHuntAt = nowMs;
+    return { slug: returnSlug, phase: 'return' };
+}
+
+/**
  * Entra no Safari em lotes completos de seis compatíveis com a duração dos bônus.
  * @param {object} state Estado do jogador.
  * @param {object|null} [liveBuffs=null] Status dos buffs de Twitch e Kick.
@@ -2100,11 +2173,7 @@ export function evaluateAutoSafariSmart(state, liveBuffs = null, config = {}, tr
     let batch = Math.min(24, Math.floor((tickets - reserve) / SAFARI_BONUS_A_CADA) * SAFARI_BONUS_A_CADA);
     if (batch < SAFARI_BONUS_A_CADA) return [];
 
-    const pity = state.loja?.pityShiny ?? state.pityShiny;
-    const lureEndsAt = Number(state.loja?.boosts?.shiny ?? state.loja?.lureAte ??
-        pity?.lureExpiraEm ?? pity?.lureAte ?? pity?.expiraEm) || 0;
-    const lureWindow = lureEndsAt > 0 ? Math.max(0, lureEndsAt - nowMs) : (state.loja?.lure ? Infinity : 0);
-    const windows = [lureWindow, liveShinyWindow(liveBuffs, state, 'twitch', nowMs), liveShinyWindow(liveBuffs, state, 'kick', nowMs)];
+    const windows = shinyBuffWindows(state, liveBuffs, nowMs);
     const minBuffs = config.autoSafariRequireAllBuffs === true ? 3 : 1;
     const activeWindows = windows.filter((w) => w > 0);
     if (activeWindows.length < minBuffs) return [];
