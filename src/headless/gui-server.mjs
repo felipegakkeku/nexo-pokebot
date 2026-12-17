@@ -58,6 +58,7 @@ import {
     isWildCampoMob,
     resolvePokemonSpriteDex,
     evaluateHeadlessTick,
+    evaluateShinyBuffHunt,
     getSeasonalDayKey,
     evaluatePvpQueue,
     applyPvpMessage,
@@ -302,6 +303,8 @@ const EDITABLE_CONFIG_KEYS = new Set([
     'autoTowerAvoidNearReset',
     'ensureNativeAutoHeal',
     'targetHuntSlug',
+    'shinyBuffHuntEnabled',
+    'shinyBuffHuntSlug',
     'huntGuideMode',
     'huntGuideMetric',
     'huntGuideSource',
@@ -576,6 +579,8 @@ function buildConfig(prefs = {}, saved = {}, overrides = {}, isolatedAccount = f
         autoTowerReserveTokens: Math.max(0, Math.min(999, Math.floor(Number(p.autoTowerReserveTokens) || 0))),
         autoTowerAvoidNearReset: p.autoTowerAvoidNearReset ?? true,
         targetHuntSlug: null,
+        shinyBuffHuntEnabled: Boolean(p.shinyBuffHuntEnabled ?? false),
+        shinyBuffHuntSlug: typeof p.shinyBuffHuntSlug === 'string' && p.shinyBuffHuntSlug.trim() ? p.shinyBuffHuntSlug.trim() : null,
         huntGuideMode: 'off',
         huntGuideMetric: 'xp',
         huntGuideSource: 'extension',
@@ -795,6 +800,12 @@ function normalizeConfigPatch(current, patch = {}) {
     if (patch.targetHuntSlug !== undefined) {
         next.targetHuntSlug = typeof patch.targetHuntSlug === 'string' && patch.targetHuntSlug.trim()
             ? patch.targetHuntSlug.trim()
+            : null;
+    }
+    if (patch.shinyBuffHuntEnabled !== undefined) next.shinyBuffHuntEnabled = Boolean(patch.shinyBuffHuntEnabled);
+    if (patch.shinyBuffHuntSlug !== undefined) {
+        next.shinyBuffHuntSlug = typeof patch.shinyBuffHuntSlug === 'string' && patch.shinyBuffHuntSlug.trim()
+            ? patch.shinyBuffHuntSlug.trim()
             : null;
     }
     if (patch.liveEnabled !== undefined) next.liveEnabled = Boolean(patch.liveEnabled);
@@ -5029,9 +5040,13 @@ export function createHeadlessController(options = {}) {
         return `${fmt.format(value)} ${focus === 'ouro' ? 'ouro/h' : 'XP/h'}`;
     };
 
-    const canSendAutomaticHunt = (origin) => !config.economyPingOnly && (origin?.source === 'objective'
-        ? config.farmObjective !== 'off'
-        : config.huntGuideMode === 'auto');
+    const canSendAutomaticHunt = (origin) => !config.economyPingOnly && (origin?.source === 'shinybuff'
+        ? config.shinyBuffHuntEnabled === true || Boolean(tracker.shinyBuffReturnSlug)
+        : (tracker.shinyBuffReturnSlug
+            ? false // durante o buff de Shiny o Guia e o Objetivo nao tiram a conta da hunt escolhida
+            : (origin?.source === 'objective'
+                ? config.farmObjective !== 'off'
+                : config.huntGuideMode === 'auto')));
 
     const queueObjectiveHuntSwap = (slug, reasonLabel, origin = { source: 'objective' }) => {
         const isOnline = status === 'connected' || status === 'bridge';
@@ -5712,6 +5727,14 @@ export function createHeadlessController(options = {}) {
             : null;
         const bossRotation = config.autoBossEnabled === true ? buildBossRotation(state, syncedNow) : null;
         const liveBuffs = getLiveBuffsSnapshot();
+        const shinyHunt = evaluateShinyBuffHunt({ state, liveBuffs, config, tracker, nowMs: syncedNow });
+        if (shinyHunt && !config.economyPingOnly) {
+            queueObjectiveHuntSwap(
+                shinyHunt.slug,
+                shinyHunt.phase === 'buff' ? 'Buff de Shiny ativo' : 'Buff de Shiny acabou',
+                { source: 'shinybuff' },
+            );
+        }
         const budget = automaticBudgetState(state);
         tracker.trainerTeamSwapPending = trainerTracker.trainerTeamSwapPending || null;
         const preyNeedsGuideRanking = (() => {
@@ -7177,7 +7200,7 @@ export function createHeadlessController(options = {}) {
             manualHuntRequest = null;
             resetCollectionState();
             merger = createStateMerger();
-            tracker = { lastHuntSlug: config.targetHuntSlug || null };
+            tracker = { lastHuntSlug: config.targetHuntSlug || null, shinyBuffReturnSlug: tracker.shinyBuffReturnSlug || null };
             for (const key of Object.keys(stats)) stats[key] = key === 'startedAt' ? null : 0;
         }
         if (source === 'import') {

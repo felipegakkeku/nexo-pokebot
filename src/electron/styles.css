@@ -3221,9 +3221,19 @@ body.dragging-panel .subtab[draggable] { cursor: grabbing; }
 .dock-shiny-head .ico { color: var(--shiny); }
 .dock-shiny-toggle { width: 22px; height: 22px; padding: 0; color: var(--muted); }
 .dock-shiny-toggle .ico { width: 14px; height: 14px; color: inherit; transition: transform var(--t-fast) ease; }
+.dock-shiny-resize { height: 8px; margin-bottom: -4px; cursor: row-resize; position: relative; z-index: 1; flex-shrink: 0; }
+.dock-shiny-resize::after { content: ''; position: absolute; left: 50%; top: 3px; width: 40px; height: 2px; transform: translateX(-50%); border-radius: 2px; background: var(--border-hi); opacity: 0.5; }
+.dock-shiny-resize:hover::after { opacity: 1; background: var(--accent-hi); }
+.dock-shiny-move { width: 22px; height: 22px; padding: 0; color: var(--muted); margin-left: auto; }
+.dock-shiny-move .ico { width: 14px; height: 14px; color: inherit; transform: rotate(180deg); }
+.activity-dock.shiny-top .dock-shiny-move .ico { transform: none; }
+.activity-dock.shiny-top .dock-head { order: 0; }
+.activity-dock.shiny-top .dock-shiny-sec { order: 1; border-top: 0; border-bottom: 1px solid var(--border); }
+.activity-dock.shiny-top .log-view { order: 2; }
+.activity-dock.shiny-top .dock-shiny-resize { order: 9; margin: -4px 0 0; }
 .dock-shiny-sec .shiny-feed {
   margin: 0; padding: 0 8px 8px;
-  max-height: clamp(160px, 32vh, 280px);
+  max-height: var(--dock-shiny-h, clamp(160px, 32vh, 280px));
   overflow-y: auto; scrollbar-width: thin;
 }
 .dock-shiny-sec.is-collapsed .shiny-feed { display: none; }

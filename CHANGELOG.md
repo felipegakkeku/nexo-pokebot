@@ -4,6 +4,17 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.33
+
+- **Treinar tudo da Coleção**: opção no Treinador que treina sozinha, até a meta, todo Pokémon que entra na Coleção (meta padrão, meta por espécie, nota mínima e lista de ignorados). Os itens automáticos aparecem com a tag Auto na fila.
+- **Hunt do buff de Shiny**: com buff de Shiny ativo (Lure da loja, Twitch ou Kick) o bot troca para a hunt escolhida e, quando o buff acaba, volta para a hunt de antes. Escolha em Controle de Hunt. Respeita Torre, Centro e combate, e o Guia de Hunt não tira a conta da hunt do buff.
+- **Conexão mais resistente**: a sessão rejeitada é relida até 2 vezes antes de parar, a espera do standby dobra a cada erro 4001 seguido (até 30 min) e há alerta opcional de sessão perto de vencer (2 h).
+- **Grade**: novo layout Destaque no topo (1 tela grande em cima, as demais lado a lado).
+- **Atividade fixa**: o card Últimos shinies do servidor agora tem altura ajustável (alça no topo, duplo clique restaura) e pode ser movido para cima ou para baixo da lista de eventos.
+- **Efeitos visuais**: o modo sem visual nenhum saiu. O mínimo agora é Sem animações, que mantém fundos, cards e molduras, só parados. Quem usava o modo antigo foi migrado automaticamente.
+- **Temas e acessibilidade**: texto discreto mais legível em grafite, oled, meia-noite e vulcão, contorno de campos com contraste, MiniHUD mais opaco, suporte a Reduzir movimento e a cores forçadas do Windows.
+- **Mercado**: aviso único no log quando um arquivo da base está ilegível, em vez de falhar em silêncio.
+
 ## 1.0.32
 
 - **Redução massiva de RAM e CPU**: cache compartilhado de espécies entre as 4 contas, teto otimizado na base de mercado (`50.000` vendas com `prune` sem alocações extras), reaproveitamento de snapshots leves em rotinas de fundo (baú automático, live watch e mobile), redução do cache de disco do Chromium (`64 MB`), throttling para `5 FPS` e polling de `10s` quando na bandeja, e cache LRU para SVGs de sparklines.

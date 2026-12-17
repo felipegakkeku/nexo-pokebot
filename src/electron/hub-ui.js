@@ -2091,6 +2091,47 @@
     let activityPinned = Boolean(LS.get('nexo.activityPinned', false));
     let dockWidth = Number(LS.get('nexo.activityDockW', 340)) || 340;
     let dockShiniesCollapsed = Boolean(LS.get('nexo.dockShiniesCollapsed', false));
+    let dockShiniesTop = Boolean(LS.get('nexo.dockShiniesTop', false));
+    let dockShiniesH = Number(LS.get('nexo.dockShiniesH', 0)) || 0;
+    function applyDockShiniesLayout(dock) {
+        if (!dock) return;
+        dock.classList.toggle('shiny-top', dockShiniesTop);
+        if (dockShiniesH > 0) dock.style.setProperty('--dock-shiny-h', `${dockShiniesH}px`);
+        else dock.style.removeProperty('--dock-shiny-h');
+        const btn = dock.querySelector('[data-dock-act="move-shinies"]');
+        if (btn) {
+            btn.title = dockShiniesTop ? 'Mover os shinies para baixo' : 'Mover os shinies para cima';
+            btn.setAttribute('aria-label', btn.title);
+        }
+    }
+    function wireDockShinyResize(dock) {
+        const grip = dock.querySelector('.dock-shiny-resize');
+        const feed = dock.querySelector('#dockShinyFeed');
+        if (!grip || !feed) return;
+        grip.addEventListener('pointerdown', (ev) => {
+            ev.preventDefault();
+            grip.setPointerCapture(ev.pointerId);
+            const startY = ev.clientY;
+            const startH = feed.getBoundingClientRect().height;
+            const sign = dockShiniesTop ? 1 : -1;
+            const move = (e) => {
+                dockShiniesH = Math.round(Math.min(640, Math.max(80, startH + sign * (e.clientY - startY))));
+                dock.style.setProperty('--dock-shiny-h', `${dockShiniesH}px`);
+            };
+            const up = () => {
+                grip.removeEventListener('pointermove', move);
+                grip.removeEventListener('pointerup', up);
+                LS.set('nexo.dockShiniesH', dockShiniesH);
+            };
+            grip.addEventListener('pointermove', move);
+            grip.addEventListener('pointerup', up);
+        });
+        grip.addEventListener('dblclick', () => {
+            dockShiniesH = 0;
+            LS.set('nexo.dockShiniesH', 0);
+            applyDockShiniesLayout(dock);
+        });
+    }
     function applyDockShiniesState(dock) {
         const sec = dock?.querySelector('#dockShinySec');
         const btn = dock?.querySelector('[data-dock-act="toggle-shinies"]');
@@ -2117,8 +2158,10 @@
                 <button type="button" class="icon-btn" data-dock-act="close" title="Desafixar (tecla A)" aria-label="Desafixar a Atividade">${IC('x')}</button></header>
               <div class="log-view" id="logViewDock"></div>
               <section class="dock-shiny-sec" id="dockShinySec" aria-label="Últimos shinies do servidor">
+                <div class="dock-shiny-resize" title="Arraste para mudar a altura (duplo clique restaura)"></div>
                 <div class="dock-shiny-head">
                   <span>${IC('sparkles')}Últimos shinies do servidor</span>
+                  <button type="button" class="icon-btn dock-shiny-move" data-dock-act="move-shinies" title="Mover os shinies para cima" aria-label="Mover os shinies para cima">${IC('chevron')}</button>
                   <button type="button" class="icon-btn dock-shiny-toggle" data-dock-act="toggle-shinies" aria-expanded="true" title="Recolher ou expandir shinies do servidor" aria-label="Recolher ou expandir shinies do servidor">${IC('chevron')}</button>
                 </div>
                 <ul id="dockShinyFeed" class="shiny-feed"></ul>
@@ -2130,12 +2173,20 @@
                 if (b.dataset.dockAct === 'close') setActivityPinned(false);
                 if (b.dataset.dockAct === 'popout') void window.pokeHub.popout?.('activity', activeAccount);
             });
-            dock.querySelector('.dock-shiny-head')?.addEventListener('click', () => {
+            dock.querySelector('.dock-shiny-head')?.addEventListener('click', (ev) => {
+                if (ev.target.closest('[data-dock-act="move-shinies"]')) {
+                    dockShiniesTop = !dockShiniesTop;
+                    LS.set('nexo.dockShiniesTop', dockShiniesTop);
+                    applyDockShiniesLayout(dock);
+                    return;
+                }
                 dockShiniesCollapsed = !dockShiniesCollapsed;
                 LS.set('nexo.dockShiniesCollapsed', dockShiniesCollapsed);
                 applyDockShiniesState(dock);
             });
             applyDockShiniesState(dock);
+            applyDockShiniesLayout(dock);
+            wireDockShinyResize(dock);
             wireDockGutter(dock);
             logViews.delete('dock');
             mountLogView($('logViewDock'), 'dock', { scope: 'all' });

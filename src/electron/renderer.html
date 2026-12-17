@@ -245,10 +245,9 @@
                 <button type="button" class="swatch theme-sw" data-theme-pick="eclipse" role="radio" title="Tema Eclipse" aria-label="Tema Eclipse">Eclipse</button>
               </div>
               <label class="habitat-setting">Efeitos visuais
-                <select id="fxMode" title="Brilhos, bordas, camadas dos fundos e animações. Desligados deixa o visual simples e mais leve.">
+                <select id="fxMode" title="Animações lentas e brilhos em movimento. Sem animações mantém fundos, cards e molduras, só parados, e fica mais leve.">
                   <option value="on">Ligados · brilhos e animações lentas</option>
-                  <option value="lite">Reduzidos · brilho nas molduras</option>
-                  <option value="off">Desligados · visual simples</option>
+                  <option value="lite">Sem animações · fundos e molduras parados</option>
                 </select>
               </label>
               <label class="habitat-setting">Fonte da interface
@@ -901,6 +900,11 @@
                 <datalist id="huntOptions"></datalist>
                 <button type="button" class="btn" id="btnChangeHunt">Trocar hunt</button>
                 <button type="button" class="btn center-btn" id="btnGoCenter" title="Ir para o Centro Médico (disponível ao sair de combate, mesma contagem da troca de hunt)">Centro Médico</button>
+              </div>
+              <div class="shiny-buff-hunt" data-resumo="hide">
+                <label class="toggle-item with-sub"><input type="checkbox" id="cShinyBuffHunt" /><span class="toggle-copy"><span>Hunt do buff de Shiny</span><span class="toggle-sub">Com buff de Shiny ativo (Lure, Twitch ou Kick) vai para a hunt escolhida; quando o buff acaba, volta para a hunt de antes.</span></span></label>
+                <input type="text" id="shinyBuffHuntSelect" list="shinyBuffHuntOptions" autocomplete="off" spellcheck="false" placeholder="Hunt para usar com o buff" aria-label="Hunt para usar durante o buff de Shiny" />
+                <datalist id="shinyBuffHuntOptions"></datalist>
               </div>
               <div class="pending-hunt-bar hidden" id="pendingHuntBar">
                 <span id="pendingHuntText"></span>

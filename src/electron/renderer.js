@@ -4828,6 +4828,19 @@ function renderHuntControls(acc, data) {
             id: hunt.slug, name: hunt.nome, label: `${hunt.nome} (Nv ${hunt.nivel})`,
         })));
     }
+    const shinyPicker = $('shinyBuffHuntSelect');
+    const shinyCfg = data?.config || {};
+    if ($('cShinyBuffHunt')) $('cShinyBuffHunt').checked = Boolean(shinyCfg.shinyBuffHuntEnabled);
+    if (shinyPicker) {
+        const shinySig = `${acc}|${sharedHunts.length}|${shinyCfg.shinyBuffHuntSlug || ''}`;
+        if (shinyPicker.dataset.sig !== shinySig && document.activeElement !== shinyPicker) {
+            shinyPicker.dataset.sig = shinySig;
+            shinyPicker.dataset.account = String(acc);
+            window.nexoSearchPicker.update(shinyPicker, sharedHunts.map((hunt) => ({
+                id: hunt.slug, name: hunt.nome, label: `${hunt.nome} (Nv ${hunt.nivel})`,
+            })), shinyCfg.shinyBuffHuntSlug || '');
+        }
+    }
     const currentSlug = confirmedHunt(data) ? data?.trainer?.huntSlug || '' : '';
     const currentKey = `${acc}|${currentSlug}`;
     if (picker.dataset.account !== String(acc) || (document.activeElement !== picker && picker.dataset.current !== currentKey)) {
@@ -8427,6 +8440,11 @@ function wireEvents() {
             huntChangesPending.delete(acc);
             refreshHuntAndCenterButtons();
         }
+    });
+    $('cShinyBuffHunt')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { shinyBuffHuntEnabled: ev.target.checked } }));
+    $('shinyBuffHuntSelect')?.addEventListener('change', (ev) => {
+        const slug = window.nexoSearchPicker.value(ev.target, true);
+        if (slug) sendConfigAction('set-config', { config: { shinyBuffHuntSlug: slug, shinyBuffHuntEnabled: true } });
     });
     $('btnGoCenter').addEventListener('click', () => void runConfigAction('go-center'));
     $('btnCancelPendingHunt').addEventListener('click', () => void runConfigAction('cancel-pending-hunt'));

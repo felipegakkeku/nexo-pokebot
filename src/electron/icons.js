@@ -711,7 +711,7 @@
         pxCustomEl.textContent = pxTileCss([`${GATE}[data-bg="custom"]`, `${GATE} .bg-sw[data-bg-pick="custom"]`], TL[k](), tilePal(pal))
             + pxDetCss('[data-bg="custom"]', k, dimPal(pal), HZ[cus.elem]);
     }
-    const pxWanted = () => read('nexo.fx', 'on') !== 'off';
+    const pxWanted = () => true; // o modo sem visual nenhum foi removido: fundos e molduras ficam sempre
     function pxSync(cus, bd) {
         if (!pxWanted()) return;
         ensurePixel();
@@ -774,11 +774,15 @@
     }
     applyBackdrop();
 
-    // Efeitos visuais: "on" (padrão), "lite" (camadas estáticas com brilho nas molduras) ou "off" (visual simples).
+    // Efeitos visuais: "on" (padrão), "lite" (sem animações, mantendo fundos, cards e molduras). O antigo "off" virou "lite".
     // Todo CSS decorativo novo fica atrás de :root:not([data-fx="off"]) e as animações atrás de [data-fx="on"].
-    const FX_MODES = ['on', 'lite', 'off'];
+    const FX_MODES = ['on', 'lite'];
     function applyFx() {
-        const f = read('nexo.fx', 'on');
+        let f = read('nexo.fx', 'on');
+        if (f === 'off') { // modo antigo "sem visual": o minimo agora e "sem animacoes"
+            f = 'lite';
+            try { localStorage.setItem('nexo.fx', 'lite'); } catch { /* ignore */ }
+        }
         root.dataset.fx = FX_MODES.includes(f) ? f : 'on';
         pxSync();
     }
