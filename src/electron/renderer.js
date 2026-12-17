@@ -7213,7 +7213,7 @@ function renderEventsMetaCard(data) {
             <span>${statusBadge} · Boss Tokens: <b>${fmtNum(tokens)}</b>${resetLeft ? ` · vira 18h em ${escapeHtml(resetLeft)}` : ''}</span>
             <button type="button" class="btn sm" id="btnTowerRefresh">Atualizar</button>
           </div>
-          ${tower.nearReset ? '<div class="hint-text" style="color:var(--warn,#f59e0b);margin-bottom:6px;">Atenção: faltam menos de 30 min para a virada das 18h BRT.</div>' : ''}
+          ${tower.nearReset ? '<div class="hint-text" style="color:var(--warn-text,#f59e0b);margin-bottom:6px;">Atenção: faltam menos de 30 min para a virada das 18h BRT.</div>' : ''}
           <div class="tower-targets">${targetBtns}</div>
           <div class="util-btn-row" style="margin:6px 0 8px;">
             <button type="button" class="btn sm primary" id="btnTowerEnter" data-tower-enter="${pickedTarget}" ${canEnter ? '' : 'disabled'}>Entrar (Andar ${pickedTarget} · ${pickedCost} token${pickedCost === 1 ? '' : 's'})</button>
