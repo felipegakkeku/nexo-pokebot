@@ -259,6 +259,8 @@
         'Organizar grade': 'Arrange grid',
         'Layout da grade': 'Grid layout',
         'Destaque 1+3': 'Focus 1+3',
+        'Destaque no topo': 'Focus on top',
+        'A conta selecionada ocupa a faixa de cima e as outras ficam lado a lado embaixo': 'The selected account takes the top strip and the others sit side by side below',
         'A conta selecionada fica em destaque e as outras ficam ao lado': 'Focused account stays large with the others beside it',
         'Todas lado a lado': 'All side by side',
         'Todas empilhadas': 'All stacked',

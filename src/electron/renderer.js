@@ -612,7 +612,7 @@ function selectAccount(acc) {
     lastAutoColSig = '';
     lastHuntRankSig = '';
     lastOwnListingsSig = '';
-    if (viewMode === 'grid' && gridState.layout === 'focus') {
+    if (viewMode === 'grid' && isFocusLayout()) {
         applyGridLayout();
         renderGridToolbar();
     }
@@ -639,7 +639,9 @@ const SPLIT_DOCK_KEY = 'nexo.splitDock';
 const SLOT_SIDEBAR_KEY = 'nexo.slotSidebar.v1';
 const DISMISSED_BF_KEY = 'nexo.dismissedBf';
 const DISMISSED_ALERTS_KEY = 'nexo.dismissedAlerts';
-const GRID_LAYOUTS = ['2x2', 'focus', 'cols', 'rows'];
+const GRID_LAYOUTS = ['2x2', 'focus', 'wide', 'cols', 'rows'];
+// 'focus' (destaque a esquerda) e 'wide' (destaque no topo) tratam a primeira conta visivel como a destacada.
+const isFocusLayout = () => gridState.layout === 'focus' || gridState.layout === 'wide';
 const ACC_SORT_MODES = ['manual', 'level', 'pokeLevel', 'xp', 'profit', 'name'];
 const SPLIT_DOCK_MODES = ['left', 'right', 'hidden'];
 const SUMMARY_DOCK_MODES = ['right', 'left', 'bottom', 'off'];
@@ -871,7 +873,7 @@ function applyAccountTabOrder() {
 
 function getVisibleGridOrder() {
     const visible = getEffectiveAccountOrder().filter((acc) => !gridState.hidden.includes(acc));
-    if (gridState.layout !== 'focus' || !visible.includes(activeAccount)) return visible;
+    if (!isFocusLayout() || !visible.includes(activeAccount)) return visible;
     return [activeAccount, ...visible.filter((acc) => acc !== activeAccount)];
 }
 
@@ -953,7 +955,7 @@ function focusAccountInGrid(acc) {
             changed = true;
         }
     } else if (gridState.hidden.includes(acc)) {
-        const replacement = gridState.layout === 'focus' || !visible.includes(activeAccount) ? visible[0] : activeAccount;
+        const replacement = isFocusLayout() || !visible.includes(activeAccount) ? visible[0] : activeAccount;
         changed = swapWith(replacement);
         if (!changed && !visible.length) {
             gridState.hidden = gridState.hidden.filter((a) => a !== acc);
@@ -1023,7 +1025,14 @@ function applyGridLayout() {
         rows = visible.map((_, i) => frR(gridState.rowWeights[i] || 1)).join(' ');
         visible.forEach((acc, i) => place.set(acc, [String(i + 2), '1']));
         gutters.multiH = Math.max(0, n - 1);
-    } else if (gridState.layout === 'focus') {
+    } else if (gridState.layout === 'wide') {
+        // Destaque no topo: a primeira tela ocupa a faixa de cima, as demais ficam lado a lado embaixo.
+        cols = `repeat(${n - 1}, ${frC(1)})`;
+        rows = `${frR(rs)} ${frR(1 - rs)}`;
+        place.set(visible[0], ['2', `1 / ${n}`]);
+        visible.slice(1).forEach((acc, i) => place.set(acc, ['3', String(i + 1)]));
+        gutters.h = n >= 3;
+    } else if (isFocusLayout()) {
         cols = `${frC(cs)} ${frC(1 - cs)}`;
         rows = `repeat(${n - 1}, ${frR(1)})`;
         place.set(visible[0], [`2 / ${n + 1}`, '1']);
@@ -1049,7 +1058,7 @@ function applyGridLayout() {
         if (!el) continue;
         const p = place.get(acc);
         el.classList.toggle('grid-hidden', !p);
-        el.classList.toggle('grid-featured', n > 1 && gridState.layout === 'focus' && visible[0] === acc);
+        el.classList.toggle('grid-featured', n > 1 && isFocusLayout() && visible[0] === acc);
         el.style.gridRow = p ? p[0] : '';
         el.style.gridColumn = p ? p[1] : '';
     }
@@ -1317,7 +1326,7 @@ function wireGridDrag() {
                 if (e.pointerId !== pointerId) return;
                 if (!order) {
                     if (Math.hypot(e.clientX - clientX, e.clientY - clientY) < 5) return;
-                    order = gridState.layout === 'focus' ? getVisibleGridOrder() : getEffectiveAccountOrder();
+                    order = isFocusLayout() ? getVisibleGridOrder() : getEffectiveAccountOrder();
                 }
                 stage.classList.add('dragging');
                 slot.classList.add('drag-src');
@@ -1340,13 +1349,13 @@ function wireGridDrag() {
                 order.splice(order.indexOf(acc), 1);
                 order.splice(index, 0, acc);
                 let visibleIndex = 0;
-                gridState.order = gridState.layout === 'focus'
+                gridState.order = isFocusLayout()
                     ? gridState.order.map((id) => gridState.hidden.includes(id) ? id : order[visibleIndex++])
                     : order;
                 accSortMode = 'manual';
                 saveAccSortMode();
                 saveGridState();
-                if (gridState.layout === 'focus') selectAccount(order[0]);
+                if (isFocusLayout()) selectAccount(order[0]);
                 applyAccountTabOrder();
                 applyGridLayout();
                 renderGridToolbar();
@@ -1484,7 +1493,7 @@ function renderGridToolbar() {
         const feature = document.querySelector(`[data-slot-act="feature"][data-slot="${acc}"]`);
         if (feature) {
             const featured = $(`wv-slot-${acc}`)?.classList.contains('grid-featured');
-            feature.hidden = gridState.layout !== 'focus' || Boolean(gridState.max);
+            feature.hidden = !isFocusLayout() || Boolean(gridState.max);
             feature.disabled = Boolean(featured);
             setText(feature, featured ? 'Conta em destaque' : 'Destacar esta conta');
         }
@@ -9177,7 +9186,7 @@ function wireEvents() {
                 if (!gridState.hidden.includes(acc)) gridState.hidden.push(acc);
                 if (gridState.max === acc) gridState.max = 0;
                 saveGridState();
-                if (gridState.layout === 'focus' && activeAccount === acc) selectAccount(getVisibleGridOrder()[0]);
+                if (isFocusLayout() && activeAccount === acc) selectAccount(getVisibleGridOrder()[0]);
                 applyGridLayout();
                 renderGridToolbar();
             } else if (act === 'feature') {
