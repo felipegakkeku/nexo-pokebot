@@ -21,10 +21,20 @@ export function resolveSharedRoot(cwd) {
     return basename(parent) === '.pokebot-accounts' ? dirname(parent) : abs;
 }
 
+const warnedUnreadable = new Set();
+
+/** Avisa uma unica vez por arquivo quando ele existe mas nao pode ser lido (JSON corrompido), em vez de virar "sem dados" em silencio. */
+function warnUnreadable(path, err) {
+    if (err?.code === 'ENOENT' || warnedUnreadable.has(path)) return;
+    warnedUnreadable.add(path);
+    console.warn(`[market-base] arquivo ilegivel, tratado como vazio: ${path} (${err?.message || err})`);
+}
+
 function readJson(path) {
     try {
         return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null;
-    } catch {
+    } catch (err) {
+        warnUnreadable(path, err);
         return null;
     }
 }
@@ -32,7 +42,8 @@ function readJson(path) {
 async function readJsonAsync(path) {
     try {
         return JSON.parse(await readFile(path, 'utf8'));
-    } catch {
+    } catch (err) {
+        warnUnreadable(path, err);
         return null;
     }
 }
