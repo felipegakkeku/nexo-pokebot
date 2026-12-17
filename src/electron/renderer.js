@@ -3253,7 +3253,7 @@ async function runConnectionAction(action, payload = {}, acc = configAccount()) 
     }
 }
 
-const FARM_ALERT_FLAGS = ['loss', 'lowStock', 'emptyStock', 'connection', 'blocked'];
+const FARM_ALERT_FLAGS = ['loss', 'lowStock', 'emptyStock', 'connection', 'blocked', 'tokenExpiry'];
 const FARM_ALERT_LIMITS = { windowMinutes: 10, lossPerHour: 5000, lowQty: 10 };
 const farmAlertDrafts = new Map();
 const farmAlertSaves = new Map();

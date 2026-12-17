@@ -5,7 +5,8 @@ const SAMPLE_MS = 10_000;
 const HOLD_MS = 10_000;
 const COOLDOWN_MS = 60_000;
 const BALLS = { 1: 'Poke Ball', 2: 'Great Ball', 3: 'Super Ball', 4: 'Ultra Ball' };
-const FLAGS = ['loss', 'lowStock', 'emptyStock', 'connection', 'blocked'];
+const TOKEN_WARN_MS = 2 * 3_600_000;
+const FLAGS = ['loss', 'lowStock', 'emptyStock', 'connection', 'blocked', 'tokenExpiry'];
 
 export function normalizeFarmAlerts(value = {}) {
     value ??= {};
@@ -43,6 +44,16 @@ export function createFarmAlertMonitor() {
             connection: pref.connection && (snap.status === 'error' || (snap.status === 'disconnected' && accountState.online))
                 ? { title: 'Falha de conexão', text: snap.lastError || 'A conta perdeu a conexão com o jogo.', section: 'connections' } : null,
         };
+        const expMs = Number(snap.session?.exp || 0) * 1000;
+        const tokenLeftMs = expMs - now;
+        signals.tokenExpiry = pref.tokenExpiry && expMs > 0 && tokenLeftMs <= TOKEN_WARN_MS
+            ? {
+                title: 'Sessão perto de vencer',
+                text: tokenLeftMs <= 0
+                    ? 'A sessão já passou da validade. Reabra o jogo no navegador para renovar.'
+                    : `A sessão vence em ~${Math.max(1, Math.round(tokenLeftMs / 60_000))} min. Reabra o jogo no navegador para renovar.`,
+                section: 'connections',
+            } : null;
         const data = snap.farmAlertData;
         const stats = snap.stats;
         if (online && data && stats && snap.lastGameDataAt > 0 && now - snap.lastGameDataAt <= 45_000) {

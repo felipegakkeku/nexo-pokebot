@@ -16,7 +16,7 @@ function snapshot(seconds, options, { gold = 0, stock = 20, account = 'acc', sta
 
 test('alertas desligados por padrão e limites normalizados para perfis antigos', () => {
     assert.deepEqual(normalizeFarmAlerts(), {
-        loss: false, lowStock: false, emptyStock: false, connection: false, blocked: false,
+        loss: false, lowStock: false, emptyStock: false, connection: false, blocked: false, tokenExpiry: false,
         windowMinutes: 10, lossPerHour: 5000, lowQty: 10,
     });
     assert.equal(normalizeFarmAlerts({ windowMinutes: 300 }).windowMinutes, 60);
@@ -54,4 +54,21 @@ test('estoque e conexão confirmam espera, deduplicam e podem alertar após recu
     assert.equal(step(120, { status: 'error' })[0].section, 'connections');
     assert.deepEqual(step(130, { status: 'connected' }), []);
     assert.deepEqual(step(140, { status: 'error', account: 'different' }), []);
+});
+
+test('sessão perto de vencer avisa uma vez, só com a opção ligada, e some após renovar', () => {
+    const monitor = createFarmAlertMonitor();
+    const nowSec = start / 1000;
+    const snap = (expSec, on = true) => ({
+        status: 'connected',
+        session: { contaId: 'acc', exp: expSec },
+        config: { farmAlerts: normalizeFarmAlerts({ tokenExpiry: on }) },
+    });
+    assert.equal(monitor('acc', snap(nowSec + 3 * 3600, true), start).length, 0);
+    assert.equal(monitor('acc', snap(nowSec + 3600, true), start).length, 0);
+    const events = monitor('acc', snap(nowSec + 3600, true), start + 11_000);
+    assert.equal(events.length, 1);
+    assert.equal(events[0].title, 'Sessão perto de vencer');
+    assert.equal(monitor('acc', snap(nowSec + 3600, true), start + 12_000).length, 0);
+    assert.equal(monitor('acc', snap(nowSec + 3600, false), start + 90_000).length, 0);
 });
