@@ -393,6 +393,7 @@ async function openEmbeddedForAccount(acc) {
         showToast({ kind: 'error', title: `Conta ${acc}`, text: res?.error || 'Não foi possível abrir o jogo.', account: acc });
         return;
     }
+    setEcoTotal(false);
 
     const wv = document.createElement('webview');
     wv.__viewStatus = 'loading';
@@ -557,6 +558,30 @@ async function closeEmbeddedForAccount(acc, { startHeadless = false } = {}) {
     return res;
 }
 
+// Eco total: depois do Modo Eco o Hub fica sem jogo embutido. Desliga efeitos e animações (sem
+// mexer na preferência salva), lê os dados a cada 5 s e avisa o processo principal, que fecha as
+// janelas de live e as extras. Volta ao normal quando algum jogo é aberto de novo.
+const ECO_POLL_MS = 5_000;
+let ecoTotal = false;
+let ecoFxPrev = null;
+function setEcoTotal(on) {
+    if (on === ecoTotal) return;
+    ecoTotal = on;
+    const root = document.documentElement;
+    if (on) {
+        ecoFxPrev = root.dataset.fx || 'on';
+        root.dataset.fx = 'off';
+        root.dataset.ecoTotal = '1';
+        root.dataset.fxIdle = '1';
+    } else {
+        if (root.dataset.fx === 'off' && ecoFxPrev) root.dataset.fx = ecoFxPrev;
+        ecoFxPrev = null;
+        delete root.dataset.ecoTotal;
+        if (hubOnScreen && !document.hidden) delete root.dataset.fxIdle;
+    }
+    window.pokeHub.setEcoTotal?.(on);
+}
+
 function ecoAccounts() {
     return [...webviews.keys()].map((acc) => ({
         acc, startHeadless: !accountConnectionAction(snapshots[acc]) && snapshots[acc]?.status !== 'paused',
@@ -582,6 +607,7 @@ async function closeAllEmbeddedToHeadless(accounts) {
         }
     }
     renderTopTabsAndSlots();
+    if (!webviews.size) setEcoTotal(true);
     const message = failed.length ? `Falha na transição: ${failed.map((acc) => `Conta ${acc}`).join(', ')}.`
         : 'Jogos embutidos fechados. Veja na barra o estado de cada conta.';
     showToast({ kind: failed.length ? 'error' : 'ok', title: 'Modo Eco', text: message });
@@ -9933,6 +9959,9 @@ function wireEvents() {
     window.pokeHub.onHubVisibility?.((onScreen) => {
         const wasHidden = !hubOnScreen;
         hubOnScreen = onScreen;
+        // Fora da tela as animações param (a página nunca fica "hidden" com o throttling desligado)
+        if (!onScreen || ecoTotal) document.documentElement.dataset.fxIdle = '1';
+        else delete document.documentElement.dataset.fxIdle;
         syncVisibleWebviews();
         if (onScreen && wasHidden) void pollSnapshots();
     });
@@ -9943,9 +9972,9 @@ function startPolling() {
     let lastHiddenPollAt = 0;
     pollTimer = setInterval(() => {
         if (document.hidden) return;
-        if (!hubOnScreen) {
+        if (!hubOnScreen || ecoTotal) {
             const now = Date.now();
-            if (now - lastHiddenPollAt < HIDDEN_RENDER_EVERY_MS) return;
+            if (now - lastHiddenPollAt < (hubOnScreen ? ECO_POLL_MS : HIDDEN_RENDER_EVERY_MS)) return;
             lastHiddenPollAt = now;
         }
         void pollSnapshots();

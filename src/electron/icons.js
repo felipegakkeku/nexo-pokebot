@@ -826,7 +826,7 @@
     // Janela oculta: as animações CSS param (só alterna um atributo, sem trabalho por quadro).
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) root.dataset.fxIdle = '1';
-        else delete root.dataset.fxIdle;
+        else if (!root.dataset.ecoTotal) delete root.dataset.fxIdle;
     });
 
     // Cada conta tem a própria cor de destaque. Sem nada salvo, a conta 1 herda

@@ -1094,6 +1094,28 @@ const webviewAccByWcId = new Map();
 const webviewThrottleState = new Map();
 let visibleWebviewAccounts = new Set();
 let hubWindowVisible = true;
+// Eco total: o Hub ficou sem nenhum jogo embutido pelo Modo Eco. Corta o que só serve para a tela
+// (janelas de live, mini-HUD, janelas destacadas) e desenha o Hub a 30 qps. Sai ao abrir um jogo.
+let hubEcoTotal = false;
+function hubFrameRate() {
+    if (!hubWindowVisible) return 5;
+    return hubEcoTotal ? 30 : 60;
+}
+function setHubEcoTotal(on) {
+    if (on === hubEcoTotal) return;
+    hubEcoTotal = on;
+    if (on) {
+        for (const job of liveWatchJobs.values()) {
+            try { if (job.win && !job.win.isDestroyed()) job.win.destroy(); } catch { /* ignore */ }
+        }
+        closeExtraWindows();
+        if (mainWindow && !mainWindow.isDestroyed()) {
+            void mainWindow.webContents.session.clearCache().catch(() => {});
+        }
+    }
+    try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.setFrameRate?.(hubFrameRate()); } catch { /* ignore */ }
+    try { refreshTrayMenu(); } catch { /* ignore */ }
+}
 
 function syncWebviewThrottling() {
     for (const [acc, wc] of webviewContentsByAcc) {
@@ -2123,6 +2145,7 @@ function startLiveWatchJob(cand) {
 }
 
 function liveWatchTick() {
+    if (hubEcoTotal) return; // Modo Eco: nada de player de live aberto
     if (liveWatchJobs.size >= LIVE_WATCH_MAX_PARALLEL) return;
     for (const cand of liveWatchCandidates()) {
         if (liveWatchJobs.size >= LIVE_WATCH_MAX_PARALLEL) break;
@@ -3235,6 +3258,7 @@ function registerIpcHandlers() {
         servers.get(acc)?.instance?.controller?.syncWebviewSession?.(rawSess);
     });
 
+    ipcMain.on('hub:eco-total', (_ev, on) => setHubEcoTotal(on === true));
     ipcMain.on('hub:webview-visibility', (_ev, { accounts } = {}) => {
         visibleWebviewAccounts = new Set((Array.isArray(accounts) ? accounts : []).map(Number).filter((a) => ACCOUNT_IDS.includes(a)));
         syncWebviewThrottling();
@@ -3484,7 +3508,7 @@ async function createMainWindow() {
         if (!mainWindow || mainWindow.isDestroyed()) return;
         const onScreen = mainWindow.isVisible() && !mainWindow.isMinimized();
         hubWindowVisible = onScreen;
-        try { mainWindow.webContents.setFrameRate?.(onScreen ? 60 : 5); } catch { /* ignore */ }
+        try { mainWindow.webContents.setFrameRate?.(hubFrameRate()); } catch { /* ignore */ }
         syncWebviewThrottling();
         mainWindow.webContents.send('hub:visibility', onScreen);
     };

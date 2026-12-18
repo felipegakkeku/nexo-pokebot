@@ -115,6 +115,7 @@ contextBridge.exposeInMainWorld('pokeHub', {
         ipcRenderer.on('hub:focus-account', fn);
         return () => ipcRenderer.removeListener('hub:focus-account', fn);
     },
+    setEcoTotal: (on) => ipcRenderer.send('hub:eco-total', on === true),
     onEcoAllHeadless: (cb) => {
         const fn = () => cb();
         ipcRenderer.on('hub:eco-all-headless', fn);
