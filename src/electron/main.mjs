@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { startGuiServer } from '../headless/gui-server.mjs';
 import { createFarmAlertMonitor } from '../modules/farm-alerts.mjs';
 import { createMobileSyncServer, exportSyncBundle, importSyncBundle } from '../headless/mobile-sync.mjs';
+import { createRemotePushNotifier, createRemotePushTopic } from '../headless/mobile-push.mjs';
 import { prepareDataRoot } from '../headless/data-dir.mjs';
 import { createPerfSampler } from './perf-meter.mjs';
 import { warmMasterKeyAsync } from '../headless/secret-store.mjs';
@@ -563,6 +564,7 @@ function showWhenReady(win) {
     win.once('closed', () => clearTimeout(timer));
 }
 let mobileSyncServer = null;
+let mobilePushNotifier = null;
 
 function getAutoStartPaths() {
     return {
@@ -592,18 +594,25 @@ function readAppLoginItemEnabled(startMinimized, isPackagedOverride = isBundledA
 }
 
 function clearAllAutoStartEntries(paths = getAutoStartPaths()) {
+    const scriptCandidates = [paths.mainScriptPath, paths.mainScriptPath ? `"${paths.mainScriptPath}"` : ''].filter(Boolean);
     for (const packagedFlag of [false, true]) {
         for (const flagState of [false, true]) {
-            try {
-                const clearSettings = buildAutoStartLoginSettings({
-                    enabled: false,
-                    startMinimized: flagState,
-                    ...paths,
-                    isPackaged: packagedFlag,
-                });
-                app.setLoginItemSettings(clearSettings);
-            } catch {
-                // ignore
+            for (const scriptCandidate of (packagedFlag ? [''] : scriptCandidates)) {
+                try {
+                    const clearSettings = buildAutoStartLoginSettings({
+                        enabled: false,
+                        startMinimized: flagState,
+                        ...paths,
+                        mainScriptPath: scriptCandidate,
+                        isPackaged: packagedFlag,
+                    });
+                    if (!packagedFlag && /^".*"$/.test(scriptCandidate)) {
+                        clearSettings.args = [scriptCandidate, ...clearSettings.args.slice(1)];
+                    }
+                    app.setLoginItemSettings(clearSettings);
+                } catch {
+                    // ignore
+                }
             }
         }
     }
@@ -696,18 +705,28 @@ function restoreStartupRuntimePrefs() {
 
 function readMobileSyncPrefs() {
     try {
-        if (!existsSync(MOBILE_PREFS_PATH)) return { enabled: false };
+        if (!existsSync(MOBILE_PREFS_PATH)) return { enabled: false, pushTopic: '' };
         const parsed = JSON.parse(readFileSync(MOBILE_PREFS_PATH, 'utf8'));
-        return { enabled: Boolean(parsed?.enabled) };
+        return {
+            enabled: Boolean(parsed?.enabled),
+            pushTopic: typeof parsed?.pushTopic === 'string' ? parsed.pushTopic.trim() : '',
+        };
     } catch {
-        return { enabled: false };
+        return { enabled: false, pushTopic: '' };
     }
 }
 
 function writeMobileSyncPrefs(prefs) {
     try {
+        const current = readMobileSyncPrefs();
+        const nextTopic = typeof prefs?.pushTopic === 'string' && prefs.pushTopic.trim()
+            ? prefs.pushTopic.trim()
+            : current.pushTopic;
         mkdirSync(DATA_ROOT, { recursive: true });
-        writeFileSync(MOBILE_PREFS_PATH, JSON.stringify({ enabled: Boolean(prefs?.enabled) }, null, 2), 'utf8');
+        writeFileSync(MOBILE_PREFS_PATH, JSON.stringify({
+            enabled: typeof prefs?.enabled === 'boolean' ? prefs.enabled : current.enabled,
+            ...(nextTopic ? { pushTopic: nextTopic } : {}),
+        }, null, 2), 'utf8');
     } catch {
         // ignore
     }
@@ -771,12 +790,16 @@ async function releaseAccountsForMobileHandoff(accs = ACCOUNT_IDS, { pauseHeadle
 
 async function startPcMobileSyncServer() {
     if (mobileSyncServer) return mobileSyncServer;
+    const prefs = readMobileSyncPrefs();
+    const pushTopic = prefs.pushTopic || createRemotePushTopic();
+    if (!prefs.pushTopic) writeMobileSyncPrefs({ pushTopic });
     const baseOpts = {
         getControllers: getControllersMap,
         role: 'pc',
         host: '0.0.0.0',
         port: 17899,
         dataRoot: DATA_ROOT,
+        pushTopic,
         onBeforeHandoffOut: (accs) => releaseAccountsForMobileHandoff(accs, { pauseHeadless: false }),
         log: (msg) => console.log('[mobile-sync]', msg),
     };
@@ -789,10 +812,12 @@ async function startPcMobileSyncServer() {
             throw err;
         }
     }
+    mobilePushNotifier = createRemotePushNotifier({ topic: pushTopic });
     return mobileSyncServer;
 }
 
 async function stopPcMobileSyncServer() {
+    mobilePushNotifier = null;
     if (!mobileSyncServer) return;
     const srv = mobileSyncServer;
     mobileSyncServer = null;
@@ -2566,6 +2591,10 @@ function fireAlert(event, acc, title, body, info = {}) {
     emitBell(event, acc, body, info);
     emitSound(event, { account: acc, ...info });
     notifyWindows(event, acc, title, body);
+    if (mobilePushNotifier && soundCfg.events[event]?.os !== false) {
+        const priority = event === 'shinyMiss' || event === 'error' || event === 'accWarn' ? 4 : 3;
+        void mobilePushNotifier.notify({ account: acc, event, title, message: body, priority });
+    }
 }
 
 // Som de captura comum: no máximo um a cada CAPTURE_SOUND_GAP_MS, mesmo com várias contas
@@ -3545,6 +3574,11 @@ function registerIpcHandlers() {
     ipcHandle('hub:mobile-sync-regen-pin', () => {
         mobileSyncServer?.regenerateCredentials();
         return { ok: true, state: getMobileSyncState() };
+    });
+
+    ipcHandle('hub:mobile-push-test', async () => {
+        if (!mobilePushNotifier) return { ok: false, error: 'Servidor Celular desligado.' };
+        return mobilePushNotifier.sendTestPush();
     });
 
     ipcHandle('hub:mobile-sync-export', async (_ev, { pauseSource = false, accounts = ACCOUNT_IDS } = {}) => {

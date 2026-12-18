@@ -16,11 +16,10 @@ export function isBundledAsarApp(execPath = process.execPath) {
     }
 }
 
-function quoteArgIfNeeded(value) {
+function normalizeArgPath(value) {
     const raw = String(value || '').trim();
     if (!raw) return '';
-    if (/^".*"$/.test(raw)) return raw;
-    return /\s/.test(raw) ? `"${raw}"` : raw;
+    return raw.replace(/^"(.*)"$/, '$1').trim();
 }
 
 export function buildAutoStartLoginSettings({
@@ -32,8 +31,8 @@ export function buildAutoStartLoginSettings({
 } = {}) {
     const args = [];
     if (!isPackaged) {
-        const quotedMain = quoteArgIfNeeded(mainScriptPath);
-        if (quotedMain) args.push(quotedMain);
+        const cleanMain = normalizeArgPath(mainScriptPath);
+        if (cleanMain) args.push(cleanMain);
     }
     args.push(AUTOSTART_FLAG);
     if (startMinimized) {

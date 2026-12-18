@@ -15,7 +15,7 @@ import {
     writeStartupPrefs,
 } from '../src/desktop/autostart.mjs';
 
-test('buildAutoStartLoginSettings quotes unpackaged script path with spaces and toggles minimized flag', () => {
+test('buildAutoStartLoginSettings keeps unpackaged script path unquoted (Electron quotes args) and toggles minimized flag', () => {
     const scriptPath = 'C:\\Users\\Test User\\Nexo PokeBot\\src\\electron\\main.mjs';
     const normal = buildAutoStartLoginSettings({
         enabled: true,
@@ -26,7 +26,7 @@ test('buildAutoStartLoginSettings quotes unpackaged script path with spaces and 
     });
     assert.equal(normal.openAtLogin, true);
     assert.equal(normal.path, 'C:\\Program Files\\Nexo PokeBot\\Nexo PokeBot.exe');
-    assert.deepEqual(normal.args, [`"${scriptPath}"`, AUTOSTART_FLAG]);
+    assert.deepEqual(normal.args, [scriptPath, AUTOSTART_FLAG]);
 
     const minimized = buildAutoStartLoginSettings({
         enabled: true,
@@ -35,7 +35,7 @@ test('buildAutoStartLoginSettings quotes unpackaged script path with spaces and 
         execPath: 'C:\\Nexo\\electron.exe',
         mainScriptPath: `"${scriptPath}"`,
     });
-    assert.deepEqual(minimized.args, [`"${scriptPath}"`, AUTOSTART_FLAG, START_MINIMIZED_FLAG]);
+    assert.deepEqual(minimized.args, [scriptPath, AUTOSTART_FLAG, START_MINIMIZED_FLAG]);
 
     const packagedOff = buildAutoStartLoginSettings({
         enabled: false,

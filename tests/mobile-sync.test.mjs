@@ -390,6 +390,14 @@ test('mobile-sync auth: loopback local-token, pairCode single-use, rate limit 42
         });
         assert.equal(actUnknown.status, 400);
 
+        // /celular inclui APK, deep link nexobot://pair e pushTopic
+        assert.ok(pairing.pushTopic && pairing.pushTopic.startsWith('nexo-pb-'));
+        assert.equal(pair1Data.pushTopic, pairing.pushTopic);
+        const landingHtml = await fetch(`${base}/celular?code=${encodeURIComponent(pairing.setupCode)}`).then((r) => r.text());
+        assert.match(landingHtml, /nexo-pokebot-mobile\.apk/);
+        assert.match(landingHtml, /nexobot:\/\/pair\?/);
+        assert.match(landingHtml, new RegExp(pairing.pushTopic));
+
         // Rate limit: ja houve 1 falha (pairReuse); mais 4 falhas -> 5 falhas -> 6a tentativa retorna 429
         for (let i = 0; i < 4; i++) {
             const failRes = await fetch(`${base}/api/pair`, {

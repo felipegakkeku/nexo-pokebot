@@ -8,6 +8,7 @@ import { hostname, networkInterfaces } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { createRemotePushTopic } from './mobile-push.mjs';
 import { renderQrSvg } from './qr-svg.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -349,11 +350,18 @@ function escapeLandingHtml(str) {
         .replace(/"/g, '&quot;');
 }
 
-function buildMobileLandingHtml({ valid, origin, setupCode, pairCode, deviceName }) {
+const ANDROID_APK_URL = 'https://github.com/felipegakkeku/nexo-pokebot/releases/latest/download/nexo-pokebot-mobile.apk';
+
+function buildMobileLandingHtml({ valid, origin, setupCode, pairCode, pushTopic, deviceName }) {
     const installCmd = valid ? `curl -s ${origin}/s/${setupCode} | bash` : '';
     const remoteHref = valid ? `/?pair=${encodeURIComponent(pairCode)}` : '/';
+    const deepLinkParams = new URLSearchParams({ origin: String(origin || ''), pairCode: String(pairCode || '') });
+    if (pushTopic) deepLinkParams.set('pushTopic', String(pushTopic));
+    const appPairHref = valid ? `nexobot://pair?${deepLinkParams.toString()}` : '#';
     const safeCmdAttr = escapeLandingHtml(installCmd);
     const safeCmdJson = JSON.stringify(installCmd);
+    const safeAppPairHref = escapeLandingHtml(appPairHref);
+    const safeApkUrl = escapeLandingHtml(ANDROID_APK_URL);
     const safeDev = escapeLandingHtml(deviceName || 'PC');
 
     return `<!doctype html>
@@ -395,20 +403,26 @@ function buildMobileLandingHtml({ valid, origin, setupCode, pairCode, deviceName
     </div>
     ${valid ? `
     <div class="card">
-      <span class="badge">RECOMENDADO: SEM DEPENDER DO PC</span>
-      <h2>1. Instalar e rodar direto no Android</h2>
-      <p class="hint">Baixa os arquivos direto deste PC (sem GitHub), pareia automaticamente e ja puxa suas 4 contas sem pedir PIN.</p>
-      <a class="btn btn-sec" href="https://f-droid.org/pt_BR/packages/com.termux/" target="_blank" rel="noopener">Passo 1: Baixar Termux (F-Droid)</a>
-      <code class="cmd" id="cmdBox">${safeCmdAttr}</code>
-      <button type="button" class="btn btn-pri" id="btnCopyCmd">Passo 2: Copiar comando automatico</button>
-      <div class="status" id="copyStatus"></div>
-      <p class="hint">Depois abra o Termux, segure na tela -&gt; <b>Paste</b> e aperte Enter. Na proxima vez e so digitar <code>nexo</code>.</p>
+      <span class="badge">RECOMENDADO: APP ANDROID + NOTIFICAÇÕES 4G/5G</span>
+      <h2>1. Baixar e parear App Nexo PokeBot</h2>
+      <p class="hint">Receba alertas de Shiny, erro e estoque mesmo fora de casa no 4G/5G enquanto o PC farma, ou transfira as 4 contas para rodar 100% no celular.</p>
+      <a class="btn btn-pri" href="${safeApkUrl}" target="_blank" rel="noopener">Passo 1: Baixar App Android (APK)</a>
+      <a class="btn btn-ok" href="${safeAppPairHref}">Passo 2: Parear no App instalado</a>
     </div>
     <div class="card">
-      <h2>2. So controlar o PC por aqui agora</h2>
+      <h2>2. Controlar o PC pelo navegador</h2>
       <p class="hint">Abre o painel ja logado neste navegador enquanto o farm continua rodando no PC.</p>
-      <a class="btn btn-ok" href="${remoteHref}">Abrir Painel do PC agora</a>
-    </div>` : `
+      <a class="btn btn-sec" href="${remoteHref}">Abrir Painel do PC agora</a>
+    </div>
+    <details class="card">
+      <summary style="cursor:pointer;font-weight:700;">Alternativa avançada: rodar via Termux</summary>
+      <p class="hint" style="margin-top:8px;">Baixa os arquivos direto deste PC (sem APK) e exige Node.js 22+ no Termux.</p>
+      <a class="btn btn-sec" href="https://f-droid.org/pt_BR/packages/com.termux/" target="_blank" rel="noopener">Baixar Termux (F-Droid)</a>
+      <code class="cmd" id="cmdBox">${safeCmdAttr}</code>
+      <button type="button" class="btn btn-pri" id="btnCopyCmd">Copiar comando automatico</button>
+      <div class="status" id="copyStatus"></div>
+      <p class="hint">Depois abra o Termux, segure na tela -&gt; <b>Paste</b> e aperte Enter. Na proxima vez e so digitar <code>nexo</code>.</p>
+    </details>` : `
     <div class="card">
       <h2>Codigo expirado ou ausente</h2>
       <p class="hint">No Hub do PC, clique em <b>Celular</b> -&gt; <b>Ligar servidor Celular</b> e aponte a camera para o QR Code novamente, ou entre com o PIN de 6 digitos abaixo.</p>
@@ -771,8 +785,10 @@ export async function createMobileSyncServer({
     port = 17899,
     dataRoot = process.cwd(),
     deviceName = hostname(),
+    pushTopic = '',
     log = () => {},
 } = {}) {
+    const activePushTopic = String(pushTopic || '').trim() || createRemotePushTopic();
     const resolvedDataRoot = resolve(dataRoot);
     const peerPath = join(resolvedDataRoot, PEER_FILENAME);
 
@@ -926,6 +942,7 @@ export async function createMobileSyncServer({
             pairUrl,
             setupUrl,
             setupCommand,
+            pushTopic: activePushTopic,
             qrSvg,
         };
     };
@@ -1000,6 +1017,7 @@ export async function createMobileSyncServer({
                 origin: resolveRequestOrigin(req, info.lanUrl),
                 setupCode: credentials.setupCode,
                 pairCode: info.pairCode,
+                pushTopic: activePushTopic,
                 deviceName,
             });
             res.writeHead(200, {
@@ -1199,6 +1217,7 @@ export async function createMobileSyncServer({
                 token,
                 role,
                 deviceName,
+                pushTopic: activePushTopic,
             });
             return;
         }
