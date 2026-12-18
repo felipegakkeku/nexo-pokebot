@@ -4,6 +4,12 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.39
+
+- Launcher com tela de abertura: o Nexo PokeBot.exe mostra o progresso enquanto o Hub sobe.
+- Rollback automático: antes de aplicar um update, a versão atual fica guardada; se a nova não abrir o Hub em até 1 minuto (ou não carregar em 3), o launcher volta sozinho para a anterior e o Hub avisa o que aconteceu.
+- O atalho Abrir Nexo PokeBot.bat passa a abrir pelo launcher.
+
 ## 1.0.38
 
 - **Correção**: aberto por um atalho com o caminho em letra minúscula (`c:\...`), o Hub abria vazio, sem dados das contas. Agora abre normal de qualquer jeito.
