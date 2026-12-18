@@ -16,6 +16,10 @@ export const DATA_DIR_NAME = 'Nexo PokeBot';
 export const APP_OWNED_ITEMS = new Set([
     '.pokebot-update-pending.json',
     '.pokebot-update-backup',
+    // Launcher: cópia da versão anterior, sinal de boot e aviso de rollback (ficam com o programa)
+    '.pokebot-rollback',
+    '.pokebot-boot-ok.json',
+    '.pokebot-update-rolledback.json',
     '.pokebot-main-sync.json',
     '.pokebot-main-sync-optin.json',
 ]);

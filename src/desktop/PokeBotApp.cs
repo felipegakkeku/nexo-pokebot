@@ -2812,7 +2812,7 @@ namespace PokeBotDesktop
             });
         }
 
-        private static string FindProjectRoot()
+        internal static string FindProjectRoot()
         {
             var probes = new List<string>
             {
@@ -3123,12 +3123,12 @@ namespace PokeBotDesktop
         private int tick;
         private string status;
 
-        public LaunchSplash(string root, Process proc, long launchAt)
+        public LaunchSplash(string root, Process proc, long launchAt, BootGuard.Probation pending)
         {
             this.root = root;
             this.proc = proc;
             this.launchAt = launchAt;
-            probation = BootGuard.ReadProbation(root);
+            probation = pending ?? BootGuard.ReadProbation(root);
             appVersion = ReadVersion(root);
 
             Text = "Nexo PokeBot";
@@ -3360,10 +3360,12 @@ namespace PokeBotDesktop
             {
                 string hubError;
                 long launchAt = BootGuard.NowMs();
+                // Lê o período de teste antes do Electron subir (o boot mexe nos arquivos .pokebot-* da pasta)
+                BootGuard.Probation pending = BootGuard.ReadProbation(PokeBotMainForm.FindProjectRoot());
                 if (PokeBotMainForm.TryLaunchElectronHub(out hubError))
                 {
                     // Splash enquanto o Hub sobe; depois de um update, também decide se a versão nova fica.
-                    try { Application.Run(new LaunchSplash(PokeBotMainForm.LastHubRoot, PokeBotMainForm.LastHubProcess, launchAt)); }
+                    try { Application.Run(new LaunchSplash(PokeBotMainForm.LastHubRoot, PokeBotMainForm.LastHubProcess, launchAt, pending)); }
                     catch { }
                     return;
                 }
