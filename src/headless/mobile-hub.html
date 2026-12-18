@@ -1787,7 +1787,7 @@
         stopPolling();
         const loop = async () => {
           // Aba em segundo plano no celular: não busca nem redesenha, só reagenda. Volta na hora pelo visibilitychange.
-          if (document.hidden) {
+          if (document.visibilityState === 'hidden') {
             state.pollTimer = setTimeout(loop, 2200);
             return;
           }
