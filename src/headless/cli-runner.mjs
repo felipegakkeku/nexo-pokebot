@@ -10,6 +10,7 @@ import {
 import {
     DEFAULT_WS_URL,
     DEFAULT_ORIGIN,
+    ITEM_IDS,
     createStateMerger,
     createFieldTracker,
     evaluateHeadlessTick,
@@ -303,6 +304,68 @@ function formatStatusLine(state, tracker, catalog, stats, livesSnap) {
 }
 
 /**
+ * Processa eventos de um frame `batalha` no runner CLI, isolando falhas por evento.
+ * @param {object} params Parametros: msg, field, stats, tracker, catalog, merger e ts.
+ * @returns {{ addedCorpse: boolean }} Indica se algum corpo foi adicionado ao campo.
+ */
+export function applyCliBattleEvents({
+    msg,
+    field,
+    stats,
+    tracker,
+    catalog = {},
+    merger = null,
+    ts = Date.now(),
+}) {
+    const eventos = Array.isArray(msg?.ev)
+        ? msg.ev
+        : (Array.isArray(msg?.eventos) ? msg.eventos : (msg?.evento ? [msg.evento] : [msg]));
+    let addedCorpse = false;
+    for (const e of eventos) {
+        if (!e || typeof e !== 'object') continue;
+        try {
+            if (field?.applyBattleEvent?.(e, ts)) {
+                addedCorpse = true;
+            }
+            const kind = e.k || e.t || e.tipo || e.acao || e.evento;
+            if (kind === 'ataque') {
+                stats.attacks += 1;
+            } else if (kind === 'cura') {
+                stats.heals += 1;
+            } else if (kind === 'revive') {
+                stats.revivesUsed = (stats.revivesUsed || 0) + 1;
+                const revId = Number(e.itemId || ITEM_IDS.REVIVE);
+                if (revId === ITEM_IDS.REVIVE) {
+                    tracker.lastNormalReviveAt = ts;
+                    const revivedId = e.pokemonId ?? e.pokemon?.id ?? merger?.getState?.()?.activeId;
+                    tracker.postRevivePokemonId = revivedId == null ? null : String(revivedId);
+                    tracker.awaitingPostReviveHp = true;
+                }
+            } else if (kind === 'morte' && e.quem === 'jogador') {
+                stats.playerDeaths = (stats.playerDeaths || 0) + 1;
+                tracker.lastPlayerDeathAt = ts;
+            } else if (kind === 'morte' && e.quem !== 'jogador') {
+                stats.kills += 1;
+                stats.xpGained += Number(e.xpPokemon ?? e.xp ?? 0);
+                stats.goldGained += Number(e.ouro || 0);
+            } else if (kind === 'bola') {
+                stats.ballsThrown += 1;
+            } else if (kind === 'capturado') {
+                stats.captures += 1;
+                const isShiny = Boolean(e.pokemon?.shiny);
+                if (isShiny) stats.shiniesCaptured += 1;
+                const name = e.pokemon?.nome || e.pokemon?.name || catalog?.pokemonNames?.[e.pokemon?.speciesId] || `#${e.pokemon?.speciesId ?? '?'}`;
+                const level = e.pokemon?.level ?? e.pokemon?.nivel ?? '?';
+                console.log(`[Headless] Capturado${isShiny ? ' SHINY' : ''}: ${name} (Nv ${level})`);
+            }
+        } catch (err) {
+            console.warn(`[Headless] Evento de batalha inesperado ignorado: ${err?.message || err}`);
+        }
+    }
+    return { addedCorpse };
+}
+
+/**
  * Executa o cliente headless WebSocket do Pokeidle ate encerramento ou duracao limite.
  * @param {string[]} argv Argumentos CLI (padrao: process.argv.slice(2)).
  * @returns {Promise<number>} Codigo de saida (0 em encerramento limpo, 1 em falha).
@@ -373,10 +436,18 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
     const merger = createStateMerger();
     const field = createFieldTracker();
     const catalog = createEmptyCatalog();
-    const tracker = { lastHuntSlug: config.targetHuntSlug || null };
+    const tracker = {
+        lastHuntSlug: config.targetHuntSlug || null,
+        lastPlayerDeathAt: 0,
+        lastNormalReviveAt: 0,
+        postRevivePokemonId: null,
+        awaitingPostReviveHp: false,
+    };
     const stats = {
         attacks: 0,
         heals: 0,
+        revivesUsed: 0,
+        playerDeaths: 0,
         kills: 0,
         xpGained: 0,
         goldGained: 0,
@@ -502,36 +573,15 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
         };
 
         const handleBattleEvents = (msg) => {
-            const eventos = Array.isArray(msg.ev)
-                ? msg.ev
-                : (Array.isArray(msg.eventos) ? msg.eventos : (msg.evento ? [msg.evento] : [msg]));
-            const ts = Date.now();
-            let addedCorpse = false;
-            for (const e of eventos) {
-                if (!e || typeof e !== 'object') continue;
-                if (field.applyBattleEvent?.(e, ts)) {
-                    addedCorpse = true;
-                }
-                const kind = e.k || e.t || e.tipo || e.acao || e.evento;
-                if (kind === 'ataque') {
-                    stats.attacks += 1;
-                } else if (kind === 'cura') {
-                    stats.heals += 1;
-                } else if (kind === 'morte' && e.quem !== 'jogador') {
-                    stats.kills += 1;
-                    stats.xpGained += Number(e.xpPokemon || 0);
-                    stats.goldGained += Number(e.ouro || 0);
-                } else if (kind === 'bola') {
-                    stats.ballsThrown += 1;
-                } else if (kind === 'capturado') {
-                    stats.captures += 1;
-                    const isShiny = Boolean(e.pokemon?.shiny);
-                    if (isShiny) stats.shiniesCaptured += 1;
-                    const name = e.pokemon?.nome || e.pokemon?.name || catalog.pokemonNames?.[e.pokemon?.speciesId] || `#${e.pokemon?.speciesId ?? '?'}`;
-                    const level = e.pokemon?.level ?? e.pokemon?.nivel ?? '?';
-                    console.log(`[Headless] Capturado${isShiny ? ' SHINY' : ''}: ${name} (Nv ${level})`);
-                }
-            }
+            const { addedCorpse } = applyCliBattleEvents({
+                msg,
+                field,
+                stats,
+                tracker,
+                catalog,
+                merger,
+                ts: Date.now(),
+            });
             if (addedCorpse && config.caidosEnabled !== false) {
                 runTickForState(merger.getState());
             }
@@ -547,84 +597,88 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
             if (!m || typeof m !== 'object') return;
             lastMsgAt = Date.now();
 
-            if (m.t === 'pong') {
-                stats.pongs += 1;
-                return;
-            }
+            try {
+                if (m.t === 'pong') {
+                    stats.pongs += 1;
+                    return;
+                }
 
-            if (m.t === 'sessao.renovada') {
-                if (m.token) {
-                    session.token = m.token;
-                    session.payload = decodeJwtPayload(m.token) || session.payload;
-                    try {
-                        saveSessionCache(session.cachePath, {
-                            nick: session.nick,
-                            token: session.token,
-                            provedor: session.provedor,
-                            dispositivo: session.dispositivo,
-                        });
-                    } catch (err) {
-                        console.warn(`[Headless] Aviso ao salvar cache da sessao: ${err?.message || err}`);
+                if (m.t === 'sessao.renovada') {
+                    if (m.token) {
+                        session.token = m.token;
+                        session.payload = decodeJwtPayload(m.token) || session.payload;
+                        try {
+                            saveSessionCache(session.cachePath, {
+                                nick: session.nick,
+                                token: session.token,
+                                provedor: session.provedor,
+                                dispositivo: session.dispositivo,
+                            });
+                        } catch (err) {
+                            console.warn(`[Headless] Aviso ao salvar cache da sessao: ${err?.message || err}`);
+                        }
                     }
-                }
-                return;
-            }
-
-            if (m.t === 'welcome') {
-                liveBridge.ingestWsMessage(m);
-                ingestWelcomeCatalog(m, catalog);
-                if (m.estado) merger.merge(m.estado);
-                const state = merger.getState();
-                tracker.lastHuntSlug = state?.huntSlug || tracker.lastHuntSlug;
-
-                if (args.hunt && state?.huntSlug !== args.hunt) {
-                    console.log(`[Headless] Trocando hunt para ${args.hunt}`);
-                    sendFrame({ t: 'hunt.select', slug: args.hunt });
+                    return;
                 }
 
-                const ecoActive = args.economy === 'on'
-                    ? true
-                    : args.economy === 'off'
-                        ? false
-                        : Boolean(
-                            config.caidosEnabled === false &&
-                            state?.loja?.vip &&
-                            (state?.automation?.autoBallSemParar || state?.automation?.autoBallAteCapturar)
-                        );
-                sendFrame({ t: 'cliente.economia', ativo: ecoActive });
-                runTickForState(state);
-                liveBridge.startTimer();
-                liveBridge.runOnce({ force: false });
-                return;
-            }
+                if (m.t === 'welcome') {
+                    liveBridge.ingestWsMessage(m);
+                    ingestWelcomeCatalog(m, catalog);
+                    if (m.estado) merger.merge(m.estado);
+                    const state = merger.getState();
+                    tracker.lastHuntSlug = state?.huntSlug || tracker.lastHuntSlug;
 
-            if (m.t === 'estado') {
-                liveBridge.ingestWsMessage(m);
-                if (m.estado) merger.merge(m.estado);
-                const state = merger.getState();
-                tracker.lastHuntSlug = state?.huntSlug || tracker.lastHuntSlug;
-                runTickForState(state);
-                return;
-            }
+                    if (args.hunt && state?.huntSlug !== args.hunt) {
+                        console.log(`[Headless] Trocando hunt para ${args.hunt}`);
+                        sendFrame({ t: 'hunt.select', slug: args.hunt });
+                    }
 
-            if (m.t === 'campo.init') {
-                field.applyCampoInit(m, Date.now());
-                return;
-            }
+                    const ecoActive = args.economy === 'on'
+                        ? true
+                        : args.economy === 'off'
+                            ? false
+                            : Boolean(
+                                config.caidosEnabled === false &&
+                                state?.loja?.vip &&
+                                (state?.automation?.autoBallSemParar || state?.automation?.autoBallAteCapturar)
+                            );
+                    sendFrame({ t: 'cliente.economia', ativo: ecoActive });
+                    runTickForState(state);
+                    liveBridge.startTimer();
+                    liveBridge.runOnce({ force: false });
+                    return;
+                }
 
-            if (m.t === 'campo') {
-                field.applyCampo(m, Date.now());
-                runTickForState(merger.getState());
-                return;
-            }
+                if (m.t === 'estado') {
+                    liveBridge.ingestWsMessage(m);
+                    if (m.estado) merger.merge(m.estado);
+                    const state = merger.getState();
+                    tracker.lastHuntSlug = state?.huntSlug || tracker.lastHuntSlug;
+                    runTickForState(state);
+                    return;
+                }
 
-            if (m.t === 'batalha') {
-                handleBattleEvents(m);
-                return;
-            }
+                if (m.t === 'campo.init') {
+                    field.applyCampoInit(m, Date.now());
+                    return;
+                }
 
-            if (m.t === 'erro') {
-                console.error(`[Headless] Erro do servidor: ${m.chave || m.msg || 'desconhecido'}`);
+                if (m.t === 'campo') {
+                    field.applyCampo(m, Date.now());
+                    runTickForState(merger.getState());
+                    return;
+                }
+
+                if (m.t === 'batalha') {
+                    handleBattleEvents(m);
+                    return;
+                }
+
+                if (m.t === 'erro') {
+                    console.error(`[Headless] Erro do servidor: ${m.chave || m.msg || 'desconhecido'}`);
+                }
+            } catch (err) {
+                console.warn(`[Headless] Erro ao processar frame (${m.t || 'desconhecido'}): ${err?.message || err}`);
             }
         };
 
@@ -688,7 +742,11 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                 },
                 onMessage: (event) => {
                     if (ws !== socket || shuttingDown) return;
-                    handleMessage(event?.data ?? event);
+                    try {
+                        handleMessage(event?.data ?? event);
+                    } catch (err) {
+                        console.warn(`[Headless] Erro inesperado no listener onMessage: ${err?.message || err}`);
+                    }
                 },
                 onError: (err) => {
                     if (ws !== socket || shuttingDown) return;

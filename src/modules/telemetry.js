@@ -198,6 +198,10 @@ export const persistCurrentSession = (ctx, forceSave = false) => {
     const metrics = computeSessionMetrics(ctx, s);
     if (!shouldSaveMetrics(metrics, CONFIG.farm, forceSave)) return null;
 
+    if (!state.history || typeof state.history !== 'object' || Array.isArray(state.history)) {
+        state.history = {};
+    }
+
     const recordKey = `${s.pokemonName}__${s.regionKey}`;
     const prev = state.history[recordKey];
     const record = {

@@ -1996,7 +1996,7 @@ function loadLiveWatchState() {
         for (const [k, v] of Object.entries(raw?.watched || {})) {
             if (v && Number(v.at) > cutoff) watched[k] = v;
         }
-        const followed = raw?.followed && typeof raw.followed === 'object' ? raw.followed : {};
+        const followed = raw?.followed && typeof raw.followed === 'object' && !Array.isArray(raw.followed) ? raw.followed : {};
         return { watched, followed };
     } catch {
         return { watched: {}, followed: {} };
@@ -3048,8 +3048,30 @@ function registerIpcHandlers() {
         if (bootSignalStage !== 'hub') writeBootSignal('hub');
         return fn(event, ...args);
     };
-    const ipcHandle = (channel, fn) => ipcMain.handle(channel, guardIpc(channel, fn));
-    const ipcOn = (channel, fn) => ipcMain.on(channel, guardIpc(channel, fn));
+    const ipcHandle = (channel, fn) => {
+        const guarded = guardIpc(channel, fn);
+        return ipcMain.handle(channel, async (event, ...args) => {
+            try {
+                return await guarded(event, ...args);
+            } catch (err) {
+                console.error(`[Nexo PokeBot] IPC handle ${channel} erro:`, err);
+                throw err;
+            }
+        });
+    };
+    const ipcOn = (channel, fn) => {
+        const guarded = guardIpc(channel, fn);
+        return ipcMain.on(channel, (event, ...args) => {
+            try {
+                const res = guarded(event, ...args);
+                if (res && typeof res.catch === 'function') {
+                    res.catch((err) => console.error(`[Nexo PokeBot] IPC on ${channel} erro:`, err));
+                }
+            } catch (err) {
+                console.error(`[Nexo PokeBot] IPC on ${channel} erro:`, err);
+            }
+        });
+    };
     ipcHandle('hub:jornada-get', (event) => ownsJornada(event) ? jornadaPilot?.get() ?? null : null);
     ipcHandle('hub:jornada-link', (event, connection) => ownsJornada(event) ? jornadaPilot?.connect(connection) ?? null : null);
     ipcHandle('hub:jornada-refresh', (event) => ownsJornada(event) ? jornadaPilot?.refresh() ?? null : null);
@@ -3103,7 +3125,7 @@ function registerIpcHandlers() {
     ipcHandle('hub:compare-pokemon', (_ev, { account, candidate } = {}) => servers.get(Number(account))?.instance?.controller?.comparePokemon?.(candidate) || null);
     ipcHandle('hub:guide-pvp-sim', (_ev, { account, query } = {}) => servers.get(Number(account))?.instance?.controller?.simulatePvpLevel?.(query) || null);
     ipcHandle('hub:get-demand-radar', (_ev, { account } = {}) => servers.get(Number(account))?.instance?.controller?.getDemandRadar?.() || null);
-    ipcHandle('hub:auto-col-preview', (_ev, { account, rule } = {}) => servers.get(Number(account))?.instance?.controller?.previewAutoCollection(rule) ?? null);
+    ipcHandle('hub:auto-col-preview', (_ev, { account, rule } = {}) => servers.get(Number(account))?.instance?.controller?.previewAutoCollection?.(rule) ?? null);
 
     ipcHandle('hub:get-hunts', (_ev, { account } = {}) => {
         const preferred = servers.get(Number(account));
@@ -3363,8 +3385,8 @@ function registerIpcHandlers() {
 
     ipcOn('hub:webview-session', (_ev, { account, session: rawSess } = {}) => {
         const entry = servers.get(Number(account));
-        if (entry && rawSess) {
-            entry.instance.controller.syncWebviewSession(rawSess);
+        if (entry?.instance?.controller && rawSess) {
+            entry.instance.controller.syncWebviewSession?.(rawSess);
         }
     });
 
@@ -3422,6 +3444,10 @@ function registerIpcHandlers() {
     });
     ipcHandle('hub:sound-get', () => publicSoundCfg());
     ipcHandle('hub:sound-set', (_ev, patch = {}) => {
+        if (!patch || typeof patch !== 'object') patch = {};
+        if (!soundCfg.events || typeof soundCfg.events !== 'object' || Array.isArray(soundCfg.events)) {
+            soundCfg.events = {};
+        }
         if (typeof patch.enabled === 'boolean') soundCfg.enabled = patch.enabled;
         if (patch.volume != null && Number.isFinite(Number(patch.volume))) soundCfg.volume = Math.min(1, Math.max(0, Number(patch.volume)));
         if (patch.gameVolume != null && Number.isFinite(Number(patch.gameVolume))) soundCfg.gameVolume = Math.min(1, Math.max(0, Number(patch.gameVolume)));
@@ -3448,6 +3474,9 @@ function registerIpcHandlers() {
     });
     ipcHandle('hub:sound-reset', (_ev, { event } = {}) => {
         if (SOUND_EVENTS.includes(event)) {
+            if (!soundCfg.events || typeof soundCfg.events !== 'object' || Array.isArray(soundCfg.events)) {
+                soundCfg.events = {};
+            }
             removeSoundFile(soundCfg.events[event]?.file);
             const prev = soundCfg.events[event] || {};
             soundCfg.events[event] = { ...defaultSoundCfg().events[event], enabled: prev.enabled !== false, toast: prev.toast !== false, os: prev.os !== false, bell: prev.bell !== false };

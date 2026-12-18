@@ -1870,6 +1870,9 @@
     if (!s || !s.regionKey || s.regionKey === "Centro / Fora") return null;
     const metrics = computeSessionMetrics(ctx, s);
     if (!shouldSaveMetrics(metrics, CONFIG.farm, forceSave)) return null;
+    if (!state.history || typeof state.history !== "object" || Array.isArray(state.history)) {
+      state.history = {};
+    }
     const recordKey = `${s.pokemonName}__${s.regionKey}`;
     const prev = state.history[recordKey];
     const record = {
@@ -3953,9 +3956,17 @@
       const ws = createWs(`${KICK_WS_URL}?token=${encodeURIComponent(viewerToken)}`);
       conn = { ws, token, createdAt: nowMs, channelId, livestreamId, vodId, lastHandshakeAt: 0, lastPingAt: 0, lastWatchAt: 0 };
       rt.kickSockets.set(slug, conn);
-      const onOpen = () => flushKickSocketEvents(ctx, conn, true);
+      const onOpen = () => {
+        try {
+          flushKickSocketEvents(ctx, conn, true);
+        } catch {
+        }
+      };
       const onClose = () => {
-        if (rt.kickSockets.get(slug) === conn) rt.kickSockets.delete(slug);
+        try {
+          if (rt.kickSockets.get(slug) === conn) rt.kickSockets.delete(slug);
+        } catch {
+        }
       };
       if (typeof ws.addEventListener === "function") {
         ws.addEventListener("open", onOpen);
@@ -4665,7 +4676,15 @@
     const loadJson = (key, fallback) => {
         try {
             const raw = localStorage.getItem(key);
-            return raw ? JSON.parse(raw) : fallback;
+            if (!raw) return fallback;
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(fallback)) {
+                return Array.isArray(parsed) ? parsed : fallback;
+            }
+            if (fallback && typeof fallback === 'object') {
+                return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : fallback;
+            }
+            return parsed;
         } catch {
             return fallback;
         }

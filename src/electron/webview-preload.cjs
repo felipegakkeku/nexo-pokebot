@@ -70,21 +70,23 @@ const MAIN_WORLD_HOOK = `(() => {
             sock.__pbBound = true;
             window.__pbGameWs = sock;
             sock.addEventListener('message', (ev) => {
-                if (typeof ev.data !== 'string' || !ev.data.startsWith('{')) return;
-                const typeMatch = ev.data.match(/"t"\\s*:\\s*"([^"]+)"/);
-                if (typeMatch && PB_WS_TYPES.has(typeMatch[1])) {
-                window.postMessage({ __pbHub: 'ws-frame', data: ev.data }, '*');
-            }
-            if (ev.data.includes('mktSorteio') && ev.data.includes('fim')) {
                 try {
-                    const parsed = JSON.parse(ev.data);
-                    const hasEnd = (o) => o && (o.t === 'mktSorteio' || o.k === 'mktSorteio') && o.fase === 'fim';
-                    if (hasEnd(parsed) || (Array.isArray(parsed?.eventos) && parsed.eventos.some(hasEnd))) {
-                        scheduleCloseMarketLottery();
+                    if (typeof ev.data !== 'string' || !ev.data.startsWith('{')) return;
+                    const typeMatch = ev.data.match(/"t"\\s*:\\s*"([^"]+)"/);
+                    if (typeMatch && PB_WS_TYPES.has(typeMatch[1])) {
+                        window.postMessage({ __pbHub: 'ws-frame', data: ev.data }, '*');
+                    }
+                    if (ev.data.includes('mktSorteio') && ev.data.includes('fim')) {
+                        try {
+                            const parsed = JSON.parse(ev.data);
+                            const hasEnd = (o) => o && (o.t === 'mktSorteio' || o.k === 'mktSorteio') && o.fase === 'fim';
+                            if (hasEnd(parsed) || (Array.isArray(parsed?.eventos) && parsed.eventos.some(hasEnd))) {
+                                scheduleCloseMarketLottery();
+                            }
+                        } catch {}
                     }
                 } catch {}
-            }
-        });
+            });
             if (window.__pbNeedCampoFeed !== false && sock.readyState === 1) {
                 try {
                     origSend.call(sock, JSON.stringify({ t: 'cliente.economia', ativo: false }));

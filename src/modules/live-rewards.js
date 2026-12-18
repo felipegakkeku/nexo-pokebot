@@ -1670,9 +1670,15 @@ const ensureKickViewerSocket = async (ctx, slug, { token, channelId, livestreamI
         conn = { ws, token, createdAt: nowMs, channelId, livestreamId, vodId, lastHandshakeAt: 0, lastPingAt: 0, lastWatchAt: 0 };
         rt.kickSockets.set(slug, conn);
 
-        const onOpen = () => flushKickSocketEvents(ctx, conn, true);
+        const onOpen = () => {
+            try {
+                flushKickSocketEvents(ctx, conn, true);
+            } catch { /* ignore */ }
+        };
         const onClose = () => {
-            if (rt.kickSockets.get(slug) === conn) rt.kickSockets.delete(slug);
+            try {
+                if (rt.kickSockets.get(slug) === conn) rt.kickSockets.delete(slug);
+            } catch { /* ignore */ }
         };
         if (typeof ws.addEventListener === 'function') {
             ws.addEventListener('open', onOpen);

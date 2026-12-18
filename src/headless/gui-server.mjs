@@ -1665,10 +1665,14 @@ async function connectCdpClient(wsUrl, timeoutMs = 12_000) {
         if (msg?.id && pending.has(msg.id)) {
             const { resolveCmd, rejectCmd } = pending.get(msg.id);
             pending.delete(msg.id);
-            if (msg.error) {
-                rejectCmd(new Error(msg.error.message || 'Erro CDP'));
-            } else {
-                resolveCmd(msg.result || {});
+            try {
+                if (msg.error) {
+                    rejectCmd(new Error(msg.error.message || 'Erro CDP'));
+                } else {
+                    resolveCmd(msg.result || {});
+                }
+            } catch {
+                // ignora erro ao resolver/rejeitar comando CDP
             }
         } else if (msg?.method) {
             for (const fn of eventListeners) {
@@ -5988,16 +5992,21 @@ export function createHeadlessController(options = {}) {
     const handleBattleEvents = (msg) => {
         const eventos = Array.isArray(msg.ev)
             ? msg.ev
-            : (Array.isArray(msg.eventos) ? msg.eventos : [msg]);
+            : (Array.isArray(msg.eventos)
+                ? msg.eventos
+                : (Array.isArray(msg.evento)
+                    ? msg.evento
+                    : (msg.evento && typeof msg.evento === 'object' ? [msg.evento] : [msg])));
         const ts = nowFn();
         const syncedTs = getSyncedNowMs();
         let addedCorpse = false;
         for (const e of eventos) {
             if (!e || typeof e !== 'object') continue;
+            try {
             if (field.applyBattleEvent?.(e, syncedTs)) {
                 addedCorpse = true;
             }
-            const kind = e.k || e.t || e.tipo || e.acao;
+            const kind = e.k || (e.t !== 'batalha' ? e.t : undefined) || e.tipo || e.acao || e.evento;
             auction.onEvent(kind, e);
             if (kind === 'mktSorteio' || kind === 'marketComprado' || kind === 'marketVendido') {
                 handleSniperMarketEvent(kind, e);
@@ -6074,6 +6083,9 @@ export function createHeadlessController(options = {}) {
             } else if (kind === 'bola') {
                 stats.ballsThrown += 1;
                 const bId = Number(e.ballId || 1);
+                if (!stats.ballUses || typeof stats.ballUses !== 'object' || Array.isArray(stats.ballUses)) {
+                    stats.ballUses = {};
+                }
                 stats.ballUses[bId] = (stats.ballUses[bId] || 0) + 1;
                 lastBallThrown = bId;
                 stats.spentGold += Number(catalog.ballPrices?.[bId] ?? DEFAULT_BALL_PRICES[bId] ?? 0);
@@ -6331,6 +6343,9 @@ export function createHeadlessController(options = {}) {
                 pushLog(okMotivo ? 'ok' : 'warn', `Torre Eterna finalizada (${motivo}) no Andar ${andarMax}.`);
                 requestTowerSync({ force: true, includeRanking: true });
             }
+            } catch (err) {
+                pushLog('warn', `Evento de batalha ignorado: ${err?.message || 'erro desconhecido'}`);
+            }
         }
         scanShinyField(ts);
         if (addedCorpse && config.caidosEnabled !== false) {
@@ -6347,7 +6362,7 @@ export function createHeadlessController(options = {}) {
         );
         const hadWildKill = eventos.some((ev) => {
             if (!ev || typeof ev !== 'object') return false;
-            const k = ev.k || ev.t || ev.tipo || ev.acao;
+            const k = ev.k || (ev.t !== 'batalha' ? ev.t : undefined) || ev.tipo || ev.acao || ev.evento;
             return k === 'morte' && ev.quem === 'selvagem' && !ev.safari;
         });
         if (hadWildKill && inActiveHunt && config.caidosEnabled !== false && !config.economyPingOnly) {
@@ -6377,6 +6392,14 @@ export function createHeadlessController(options = {}) {
             return;
         }
         if (!m || typeof m !== 'object') return;
+        try {
+            return handleParsedMessage(m);
+        } catch (err) {
+            pushLog('warn', `Frame ignorado por erro ao processar: ${err?.message || 'erro desconhecido'}`);
+        }
+    };
+
+    const handleParsedMessage = (m) => {
         lastMsgAt = nowFn();
         if (renovaOVigia(m.t)) {
             lastSimAt = lastMsgAt;
@@ -7472,7 +7495,11 @@ export function createHeadlessController(options = {}) {
             },
             onMessage: (event) => {
                 if (ws !== socket || disposed) return;
-                handleMessage(event?.data ?? event);
+                try {
+                    handleMessage(event?.data ?? event);
+                } catch {
+                    // protege listener WS contra frame malformado
+                }
             },
             onError: (err) => {
                 if (ws !== socket || disposed) return;
@@ -7594,7 +7621,11 @@ export function createHeadlessController(options = {}) {
             signal: ctrl.signal,
             onFrame: (raw) => {
                 if (disposed || connectionMode !== 'browser-bridge') return;
-                handleMessage(raw);
+                try {
+                    handleMessage(raw);
+                } catch {
+                    // protege ipcOn contra frame malformado
+                }
             },
             onDetach: () => {
                 if (disposed || connectionMode !== 'browser-bridge') return;
@@ -8439,6 +8470,7 @@ export function createHeadlessController(options = {}) {
             sessionHighlights.topCatch = 0;
             sessionHighlights.bestiaryTiers = 0;
             ownShinies.length = 0;
+            missedShinies.length = 0;
             recentCatches.length = 0;
             recentCollectionCatches.length = 0;
             recentCapturedById.clear();
@@ -10229,7 +10261,11 @@ export function createHeadlessController(options = {}) {
         return {
             onFrame: (raw) => {
                 if (disposed || connectionMode !== 'browser-bridge' || activeBridge !== bridge) return;
-                handleMessage(raw);
+                try {
+                    handleMessage(raw);
+                } catch {
+                    // protege ipcOn contra frame malformado
+                }
             },
             onDetach: () => {
                 if (disposed || activeBridge !== bridge) return;

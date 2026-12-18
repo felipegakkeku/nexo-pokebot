@@ -8,12 +8,17 @@
     const params = new URLSearchParams(location.search);
     const POPOUT = params.get('popout') || '';
     const IC = (name, cls = '') => (window.nexoIcons ? window.nexoIcons.icon(name, cls) : '');
+    const isPlainObj = (v) => Boolean(v && typeof v === 'object' && !Array.isArray(v));
     const LS = {
         get(key, fallback) {
             try {
                 const raw = localStorage.getItem(key);
                 return raw == null ? fallback : JSON.parse(raw);
             } catch { return fallback; }
+        },
+        getObj(key, fallback = {}) {
+            const val = LS.get(key, fallback);
+            return isPlainObj(val) ? val : fallback;
         },
         set(key, value) {
             try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* ignore */ }
@@ -455,13 +460,12 @@
     ];
     const defaultEventFilter = ['catch', 'shiny', 'reward', 'alert'];
     const legacyEventFilter = LS.get('nexo.stageEvFilter', defaultEventFilter);
-    const savedEventFilters = LS.get('nexo.stageEvFilterByAccount', {});
+    const savedEventFilters = LS.getObj('nexo.stageEvFilterByAccount');
     const eventFilters = Object.fromEntries(ACCOUNTS.map((acc) => {
-        const saved = savedEventFilters?.[acc];
+        const saved = savedEventFilters[acc];
         return [acc, Array.isArray(saved) ? saved : Array.isArray(legacyEventFilter) ? legacyEventFilter : defaultEventFilter];
     }));
-    let stagePrefs = LS.get('nexo.stagePrefs', { hidden: [], swapped: false, stacked: false });
-    if (!stagePrefs || typeof stagePrefs !== 'object') stagePrefs = { hidden: [], swapped: false, stacked: false };
+    let stagePrefs = LS.getObj('nexo.stagePrefs', { hidden: [], swapped: false, stacked: false });
     if (!Array.isArray(stagePrefs.hidden)) stagePrefs.hidden = [];
     const MONITOR_SECTIONS = [
         ['poke', 'Pokémon'],
@@ -472,7 +476,7 @@
         ['drops', 'Drops'],
         ['pvp', 'Barra de PvP'],
     ];
-    const savedSections = LS.get('nexo.monitorSectionsByAccount', {});
+    const savedSections = LS.getObj('nexo.monitorSectionsByAccount');
     const sectionsByAccount = Object.fromEntries(ACCOUNTS.map((acc) => {
         const hidden = Array.isArray(savedSections?.[acc]) ? savedSections[acc] : stagePrefs.hidden;
         return [acc, MONITOR_SECTIONS.map(([id]) => id).filter((id) => hidden.includes(id))];
@@ -1323,7 +1327,7 @@
         hud.querySelector('[data-h="kills"] b').textContent = fmtCompact(m.kills);
         hud.querySelector('[data-h="shiny"] b').textContent = `${m.shiniesCaptured}/${m.shiniesSeen}`;
     }
-    let hudXY = LS.get('nexo.hudXY', { x: 0.5, y: 0 });
+    let hudXY = LS.getObj('nexo.hudXY', { x: 0.5, y: 0 });
     function placeFreeHud(hud, body) {
         const free = hudPos === 'free';
         hud.classList.toggle('free', free);
@@ -1431,7 +1435,7 @@
     const BELL_OFF_KEY = 'nexo.bellOff';
     const BELL_FEED_KEY = 'nexo.bellFeed';
     const BELL_FEED_MAX = 150;
-    let dismissed = LS.get(DISMISS_KEY, {});
+    let dismissed = LS.getObj(DISMISS_KEY);
     (function pruneDismissed() {
         const cut = Date.now() - 7 * 86_400_000;
         for (const [k, ts] of Object.entries(dismissed)) if (ts < cut) delete dismissed[k];
@@ -1905,7 +1909,7 @@
     function mountLogView(host, key, defaults = {}) {
         if (!host) return null;
         if (logViews.has(key)) return logViews.get(key);
-        const state = { filter: 'all', query: '', scope: 'acc', ...defaults, ...LS.get(`nexo.log.${key}`, {}) };
+        const state = { filter: 'all', query: '', scope: 'acc', ...defaults, ...LS.getObj(`nexo.log.${key}`) };
         host.innerHTML = `
           <div class="log-tools">
             <div class="log-chips" role="group" aria-label="Filtrar registro">${LOG_FILTERS.map(([f, label]) => `<button type="button" class="log-chip" data-f="${f}">${label}</button>`).join('')}</div>
@@ -2444,7 +2448,7 @@
     function renderLayoutSelect() {
         const sel = $('layoutSelect');
         if (!sel) return;
-        const layouts = LS.get(LAYOUTS_KEY, {});
+        const layouts = LS.getObj(LAYOUTS_KEY);
         const cur = sel.value;
         sel.innerHTML = `<option value="">${Object.keys(layouts).length ? 'Escolha um layout' : 'Nenhum layout salvo'}</option>`
             + Object.keys(layouts).sort().map((n) => `<option value="${esc(n)}">${escapeHtml(n)}</option>`).join('');
@@ -3071,7 +3075,7 @@
         ['error', 'Erros'],
     ];
     const AWAY_DEFAULT = { farm: true, shiny: true, market: true, drops: true, live: false, error: true };
-    const awayCats = () => ({ ...AWAY_DEFAULT, ...LS.get('nexo.awayCats', {}) });
+    const awayCats = () => ({ ...AWAY_DEFAULT, ...LS.getObj('nexo.awayCats') });
     const AWAY_MARKET_RE = /^(?:Sniper|Mercado|Consultor|Destino dos drops)\b/i;
     const AWAY_LIVE_RE = /^(?:Lives:|Twitch\b|Kick\b)|caixinha|ba[úu] \+\d+/i;
     function awayCatOf(e) {
@@ -3804,7 +3808,7 @@
         return { order, hidden };
     }
     const previousTiles = LS.get('nexo.sumTiles', null);
-    const savedTiles = LS.get('nexo.sumTilesByAccount', {});
+    const savedTiles = LS.getObj('nexo.sumTilesByAccount');
     const tilesByAccount = Object.fromEntries(ACCOUNTS.map((acc) => [acc, loadSumPrefs(savedTiles?.[acc] ?? previousTiles)]));
     const sumPrefsFor = (acc) => tilesByAccount[acc];
     let sumEditAccount = null;
@@ -4537,8 +4541,7 @@
     const RECORDS_KEY = 'nexo.records.v1';
     const streakTracker = {};
     function readRecordsMap() {
-        const raw = LS.get(RECORDS_KEY, {});
-        return raw && typeof raw === 'object' ? raw : {};
+        return LS.getObj(RECORDS_KEY);
     }
     function updateAllRecords() {
         const map = readRecordsMap();
@@ -4627,7 +4630,7 @@
     function renderCustomPresets() {
         const list = $('presetCustomList');
         if (!list) return;
-        const custom = LS.get(PRESETS_KEY, {});
+        const custom = LS.getObj(PRESETS_KEY);
         const names = Object.keys(custom).sort();
         const sig = names.join('|');
         if (list.dataset.sig === sig) return;
@@ -4653,7 +4656,7 @@
     };
     const legacyCards = LS.get('nexo.cards', null);
     const legacyPaneW = Number(LS.get('nexo.paneW', 0)) || 0;
-    const accountLayouts = LS.get('nexo.accountLayouts.v1', {}) || {};
+    const accountLayouts = LS.getObj('nexo.accountLayouts.v1');
     let cardState = accountLayouts[activeAccount]?.cards ?? legacyCards;
     function sanitizeCards() {
         if (!cardState || typeof cardState !== 'object') cardState = {};
@@ -5472,7 +5475,7 @@
         const saveNamed = () => {
             const name = $('layoutName').value.trim().slice(0, 32);
             if (!name) return;
-            const layouts = LS.get(LAYOUTS_KEY, {});
+            const layouts = LS.getObj(LAYOUTS_KEY);
             layouts[name] = currentLayout();
             LS.set(LAYOUTS_KEY, layouts);
             $('layoutNameRow').classList.add('hidden');
@@ -5482,13 +5485,13 @@
         $('btnLayoutNameOk')?.addEventListener('click', saveNamed);
         $('layoutName')?.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') saveNamed(); });
         $('layoutSelect')?.addEventListener('change', (ev) => {
-            const layouts = LS.get(LAYOUTS_KEY, {});
+            const layouts = LS.getObj(LAYOUTS_KEY);
             if (layouts[ev.target.value]) applyLayout(layouts[ev.target.value]);
         });
         $('btnLayoutDelete')?.addEventListener('click', async () => {
             const sel = $('layoutSelect');
             const name = sel.value;
-            if (!name || !LS.get(LAYOUTS_KEY, {})[name]) return;
+            if (!name || !LS.getObj(LAYOUTS_KEY)[name]) return;
             const accepted = await nexoConfirm({
                 title: 'Excluir layout',
                 message: `Excluir o layout "${name}"? Isso não pode ser desfeito.`,
@@ -5496,7 +5499,7 @@
                 danger: true,
             });
             if (!accepted) return;
-            const layouts = LS.get(LAYOUTS_KEY, {});
+            const layouts = LS.getObj(LAYOUTS_KEY);
             delete layouts[name];
             LS.set(LAYOUTS_KEY, layouts);
             renderLayoutSelect();
@@ -5576,7 +5579,7 @@
             const inp = $('presetCustomName');
             const name = String(inp?.value || '').trim().slice(0, 24);
             if (!name) return;
-            const custom = LS.get(PRESETS_KEY, {});
+            const custom = LS.getObj(PRESETS_KEY);
             custom[name] = readConfigForm();
             LS.set(PRESETS_KEY, custom);
             if (inp) inp.value = '';
@@ -5587,7 +5590,7 @@
             const applyBtn = ev.target.closest('button[data-custom-preset]');
             if (applyBtn) {
                 const name = applyBtn.dataset.customPreset;
-                const custom = LS.get(PRESETS_KEY, {});
+                const custom = LS.getObj(PRESETS_KEY);
                 if (custom[name]) void applyFarmPreset(name, custom[name]);
                 return;
             }
@@ -5601,7 +5604,7 @@
                     danger: true,
                 });
                 if (!accepted) return;
-                const custom = LS.get(PRESETS_KEY, {});
+                const custom = LS.getObj(PRESETS_KEY);
                 delete custom[name];
                 LS.set(PRESETS_KEY, custom);
                 renderCustomPresets();
