@@ -4,6 +4,13 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.35
+
+- **Baú da Kick automático**: a recompensa diária da Kick é resgatada sozinha, numa janela que não aparece, uma conta por vez. Se a Kick pedir verificação de segurança, o app avisa para resgatar à mão.
+- **Modo Eco mais leve com o app aberto**: depois de fechar os jogos pelo Modo Eco, o Hub desliga efeitos e animações, atualiza os dados a cada 5 s, fecha mini-HUD e janelas destacadas e não abre player de live. Tudo volta ao abrir um jogo.
+- **Lives uma por vez**: só uma janela de live assistindo de cada vez, para gastar menos memória.
+- **Correção**: o item Modo Eco da bandeja voltou a fechar os jogos embutidos.
+
 ## 1.0.34
 
 - **Visual simples de volta**: o modo Desligados voltou em Efeitos visuais. Agora são três: Ligados, Sem animações (fundos, cards e molduras parados) e Desligados (visual simples). Quem foi migrado na 1.0.33 pode escolher de novo.
