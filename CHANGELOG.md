@@ -4,6 +4,12 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.43
+
+- Corrigido o erro de inicialização com o Windows (aspas duplicadas em caminhos com espaços no Registro) com reparo automático no boot.
+- App Android (APK) + Push 4G/5G (`ntfy`): notificações no celular fora de casa enquanto o PC farma, pareamento seguro com confirmação via QR Code e inclusão do `nexo-pokebot-mobile.apk` na Release.
+- Desempenho e acessibilidade: telemetria diferencia painel vs log, ações do Hub preservam hashes `__h`, resumo da Grade atualiza in-place sem recriar DOM, animações 100% GPU, Mini-HUD sem interativo aninhado, Mobile Hub renderiza só a aba ativa e Sincronizar tudo pede confirmação no boot.
+
 ## 1.0.42
 
 - Conexão facilitada de Twitch e Kick para quem já está logado no navegador (botão direto com colagem inteligente para token, linha do DevTools, `document.cookie`, cURL ou JSON do Cookie-Editor, além de correção do login quando há perfil externo selecionado).
