@@ -4,6 +4,12 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.42
+
+- Conexão facilitada de Twitch e Kick para quem já está logado no navegador (botão direto com colagem inteligente para token, linha do DevTools, `document.cookie`, cURL ou JSON do Cookie-Editor, além de correção do login quando há perfil externo selecionado).
+- Blindagem do processo principal, WebSockets e runners headless contra frames malformados e exceções não tratadas em handlers IPC/WS e loops de batalha.
+- Proteção de leitura de storage (Hub UI, telemetria e lives) contra JSON corrompido e limpeza de missedShinies ao zerar a sessão.
+
 ## 1.0.41
 
 - Corrigido o erro "A JavaScript error occurred in the main process" (Cannot create property on number) ao arremessar bola depois de trocar de sessão ou de conta.

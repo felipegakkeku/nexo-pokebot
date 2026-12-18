@@ -1621,6 +1621,92 @@ function normalizeUrlCookie(raw) {
     }
 }
 
+function cleanLiveTokenValue(raw, prefixRe) {
+    let val = String(raw || '').trim().replace(/^["']|["']$/g, '').trim();
+    if (prefixRe) val = val.replace(prefixRe, '').trim().replace(/^["']|["']$/g, '').trim();
+    return val.replace(/;+$/, '').trim();
+}
+
+/**
+ * Extrai tokens de Twitch (auth-token, unique_id) e Kick (session_token) a partir de
+ * campos separados ou de qualquer formato colado do navegador (Cookie-Editor JSON,
+ * Copy as cURL/fetch, document.cookie, cabecalho Cookie, tabela do DevTools ou token cru).
+ * @param {object} [input] Objeto contendo `raw`, `twitchToken`, `twitchDeviceId`, `kickToken`.
+ * @returns {{ twitchToken: string, twitchDeviceId: string, kickToken: string }} Tokens normalizados.
+ */
+export function parseLiveTokensInput(input = {}) {
+    const src = input && typeof input === 'object' ? input : {};
+    let twitchToken = cleanLiveTokenValue(src.twitchToken, /^(?:auth-token|liveTwitchToken)\s*[:=]\s*/i);
+    let twitchDeviceId = cleanLiveTokenValue(src.twitchDeviceId, /^(?:unique_id|liveTwitchDeviceId)\s*[:=]\s*/i);
+    let kickToken = normalizeUrlCookie(cleanLiveTokenValue(src.kickToken, /^(?:session_token|liveKickToken)\s*[:=]\s*/i));
+
+    const raw = String(src.raw || '').trim();
+    if (raw) {
+        const assignIfEmpty = (tw, twDev, kk) => {
+            if (!twitchToken && tw) twitchToken = cleanLiveTokenValue(tw);
+            if (!twitchDeviceId && twDev) twitchDeviceId = cleanLiveTokenValue(twDev);
+            if (!kickToken && kk) kickToken = normalizeUrlCookie(cleanLiveTokenValue(kk));
+        };
+
+        let parsedJson = null;
+        if (raw.startsWith('[') || raw.startsWith('{')) {
+            try {
+                parsedJson = JSON.parse(raw);
+            } catch {
+                parsedJson = null;
+            }
+        }
+
+        if (Array.isArray(parsedJson)) {
+            let tw = '';
+            let twDev = '';
+            let kk = '';
+            for (const c of parsedJson) {
+                if (!c || typeof c !== 'object') continue;
+                const name = String(c.name || '').trim();
+                const val = String(c.value || '').trim();
+                const dom = String(c.domain || '').toLowerCase();
+                if (!val) continue;
+                if (name === 'auth-token' && (!dom || dom.includes('twitch'))) tw = val;
+                else if (name === 'unique_id' && (!dom || dom.includes('twitch'))) twDev = val;
+                else if (name === 'session_token' && (!dom || dom.includes('kick'))) kk = val;
+            }
+            assignIfEmpty(tw, twDev, kk);
+        } else if (parsedJson && typeof parsedJson === 'object') {
+            assignIfEmpty(
+                parsedJson.twitchToken || parsedJson['auth-token'] || parsedJson.authToken || parsedJson.liveTwitchToken || '',
+                parsedJson.twitchDeviceId || parsedJson.unique_id || parsedJson.liveTwitchDeviceId || '',
+                parsedJson.kickToken || parsedJson.session_token || parsedJson.liveKickToken || ''
+            );
+        }
+
+        if (!twitchToken || !twitchDeviceId || !kickToken) {
+            const twMatch = raw.match(/(?:^|[\s;'"])auth-token\s*=\s*([^;\s'"]+)/i);
+            const twDevMatch = raw.match(/(?:^|[\s;'"])unique_id\s*=\s*([^;\s'"]+)/i);
+            const kkMatch = raw.match(/(?:^|[\s;'"])session_token\s*=\s*([^;\s'"]+)/i);
+            assignIfEmpty(twMatch?.[1], twDevMatch?.[1], kkMatch?.[1]);
+        }
+
+        if (!twitchToken || !twitchDeviceId || !kickToken) {
+            const tsvTw = raw.match(/(?:^|\n)\s*auth-token\t+([^\t\r\n]+)/i);
+            const tsvTwDev = raw.match(/(?:^|\n)\s*unique_id\t+([^\t\r\n]+)/i);
+            const tsvKk = raw.match(/(?:^|\n)\s*session_token\t+([^\t\r\n]+)/i);
+            assignIfEmpty(tsvTw?.[1], tsvTwDev?.[1], tsvKk?.[1]);
+        }
+
+        if (!twitchToken && !kickToken) {
+            const bare = cleanLiveTokenValue(raw);
+            if (/^\d+(?:\||%7[cC])[A-Za-z0-9._-]{16,}$/.test(bare)) {
+                kickToken = normalizeUrlCookie(bare);
+            } else if (/^[A-Za-z0-9_-]{20,64}$/.test(bare)) {
+                twitchToken = bare;
+            }
+        }
+    }
+
+    return { twitchToken, twitchDeviceId, kickToken };
+}
+
 async function connectCdpClient(wsUrl, timeoutMs = 12_000) {
     const ws = new WebSocket(wsUrl);
     let nextId = 1;
@@ -7316,10 +7402,8 @@ export function createHeadlessController(options = {}) {
             : previousToken ? `No navegador, saia de ${clean} e entre na conta desejada.`
                 : `Abrindo ou sincronizando o login de ${clean}...`);
 
-        const useDirectLevelDbLogin = Boolean(activeExistingProfile) ||
-            (clean === 'pokeidle' && !hasCustomLoginLauncher);
-        const useCleanLiveLogin = !activeExistingProfile && !hasCustomLoginLauncher &&
-            (clean === 'twitch' || clean === 'kick');
+        const useDirectLevelDbLogin = clean === 'pokeidle' && (Boolean(activeExistingProfile) || !hasCustomLoginLauncher);
+        const useCleanLiveLogin = !hasCustomLoginLauncher && (clean === 'twitch' || clean === 'kick');
 
         if (interactive && activeExistingProfile && !config.browserProfile) {
             config = normalizeConfigPatch(config, { browserProfile: activeExistingProfile.id || activeExistingProfile.name });
@@ -7407,11 +7491,13 @@ export function createHeadlessController(options = {}) {
     };
 
     const importLiveTokens = (input = {}, { activate = true } = {}) => {
-        const rawTw = String(input.twitchToken || '').trim().replace(/^["']|["']$/g, '');
-        const rawTwDev = String(input.twitchDeviceId || '').trim().replace(/^["']|["']$/g, '');
-        const rawKk = normalizeUrlCookie(String(input.kickToken || '').trim().replace(/^["']|["']$/g, ''));
+        const {
+            twitchToken: rawTw,
+            twitchDeviceId: rawTwDev,
+            kickToken: rawKk,
+        } = parseLiveTokensInput(input);
         if (!rawTw && !rawKk) {
-            const message = 'Informe o cookie auth-token da Twitch e/ou session_token da Kick.';
+            const message = 'Nenhum token reconhecido. Cole o auth-token da Twitch, session_token da Kick, document.cookie, cURL ou JSON do Cookie-Editor.';
             pushLog('warn', message);
             return { ok: false, error: message };
         }
@@ -7423,7 +7509,7 @@ export function createHeadlessController(options = {}) {
         const labels = [rawTw ? 'Twitch' : '', rawKk ? 'Kick' : ''].filter(Boolean).join(' e ');
         pushLog('ok', `Token de ${labels} salvo!`);
         if (activate) liveBridge.runOnce({ force: true });
-        return { ok: true };
+        return { ok: true, twitch: Boolean(rawTw), kick: Boolean(rawKk) };
     };
 
     const openConnection = () => {

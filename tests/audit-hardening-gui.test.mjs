@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setSecretKeyProvider } from '../src/headless/secret-store.mjs';
-import { createHeadlessController } from '../src/headless/gui-server.mjs';
+import { createHeadlessController, parseLiveTokensInput } from '../src/headless/gui-server.mjs';
 
 setSecretKeyProvider(() => Buffer.alloc(32, 7));
 
@@ -181,6 +181,74 @@ test('onMessage do WebSocket resiste a frames malformados sem derrubar conexao',
             }),
         });
         assert.equal(controller.getSnapshot().stats.attacks, 1);
+    } finally {
+        controller.stop();
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('parseLiveTokensInput extrai Twitch e Kick de Cookie-Editor JSON, cURL, document.cookie, TSV e token cru', () => {
+    const fromJsonArr = parseLiveTokensInput({
+        raw: JSON.stringify([
+            { name: 'auth-token', value: 'tw_tok_json_1234567890', domain: '.twitch.tv' },
+            { name: 'unique_id', value: 'tw_dev_json_99', domain: '.twitch.tv' },
+            { name: 'session_token', value: '12345%7Ckick_json_token_abcdef123456', domain: '.kick.com' },
+        ]),
+    });
+    assert.equal(fromJsonArr.twitchToken, 'tw_tok_json_1234567890');
+    assert.equal(fromJsonArr.twitchDeviceId, 'tw_dev_json_99');
+    assert.equal(fromJsonArr.kickToken, '12345|kick_json_token_abcdef123456');
+
+    const fromCurl = parseLiveTokensInput({
+        raw: "curl 'https://gql.twitch.tv/gql' -H 'cookie: unique_id=dev_curl_1; auth-token=tw_curl_tok_9876543210; other=1'",
+    });
+    assert.equal(fromCurl.twitchToken, 'tw_curl_tok_9876543210');
+    assert.equal(fromCurl.twitchDeviceId, 'dev_curl_1');
+
+    const fromTsv = parseLiveTokensInput({
+        raw: 'session_token\t998877%7Ckick_tsv_secret_abcdef123456\t.kick.com\t/\n',
+    });
+    assert.equal(fromTsv.kickToken, '998877|kick_tsv_secret_abcdef123456');
+
+    const bareKick = parseLiveTokensInput({ raw: '445566|kick_bare_token_abcdef123456' });
+    assert.equal(bareKick.kickToken, '445566|kick_bare_token_abcdef123456');
+    assert.equal(bareKick.twitchToken, '');
+
+    const bareTwitch = parseLiveTokensInput({ raw: 'abcd1234efgh5678ijkl9012mnop34' });
+    assert.equal(bareTwitch.twitchToken, 'abcd1234efgh5678ijkl9012mnop34');
+    assert.equal(bareTwitch.kickToken, '');
+
+    const prefixedFields = parseLiveTokensInput({
+        twitchToken: 'auth-token=tw_prefixed_1234567890;',
+        kickToken: 'session_token=112233%7Ckk_prefixed_abcdef123456',
+    });
+    assert.equal(prefixedFields.twitchToken, 'tw_prefixed_1234567890');
+    assert.equal(prefixedFields.kickToken, '112233|kk_prefixed_abcdef123456');
+});
+
+test('startLogin(twitch) usa navegador limpo mesmo quando ha perfil externo selecionado', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pokebot-audit-gui-'));
+    const launches = [];
+    const controller = makeTestController(dir, {
+        browserProfile: 'chrome:Profile 1',
+        browserProfiles: [{ id: 'chrome:Profile 1', name: 'Profile 1', levelDb: join(dir, 'ldb'), exe: 'mock-chrome.exe' }],
+        browserLauncher: async (_exe, profileDir, urls, existingProfile, opts) => {
+            launches.push({ profileDir, urls, existingProfile, opts });
+            return { ok: true };
+        },
+        cookieReader: async () => ({ twitchToken: 'tw_clean_ext_123456', twitchDeviceId: 'dev_1', kickToken: '' }),
+    });
+    try {
+        const started = controller.startLogin('twitch', { interactive: true });
+        assert.equal(started, true);
+        for (let i = 0; i < 40; i++) {
+            await new Promise((r) => setTimeout(r, 25));
+            if (controller.getSnapshot().lives?.hasTwitchToken) break;
+        }
+        assert.equal(launches.length, 1);
+        assert.equal(launches[0].existingProfile, null);
+        assert.equal(launches[0].opts.waitForExit, true);
+        assert.equal(controller.getSnapshot().lives.hasTwitchToken, true);
     } finally {
         controller.stop();
         rmSync(dir, { recursive: true, force: true });

@@ -9172,18 +9172,47 @@ function wireEvents() {
         setText($('importLiveStatus'), '');
     });
     $('btnImportLiveCancel').addEventListener('click', () => $('importLiveBox').classList.add('hidden'));
-    $('btnImportLiveSubmit').addEventListener('click', async () => {
-        const twitchToken = $('importTwTok').value.trim();
-        const kickToken = $('importKkTok').value.trim();
+    const submitLiveTokens = async ({ raw = '', twitchToken = '', kickToken = '' } = {}) => {
         const acc = configAccount();
-        const res = await runConnectionAction('import-live-tokens', { twitchToken, kickToken }, acc);
+        const res = await runConnectionAction('import-live-tokens', { raw, twitchToken, kickToken }, acc);
         if (configAccount() !== acc) return;
         if (res?.ok) {
+            if ($('importLiveUniversal')) $('importLiveUniversal').value = '';
             $('importTwTok').value = '';
             $('importKkTok').value = '';
             $('importLiveBox').classList.add('hidden');
+            const connected = [res.twitch ? 'Twitch' : '', res.kick ? 'Kick' : ''].filter(Boolean).join(' e ') || 'Lives';
+            showToast({ kind: 'ok', title: connected, text: `${connected} conectada com sucesso.`, account: acc });
         } else {
             setText($('importLiveStatus'), res?.error || 'Tokens inválidos.');
+        }
+    };
+    $('btnImportLiveSubmit').addEventListener('click', () => {
+        void submitLiveTokens({
+            raw: $('importLiveUniversal')?.value.trim() || '',
+            twitchToken: $('importTwTok').value.trim(),
+            kickToken: $('importKkTok').value.trim(),
+        });
+    });
+    $('btnCopyTwitchCmd')?.addEventListener('click', async () => {
+        try {
+            await navigator.clipboard.writeText('copy(document.cookie)');
+            setText($('importLiveStatus'), 'Comando copiado! Na aba da Twitch, aperte F12 > Console, cole e dê Enter; depois clique em Colar e conectar.');
+        } catch {
+            setText($('importLiveStatus'), 'Não foi possível copiar. No Console da Twitch, digite: copy(document.cookie)');
+        }
+    });
+    $('btnImportLivePaste')?.addEventListener('click', async () => {
+        try {
+            const clip = (await navigator.clipboard.readText())?.trim() || '';
+            if (!clip) {
+                setText($('importLiveStatus'), 'Área de transferência vazia. Copie o token ou o cookie no navegador primeiro.');
+                return;
+            }
+            if ($('importLiveUniversal')) $('importLiveUniversal').value = clip;
+            await submitLiveTokens({ raw: clip });
+        } catch {
+            setText($('importLiveStatus'), 'Não foi possível ler a área de transferência. Cole manualmente no campo abaixo e clique em Salvar tokens.');
         }
     });
 

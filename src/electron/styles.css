@@ -698,6 +698,27 @@ select:focus, input:focus, textarea:focus {
 .inline-dialog textarea, .inline-dialog input {
   font-family: var(--font-mono);
 }
+.live-import-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.live-import-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 6px;
+}
+.live-manual-fields {
+  margin-top: 8px;
+}
+.live-manual-fields summary {
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.live-manual-fields summary:hover { color: var(--text); }
 
 .log-box {
   background: var(--bg-deep);

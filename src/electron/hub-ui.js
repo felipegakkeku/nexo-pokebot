@@ -3356,7 +3356,9 @@
 
     function resetConnectionImports() {
         for (const id of ['importLiveBox', 'importSessBox']) $(id).classList.add('hidden');
-        for (const id of ['importTwTok', 'importKkTok', 'importSessInput']) $(id).value = '';
+        for (const id of ['importLiveUniversal', 'importTwTok', 'importKkTok', 'importSessInput']) {
+            if ($(id)) $(id).value = '';
+        }
     }
 
     function openSettings(section = 'automation', account = activeAccount, trigger = document.activeElement) {
