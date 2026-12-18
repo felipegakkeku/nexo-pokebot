@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Nexo PokeBot</string>
+    <string name="push_channel_name">Alertas de Farm (4G/5G)</string>
+    <string name="push_service_channel_name">Monitoramento Remoto</string>
+    <string name="farm_service_channel_name">Farm Autonomo Local</string>
+    <string name="battery_exempt_btn">Permitir 2o plano</string>
+</resources>

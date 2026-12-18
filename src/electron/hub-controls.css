@@ -244,7 +244,7 @@ body:not(.organizing-cards):not(.is-popout) .card-tools > :not(.card-dense, [dat
   .card-tool, .filter-pill, .pill-chk, .st-act, .log-scope
 ) {
   transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease,
-    box-shadow 140ms ease, transform 100ms ease;
+    transform 100ms ease;
 }
 .app-shell :is(button, select, input, textarea, summary, [role="button"], [role="tab"]):focus-visible {
   outline: 2px solid color-mix(in srgb, var(--accent-hi) 88%, white);
@@ -277,7 +277,7 @@ body:not(.organizing-cards):not(.is-popout) .card-tools > :not(.card-dense, [dat
 }
 .app-shell details > summary {
   border-radius: var(--r-sm);
-  transition: color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+  transition: color 140ms ease, background-color 140ms ease;
 }
 .app-shell details > summary:hover { color: var(--text-strong); }
 .app-shell .card-tools .card-tool[data-card-act="collapse"] {

@@ -148,11 +148,13 @@
                 <span class="mh-val mh-gold ${gold < 0 ? 'neg' : ''}" title="Lucro por hora">${fmtSigned(gold)}</span>
                 <span class="mh-val shiny" title="Shinies capturados">${m.shiniesCaptured ? `★${m.shiniesCaptured}` : ''}</span>`
                 : `<span class="mh-status-pill ${cls}" title="${esc(label)}">${esc(label)}</span>`;
-            rows.push(`<li class="mh-row ${cls}${running ? '' : ' is-idle'}" data-acc="${acc}" data-acc-color="${esc(accColor)}" role="button" tabindex="0" aria-label="Mostrar Conta ${acc} no Hub" title="${esc(tipParts.join('\n'))}">
-                <span class="mh-num" data-acc-color="${esc(accColor)}">${acc}</span>
-                ${poke && spUrl ? `<img class="mh-sprite" alt="" src="${spUrl}" data-sprite-dex="${dex}" data-sprite-shiny="${poke.shiny ? '1' : '0'}" />` : '<span class="mh-sprite"></span>'}
-                <span class="mh-main"><span class="mh-nick-row"><span class="mh-nick">${esc(nick)}</span>${warns.length > 0 ? `<span class="mh-warn${hasDanger ? ' danger' : ''}" title="${esc(warnTitles || 'Avisos da conta')}">!</span>` : ''}</span>
-                  <span class="mh-hp"><i class="${hpCls}" style="width:${hp}%"></i></span></span>
+            rows.push(`<li class="mh-row ${cls}${running ? '' : ' is-idle'}" data-acc="${acc}" data-acc-color="${esc(accColor)}" title="${esc(tipParts.join('\n'))}">
+                <button type="button" class="mh-focus-btn" data-mh-focus="${acc}" aria-label="Mostrar Conta ${acc} no Hub">
+                    <span class="mh-num" data-acc-color="${esc(accColor)}">${acc}</span>
+                    ${poke && spUrl ? `<img class="mh-sprite" alt="" src="${spUrl}" data-sprite-dex="${dex}" data-sprite-shiny="${poke.shiny ? '1' : '0'}" />` : '<span class="mh-sprite"></span>'}
+                    <span class="mh-main"><span class="mh-nick-row"><span class="mh-nick">${esc(nick)}</span>${warns.length > 0 ? `<span class="mh-warn${hasDanger ? ' danger' : ''}" title="${esc(warnTitles || 'Avisos da conta')}">!</span>` : ''}</span>
+                      <span class="mh-hp"><i class="${hpCls}" style="width:${hp}%"></i></span></span>
+                </button>
                 ${metricsHtml}
                 ${actBtn}
             </li>`);
@@ -160,15 +162,17 @@
         const html = rows.join('') || '<li class="mh-empty">Nenhuma conta ativa</li>';
         const list = $('mhList');
         if (list.dataset.sig !== html) {
-            // Reescrever a lista derruba o foco do teclado: guarda a linha (e o botão) em foco e devolve depois.
+            // Reescrever a lista derruba o foco do teclado: guarda o botão em foco da conta e devolve depois.
             const focused = document.activeElement;
             const focusRow = focused && list.contains(focused) ? focused.closest('.mh-row') : null;
-            const focusAct = focused?.dataset?.mhAct || '';
+            const focusSel = focused?.closest?.('[data-mh-act]')
+                ? '[data-mh-act]'
+                : (focused?.closest?.('.mh-focus-btn') ? '.mh-focus-btn' : '');
             list.dataset.sig = html;
             list.innerHTML = html;
-            if (focusRow) {
+            if (focusRow && focusSel) {
                 const next = list.querySelector('.mh-row[data-acc="' + focusRow.dataset.acc + '"]');
-                const target = (focusAct && next?.querySelector('[data-mh-act]')) || next;
+                const target = next?.querySelector(focusSel);
                 target?.focus({ preventScroll: true });
             }
         }
@@ -206,16 +210,26 @@
             }
             return;
         }
+        const focusBtn = ev.target.closest('.mh-focus-btn');
+        if (focusBtn) {
+            ev.stopPropagation();
+            const row = focusBtn.closest('.mh-row');
+            const acc = Number(focusBtn.dataset.mhFocus || row?.dataset.acc);
+            if (acc) void window.pokeHub.showMain(acc);
+            return;
+        }
         const row = ev.target.closest('.mh-row');
         if (row) void window.pokeHub.showMain(Number(row.dataset.acc));
     });
-    // Teclado: a linha inteira é um botão; Enter e Espaço fazem o mesmo que o clique (os botões internos têm o próprio teclado).
+    // Teclado: o botão interno .mh-focus-btn recebe foco e aciona a visualização da conta no Hub.
     $('mhList').addEventListener('keydown', (ev) => {
         if (ev.key !== 'Enter' && ev.key !== ' ' && ev.key !== 'Spacebar') return;
-        const row = ev.target.closest?.('.mh-row');
-        if (!row || ev.target !== row) return;
+        const focusBtn = ev.target.closest?.('.mh-focus-btn');
+        if (!focusBtn) return;
         ev.preventDefault();
-        void window.pokeHub.showMain(Number(row.dataset.acc));
+        const row = focusBtn.closest('.mh-row');
+        const acc = Number(focusBtn.dataset.mhFocus || row?.dataset.acc);
+        if (acc) void window.pokeHub.showMain(acc);
     });
     $('mhCompact')?.addEventListener('click', () => {
         applyCompactMode(!document.body.classList.contains('mh-compact'));

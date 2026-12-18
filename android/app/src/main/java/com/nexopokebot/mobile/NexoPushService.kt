@@ -1,0 +1,176 @@
+package com.nexopokebot.mobile
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+
+class NexoPushService : Service() {
+
+    companion object {
+        private const val SERVICE_NOTIFICATION_ID = 2001
+        private const val DEFAULT_NTFY_SERVER = "https://ntfy.sh"
+    }
+
+    private val running = AtomicBoolean(false)
+    private val alertCounter = AtomicInteger(3000)
+    private var workerThread: Thread? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val notification = buildServiceNotification("Monitorando alertas 4G/5G...")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                SERVICE_NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            )
+        } else {
+            startForeground(SERVICE_NOTIFICATION_ID, notification)
+        }
+
+        if (running.compareAndSet(false, true)) {
+            workerThread = Thread(::listenLoop, "NexoPushStream").apply { start() }
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        running.set(false)
+        workerThread?.interrupt()
+        workerThread = null
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun listenLoop() {
+        val prefs = getSharedPreferences(MainActivity.PREFS_NAME, MODE_PRIVATE)
+        var backoffMs = 2000L
+
+        while (running.get()) {
+            val topic = prefs.getString(MainActivity.KEY_PUSH_TOPIC, null)?.trim()
+            val server = (prefs.getString(MainActivity.KEY_NTFY_SERVER, DEFAULT_NTFY_SERVER)
+                ?: DEFAULT_NTFY_SERVER).trimEnd('/')
+
+            if (topic.isNullOrEmpty()) {
+                try {
+                    Thread.sleep(5000L)
+                } catch (_: InterruptedException) {
+                    break
+                }
+                continue
+            }
+
+            var conn: HttpURLConnection? = null
+            try {
+                val url = URL("$server/$topic/json")
+                conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 15000
+                    readTimeout = 90000
+                    setRequestProperty("Accept", "application/x-ndjson")
+                }
+
+                if (conn.responseCode in 200..299) {
+                    backoffMs = 2000L
+                    BufferedReader(InputStreamReader(conn.inputStream)).use { reader ->
+                        var line: String?
+                        while (running.get()) {
+                            line = reader.readLine() ?: break
+                            if (line!!.isNotBlank()) {
+                                handleNtfyLine(line!!)
+                            }
+                        }
+                    }
+                }
+            } catch (_: InterruptedException) {
+                break
+            } catch (_: Exception) {
+                // Reconnect with exponential backoff on 4G/5G drops
+            } finally {
+                conn?.disconnect()
+            }
+
+            if (!running.get()) break
+            try {
+                Thread.sleep(backoffMs)
+            } catch (_: InterruptedException) {
+                break
+            }
+            backoffMs = (backoffMs * 2).coerceAtMost(30000L)
+        }
+    }
+
+    private fun handleNtfyLine(rawJson: String) {
+        try {
+            val json = JSONObject(rawJson)
+            if (json.optString("event") != "message") return
+
+            val title = json.optString("title", "Nexo PokeBot")
+            val message = json.optString("message", "")
+            val priority = json.optInt("priority", 3)
+
+            if (message.isNotBlank()) {
+                postAlertNotification(title, message, priority)
+            }
+        } catch (_: Exception) {
+            // Ignore malformed keepalive or partial lines
+        }
+    }
+
+    private fun postAlertNotification(title: String, message: String, priority: Int) {
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        val openAppIntent = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val compatPriority = when {
+            priority >= 4 -> NotificationCompat.PRIORITY_HIGH
+            priority <= 2 -> NotificationCompat.PRIORITY_LOW
+            else -> NotificationCompat.PRIORITY_DEFAULT
+        }
+
+        val notif = NotificationCompat.Builder(this, MainActivity.CHANNEL_ALERTS)
+            .setSmallIcon(android.R.drawable.stat_notify_more)
+            .setContentTitle(title)
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setPriority(compatPriority)
+            .setAutoCancel(true)
+            .setContentIntent(openAppIntent)
+            .build()
+
+        manager.notify(alertCounter.incrementAndGet(), notif)
+    }
+
+    private fun buildServiceNotification(text: String): Notification {
+        val openAppIntent = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(this, MainActivity.CHANNEL_PUSH_SERVICE)
+            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText(text)
+            .setOngoing(true)
+            .setContentIntent(openAppIntent)
+            .build()
+    }
+}

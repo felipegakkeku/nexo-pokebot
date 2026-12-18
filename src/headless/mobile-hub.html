@@ -1492,6 +1492,7 @@
         deviceName: '',
         activeAccount: clampAccount(safeLsGet(ACTIVE_ACC_KEY, '1')),
         activeTab: validateTab(safeLsGet(ACTIVE_TAB_KEY, 'geral')),
+        dirtyTabs: new Set(),
         accounts: {},
         accountsSummary: null,
         peer: null,
@@ -1932,6 +1933,9 @@
         document.querySelectorAll('.nav-btn').forEach((btn) => {
           btn.classList.toggle('active', btn.dataset.tab === next);
         });
+        if (state.dirtyTabs.has(next)) {
+          renderTab(next, getActiveSnapshot());
+        }
         if (next === 'sync' && state.role === 'mobile') {
           void refreshPeerStatus();
         }
@@ -2428,15 +2432,30 @@
         }
       }
 
+      const ALL_TABS = ['geral', 'automacao', 'eventos', 'sync'];
+
+      function renderTab(tab, snap = getActiveSnapshot()) {
+        if (tab === 'geral') renderGeralTab(snap);
+        else if (tab === 'automacao') renderAutomacaoTab(snap);
+        else if (tab === 'eventos') renderEventosTab(snap);
+        else if (tab === 'sync') renderSyncTab();
+        state.dirtyTabs.delete(tab);
+      }
+
       function renderAll() {
         renderHeader();
         renderAccountSwitcher();
         const snap = getActiveSnapshot();
         renderQuickBar(snap);
-        renderGeralTab(snap);
-        renderAutomacaoTab(snap);
-        renderEventosTab(snap);
-        renderSyncTab();
+        renderAlerts(snap);
+        const active = validateTab(state.activeTab);
+        for (const tab of ALL_TABS) {
+          if (tab === active) {
+            renderTab(tab, snap);
+          } else {
+            state.dirtyTabs.add(tab);
+          }
+        }
       }
 
       function renderSyncIndicator() {
@@ -2602,8 +2621,6 @@
       }
 
       function renderGeralTab(snap) {
-        renderAlerts(snap);
-
         const t = snap?.trainer || {};
         const pk = snap?.activePokemon || null;
         const gi = snap?.gameIntel || {};

@@ -30,34 +30,42 @@ async function mountMiniHud(t, accents = { 1: 'rosa', 2: 'violeta' }) {
     return { window, shown };
 }
 
-test('mini-HUD: linhas são botões de teclado e levam a cor da conta', async (t) => {
+test('mini-HUD: linhas sem role="button" e foco via .mh-focus-btn com cor da conta', async (t) => {
     const { window, shown } = await mountMiniHud(t);
     const rows = [...window.document.querySelectorAll('.mh-row')];
     assert.equal(rows.length, 2);
     assert.deepEqual(rows.map((row) => row.dataset.accColor), ['rosa', 'violeta']);
     for (const row of rows) {
-        assert.equal(row.getAttribute('role'), 'button');
-        assert.equal(row.tabIndex, 0);
-        assert.match(row.getAttribute('aria-label'), /^Mostrar Conta \d no Hub$/);
+        assert.equal(row.getAttribute('role'), null);
+        assert.equal(row.getAttribute('tabindex'), null);
+        const focusBtn = row.querySelector('.mh-focus-btn');
+        assert.ok(focusBtn, 'linha deve conter .mh-focus-btn');
+        assert.equal(focusBtn.tagName, 'BUTTON');
+        assert.equal(focusBtn.getAttribute('type'), 'button');
+        assert.match(focusBtn.getAttribute('aria-label'), /^Mostrar Conta \d no Hub$/);
     }
     const press = (el, key) => el.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
-    press(rows[0], 'Enter');
-    press(rows[1], ' ');
-    press(rows[1], 'a');
+    const focusBtn0 = rows[0].querySelector('.mh-focus-btn');
+    const focusBtn1 = rows[1].querySelector('.mh-focus-btn');
+    press(focusBtn0, 'Enter');
+    press(focusBtn1, ' ');
+    press(focusBtn1, 'a');
     assert.deepEqual(shown, [1, 2]);
     // Enter dentro do botão de ação não abre o Hub: o botão tem a própria ação.
     press(rows[0].querySelector('[data-mh-act]'), 'Enter');
     assert.deepEqual(shown, [1, 2]);
+    // Clique em .mh-focus-btn aciona showMain uma única vez, e clique na linha (mouse) também funciona.
+    focusBtn0.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
     rows[1].dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-    assert.deepEqual(shown, [1, 2, 2]);
+    assert.deepEqual(shown, [1, 2, 1, 2]);
 });
 
 test('mini-HUD: a atualização periódica não derruba o foco do teclado', async (t) => {
     const { window } = await mountMiniHud(t);
-    const row = window.document.querySelector('.mh-row[data-acc="2"]');
-    row.focus();
-    assert.equal(window.document.activeElement, row);
+    const focusBtn = window.document.querySelector('.mh-row[data-acc="2"] .mh-focus-btn');
+    focusBtn.focus();
+    assert.equal(window.document.activeElement, focusBtn);
     await setTimeout(2300);
-    assert.equal(window.document.activeElement?.dataset?.acc, '2');
-    assert.ok(window.document.activeElement.classList.contains('mh-row'));
+    assert.ok(window.document.activeElement?.classList.contains('mh-focus-btn'));
+    assert.equal(window.document.activeElement?.closest('.mh-row')?.dataset?.acc, '2');
 });

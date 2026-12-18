@@ -817,7 +817,7 @@
     inset 0 -1px 0 rgb(0 0 0 / .35),
     inset 1px 0 0 color-mix(in srgb, var(--hc, var(--frame-tint)) 14%, transparent),
     inset -1px 0 0 rgb(0 0 0 / .22);
-  transition: border-color .14s ease, box-shadow .14s ease;
+  transition: border-color .14s ease;
 }
 :root:not([data-fx="off"]) :is(.sl-hero, .sl-kpi, .sl-col, .sl-side, .wv-sum-poke, .sum-tile, .monitor-events, .bm-plat, .hero, .pcard-stats > div):hover {
   border-color: color-mix(in srgb, var(--hc, var(--frame-tint)) 56%, var(--border-hi));
