@@ -151,9 +151,7 @@
       position: sticky;
       top: 0;
       z-index: 30;
-      background: rgba(5, 6, 7, 0.92);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
+      background: rgba(5, 6, 7, 0.97);
       border-bottom: 1px solid var(--border);
       padding: calc(10px + var(--safe-top)) 12px 10px;
       display: flex;
@@ -213,8 +211,8 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      min-height: 32px;
-      padding: 0 10px;
+      min-height: 44px;
+      padding: 0 12px;
       border-radius: 999px;
       border: 1px solid var(--border);
       background: var(--card);
@@ -350,9 +348,11 @@
 
     .btn:active { transform: scale(0.98); }
     .btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
-    .btn.sm { min-height: 38px; padding: 6px 11px; font-size: 12px; border-radius: 9px; }
-    .btn.primary { background: #0284c7; border-color: #0ea5e9; color: #fff; }
-    .btn.success { background: #059669; border-color: #10b981; color: #fff; }
+    .btn.sm { min-height: 44px; padding: 6px 11px; font-size: 12px; border-radius: 9px; }
+    .btn.primary { background: #0369a1; border-color: #0ea5e9; color: #fff; }
+    .btn.success { background: #047857; border-color: #10b981; color: #fff; }
+    /* Foco visível para teclado/leitor de tela (o outline: none dos campos apagava o anel). */
+    :is(button, a, select, input, textarea, [tabindex]):focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
     .btn.warn { background: #b45309; border-color: #d97706; color: #fff; }
     .btn.danger { background: #b91c1c; border-color: #ef4444; color: #fff; }
     .btn.violet { background: #7e22ce; border-color: #9333ea; color: #fff; }
@@ -366,7 +366,7 @@
       border: 1px solid var(--border);
       background: var(--bg-elev);
       color: var(--text);
-      font-size: 15px;
+      font-size: 16px; /* abaixo de 16px o Safari do iPhone dá zoom ao focar */
       outline: none;
     }
 
@@ -533,8 +533,8 @@
     .alert-pill.good { background: var(--green-soft); border-color: rgba(16, 185, 129, 0.4); color: #a7f3d0; }
 
     .alert-x {
-      min-width: 32px;
-      min-height: 32px;
+      min-width: 44px;
+      min-height: 44px;
       border: 0;
       border-radius: 8px;
       background: rgba(0, 0, 0, 0.25);
@@ -658,7 +658,7 @@
     }
 
     .kpi-card .lbl {
-      font-size: 10px;
+      font-size: 11px;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.4px;
@@ -739,7 +739,7 @@
     }
 
     .preset-chip {
-      min-height: 40px;
+      min-height: 44px;
       padding: 6px 12px;
       border-radius: 999px;
       border: 1px solid var(--border);
@@ -758,7 +758,7 @@
     }
 
     .seg-btn {
-      min-height: 42px;
+      min-height: 44px;
       padding: 6px 8px;
       border-radius: 10px;
       border: 1px solid var(--border);
@@ -850,6 +850,8 @@
       background: #fff;
     }
 
+    .switch input:focus-visible + .slider { outline: 2px solid #38bdf8; outline-offset: 2px; }
+
     .actions-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -899,9 +901,7 @@
       right: 0;
       bottom: 0;
       z-index: 40;
-      background: rgba(11, 12, 12, 0.96);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
+      background: rgba(11, 12, 12, 0.98);
       border-top: 1px solid var(--border);
       padding: 6px 8px calc(6px + var(--safe-bottom));
       display: grid;
@@ -1786,6 +1786,11 @@
       function startPolling() {
         stopPolling();
         const loop = async () => {
+          // Aba em segundo plano no celular: não busca nem redesenha, só reagenda. Volta na hora pelo visibilitychange.
+          if (document.hidden) {
+            state.pollTimer = setTimeout(loop, 2200);
+            return;
+          }
           if (!state.pollInFlight) {
             try {
               await fetchSnapshotsOnce();
@@ -1826,8 +1831,15 @@
           }
           state.pollTimer = setTimeout(loop, 2200);
         };
+        state.pollLoop = loop;
         state.pollTimer = setTimeout(loop, 2200);
       }
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden || !state.pollTimer || !state.pollLoop) return;
+        clearTimeout(state.pollTimer);
+        state.pollTimer = setTimeout(state.pollLoop, 0);
+      });
 
       async function fetchSnapshotsOnce() {
         state.pollInFlight = true;

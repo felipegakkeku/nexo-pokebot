@@ -4,6 +4,16 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+- **Fila /hunt e Otimizar mapa**: o pedido de rota acha o nome exato antes do parecido (Route 1 não cai mais na Route 10), o benchmark escolhe a área segura que ganhou e a troca de área marca a otimização, sem repetir à toa.
+- **Compra automática mais prudente**: respeita a reserva mínima de ouro, para de comprar ao chegar nela e espera 2 min quando a compra não confirma, em vez de insistir.
+- **Radar RMT**: regra por nome casa a palavra inteira ("Mew" não pega "Mewtwo") e a compra automática dispara uma vez por anúncio.
+- **Captura e nível**: leitura de nível aceita Nv, Lv, Nível e Level; a captura não fica travada quando a janela está oculta e um aviso leve não bloqueia o arremesso.
+- **Decisões do motor**: venda, evolução e montagem de equipe descontam a taxa e o custo da pedra e usam o tipo do Pokémon certo; pedra que não existe na mochila não é dada como disponível.
+- **App do celular**: corpo inválido não derruba o servidor, PIN muda sozinho depois de muitas tentativas erradas, Gerar novo PIN desconecta os celulares pareados, link de configuração vale uma vez e há limite de sessões ativas.
+- **Segurança do Hub**: as telas do Hub não navegam para fora do app, o jogo embutido só navega no PokeIdle e nas páginas de login, as permissões do navegador ficam fechadas e o Hub só aceita comandos das próprias janelas.
+- **Mais leve com a janela oculta**: mini-HUD, verificação de jogo travado, animações infinitas e o app do celular pausam quando não estão visíveis; o brilho que percorre a moldura ficou mais barato de desenhar e a grade compacta recalcula o layout uma vez só.
+- **Acessibilidade**: contador de alertas e botões do celular com contraste AA, foco visível no app do celular, alvos de toque de 44 px e campos de 16 px (sem zoom no iPhone), ícones de Grade e Resumo das contas diferentes entre si.
+
 ## 1.0.35
 
 - **Baú da Kick automático**: a recompensa diária da Kick é resgatada sozinha, numa janela que não aparece, uma conta por vez. Se a Kick pedir verificação de segurança, o app avisa para resgatar à mão.
