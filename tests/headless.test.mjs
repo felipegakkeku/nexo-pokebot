@@ -3081,6 +3081,11 @@ test('updater: semver, selecao de ZIP, checkForUpdate, script seguro e staging d
             assert.ok(psText.includes('.pokebot-update-backup'));
             assert.ok(psText.includes('^\\.pokebot-|^\\.git|^\\.env'));
             assert.doesNotMatch(psText, /robocopy\s+\$stageRoot\s+\$appDir\s+\/MIR/i);
+            // Rollback: guarda a versão atual ANTES de copiar a nova e marca o período de teste para o launcher
+            const rbAt = psText.indexOf('.pokebot-rollback');
+            assert.ok(rbAt > 0 && rbAt < psText.indexOf('# 3. Atualiza'));
+            assert.ok(psText.includes('probation.json'));
+            assert.match(psText, /foreach \(\$sub in @\("src", "assets", "dist", "node_modules\\electron\\dist"\)\)/);
         } finally {
             rmSync(staged.tempRoot, { recursive: true, force: true });
         }
