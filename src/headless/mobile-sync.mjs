@@ -542,11 +542,19 @@ function readJsonBody(req, maxBytes = 2 * 1024 * 1024) {
                 resolveBody({});
                 return;
             }
+            let parsed;
             try {
-                resolveBody(JSON.parse(raw));
+                parsed = JSON.parse(raw);
             } catch {
                 rejectBody(new Error('JSON invalido no corpo da requisicao.'));
+                return;
             }
+            // Só objeto: "null", número ou lista quebravam body.pin/body.account e derrubavam o processo
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                rejectBody(new Error('O corpo da requisicao deve ser um objeto JSON.'));
+                return;
+            }
+            resolveBody(parsed);
         });
         req.on('error', (err) => {
             if (settled) return;
@@ -783,6 +791,27 @@ export async function createMobileSyncServer({
     };
 
     const rateLimits = new Map();
+    // Falhas de PIN somadas de todos os IPs: depois de PIN_GLOBAL_MAX_FAILURES o PIN é trocado,
+    // para que muitas conexões em paralelo não testem o espaço de 6 dígitos.
+    let pinGlobalFailures = 0;
+    const PIN_GLOBAL_MAX_FAILURES = 30;
+    const MAX_ACTIVE_TOKENS = 64;
+    const issueToken = (label, now = Date.now()) => {
+        const token = generateBearerToken();
+        activeTokens.set(token, { createdAt: now, label });
+        // Limita o Map (cada /s/<code> válido cria um token): descarta os mais antigos, nunca o local
+        if (activeTokens.size > MAX_ACTIVE_TOKENS) {
+            for (const key of activeTokens.keys()) {
+                if (activeTokens.size <= MAX_ACTIVE_TOKENS) break;
+                if (key !== localLoopbackToken) activeTokens.delete(key);
+            }
+        }
+        return token;
+    };
+    const lockStatus = (clientIp, now = Date.now()) => {
+        const cur = rateLimits.get(clientIp);
+        return cur && now < cur.lockedUntil ? cur.lockedUntil : 0;
+    };
 
     const readSavedPeer = () => {
         try {
@@ -901,8 +930,14 @@ export async function createMobileSyncServer({
         };
     };
 
-    const regenerateCredentials = () => {
+    // Gerar novo PIN também derruba os aparelhos pareados (menos o token local do próprio Hub):
+    // antes o PIN mudava, mas quem já tinha token continuava com acesso total.
+    const regenerateCredentials = ({ revokeTokens = true } = {}) => {
         const now = Date.now();
+        if (revokeTokens) {
+            for (const key of [...activeTokens.keys()]) if (key !== localLoopbackToken) activeTokens.delete(key);
+        }
+        pinGlobalFailures = 0;
         credentials.pin = generatePin();
         credentials.pairCode = generatePairCode();
         credentials.pairCodeExpiresAt = now + PAIR_CODE_TTL_MS;
@@ -911,7 +946,16 @@ export async function createMobileSyncServer({
         return getPairingInfo();
     };
 
-    const server = createServer(async (req, res) => {
+    const server = createServer((req, res) => {
+        handleRequest(req, res).catch((err) => {
+            // Exceção num handler não pode derrubar o daemon (não há unhandledRejection no processo)
+            log(`[mobile-sync] erro em ${req.method} ${req.url}: ${err?.message || err}`);
+            if (!res.headersSent) sendJson(res, 500, { ok: false, error: 'Erro interno.' });
+            else res.destroy();
+        });
+    });
+
+    const handleRequest = async (req, res) => {
         const reqUrl = new URL(req.url || '/', 'http://localhost');
         const urlPath = reqUrl.pathname;
 
@@ -1002,11 +1046,10 @@ export async function createMobileSyncServer({
 
             rateLimits.delete(clientIp);
             const info = getPairingInfo();
-            const token = generateBearerToken();
-            activeTokens.set(token, {
-                createdAt: now,
-                label: 'termux-lan-installer',
-            });
+            // Uso único: o comando com o código fica visível na tela e no histórico do Termux
+            credentials.setupCode = generateSetupCode();
+            credentials.setupCodeExpiresAt = now + SETUP_CODE_TTL_MS;
+            const token = issueToken('termux-lan-installer', now);
             const script = buildTermuxLanInstallScript({
                 origin: resolveRequestOrigin(req, info.lanUrl),
                 token,
@@ -1100,6 +1143,18 @@ export async function createMobileSyncServer({
                 return;
             }
 
+            // Confere o bloqueio de novo: requisições abertas antes do bloqueio chegavam aqui em paralelo
+            const lockedUntil = lockStatus(clientIp);
+            if (lockedUntil) {
+                sendJson(res, 429, {
+                    ok: false,
+                    locked: true,
+                    retryAfterSec: Math.max(1, Math.ceil((lockedUntil - Date.now()) / 1000)),
+                    error: 'Muitas tentativas invalidas. Aguarde 60 segundos.',
+                });
+                return;
+            }
+
             const offeredPin = typeof body.pin === 'string' || typeof body.pin === 'number'
                 ? String(body.pin).trim()
                 : '';
@@ -1115,6 +1170,11 @@ export async function createMobileSyncServer({
                     entry.lockedUntil = now + RATE_LIMIT_LOCK_MS;
                 }
                 rateLimits.set(clientIp, entry);
+                if (offeredPin && ++pinGlobalFailures >= PIN_GLOBAL_MAX_FAILURES) {
+                    credentials.pin = generatePin();
+                    pinGlobalFailures = 0;
+                    log('[mobile-sync] Muitas tentativas de PIN: um PIN novo foi gerado.');
+                }
                 sendJson(res, 401, {
                     ok: false,
                     error: offeredCode && now > credentials.pairCodeExpiresAt
@@ -1129,11 +1189,11 @@ export async function createMobileSyncServer({
                 credentials.pairCode = generatePairCode();
                 credentials.pairCodeExpiresAt = now + PAIR_CODE_TTL_MS;
             }
-            const token = generateBearerToken();
-            activeTokens.set(token, {
-                createdAt: now,
-                label: typeof body.label === 'string' && body.label.trim() ? body.label.trim().slice(0, 64) : 'paired-device',
-            });
+            pinGlobalFailures = 0;
+            const token = issueToken(
+                typeof body.label === 'string' && body.label.trim() ? body.label.trim().slice(0, 64) : 'paired-device',
+                now
+            );
             sendJson(res, 200, {
                 ok: true,
                 token,
@@ -1512,6 +1572,8 @@ export async function createMobileSyncServer({
             const accounts = Array.isArray(body.accounts) && body.accounts.length ? body.accounts.map(Number) : DEFAULT_ACCOUNTS;
 
             const pausedLocal = handoff ? await pauseActiveAccounts(accounts) : [];
+            // Envio falhou (PC desligado, rede caiu): as contas daqui voltam a farmar em vez de ficarem paradas
+            const resumeLocal = () => pausedLocal.filter((acc) => resolveController(resolveMap(), acc)?.reconnect?.() === true);
             const bundle = exportSyncBundle(resolveMap(), { source: role, accounts });
 
             try {
@@ -1534,6 +1596,8 @@ export async function createMobileSyncServer({
                     sendJson(res, 502, {
                         ok: false,
                         error: inData?.error || 'Falha ao enviar sessoes para o dispositivo pareado.',
+                        pausedLocal,
+                        resumedLocal: resumeLocal(),
                     });
                     return;
                 }
@@ -1555,13 +1619,14 @@ export async function createMobileSyncServer({
                     ok: false,
                     error: `Erro de rede ao enviar para o PC: ${err?.message || err}`,
                     pausedLocal,
+                    resumedLocal: resumeLocal(),
                 });
             }
             return;
         }
 
         sendJson(res, 404, { ok: false, error: 'Rota nao encontrada.' });
-    });
+    };
 
     await new Promise((resolveListen, rejectListen) => {
         server.once('error', rejectListen);

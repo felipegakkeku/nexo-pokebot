@@ -17,6 +17,16 @@ const SEL_LOCAL = {
     gemaImg: 'img[src*="moeda-gema"]',
 };
 
+// "mew" casa "Mew" e "Mew Shiny", mas não "Mewtwo": a regra tem de aparecer como palavra(s) inteira(s)
+export const nameMatchesRule = (normName, ruleName) => {
+    const needle = normalizeText(ruleName);
+    if (!needle) return false;
+    const esc = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(^|[^a-z0-9])${esc}($|[^a-z0-9])`).test(normName);
+};
+
+const MAX_RADAR_KEYS = 600;
+
 export const parseRmtPriceEl = (priceEl) => {
     if (!priceEl) return null;
     const isGems =
@@ -38,6 +48,8 @@ const scan = (ctx) => {
     if (!corpo || !dom.isVisible(corpo)) return;
 
     const hits = [];
+    // Chaves de anúncios já vistos: limpa em sessões longas para o Set não crescer para sempre
+    if (state.radarNotifiedKeys.size > MAX_RADAR_KEYS) state.radarNotifiedKeys.clear();
 
     corpo.querySelectorAll(SEL_LOCAL.card).forEach((card) => {
         if (!dom.isVisible(card)) return;
@@ -47,7 +59,7 @@ const scan = (ctx) => {
 
         const normName = normalizeText(nameText);
         for (const rule of CONFIG.radar.alerts) {
-            if (!normName.includes(normalizeText(rule.nome))) continue;
+            if (!nameMatchesRule(normName, rule.nome)) continue;
             if (rule.moeda !== 'todas' && rule.moeda !== priceInfo.currency) continue;
             if (priceInfo.value > rule.maxPreco) continue;
 
@@ -63,13 +75,18 @@ const scan = (ctx) => {
                 state.lastActionNote = `RMT! ${nameText} por ${priceInfo.value.toLocaleString('pt-BR')} ${priceInfo.currency}`;
             }
 
-            if (rule.autoComprar) {
+            // Uma tentativa de compra por anúncio (nome+preço+moeda): antes clicava a cada tick de 1,8 s
+            // enquanto o card estivesse visível, e de novo para cada regra que casasse.
+            const buyKey = `buy_${hitKey}`;
+            if (rule.autoComprar && !state.radarNotifiedKeys.has(buyKey)) {
                 const buyBtn = card.querySelector(SEL_LOCAL.cardComprar);
                 if (buyBtn && dom.isInteractable(buyBtn) && !buyBtn.classList.contains('cm-retido')) {
+                    state.radarNotifiedKeys.add(buyKey);
                     buyBtn.click();
                     state.lastActionNote = `Compra RMT: ${nameText}`;
                 }
             }
+            break; // uma regra por card
         }
     });
 
@@ -86,7 +103,7 @@ const scan = (ctx) => {
             if (!priceInfo) continue;
 
             for (const rule of CONFIG.radar.alerts) {
-                if (!normName.includes(normalizeText(rule.nome))) continue;
+                if (!nameMatchesRule(normName, rule.nome)) continue;
                 if (rule.moeda !== 'todas' && rule.moeda !== priceInfo.currency) continue;
                 if (priceInfo.value > rule.maxPreco) continue;
 

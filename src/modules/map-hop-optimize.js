@@ -194,8 +194,14 @@ export const otimizarRegiao = async (ctx, options = {}) => {
                 }))
             );
 
-            const winner = ranked[0];
-            await travelToMarkerMeta(ctx, winner.markerMeta);
+            // Área insegura só vence se nenhuma segura foi medida (evita o ping-pong de 3 min com sessionIsDangerous)
+            const safe = ranked.filter((r) => r.segura);
+            const winner = (safe.length ? safe : ranked)[0];
+            const travelled = await travelToMarkerMeta(ctx, winner.markerMeta);
+            if (travelled === false) {
+                state.lastActionNote = `Falha ao ir para ${winner.regiao}`;
+                return null;
+            }
             state.session = createSession(ctx, dom.getCurrentHunt(), dom.getActivePokemon(), winner.markerMeta);
             state.lastActionNote = `Melhor (${modo}): ${winner.regiao}`;
             return winner;
@@ -206,6 +212,11 @@ export const otimizarRegiao = async (ctx, options = {}) => {
 
 // Troca de área pela fila /hunt (se houver) ou pelo benchmark
 const changeArea = async (ctx) => {
+    // Marca a troca aqui (e não só em otimizarRegiao): sem isso, a fila /hunt trocava de área a cada checagem
+    // depois de o treinador subir levelStep níveis, porque lastOptimize* nunca andava.
+    ctx.state.lastOptimizeAt = Date.now();
+    const lv = ctx.dom.getTrainerHeaderInfo().level;
+    if (lv !== null) ctx.state.lastOptimizedTrainerLevel = lv;
     if (ctx.state.huntQueue.length > 0) {
         await irProximaHuntGuia(ctx, false);
     } else {

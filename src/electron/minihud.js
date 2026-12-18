@@ -95,7 +95,9 @@
 
     async function tick() {
         let snaps = {};
-        try { snaps = await window.pokeHub.getAllSnapshots(); } catch { return; }
+        if (document.visibilityState === 'hidden') return; // só janela realmente escondida (jsdom e prerender seguem desenhando)
+        // maxAgeMs reaproveita o snapshot que o Hub já montou neste intervalo em vez de forçar outro completo
+        try { snaps = await window.pokeHub.getAllSnapshots({ maxAgeMs: 2000 }); } catch { return; }
         const rows = [];
         let totalXp = 0;
         let totalGold = 0;

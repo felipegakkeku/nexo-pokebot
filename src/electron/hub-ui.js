@@ -4855,18 +4855,25 @@
         compactFrame = requestAnimationFrame(() => {
             compactFrame = 0;
             const observed = new Set();
-            for (const panel of document.querySelectorAll('.pane-scroll > .tab-panel, .dock-col-body > .tab-panel, .dock-extra-cards')) {
-                observed.add(panel);
+            // Em fases (lê tudo, escreve tudo): intercalar getComputedStyle/offsetHeight com escrita forçava um layout por card.
+            // Com align-items: start a altura do card só depende do conteúdo e da largura da coluna, então ler em lote dá o mesmo valor.
+            const panels = [...document.querySelectorAll('.pane-scroll > .tab-panel, .dock-col-body > .tab-panel, .dock-extra-cards')];
+            const compactFlags = panels.map((panel) => {
                 const style = getComputedStyle(panel);
-                const compact = style.display === 'grid' && style.gridTemplateColumns.split(' ').filter((size) => parseFloat(size) > 0).length > 1;
-                panel.toggleAttribute('data-compact-cards', compact);
-                if (!compact) continue;
+                return style.display === 'grid' && style.gridTemplateColumns.split(' ').filter((size) => parseFloat(size) > 0).length > 1;
+            });
+            panels.forEach((panel, i) => { observed.add(panel); panel.toggleAttribute('data-compact-cards', compactFlags[i]); });
+            const pending = [];
+            panels.forEach((panel, i) => {
+                if (!compactFlags[i]) return;
                 for (const card of panel.children) {
                     observed.add(card);
-                    if (!card.offsetHeight) continue;
-                    const rows = String(Math.ceil((card.offsetHeight + 10) / 2));
-                    if (card.style.getPropertyValue('--compact-rows') !== rows) card.style.setProperty('--compact-rows', rows);
+                    const h = card.offsetHeight;
+                    if (h) pending.push([card, String(Math.ceil((h + 10) / 2))]);
                 }
+            });
+            for (const [card, rows] of pending) {
+                if (card.style.getPropertyValue('--compact-rows') !== rows) card.style.setProperty('--compact-rows', rows);
             }
             for (const node of compactObserved) if (!observed.has(node)) { compactObserver.unobserve(node); compactObserved.delete(node); }
             for (const node of observed) if (!compactObserved.has(node)) { compactObserver.observe(node); compactObserved.add(node); }

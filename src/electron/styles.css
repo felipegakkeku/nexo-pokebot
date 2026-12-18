@@ -1122,7 +1122,7 @@ select:focus, input:focus, textarea:focus {
   padding: 2px 4px;
   border-radius: var(--r-sm);
   cursor: pointer;
-  opacity: 0.55;
+  opacity: 0.85;
 }
 .drop-hide-btn:hover {
   opacity: 1;
@@ -1740,7 +1740,7 @@ body:has(#activityDock) .toast-stack.pos-top-center {
   font-size: var(--fs-lg);
   line-height: 1;
   cursor: pointer;
-  opacity: 0.55;
+  opacity: 0.85;
   transition: opacity var(--t-fast) ease, background var(--t-fast) ease, color var(--t-fast) ease;
 }
 .toast-item:hover .toast-close,
@@ -1788,6 +1788,7 @@ body:has(#activityDock) .toast-stack.pos-top-center {
   image-rendering: pixelated;
   filter: drop-shadow(0 0 7px color-mix(in srgb, var(--shiny) 55%, transparent));
   animation: toast-float 2.4s ease-in-out infinite;
+  animation-play-state: var(--fx-play, running);
 }
 .toast-card-art .sparkle {
   position: absolute;
@@ -1795,6 +1796,7 @@ body:has(#activityDock) .toast-stack.pos-top-center {
   color: var(--shiny-text);
   text-shadow: 0 0 6px color-mix(in srgb, var(--shiny) 90%, transparent);
   animation: toast-twinkle 1.8s ease-in-out infinite;
+  animation-play-state: var(--fx-play, running);
   pointer-events: none;
 }
 .toast-card-art .sparkle.s1 { top: 6px; left: 8px; }
@@ -2172,12 +2174,13 @@ body:has(#activityDock) .toast-stack.pos-top-center {
 .acc-audio:hover { background: color-mix(in srgb, var(--muted) 16%, transparent); color: var(--text); }
 .acc-audio.is-muted { color: var(--err-text); }
 .acc-audio:not(.is-muted) { color: var(--green-hi); }
-.acc-audio.is-playing { animation: audio-pulse 1.4s ease-in-out infinite; }
+.acc-audio.is-playing { animation: audio-pulse 1.4s ease-in-out infinite; animation-play-state: var(--fx-play, running); }
 .btn.slot-audio { display: inline-flex; align-items: center; gap: 4px; }
 .btn.slot-audio[hidden] { display: none; }
 .btn.slot-audio.is-muted { color: var(--err-text); border-color: color-mix(in srgb, var(--red) 40%, transparent); }
 .btn.slot-audio:not(.is-muted) { color: var(--ok-text); border-color: color-mix(in srgb, var(--green) 45%, transparent); background: color-mix(in srgb, var(--green) 10%, transparent); }
-.btn.slot-audio.is-playing svg { animation: audio-pulse 1.4s ease-in-out infinite; }
+.btn.slot-audio.is-playing svg { animation: audio-pulse 1.4s ease-in-out infinite; animation-play-state: var(--fx-play, running); }
+@media (prefers-reduced-motion: reduce) { .acc-audio.is-playing, .btn.slot-audio.is-playing svg, .top-icon.has-alerts .ico { animation: none; } }
 @keyframes audio-pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.45; }
@@ -2427,7 +2430,7 @@ body:has(#activityDock) .toast-stack.pos-top-center {
   color: var(--muted);
   white-space: nowrap;
 }
-.watch-chip.watching { color: var(--purple-text); border-color: color-mix(in srgb, var(--purple) 50%, transparent); background: color-mix(in srgb, var(--purple) 14%, transparent); animation: audio-pulse 1.6s ease-in-out infinite; }
+.watch-chip.watching { color: var(--purple-text); border-color: color-mix(in srgb, var(--purple) 50%, transparent); background: color-mix(in srgb, var(--purple) 14%, transparent); animation: audio-pulse 1.6s ease-in-out infinite; animation-play-state: var(--fx-play, running); }
 .watch-chip.ok { color: var(--ok-text); border-color: color-mix(in srgb, var(--green) 45%, transparent); background: color-mix(in srgb, var(--green) 12%, transparent); }
 .watch-chip.warn { color: var(--warn-text); border-color: color-mix(in srgb, var(--amber) 45%, transparent); background: color-mix(in srgb, var(--amber) 12%, transparent); }
 .watch-chip.follow { color: var(--pink); border-color: color-mix(in srgb, var(--pink) 40%, transparent); background: color-mix(in srgb, var(--pink) 10%, transparent); }
@@ -2726,13 +2729,13 @@ kbd {
 .bell-wrap, .more-wrap { position: relative; display: inline-flex; }
 .top-icon.has-alerts { color: var(--warn-text); border-color: color-mix(in srgb, var(--amber) 45%, transparent); }
 .top-icon.has-alerts.danger { color: var(--err-text); border-color: color-mix(in srgb, var(--red) 55%, transparent); }
-.top-icon.has-alerts .ico { animation: bell-ring 3.2s ease-in-out infinite; transform-origin: 50% 10%; }
+.top-icon.has-alerts .ico { animation: bell-ring 3.2s ease-in-out infinite; animation-play-state: var(--fx-play, running); transform-origin: 50% 10%; }
 .bell-count {
   position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px;
   border-radius: var(--r-pill); background: var(--amber); color: var(--ink-on-gold);
   font-size: var(--fs-xs); font-weight: 700; line-height: 16px; text-align: center; box-shadow: 0 0 0 2px var(--bg-elev);
 }
-.top-icon.danger .bell-count { background: var(--red); color: var(--on-accent); }
+.top-icon.danger .bell-count { background: #b91c1c; color: var(--on-accent); } /* #ef4444 com branco dava 3,8:1; #b91c1c passa de 6:1 */
 @keyframes bell-ring { 0%, 86%, 100% { transform: rotate(0); } 89% { transform: rotate(14deg); } 93% { transform: rotate(-12deg); } 96% { transform: rotate(6deg); } }
 .btn.eco-btn { color: var(--ok-text); border-color: color-mix(in srgb, var(--green) 40%, transparent); background: color-mix(in srgb, var(--green) 10%, transparent); }
 .btn.eco-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--green) 20%, transparent); }
@@ -7309,10 +7312,9 @@ body.is-popout .monitor-display,
     border-radius: 999px;
     pointer-events: none;
     background: linear-gradient(90deg, transparent 0 8%, color-mix(in srgb, var(--fxa) 78%, transparent) 24%, var(--fxa) 56%, color-mix(in srgb, white 78%, var(--fxa)) 80%, transparent);
-    box-shadow: 0 0 12px 2px var(--fxa), 0 0 22px 3px color-mix(in srgb, var(--fxa) 68%, transparent);
+    box-shadow: 0 0 10px 2px color-mix(in srgb, var(--fxa) 80%, transparent);
     offset-path: inset(2px round 2px);
     offset-rotate: auto;
-    will-change: offset-distance;
     animation: frame-sweep 6.5s linear infinite;
     animation-play-state: var(--fx-play, running);
     opacity: .96;
@@ -7321,13 +7323,12 @@ body.is-popout .monitor-display,
     width: 200px;
     height: 4px;
     background: linear-gradient(90deg, transparent 0 6%, color-mix(in srgb, var(--fxa) 88%, transparent) 22%, var(--fxa) 54%, color-mix(in srgb, white 88%, var(--fxa)) 78%, transparent);
-    box-shadow: 0 0 14px 3px var(--fxa), 0 0 26px 4px color-mix(in srgb, var(--fxa) 76%, transparent);
+    box-shadow: 0 0 12px 3px var(--fxa);
     opacity: 1;
   }
   :root[data-fx="on"]:not([data-fx-idle]) :is(.wv-slot.slot-active, .pcard.active)[data-acc-color]::before {
     z-index: 29;
-    will-change: opacity;
-    animation: frame-active-pulse 3.2s ease-in-out infinite;
+    animation: frame-active-pulse 3.2s steps(8, end) infinite;
     animation-play-state: var(--fx-play, running);
   }
   :root[data-fx="on"]:not([data-fx-idle])[data-theme="oled"] :is(.workspace:is(.mode-grid, .mode-split) .wv-slot, .panels-grid .pcard)[data-acc-color]::after {
@@ -7837,7 +7838,7 @@ body.is-popout .monitor-display,
 /* Eventos: dados do Pokémon coloridos */
 .ev-text b { font-weight: 700; }
 .ev-text .ev-gold { color: var(--ev-gold); }
-.ev-text .ev-pot { display: inline-block; line-height: 1.15; vertical-align: 1px; padding: 0 4px; border: 1px solid currentColor; border-radius: 2px; font-size: .88em; }
+.ev-text .ev-pot { display: inline-block; line-height: 1.15; vertical-align: 1px; padding: 0 4px; border: 1px solid currentColor; border-radius: 2px; font-size: var(--fs-2xs, .88em); }
 .ev-text .ev-p1 { color: var(--ev-pot-1); } .ev-text .ev-p2 { color: var(--ev-pot-2); } .ev-text .ev-p3 { color: var(--ev-pot-3); }
 .ev-text .ev-p4 { color: var(--ev-pot-4); } .ev-text .ev-p5, .ev-text .ev-p6 { color: var(--ev-pot-5); }
 .ev-text .ev-iv.top { color: var(--ev-iv-top); } .ev-text .ev-iv.hi { color: var(--ev-iv-hi); }

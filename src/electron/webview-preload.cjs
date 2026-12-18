@@ -554,8 +554,11 @@ window.addEventListener('DOMContentLoaded', injectMainWorldHook, { once: true })
 
 let sentAlive = false;
 
+const GAME_ORIGIN = 'https://pokeidle.io';
 window.addEventListener('message', (ev) => {
     if (ev.source !== window || !ev.data || typeof ev.data !== 'object') return;
+    // Só a página do jogo fala com o Hub: outra origem não injeta sessão, frames nem resultado de /hunt
+    if (window.location.origin !== GAME_ORIGIN || ev.origin !== GAME_ORIGIN) return;
     if (ev.data.__pbHub === 'ws-frame' && typeof ev.data.data === 'string') {
         ipcRenderer.send('hub:webview-direct-ws-frame', ev.data.data);
         if (!sentAlive) {

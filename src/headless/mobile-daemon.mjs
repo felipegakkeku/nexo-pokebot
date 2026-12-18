@@ -96,6 +96,22 @@ export async function pullFromSavedPeerOnBoot({ controllersMap, dataRoot, pauseP
         if (imported.ok) {
             log(`[Nexo PokeBot Mobile] Sessoes sincronizadas do PC: contas [${imported.imported.join(', ') || 'nenhuma'}].`);
         }
+        // A conta que não subiu aqui foi pausada no PC: pede para o PC retomar, senão fica parada dos dois lados
+        if (pausePc !== false) {
+            const failed = new Set((imported.errors || []).map((entry) => entry.account));
+            for (const acc of data.pausedAccounts || []) {
+                if (!failed.has(acc)) continue;
+                try {
+                    await fetch(`${String(peer.url).replace(/\/+$/, '')}/api/action`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${peer.token}` },
+                        body: JSON.stringify({ account: acc, action: 'reconnect' }),
+                        signal: AbortSignal.timeout(3000),
+                    });
+                    log(`[Nexo PokeBot Mobile] Conta ${acc} retomada no PC (falhou aqui).`);
+                } catch { /* PC já fora do alcance: a conta aparece como pausada no resultado */ }
+            }
+        }
         return imported;
     } catch (err) {
         const msg = err?.message || String(err);

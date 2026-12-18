@@ -451,7 +451,9 @@ export function advisePokemons({
         const marketNetOrb = market?.currency === 'orb' ? marketNet : null;
         const nowValue = Math.max(depot, marketNetGold || 0);
         const finalGain = finalMarket?.currency === 'gold' && finalMarket.confidence !== 'baixa'
-            ? finalMarket.price - (best?.stoneCostKnown ? best.stoneCost : 0) : null;
+            ? netOf(finalMarket.price) - (best?.stoneCostKnown ? best.stoneCost : 0) : null;
+        // Mesma base (líquido) dos dois lados: nowValue já desconta taxa e diária do anúncio
+        const evolveNet = evolveGain ? netOf(evolveGain.price) - (evolveGain.stone || 0) : null;
         const maxNota = Math.max(best?.nota ?? -1, nota ?? -1);
         const maxNotaRef = best?.nota != null && best.nota >= (nota ?? -1) ? best : null;
         const reachesMarket = maxNota >= MERCADO_POKEMON_MIN.nota - 1e-9;
@@ -494,7 +496,7 @@ export function advisePokemons({
             action = 'guardar';
             const pedraTxt = best.stoneCostKnown && best.stoneCost ? ` (já tirando ~${fmt(best.stoneCost)} de pedras)` : '';
             reason = `Evoluído até ${best.name} (Nv ${fmt(best.level)}) vende ~${fmt(finalMarket.price)} gold${pedraTxt}; hoje vale ~${fmt(nowValue)}.`;
-        } else if (evolveGain && evolveGain.price - (evolveGain.stone || 0) > nowValue * 1.2) {
+        } else if (evolveGain && evolveNet > nowValue * 1.2) {
             action = 'evoluir';
             const pedraTxt = evolveGain.stone ? ` menos ~${fmt(evolveGain.stone)} da ${evolveGain.stoneName || 'pedra'}` : '';
             reason = `Evoluído para ${evolveGain.name} sai por ~${fmt(evolveGain.price)} gold (${evolveGain.n} vendas)${pedraTxt}. Do jeito que está vale ~${fmt(nowValue)}.`;

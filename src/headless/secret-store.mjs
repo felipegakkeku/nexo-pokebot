@@ -105,7 +105,9 @@ function loadOrCreateDpapiKey() {
         if (err?.code !== 'EEXIST') throw err;
         // outro processo criou a chave no mesmo instante: usa a dele
         const meta = JSON.parse(readFileSync(file, 'utf8'));
-        return Buffer.from(dpapi('unprotect', meta.key), 'base64');
+        const raced = Buffer.from(dpapi('unprotect', meta.key), 'base64');
+        if (raced.length !== KEY_BYTES) throw new Error('chave mestra com tamanho inesperado');
+        return raced;
     }
 }
 
@@ -127,7 +129,9 @@ async function loadOrCreateDpapiKeyAsync() {
     } catch (err) {
         if (err?.code !== 'EEXIST') throw err;
         const meta = JSON.parse(readFileSync(file, 'utf8'));
-        return Buffer.from(await dpapiAsync('unprotect', meta.key), 'base64');
+        const raced = Buffer.from(await dpapiAsync('unprotect', meta.key), 'base64');
+        if (raced.length !== KEY_BYTES) throw new Error('chave mestra com tamanho inesperado');
+        return raced;
     }
 }
 

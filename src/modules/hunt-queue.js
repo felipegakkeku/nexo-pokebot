@@ -32,7 +32,11 @@ export const findQueueMatch = (entry, candidates) => {
     if (entry.markerMeta) return entry.markerMeta;
     const needle = normalizeText(entry.regionName || entry.name);
     if (!needle) return null;
-    const byName = candidates.filter((c) => {
+    // Igualdade exata primeiro: "route 10" não pode cair em "route 1" pela busca parcial
+    const exact = candidates.filter(
+        (c) => normalizeText(c.regionName) === needle || normalizeText(c.title) === needle
+    );
+    const byName = exact.length ? exact : candidates.filter((c) => {
         const region = normalizeText(c.regionName);
         const title = normalizeText(c.title);
         return (

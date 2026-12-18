@@ -17,6 +17,16 @@ export const parseNumber = (text) => {
     return Number.isNaN(n) ? null : n;
 };
 
+// Nível de um texto ("Porygon2 Nv 30", "Lv.12 · 3/10"): o número depois de Nv/Lv/Nível, senão o primeiro
+// número solto. parseNumber junta todos os dígitos e serve para valores ("1.234.567"), não para nível.
+export const parseLevel = (text) => {
+    const raw = String(text ?? '');
+    const m = raw.match(/(?:\bnv|\blvl?|\bn[ií]vel|\blevel)\.?\s*(\d+)/i) || raw.match(/\d+/);
+    if (!m) return null;
+    const n = parseInt(m[1] ?? m[0], 10);
+    return Number.isNaN(n) ? null : n;
+};
+
 export const parseSignedNumber = (text) => {
     const raw = (text || '').trim();
     const negative = raw.startsWith('-') || raw.startsWith('−');

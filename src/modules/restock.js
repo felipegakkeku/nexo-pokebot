@@ -92,10 +92,23 @@ const switchMarketCategory = async ({ CONFIG, dom, sleep, randomDelay }, categor
     }
 };
 
+const RESTOCK_BACKOFF_MS = 120000;
+
 export const smartRestock = async (ctx, { force = false } = {}) => {
     const { CONFIG, state, dom, sleep, randomDelay, withModalLock } = ctx;
     ensureNativeAutomations(ctx);
     if (!CONFIG.restock.enabled && !force) return;
+    // Depois de uma compra que não confirmou (sem gold, Market fora), espera antes de abrir o Market de novo:
+    // sem isso, processCaidos chamava a cada mutação e o tick de 15 s repetia a compra contra o servidor.
+    if (!force && Date.now() < (state.restockBackoffUntil || 0)) return;
+    // Não fura a reserva de gold: só compra se houver gold acima de minGoldReserve (quando o gold é legível)
+    const gold = dom.getTrainerHeaderInfo?.().gold;
+    const reserve = Number(CONFIG.restock.minGoldReserve) || 0;
+    if (!force && gold !== null && gold !== undefined && gold <= reserve) {
+        state.lastActionNote = 'Restock adiado: gold na reserva mínima';
+        state.restockBackoffUntil = Date.now() + RESTOCK_BACKOFF_MS;
+        return;
+    }
 
     const ballTier = dom.getTargetBallTier();
     const inv = dom.getInventorySnapshot();
@@ -183,7 +196,12 @@ export const smartRestock = async (ctx, { force = false } = {}) => {
                             return val !== null && countBefore !== null && val > countBefore ? val : null;
                         }, CONFIG.restock.buyConfirmTimeoutMs, 100);
 
-                        if (countAfter === null) break;
+                        if (countAfter === null) {
+                            state.restockBackoffUntil = Date.now() + RESTOCK_BACKOFF_MS;
+                            break;
+                        }
+                        const goldNow = dom.getTrainerHeaderInfo?.().gold;
+                        if (!force && goldNow !== null && goldNow !== undefined && goldNow <= reserve) break;
                         state.lastActionNote = `${item.itemName}: ${countAfter}`;
                         await sleep(randomDelay(160, 280));
                     }
