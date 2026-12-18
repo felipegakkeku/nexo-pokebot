@@ -128,6 +128,33 @@ function verifyPendingUpdateMarker() {
 }
 verifyPendingUpdateMarker();
 
+// Sinal de boot para o launcher (Nexo PokeBot.exe): 'ready' quando o Electron sobe, 'hub' quando o Hub
+// já fala com o main. Depois de um update, a versão nova só fica se der o 'hub'; senão o launcher volta
+// para a versão anterior guardada em .pokebot-rollback (a 1.0.36 fechava no boot e ninguém se recuperava).
+const BOOT_SIGNAL_PATH = join(ROOT, '.pokebot-boot-ok.json');
+const ROLLBACK_NOTICE_PATH = join(ROOT, '.pokebot-update-rolledback.json');
+let bootSignalStage = '';
+function writeBootSignal(stage) {
+    if (bootSignalStage === 'hub' || bootSignalStage === stage) return;
+    bootSignalStage = stage;
+    try {
+        writeFileSync(BOOT_SIGNAL_PATH, JSON.stringify({ stage, version: installedVersion, pid: process.pid, at: Date.now() }));
+    } catch { /* o launcher só espera; sem o arquivo ele decide pelo tempo */ }
+}
+
+function readRollbackNotice() {
+    if (!existsSync(ROLLBACK_NOTICE_PATH)) return;
+    let notice = null;
+    try { notice = JSON.parse(readFileSync(ROLLBACK_NOTICE_PATH, 'utf8')); } catch { notice = null; }
+    try { rmSync(ROLLBACK_NOTICE_PATH, { force: true }); } catch { /* ignore */ }
+    const target = String(notice?.to || '').trim();
+    if (!target || Date.now() - Number(notice?.at || 0) > 7 * 24 * 3600 * 1000) return;
+    updateState.failedTarget = target;
+    updateState.status = 'error';
+    updateState.error = `A v${target} não abriu neste computador e foi desfeita sozinha. Você continua na v${installedVersion}; a correção chega pelo aviso de atualização.`;
+}
+readRollbackNotice();
+
 function broadcastUpdateState() {
     if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('hub:update-state', updateState);
@@ -3018,6 +3045,7 @@ function registerIpcHandlers() {
             console.warn(`[Nexo PokeBot] IPC ${channel} recusado de ${String(event.senderFrame?.url || '?').slice(0, 80)}`);
             return undefined;
         }
+        if (bootSignalStage !== 'hub') writeBootSignal('hub');
         return fn(event, ...args);
     };
     const ipcHandle = (channel, fn) => ipcMain.handle(channel, guardIpc(channel, fn));
@@ -3668,6 +3696,7 @@ registerWebviewSecurity();
 registerIpcHandlers();
 
 app.whenReady().then(async () => {
+    writeBootSignal('ready');
     // Fica igual ao main antes de abrir as contas (assim ninguém cai no meio do farm).
     if (await bootMainSync()) return;
     await warmMasterKeyAsync();
