@@ -1816,10 +1816,10 @@ test('Desempenho elimina duplicações de bolas/capturas/abates e só mostra bol
     assert.doesNotMatch(element('#eUptimeSub').textContent, /capturas|abates/i);
     assert.match(element('#eUptimeSub').textContent, /^desde \d{2}:\d{2}$/);
 
-    // 2) Com ballsThrown === kills e XP treinador === XP pokemon: sem "52 bolas" nem duplicata de XP/h
+    // 2) Com ballsThrown === kills: sem "52 bolas", e XP de treinador aparece sempre que > 0 (mesmo igual ao do Pokémon)
     const catchHero1 = element('#heroKpis .hero.catch');
     assert.doesNotMatch(catchHero1.textContent, /bolas/i);
-    assert.equal(window.document.querySelector('#heroKpis .hero.xp .hero-sub'), null);
+    assert.ok(element('#heroKpis .hero.xp .hero-sub'), 'XP treinador aparece no Hero XP/h mesmo quando igual ao XP do Pokémon');
 
     // 3) Na Conta 2 (caidosEnabled: false e XP treinador diferente): mostra "sem arremessar" e mostra XP treinador
     await click('.acc-tab[data-acc="2"]');

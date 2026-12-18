@@ -330,7 +330,7 @@
         const shPct = m.shiniesSeen > 0 ? Math.round((m.shiniesCaptured / m.shiniesSeen) * 100) : 0;
         const xpVal = rateText(st, m.xpPerHour, fmtCompact);
         const xpTrVal = fmtCompact(st.xpTrainerPerHour);
-        const showTrXp = Number(st.xpTrainerPerHour || 0) > 0 && xpTrVal !== xpVal;
+        const showTrXp = Number(st.xpTrainerPerHour || 0) > 0;
         const catchSub = selectiveThrow
             ? [timePerCapTxt, balls === 0 ? 'sem arremessar' : `${fmtCompact(balls)} bolas`].filter(Boolean).join(' · ')
             : (timePerCapTxt || (kills > 0 && caps === 0 ? 'sem capturas ainda' : ''));
@@ -3841,7 +3841,7 @@
         if (id === 'xp') {
             const xpVal = rateText(st, m.xpPerHour, fmtCompact);
             const xpTrVal = fmtCompact(st.xpTrainerPerHour);
-            const showTrXp = Number(st.xpTrainerPerHour || 0) > 0 && xpTrVal !== xpVal;
+            const showTrXp = Number(st.xpTrainerPerHour || 0) > 0;
             title = `XP do Pokémon por hora desde o início da sessão. Treinador: +${fmtCompact(st.xpTrainerGained || 0)} (${xpTrVal}/h).`;
             body = top('zap', 'XP/h', `${trendHtml(trendOf(acc, 'xpRate'))}<span class="hero-meta" title="XP total ganho na sessão">Total <b>${fmtCompact(st.xpGained)}</b></span>`)
                 + `<div class="hero-main"><span class="hero-val">${xpVal}</span>${showTrXp ? `<span class="hero-sub" title="XP do treinador por hora">${IC('user', 'sub-ico')}${xpTrVal}/h</span>` : ''}</div>`
