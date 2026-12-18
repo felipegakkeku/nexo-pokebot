@@ -3412,7 +3412,7 @@ namespace PokeBotDesktop
                   "Ele vai para " + InstallDir + ", ganha atalho na Área de Trabalho e no Menu Iniciar e aparece em " +
                   "Aplicativos instalados para desinstalar. Não precisa de administrador, e contas e sessões continuam onde estão.\n\n" +
                   "Sim: instala agora e abre pela instalação.\nNão: abre desta pasta e não pergunta de novo.";
-            DialogResult answer = MessageBox.Show(text, "Nexo PokeBot", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+            DialogResult answer = MessageBox.Show(text, "Instalar o Nexo PokeBot", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
             if (answer == DialogResult.Cancel) return true;
             if (answer == DialogResult.No)
             {
@@ -3498,8 +3498,8 @@ namespace PokeBotDesktop
                 if (ShellIntegration)
                 {
                     report("Criando os atalhos");
-                    CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), ShortcutName), exe, target);
-                    CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), ShortcutName), exe, target);
+                    CreateShortcut(Path.Combine(ShortcutFolder(Environment.SpecialFolder.DesktopDirectory), ShortcutName), exe, target);
+                    CreateShortcut(Path.Combine(ShortcutFolder(Environment.SpecialFolder.Programs), ShortcutName), exe, target);
                     report("Registrando em Aplicativos instalados");
                     Register(target, exe, ReadVersion(target));
                 }
@@ -3512,8 +3512,44 @@ namespace PokeBotDesktop
             }
         }
 
+        /// <summary>Pasta do atalho; NEXO_SHORTCUT_DIR desvia para uma pasta de teste.</summary>
+        private static string ShortcutFolder(Environment.SpecialFolder f)
+        {
+            string over = Environment.GetEnvironmentVariable("NEXO_SHORTCUT_DIR");
+            if (string.IsNullOrEmpty(over)) return Environment.GetFolderPath(f);
+            string dir = Path.Combine(over, f == Environment.SpecialFolder.Programs ? "Programs" : "Desktop");
+            Directory.CreateDirectory(dir);
+            return dir;
+        }
+
+        private static bool IsInside(string path, string dir)
+        {
+            try { return Path.GetFullPath(path).StartsWith(Path.GetFullPath(dir).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase); }
+            catch { return false; }
+        }
+
+        /// <summary>Alvo de um .lnk existente, ou null quando não existe ou não dá para ler.</summary>
+        private static string ShortcutTarget(string lnkPath)
+        {
+            if (!File.Exists(lnkPath)) return null;
+            Type t = Type.GetTypeFromProgID("WScript.Shell");
+            object shell = Activator.CreateInstance(t);
+            try
+            {
+                object lnk = t.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { lnkPath });
+                string to = Convert.ToString(lnk.GetType().InvokeMember("TargetPath", BindingFlags.GetProperty, null, lnk, null));
+                Marshal.FinalReleaseComObject(lnk);
+                return to ?? "";
+            }
+            catch { return ""; }
+            finally { Marshal.FinalReleaseComObject(shell); }
+        }
+
         private static void CreateShortcut(string lnkPath, string exe, string workDir)
         {
+            // Não troca um atalho do usuário que aponta para outra cópia que ainda existe
+            string current = ShortcutTarget(lnkPath);
+            if (!string.IsNullOrEmpty(current) && !IsInside(current, workDir) && File.Exists(current)) return;
             Type t = Type.GetTypeFromProgID("WScript.Shell");
             object shell = Activator.CreateInstance(t);
             try
@@ -3574,14 +3610,17 @@ namespace PokeBotDesktop
             DialogResult ok = MessageBox.Show(
                 "Desinstalar o Nexo PokeBot?\n\nSaem os arquivos do programa (" + target + "), os atalhos e a entrada em Aplicativos instalados.\n\n" +
                 "Suas contas, sessões e histórico ficam em " + DataDir + ". Apague essa pasta depois se quiser remover tudo.",
-                "Nexo PokeBot", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                "Desinstalar o Nexo PokeBot", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (ok != DialogResult.Yes) return;
             KillFrom(target);
             if (ShellIntegration)
             {
                 foreach (Environment.SpecialFolder f in new[] { Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolder.Programs })
                 {
-                    try { File.Delete(Path.Combine(Environment.GetFolderPath(f), ShortcutName)); } catch { }
+                    // Só o atalho desta instalação; um atalho de outra cópia do usuário fica
+                    string lnk = Path.Combine(ShortcutFolder(f), ShortcutName);
+                    string to = ShortcutTarget(lnk);
+                    if (to != null && IsInside(to, target)) { try { File.Delete(lnk); } catch { } }
                 }
                 try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false); } catch { }
             }
