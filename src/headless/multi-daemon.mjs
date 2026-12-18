@@ -51,10 +51,17 @@ export async function startMultiAccountDaemon(options = {}) {
         try {
             instance = await startGuiServer(opts);
         } catch (err) {
-            if (err?.code === 'EADDRINUSE') {
+            try {
+                if (err?.code !== 'EADDRINUSE') throw err;
                 instance = await startGuiServer({ ...opts, port: 0 });
-            } else {
-                throw err;
+            } catch (fatal) {
+                // Uma conta falhou ao subir: fecha as que já estavam abertas e o guia compartilhado
+                // antes de propagar, senão ficam portas e timers vivos para quem chamou sem sair do processo.
+                await Promise.allSettled([...accounts.values()].map((entry) => entry.instance?.close?.()));
+                if (options.headlessHuntGuide === undefined) {
+                    try { sharedHuntGuide?.dispose?.(); } catch { /* ignore */ }
+                }
+                throw fatal;
             }
         }
 

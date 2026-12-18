@@ -1329,6 +1329,12 @@ export function evaluateSniperItemListings({
             if (syncedNowMs - ts > 120_000) tracker.attemptedListings.delete(k);
         }
     }
+    // retentionNotified guarda o fim da retenção de cada anúncio: os que já passaram saem (sessão longa)
+    if (tracker.retentionNotified?.size > 200) {
+        for (const [k, ate] of tracker.retentionNotified) {
+            if (Number(ate) <= syncedNowMs) tracker.retentionNotified.delete(k);
+        }
+    }
 
     const simulatedBought = new Map(activeRules.map((r) => [r.id, Math.max(0, Math.floor(Number(r.boughtQty || 0) || 0))]));
 
@@ -1707,6 +1713,12 @@ export function evaluateSniperPokemonListings({
     if (tracker.attemptedListings.size > 200) {
         for (const [k, ts] of tracker.attemptedListings) {
             if (syncedNowMs - ts > 120_000) tracker.attemptedListings.delete(k);
+        }
+    }
+    // retentionNotified guarda o fim da retenção de cada anúncio: os que já passaram saem (sessão longa)
+    if (tracker.retentionNotified?.size > 200) {
+        for (const [k, ate] of tracker.retentionNotified) {
+            if (Number(ate) <= syncedNowMs) tracker.retentionNotified.delete(k);
         }
     }
 
