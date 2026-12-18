@@ -22,27 +22,36 @@ export const computeMetrics = (s, farm, now = Date.now()) => {
     const a = s.startSnap;
     const b = s.latestSnap || a;
     const useNative = Boolean(a && b);
+    const fonte = useNative ? 'painel' : 'log';
 
     const dKills = useNative ? Math.max(0, b.abates - a.abates) : s.logKills;
     const dXpPoke = useNative ? Math.max(0, b.xpPokemon - a.xpPokemon) : s.logXpPoke;
     const dGold = useNative ? Math.max(0, b.gold - a.gold) : s.logGold;
-    const dLucro = useNative ? b.lucro - a.lucro : s.logGold;
-    const dPotions = useNative ? Math.max(0, b.pocoesUsadas - a.pocoesUsadas) : 0;
-    const dRevives = useNative ? Math.max(0, b.revivesUsados - a.revivesUsados) : 0;
 
     const killsPerMin = +(dKills / minutes).toFixed(2);
     const xpPokePerMin = Math.round(dXpPoke / minutes);
     const goldGrossPerMin = Math.round(dGold / minutes);
-    const lucroPerMin = Math.round(dLucro / minutes);
-    const potionsPerMin = +(dPotions / minutes).toFixed(2);
-    const revivesPerMin = +(dRevives / minutes).toFixed(2);
 
-    const safe =
-        revivesPerMin === 0 &&
-        potionsPerMin <= farm.maxPotionsPerMinSafe &&
-        s.minHpPercent >= farm.minHpPercentSafe;
+    let lucroPerMin = null;
+    let potionsPerMin = null;
+    let revivesPerMin = null;
+    let safe = false;
+
+    if (useNative) {
+        const dLucro = b.lucro - a.lucro;
+        const dPotions = Math.max(0, b.pocoesUsadas - a.pocoesUsadas);
+        const dRevives = Math.max(0, b.revivesUsados - a.revivesUsados);
+        lucroPerMin = Math.round(dLucro / minutes);
+        potionsPerMin = +(dPotions / minutes).toFixed(2);
+        revivesPerMin = +(dRevives / minutes).toFixed(2);
+        safe =
+            revivesPerMin === 0 &&
+            potionsPerMin <= farm.maxPotionsPerMinSafe &&
+            s.minHpPercent >= farm.minHpPercentSafe;
+    }
 
     return {
+        fonte,
         regiao: s.regionKey,
         pokemon: `${s.pokemonName} Nv${s.pokemonLevel ?? '?'}`,
         tempoSeg: elapsedSec,
@@ -58,13 +67,16 @@ export const computeMetrics = (s, farm, now = Date.now()) => {
     };
 };
 
-// Nota de uma área para o modo (xp / ouro / topcatch / equilibrado). Área insegura vale 1/4.
+// Nota de uma área para o modo (xp / ouro / topcatch / equilibrado). Área insegura vale 1/4; leitura só do log vale 1/2 e não pontua lucro líquido.
 export const scoreRecord = (r, modo) => {
     const safetyWeight = r.segura ? 1 : 0.25;
-    if (modo === 'xp') return r.xpPokeMin * safetyWeight;
-    if (modo === 'ouro') return Math.max(0, r.lucroLiqMin) * safetyWeight;
-    if (modo === 'topcatch') return (r.abatesMin * 100 + r.xpPokeMin * 0.2) * safetyWeight;
-    return (r.xpPokeMin * 0.65 + Math.max(0, r.lucroLiqMin) * 0.35) * safetyWeight;
+    const sourceWeight = r.fonte === 'log' ? 0.5 : 1;
+    const weight = safetyWeight * sourceWeight;
+    const netProfit = r.fonte === 'log' || r.lucroLiqMin == null ? 0 : Math.max(0, r.lucroLiqMin);
+    if (modo === 'xp') return r.xpPokeMin * weight;
+    if (modo === 'ouro') return netProfit * weight;
+    if (modo === 'topcatch') return (r.abatesMin * 100 + r.xpPokeMin * 0.2) * weight;
+    return (r.xpPokeMin * 0.65 + netProfit * 0.35) * weight;
 };
 
 // Vale gravar no histórico? (amostra mínima de tempo e de abates, a não ser que force)

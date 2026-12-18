@@ -534,7 +534,9 @@ async function openEmbeddedForAccount(acc) {
 
 async function closeEmbeddedForAccount(acc, { startHeadless = false } = {}) {
     const wv = webviews.get(acc);
-    const res = await window.pokeHub.detachWebview(acc, { startHeadless }, snapshotScope());
+    const prev = snapshots;
+    const scope = snapshotScope();
+    const res = await window.pokeHub.detachWebview(acc, { startHeadless }, { ...scope, have: snapshotsHave(prev) });
     if (!res?.ok) return res;
     if (startHeadless && res.headlessStarted === false) {
         showToast({ kind: 'error', title: `Conta ${acc}`, text: 'Falha ao iniciar o Headless. Confira a sessão e reconecte.', account: acc });
@@ -553,8 +555,8 @@ async function closeEmbeddedForAccount(acc, { startHeadless = false } = {}) {
     syncVisibleWebviews();
     const ph = $(`wv-ph-${acc}`);
     if (ph) ph.hidden = false;
-    if (res?.snapshots) {
-        snapshots = res.snapshots;
+    if (res?.snapshots && sameSnapshotScope(scope)) {
+        snapshots = hydrateSnapshots(prev, res.snapshots);
         renderAll();
     } else {
         await pollSnapshots();
@@ -2679,10 +2681,11 @@ function setSubtab(tab) {
 
 async function sendAction(action, payload = {}, acc = activeAccount) {
     if (action === 'set-config' && Object.keys(payload?.config || {}).some((k) => /^(drop|advisor)/.test(k))) advisorLists.at = 0;
+    const prev = snapshots;
     const scope = snapshotScope();
-    const res = await window.pokeHub.action(acc, action, payload, scope);
+    const res = await window.pokeHub.action(acc, action, payload, { ...scope, have: snapshotsHave(prev) });
     if (res?.snapshots && sameSnapshotScope(scope)) {
-        snapshots = res.snapshots;
+        snapshots = hydrateSnapshots(prev, res.snapshots);
         renderAll();
     } else {
         await pollSnapshots();
@@ -8083,6 +8086,9 @@ function hydrateSnapshots(prev, next) {
     for (const [acc, snap] of Object.entries(next || {})) {
         if (!isPlain(snap)) continue;
         hydrateLevel(prev?.[acc], snap, 0);
+        if (!isPlain(snap.__h) && isPlain(prev?.[acc]?.__h)) {
+            snap.__h = { ...prev[acc].__h };
+        }
     }
     return next;
 }
@@ -9389,7 +9395,7 @@ function wireEvents() {
         try {
             const res = await window.pokeHub.exportMobileSyncBundle({ pauseSource: true });
             if (res?.snapshots) {
-                snapshots = res.snapshots;
+                snapshots = hydrateSnapshots(snapshots, res.snapshots);
                 renderAll();
             }
             if (res?.ok && res?.json) {
@@ -9424,7 +9430,7 @@ function wireEvents() {
         try {
             const res = await window.pokeHub.importMobileSyncBundle({ json });
             if (res?.snapshots) {
-                snapshots = res.snapshots;
+                snapshots = hydrateSnapshots(snapshots, res.snapshots);
                 renderAll();
             }
             if (res?.ok) {

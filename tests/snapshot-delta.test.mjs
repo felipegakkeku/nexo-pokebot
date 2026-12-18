@@ -120,3 +120,48 @@ test('shipSnapshots: parte contêineres compostos (lives, xpTrainer, gameIntel.p
     assert.equal(second.payload[1].gameIntel.pvpMeta.rankIntel.decayRemainingMs, 85_998_750);
     assert.ok(second.shippedBytes < second.fullBytes / 10, `enviado ${second.shippedBytes} de ${second.fullBytes}`);
 });
+
+test('shipSnapshots: ação seguida de poll mantém __h e evita reenvio completo de gameIntel e xpTrainer', () => {
+    const guide = big('guide', 150);
+    const availablePokemons = big('poke', 150);
+    const cfgBefore = big('cfg-before', 60);
+    const cfgAfter = big('cfg-after', 60);
+    const initial = {
+        1: {
+            status: 'connected',
+            config: cfgBefore,
+            xpTrainer: { availablePokemons, expShareReadyAt: 1000 },
+            gameIntel: { guide, tiny: { ok: true } },
+        },
+    };
+    const firstPoll = shipSnapshots(initial, {});
+    const afterActionSnap = {
+        1: {
+            status: 'connected',
+            config: cfgAfter,
+            xpTrainer: { availablePokemons, expShareReadyAt: 1000 },
+            gameIntel: { guide, tiny: { ok: true } },
+        },
+    };
+
+    // Ação com have: blocos grandes inalterados vêm como __same e __h volta atualizado.
+    const actionWithHave = shipSnapshots(afterActionSnap, { 1: firstPoll.payload[1].__h });
+    assert.deepEqual(actionWithHave.payload[1].config, cfgAfter);
+    assert.deepEqual(actionWithHave.payload[1].xpTrainer.availablePokemons, { __same: 1 });
+    assert.deepEqual(actionWithHave.payload[1].gameIntel.guide, { __same: 1 });
+    assert.ok(actionWithHave.payload[1].__h?.config);
+    assert.equal(actionWithHave.payload[1].__h['gameIntel.guide'], firstPoll.payload[1].__h['gameIntel.guide']);
+
+    // Ação sem have: ainda devolve __h para o próximo poll não reenviar tudo.
+    const actionWithoutHave = shipSnapshots(afterActionSnap, {});
+    assert.ok(actionWithoutHave.payload[1].__h?.config);
+    assert.ok(actionWithoutHave.payload[1].__h?.['xpTrainer.availablePokemons']);
+    assert.ok(actionWithoutHave.payload[1].__h?.['gameIntel.guide']);
+
+    // Poll logo após a ação não reenvia gameIntel, xpTrainer nem o config recém-alterado.
+    const nextPoll = shipSnapshots(afterActionSnap, { 1: actionWithHave.payload[1].__h });
+    assert.deepEqual(nextPoll.payload[1].config, { __same: 1 });
+    assert.deepEqual(nextPoll.payload[1].xpTrainer.availablePokemons, { __same: 1 });
+    assert.deepEqual(nextPoll.payload[1].gameIntel.guide, { __same: 1 });
+    assert.ok(nextPoll.shippedBytes < nextPoll.fullBytes / 5, `enviado ${nextPoll.shippedBytes} de ${nextPoll.fullBytes}`);
+});

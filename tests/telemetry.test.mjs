@@ -40,13 +40,17 @@ test('métricas: usa o painel nativo (deltas por minuto) e marca a área como se
     assert.equal(m.lucroLiqMin, 1200);
     assert.equal(m.pocoesMin, 1);
     assert.equal(m.pokemon, 'Charmander Nv16');
+    assert.equal(m.fonte, 'painel');
     assert.equal(m.segura, true);
 });
 
-test('métricas: sem painel cai para o log de combate; revive, poções demais ou HP baixo tornam insegura', () => {
+test('métricas: sem painel cai para o log de combate; não inventa lucro líquido nem marca segura sem consumo', () => {
     const s = session({ logKills: 6, logXpPoke: 600, logGold: 300 });
     const m = computeMetrics(s, FARM, 1_000_000 + 60_000);
-    assert.deepEqual({ k: m.abates, xp: m.xpPokeMin, lucro: m.lucroLiqMin, pocoes: m.pocoesMin }, { k: 6, xp: 600, lucro: 300, pocoes: 0 });
+    assert.deepEqual(
+        { fonte: m.fonte, k: m.abates, xp: m.xpPokeMin, bruto: m.ouroBrutoMin, lucro: m.lucroLiqMin, pocoes: m.pocoesMin, revives: m.revivesMin, segura: m.segura },
+        { fonte: 'log', k: 6, xp: 600, bruto: 300, lucro: null, pocoes: null, revives: null, segura: false }
+    );
 
     const base = { startSnap: snap(), latestSnap: snap({ abates: 5 }) };
     const at = (over, snapOver = {}) =>
@@ -72,6 +76,28 @@ test('nota da área por modo; área insegura vale 1/4', () => {
     assert.equal(scoreRecord(r, 'equilibrado'), 1000 * 0.65 + 400 * 0.35);
     assert.equal(scoreRecord({ ...r, segura: false }, 'xp'), 250);
     assert.equal(scoreRecord({ ...r, lucroLiqMin: -50 }, 'ouro'), 0, 'lucro negativo não pontua');
+});
+
+test('nota da área: leitura de log tem peso menor e não premia ouro bruto no modo ouro', () => {
+    const panelMetrics = computeMetrics(
+        session({ startSnap: snap(), latestSnap: snap({ abates: 10, xpPokemon: 1000, gold: 500, lucro: 300 }) }),
+        FARM,
+        1_000_000 + 60_000
+    );
+    const logMetrics = computeMetrics(
+        session({ logKills: 10, logXpPoke: 1000, logGold: 900 }),
+        FARM,
+        1_000_000 + 60_000
+    );
+
+    assert.equal(panelMetrics.fonte, 'painel');
+    assert.equal(logMetrics.fonte, 'log');
+    assert.equal(scoreRecord(logMetrics, 'ouro'), 0, 'log não premia ouro bruto como lucro líquido');
+    assert.ok(scoreRecord(panelMetrics, 'ouro') > scoreRecord(logMetrics, 'ouro'));
+    assert.ok(scoreRecord(panelMetrics, 'xp') > scoreRecord(logMetrics, 'xp'));
+    assert.ok(scoreRecord(panelMetrics, 'equilibrado') > scoreRecord(logMetrics, 'equilibrado'));
+    assert.equal(scoreRecord({ xpPokeMin: 1000, ouroBrutoMin: 900, lucroLiqMin: null, abatesMin: 10, segura: false, fonte: 'log' }, 'xp'), 125);
+    assert.equal(scoreRecord({ xpPokeMin: 1000, ouroBrutoMin: 900, lucroLiqMin: 900, abatesMin: 10, segura: true, fonte: 'log' }, 'ouro'), 0);
 });
 
 test('amostra mínima para gravar no histórico (a não ser que force)', () => {

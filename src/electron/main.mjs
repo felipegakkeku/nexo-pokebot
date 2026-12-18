@@ -3149,11 +3149,13 @@ function registerIpcHandlers() {
         const { controller, port, token: apiToken } = entry.instance;
         const snapshotsAfterAction = () => {
             invalidateAccountSnapCache(acc);
-            return getAllSnapshots({
+            const snaps = getAllSnapshots({
                 activeAccount: snapshotScope?.activeAccount ?? acc,
                 settingsAccount: snapshotScope?.settingsAccount,
                 liteOnly: snapshotScope?.liteOnly === true,
             });
+            refreshTrayMenu(snaps);
+            return shipSnapshots(snaps, snapshotScope?.have, { cache: snapshotDeltaCache }).payload;
         };
         const profileConflict = (setting) => {
             const profile = controller.getBrowserProfileIdentity(setting);
@@ -3248,7 +3250,6 @@ function registerIpcHandlers() {
         } else if (act === 'claim-twitch-chest') {
             const res = await claimTwitchChestFromHud(acc, payload.channel);
             const snapshots = snapshotsAfterAction();
-            refreshTrayMenu(snapshots);
             return { ...res, snapshots };
         } else if (act === 'refresh-vote') {
             await controller.refreshVoteStatus({ force: true });
@@ -3283,7 +3284,6 @@ function registerIpcHandlers() {
         }
 
         const snapshots = snapshotsAfterAction();
-        refreshTrayMenu(snapshots);
         return { ok, snapshots };
     });
 
@@ -3358,12 +3358,13 @@ function registerIpcHandlers() {
         }
         const headlessStarted = startHeadless ? entry.instance.controller.start() !== false : false;
         invalidateAccountSnapCache(acc);
-        const snapshots = getAllSnapshots({
+        const snaps = getAllSnapshots({
             activeAccount: snapshotScope?.activeAccount ?? acc,
             settingsAccount: snapshotScope?.settingsAccount,
             liteOnly: snapshotScope?.liteOnly === true,
         });
-        refreshTrayMenu(snapshots);
+        refreshTrayMenu(snaps);
+        const snapshots = shipSnapshots(snaps, snapshotScope?.have, { cache: snapshotDeltaCache }).payload;
         return { ok: true, snapshots, headlessStarted };
     });
 
@@ -3556,7 +3557,7 @@ function registerIpcHandlers() {
             ok: true,
             json: JSON.stringify(bundle, null, 2),
             bundle,
-            snapshots: getAllSnapshots(),
+            snapshots: shipSnapshots(getAllSnapshots(), undefined, { cache: snapshotDeltaCache }).payload,
         };
     });
 
@@ -3565,7 +3566,11 @@ function registerIpcHandlers() {
         if (!parsed && typeof json === 'string') {
             const trimmed = json.trim();
             if (!trimmed) {
-                return { ok: false, error: 'Cole o JSON exportado do celular antes de importar.', snapshots: getAllSnapshots() };
+                return {
+                    ok: false,
+                    error: 'Cole o JSON exportado do celular antes de importar.',
+                    snapshots: shipSnapshots(getAllSnapshots(), undefined, { cache: snapshotDeltaCache }).payload,
+                };
             }
             try {
                 parsed = JSON.parse(trimmed);
@@ -3579,7 +3584,7 @@ function registerIpcHandlers() {
             log: (msg) => console.log('[mobile-sync]', msg),
         });
         refreshTrayMenu();
-        return { ...res, snapshots: getAllSnapshots() };
+        return { ...res, snapshots: shipSnapshots(getAllSnapshots(), undefined, { cache: snapshotDeltaCache }).payload };
     });
 
     ipcHandle('hub:local-plugin', async (_ev, req) => {
