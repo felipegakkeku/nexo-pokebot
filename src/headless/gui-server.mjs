@@ -7213,7 +7213,8 @@ export function createHeadlessController(options = {}) {
             resetCollectionState();
             merger = createStateMerger();
             tracker = { lastHuntSlug: config.targetHuntSlug || null, shinyBuffReturnSlug: tracker.shinyBuffReturnSlug || null };
-            for (const key of Object.keys(stats)) stats[key] = key === 'startedAt' ? null : 0;
+            // Zera pelo molde: campo-objeto (ballUses) precisa voltar a ser {}, nao 0.
+            stats = createFreshStats(null);
         }
         if (source === 'import') {
             session = { ...saved, payload: decodeJwtPayload(saved.token), source, cachePath: cacheTarget };
