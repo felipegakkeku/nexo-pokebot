@@ -12,7 +12,35 @@ permissions:
   contents: write
 
 jobs:
+  android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@417ae3ccd767c252f56604acaceaa720280754f4 # v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Compilar APK Android
+        working-directory: android
+        run: gradle assembleDebug --max-workers=2 --no-daemon
+
+      - name: Preparar nexo-pokebot-mobile.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk nexo-pokebot-mobile.apk
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: nexo-pokebot-mobile-apk
+          path: nexo-pokebot-mobile.apk
+          if-no-files-found: error
+
   release:
+    needs: android-apk
     runs-on: windows-latest
     steps:
       # Actions fixadas por SHA (a tag pode ser movida por quem controlar o repositório da action).
@@ -64,6 +92,12 @@ jobs:
       - name: Empacotar o Nexo PokeBot para Windows
         run: npm run package:friend
 
+      - name: Baixar APK Android da Release
+        uses: actions/download-artifact@d3f86a106a0bac45b974a6288b6c901d3c1f4a2e # v4
+        with:
+          name: nexo-pokebot-mobile-apk
+          path: release
+
       # Rascunho: o auto-update só enxerga a Release depois que o dono assina e publica
       # (npm run sign-release -- vX.Y.Z, na máquina dele; a chave privada nunca entra no GitHub).
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
@@ -75,3 +109,4 @@ jobs:
             dist/pokebot.user.js
             dist/pokebot.user.js.sha256
             release/Nexo-PokeBot-*.zip
+            release/nexo-pokebot-mobile.apk

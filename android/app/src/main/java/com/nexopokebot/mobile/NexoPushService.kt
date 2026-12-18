@@ -14,6 +14,7 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -27,6 +28,14 @@ class NexoPushService : Service() {
     private val running = AtomicBoolean(false)
     private val alertCounter = AtomicInteger(3000)
     private var workerThread: Thread? = null
+    @Volatile
+    private var activeConn: HttpURLConnection? = null
+    @Volatile
+    private var activeTopic: String? = null
+    @Volatile
+    private var activeServer: String? = null
+    @Volatile
+    private var lastEventId: String? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val notification = buildServiceNotification("Monitorando alertas 4G/5G...")
@@ -40,14 +49,30 @@ class NexoPushService : Service() {
             startForeground(SERVICE_NOTIFICATION_ID, notification)
         }
 
+        val prefs = getSharedPreferences(MainActivity.PREFS_NAME, MODE_PRIVATE)
+        val newTopic = prefs.getString(MainActivity.KEY_PUSH_TOPIC, null)?.trim()
+        val newServer = (prefs.getString(MainActivity.KEY_NTFY_SERVER, DEFAULT_NTFY_SERVER)
+            ?: DEFAULT_NTFY_SERVER).trim().ifBlank { DEFAULT_NTFY_SERVER }.trimEnd('/')
+
         if (running.compareAndSet(false, true)) {
             workerThread = Thread(::listenLoop, "NexoPushStream").apply { start() }
+        } else if (newTopic != activeTopic || newServer != activeServer) {
+            lastEventId = null
+            val connToClose = activeConn
+            if (connToClose != null) {
+                Thread({ try { connToClose.disconnect() } catch (_: Exception) {} }, "NexoPushReset").start()
+            }
         }
         return START_STICKY
     }
 
     override fun onDestroy() {
         running.set(false)
+        val connToClose = activeConn
+        activeConn = null
+        if (connToClose != null) {
+            Thread({ try { connToClose.disconnect() } catch (_: Exception) {} }, "NexoPushStop").start()
+        }
         workerThread?.interrupt()
         workerThread = null
         super.onDestroy()
@@ -62,7 +87,10 @@ class NexoPushService : Service() {
         while (running.get()) {
             val topic = prefs.getString(MainActivity.KEY_PUSH_TOPIC, null)?.trim()
             val server = (prefs.getString(MainActivity.KEY_NTFY_SERVER, DEFAULT_NTFY_SERVER)
-                ?: DEFAULT_NTFY_SERVER).trimEnd('/')
+                ?: DEFAULT_NTFY_SERVER).trim().ifBlank { DEFAULT_NTFY_SERVER }.trimEnd('/')
+
+            activeTopic = topic
+            activeServer = server
 
             if (topic.isNullOrEmpty()) {
                 try {
@@ -75,22 +103,26 @@ class NexoPushService : Service() {
 
             var conn: HttpURLConnection? = null
             try {
-                val url = URL("$server/$topic/json")
+                val encodedTopic = URLEncoder.encode(topic, "UTF-8").replace("+", "%20")
+                val sinceParam = lastEventId?.takeIf { it.isNotBlank() }?.let {
+                    "?since=${URLEncoder.encode(it, "UTF-8")}"
+                } ?: ""
+                val url = URL("$server/$encodedTopic/json$sinceParam")
                 conn = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = 15000
                     readTimeout = 90000
                     setRequestProperty("Accept", "application/x-ndjson")
                 }
+                activeConn = conn
 
                 if (conn.responseCode in 200..299) {
                     backoffMs = 2000L
                     BufferedReader(InputStreamReader(conn.inputStream)).use { reader ->
-                        var line: String?
                         while (running.get()) {
-                            line = reader.readLine() ?: break
-                            if (line!!.isNotBlank()) {
-                                handleNtfyLine(line!!)
+                            val line = reader.readLine() ?: break
+                            if (line.isNotBlank()) {
+                                handleNtfyLine(line)
                             }
                         }
                     }
@@ -100,6 +132,9 @@ class NexoPushService : Service() {
             } catch (_: Exception) {
                 // Reconnect with exponential backoff on 4G/5G drops
             } finally {
+                if (activeConn === conn) {
+                    activeConn = null
+                }
                 conn?.disconnect()
             }
 
@@ -116,6 +151,10 @@ class NexoPushService : Service() {
     private fun handleNtfyLine(rawJson: String) {
         try {
             val json = JSONObject(rawJson)
+            val id = json.optString("id", "").trim()
+            if (id.isNotEmpty()) {
+                lastEventId = id
+            }
             if (json.optString("event") != "message") return
 
             val title = json.optString("title", "Nexo PokeBot")

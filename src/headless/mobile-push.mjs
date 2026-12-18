@@ -52,28 +52,38 @@ export function createRemotePushNotifier({
             : `${safeAccount}:${safeEvent}`;
 
         const now = Date.now();
+        if (lastSentByKey.size > 200) {
+            for (const [k, ts] of lastSentByKey.entries()) {
+                if (now - ts >= minIntervalMs) lastSentByKey.delete(k);
+            }
+        }
         const lastSentAt = lastSentByKey.get(dedupKey);
         if (lastSentAt !== undefined && now - lastSentAt < minIntervalMs) {
             return { ok: false, skipped: true, reason: 'rate_limited' };
         }
 
         const normalizedTags = Array.isArray(tags)
-            ? tags.map((tag) => sanitizeHeaderValue(tag)).filter(Boolean).join(',')
-            : sanitizeHeaderValue(tags);
+            ? tags.map((tag) => sanitizeHeaderValue(tag)).filter(Boolean)
+            : sanitizeHeaderValue(tags).split(',').map((t) => t.trim()).filter(Boolean);
 
-        const url = `${cleanServerUrl}/${encodeURIComponent(cleanTopic)}`;
-        const headers = {
-            'Content-Type': 'text/plain; charset=utf-8',
-            Title: safeTitle,
-            Priority: String(priority ?? 3),
-            Tags: normalizedTags,
+        const numPriority = Number(priority);
+        const safePriority = Number.isFinite(numPriority) ? Math.min(5, Math.max(1, Math.round(numPriority))) : 3;
+
+        const payload = {
+            topic: cleanTopic,
+            title: safeTitle,
+            message: safeMessage,
+            priority: safePriority,
+            ...(normalizedTags.length ? { tags: normalizedTags } : {}),
         };
 
         try {
-            const response = await fetchImpl(url, {
+            const response = await fetchImpl(cleanServerUrl, {
                 method: 'POST',
-                headers,
-                body: safeMessage,
+                headers: {
+                    'Content-Type': 'application/json; charset=utf-8',
+                },
+                body: JSON.stringify(payload),
                 signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
             });
 

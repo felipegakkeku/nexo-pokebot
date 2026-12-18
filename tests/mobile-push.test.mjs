@@ -11,7 +11,7 @@ test('createRemotePushTopic generates unique topics with >= 48 hex chars', () =>
     assert.match(t2, /^nexo-pb-[0-9a-f]{48}$/);
 });
 
-test('notify sends POST to ntfy topic with Title, Priority, Tags and text body', async () => {
+test('notify sends JSON POST to ntfy with UTF-8 title, priority, tags and message', async () => {
     const calls = [];
     const mockFetch = async (url, init) => {
         calls.push({ url, init });
@@ -27,7 +27,7 @@ test('notify sends POST to ntfy topic with Title, Priority, Tags and text body',
     const result = await notifier.notify({
         account: 'acc1',
         event: 'disconnect',
-        title: 'Conta desconectada',
+        title: '#1 · Gake ★',
         message: 'acc1 perdeu conexao com o servidor.',
         priority: 4,
         tags: ['warning', 'electric_plug'],
@@ -35,12 +35,15 @@ test('notify sends POST to ntfy topic with Title, Priority, Tags and text body',
 
     assert.equal(result.ok, true);
     assert.equal(calls.length, 1);
-    assert.equal(calls[0].url, 'https://ntfy.sh/nexo-pb-testtopic');
+    assert.equal(calls[0].url, 'https://ntfy.sh');
     assert.equal(calls[0].init.method, 'POST');
-    assert.equal(calls[0].init.body, 'acc1 perdeu conexao com o servidor.');
-    assert.equal(calls[0].init.headers.Title, 'Conta desconectada');
-    assert.equal(calls[0].init.headers.Priority, '4');
-    assert.equal(calls[0].init.headers.Tags, 'warning,electric_plug');
+    assert.equal(calls[0].init.headers['Content-Type'], 'application/json; charset=utf-8');
+    const body = JSON.parse(calls[0].init.body);
+    assert.equal(body.topic, 'nexo-pb-testtopic');
+    assert.equal(body.title, '#1 · Gake ★');
+    assert.equal(body.message, 'acc1 perdeu conexao com o servidor.');
+    assert.equal(body.priority, 4);
+    assert.deepEqual(body.tags, ['warning', 'electric_plug']);
     assert.ok(calls[0].init.signal instanceof AbortSignal);
 });
 
@@ -113,8 +116,9 @@ test('sendTestPush sends a test notification', async () => {
     const res = await notifier.sendTestPush();
     assert.equal(res.ok, true);
     assert.equal(calls.length, 1);
-    assert.match(calls[0].init.headers.Title, /Nexo PokeBot/);
-    assert.equal(calls[0].init.headers.Priority, '3');
+    const body = JSON.parse(calls[0].init.body);
+    assert.match(body.title, /Nexo PokeBot/);
+    assert.equal(body.priority, 3);
 });
 
 test('notify never throws on network rejection or timeout', async () => {

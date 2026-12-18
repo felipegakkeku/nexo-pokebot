@@ -9,7 +9,10 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import java.io.BufferedReader
 import java.io.File
+import java.io.InputStreamReader
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 class NexoFarmService : Service() {
@@ -45,8 +48,20 @@ class NexoFarmService : Service() {
 
     override fun onDestroy() {
         running.set(false)
-        daemonProcess?.destroy()
+        val proc = daemonProcess
         daemonProcess = null
+        if (proc != null) {
+            Thread({
+                try {
+                    proc.destroy()
+                    if (!proc.waitFor(1500L, TimeUnit.MILLISECONDS) && proc.isAlive) {
+                        proc.destroyForcibly()
+                    }
+                } catch (_: Exception) {
+                    // Ignore process cleanup error
+                }
+            }, "NexoFarmStop").start()
+        }
         workerThread?.interrupt()
         workerThread = null
         releaseWakeLock()
@@ -84,10 +99,13 @@ class NexoFarmService : Service() {
         val daemonScript = File(runtimeDir, "mobile-daemon.mjs")
 
         if (!nodeBin.exists() || !daemonScript.exists()) {
-            // Bundle not yet transferred from PC; keep service ready with wake lock
+            running.set(false)
+            releaseWakeLock()
+            stopSelf()
             return
         }
 
+        var drainThread: Thread? = null
         try {
             if (!nodeBin.canExecute()) {
                 nodeBin.setExecutable(true)
@@ -101,11 +119,31 @@ class NexoFarmService : Service() {
                 .redirectErrorStream(true)
                 .start()
             daemonProcess = process
+            drainThread = Thread({
+                try {
+                    BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
+                        while (reader.readLine() != null) {
+                            // Drain stdout/stderr to avoid pipe buffer deadlock
+                        }
+                    }
+                } catch (_: Exception) {
+                    // Stream closed on process exit
+                }
+            }, "NexoFarmDrain").apply {
+                isDaemon = true
+                start()
+            }
             process.waitFor()
         } catch (_: InterruptedException) {
             daemonProcess?.destroy()
         } catch (_: Exception) {
             // Daemon exited or failed to start
+        } finally {
+            drainThread?.interrupt()
+            daemonProcess = null
+            running.set(false)
+            releaseWakeLock()
+            stopSelf()
         }
     }
 

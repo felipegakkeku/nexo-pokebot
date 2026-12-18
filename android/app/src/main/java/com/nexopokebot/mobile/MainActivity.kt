@@ -23,6 +23,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.FrameLayout
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -35,7 +36,7 @@ class MainActivity : AppCompatActivity() {
         const val KEY_PAIR_CODE = "pair_code"
         const val KEY_PUSH_TOPIC = "push_topic"
         const val KEY_NTFY_SERVER = "ntfy_server"
-        const val DEFAULT_LOCAL_HUB = "http://127.0.0.1:17899/mobile-hub.html"
+        const val DEFAULT_LOCAL_HUB = "http://127.0.0.1:17899/"
         const val CHANNEL_ALERTS = "nexo_push_alerts"
         const val CHANNEL_PUSH_SERVICE = "nexo_push_service"
         const val CHANNEL_FARM_SERVICE = "nexo_farm_service"
@@ -74,12 +75,25 @@ class MainActivity : AppCompatActivity() {
                         handlePairUri(uri)
                         return true
                     }
+                    if (!isAllowedHubUri(uri)) {
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW, uri))
+                        } catch (_: Exception) {
+                            // No external handler available
+                        }
+                        return true
+                    }
                     return false
                 }
             }
             webChromeClient = object : WebChromeClient() {
                 override fun onPermissionRequest(request: PermissionRequest?) {
-                    request?.grant(request.resources)
+                    val req = request ?: return
+                    if (isAllowedHubUri(req.origin)) {
+                        req.grant(req.resources)
+                    } else {
+                        req.deny()
+                    }
                 }
             }
             addJavascriptInterface(NexoAndroidBridge(), "NexoAndroid")
@@ -127,35 +141,77 @@ class MainActivity : AppCompatActivity() {
         loadHubUrl()
     }
 
-    private fun handlePairUri(uri: Uri) {
-        val origin = uri.getQueryParameter("origin")?.trimEnd('/')
-        val pairCode = uri.getQueryParameter("pairCode")?.trim()
-        val pushTopic = uri.getQueryParameter("pushTopic")?.trim()
-        val ntfyServer = uri.getQueryParameter("ntfyServer")?.trimEnd('/')
-
-        prefs.edit().apply {
-            if (!origin.isNullOrEmpty()) putString(KEY_ORIGIN, origin)
-            if (!pairCode.isNullOrEmpty()) putString(KEY_PAIR_CODE, pairCode)
-            if (!pushTopic.isNullOrEmpty()) putString(KEY_PUSH_TOPIC, pushTopic)
-            if (!ntfyServer.isNullOrEmpty()) putString(KEY_NTFY_SERVER, ntfyServer)
-            apply()
-        }
-
-        ensurePushServiceIfConfigured()
-        loadHubUrl()
+    private fun isValidHttpUrl(raw: String?, httpsOnly: Boolean = false): String? {
+        val clean = raw?.trim()?.trimEnd('/') ?: return null
+        if (clean.isEmpty()) return null
+        val parsed = try { Uri.parse(clean) } catch (_: Exception) { return null }
+        val scheme = parsed.scheme?.lowercase()
+        val host = parsed.host
+        val allowedSchemes = if (httpsOnly) listOf("https") else listOf("http", "https")
+        if (scheme !in allowedSchemes || host.isNullOrBlank()) return null
+        return clean
     }
 
-    private fun loadHubUrl() {
-        val origin = prefs.getString(KEY_ORIGIN, null)
-        val pairCode = prefs.getString(KEY_PAIR_CODE, null)
-        val baseUrl = if (!origin.isNullOrEmpty()) {
-            "$origin/mobile-hub.html"
+    private fun isAllowedHubUri(uri: Uri?): Boolean {
+        if (uri == null) return false
+        val scheme = uri.scheme?.lowercase() ?: return false
+        val host = uri.host?.lowercase() ?: return false
+        if (scheme !in listOf("http", "https")) return false
+        if (host == "127.0.0.1" || host == "localhost") return true
+        val savedOrigin = prefs.getString(KEY_ORIGIN, null) ?: return false
+        val savedUri = try { Uri.parse(savedOrigin) } catch (_: Exception) { return false }
+        val savedHost = savedUri.host?.lowercase() ?: return false
+        val savedScheme = savedUri.scheme?.lowercase() ?: return false
+        val uriPort = if (uri.port != -1) uri.port else if (scheme == "https") 443 else 80
+        val savedPort = if (savedUri.port != -1) savedUri.port else if (savedScheme == "https") 443 else 80
+        return scheme == savedScheme && host == savedHost && uriPort == savedPort
+    }
+
+    private fun handlePairUri(uri: Uri) {
+        val origin = isValidHttpUrl(uri.getQueryParameter("origin")) ?: return
+        val pairCode = uri.getQueryParameter("pairCode")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: uri.getQueryParameter("pair")?.trim()?.takeIf { it.isNotEmpty() }
+        val pushTopic = uri.getQueryParameter("pushTopic")?.trim()
+            ?.takeIf { Regex("^[A-Za-z0-9_-]{12,128}$").matches(it) }
+        val ntfyServer = isValidHttpUrl(uri.getQueryParameter("ntfyServer"), httpsOnly = true)
+
+        val summary = buildString {
+            append("Conectar ao servidor:\n")
+            append(origin)
+            if (ntfyServer != null) {
+                append("\n\nServidor Push:\n")
+                append(ntfyServer)
+            }
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Parear Nexo PokeBot")
+            .setMessage(summary)
+            .setPositiveButton("Conectar") { _, _ ->
+                prefs.edit().apply {
+                    putString(KEY_ORIGIN, origin)
+                    remove(KEY_PAIR_CODE)
+                    if (pushTopic != null) putString(KEY_PUSH_TOPIC, pushTopic)
+                    if (ntfyServer != null) putString(KEY_NTFY_SERVER, ntfyServer)
+                    apply()
+                }
+                ensurePushServiceIfConfigured()
+                loadHubUrl(pairCode)
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun loadHubUrl(oneTimePairCode: String? = null) {
+        val origin = isValidHttpUrl(prefs.getString(KEY_ORIGIN, null))
+        val baseUrl = if (origin != null) {
+            "$origin/"
         } else {
             DEFAULT_LOCAL_HUB
         }
-        val finalUrl = if (!pairCode.isNullOrEmpty()) {
+        val finalUrl = if (!oneTimePairCode.isNullOrEmpty()) {
             Uri.parse(baseUrl).buildUpon()
-                .appendQueryParameter("pairCode", pairCode)
+                .appendQueryParameter("pair", oneTimePairCode)
                 .build()
                 .toString()
         } else {
