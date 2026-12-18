@@ -4,6 +4,8 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.36
+
 - **Fila /hunt e Otimizar mapa**: o pedido de rota acha o nome exato antes do parecido (Route 1 não cai mais na Route 10), o benchmark escolhe a área segura que ganhou e a troca de área marca a otimização, sem repetir à toa.
 - **Compra automática mais prudente**: respeita a reserva mínima de ouro, para de comprar ao chegar nela e espera 2 min quando a compra não confirma, em vez de insistir.
 - **Radar RMT**: regra por nome casa a palavra inteira ("Mew" não pega "Mewtwo") e a compra automática dispara uma vez por anúncio.

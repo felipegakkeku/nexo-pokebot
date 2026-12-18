@@ -4,7 +4,7 @@
 // @homepageURL  https://github.com/felipegakkeku/nexo-pokebot
 // @author       Felipe (gake)
 // @license      AGPL-3.0-only
-// @version      1.0.35
+// @version      1.0.36
 // @description  Automação desenvolvida especificamente para o PokeIdle (pokeidle.io): captura, restock, equipe, auto-evoluir, bosses, mapa/hunt, lives e HUD flutuante
 // @match        https://pokeidle.io/app*
 // @run-at       document-idle
@@ -353,6 +353,7 @@
     cleanKey: () => cleanKey,
     looksLikeSheet: () => looksLikeSheet,
     normalizeText: () => normalizeText2,
+    parseLevel: () => parseLevel,
     parseNumber: () => parseNumber,
     parseQueueEntry: () => parseQueueEntry,
     parseQueueText: () => parseQueueText,
@@ -364,6 +365,13 @@
     const digits = (text || "").replace(/\D/g, "");
     if (!digits) return null;
     const n = parseInt(digits, 10);
+    return Number.isNaN(n) ? null : n;
+  };
+  var parseLevel = (text) => {
+    const raw = String(text ?? "");
+    const m = raw.match(/(?:\bnv|\blvl?|\bn[ií]vel|\blevel)\.?\s*(\d+)/i) || raw.match(/\d+/);
+    if (!m) return null;
+    const n = parseInt(m[1] ?? m[0], 10);
     return Number.isNaN(n) ? null : n;
   };
   var parseSignedNumber = (text) => {
@@ -470,10 +478,19 @@
       await sleep(randomDelay(CONFIG.delays.uiMinMs, CONFIG.delays.uiMaxMs));
     }
   };
+  var RESTOCK_BACKOFF_MS = 12e4;
   var smartRestock = async (ctx, { force = false } = {}) => {
     const { CONFIG, state, dom, sleep, randomDelay, withModalLock } = ctx;
     ensureNativeAutomations(ctx);
     if (!CONFIG.restock.enabled && !force) return;
+    if (!force && Date.now() < (state.restockBackoffUntil || 0)) return;
+    const gold = dom.getTrainerHeaderInfo?.().gold;
+    const reserve = Number(CONFIG.restock.minGoldReserve) || 0;
+    if (!force && gold !== null && gold !== void 0 && gold <= reserve) {
+      state.lastActionNote = "Restock adiado: gold na reserva m\xEDnima";
+      state.restockBackoffUntil = Date.now() + RESTOCK_BACKOFF_MS;
+      return;
+    }
     const ballTier = dom.getTargetBallTier();
     const inv = dom.getInventorySnapshot();
     const toBuy = [];
@@ -540,7 +557,12 @@
                 const val = parseNumber(upd?.querySelector(SEL_LOCAL.cardOwned)?.textContent);
                 return val !== null && countBefore !== null && val > countBefore ? val : null;
               }, CONFIG.restock.buyConfirmTimeoutMs, 100);
-              if (countAfter === null) break;
+              if (countAfter === null) {
+                state.restockBackoffUntil = Date.now() + RESTOCK_BACKOFF_MS;
+                break;
+              }
+              const goldNow = dom.getTrainerHeaderInfo?.().gold;
+              if (!force && goldNow !== null && goldNow !== void 0 && goldNow <= reserve) break;
               state.lastActionNote = `${item.itemName}: ${countAfter}`;
               await sleep(randomDelay(160, 280));
             }
@@ -638,7 +660,7 @@
   var ensureBestBallSelected = (ctx, targetBtn) => {
     const { CONFIG, dom } = ctx;
     const isShiny = isShinyCaidoButton(targetBtn);
-    const targetLv = parseNumber(targetBtn?.textContent) ?? dom.getCurrentHunt()?.targetLevel ?? 1;
+    const targetLv = parseLevel(targetBtn?.textContent) ?? dom.getCurrentHunt()?.targetLevel ?? 1;
     const order = resolveDesiredBallOrder(CONFIG, { isShiny, targetLv });
     const container = dom.$(SEL_LOCAL2.ballOpts);
     const chips = container ? Array.from(container.querySelectorAll(SEL_LOCAL2.ballChip)) : [];
@@ -711,10 +733,13 @@
     const jitter = randomDelay(CONFIG.delays.clickMinMs, CONFIG.delays.clickMaxMs);
     state.throwPending = true;
     setTimeout(() => {
-      window.requestAnimationFrame(() => {
-        state.throwPending = false;
+      state.throwPending = false;
+      const run = (fn) => typeof document !== "undefined" && document.hidden ? fn() : window.requestAnimationFrame(fn);
+      run(() => {
         if (!state.running || state.paused) return;
-        if (state.modalLockOwner && !isShinyCaidoButton(nextBtn)) return;
+        const softLock = state.modalLockOwner === "Otimizando" || state.modalLockOwner === "Montando fila";
+        const blocked = typeof dom.getVisibleModal === "function" ? Boolean(dom.getVisibleModal()) : Boolean(state.modalLockOwner) && !softLock;
+        if (blocked && !isShinyCaidoButton(nextBtn)) return;
         if (dom.getInventorySnapshot().totalBalls === 0) {
           smartRestock(ctx, { force: false });
           return;
@@ -1088,7 +1113,7 @@
     const left = btn.style.left || "";
     const top = btn.style.top || "";
     const title = btn.getAttribute("title") || btn.getAttribute("aria-label") || "";
-    const level = parseNumber(btn.textContent) ?? 0;
+    const level = parseLevel(btn.textContent) ?? 0;
     return `${regionName}::${level}::${left},${top}::${title}`;
   };
   var isMapModalOpen = ({ dom }) => {
@@ -1233,7 +1258,7 @@
       }
       const markers = Array.from(modal.querySelectorAll(SEL_LOCAL6.markersUnlocked)).filter(dom.isInteractable);
       markers.forEach((btn, idx) => {
-        const areaLevel = parseNumber(btn.textContent) ?? 1;
+        const areaLevel = parseLevel(btn.textContent) ?? 1;
         if (areaLevel > maxLevel) return;
         candidates.push({
           regionName,
@@ -1331,7 +1356,10 @@
     if (entry.markerMeta) return entry.markerMeta;
     const needle = normalizeText2(entry.regionName || entry.name);
     if (!needle) return null;
-    const byName = candidates.filter((c) => {
+    const exact = candidates.filter(
+      (c) => normalizeText2(c.regionName) === needle || normalizeText2(c.title) === needle
+    );
+    const byName = exact.length ? exact : candidates.filter((c) => {
       const region = normalizeText2(c.regionName);
       const title = normalizeText2(c.title);
       return region && (region.includes(needle) || needle.includes(region)) || title && title.includes(needle);
@@ -1640,8 +1668,13 @@
             score: r.score
           }))
         );
-        const winner = ranked[0];
-        await travelToMarkerMeta(ctx, winner.markerMeta);
+        const safe = ranked.filter((r) => r.segura);
+        const winner = (safe.length ? safe : ranked)[0];
+        const travelled = await travelToMarkerMeta(ctx, winner.markerMeta);
+        if (travelled === false) {
+          state.lastActionNote = `Falha ao ir para ${winner.regiao}`;
+          return null;
+        }
         state.session = createSession(ctx, dom.getCurrentHunt(), dom.getActivePokemon(), winner.markerMeta);
         state.lastActionNote = `Melhor (${modo}): ${winner.regiao}`;
         return winner;
@@ -1650,6 +1683,9 @@
     );
   };
   var changeArea = async (ctx) => {
+    ctx.state.lastOptimizeAt = Date.now();
+    const lv = ctx.dom.getTrainerHeaderInfo().level;
+    if (lv !== null) ctx.state.lastOptimizedTrainerLevel = lv;
     if (ctx.state.huntQueue.length > 0) {
       await irProximaHuntGuia(ctx, false);
     } else {
@@ -1755,7 +1791,10 @@
         session.startSnap = snap;
         session.startedAt = now;
       }
-      if (!session.startSnap) session.startSnap = snap;
+      if (!session.startSnap) {
+        session.startSnap = snap;
+        session.startedAt = now;
+      }
       session.latestSnap = snap;
     }
   };
@@ -2127,6 +2166,13 @@
     itemPrecos: ".cmi-precos .cmi-de:not(.nada) .cm-preco",
     gemaImg: 'img[src*="moeda-gema"]'
   };
+  var nameMatchesRule = (normName, ruleName) => {
+    const needle = normalizeText2(ruleName);
+    if (!needle) return false;
+    const esc = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`(^|[^a-z0-9])${esc}($|[^a-z0-9])`).test(normName);
+  };
+  var MAX_RADAR_KEYS = 600;
   var parseRmtPriceEl = (priceEl) => {
     if (!priceEl) return null;
     const isGems = priceEl.classList.contains("orb") || Boolean(priceEl.querySelector(SEL_LOCAL10.gemaImg));
@@ -2142,6 +2188,7 @@
     const corpo = dom.$(SEL_LOCAL10.modalCorpo);
     if (!corpo || !dom.isVisible(corpo)) return;
     const hits = [];
+    if (state.radarNotifiedKeys.size > MAX_RADAR_KEYS) state.radarNotifiedKeys.clear();
     corpo.querySelectorAll(SEL_LOCAL10.card).forEach((card) => {
       if (!dom.isVisible(card)) return;
       const nameText = card.querySelector(SEL_LOCAL10.cardNome)?.textContent?.trim() || "";
@@ -2149,7 +2196,7 @@
       if (!nameText || !priceInfo) return;
       const normName = normalizeText2(nameText);
       for (const rule of CONFIG.radar.alerts) {
-        if (!normName.includes(normalizeText2(rule.nome))) continue;
+        if (!nameMatchesRule(normName, rule.nome)) continue;
         if (rule.moeda !== "todas" && rule.moeda !== priceInfo.currency) continue;
         if (priceInfo.value > rule.maxPreco) continue;
         card.style.outline = "2px solid #22c55e";
@@ -2161,13 +2208,16 @@
           if (CONFIG.radar.soundAlert) dom.playBeep(960, 0.18);
           state.lastActionNote = `RMT! ${nameText} por ${priceInfo.value.toLocaleString("pt-BR")} ${priceInfo.currency}`;
         }
-        if (rule.autoComprar) {
+        const buyKey = `buy_${hitKey}`;
+        if (rule.autoComprar && !state.radarNotifiedKeys.has(buyKey)) {
           const buyBtn = card.querySelector(SEL_LOCAL10.cardComprar);
           if (buyBtn && dom.isInteractable(buyBtn) && !buyBtn.classList.contains("cm-retido")) {
+            state.radarNotifiedKeys.add(buyKey);
             buyBtn.click();
             state.lastActionNote = `Compra RMT: ${nameText}`;
           }
         }
+        break;
       }
     });
     corpo.querySelectorAll(SEL_LOCAL10.itemLinha).forEach((row) => {
@@ -2180,7 +2230,7 @@
         const priceInfo = parseRmtPriceEl(pNode);
         if (!priceInfo) continue;
         for (const rule of CONFIG.radar.alerts) {
-          if (!normName.includes(normalizeText2(rule.nome))) continue;
+          if (!nameMatchesRule(normName, rule.nome)) continue;
           if (rule.moeda !== "todas" && rule.moeda !== priceInfo.currency) continue;
           if (priceInfo.value > rule.maxPreco) continue;
           row.style.outline = "2px solid #22c55e";
@@ -2445,7 +2495,7 @@
     }
     const withLevels = cells.map((cell) => ({
       cell,
-      level: parseNumber(cell.textContent ?? cell.getAttribute?.("title") ?? cell.title ?? "")
+      level: parseLevel(cell.textContent ?? cell.getAttribute?.("title") ?? cell.title ?? "")
     }));
     if (activeLevel !== null && activeLevel !== void 0) {
       const safe = withLevels.filter((x) => x.level !== null && x.level <= activeLevel).sort((a, b) => b.level - a.level);
@@ -4517,7 +4567,7 @@
         window.FarmAnalyzer.stop();
     }
 
-    const VERSION = '1.0.35'; // preenchido no build a partir do package.json
+    const VERSION = '1.0.36'; // preenchido no build a partir do package.json
     const HUD_ID = 'pokebot-hud';
     const STYLE_ID = 'pokebot-hud-style';
     // Mantém chaves v60 para preservar Pokédex importada, alertas e preferências
