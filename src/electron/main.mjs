@@ -1630,6 +1630,224 @@ function startAutoChestWatcher() {
     if (autoChestTimer) return;
     autoChestTimer = setInterval(() => void autoChestTick(), AUTO_CHEST_TICK_MS);
     autoChestTimer.unref?.();
+    startKickChestWatcher();
+}
+
+// ===== Baú (recompensa diária) da Kick =====
+// A API de gamificação da Kick (web.kick.com/api/v1/gamification) recusa pedidos fora do navegador
+// ("Request blocked by security policy"). O resgate então acontece no próprio site, numa janela
+// que nunca aparece, na partição da conta: abre a Central de recompensas e clica em "Resgatar".
+// Uma conta por vez e na mesma fila do baú da Twitch (autoChestBusy). Vídeo, imagem e som da página
+// são bloqueados nessa janela. Se a Kick pedir verificação (Cloudflare/CAPTCHA), desiste e avisa:
+// nada é contornado.
+const KICK_CHEST_TICK_MS = 5 * 60_000;
+const KICK_CHEST_FIRST_DELAY_MS = 2 * 60_000;
+const KICK_CHEST_WAIT = {
+    claimed: 30 * 60_000, // pode haver outro baú (diário/semanal/evento) logo depois
+    'no-chest': 45 * 60_000,
+    'not-logged': 6 * 3600_000,
+    blocked: 6 * 3600_000,
+    'not-loaded': 30 * 60_000,
+    'click-ignored': 30 * 60_000,
+    error: 30 * 60_000,
+};
+const KICK_CHEST_REASONS = {
+    'not-logged': 'a Kick não está logada nesta conta, reconecte a Kick',
+    blocked: 'a Kick pediu verificação de segurança; resgate o baú à mão no site',
+    'not-loaded': 'a página da Kick não carregou',
+    'click-ignored': 'o botão Resgatar não respondeu',
+    error: 'erro inesperado',
+};
+const kickChestNextTry = new Map(); // acc -> timestamp
+let kickChestTimer = null;
+
+const KICK_CHEST_PROBE_JS = `(() => {
+    const txt = (el) => (el.innerText || el.textContent || '').trim();
+    const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+    if (/just a moment|um momento|attention required/i.test(document.title) ||
+        document.querySelector('iframe[src*="challenges.cloudflare.com"], #challenge-form, #cf-challenge-running')) {
+        return { state: 'blocked' };
+    }
+    const dialog = Array.from(document.querySelectorAll('[role="dialog"]')).find(visible);
+    if (dialog) {
+        const claim = Array.from(dialog.querySelectorAll('button'))
+            .find((b) => !b.disabled && b.getAttribute('aria-disabled') !== 'true' && /^(resgatar|claim)(\\s|$)/i.test(txt(b)));
+        if (claim) return { state: 'claimable', dialog: true };
+        return { state: 'none', dialog: true };
+    }
+    const triggerRe = /resgate sua recompensa|resgate suas recompensas|central de recompensas|claim your reward|rewards hub/i;
+    const trigger = Array.from(document.querySelectorAll('button[aria-label], [role="group"][aria-label] button'))
+        .find((b) => triggerRe.test(b.getAttribute('aria-label') || b.closest('[aria-label]')?.getAttribute('aria-label') || ''));
+    if (trigger) return { state: 'trigger' };
+    const login = Array.from(document.querySelectorAll('button, a')).find((b) => /^(entrar|log in|login)$/i.test(txt(b)));
+    if (login && document.readyState === 'complete') return { state: 'not-logged' };
+    return { state: 'waiting' };
+})()`;
+
+const KICK_CHEST_OPEN_JS = `(() => {
+    const triggerRe = /resgate sua recompensa|resgate suas recompensas|central de recompensas|claim your reward|rewards hub/i;
+    const list = Array.from(document.querySelectorAll('button[aria-label], [role="group"][aria-label] button'))
+        .filter((b) => triggerRe.test(b.getAttribute('aria-label') || b.closest('[aria-label]')?.getAttribute('aria-label') || ''));
+    // Prefere o balão "Resgate sua recompensa" (já aponta o baú pronto); senão o troféu da barra
+    const btn = list.find((b) => /resgate sua recompensa|claim your reward/i.test(b.closest('[role="group"]')?.getAttribute('aria-label') || '')) || list[0];
+    if (!btn) return false;
+    btn.click();
+    return true;
+})()`;
+
+const KICK_CHEST_CLICK_JS = `(() => {
+    const txt = (el) => (el.innerText || el.textContent || '').trim();
+    const dialog = Array.from(document.querySelectorAll('[role="dialog"]'))
+        .find((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
+    if (!dialog) return false;
+    const btn = Array.from(dialog.querySelectorAll('button'))
+        .find((b) => !b.disabled && b.getAttribute('aria-disabled') !== 'true' && /^(resgatar|claim)(\\s|$)/i.test(txt(b)));
+    if (!btn) return false;
+    btn.scrollIntoView({ block: 'center' });
+    btn.click();
+    return true;
+})()`;
+
+const KICK_CLAIM_URL_RE = /^https:\/\/web\.kick\.com\/api\/v1\/gamification\/challenges\/[^/]+\/claim(?:[?#]|$)/;
+
+async function runHiddenKickChestClaim(acc) {
+    const ses = session.fromPartition(`persist:conta${acc}`);
+    const win = new BrowserWindow({
+        width: 1280,
+        height: 800,
+        show: false,
+        frame: false,
+        focusable: false,
+        skipTaskbar: true,
+        backgroundColor: '#0b0e0f',
+        webPreferences: {
+            partition: `persist:conta${acc}`,
+            contextIsolation: true,
+            nodeIntegration: false,
+            sandbox: true,
+            backgroundThrottling: false,
+            autoplayPolicy: 'user-gesture-required',
+        },
+    });
+    const wcId = win.webContents.id;
+    const claimResults = [];
+    // Só esta janela: corta vídeo/imagem/fonte (economia) e anota a resposta do POST de resgate.
+    // A partição é a mesma do jogo, então todo o resto passa sem mexer.
+    const onBeforeRequest = (details, cb) => {
+        if (details.webContentsId === wcId && (details.resourceType === 'media' || details.resourceType === 'image' || details.resourceType === 'font')) {
+            cb({ cancel: true });
+            return;
+        }
+        cb({});
+    };
+    const onCompleted = (details) => {
+        if (details.webContentsId !== wcId || details.method !== 'POST' || !KICK_CLAIM_URL_RE.test(details.url)) return;
+        claimResults.push(details.statusCode);
+    };
+    ses.webRequest.onBeforeRequest(onBeforeRequest);
+    ses.webRequest.onCompleted({ urls: ['https://web.kick.com/*'] }, onCompleted);
+    const run = (js) => (win.isDestroyed() ? Promise.resolve(null) : win.webContents.executeJavaScript(js, true).catch(() => null));
+    try {
+        try { win.webContents.setFrameRate?.(1); } catch { /* ignore */ }
+        win.webContents.setAudioMuted(true);
+        win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+        const cleanUa = cleanBrowserUserAgent(win.webContents.getUserAgent());
+        if (cleanUa) win.webContents.setUserAgent(cleanUa);
+        await win.loadURL('https://kick.com/following', cleanUa ? { userAgent: cleanUa } : undefined).catch(() => {});
+
+        const deadline = Date.now() + 45_000;
+        let claimed = 0;
+        let lastOpenAt = 0;
+        let noneSince = 0;
+        let sawPage = false;
+        while (Date.now() < deadline && claimed < 6) {
+            const st = await run(KICK_CHEST_PROBE_JS);
+            const state = st?.state || 'waiting';
+            if (state === 'blocked') return { ok: claimed > 0, claimed, reason: claimed > 0 ? '' : 'blocked' };
+            if (state === 'not-logged') return { ok: false, claimed, reason: 'not-logged' };
+            if (state !== 'waiting') sawPage = true;
+            if (state === 'trigger') {
+                noneSince = 0;
+                if (Date.now() - lastOpenAt > 4_000) {
+                    lastOpenAt = Date.now();
+                    await run(KICK_CHEST_OPEN_JS);
+                }
+            } else if (state === 'claimable') {
+                noneSince = 0;
+                const before = claimResults.length;
+                await run(KICK_CHEST_CLICK_JS);
+                const waitUntil = Date.now() + 12_000;
+                while (claimResults.length === before && Date.now() < waitUntil) await waitMs(400);
+                const code = claimResults[claimResults.length - 1];
+                if (claimResults.length > before && code >= 200 && code < 300) {
+                    claimed += 1;
+                    await waitMs(2_500); // deixa a animação de revelação terminar e a lista atualizar
+                } else if (claimResults.length === before) {
+                    return { ok: claimed > 0, claimed, reason: claimed > 0 ? '' : 'click-ignored' };
+                } else {
+                    return { ok: claimed > 0, claimed, reason: claimed > 0 ? '' : (code === 403 ? 'blocked' : 'error'), status: code };
+                }
+            } else if (state === 'none') {
+                if (!noneSince) noneSince = Date.now();
+                if (Date.now() - noneSince > 4_000) break; // Central aberta e nada pronto para resgatar
+            }
+            await waitMs(700);
+        }
+        if (claimed > 0) return { ok: true, claimed };
+        return { ok: false, claimed: 0, reason: sawPage ? 'no-chest' : 'not-loaded' };
+    } finally {
+        try { ses.webRequest.onBeforeRequest(null); } catch { /* ignore */ }
+        try { ses.webRequest.onCompleted(null); } catch { /* ignore */ }
+        if (!win.isDestroyed()) win.destroy();
+    }
+}
+
+function nextKickChestCandidate() {
+    const now = Date.now();
+    const snaps = getAllSnapshots({ maxAgeMs: 4_000, liteOnly: true });
+    for (const acc of ACCOUNT_IDS) {
+        const snap = snaps[acc];
+        if (!snap) continue;
+        const cfg = snap?.config || {};
+        if (cfg.liveAutoClaimChest === false || cfg.liveEnabled === false || cfg.liveWatchKick === false) continue;
+        if (!snap?.lives?.hasKickToken) continue;
+        if ((kickChestNextTry.get(acc) || 0) > now) continue;
+        return acc;
+    }
+    return null;
+}
+
+async function kickChestTick() {
+    if (autoChestBusy) return;
+    const acc = nextKickChestCandidate();
+    if (acc == null) return;
+    const entry = servers.get(acc);
+    if (!entry) return;
+    autoChestBusy = true;
+    try {
+        const { controller } = entry.instance;
+        await seedKickCookiesInPartition(acc, controller.getLiveCredentials?.() || {});
+        let res;
+        try {
+            res = await runHiddenKickChestClaim(acc);
+        } catch (err) {
+            res = { ok: false, claimed: 0, reason: 'error', detail: String(err?.message || err) };
+        }
+        const reason = res.ok ? 'claimed' : res.reason;
+        kickChestNextTry.set(acc, Date.now() + (KICK_CHEST_WAIT[reason] || KICK_CHEST_WAIT.error));
+        const failText = !res.ok && res.reason !== 'not-loaded' ? KICK_CHEST_REASONS[res.reason] || '' : '';
+        if (res.claimed > 0 || failText) controller.noteKickChest?.({ claimed: res.claimed, failText });
+    } finally {
+        autoChestBusy = false;
+    }
+}
+
+function startKickChestWatcher() {
+    if (kickChestTimer) return;
+    // Primeira olhada alguns minutos depois de abrir, para não competir com a subida do app
+    for (const acc of ACCOUNT_IDS) kickChestNextTry.set(acc, Date.now() + KICK_CHEST_FIRST_DELAY_MS);
+    kickChestTimer = setInterval(() => void kickChestTick(), KICK_CHEST_TICK_MS);
+    kickChestTimer.unref?.();
 }
 
 // ===== Sequencia de lives e seguir automatico =====

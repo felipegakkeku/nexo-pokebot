@@ -2811,6 +2811,17 @@ export function createLiveRewardsBridge({
         onLog?.('live', `Lives: caixinha +50 resgatada em ${low}${source === 'auto' ? ' (automático)' : ''}.`);
     };
 
+    // Recompensa diária (baú) da Kick: resgate ou falha vindos da janela oculta do Hub Electron
+    const noteKickChest = ({ claimed = 0, failText = '' } = {}) => {
+        const n = Math.max(0, Number(claimed) || 0);
+        if (n > 0) {
+            liveState.stats.liveChestsClaimed = (liveState.stats.liveChestsClaimed || 0) + n;
+            onLog?.('live', `Lives: ${n > 1 ? `${n} baús` : 'baú'} da Kick resgatado${n > 1 ? 's' : ''} (automático).`);
+        } else if (failText) {
+            onLog?.('live', `Lives: baú da Kick não resgatado: ${failText}.`);
+        }
+    };
+
     // Sessao no player real da Twitch (janela oculta do Hub): sequencia e seguir
     const noteWatchSession = (channel, info = {}) => {
         const low = String(channel || '').trim().toLowerCase();
@@ -2866,6 +2877,7 @@ export function createLiveRewardsBridge({
         ingestWsMessage,
         runOnce,
         noteChestClaimed,
+        noteKickChest,
         noteWatchSession,
         refreshBalances,
         recheckKickFollow: recheckKickFollowChannel,
@@ -10361,6 +10373,7 @@ export function createHeadlessController(options = {}) {
         getRawSession,
         getLiveCredentials,
         noteLiveChestClaimed: (channel, source) => liveBridge.noteChestClaimed(channel, source),
+        noteKickChest: (info) => liveBridge.noteKickChest(info),
         noteLiveWatchSession: (channel, info) => liveBridge.noteWatchSession(channel, info),
         recheckKickFollow: (slug) => liveBridge.recheckKickFollow(slug),
         getMissedShinies: () => [...missedShinies],
