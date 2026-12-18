@@ -3188,6 +3188,7 @@ export function createHeadlessController(options = {}) {
     let huntGuideSwapAt = null;
     let huntGuideTarget = null;
     let huntGuideRanking = null; // { metric, ranked, fetchedAt, pokemonId }
+    let lastExtensionRegion = '';
     let objectiveTargetSlug = null;
     let objectiveRotateFromSlug = null;
     let objectiveLastDecision = null;
@@ -5085,6 +5086,7 @@ export function createHeadlessController(options = {}) {
         objectiveStaySinceAt = 0;
         objectiveStaleUntilBySlug.clear();
         huntGuideRanking = null;
+        lastExtensionRegion = '';
         raidDetailState = null;
         lastTreinoResult = null;
         wikiEconomyState = null;
@@ -5483,6 +5485,9 @@ export function createHeadlessController(options = {}) {
                 const baseMetric = metric === OPTIMIZED_METRIC ? 'xp' : metric;
                 const fromPage = await bridge.readHuntGuide(baseMetric).catch(() => null);
                 if (fromPage) {
+                    if (typeof fromPage.extensionOptions?.selectedRegion === 'string') {
+                        lastExtensionRegion = fromPage.extensionOptions.selectedRegion;
+                    }
                     const nativeEnrich = (isHybrid || metric === OPTIMIZED_METRIC) ? await evalNativeForEnrich(baseMetric) : null;
                     if (metric === OPTIMIZED_METRIC) {
                         const ranked = applyOptimizedRanking(fromPage, { ...optContext, nativeResult: nativeEnrich });
@@ -5504,10 +5509,15 @@ export function createHeadlessController(options = {}) {
                     welcome: lastWelcome,
                     state: curState,
                     metric,
+                    region: sourcePreference === 'hub' ? '' : (lastExtensionRegion || ''),
                     hybrid: isHybrid,
                     context: optContext,
                 });
-                return ranked ? { ...ranked, source: isHybrid ? 'hybrid' : 'hub' } : null;
+                if (!ranked) return null;
+                const resolvedSource = isHybrid
+                    ? 'hybrid'
+                    : (ranked.source === 'headless' && sourcePreference !== 'hub' ? 'extension' : 'hub');
+                return { ...ranked, source: resolvedSource };
             }
             return null;
         };

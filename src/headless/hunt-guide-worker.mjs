@@ -100,6 +100,7 @@ parentPort?.on('message', async (msg) => {
                 captura: effectiveWelcome.captura,
                 chanceShiny: effectiveWelcome.chanceShiny,
                 shinyLooks: effectiveWelcome.shinyLooks,
+                bicicletas: effectiveWelcome.bicicletas,
             },
             eu: state,
             ritmo: PIH.ritmo ?? null,
@@ -155,6 +156,10 @@ parentPort?.on('message', async (msg) => {
                 region: best.regiao,
                 value,
                 unsafe: Boolean(best.umHit || Number(best.mortesH || 0) >= 0.5),
+                extensionOptions: {
+                    selectedRegion: typeof region === 'string' ? region : '',
+                    appliedRegion: regional?.length ? region : '',
+                },
                 ranked,
                 source: 'headless',
             },

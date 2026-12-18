@@ -175,7 +175,9 @@ function buildEvalCacheKey(welcome, state, activePk, metric, region, captureConf
         speciesById?.size ?? speciesById?.length ?? null,
         Number(state?.loja?.boosts?.shiny) > now,
         Number(state?.loja?.boosts?.captura ?? state?.loja?.boosts?.capture) > now,
-        state?.bicicletas?.equipadaId ?? state?.bicicleta?.id ?? '',
+        state?.bicicleta?.equipada ?? state?.bicicletas?.equipadaId ?? state?.bicicleta?.id ?? '',
+        state?.bicicleta?.equipadaRar ?? '',
+        state?.guildBonusPct ?? 0,
         state?.outland?.tier ?? '',
         welcome?.hunts?.length || 0,
         Array.isArray(state?.huntsLiberadas) ? state.huntsLiberadas.length : 0,
@@ -216,8 +218,14 @@ function compactStateForWorker(state, activePk) {
         kick: state.kick,
         sacrificio: state.sacrificio,
         guild: state.guild,
+        guildBonusPct: state.guildBonusPct,
         buffs: state.buffs,
         automation: state.automation,
+        bicicleta: state.bicicleta,
+        bicicletas: state.bicicletas,
+        balls: state.balls,
+        gold: state.gold,
+        outland: state.outland,
         pokemons: [activePk],
     };
 }
@@ -297,6 +305,7 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
                 captura: welcome.captura,
                 chanceShiny: welcome.chanceShiny,
                 shinyLooks: welcome.shinyLooks,
+                bicicletas: welcome.bicicletas,
             };
         }
         w.postMessage({
@@ -371,6 +380,7 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
                 captura: welcome.captura,
                 chanceShiny: welcome.chanceShiny,
                 shinyLooks: welcome.shinyLooks,
+                bicicletas: welcome.bicicletas,
             },
             eu: state,
             ritmo: PIH.ritmo ?? null,
@@ -418,6 +428,10 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
             region: best.regiao,
             value,
             unsafe: Boolean(best.umHit || Number(best.mortesH || 0) >= 0.5),
+            extensionOptions: {
+                selectedRegion: typeof region === 'string' ? region : '',
+                appliedRegion: regional?.length ? region : '',
+            },
             ranked,
             source: 'headless',
         };

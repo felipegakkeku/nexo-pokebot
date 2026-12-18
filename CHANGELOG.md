@@ -4,6 +4,10 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.44
+
+- Corrigido o Guia `/hunt` no modo headless: o worker agora recebe bicicleta equipada, tabela de bicicletas, bolas, gold, bônus da guild e Outland, preservando a região selecionada na extensão e mantendo a origem como Extensão ao desconectar o navegador embutido.
+
 ## 1.0.43
 
 - Corrigido o erro de inicialização com o Windows (aspas duplicadas em caminhos com espaços no Registro) com reparo automático no boot.
