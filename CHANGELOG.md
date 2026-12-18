@@ -4,6 +4,10 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.41
+
+- Corrigido o erro "A JavaScript error occurred in the main process" (Cannot create property on number) ao arremessar bola depois de trocar de sessão ou de conta.
+
 ## 1.0.40
 
 - Instalador por usuário, sem administrador: aberto da pasta extraída do ZIP, o Nexo PokeBot.exe oferece instalar em %LOCALAPPDATA%\Programs\Nexo PokeBot, com atalho na Área de Trabalho e no Menu Iniciar e desinstalação por Aplicativos instalados. Com Não, continua abrindo da pasta. Contas e sessões ficam na pasta de dados.
