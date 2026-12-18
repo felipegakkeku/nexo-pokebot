@@ -4,6 +4,11 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.40
+
+- Instalador por usuário, sem administrador: aberto da pasta extraída do ZIP, o Nexo PokeBot.exe oferece instalar em %LOCALAPPDATA%\Programs\Nexo PokeBot, com atalho na Área de Trabalho e no Menu Iniciar e desinstalação por Aplicativos instalados. Com Não, continua abrindo da pasta. Contas e sessões ficam na pasta de dados.
+- Atalhos que já apontam para outra cópia não são trocados nem apagados.
+
 ## 1.0.39
 
 - Launcher com tela de abertura: o Nexo PokeBot.exe mostra o progresso enquanto o Hub sobe.
