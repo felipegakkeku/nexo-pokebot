@@ -60,6 +60,190 @@
       color: #f3f4f6;
     }
 
+    /* Themes */
+    html[data-theme="esmeralda"] {
+      --bg: #040b08;
+      --bg-elev: #08130e;
+      --card: #0e1c16;
+      --card-2: #14271f;
+      --border: #1e3a2d;
+      --blue: #10b981;
+      --blue-soft: rgba(16, 185, 129, 0.16);
+    }
+    html[data-theme="ametista"] {
+      --bg: #08060f;
+      --bg-elev: #0f0b1c;
+      --card: #161126;
+      --card-2: #1e1833;
+      --border: #2f254f;
+      --blue: #a855f7;
+      --blue-soft: rgba(168, 85, 247, 0.16);
+    }
+    html[data-theme="rubi"] {
+      --bg: #0d0507;
+      --bg-elev: #15090d;
+      --card: #1d0e13;
+      --card-2: #27131a;
+      --border: #421d28;
+      --blue: #fb7185;
+      --blue-soft: rgba(251, 113, 133, 0.16);
+    }
+    html[data-theme="safira"] {
+      --bg: #040812;
+      --bg-elev: #081022;
+      --card: #0e172d;
+      --card-2: #14213e;
+      --border: #223561;
+      --blue: #60a5fa;
+      --blue-soft: rgba(96, 165, 250, 0.16);
+    }
+    html[data-theme="claro"] {
+      color-scheme: light;
+      --bg: #f1f5f9;
+      --bg-elev: #ffffff;
+      --card: #ffffff;
+      --card-2: #f8fafc;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+      --dim: #64748b;
+      --green: #059669;
+      --green-soft: rgba(5, 150, 105, 0.12);
+      --blue: #0284c7;
+      --blue-soft: rgba(2, 132, 199, 0.12);
+      --amber: #d97706;
+      --amber-soft: rgba(217, 119, 6, 0.12);
+      --red: #dc2626;
+      --red-soft: rgba(220, 38, 38, 0.12);
+      --violet: #7c3aed;
+      --violet-soft: rgba(124, 58, 237, 0.12);
+    }
+    html[data-theme="claro"] select option {
+      background: #ffffff;
+      color: #0f172a;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .icon-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 38px;
+      min-height: 38px;
+      padding: 0 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .mode-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--card);
+      font-size: 11px;
+    }
+    .mode-banner.is-mobile {
+      border-color: rgba(16, 185, 129, 0.4);
+      background: var(--green-soft);
+    }
+    .mode-banner-txt {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+    }
+    .mode-banner-txt b {
+      font-size: 11.5px;
+      color: var(--text);
+    }
+    .mode-banner-txt small {
+      color: var(--muted);
+      font-size: 10.5px;
+    }
+    .subtab-bar {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      scrollbar-width: none;
+    }
+    .subtab-bar::-webkit-scrollbar { display: none; }
+    .subtab-btn {
+      flex: 1 0 auto;
+      min-height: 36px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .subtab-btn.active {
+      background: var(--blue-soft);
+      border-color: var(--blue);
+      color: var(--text);
+    }
+    .subtab-pane {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .theme-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .theme-card {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: left;
+    }
+    .theme-card.active {
+      border-color: var(--blue);
+      background: var(--blue-soft);
+    }
+    .theme-swatch {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 2px solid var(--border);
+      flex-shrink: 0;
+    }
+    .limitation-list {
+      margin: 0;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .limitation-list b { color: var(--text); }
+
     .hidden { display: none !important; }
 
     /* Auth / Pairing overlay */
@@ -996,10 +1180,13 @@
           <span class="brand-title">Nexo PokeBot</span>
           <span id="roleBadge" class="role-badge">Conectando</span>
         </div>
-        <button id="btnManualRefresh" type="button" class="sync-pill" title="Atualizar agora">
-          <span id="syncDot" class="pulse-dot"></span>
-          <span id="syncLabel">Ao vivo</span>
-        </button>
+        <div class="header-actions">
+          <button id="btnThemeCycle" type="button" class="icon-pill" title="Trocar tema">Tema</button>
+          <button id="btnManualRefresh" type="button" class="sync-pill" title="Atualizar agora">
+            <span id="syncDot" class="pulse-dot"></span>
+            <span id="syncLabel">Ao vivo</span>
+          </button>
+        </div>
       </div>
 
       <div id="accSwitcher" class="acc-switcher" role="tablist" aria-label="Selecionar conta"></div>
@@ -1009,14 +1196,29 @@
         <button id="btnGoCenter" type="button" class="btn">Centro</button>
         <button id="btnClaimAll" type="button" class="btn warn hidden">Resgatar tudo</button>
       </div>
+
+      <div id="modeBanner" class="mode-banner">
+        <div class="mode-banner-txt">
+          <b id="modeBannerTitle">Modo: Controle Remoto (PC)</b>
+          <small id="modeBannerSub">O farm roda no PC. Você pode assumir tudo no celular.</small>
+        </div>
+        <button id="btnModeBannerAction" type="button" class="btn sm primary">Assumir no celular</button>
+      </div>
     </header>
 
     <main class="main">
       <!-- TAB GERAL -->
       <section id="tabGeral" class="tab-pane">
-        <div id="alertsStack" style="display:flex;flex-direction:column;gap:6px;"></div>
+        <div class="subtab-bar" data-parent-tab="geral">
+          <button type="button" class="subtab-btn active" data-subtab="hunt">Hunt</button>
+          <button type="button" class="subtab-btn" data-subtab="desempenho">Desempenho</button>
+          <button type="button" class="subtab-btn" data-subtab="lives">Lives &amp; Log</button>
+        </div>
 
-        <div class="card">
+        <div class="subtab-pane" data-subpane="hunt">
+          <div id="alertsStack" style="display:flex;flex-direction:column;gap:6px;"></div>
+
+          <div class="card">
           <div class="card-head">
             <h2 class="card-title">Pokémon Ativo &amp; Hunt</h2>
             <span id="trainerGoldBadge" class="badge">0 gold</span>
@@ -1059,9 +1261,11 @@
             <select id="outlandTierSelect" class="select" aria-label="Outland Tier"></select>
             <span id="outlandTierHint" class="badge warn"></span>
           </div>
+          </div>
         </div>
 
-        <div class="card">
+        <div class="subtab-pane hidden" data-subpane="desempenho">
+          <div class="card">
           <div class="card-head">
             <h2 class="card-title">Inteligência de Farm</h2>
             <span id="seasonalBadge" class="badge hidden">Dia Sazonal</span>
@@ -1141,9 +1345,11 @@
             </div>
           </div>
           <div id="sessionRollsRow" class="badge-row hidden"></div>
+          </div>
         </div>
 
-        <div class="card">
+        <div class="subtab-pane hidden" data-subpane="lives">
+          <div class="card">
           <div class="card-head">
             <h2 class="card-title">Buffs das Lives (Twitch &amp; Kick)</h2>
             <div style="display:flex;gap:6px;">
@@ -1161,12 +1367,20 @@
             <span id="logCountBadge" class="muted">0</span>
           </div>
           <div id="logList" class="log-list"></div>
+          </div>
         </div>
       </section>
 
       <!-- TAB AUTOMACAO -->
       <section id="tabAutomacao" class="tab-pane hidden">
-        <div class="card">
+        <div class="subtab-bar" data-parent-tab="automacao">
+          <button type="button" class="subtab-btn active" data-subtab="perfis">Perfis &amp; /hunt</button>
+          <button type="button" class="subtab-btn" data-subtab="rotinas">Rotinas</button>
+          <button type="button" class="subtab-btn" data-subtab="avancado">Treino &amp; Sniper</button>
+        </div>
+
+        <div class="subtab-pane" data-subpane="perfis">
+          <div class="card">
           <div class="card-head">
             <h2 class="card-title">Perfis de Farm</h2>
           </div>
@@ -1232,15 +1446,30 @@
             <button type="button" class="btn" data-quick-action="sacrifice-run">Sacrifício</button>
             <button type="button" class="btn" data-quick-action="oferenda-run">Oferenda 5/5</button>
           </div>
+          </div>
         </div>
 
-        <div class="card">
+        <div class="subtab-pane hidden" data-subpane="rotinas">
+          <div class="card">
           <div class="card-head">
             <h2 class="card-title">Rotinas Automáticas</h2>
             <span class="muted">Salva ao tocar</span>
           </div>
           <div id="switchesList" class="switch-list"></div>
-          <details id="advancedAutomation">
+          <div style="margin-top:6px;">
+            <label for="cfgAutoBossPrize" class="muted" style="display:block;margin-bottom:4px;">Prêmio prioritário do Auto-Boss</label>
+            <select id="cfgAutoBossPrize" class="select">
+              <option value="mega">Fragmento Mega</option>
+              <option value="tm">TM</option>
+              <option value="tickets">Tickets</option>
+            </select>
+          </div>
+          </div>
+        </div>
+
+        <div class="subtab-pane hidden" data-subpane="avancado">
+          <div class="card">
+            <details id="advancedAutomation" open>
             <summary>Treinador, compras e destino dos drops</summary>
             <div class="field"><label for="cfgTrainerTargetLevel">Nível alvo do treino da equipe</label>
               <input type="number" class="input" id="cfgTrainerTargetLevel" data-auto-number="trainerTeamTargetLevel" min="2" max="10000" />
@@ -1284,20 +1513,20 @@
               <button type="button" class="btn" id="mobileSniperRuleCancel">Cancelar</button>
             </form>
           </details>
-          <div style="margin-top:6px;">
-            <label for="cfgAutoBossPrize" class="muted" style="display:block;margin-bottom:4px;">Prêmio prioritário do Auto-Boss</label>
-            <select id="cfgAutoBossPrize" class="select">
-              <option value="mega">Fragmento Mega</option>
-              <option value="tm">TM</option>
-              <option value="tickets">Tickets</option>
-            </select>
           </div>
         </div>
       </section>
 
       <!-- TAB EVENTOS -->
       <section id="tabEventos" class="tab-pane hidden">
-        <div class="card">
+        <div class="subtab-bar" data-parent-tab="eventos">
+          <button type="button" class="subtab-btn active" data-subtab="agenda">Agenda &amp; Safari</button>
+          <button type="button" class="subtab-btn" data-subtab="boss">Boss &amp; Ginásios</button>
+          <button type="button" class="subtab-btn" data-subtab="pvp">PvP</button>
+        </div>
+
+        <div class="subtab-pane" data-subpane="agenda">
+          <div class="card">
           <h2 class="card-title">Agenda &amp; Raid</h2>
           <div id="agendaHost" style="display:flex;flex-direction:column;gap:8px;"></div>
         </div>
@@ -1305,9 +1534,11 @@
         <div class="card">
           <h2 class="card-title">Safari &amp; Místico</h2>
           <div id="safariHost" style="display:flex;flex-direction:column;gap:8px;"></div>
+          </div>
         </div>
 
-        <div class="card">
+        <div class="subtab-pane hidden" data-subpane="boss">
+          <div class="card">
           <div class="card-head">
             <h2 class="card-title">Bosses do Dia</h2>
             <span id="bossRotMeta" class="muted">-</span>
@@ -1321,20 +1552,61 @@
             <button id="btnGymInfo" type="button" class="btn sm">Atualizar</button>
           </div>
           <div id="gymHost" style="display:flex;flex-direction:column;gap:8px;"></div>
+          </div>
         </div>
 
-        <div class="card">
+        <div class="subtab-pane hidden" data-subpane="pvp">
+          <div class="card">
           <div class="card-head">
             <h2 class="card-title">Montar Time PvP</h2>
             <button id="btnApplyPvpTeam" type="button" class="btn sm primary">Aplicar time no PvP</button>
           </div>
           <div id="pvpTeamHost" style="display:flex;flex-direction:column;gap:6px;"></div>
+          </div>
         </div>
       </section>
 
-      <!-- TAB SYNC / PC -->
+      <!-- TAB SYNC / CELULAR -->
       <section id="tabSync" class="tab-pane hidden">
-        <div id="mobilePeerCard" class="card hidden">
+        <div class="subtab-bar" data-parent-tab="sync">
+          <button type="button" class="subtab-btn active" data-subtab="modo">Modo &amp; Limites</button>
+          <button type="button" class="subtab-btn" data-subtab="sincronizar">Sincronizar</button>
+          <button type="button" class="subtab-btn" data-subtab="temas">Temas</button>
+        </div>
+
+        <div class="subtab-pane" data-subpane="modo">
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">Modo Atual &amp; Assumir Farm</h2>
+              <span id="modePushBadge" class="badge">Push 4G/5G</span>
+            </div>
+            <p id="modeStatusDesc" class="muted" style="margin:0;">Verificando modo atual...</p>
+            <p id="modeRuntimeHint" class="muted" style="margin:0;"></p>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <button id="btnModeAssumeMobile" type="button" class="btn success">Assumir todo o farm no celular</button>
+              <button id="btnModeReturnPc" type="button" class="btn warn hidden">Devolver farm para o PC</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title">O que funciona e o que não funciona no celular</h2>
+            <p class="muted" style="margin:0;"><b>Funciona 100% no celular:</b></p>
+            <ul class="limitation-list">
+              <li>Controle das 4 contas, troca de Hunt, Auto-Catch, Auto-Heal/Revive e Reposição.</li>
+              <li>Chocadeira, Prey, Boss, Safari, Torre Eterna, Treinador e Sniper do Mercado.</li>
+              <li>Buffs/resgates de Lives (com tokens sincronizados), notificações Push 4G/5G fora de casa e handoff com o PC.</li>
+            </ul>
+            <p class="muted" style="margin:4px 0 0;"><b>Somente no PC (não roda direto no celular):</b></p>
+            <ul class="limitation-list">
+              <li>Tela visual do jogo (navegador embutido).</li>
+              <li>Extensão `/hunt` do Chrome na página (no celular usa o cálculo nativo do Hub).</li>
+              <li>Login automático via perfil externo do Chrome (sessões PokeIdle, Twitch e Kick vêm sincronizadas do PC ou por colagem manual).</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="subtab-pane hidden" data-subpane="sincronizar">
+          <div id="mobilePeerCard" class="card hidden">
           <div class="card-head">
             <h2 class="card-title">Sincronia Wi-Fi com o PC</h2>
             <span id="peerStatusBadge" class="badge">Offline</span>
@@ -1368,9 +1640,9 @@
             <span class="badge info">PC Hub</span>
           </div>
           <p class="muted" style="margin:0;">
-            Você está controlando remotamente o Hub do PC pelo navegador do celular. Para rodar 100% independente no Android (Termux), exporte o pacote <code>nexo-sync-v1</code> abaixo e importe no daemon mobile.
+            Você está controlando remotamente o Hub do PC pelo celular. Para assumir o farm direto no celular ou gerar um backup portátil das 4 contas, use as opções abaixo.
           </p>
-          <button id="btnPcQuickExport" type="button" class="btn primary">Copiar pacote nexo-sync-v1 para Termux</button>
+          <button id="btnPcQuickExport" type="button" class="btn primary">Copiar pacote nexo-sync-v1</button>
         </div>
 
         <div class="card">
@@ -1412,6 +1684,15 @@
             <input id="kkTokenInput" class="input" type="password" placeholder="Kick session_token" aria-label="Kick session_token" />
           </div>
           <button id="btnImportLiveTokens" type="button" class="btn violet">Salvar Tokens Twitch / Kick</button>
+          </div>
+        </div>
+
+        <div class="subtab-pane hidden" data-subpane="temas">
+          <div class="card">
+            <h2 class="card-title">Tema do Aplicativo</h2>
+            <p class="muted" style="margin:0;">Escolha uma paleta de cores para o Nexo PokeBot no celular.</p>
+            <div id="themeGrid" class="theme-grid"></div>
+          </div>
         </div>
       </section>
     </main>
@@ -1431,7 +1712,7 @@
       </button>
       <button type="button" class="nav-btn" data-tab="sync">
         <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-15.5-6.3L3 8m0-5v5h5"/><path d="M3 12a9 9 0 0 0 15.5 6.3L21 16m0 5v-5h-5"/></svg>
-        <span>Sync / PC</span>
+        <span>Celular</span>
       </button>
     </nav>
   </div>
@@ -1447,6 +1728,19 @@
       const DISMISSED_ALERTS_KEY = 'nexo.mobile.dismissedAlerts.v1';
       const ACTIVE_ACC_KEY = 'nexo.mobile.activeAccount';
       const ACTIVE_TAB_KEY = 'nexo.mobile.activeTab';
+      const THEME_KEY = 'nexo.mobile.theme';
+      const SUBTABS_KEY = 'nexo.mobile.subtabs';
+
+      const THEMES = [
+        { id: 'nexo', name: 'Nexo Escuro', accent: '#38bdf8', bg: '#050607' },
+        { id: 'esmeralda', name: 'Esmeralda', accent: '#10b981', bg: '#040b08' },
+        { id: 'ametista', name: 'Ametista', accent: '#a855f7', bg: '#08060f' },
+        { id: 'rubi', name: 'Rubi', accent: '#fb7185', bg: '#0d0507' },
+        { id: 'safira', name: 'Safira', accent: '#60a5fa', bg: '#040812' },
+        { id: 'claro', name: 'Claro', accent: '#0284c7', bg: '#f1f5f9' },
+      ];
+      const TAB_SECTION_IDS = { geral: 'tabGeral', automacao: 'tabAutomacao', eventos: 'tabEventos', sync: 'tabSync' };
+      const DEFAULT_SUBTABS = { geral: 'hunt', automacao: 'perfis', eventos: 'agenda', sync: 'modo' };
 
       const FARM_PRESETS = globalThis.nexoFarmPresets || {};
       const presetUndo = new Map();
@@ -1680,9 +1974,15 @@
       }
 
       async function bootstrap() {
+        applyTheme(safeLsGet(THEME_KEY, 'nexo'), false);
         registerServiceWorker();
         buildStaticSwitches();
+        renderThemeGrid();
         bindEvents();
+        const savedSubs = loadSubtabs();
+        for (const t of Object.keys(DEFAULT_SUBTABS)) {
+          selectSubtab(t, savedSubs[t] || DEFAULT_SUBTABS[t], false);
+        }
         selectTab(state.activeTab, false);
 
         try {
@@ -1922,6 +2222,58 @@
         void ensureHuntsForActiveAccount();
       }
 
+      function applyTheme(themeId, persist = true) {
+        const chosen = THEMES.find((t) => t.id === themeId) || THEMES[0];
+        if (chosen.id === 'nexo') delete document.documentElement.dataset.theme;
+        else document.documentElement.dataset.theme = chosen.id;
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', chosen.bg);
+        if (persist) safeLsSet(THEME_KEY, chosen.id);
+        renderThemeGrid();
+      }
+
+      function renderThemeGrid() {
+        const host = $('themeGrid');
+        if (!host) return;
+        const cur = document.documentElement.dataset.theme || 'nexo';
+        host.innerHTML = THEMES.map((t) => `
+          <button type="button" class="theme-card${cur === t.id ? ' active' : ''}" data-theme-id="${t.id}">
+            <span class="theme-swatch" style="background:linear-gradient(135deg, ${t.bg} 50%, ${t.accent} 50%);"></span>
+            <span>${escapeHtml(t.name)}</span>
+          </button>
+        `).join('');
+      }
+
+      function loadSubtabs() {
+        try {
+          const raw = JSON.parse(safeLsGet(SUBTABS_KEY, '{}'));
+          return raw && typeof raw === 'object' ? raw : {};
+        } catch {
+          return {};
+        }
+      }
+
+      function selectSubtab(tab, subtab, persist = true) {
+        const secId = TAB_SECTION_IDS[tab];
+        const sec = secId ? $(secId) : null;
+        if (!sec) return;
+        const panes = sec.querySelectorAll('.subtab-pane');
+        if (!panes.length) return;
+        const validSub = Array.from(panes).some((p) => p.dataset.subpane === subtab)
+          ? subtab
+          : (DEFAULT_SUBTABS[tab] || panes[0].dataset.subpane);
+        sec.querySelectorAll('.subtab-btn').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.subtab === validSub);
+        });
+        panes.forEach((pane) => {
+          pane.classList.toggle('hidden', pane.dataset.subpane !== validSub);
+        });
+        if (persist) {
+          const next = { ...loadSubtabs(), [tab]: validSub };
+          safeLsSet(SUBTABS_KEY, JSON.stringify(next));
+        }
+      }
+
       function selectTab(tab, persist = true) {
         const next = validateTab(tab);
         state.activeTab = next;
@@ -2005,6 +2357,53 @@
 
         document.querySelectorAll('.nav-btn').forEach((btn) => {
           btn.addEventListener('click', () => selectTab(btn.dataset.tab));
+        });
+        document.querySelectorAll('.subtab-bar').forEach((bar) => {
+          bar.addEventListener('click', (ev) => {
+            const btn = ev.target.closest('.subtab-btn');
+            if (!btn) return;
+            selectSubtab(bar.dataset.parentTab, btn.dataset.subtab);
+          });
+        });
+        $('btnThemeCycle')?.addEventListener('click', () => {
+          const cur = document.documentElement.dataset.theme || 'nexo';
+          const idx = THEMES.findIndex((t) => t.id === cur);
+          const next = THEMES[(idx + 1) % THEMES.length];
+          applyTheme(next.id);
+          toast(`Tema: ${next.name}`);
+        });
+        $('themeGrid')?.addEventListener('click', (ev) => {
+          const btn = ev.target.closest('[data-theme-id]');
+          if (!btn) return;
+          const t = THEMES.find((x) => x.id === btn.dataset.themeId);
+          applyTheme(btn.dataset.themeId);
+          if (t) toast(`Tema: ${t.name}`);
+        });
+        $('btnModeBannerAction')?.addEventListener('click', () => {
+          selectTab('sync');
+          selectSubtab('sync', 'modo');
+        });
+        $('btnModeAssumeMobile')?.addEventListener('click', () => {
+          const bridge = globalThis.NexoAndroid;
+          if (bridge && typeof bridge.hasLocalRuntime === 'function' && bridge.hasLocalRuntime()) {
+            bridge.startLocalFarm();
+            toast('Iniciando farm autônomo no celular...');
+            return;
+          }
+          selectTab('sync');
+          selectSubtab('sync', 'sincronizar');
+          if (state.role === 'mobile' && state.peer?.configured) {
+            void runPeerHandoff('pull');
+          } else {
+            toast('Use Sincronizar / Backup Offline para assumir no celular.');
+          }
+        });
+        $('btnModeReturnPc')?.addEventListener('click', () => {
+          selectTab('sync');
+          selectSubtab('sync', 'sincronizar');
+          if (state.role === 'mobile' && state.peer?.configured) {
+            void runPeerHandoff('push');
+          }
         });
 
         $('btnStartPause').addEventListener('click', () => {
@@ -2472,13 +2871,51 @@
         lbl.textContent = ageSec <= 3 ? 'Ao vivo' : `${ageSec}s`;
       }
 
+      function renderModeState() {
+        const isMobile = state.role === 'mobile';
+        const hasPush = Boolean(globalThis.NexoAndroid?.getPushTopic?.());
+        const hasRuntime = Boolean(globalThis.NexoAndroid?.hasLocalRuntime?.());
+        const banner = $('modeBanner');
+        if (banner) {
+          banner.classList.toggle('is-mobile', isMobile);
+          $('modeBannerTitle').textContent = isMobile
+            ? 'Modo: Celular Autônomo (sem PC)'
+            : 'Modo: Controle Remoto (PC farmando)';
+          $('modeBannerSub').textContent = isMobile
+            ? 'Rodando direto no celular, independente do PC.'
+            : (hasPush ? 'PC farmando + Push 4G/5G ativo. Você pode assumir no celular.' : 'PC farmando. Você pode assumir todo o farm no celular.');
+          const actionBtn = $('btnModeBannerAction');
+          if (actionBtn) actionBtn.textContent = isMobile ? 'Ver modo / PC' : 'Assumir no celular';
+        }
+        const pushBadge = $('modePushBadge');
+        if (pushBadge) {
+          pushBadge.className = `badge ${hasPush ? 'good' : ''}`;
+          pushBadge.textContent = hasPush ? 'Push 4G/5G ativo' : 'Push 4G/5G inativo';
+        }
+        if ($('modeStatusDesc')) {
+          $('modeStatusDesc').textContent = isMobile
+            ? 'Modo atual: Celular Autônomo. Suas contas estão rodando direto no aparelho sem depender do PC.'
+            : 'Modo atual: Controle Remoto do PC. O farm está rodando no seu computador e você controla tudo por aqui.';
+        }
+        if ($('modeRuntimeHint')) {
+          $('modeRuntimeHint').textContent = isMobile
+            ? 'Você pode devolver o farm para o PC quando voltar para casa na mesma rede Wi-Fi.'
+            : (hasRuntime
+              ? 'Runtime autônomo detectado no aparelho: você pode assumir todo o farm direto neste celular.'
+              : 'Para assumir o farm 100% sem depender do PC, puxe as sessões na aba Sincronizar ou exporte o pacote nexo-sync-v1.');
+        }
+        $('btnModeAssumeMobile')?.classList.toggle('hidden', isMobile);
+        $('btnModeReturnPc')?.classList.toggle('hidden', !isMobile);
+      }
+
       function renderHeader() {
         const badge = $('roleBadge');
         const isMobile = state.role === 'mobile';
         badge.className = `role-badge${isMobile ? ' mobile' : ''}`;
-        badge.textContent = isMobile ? 'Android Standalone' : 'Controle Remoto PC';
+        badge.textContent = isMobile ? 'Celular Autônomo' : 'Controle Remoto PC';
         if (state.deviceName) badge.title = state.deviceName;
         renderSyncIndicator();
+        renderModeState();
       }
 
       function renderAccountSwitcher() {
@@ -3177,6 +3614,7 @@
 
       function renderSyncTab() {
         const isMobile = state.role === 'mobile';
+        renderModeState();
         $('mobilePeerCard').classList.toggle('hidden', !isMobile);
         $('pcRoleCard').classList.toggle('hidden', isMobile);
         $('manualAccTitle').textContent = `Credenciais Rápidas (Conta ${state.activeAccount})`;

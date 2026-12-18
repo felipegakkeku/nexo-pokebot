@@ -620,7 +620,8 @@ test('endpoints LAN /celular, /s/:code e /api/setup/bundle.tar.gz validam codigo
         const validPage = await fetch(`${base}/celular?code=${pairing.setupCode}`);
         assert.equal(validPage.status, 200);
         const validHtml = await validPage.text();
-        assert.ok(validHtml.includes(`/s/${pairing.setupCode} | bash`));
+        assert.ok(validHtml.includes('nexo-pokebot-mobile.apk'));
+        assert.ok(validHtml.includes('nexobot://pair?'));
         assert.ok(validHtml.includes(`/?pair=${pairing.pairCode}`));
 
         const noCodePage = await fetch(`${base}/celular`);

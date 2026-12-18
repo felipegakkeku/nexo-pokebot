@@ -6494,19 +6494,40 @@ button.btn.claim-btn.claim-ready {
   color: var(--ok-text);
   border-color: color-mix(in srgb, var(--green) 42%, var(--border));
 }
-.mobile-termux-guide {
+.mobile-termux-guide,
+.mobile-steps-card {
   padding: 10px 12px;
   border-radius: var(--r-md);
   background: var(--tile);
   border: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
-.mobile-termux-guide h4 {
+.mobile-termux-guide h4,
+.mobile-steps-card h4 {
   margin: 0;
   font-size: var(--fs-sm);
   color: var(--text-strong);
+}
+.mobile-step-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: var(--fs-xs);
+  color: var(--text);
+  line-height: 1.45;
+}
+.mobile-play-protect-note {
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--amber, #f59e0b) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--amber, #f59e0b) 38%, var(--border));
+  color: var(--text);
+  font-size: var(--fs-xs);
+  line-height: 1.45;
 }
 .mobile-guide-desc {
   margin: 0;

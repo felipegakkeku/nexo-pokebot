@@ -7521,7 +7521,7 @@ function renderMobileSyncModal(state = mobileSyncState) {
         topBtn.classList.toggle('active-toggle', running);
         topBtn.title = running
             ? 'Servidor Celular ativo na rede Wi-Fi (clique para ver QR Code e PIN)'
-            : 'Rodar no celular Android (Termux + Sincronização Wi-Fi com QR Code)';
+            : 'Conectar celular Android (App APK + Sincronização Wi-Fi com QR Code)';
     }
 
     const modal = $('mobileSyncModal');

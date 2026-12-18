@@ -4,6 +4,12 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.45
+
+- App Android (APK): ícone oficial do Nexo PokeBot, tela inicial guiada antes do primeiro pareamento, tela amigável quando o PC está offline e remoção das citações de Termux.
+- Hub Celular e QR Code: instruções didáticas em 3 passos (instalar APK -> sincronizar até o fim) com aviso claro sobre o Google Play Protect para aplicativos independentes.
+- Mobile Hub reorganizado: 6 temas (Nexo Escuro, Esmeralda, Ametista, Rubi, Safira e Claro), banner fixo do modo atual (Controle Remoto PC vs Celular Autônomo), aviso transparente do que funciona ou não no celular e sub-abas por categoria em todas as telas.
+
 ## 1.0.44
 
 - Corrigido o Guia `/hunt` no modo headless: o worker agora recebe bicicleta equipada, tabela de bicicletas, bolas, gold, bônus da guild e Outland, preservando a região selecionada na extensão e mantendo a origem como Extensão ao desconectar o navegador embutido.

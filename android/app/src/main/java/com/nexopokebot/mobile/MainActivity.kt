@@ -17,6 +17,7 @@ import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -84,6 +85,18 @@ class MainActivity : AppCompatActivity() {
                         return true
                     }
                     return false
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?
+                ) {
+                    super.onReceivedError(view, request, error)
+                    if (request?.isForMainFrame == true) {
+                        val origin = isValidHttpUrl(prefs.getString(KEY_ORIGIN, null)) ?: DEFAULT_LOCAL_HUB
+                        loadOfflinePage(origin)
+                    }
                 }
             }
             webChromeClient = object : WebChromeClient() {
@@ -179,9 +192,10 @@ class MainActivity : AppCompatActivity() {
             append("Conectar ao servidor:\n")
             append(origin)
             if (ntfyServer != null) {
-                append("\n\nServidor Push:\n")
+                append("\n\nServidor Push 4G/5G:\n")
                 append(ntfyServer)
             }
+            append("\n\nAo confirmar e aceitar as permissoes, voce ativa o controle remoto, alertas 4G/5G e a transferencia para farmar apenas pelo celular.")
         }
 
         AlertDialog.Builder(this)
@@ -204,11 +218,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadHubUrl(oneTimePairCode: String? = null) {
         val origin = isValidHttpUrl(prefs.getString(KEY_ORIGIN, null))
-        val baseUrl = if (origin != null) {
-            "$origin/"
-        } else {
-            DEFAULT_LOCAL_HUB
+        if (origin == null) {
+            loadOnboardingPage()
+            return
         }
+        val baseUrl = "$origin/"
         val finalUrl = if (!oneTimePairCode.isNullOrEmpty()) {
             Uri.parse(baseUrl).buildUpon()
                 .appendQueryParameter("pair", oneTimePairCode)
@@ -218,6 +232,114 @@ class MainActivity : AppCompatActivity() {
             baseUrl
         }
         webView.loadUrl(finalUrl)
+    }
+
+    private fun escapeHtml(raw: String): String = raw
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\"", "&quot;")
+
+    private fun loadOnboardingPage() {
+        val html = """
+            <!doctype html>
+            <html lang="pt-BR">
+            <head>
+              <meta charset="utf-8" />
+              <meta name="viewport" content="width=device-width,initial-scale=1" />
+              <style>
+                :root{color-scheme:dark;--bg:#0b0c10;--card:#131823;--line:#243044;--txt:#e6edf3;--muted:#93a4bd;--pri:#0ea5e9;--ok:#10b981;--warn:#f59e0b;}
+                *{box-sizing:border-box}
+                body{margin:0;padding:18px 16px 76px;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--txt);line-height:1.45}
+                .wrap{max-width:480px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+                .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px}
+                h1{margin:0;font-size:1.2rem}
+                h2{margin:0;font-size:1rem}
+                .badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:.72rem;font-weight:700;background:rgba(16,185,129,.16);color:var(--ok);width:fit-content}
+                .warn-box{padding:11px 12px;border-radius:10px;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.4);color:#fde68a;font-size:.82rem}
+                ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:.88rem;color:var(--txt)}
+                li b{color:#fff}
+                label{font-size:.8rem;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+                input{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:#080a0f;color:var(--txt);font-size:.92rem}
+                .btn{width:100%;min-height:46px;border:0;border-radius:11px;background:var(--pri);color:#04121d;font-weight:700;font-size:.95rem;cursor:pointer}
+                .err{color:#fca5a5;font-size:.82rem;min-height:1.1em}
+              </style>
+            </head>
+            <body>
+              <div class="wrap">
+                <div class="card">
+                  <span class="badge">APP INSTALADO COM SUCESSO</span>
+                  <h1>Agora sincronize com o PC</h1>
+                  <ol>
+                    <li>No <b>Hub do PC</b> (mesmo Wi-Fi), clique em <b>Celular</b> e depois em <b>Ligar servidor Celular</b>.</li>
+                    <li>Aponte a camera do celular para o <b>QR Code</b> e toque em <b>Passo 2: Sincronizar no App instalado</b>.</li>
+                    <li>Confirme o pareamento e aceite as permissoes (notificacoes e bateria) para ativar <b>controle remoto</b>, <b>alertas 4G/5G</b> e <b>farm apenas pelo celular</b>.</li>
+                  </ol>
+                  <div class="warn-box"><b>Importante:</b> siga os passos ate o fim. So instalar o APK nao conecta suas contas automaticamente.</div>
+                </div>
+                <div class="card">
+                  <h2>Ou conecte digitando a URL do PC</h2>
+                  <label>URL local na rede Wi-Fi (mostrada no Hub do PC)
+                    <input id="urlInput" type="url" placeholder="http://192.168.0.10:17910" autocomplete="off" />
+                  </label>
+                  <p style="margin:0;font-size:.8rem;color:var(--muted);">O PIN de 6 digitos sera pedido na proxima tela.</p>
+                  <button class="btn" type="button" onclick="submitPair()">Conectar ao PC</button>
+                  <div class="err" id="errMsg"></div>
+                </div>
+              </div>
+              <script>
+                function submitPair() {
+                  var u = document.getElementById('urlInput').value.trim();
+                  var err = document.getElementById('errMsg');
+                  if (!u) { err.textContent = 'Informe a URL local do PC.'; return; }
+                  if (!window.NexoAndroid || !window.NexoAndroid.pairManual(u)) {
+                    err.textContent = 'URL invalida. Use o formato http://IP:PORTA mostrado no Hub.';
+                  }
+                }
+              </script>
+            </body>
+            </html>
+        """.trimIndent()
+        webView.loadDataWithBaseURL("https://nexo.local/", html, "text/html", "UTF-8", null)
+    }
+
+    private fun loadOfflinePage(origin: String) {
+        val safeOrigin = escapeHtml(origin)
+        val html = """
+            <!doctype html>
+            <html lang="pt-BR">
+            <head>
+              <meta charset="utf-8" />
+              <meta name="viewport" content="width=device-width,initial-scale=1" />
+              <style>
+                :root{color-scheme:dark;--bg:#0b0c10;--card:#131823;--line:#243044;--txt:#e6edf3;--muted:#93a4bd;--pri:#0ea5e9;--sec:#1c2536;}
+                *{box-sizing:border-box}
+                body{margin:0;padding:24px 16px 76px;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--txt);line-height:1.45}
+                .wrap{max-width:460px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+                .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px}
+                h1{margin:0;font-size:1.12rem}
+                p{margin:0;font-size:.86rem;color:var(--muted)}
+                code{background:#080a0f;padding:4px 8px;border-radius:6px;font-size:.8rem;color:#7dd3fc;word-break:break-all}
+                .btn{width:100%;min-height:46px;border:0;border-radius:11px;font-weight:700;font-size:.94rem;cursor:pointer}
+                .pri{background:var(--pri);color:#04121d}
+                .sec{background:var(--sec);color:var(--txt);border:1px solid var(--line)}
+              </style>
+            </head>
+            <body>
+              <div class="wrap">
+                <div class="card">
+                  <h1>Servidor do PC indisponivel</h1>
+                  <p>Nao foi possivel conectar em:</p>
+                  <code>$safeOrigin</code>
+                  <p>Verifique se o <b>Hub do PC</b> esta aberto com <b>Ligar servidor Celular</b> ativo e se os dois aparelhos estao no mesmo Wi-Fi. Se voce estiver fora de casa no 4G/5G, os alertas de notificacao continuam chegando em segundo plano.</p>
+                  <button class="btn pri" type="button" onclick="NexoAndroid.retryHub()">Tentar novamente</button>
+                  <button class="btn sec" type="button" onclick="NexoAndroid.openSetup()">Sincronizar outro PC</button>
+                </div>
+              </div>
+            </body>
+            </html>
+        """.trimIndent()
+        webView.loadDataWithBaseURL("https://nexo.local/", html, "text/html", "UTF-8", null)
     }
 
     private fun ensurePushServiceIfConfigured() {
@@ -307,6 +429,37 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun stopLocalFarm() {
             stopService(Intent(this@MainActivity, NexoFarmService::class.java))
+        }
+
+        @JavascriptInterface
+        fun pairManual(originRaw: String): Boolean {
+            val cleanOrigin = isValidHttpUrl(originRaw) ?: return false
+            prefs.edit().apply {
+                putString(KEY_ORIGIN, cleanOrigin)
+                remove(KEY_PAIR_CODE)
+                apply()
+            }
+            runOnUiThread {
+                ensurePushServiceIfConfigured()
+                loadHubUrl(null)
+            }
+            return true
+        }
+
+        @JavascriptInterface
+        fun hasLocalRuntime(): Boolean {
+            val runtimeDir = java.io.File(filesDir, "runtime")
+            return java.io.File(runtimeDir, "node").exists() && java.io.File(runtimeDir, "mobile-daemon.mjs").exists()
+        }
+
+        @JavascriptInterface
+        fun retryHub() {
+            runOnUiThread { loadHubUrl() }
+        }
+
+        @JavascriptInterface
+        fun openSetup() {
+            runOnUiThread { loadOnboardingPage() }
         }
     }
 }

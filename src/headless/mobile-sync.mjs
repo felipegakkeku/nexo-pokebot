@@ -352,14 +352,11 @@ function escapeLandingHtml(str) {
 
 const ANDROID_APK_URL = 'https://github.com/felipegakkeku/nexo-pokebot/releases/latest/download/nexo-pokebot-mobile.apk';
 
-function buildMobileLandingHtml({ valid, origin, setupCode, pairCode, pushTopic, deviceName }) {
-    const installCmd = valid ? `curl -s ${origin}/s/${setupCode} | bash` : '';
+function buildMobileLandingHtml({ valid, origin, pairCode, pushTopic, deviceName }) {
     const remoteHref = valid ? `/?pair=${encodeURIComponent(pairCode)}` : '/';
     const deepLinkParams = new URLSearchParams({ origin: String(origin || ''), pairCode: String(pairCode || '') });
     if (pushTopic) deepLinkParams.set('pushTopic', String(pushTopic));
     const appPairHref = valid ? `nexobot://pair?${deepLinkParams.toString()}` : '#';
-    const safeCmdAttr = escapeLandingHtml(installCmd);
-    const safeCmdJson = JSON.stringify(installCmd);
     const safeAppPairHref = escapeLandingHtml(appPairHref);
     const safeApkUrl = escapeLandingHtml(ANDROID_APK_URL);
     const safeDev = escapeLandingHtml(deviceName || 'PC');
@@ -388,6 +385,8 @@ function buildMobileLandingHtml({ valid, origin, setupCode, pairCode, pushTopic,
     .btn-pri{background:var(--pri);color:#04121d}
     .btn-ok{background:var(--ok);color:#031911}
     .btn-sec{background:#1c2536;color:var(--txt);border:1px solid var(--line)}
+    .warn{padding:11px 12px;border-radius:10px;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.4);color:#fde68a;font-size:.82rem;line-height:1.45}
+    .steps{margin:0;padding-left:18px;font-size:.84rem;color:var(--txt);display:flex;flex-direction:column;gap:4px}
     .hint{margin:0;font-size:.83rem;color:var(--muted)}
     .status{font-size:.82rem;color:var(--ok);min-height:1.1em}
   </style>
@@ -403,50 +402,33 @@ function buildMobileLandingHtml({ valid, origin, setupCode, pairCode, pushTopic,
     </div>
     ${valid ? `
     <div class="card">
-      <span class="badge">RECOMENDADO: APP ANDROID + NOTIFICAÇÕES 4G/5G</span>
-      <h2>1. Baixar e parear App Nexo PokeBot</h2>
-      <p class="hint">Receba alertas de Shiny, erro e estoque mesmo fora de casa no 4G/5G enquanto o PC farma, ou transfira as 4 contas para rodar 100% no celular.</p>
-      <a class="btn btn-pri" href="${safeApkUrl}" target="_blank" rel="noopener">Passo 1: Baixar App Android (APK)</a>
-      <a class="btn btn-ok" href="${safeAppPairHref}">Passo 2: Parear no App instalado</a>
+      <span class="badge">SIGA OS 2 PASSOS ATE O FIM</span>
+      <h2>1. Instalar o App Android (APK)</h2>
+      <p class="hint">Primeiro baixe e instale o aplicativo oficial do Nexo PokeBot no seu celular.</p>
+      <a class="btn btn-pri" href="${safeApkUrl}" target="_blank" rel="noopener">Passo 1: Baixar e instalar App (APK)</a>
+      <div class="warn"><b>Aviso do Google Play Protect:</b> e normal o Android ou Play Protect avisar ou tentar bloquear a instalacao porque este e um aplicativo independente fora da Play Store. Toque em <b>Mais detalhes</b> &gt; <b>Instalar assim mesmo</b> e libere <b>Fontes desconhecidas</b> se pedir.</div>
     </div>
     <div class="card">
-      <h2>2. Controlar o PC pelo navegador</h2>
-      <p class="hint">Abre o painel ja logado neste navegador enquanto o farm continua rodando no PC.</p>
-      <a class="btn btn-sec" href="${remoteHref}">Abrir Painel do PC agora</a>
+      <h2>2. Sincronizar o App com o PC</h2>
+      <p class="hint"><b>Depois</b> de instalar o APK acima, toque no botao verde abaixo para abrir o app ja pareado com este PC:</p>
+      <a class="btn btn-ok" href="${safeAppPairHref}">Passo 2: Sincronizar no App instalado</a>
+      <ol class="steps">
+        <li>Confirme o pareamento quando o app abrir.</li>
+        <li>Aceite as permissoes de notificacao e bateria para nao encerrar em segundo plano.</li>
+      </ol>
+      <p class="hint">Conclua ate o fim para funcionar corretamente o <b>controle remoto</b>, os <b>alertas 4G/5G fora de casa</b> e a transferencia para <b>farmar apenas pelo celular</b>.</p>
     </div>
-    <details class="card">
-      <summary style="cursor:pointer;font-weight:700;">Alternativa avançada: rodar via Termux</summary>
-      <p class="hint" style="margin-top:8px;">Baixa os arquivos direto deste PC (sem APK) e exige Node.js 22+ no Termux.</p>
-      <a class="btn btn-sec" href="https://f-droid.org/pt_BR/packages/com.termux/" target="_blank" rel="noopener">Baixar Termux (F-Droid)</a>
-      <code class="cmd" id="cmdBox">${safeCmdAttr}</code>
-      <button type="button" class="btn btn-pri" id="btnCopyCmd">Copiar comando automatico</button>
-      <div class="status" id="copyStatus"></div>
-      <p class="hint">Depois abra o Termux, segure na tela -&gt; <b>Paste</b> e aperte Enter. Na proxima vez e so digitar <code>nexo</code>.</p>
-    </details>` : `
+    <div class="card">
+      <h2>Alternativa rapida: controlar pelo navegador</h2>
+      <p class="hint">Abre o painel direto neste navegador (sem alertas 4G/5G em segundo plano).</p>
+      <a class="btn btn-sec" href="${remoteHref}">Abrir Painel do PC no navegador</a>
+    </div>` : `
     <div class="card">
       <h2>Codigo expirado ou ausente</h2>
       <p class="hint">No Hub do PC, clique em <b>Celular</b> -&gt; <b>Ligar servidor Celular</b> e aponte a camera para o QR Code novamente, ou entre com o PIN de 6 digitos abaixo.</p>
       <a class="btn btn-pri" href="/">Ir para tela de PIN</a>
     </div>`}
   </div>
-  <script>
-    var btn = document.getElementById('btnCopyCmd');
-    if (btn) {
-      btn.addEventListener('click', function () {
-        var text = ${safeCmdJson};
-        var st = document.getElementById('copyStatus');
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text).then(function () {
-            if (st) st.textContent = 'Copiado! Agora abra o Termux, cole e aperte Enter.';
-          }).catch(function () {
-            if (st) st.textContent = 'Segure o texto azul acima e toque em Copiar.';
-          });
-        } else if (st) {
-          st.textContent = 'Segure o texto azul acima e toque em Copiar.';
-        }
-      });
-    }
-  </script>
 </body>
 </html>`;
 }

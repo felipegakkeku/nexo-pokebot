@@ -141,7 +141,7 @@
           <div class="update-popover hidden" id="updatePopover" role="dialog" aria-label="Atualização do Nexo PokeBot">
             <div class="update-pop-head">
               <span class="update-pop-title" id="updatePopTitle">Atualizações</span>
-              <span class="update-ver-tag" id="updatePopVer">v1.0.44</span>
+              <span class="update-ver-tag" id="updatePopVer">v1.0.45</span>
             </div>
             <div class="update-pop-desc" id="updatePopDesc">Verificando Releases do GitHub...</div>
             <div class="update-progress hidden" id="updateProgWrap">
@@ -2465,20 +2465,21 @@
                 <button type="button" class="btn sm" id="btnCopyLanUrl">Copiar</button>
               </div>
             </div>
-            <p class="mobile-pair-note">Aponte a câmera do celular para escolher entre <b>Instalação automática no Android</b> (baixa direto do PC e puxa as 4 sessões) ou <b>Controle Remoto</b>.</p>
+            <p class="mobile-pair-note">Aponte a câmera do celular para o QR Code acima (PC e celular no mesmo Wi-Fi) para baixar o App Android e sincronizar suas contas.</p>
           </div>
         </div>
 
         <div class="mobile-acc-grid" id="mobileAccSummary"></div>
 
-        <div class="mobile-termux-guide">
-          <h4>Android em 1 passo (sem depender do GitHub)</h4>
-          <p class="mobile-guide-desc" id="termuxGuideLead">Ligue o servidor acima, instale o Termux (F-Droid) no celular e cole o comando direto da sua rede Wi-Fi:</p>
-          <div class="termux-cmd-box">
-            <code id="termuxInstallCmd">curl -fsSL https://raw.githubusercontent.com/felipegakkeku/nexo-pokebot/main/scripts/termux-install.sh | bash</code>
-            <button type="button" class="btn sm" id="btnCopyTermuxCmd">Copiar</button>
-          </div>
-          <p class="mobile-guide-desc">Depois de instalado uma vez, sempre que quiser rodar no celular digite apenas <code>nexo</code> no Termux e abra <code>http://127.0.0.1:17899</code> no Chrome.</p>
+        <div class="mobile-steps-card">
+          <h4>Como conectar o celular (siga até o fim)</h4>
+          <ol class="mobile-step-list">
+            <li><b>Ligue o servidor acima</b> e aponte a câmera do celular para o QR Code (no mesmo Wi-Fi).</li>
+            <li><b>Baixe e instale o App Android (APK)</b> tocando no Passo 1 da página que abrir no celular.</li>
+            <li><b>Volte e toque no Passo 2 (Sincronizar no App instalado)</b>, confirme o pareamento e aceite as permissões.</li>
+          </ol>
+          <div class="mobile-play-protect-note"><b>Normal o Google Play Protect avisar:</b> como é um aplicativo independente fora da Play Store, o Android pode tentar bloquear na primeira vez. Toque em <b>Mais detalhes</b> &gt; <b>Instalar assim mesmo</b> e libere <b>Fontes desconhecidas</b> se pedir.</div>
+          <p class="mobile-guide-desc">Só instalar o APK não conecta suas contas: siga os passos até o fim para ativar o <b>controle remoto</b>, <b>notificações 4G/5G fora de casa</b> e a transferência para <b>farmar apenas pelo celular</b>.</p>
         </div>
 
         <details class="mobile-offline-details">
