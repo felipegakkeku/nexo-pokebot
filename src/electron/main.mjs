@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Processo principal Electron do Nexo PokeBot: 1 janela, 1 bandeja, 4 contas isoladas + navegador embutido por conta.
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, net, Notification, powerSaveBlocker, safeStorage, session, shell, Tray } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, powerSaveBlocker, safeStorage, session, shell, Tray } from 'electron';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { homedir, tmpdir } from 'node:os';
@@ -23,7 +23,7 @@ import { loadAppIconBuffer } from '../desktop/build-exe.mjs';
 import { pickNewAvisos, readSeenAvisos, runAvisosStream, saveSeenAvisos } from '../desktop/avisos.mjs';
 import { buildAutoStartLoginSettings, isBundledAsarApp, readStartupPrefs, shouldStartHidden, writeStartupPrefs } from '../desktop/autostart.mjs';
 import { normalizeTheme, readUiPrefs, themeBackground, writeUiPrefs } from '../desktop/ui-prefs.mjs';
-import { checkMainAhead,discardStagedMain, isMainSyncEnabled, markMainApplyAttempt, readMainSyncState, setMainSyncEnabled, stageMainCommit, stagedMainReady } from '../desktop/main-sync.mjs';
+import { buildMainSyncConfirmPrompt, checkMainAhead, discardStagedMain, isMainSyncEnabled, markMainApplyAttempt, readMainSyncState, resolveBootMainSyncDecision, setMainSyncEnabled, stageMainCommit, stagedMainReady } from '../desktop/main-sync.mjs';
 import {
     checkForUpdate,
     compareSemver,
@@ -290,9 +290,18 @@ function startAvisos() {
 let mainSyncBusy = false;
 
 /** Aplica o commit do main já baixado: fecha o Hub, troca os arquivos e reabre. */
-async function applyStagedMain() {
+async function applyStagedMain({ confirmOnBoot = false } = {}) {
     const st = stagedMainReady(ROOT);
     if (!st) return false;
+    if (confirmOnBoot) {
+        const idx = dialog.showMessageBoxSync(buildMainSyncConfirmPrompt(st));
+        const decision = resolveBootMainSyncDecision(idx);
+        if (decision === 'discard') {
+            discardStagedMain(ROOT);
+            return false;
+        }
+        if (decision !== 'apply') return false;
+    }
     markMainApplyAttempt(ROOT);
     try {
         writeFileSync(UPDATE_MARKER_PATH, JSON.stringify({
@@ -364,9 +373,9 @@ async function runMainSync({ signal } = {}) {
 async function bootMainSync() {
     if (updateState.isGitRepo || updateState.failedTarget) return false;
     try {
-        if (stagedMainReady(ROOT)) return await applyStagedMain();
+        if (stagedMainReady(ROOT)) return await applyStagedMain({ confirmOnBoot: true });
         const staged = await runMainSync({ signal: AbortSignal.timeout(12_000) });
-        if (staged?.ok) return await applyStagedMain();
+        if (staged?.ok) return await applyStagedMain({ confirmOnBoot: true });
     } catch { /* abre normal */ }
     return false;
 }

@@ -170,3 +170,33 @@ export function markMainApplyAttempt(rootDir = DEFAULT_APP_ROOT) {
     writeMainSyncState(rootDir, st);
     return st;
 }
+
+/** Monta os textos e botoes da caixa de confirmacao ao aplicar o main no boot. */
+export function buildMainSyncConfirmPrompt(st = {}) {
+    const shortSha = String(st?.sha || '').slice(0, 7) || 'desconhecido';
+    const ahead = Number(st?.aheadBy || 0);
+    const summary = String(st?.lastMessage || '').trim() || 'Sem resumo de commit disponível.';
+    const aheadTxt = ahead > 0 ? ` (${ahead} commit${ahead === 1 ? '' : 's'} à frente)` : '';
+    return {
+        type: 'question',
+        title: 'Nexo PokeBot',
+        message: `Aplicar atualização do canal Sincronizar tudo (${shortSha})?`,
+        detail: [
+            `Commit: ${shortSha}${aheadTxt}`,
+            `Resumo: ${summary}`,
+            '',
+            'Commits do main não possuem assinatura Ed25519 como as Releases oficiais.',
+        ].join('\n'),
+        buttons: ['Aplicar agora', 'Agora não', 'Descartar'],
+        defaultId: 0,
+        cancelId: 1,
+        noLink: true,
+    };
+}
+
+/** Converte o indice clicado na confirmacao do boot em acao ('apply' | 'defer' | 'discard'). */
+export function resolveBootMainSyncDecision(buttonIndex) {
+    if (buttonIndex === 0) return 'apply';
+    if (buttonIndex === 2) return 'discard';
+    return 'defer';
+}
