@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/felipegakkeku/nexo-pokebot/releases/latest"><img src="https://img.shields.io/badge/Release-v1.0.32-0ea5e9?style=for-the-badge&logo=github" alt="Release v1.0.32" /></a>
+  <a href="https://github.com/felipegakkeku/nexo-pokebot/releases/latest"><img src="https://img.shields.io/github/v/release/felipegakkeku/nexo-pokebot?label=Release&color=0ea5e9&style=for-the-badge&logo=github" alt="Última Release" /></a>
   <a href="README.en.md"><img src="https://img.shields.io/badge/Idioma-PT--BR%20%7C%20English-42e8d1?style=for-the-badge" alt="PT-BR e English" /></a>
   <img src="https://img.shields.io/badge/Testes-650%20Checks-22c55e?style=for-the-badge&logo=node.js&logoColor=white" alt="650 testes automatizados" />
   <img src="https://img.shields.io/badge/Ultra--Eco-~60%20MB%20RAM-10b981?style=for-the-badge" alt="Modo Ultra-Eco 60 MB RAM" />
@@ -36,7 +36,7 @@
 ## Visual em ação
 
 <p align="center">
-  <img src="docs/telas/grade-colunas-jogo.webp" alt="Nexo PokeBot v1.0.32 em modo Grade Colunas (Tema Índigo) com 4 contas ao vivo, molduras RPG 9-slice, toast de captura, gráficos de XP/h, Lucro/h, buffs e PvP minimalista" width="100%" />
+  <img src="docs/telas/grade-colunas-jogo.webp" alt="Nexo PokeBot em modo Grade Colunas (Tema Índigo) com 4 contas ao vivo, molduras RPG 9-slice, toast de captura, gráficos de XP/h, Lucro/h, buffs e PvP minimalista" width="100%" />
   <br />
   <sub><b>Grade em Colunas (Tema Índigo, 4 contas ao vivo)</b>: molduras RPG 9-slice, panorama HD no topo, gráficos de XP/h, lucro/h, abates e capturas em tempo real, buffs das lives, PvP minimalista (emblema + bolinha de fila) e toast de captura ao vivo.</sub>
 </p>
@@ -201,7 +201,7 @@ flowchart LR
 
 ### Opção 1: Windows pronto para usar (sem precisar instalar Node.js)
 
-1. Baixe **`Nexo-PokeBot-v1.0.32.zip`** na página de [Releases](https://github.com/felipegakkeku/nexo-pokebot/releases/latest).
+1. Baixe o arquivo **`.zip` da última release** (`Nexo-PokeBot-v*.zip`) na página de [Releases](https://github.com/felipegakkeku/nexo-pokebot/releases/latest).
 2. **Extraia todo o ZIP** para uma pasta local (ex.: `C:\Nexo-PokeBot`). Não execute o `.exe` direto de dentro do ZIP.
 3. Abra **`Nexo PokeBot.exe`**.
 4. Clique em **Abrir no Embutido** (ou vá em **Conexões**) para conectar suas contas, ou use o migrador em 1 clique abaixo.
@@ -253,7 +253,7 @@ npm.cmd ci                   # instala dependências exatas do package-lock.json
 npm.cmd run check            # ESLint + build + 511 testes automatizados
 npm.cmd run brand:runtime    # aplica ícone e metadados PE no runtime Electron
 npm.cmd run build:exe        # compila Nexo PokeBot.exe
-npm.cmd run package:friend   # gera release/Nexo-PokeBot-v1.0.32.zip limpo
+npm.cmd run package:friend   # gera release/Nexo-PokeBot-vX.Y.Z.zip limpo
 ```
 
 O workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) valida `npm ci`, `npm run check`, confere a tag contra o `package.json`, gera o pacote Windows e publica a Release assinada automaticamente.

@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/felipegakkeku/nexo-pokebot/releases/latest"><img src="https://img.shields.io/badge/Release-v1.0.32-0ea5e9?style=for-the-badge&logo=github" alt="Release v1.0.32" /></a>
+  <a href="https://github.com/felipegakkeku/nexo-pokebot/releases/latest"><img src="https://img.shields.io/github/v/release/felipegakkeku/nexo-pokebot?label=Release&color=0ea5e9&style=for-the-badge&logo=github" alt="Latest Release" /></a>
   <a href="README.md"><img src="https://img.shields.io/badge/Language-PT--BR%20%7C%20English-42e8d1?style=for-the-badge" alt="PT-BR & English" /></a>
   <img src="https://img.shields.io/badge/Tests-650%20Passing-22c55e?style=for-the-badge&logo=node.js&logoColor=white" alt="650 automated tests" />
   <img src="https://img.shields.io/badge/Ultra--Eco-~60%20MB%20RAM-10b981?style=for-the-badge" alt="Ultra-Eco Mode 60 MB RAM" />
@@ -36,7 +36,7 @@
 ## Screenshots
 
 <p align="center">
-  <img src="docs/telas/grade-colunas-jogo.webp" alt="Nexo PokeBot v1.0.32 Columns Grid (Indigo Theme) showing 4 live accounts, 9-slice RPG frames, live catch toast, sparklines, buffs and minimalist PvP" width="100%" />
+  <img src="docs/telas/grade-colunas-jogo.webp" alt="Nexo PokeBot Columns Grid (Indigo Theme) showing 4 live accounts, 9-slice RPG frames, live catch toast, sparklines, buffs and minimalist PvP" width="100%" />
   <br />
   <sub><b>Columns Grid (Indigo Theme, 4 live accounts)</b>: 9-slice RPG frames, HD unified header panorama, real-time XP/h, profit/h, kills and catch sparklines, live stream buffs, minimalist PvP (rank emblem + queue dot) and live catch toasts.</sub>
 </p>
@@ -195,7 +195,7 @@ flowchart LR
 
 ### Option 1: Prebuilt Windows Package (no Node.js required)
 
-1. Download **`Nexo-PokeBot-v1.0.32.zip`** from [GitHub Releases](https://github.com/felipegakkeku/nexo-pokebot/releases/latest).
+1. Download the **latest release `.zip`** (`Nexo-PokeBot-v*.zip`) from [GitHub Releases](https://github.com/felipegakkeku/nexo-pokebot/releases/latest).
 2. **Extract the entire ZIP** into a local folder (e.g. `C:\Nexo-PokeBot`). Do not launch the `.exe` directly inside the archive.
 3. Launch **`Nexo PokeBot.exe`**.
 4. Open the top-right **More (`⋯`)** menu or **Settings** to switch the interface to **English** right away!
