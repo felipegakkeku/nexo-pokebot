@@ -2668,6 +2668,9 @@ namespace PokeBotDesktop
             }
         }
 
+        internal static string LastHubRoot;
+        internal static Process LastHubProcess;
+
         internal static bool TryLaunchElectronHub(out string failureReason)
         {
             failureReason = null;
@@ -2702,7 +2705,8 @@ namespace PokeBotDesktop
             }
             try
             {
-                Process.Start(new ProcessStartInfo
+                LastHubRoot = root;
+                LastHubProcess = Process.Start(new ProcessStartInfo
                 {
                     FileName = electronExe,
                     Arguments = "\"" + mainScript + "\"",
@@ -2915,6 +2919,406 @@ namespace PokeBotDesktop
         }
     }
 
+    /// <summary>
+    /// Período de teste de uma versão recém-instalada. O apply-update.ps1 guarda a versão anterior em
+    /// .pokebot-rollback\ e grava probation.json; o app grava .pokebot-boot-ok.json ('ready' e depois 'hub').
+    /// Sem o 'hub', o launcher fecha o app, devolve os arquivos guardados e abre a versão anterior.
+    /// </summary>
+    internal static class BootGuard
+    {
+        public const string SignalFile = ".pokebot-boot-ok.json";
+        public const string RollbackDir = ".pokebot-rollback";
+        public const string NoticeFile = ".pokebot-update-rolledback.json";
+        public const string ElectronDistSub = "node_modules\\electron\\dist";
+
+        internal sealed class Probation
+        {
+            public string From = "";
+            public string To = "";
+            public long At;
+            public readonly List<string> Dirs = new List<string>();
+        }
+
+        public static long NowMs()
+        {
+            return (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds;
+        }
+
+        private static Dictionary<string, object> ReadJson(string path)
+        {
+            try
+            {
+                if (!File.Exists(path)) return null;
+                return new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(path, Encoding.UTF8));
+            }
+            catch { return null; }
+        }
+
+        private static string Str(Dictionary<string, object> o, string key)
+        {
+            if (o == null || !o.ContainsKey(key) || o[key] == null) return "";
+            return Convert.ToString(o[key], System.Globalization.CultureInfo.InvariantCulture).Trim();
+        }
+
+        private static long Num(Dictionary<string, object> o, string key)
+        {
+            if (o == null || !o.ContainsKey(key) || o[key] == null) return 0;
+            try { return Convert.ToInt64(o[key], System.Globalization.CultureInfo.InvariantCulture); }
+            catch { return 0; }
+        }
+
+        public static Probation ReadProbation(string root)
+        {
+            if (string.IsNullOrEmpty(root)) return null;
+            Dictionary<string, object> o = ReadJson(Path.Combine(Path.Combine(root, RollbackDir), "probation.json"));
+            if (o == null) return null;
+            Probation p = new Probation();
+            p.From = Str(o, "from");
+            p.To = Str(o, "to");
+            p.At = Num(o, "at");
+            object dirs;
+            if (o.TryGetValue("dirs", out dirs) && dirs is IEnumerable && !(dirs is string))
+            {
+                foreach (object d in (IEnumerable)dirs)
+                {
+                    string sub = Convert.ToString(d);
+                    // Só subpastas relativas da própria pasta do app
+                    if (!string.IsNullOrEmpty(sub) && sub.IndexOf("..", StringComparison.Ordinal) < 0 && !Path.IsPathRooted(sub)) p.Dirs.Add(sub);
+                }
+            }
+            // Teste velho (mais de 2 dias) não diz nada sobre este boot
+            if (p.At <= 0 || NowMs() - p.At > 2L * 24 * 3600 * 1000)
+            {
+                Clear(root);
+                return null;
+            }
+            return p;
+        }
+
+        /// <summary>Etapa do sinal de boot gravado depois de <paramref name="since"/> ('', 'ready' ou 'hub').</summary>
+        public static string ReadSignalStage(string root, long since)
+        {
+            Dictionary<string, object> o = ReadJson(Path.Combine(root, SignalFile));
+            if (o == null || Num(o, "at") < since - 2000) return "";
+            return Str(o, "stage");
+        }
+
+        /// <summary>A versão nova abriu: apaga a cópia da anterior.</summary>
+        public static void Clear(string root)
+        {
+            string rb = Path.Combine(root, RollbackDir);
+            try { File.Delete(Path.Combine(rb, "probation.json")); } catch { }
+            try { if (Directory.Exists(rb)) Directory.Delete(rb, true); } catch { }
+        }
+
+        private static void KillHub(string root)
+        {
+            string dist = Path.Combine(root, ElectronDistSub).TrimEnd('\\') + "\\";
+            foreach (Process pr in Process.GetProcesses())
+            {
+                try
+                {
+                    string fn = pr.MainModule.FileName;
+                    if (!string.IsNullOrEmpty(fn) && fn.StartsWith(dist, StringComparison.OrdinalIgnoreCase)) pr.Kill();
+                }
+                catch { }
+                finally { pr.Dispose(); }
+            }
+        }
+
+        private static int Robocopy(string src, string dst)
+        {
+            ProcessStartInfo si = new ProcessStartInfo
+            {
+                FileName = "robocopy.exe",
+                Arguments = "\"" + src + "\" \"" + dst + "\" /MIR /R:5 /W:1 /NFL /NDL /NJH /NJS /NC /NS",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            using (Process p = Process.Start(si))
+            {
+                if (!p.WaitForExit(10 * 60 * 1000)) { try { p.Kill(); } catch { } return 16; }
+                return p.ExitCode;
+            }
+        }
+
+        private static string JsonEsc(string s)
+        {
+            return (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"");
+        }
+
+        /// <summary>Fecha o app, devolve os arquivos da versão anterior e deixa o aviso para o Hub.</summary>
+        public static bool Rollback(string root, Probation p, out string error)
+        {
+            error = null;
+            try
+            {
+                KillHub(root);
+                Thread.Sleep(1500);
+                string rb = Path.Combine(root, RollbackDir);
+                foreach (string sub in p.Dirs)
+                {
+                    string src = Path.Combine(Path.Combine(rb, "files"), sub);
+                    if (!Directory.Exists(src)) continue;
+                    int code = Robocopy(src, Path.Combine(root, sub));
+                    if (code >= 8)
+                    {
+                        error = "não deu para restaurar a pasta " + sub + " (robocopy " + code + ")";
+                        return false;
+                    }
+                }
+                string rootBak = Path.Combine(rb, "root");
+                string self = Path.GetFileName(Application.ExecutablePath);
+                if (Directory.Exists(rootBak))
+                {
+                    foreach (string f in Directory.GetFiles(rootBak))
+                    {
+                        string name = Path.GetFileName(f);
+                        if (string.Equals(name, self, StringComparison.OrdinalIgnoreCase)) continue;
+                        for (int attempt = 1; ; attempt++)
+                        {
+                            try { File.Copy(f, Path.Combine(root, name), true); break; }
+                            catch
+                            {
+                                if (attempt >= 6) throw;
+                                Thread.Sleep(600);
+                            }
+                        }
+                    }
+                }
+                File.WriteAllText(
+                    Path.Combine(root, NoticeFile),
+                    "{\"from\":\"" + JsonEsc(p.From) + "\",\"to\":\"" + JsonEsc(p.To) + "\",\"at\":" + NowMs() + "}",
+                    new UTF8Encoding(false));
+                try { File.Delete(Path.Combine(root, SignalFile)); } catch { }
+                Clear(root);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return false;
+            }
+        }
+    }
+
+    /// <summary>Splash do launcher: aparece enquanto o Hub sobe e conduz o período de teste depois de um update.</summary>
+    internal sealed class LaunchSplash : Form
+    {
+        private const long ReadyTimeoutMs = 60 * 1000;     // versão em teste sem 'ready' em 1 min: não subiu
+        private const long HubTimeoutMs = 3 * 60 * 1000;   // subiu mas o Hub não falou com o main em 3 min
+        private const long NormalMaxMs = 30 * 1000;        // abertura comum: o splash some sozinho
+
+        private readonly string root;
+        private readonly System.Windows.Forms.Timer timer;
+        private readonly Icon appIcon;
+        private readonly string appVersion;
+        private Process proc;
+        private long launchAt;
+        private BootGuard.Probation probation;
+        private bool readySeen;
+        private long readyAt;
+        private bool busy;
+        private bool warn;
+        private int tick;
+        private string status;
+
+        public LaunchSplash(string root, Process proc, long launchAt)
+        {
+            this.root = root;
+            this.proc = proc;
+            this.launchAt = launchAt;
+            probation = BootGuard.ReadProbation(root);
+            appVersion = ReadVersion(root);
+
+            Text = "Nexo PokeBot";
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.CenterScreen;
+            ClientSize = new Size(440, 190);
+            BackColor = Theme.BgWindow;
+            ShowInTaskbar = true;
+            DoubleBuffered = true;
+            try { appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); Icon = appIcon; } catch { }
+
+            status = probation != null
+                ? "Abrindo a v" + probation.To + " pela primeira vez"
+                : "Abrindo o Hub";
+
+            timer = new System.Windows.Forms.Timer { Interval = 200 };
+            timer.Tick += delegate { OnTick(); };
+            timer.Start();
+        }
+
+        private static string ReadVersion(string root)
+        {
+            try
+            {
+                string pkg = File.ReadAllText(Path.Combine(root, "package.json"), Encoding.UTF8);
+                var m = System.Text.RegularExpressions.Regex.Match(pkg, "\"version\"\\s*:\\s*\"([^\"]+)\"");
+                return m.Success ? m.Groups[1].Value : "";
+            }
+            catch { return ""; }
+        }
+
+        private void SetStatus(string text, bool isWarn)
+        {
+            status = text;
+            warn = isWarn;
+            Invalidate();
+        }
+
+        private static bool Exited(Process p)
+        {
+            try { return p == null || p.HasExited; }
+            catch { return false; }
+        }
+
+        private void Finish()
+        {
+            timer.Stop();
+            Close();
+        }
+
+        private void OnTick()
+        {
+            tick++;
+            Invalidate();
+            if (busy || string.IsNullOrEmpty(root)) return;
+            long now = BootGuard.NowMs();
+            long elapsed = now - launchAt;
+            string stage = BootGuard.ReadSignalStage(root, launchAt);
+            if (stage == "hub")
+            {
+                if (probation != null) BootGuard.Clear(root);
+                Finish();
+                return;
+            }
+            if (stage == "ready" && !readySeen)
+            {
+                readySeen = true;
+                readyAt = now;
+                if (probation != null) SetStatus("Conferindo a v" + probation.To, false);
+            }
+            bool exited = Exited(proc);
+            if (probation == null)
+            {
+                // Abertura comum: outra janela já aberta (segunda instância) ou o Hub demorou; o splash não fica no caminho
+                if ((exited && elapsed > 1500) || elapsed > NormalMaxMs) Finish();
+                return;
+            }
+            if (exited && readySeen)
+            {
+                // Subiu e fechou (ex.: reinício do sincronizar): a próxima abertura decide
+                Finish();
+                return;
+            }
+            if ((exited && !readySeen) || (!readySeen && elapsed > ReadyTimeoutMs) || (readySeen && now - readyAt > HubTimeoutMs))
+            {
+                StartRollback();
+            }
+        }
+
+        private void StartRollback()
+        {
+            busy = true;
+            BootGuard.Probation p = probation;
+            string back = string.IsNullOrEmpty(p.From) ? "a versão anterior" : "a v" + p.From;
+            SetStatus("A v" + p.To + " não abriu. Voltando para " + back, true);
+            Thread worker = new Thread(delegate ()
+            {
+                string err;
+                bool ok = BootGuard.Rollback(root, p, out err);
+                try { BeginInvoke(new MethodInvoker(delegate { AfterRollback(ok, err, back); })); } catch { }
+            });
+            worker.IsBackground = true;
+            worker.Start();
+        }
+
+        private void AfterRollback(bool ok, string err, string back)
+        {
+            string to = probation.To;
+            probation = null;
+            if (!ok)
+            {
+                timer.Stop();
+                MessageBox.Show(
+                    "A v" + to + " não abriu neste computador e não deu para voltar sozinho (" + err + ").\n\n" +
+                    "Baixe o ZIP da versão mais recente em github.com/felipegakkeku/nexo-pokebot/releases e extraia " +
+                    "por cima da pasta do Nexo PokeBot. Suas contas e sessões ficam preservadas.",
+                    "Nexo PokeBot", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Close();
+                return;
+            }
+            SetStatus("Voltou para " + back + ". Abrindo o Hub", false);
+            string launchErr;
+            launchAt = BootGuard.NowMs();
+            readySeen = false;
+            if (PokeBotMainForm.TryLaunchElectronHub(out launchErr))
+            {
+                proc = PokeBotMainForm.LastHubProcess;
+                busy = false;
+                return;
+            }
+            timer.Stop();
+            MessageBox.Show(launchErr ?? "Não deu para abrir o Nexo PokeBot.", "Nexo PokeBot", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            Close();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.None;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            int w = ClientSize.Width, h = ClientSize.Height;
+            Color accent = warn ? Theme.Amber : Theme.BlueLight;
+
+            // Moldura de caixa de diálogo: borda de 2 px e realce de 1 px por dentro
+            using (Pen border = new Pen(Theme.BorderInput, 2)) g.DrawRectangle(border, 1, 1, w - 2, h - 2);
+            using (Pen hl = new Pen(Color.FromArgb(90, accent), 1)) g.DrawRectangle(hl, 3, 3, w - 7, h - 7);
+
+            if (appIcon != null)
+            {
+                try { using (Icon big = new Icon(appIcon, 48, 48)) g.DrawIcon(big, new Rectangle(26, 26, 48, 48)); } catch { }
+            }
+            using (Font title = new Font("Segoe UI", 15f, FontStyle.Bold))
+            using (Brush fg = new SolidBrush(Theme.TextPrimary))
+                g.DrawString("Nexo PokeBot", title, fg, 88, 26);
+            using (Font small = new Font("Segoe UI", 9.5f))
+            using (Brush muted = new SolidBrush(Theme.TextMuted))
+                g.DrawString(string.IsNullOrEmpty(appVersion) ? "Hub multi-contas" : "v" + appVersion, small, muted, 90, 56);
+
+            using (Font body = new Font("Segoe UI", 10.5f))
+            using (Brush fg = new SolidBrush(warn ? Theme.Amber : Theme.TextPrimary))
+                g.DrawString(status, body, fg, new RectangleF(26, 100, w - 52, 40));
+
+            // Barra em blocos (pixel), anda em degraus
+            const int blocks = 14, bw = 22, bh = 8, gap = 6;
+            int total = blocks * bw + (blocks - 1) * gap;
+            int x0 = (w - total) / 2, y0 = h - 34;
+            int lit = (tick / 2) % (blocks + 4);
+            for (int i = 0; i < blocks; i++)
+            {
+                bool on = i < lit;
+                using (Brush b = new SolidBrush(on ? accent : Theme.BgTile))
+                    g.FillRectangle(b, x0 + i * (bw + gap), y0, bw, bh);
+                if (on)
+                {
+                    using (Brush shine = new SolidBrush(Color.FromArgb(120, Color.White)))
+                        g.FillRectangle(shine, x0 + i * (bw + gap), y0, bw, 2);
+                }
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                try { timer.Dispose(); } catch { }
+            }
+            base.Dispose(disposing);
+        }
+    }
+
     internal static class Program
     {
         [STAThread]
@@ -2955,8 +3359,12 @@ namespace PokeBotDesktop
             if (!legacyMode && !extMode && accountIndex < 0)
             {
                 string hubError;
+                long launchAt = BootGuard.NowMs();
                 if (PokeBotMainForm.TryLaunchElectronHub(out hubError))
                 {
+                    // Splash enquanto o Hub sobe; depois de um update, também decide se a versão nova fica.
+                    try { Application.Run(new LaunchSplash(PokeBotMainForm.LastHubRoot, PokeBotMainForm.LastHubProcess, launchAt)); }
+                    catch { }
                     return;
                 }
                 if (!string.IsNullOrEmpty(hubError))
