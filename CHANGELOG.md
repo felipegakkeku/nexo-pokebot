@@ -4,6 +4,10 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.34
+
+- **Visual simples de volta**: o modo Desligados voltou em Efeitos visuais. Agora são três: Ligados, Sem animações (fundos, cards e molduras parados) e Desligados (visual simples). Quem foi migrado na 1.0.33 pode escolher de novo.
+
 ## 1.0.33
 
 - **Treinar tudo da Coleção**: opção no Treinador que treina sozinha, até a meta, todo Pokémon que entra na Coleção (meta padrão, meta por espécie, nota mínima e lista de ignorados). Os itens automáticos aparecem com a tag Auto na fila.
