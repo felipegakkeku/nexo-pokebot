@@ -9892,7 +9892,7 @@ function wireEvents() {
     });
 
     window.pokeHub.onEcoAllHeadless(() => {
-        void closeAllEmbeddedToHeadless();
+        void closeAllEmbeddedToHeadless(ecoAccounts());
     });
 
     window.pokeHub.onMobileHandoffPaused?.(({ accounts } = {}) => {

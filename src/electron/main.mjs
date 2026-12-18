@@ -1858,7 +1858,7 @@ function startKickChestWatcher() {
 // Na mesma visita, clica em Seguir se a conta ainda nao segue o canal.
 const LIVE_WATCH_TICK_MS = 30_000;
 const LIVE_WATCH_MINUTES = 15;
-const LIVE_WATCH_MAX_PARALLEL = 2;
+const LIVE_WATCH_MAX_PARALLEL = 1; // uma live por vez: cada janela com player custa ~430 MB
 const LIVE_WATCH_STATE_PATH = join(DATA_ROOT, '.pokebot-live-streaks.json');
 const LIVE_WATCH_REASONS = {
     'not-logged': 'a Twitch não está logada nesta conta, reconecte a Twitch',
