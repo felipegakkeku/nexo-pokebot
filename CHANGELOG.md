@@ -4,6 +4,10 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.37
+
+- **Correção urgente**: a 1.0.36 fechava com erro logo ao abrir ("Session can only be received when app is ready"). O app volta a abrir normalmente.
+
 ## 1.0.36
 
 - **Fila /hunt e Otimizar mapa**: o pedido de rota acha o nome exato antes do parecido (Route 1 não cai mais na Route 10), o benchmark escolhe a área segura que ganhou e a troca de área marca a otimização, sem repetir à toa.

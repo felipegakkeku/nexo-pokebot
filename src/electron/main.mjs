@@ -1155,8 +1155,12 @@ function lockSessionPermissions(ses) {
 
 function registerWebviewSecurity() {
     const preloadPath = join(HERE, 'webview-preload.cjs');
-    lockSessionPermissions(session.defaultSession);
-    for (const acc of ACCOUNT_IDS) lockSessionPermissions(session.fromPartition(`persist:conta${acc}`));
+    // session.* só existe depois do ready (antes disso o getter lança e derruba o boot, bug da 1.0.36).
+    // Este whenReady é registrado antes do boot principal, então roda antes de qualquer janela abrir.
+    app.whenReady().then(() => {
+        lockSessionPermissions(session.defaultSession);
+        for (const acc of ACCOUNT_IDS) lockSessionPermissions(session.fromPartition(`persist:conta${acc}`));
+    }).catch((err) => console.error('[security] permissões das sessões:', err?.message || err));
 
     app.on('web-contents-created', (_event, contents) => {
         contents.on('will-attach-webview', (ev, webPreferences, params) => {
