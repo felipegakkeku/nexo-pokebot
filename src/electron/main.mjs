@@ -357,7 +357,10 @@ async function runUpdateInstall() {
     if (updateBusy) return { ok: false, error: 'Atualizacao ja esta em andamento.' };
     // Sem Release nova, mas com o main baixado: reinicia aplicando.
     if (!latestReleaseInfo?.hasUpdate && stagedMainReady(ROOT)) {
-        const ok = await applyStagedMain();
+        // Clique duplo disparava dois scripts de aplicação disputando a mesma cópia
+        updateBusy = true;
+        let ok = false;
+        try { ok = await applyStagedMain(); } finally { if (!ok) updateBusy = false; }
         return ok ? { ok: true, version: installedVersion } : { ok: false, error: 'Não consegui aplicar as últimas mudanças.' };
     }
     if (!latestReleaseInfo?.hasUpdate || !latestReleaseInfo?.asset?.downloadUrl) {
@@ -1128,8 +1131,32 @@ function syncWebviewThrottling() {
     }
 }
 
+// Hosts que o webview da conta pode abrir no lugar: o jogo e os fluxos de login OAuth.
+const WEBVIEW_NAV_HOSTS = /(?:^|\.)(?:pokeidle\.io|google\.com|youtube\.com|gstatic\.com|googleusercontent\.com|discord\.com|discordapp\.com)$/i;
+function isAllowedWebviewNavigation(url) {
+    try {
+        const parsed = new URL(url);
+        if (parsed.protocol === 'about:') return true;
+        return parsed.protocol === 'https:' && WEBVIEW_NAV_HOSTS.test(parsed.hostname);
+    } catch {
+        return false;
+    }
+}
+
+// Permissões do navegador: só tela cheia e escrita no clipboard. O Electron concede tudo por padrão
+// (câmera, microfone, geolocalização) para qualquer página carregada nas sessões das contas.
+const ALLOWED_PERMISSIONS = new Set(['fullscreen', 'clipboard-sanitized-write', 'media-key-system', 'notifications']);
+function lockSessionPermissions(ses) {
+    try {
+        ses.setPermissionRequestHandler((_wc, permission, callback) => callback(ALLOWED_PERMISSIONS.has(permission)));
+        ses.setPermissionCheckHandler((_wc, permission) => ALLOWED_PERMISSIONS.has(permission));
+    } catch { /* sessão sem suporte */ }
+}
+
 function registerWebviewSecurity() {
     const preloadPath = join(HERE, 'webview-preload.cjs');
+    lockSessionPermissions(session.defaultSession);
+    for (const acc of ACCOUNT_IDS) lockSessionPermissions(session.fromPartition(`persist:conta${acc}`));
 
     app.on('web-contents-created', (_event, contents) => {
         contents.on('will-attach-webview', (ev, webPreferences, params) => {
@@ -1166,7 +1193,36 @@ function registerWebviewSecurity() {
             });
         });
 
-        if (contents.getType() !== 'webview') return;
+        if (contents.getType() !== 'webview') {
+            // Telas do Hub (file://, com o preload inteiro) nunca navegam para fora nem abrem janela:
+            // um link ou arquivo arrastado de fora levava a página remota para dentro do contexto do preload.
+            contents.on('will-navigate', (ev, url) => {
+                const cur = String(contents.getURL() || '');
+                if (cur.startsWith('file:') && !String(url).startsWith('file:')) ev.preventDefault();
+            });
+            contents.setWindowOpenHandler(({ url }) => {
+                if (String(contents.getURL() || '').startsWith('file:')) {
+                    try {
+                        const parsed = new URL(url);
+                        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') shell.openExternal(parsed.toString()).catch(() => {});
+                    } catch { /* URL inválida */ }
+                    return { action: 'deny' };
+                }
+                return { action: 'allow' };
+            });
+            return;
+        }
+        // Webview da conta: fica no jogo e nos fluxos de login (Google/Discord). Fora disso a página não navega
+        // ali dentro (com sandbox off e o preload): abre no navegador externo.
+        contents.on('will-navigate', (ev, url) => {
+            if (!isAllowedWebviewNavigation(url)) {
+                ev.preventDefault();
+                try {
+                    const parsed = new URL(url);
+                    if (parsed.protocol === 'https:') shell.openExternal(parsed.toString()).catch(() => {});
+                } catch { /* ignora */ }
+            }
+        });
         let ownerAcc = 0;
         for (const acc of ACCOUNT_IDS) {
             if (contents.session === session.fromPartition(`persist:conta${acc}`)) {
@@ -1196,7 +1252,13 @@ function registerWebviewSecurity() {
                 const parsed = new URL(url);
                 // Permite popups de autenticacao OAuth (Google/Discord) dentro do proprio fluxo ou abre links externos no perfil da conta
                 if (/^(?:accounts\.google\.com|discord\.com|pokeidle\.io)$/i.test(parsed.hostname)) {
-                    return { action: 'allow' };
+                    // Popup de login não herda o preload nem o sandbox desligado do webview
+                    return {
+                        action: 'allow',
+                        overrideBrowserWindowOptions: {
+                            webPreferences: { preload: undefined, sandbox: true, contextIsolation: true, nodeIntegration: false },
+                        },
+                    };
                 }
                 if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
                     const isLiveHost = /(?:^|\.)(?:twitch\.tv|kick\.com)$/i.test(parsed.hostname);
@@ -2934,12 +2996,31 @@ function registerIpcHandlers() {
     const ownsJornada = (event) => mainWindow && !mainWindow.isDestroyed()
         && event.sender === mainWindow.webContents && event.senderFrame === mainWindow.webContents.mainFrame
         && event.senderFrame?.url === rendererUrl;
-    ipcMain.handle('hub:jornada-get', (event) => ownsJornada(event) ? jornadaPilot?.get() ?? null : null);
-    ipcMain.handle('hub:jornada-link', (event, connection) => ownsJornada(event) ? jornadaPilot?.connect(connection) ?? null : null);
-    ipcMain.handle('hub:jornada-refresh', (event) => ownsJornada(event) ? jornadaPilot?.refresh() ?? null : null);
-    ipcMain.handle('hub:jornada-unlink', (event) => ownsJornada(event) ? jornadaPilot?.unlink() ?? null : null);
+    // Só as telas do próprio Hub (renderer, popouts, mini-HUD em file://) falam com o main. Os três canais
+    // do webview do jogo exigem um webview de conta registrado. Antes, qualquer página que chegasse a um
+    // contexto com o preload (link arrastado para o Hub, popup herdado) chamava export de sessões, main-sync etc.
+    const hubDirUrl = pathToFileURL(HERE).href.replace(/\/?$/, '/');
+    const WEBVIEW_CHANNELS = new Set(['hub:webview-direct-session', 'hub:webview-direct-ws-frame', 'hub:webview-hunt-result']);
+    const trustedSender = (channel, event) => {
+        if (WEBVIEW_CHANNELS.has(channel)) return webviewAccByWcId.has(event.sender?.id);
+        const url = String(event.senderFrame?.url || '');
+        return url.startsWith(hubDirUrl) && event.sender?.getType?.() !== 'webview';
+    };
+    const guardIpc = (channel, fn) => (event, ...args) => {
+        if (!trustedSender(channel, event)) {
+            console.warn(`[Nexo PokeBot] IPC ${channel} recusado de ${String(event.senderFrame?.url || '?').slice(0, 80)}`);
+            return undefined;
+        }
+        return fn(event, ...args);
+    };
+    const ipcHandle = (channel, fn) => ipcMain.handle(channel, guardIpc(channel, fn));
+    const ipcOn = (channel, fn) => ipcMain.on(channel, guardIpc(channel, fn));
+    ipcHandle('hub:jornada-get', (event) => ownsJornada(event) ? jornadaPilot?.get() ?? null : null);
+    ipcHandle('hub:jornada-link', (event, connection) => ownsJornada(event) ? jornadaPilot?.connect(connection) ?? null : null);
+    ipcHandle('hub:jornada-refresh', (event) => ownsJornada(event) ? jornadaPilot?.refresh() ?? null : null);
+    ipcHandle('hub:jornada-unlink', (event) => ownsJornada(event) ? jornadaPilot?.unlink() ?? null : null);
     const hydratedSnapshotSenders = new WeakSet();
-    ipcMain.handle('hub:get-all-snapshots', (ev, opts = {}) => {
+    ipcHandle('hub:get-all-snapshots', (ev, opts = {}) => {
         const snaps = getAllSnapshots(opts || {});
         // Só o Hub principal pede `dedupe`: manda o que já tem e recebe de volta só o que mudou.
         if (opts?.dedupe !== true) return snaps;
@@ -2954,8 +3035,8 @@ function registerIpcHandlers() {
         hydratedSnapshotSenders.add(ev.sender);
         return payload;
     });
-    ipcMain.handle('hub:get-perf', () => perf.read());
-    ipcMain.handle('hub:inspect-shiny', async (_ev, { account, entry } = {}) => {
+    ipcHandle('hub:get-perf', () => perf.read());
+    ipcHandle('hub:inspect-shiny', async (_ev, { account, entry } = {}) => {
         // O shiny pode ser de qualquer conta do Hub: a que tem o Pokémon responde; senão, a conta ativa.
         let fallback = null;
         for (const acc of ACCOUNT_IDS) {
@@ -2982,14 +3063,14 @@ function registerIpcHandlers() {
         }
         return fallback;
     });
-    ipcMain.handle('hub:get-advisor', (_ev, { account } = {}) => servers.get(Number(account))?.instance?.controller?.getAdvisor?.() || null);
-    ipcMain.handle('hub:price-pokemon', (_ev, { account, query } = {}) => servers.get(Number(account))?.instance?.controller?.pricePokemon?.(query) || null);
-    ipcMain.handle('hub:compare-pokemon', (_ev, { account, candidate } = {}) => servers.get(Number(account))?.instance?.controller?.comparePokemon?.(candidate) || null);
-    ipcMain.handle('hub:guide-pvp-sim', (_ev, { account, query } = {}) => servers.get(Number(account))?.instance?.controller?.simulatePvpLevel?.(query) || null);
-    ipcMain.handle('hub:get-demand-radar', (_ev, { account } = {}) => servers.get(Number(account))?.instance?.controller?.getDemandRadar?.() || null);
-    ipcMain.handle('hub:auto-col-preview', (_ev, { account, rule } = {}) => servers.get(Number(account))?.instance?.controller?.previewAutoCollection(rule) ?? null);
+    ipcHandle('hub:get-advisor', (_ev, { account } = {}) => servers.get(Number(account))?.instance?.controller?.getAdvisor?.() || null);
+    ipcHandle('hub:price-pokemon', (_ev, { account, query } = {}) => servers.get(Number(account))?.instance?.controller?.pricePokemon?.(query) || null);
+    ipcHandle('hub:compare-pokemon', (_ev, { account, candidate } = {}) => servers.get(Number(account))?.instance?.controller?.comparePokemon?.(candidate) || null);
+    ipcHandle('hub:guide-pvp-sim', (_ev, { account, query } = {}) => servers.get(Number(account))?.instance?.controller?.simulatePvpLevel?.(query) || null);
+    ipcHandle('hub:get-demand-radar', (_ev, { account } = {}) => servers.get(Number(account))?.instance?.controller?.getDemandRadar?.() || null);
+    ipcHandle('hub:auto-col-preview', (_ev, { account, rule } = {}) => servers.get(Number(account))?.instance?.controller?.previewAutoCollection(rule) ?? null);
 
-    ipcMain.handle('hub:get-hunts', (_ev, { account } = {}) => {
+    ipcHandle('hub:get-hunts', (_ev, { account } = {}) => {
         const preferred = servers.get(Number(account));
         const preferredList = preferred?.instance?.controller?.getHunts?.() || [];
         if (preferredList.length > 0) return preferredList;
@@ -3000,11 +3081,11 @@ function registerIpcHandlers() {
         return [];
     });
 
-    ipcMain.handle('hub:get-sniper-catalogs', (_ev, { account } = {}) => servers.get(Number(account))?.instance?.controller?.getSniperCatalogs?.() || null);
+    ipcHandle('hub:get-sniper-catalogs', (_ev, { account } = {}) => servers.get(Number(account))?.instance?.controller?.getSniperCatalogs?.() || null);
 
-    ipcMain.handle('hub:get-webview-preload', () => pathToFileURL(join(HERE, 'webview-preload.cjs')).href);
+    ipcHandle('hub:get-webview-preload', () => pathToFileURL(join(HERE, 'webview-preload.cjs')).href);
 
-    ipcMain.handle('hub:action', async (_ev, { account, action, payload = {}, snapshotScope } = {}) => {
+    ipcHandle('hub:action', async (_ev, { account, action, payload = {}, snapshotScope } = {}) => {
         const acc = Number(account);
         const entry = servers.get(acc);
         if (!entry) return { ok: false, error: `Conta ${acc} nao inicializada.` };
@@ -3149,7 +3230,7 @@ function registerIpcHandlers() {
         return { ok, snapshots };
     });
 
-    ipcMain.handle('hub:webview-attach', (_ev, { account } = {}) => {
+    ipcHandle('hub:webview-attach', (_ev, { account } = {}) => {
         const acc = Number(account);
         const entry = servers.get(acc);
         if (!entry) return { ok: false, error: 'Conta invalida.' };
@@ -3206,7 +3287,7 @@ function registerIpcHandlers() {
         return { ok: true, bridgeId, seedSession };
     });
 
-    ipcMain.handle('hub:webview-detach', (_ev, { account, startHeadless = false, snapshotScope } = {}) => {
+    ipcHandle('hub:webview-detach', (_ev, { account, startHeadless = false, snapshotScope } = {}) => {
         const acc = Number(account);
         const entry = servers.get(acc);
         if (!entry) return { ok: false };
@@ -3229,7 +3310,7 @@ function registerIpcHandlers() {
         return { ok: true, snapshots, headlessStarted };
     });
 
-    ipcMain.on('hub:webview-ws-frame', (_ev, { account, raw } = {}) => {
+    ipcOn('hub:webview-ws-frame', (_ev, { account, raw } = {}) => {
         const entry = servers.get(Number(account));
         if (entry?.attached?.onFrame && typeof raw === 'string') {
             perf.recordWsFrame();
@@ -3237,7 +3318,7 @@ function registerIpcHandlers() {
         }
     });
 
-    ipcMain.on('hub:webview-direct-ws-frame', (ev, raw) => {
+    ipcOn('hub:webview-direct-ws-frame', (ev, raw) => {
         const acc = webviewAccByWcId.get(ev.sender?.id);
         if (!acc || typeof raw !== 'string') return;
         perf.recordWsFrame();
@@ -3245,26 +3326,26 @@ function registerIpcHandlers() {
         if (entry?.attached?.onFrame) entry.attached.onFrame(raw);
     });
 
-    ipcMain.on('hub:webview-session', (_ev, { account, session: rawSess } = {}) => {
+    ipcOn('hub:webview-session', (_ev, { account, session: rawSess } = {}) => {
         const entry = servers.get(Number(account));
         if (entry && rawSess) {
             entry.instance.controller.syncWebviewSession(rawSess);
         }
     });
 
-    ipcMain.on('hub:webview-direct-session', (ev, rawSess) => {
+    ipcOn('hub:webview-direct-session', (ev, rawSess) => {
         const acc = webviewAccByWcId.get(ev.sender?.id);
         if (!acc || !rawSess) return;
         servers.get(acc)?.instance?.controller?.syncWebviewSession?.(rawSess);
     });
 
-    ipcMain.on('hub:eco-total', (_ev, on) => setHubEcoTotal(on === true));
-    ipcMain.on('hub:webview-visibility', (_ev, { accounts } = {}) => {
+    ipcOn('hub:eco-total', (_ev, on) => setHubEcoTotal(on === true));
+    ipcOn('hub:webview-visibility', (_ev, { accounts } = {}) => {
         visibleWebviewAccounts = new Set((Array.isArray(accounts) ? accounts : []).map(Number).filter((a) => ACCOUNT_IDS.includes(a)));
         syncWebviewThrottling();
     });
 
-    ipcMain.on('hub:webview-hunt-result', (_ev, { queryId, result } = {}) => {
+    ipcOn('hub:webview-hunt-result', (_ev, { queryId, result } = {}) => {
         const resolver = pendingHuntQueries.get(queryId);
         if (resolver) {
             pendingHuntQueries.delete(queryId);
@@ -3272,7 +3353,7 @@ function registerIpcHandlers() {
         }
     });
 
-    ipcMain.handle('hub:window-minimize-tray', () => {
+    ipcHandle('hub:window-minimize-tray', () => {
         if (mainWindow && !mainWindow.isDestroyed() && tray) {
             mainWindow.hide();
             return true;
@@ -3281,31 +3362,31 @@ function registerIpcHandlers() {
         return false;
     });
 
-    ipcMain.handle('hub:awake-get', () => awakeId !== null);
+    ipcHandle('hub:awake-get', () => awakeId !== null);
 
-    ipcMain.handle('hub:awake-set', (_ev, enabled) => setKeepAwake(Boolean(enabled)));
+    ipcHandle('hub:awake-set', (_ev, enabled) => setKeepAwake(Boolean(enabled)));
 
-    ipcMain.handle('hub:mintray-set', (_ev, enabled) => {
+    ipcHandle('hub:mintray-set', (_ev, enabled) => {
         minToTray = Boolean(enabled);
         return minToTray;
     });
 
-    ipcMain.handle('hub:theme-set', (_ev, theme) => setSavedTheme(theme));
+    ipcHandle('hub:theme-set', (_ev, theme) => setSavedTheme(theme));
 
-    ipcMain.handle('hub:autostart-get', () => getAutoStartState());
+    ipcHandle('hub:autostart-get', () => getAutoStartState());
 
-    ipcMain.handle('hub:autostart-set', (_ev, opts = {}) => applyAutoStartState(opts));
+    ipcHandle('hub:autostart-set', (_ev, opts = {}) => applyAutoStartState(opts));
 
-    ipcMain.handle('hub:popout', (_ev, { panel, account } = {}) => openPopout(String(panel || ''), account));
-    ipcMain.handle('hub:minihud-toggle', (_ev, force) => toggleMiniHud(typeof force === 'boolean' ? force : null));
-    ipcMain.handle('hub:minihud-state', () => Boolean(miniHudWindow));
-    ipcMain.handle('hub:minihud-close', () => toggleMiniHud(false));
-    ipcMain.handle('hub:show-main', (_ev, account) => {
+    ipcHandle('hub:popout', (_ev, { panel, account } = {}) => openPopout(String(panel || ''), account));
+    ipcHandle('hub:minihud-toggle', (_ev, force) => toggleMiniHud(typeof force === 'boolean' ? force : null));
+    ipcHandle('hub:minihud-state', () => Boolean(miniHudWindow));
+    ipcHandle('hub:minihud-close', () => toggleMiniHud(false));
+    ipcHandle('hub:show-main', (_ev, account) => {
         showMainWindow(ACCOUNT_IDS.includes(Number(account)) ? Number(account) : null);
         return true;
     });
-    ipcMain.handle('hub:sound-get', () => publicSoundCfg());
-    ipcMain.handle('hub:sound-set', (_ev, patch = {}) => {
+    ipcHandle('hub:sound-get', () => publicSoundCfg());
+    ipcHandle('hub:sound-set', (_ev, patch = {}) => {
         if (typeof patch.enabled === 'boolean') soundCfg.enabled = patch.enabled;
         if (patch.volume != null && Number.isFinite(Number(patch.volume))) soundCfg.volume = Math.min(1, Math.max(0, Number(patch.volume)));
         if (patch.gameVolume != null && Number.isFinite(Number(patch.gameVolume))) soundCfg.gameVolume = Math.min(1, Math.max(0, Number(patch.gameVolume)));
@@ -3325,12 +3406,12 @@ function registerIpcHandlers() {
         broadcastSoundCfg(null);
         return publicSoundCfg();
     });
-    ipcMain.handle('hub:sound-link', async (_ev, { event, url } = {}) => {
+    ipcHandle('hub:sound-link', async (_ev, { event, url } = {}) => {
         const res = await setSoundFromLink(String(event || ''), String(url || ''));
         if (res?.ok) broadcastSoundCfg(String(event || ''));
         return res;
     });
-    ipcMain.handle('hub:sound-reset', (_ev, { event } = {}) => {
+    ipcHandle('hub:sound-reset', (_ev, { event } = {}) => {
         if (SOUND_EVENTS.includes(event)) {
             removeSoundFile(soundCfg.events[event]?.file);
             const prev = soundCfg.events[event] || {};
@@ -3340,27 +3421,27 @@ function registerIpcHandlers() {
         }
         return publicSoundCfg();
     });
-    ipcMain.handle('hub:sound-data', (_ev, { event } = {}) => soundDataUrl(String(event || '')));
+    ipcHandle('hub:sound-data', (_ev, { event } = {}) => soundDataUrl(String(event || '')));
 
     // Abre o .bat de recuperação (importa as sessões do PokeIdleMulti/IdleDeck/PokeGrid). Ele fecha o Nexo,
     // grava na pasta de dados e oferece reabrir.
-    ipcMain.handle('hub:recover-sessions', async () => {
+    ipcHandle('hub:recover-sessions', async () => {
         const bat = join(ROOT, 'Recuperar Sessoes Nexo PokeBot.bat');
         if (!existsSync(bat)) return { ok: false, error: 'O arquivo "Recuperar Sessoes Nexo PokeBot.bat" não está na pasta do app.' };
         const err = await shell.openPath(bat);
         return err ? { ok: false, error: err } : { ok: true };
     });
-    ipcMain.handle('hub:update-get-state', () => updateState);
-    ipcMain.handle('hub:update-check', () => runManualUpdateCheck());
-    ipcMain.handle('hub:update-install', () => runUpdateInstall());
-    ipcMain.handle('hub:mainsync-set', async (_ev, enabled) => {
+    ipcHandle('hub:update-get-state', () => updateState);
+    ipcHandle('hub:update-check', () => runManualUpdateCheck());
+    ipcHandle('hub:update-install', () => runUpdateInstall());
+    ipcHandle('hub:mainsync-set', async (_ev, enabled) => {
         const on = setMainSyncEnabled(ROOT, enabled === true);
         patchUpdateState({ mainSyncEnabled: on, mainReady: on ? mainReadyFromState() : null, mainBlocked: '' });
         if (on) void runMainSync();
         return updateState;
     });
 
-    ipcMain.handle('hub:open-external', async (_ev, url, account = 1) => {
+    ipcHandle('hub:open-external', async (_ev, url, account = 1) => {
         try {
             const parsed = new URL(String(url));
             if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
@@ -3378,9 +3459,9 @@ function registerIpcHandlers() {
         return false;
     });
 
-    ipcMain.handle('hub:mobile-sync-state', () => getMobileSyncState());
+    ipcHandle('hub:mobile-sync-state', () => getMobileSyncState());
 
-    ipcMain.handle('hub:mobile-sync-start', async () => {
+    ipcHandle('hub:mobile-sync-start', async () => {
         try {
             await startPcMobileSyncServer();
             writeMobileSyncPrefs({ enabled: true });
@@ -3390,18 +3471,18 @@ function registerIpcHandlers() {
         }
     });
 
-    ipcMain.handle('hub:mobile-sync-stop', async () => {
+    ipcHandle('hub:mobile-sync-stop', async () => {
         await stopPcMobileSyncServer();
         writeMobileSyncPrefs({ enabled: false });
         return { ok: true, state: getMobileSyncState() };
     });
 
-    ipcMain.handle('hub:mobile-sync-regen-pin', () => {
+    ipcHandle('hub:mobile-sync-regen-pin', () => {
         mobileSyncServer?.regenerateCredentials();
         return { ok: true, state: getMobileSyncState() };
     });
 
-    ipcMain.handle('hub:mobile-sync-export', async (_ev, { pauseSource = false, accounts = ACCOUNT_IDS } = {}) => {
+    ipcHandle('hub:mobile-sync-export', async (_ev, { pauseSource = false, accounts = ACCOUNT_IDS } = {}) => {
         const targetAccounts = Array.isArray(accounts) && accounts.length ? accounts.map(Number) : ACCOUNT_IDS;
         if (pauseSource) {
             await releaseAccountsForMobileHandoff(targetAccounts, { pauseHeadless: true });
@@ -3415,7 +3496,7 @@ function registerIpcHandlers() {
         };
     });
 
-    ipcMain.handle('hub:mobile-sync-import', async (_ev, { json, bundle, autoStart = false, overwriteConfig = true } = {}) => {
+    ipcHandle('hub:mobile-sync-import', async (_ev, { json, bundle, autoStart = false, overwriteConfig = true } = {}) => {
         let parsed = bundle;
         if (!parsed && typeof json === 'string') {
             const trimmed = json.trim();
@@ -3437,7 +3518,7 @@ function registerIpcHandlers() {
         return { ...res, snapshots: getAllSnapshots() };
     });
 
-    ipcMain.handle('hub:local-plugin', async (_ev, req) => {
+    ipcHandle('hub:local-plugin', async (_ev, req) => {
         if (!localPluginApi || typeof localPluginApi.handle !== 'function') return { ok: false, enabled: false };
         return localPluginApi.handle(String(req?.action || ''), req?.payload ?? null);
     });

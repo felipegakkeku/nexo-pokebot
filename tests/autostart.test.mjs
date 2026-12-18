@@ -94,9 +94,9 @@ test('Electron autostart, keepAwake persistence, menu labels, and i18n keys are 
     assert.match(preloadSrc, /getAutoStart:\s*\(\)\s*=>\s*ipcRenderer\.invoke\('hub:autostart-get'\)/);
     assert.match(preloadSrc, /setAutoStart:\s*\(opts\)\s*=>\s*ipcRenderer\.invoke\('hub:autostart-set'/);
 
-    assert.match(mainSrc, /ipcMain\.handle\('hub:awake-get'/);
-    assert.match(mainSrc, /ipcMain\.handle\('hub:autostart-get'/);
-    assert.match(mainSrc, /ipcMain\.handle\('hub:autostart-set'/);
+    assert.match(mainSrc, /ipcHandle\('hub:awake-get'/);
+    assert.match(mainSrc, /ipcHandle\('hub:autostart-get'/);
+    assert.match(mainSrc, /ipcHandle\('hub:autostart-set'/);
     assert.match(mainSrc, /restoreStartupRuntimePrefs\(\)/);
     assert.match(mainSrc, /isBundledAsarApp\(process\.execPath\)/);
     assert.ok(

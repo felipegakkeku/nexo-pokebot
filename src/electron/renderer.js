@@ -249,6 +249,7 @@ function renderWebviewStatus(acc) {
     setText(button, phase === 'login' ? 'Reconectar no navegador' : 'Tentar novamente');
 }
 setInterval(() => {
+    if (document.hidden) return;
     for (const [acc, wv] of webviews) void checkStuckWebview(acc, wv);
 }, 5_000);
 
@@ -436,7 +437,10 @@ async function openEmbeddedForAccount(acc) {
                 }
             }, 1_800);
         }
-        if (!seedDone && res.seedSession) {
+        let onGameOrigin = false;
+        try { onGameOrigin = new URL(wv.getURL()).origin === 'https://pokeidle.io'; } catch { onGameOrigin = false; }
+        // O token salvo só vai para o localStorage do jogo, nunca de uma página de erro ou login de terceiro
+        if (!seedDone && res.seedSession && onGameOrigin) {
             seedDone = true;
             const script = buildSeedJs(res.seedSession);
             if (script) {
@@ -9967,6 +9971,7 @@ function wireEvents() {
     });
 }
 
+let livesRefreshTimer = null;
 function startPolling() {
     if (pollTimer) clearInterval(pollTimer);
     let lastHiddenPollAt = 0;
@@ -9980,7 +9985,9 @@ function startPolling() {
         void pollSnapshots();
     }, 1250);
     // Pontos das lives: leitura leve a cada 45s enquanto a aba Lives estiver aberta (evita 429)
-    setInterval(requestLivesRefresh, 45_000);
+    // Um só intervalo: startPolling roda de novo ao trocar eco/visibilidade e acumulava timers
+    if (livesRefreshTimer) clearInterval(livesRefreshTimer);
+    livesRefreshTimer = setInterval(requestLivesRefresh, 45_000);
     if (huntCountdownTimer) clearTimeout(huntCountdownTimer);
     // Décimos de segundo só enquanto há trava de centro/troca; sem contagem, agenda a cada 1 s.
     const scheduleHuntCountdown = (delayMs) => {

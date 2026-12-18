@@ -28,7 +28,8 @@ const isPlainObject = (value) => value !== null && typeof value === 'object' && 
 // modeFormations, tower.ranking, tiers, podiums) com contadores que mudam a cada tique
 // (decayRemainingMs, remainingMs, elapsedMs, activeBonuses). Partir estes contêineres evita
 // reenviar dezenas de KB quando apenas um contador interno muda.
-const SPLIT_TOP_KEYS = new Set(['gameIntel', 'lives', 'xpTrainer', 'collection', 'drops']);
+// sniper: catálogo e regras quase estáticos + contadores que mudam a cada compra/checagem.
+const SPLIT_TOP_KEYS = new Set(['gameIntel', 'lives', 'xpTrainer', 'collection', 'drops', 'sniper']);
 const SPLIT_GAME_INTEL_KEYS = new Set(['pvpMeta', 'tower', 'raidDetail', 'outlandTier', 'gyms', 'bikesAndHouses', 'bestiary']);
 
 /**
