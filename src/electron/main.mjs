@@ -2996,19 +2996,22 @@ function startJornadaPilot() {
 }
 
 function registerIpcHandlers() {
-    const rendererUrl = pathToFileURL(join(HERE, 'renderer.html')).href;
+    // Caminho no Windows não diferencia maiúscula: aberto por `c:\...` o Chromium ainda reporta `file:///C:/...`.
+    // Sem comparar sem caixa, o Hub recusava as próprias chamadas e ficava sem dados (1.0.36 e 1.0.37).
+    const fold = (u) => (process.platform === 'win32' ? String(u || '').toLowerCase() : String(u || ''));
+    const rendererUrl = fold(pathToFileURL(join(HERE, 'renderer.html')).href);
     const ownsJornada = (event) => mainWindow && !mainWindow.isDestroyed()
         && event.sender === mainWindow.webContents && event.senderFrame === mainWindow.webContents.mainFrame
-        && event.senderFrame?.url === rendererUrl;
+        && fold(event.senderFrame?.url) === rendererUrl;
     // Só as telas do próprio Hub (renderer, popouts, mini-HUD em file://) falam com o main. Os três canais
     // do webview do jogo exigem um webview de conta registrado. Antes, qualquer página que chegasse a um
     // contexto com o preload (link arrastado para o Hub, popup herdado) chamava export de sessões, main-sync etc.
-    const hubDirUrl = pathToFileURL(HERE).href.replace(/\/?$/, '/');
+    const hubDirUrl = fold(pathToFileURL(HERE).href.replace(/\/?$/, '/'));
     const WEBVIEW_CHANNELS = new Set(['hub:webview-direct-session', 'hub:webview-direct-ws-frame', 'hub:webview-hunt-result']);
     const trustedSender = (channel, event) => {
         if (WEBVIEW_CHANNELS.has(channel)) return webviewAccByWcId.has(event.sender?.id);
         const url = String(event.senderFrame?.url || '');
-        return url.startsWith(hubDirUrl) && event.sender?.getType?.() !== 'webview';
+        return fold(url).startsWith(hubDirUrl) && event.sender?.getType?.() !== 'webview';
     };
     const guardIpc = (channel, fn) => (event, ...args) => {
         if (!trustedSender(channel, event)) {

@@ -4,6 +4,10 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.38
+
+- **Correção**: aberto por um atalho com o caminho em letra minúscula (`c:\...`), o Hub abria vazio, sem dados das contas. Agora abre normal de qualquer jeito.
+
 ## 1.0.37
 
 - **Correção urgente**: a 1.0.36 fechava com erro logo ao abrir ("Session can only be received when app is ready"). O app volta a abrir normalmente.
