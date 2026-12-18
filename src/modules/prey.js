@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Auto-Prey (Caçada Diária): abre o bolso Prey, gira a roleta grátis do dia e escolhe o Pokémon mais adequado.
-import { normalizeText, parseNumber } from './pure.js';
+import { normalizeText, parseLevel } from './pure.js';
 import { openBackpackPocket } from './depot.js';
 
 const SEL_LOCAL = {
@@ -35,7 +35,7 @@ export const pickBestPreyCell = (cells, { targetName = null, queueNames = [], ac
 
     const withLevels = cells.map((cell) => ({
         cell,
-        level: parseNumber(cell.textContent ?? cell.getAttribute?.('title') ?? cell.title ?? ''),
+        level: parseLevel(cell.textContent ?? cell.getAttribute?.('title') ?? cell.title ?? ''),
     }));
 
     if (activeLevel !== null && activeLevel !== undefined) {

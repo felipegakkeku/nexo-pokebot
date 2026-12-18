@@ -3,7 +3,7 @@
 // Captura automática em fila (#caidos-lista) + seleção inteligente de bola + Guardião de Shiny.
 // Comportamento idêntico ao da v6.5; só mudou de lugar. Não é periódico por natureza: um MutationObserver
 // em #caidos-lista dispara processCaidos; o tick só religa o observer se o nó do jogo foi trocado.
-import { normalizeText, parseNumber } from './pure.js';
+import { normalizeText, parseNumber, parseLevel } from './pure.js';
 import { smartRestock } from './restock.js';
 
 const SEL_LOCAL = {
@@ -102,7 +102,7 @@ export const isShinyCaidoButton = (btn) => {
 export const ensureBestBallSelected = (ctx, targetBtn) => {
     const { CONFIG, dom } = ctx;
     const isShiny = isShinyCaidoButton(targetBtn);
-    const targetLv = parseNumber(targetBtn?.textContent) ?? dom.getCurrentHunt()?.targetLevel ?? 1;
+    const targetLv = parseLevel(targetBtn?.textContent) ?? dom.getCurrentHunt()?.targetLevel ?? 1;
     const order = resolveDesiredBallOrder(CONFIG, { isShiny, targetLv });
 
     const container = dom.$(SEL_LOCAL.ballOpts);
@@ -194,10 +194,18 @@ export const processCaidos = (ctx, container) => {
 
     state.throwPending = true;
     setTimeout(() => {
-        window.requestAnimationFrame(() => {
-            state.throwPending = false;
+        // Libera já no timeout: o rAF não roda com a aba oculta e deixava throwPending preso em true
+        state.throwPending = false;
+        const run = (fn) => (typeof document !== 'undefined' && document.hidden ? fn() : window.requestAnimationFrame(fn));
+        run(() => {
             if (!state.running || state.paused) return;
-            if (state.modalLockOwner && !isShinyCaidoButton(nextBtn)) return;
+            // Mesmo critério da entrada: só um modal visível bloqueia. A trava do benchmark/fila não abre modal
+            // sobre os caídos, e bloquear por ela deixava a captura parada durante toda a medição.
+            const softLock = state.modalLockOwner === 'Otimizando' || state.modalLockOwner === 'Montando fila';
+            const blocked = typeof dom.getVisibleModal === 'function'
+                ? Boolean(dom.getVisibleModal())
+                : Boolean(state.modalLockOwner) && !softLock;
+            if (blocked && !isShinyCaidoButton(nextBtn)) return;
 
             if (dom.getInventorySnapshot().totalBalls === 0) {
                 smartRestock(ctx, { force: false });

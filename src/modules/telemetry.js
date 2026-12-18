@@ -99,7 +99,11 @@ export const updateSessionReadings = (session, poke, snap, now = Date.now()) => 
             session.startSnap = snap;
             session.startedAt = now;
         }
-        if (!session.startSnap) session.startSnap = snap;
+        // Painel nativo apareceu depois do início: zera o relógio junto, senão as taxas por minuto saem diluídas
+        if (!session.startSnap) {
+            session.startSnap = snap;
+            session.startedAt = now;
+        }
         session.latestSnap = snap;
     }
 };

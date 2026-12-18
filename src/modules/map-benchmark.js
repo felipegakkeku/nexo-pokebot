@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Mapa do jogo: abre o modal, aplica filtros (tipo / pokédex / liberadas), lista as áreas candidatas e viaja até uma delas.
 // É a base da fila /hunt, do Top Catch Hop e do benchmark de regiões. Comportamento idêntico ao da v6.5.
-import { normalizeText, parseNumber } from './pure.js';
+import { normalizeText, parseLevel } from './pure.js';
 import { SEL } from './selectors.js';
 
 const SEL_LOCAL = {
@@ -36,7 +36,7 @@ export const getMarkerSignature = (btn, regionName) => {
     const left = btn.style.left || '';
     const top = btn.style.top || '';
     const title = btn.getAttribute('title') || btn.getAttribute('aria-label') || '';
-    const level = parseNumber(btn.textContent) ?? 0;
+    const level = parseLevel(btn.textContent) ?? 0;
     return `${regionName}::${level}::${left},${top}::${title}`;
 };
 
@@ -202,7 +202,7 @@ export const collectCandidatesFromOpenMap = async (ctx, modal, poke, useTypeAdva
         const markers = Array.from(modal.querySelectorAll(SEL_LOCAL.markersUnlocked)).filter(dom.isInteractable);
 
         markers.forEach((btn, idx) => {
-            const areaLevel = parseNumber(btn.textContent) ?? 1;
+            const areaLevel = parseLevel(btn.textContent) ?? 1;
             if (areaLevel > maxLevel) return;
             candidates.push({
                 regionName,

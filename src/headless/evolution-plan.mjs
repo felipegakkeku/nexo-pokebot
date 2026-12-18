@@ -374,7 +374,6 @@ export function findPokedexEvolutions(
     const pedrasMap = pedras || speciesIndex?.pedras || null;
     const pedrasShinyMap = pedrasShiny || speciesIndex?.pedrasShiny || null;
     const bag = items && typeof items === 'object' ? items : null;
-    const bagEmpty = bag ? Object.keys(bag).length === 0 : false;
     const out = [];
 
     const hasInDex = (id) => {
@@ -426,7 +425,9 @@ export function findPokedexEvolutions(
                     hasStone = Number(bag[stoneItemId] ?? bag[String(stoneItemId)] ?? 0) >= 1;
                 } else if (bag[stoneType] !== undefined) {
                     hasStone = Number(bag[stoneType] || 0) >= 1;
-                } else if (bagEmpty) {
+                } else {
+                    // Mochila lida sem a pedra (nem por id nem por tipo): não está pronta. Antes uma mochila só
+                    // com bolas marcava a evolução por pedra como pronta.
                     hasStone = false;
                 }
             }
