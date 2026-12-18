@@ -20,6 +20,8 @@ export const APP_OWNED_ITEMS = new Set([
     '.pokebot-rollback',
     '.pokebot-boot-ok.json',
     '.pokebot-update-rolledback.json',
+    // Instalador: resposta 'não instalar' desta pasta
+    '.pokebot-install-skip',
     '.pokebot-main-sync.json',
     '.pokebot-main-sync-optin.json',
 ]);

@@ -3319,6 +3319,355 @@ namespace PokeBotDesktop
         }
     }
 
+    /// <summary>
+    /// Instalação por usuário, sem administrador: copia o app para %LOCALAPPDATA%\Programs\Nexo PokeBot,
+    /// cria atalhos (Área de Trabalho e Menu Iniciar) e a entrada de desinstalação em HKCU.
+    /// Contas e sessões ficam na pasta de dados (%LOCALAPPDATA%\Nexo PokeBot) e não passam por aqui.
+    /// </summary>
+    internal static class Installer
+    {
+        public const string SkipMarker = ".pokebot-install-skip";
+        private const string UninstallKey = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\NexoPokeBot";
+        private const string ExeName = "Nexo PokeBot.exe";
+        private const string ShortcutName = "Nexo PokeBot.lnk";
+
+        public static string InstallDir
+        {
+            get
+            {
+                string over = Environment.GetEnvironmentVariable("NEXO_INSTALL_DIR");
+                if (!string.IsNullOrEmpty(over)) return Path.GetFullPath(over);
+                return Path.Combine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs"), "Nexo PokeBot");
+            }
+        }
+
+        private static string DataDir
+        {
+            get
+            {
+                string over = Environment.GetEnvironmentVariable("NEXO_DATA_DIR");
+                if (!string.IsNullOrEmpty(over)) return over;
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nexo PokeBot");
+            }
+        }
+
+        private static bool ShellIntegration
+        {
+            get { return Environment.GetEnvironmentVariable("NEXO_INSTALL_NO_SHELL") != "1"; }
+        }
+
+        private static bool SamePath(string a, string b)
+        {
+            try
+            {
+                return string.Equals(Path.GetFullPath(a).TrimEnd('\\'), Path.GetFullPath(b).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+
+        public static string ReadVersion(string root)
+        {
+            try
+            {
+                string pkg = File.ReadAllText(Path.Combine(root, "package.json"), Encoding.UTF8);
+                var m = System.Text.RegularExpressions.Regex.Match(pkg, "\"version\"\\s*:\\s*\"([^\"]+)\"");
+                return m.Success ? m.Groups[1].Value : "";
+            }
+            catch { return ""; }
+        }
+
+        private static int CompareVersions(string a, string b)
+        {
+            string[] pa = (a ?? "").Split('.'), pb = (b ?? "").Split('.');
+            for (int i = 0; i < Math.Max(pa.Length, pb.Length); i++)
+            {
+                int x = 0, y = 0;
+                if (i < pa.Length) int.TryParse(pa[i], out x);
+                if (i < pb.Length) int.TryParse(pb[i], out y);
+                if (x != y) return x.CompareTo(y);
+            }
+            return 0;
+        }
+
+        /// <summary>
+        /// Oferece instalar quando o launcher abre de uma pasta solta (ZIP extraído) e não há instalação igual ou mais nova.
+        /// Devolve true quando a instalação assumiu (o chamador não abre mais nada).
+        /// </summary>
+        public static bool MaybeOffer(string root)
+        {
+            if (string.IsNullOrEmpty(root)) return false;
+            if (SamePath(root, InstallDir)) return false;
+            if (Directory.Exists(Path.Combine(root, ".git"))) return false;     // pasta de desenvolvimento
+            if (File.Exists(Path.Combine(root, SkipMarker))) return false;
+            string mine = ReadVersion(root);
+            string installedExe = Path.Combine(InstallDir, ExeName);
+            bool installed = File.Exists(installedExe);
+            string theirs = installed ? ReadVersion(InstallDir) : "";
+            if (installed && CompareVersions(mine, theirs) <= 0) return false;
+
+            string text = installed
+                ? "Já existe um Nexo PokeBot instalado (v" + theirs + "). Atualizar com esta cópia (v" + mine + ")?\n\n" +
+                  "Sim: atualiza a instalação e abre por ela.\nNão: abre desta pasta e não pergunta de novo."
+                : "Instalar o Nexo PokeBot neste computador?\n\n" +
+                  "Ele vai para " + InstallDir + ", ganha atalho na Área de Trabalho e no Menu Iniciar e aparece em " +
+                  "Aplicativos instalados para desinstalar. Não precisa de administrador, e contas e sessões continuam onde estão.\n\n" +
+                  "Sim: instala agora e abre pela instalação.\nNão: abre desta pasta e não pergunta de novo.";
+            DialogResult answer = MessageBox.Show(text, "Nexo PokeBot", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+            if (answer == DialogResult.Cancel) return true;
+            if (answer == DialogResult.No)
+            {
+                try { File.WriteAllText(Path.Combine(root, SkipMarker), "1"); } catch { }
+                return false;
+            }
+            return Run(root);
+        }
+
+        /// <summary>Instala ou atualiza a cópia de <paramref name="source"/> e abre pela instalação.</summary>
+        public static bool Run(string source)
+        {
+            if (string.IsNullOrEmpty(source))
+            {
+                MessageBox.Show("Não achei os arquivos do Nexo PokeBot ao lado deste .exe. Extraia o ZIP inteiro e tente de novo.",
+                    "Nexo PokeBot", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return true;
+            }
+            InstallForm form = new InstallForm(source);
+            Application.Run(form);
+            if (form.Error != null)
+            {
+                MessageBox.Show("A instalação não terminou: " + form.Error + "\n\nVocê pode abrir o Nexo PokeBot direto da pasta extraída.",
+                    "Nexo PokeBot", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+            try
+            {
+                Process.Start(new ProcessStartInfo { FileName = Path.Combine(InstallDir, ExeName), WorkingDirectory = InstallDir, UseShellExecute = false });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Instalado, mas não abriu: " + ex.Message, "Nexo PokeBot", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            return true;
+        }
+
+        private static void KillFrom(string dir)
+        {
+            string prefix = dir.TrimEnd('\\') + "\\";
+            int self = Process.GetCurrentProcess().Id;
+            foreach (Process pr in Process.GetProcesses())
+            {
+                try
+                {
+                    if (pr.Id == self) continue;
+                    string fn = pr.MainModule.FileName;
+                    if (!string.IsNullOrEmpty(fn) && fn.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) pr.Kill();
+                }
+                catch { }
+                finally { pr.Dispose(); }
+            }
+        }
+
+        /// <summary>Trabalho pesado da instalação (thread de fundo). Devolve null ou a mensagem de erro.</summary>
+        internal static string DoInstall(string source, Action<string> report)
+        {
+            string target = InstallDir;
+            try
+            {
+                report("Fechando uma cópia instalada que esteja aberta");
+                if (Directory.Exists(target)) { KillFrom(target); Thread.Sleep(800); }
+                Directory.CreateDirectory(target);
+
+                report("Copiando os arquivos (pode levar um minuto)");
+                ProcessStartInfo si = new ProcessStartInfo
+                {
+                    FileName = "robocopy.exe",
+                    // .pokebot-* (sessões e estado local) e .git nunca entram nem saem da instalação
+                    Arguments = "\"" + source.TrimEnd('\\') + "\" \"" + target + "\" /MIR /R:3 /W:1 /NFL /NDL /NJH /NJS /NC /NS " +
+                                "/XD .git .pokebot-* /XF .pokebot-* .env .env.* *.log",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                };
+                using (Process p = Process.Start(si))
+                {
+                    p.WaitForExit();
+                    if (p.ExitCode >= 8) return "a cópia dos arquivos falhou (robocopy " + p.ExitCode + ")";
+                }
+                string exe = Path.Combine(target, ExeName);
+                if (!File.Exists(exe)) return "o " + ExeName + " não chegou na pasta de instalação";
+
+                if (ShellIntegration)
+                {
+                    report("Criando os atalhos");
+                    CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), ShortcutName), exe, target);
+                    CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), ShortcutName), exe, target);
+                    report("Registrando em Aplicativos instalados");
+                    Register(target, exe, ReadVersion(target));
+                }
+                report("Pronto. Abrindo o Nexo PokeBot");
+                return null;
+            }
+            catch (Exception ex)
+            {
+                return ex.Message;
+            }
+        }
+
+        private static void CreateShortcut(string lnkPath, string exe, string workDir)
+        {
+            Type t = Type.GetTypeFromProgID("WScript.Shell");
+            object shell = Activator.CreateInstance(t);
+            try
+            {
+                object lnk = t.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { lnkPath });
+                Type lt = lnk.GetType();
+                lt.InvokeMember("TargetPath", BindingFlags.SetProperty, null, lnk, new object[] { exe });
+                lt.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, lnk, new object[] { workDir });
+                lt.InvokeMember("IconLocation", BindingFlags.SetProperty, null, lnk, new object[] { exe + ",0" });
+                lt.InvokeMember("Description", BindingFlags.SetProperty, null, lnk, new object[] { "Nexo PokeBot: hub multi-contas do PokeIdle" });
+                lt.InvokeMember("Save", BindingFlags.InvokeMethod, null, lnk, null);
+                Marshal.FinalReleaseComObject(lnk);
+            }
+            finally { Marshal.FinalReleaseComObject(shell); }
+        }
+
+        private static void Register(string target, string exe, string version)
+        {
+            using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(UninstallKey))
+            {
+                if (k == null) return;
+                k.SetValue("DisplayName", "Nexo PokeBot");
+                k.SetValue("DisplayVersion", version ?? "");
+                k.SetValue("Publisher", "Nexo PokeBot");
+                k.SetValue("DisplayIcon", exe + ",0");
+                k.SetValue("InstallLocation", target);
+                k.SetValue("UninstallString", "\"" + exe + "\" --uninstall");
+                k.SetValue("URLInfoAbout", "https://github.com/felipegakkeku/nexo-pokebot");
+                k.SetValue("InstallDate", DateTime.Now.ToString("yyyyMMdd"));
+                k.SetValue("NoModify", 1, Microsoft.Win32.RegistryValueKind.DWord);
+                k.SetValue("NoRepair", 1, Microsoft.Win32.RegistryValueKind.DWord);
+            }
+        }
+
+        /// <summary>Atualiza a versão mostrada em Aplicativos instalados (o update troca os arquivos no lugar).</summary>
+        public static void RefreshRegisteredVersion(string root)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(root) || !SamePath(root, InstallDir) || !ShellIntegration) return;
+                using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(UninstallKey, true))
+                {
+                    if (k == null) return;
+                    string v = ReadVersion(root);
+                    if (!string.IsNullOrEmpty(v) && !string.Equals(Convert.ToString(k.GetValue("DisplayVersion")), v)) k.SetValue("DisplayVersion", v);
+                }
+            }
+            catch { }
+        }
+
+        /// <summary>Desinstala: atalhos, entrada no registro e a pasta do programa. Os dados ficam.</summary>
+        public static void Uninstall()
+        {
+            string target = InstallDir;
+            string exe = Path.Combine(target, ExeName);
+            // Só apaga uma pasta que é de fato a instalação (tem o launcher e não é checkout de desenvolvimento)
+            bool safe = File.Exists(exe) && !Directory.Exists(Path.Combine(target, ".git")) && Path.GetFullPath(target).Length > 12;
+            DialogResult ok = MessageBox.Show(
+                "Desinstalar o Nexo PokeBot?\n\nSaem os arquivos do programa (" + target + "), os atalhos e a entrada em Aplicativos instalados.\n\n" +
+                "Suas contas, sessões e histórico ficam em " + DataDir + ". Apague essa pasta depois se quiser remover tudo.",
+                "Nexo PokeBot", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (ok != DialogResult.Yes) return;
+            KillFrom(target);
+            if (ShellIntegration)
+            {
+                foreach (Environment.SpecialFolder f in new[] { Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolder.Programs })
+                {
+                    try { File.Delete(Path.Combine(Environment.GetFolderPath(f), ShortcutName)); } catch { }
+                }
+                try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false); } catch { }
+            }
+            if (!safe) return;
+            // O .exe em uso não se apaga sozinho: um cmd oculto remove a pasta depois que este processo sair
+            try
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "cmd.exe",
+                    Arguments = "/c ping -n 3 127.0.0.1 >nul & rmdir /s /q \"" + target + "\"",
+                    WorkingDirectory = Path.GetTempPath(),
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                });
+            }
+            catch { }
+        }
+    }
+
+    /// <summary>Janela de progresso da instalação, no mesmo visual do splash.</summary>
+    internal sealed class InstallForm : Form
+    {
+        private readonly string source;
+        private readonly System.Windows.Forms.Timer timer;
+        private string status = "Preparando a instalação";
+        private int tick;
+        public string Error;
+
+        public InstallForm(string source)
+        {
+            this.source = source;
+            Text = "Instalando o Nexo PokeBot";
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.CenterScreen;
+            ClientSize = new Size(440, 160);
+            BackColor = Theme.BgWindow;
+            DoubleBuffered = true;
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            timer = new System.Windows.Forms.Timer { Interval = 200 };
+            timer.Tick += delegate { tick++; Invalidate(); };
+            timer.Start();
+            Shown += delegate
+            {
+                Thread worker = new Thread(delegate ()
+                {
+                    string err = Installer.DoInstall(source, delegate (string s)
+                    {
+                        try { BeginInvoke(new MethodInvoker(delegate { status = s; Invalidate(); })); } catch { }
+                    });
+                    try { BeginInvoke(new MethodInvoker(delegate { Error = err; timer.Stop(); Close(); })); } catch { }
+                });
+                worker.IsBackground = true;
+                worker.Start();
+            };
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            int w = ClientSize.Width, h = ClientSize.Height;
+            using (Pen border = new Pen(Theme.BorderInput, 2)) g.DrawRectangle(border, 1, 1, w - 2, h - 2);
+            using (Pen hl = new Pen(Color.FromArgb(90, Theme.BlueLight), 1)) g.DrawRectangle(hl, 3, 3, w - 7, h - 7);
+            using (Font title = new Font("Segoe UI", 14f, FontStyle.Bold))
+            using (Brush fg = new SolidBrush(Theme.TextPrimary))
+                g.DrawString("Instalando o Nexo PokeBot", title, fg, 24, 22);
+            using (Font body = new Font("Segoe UI", 10.5f))
+            using (Brush muted = new SolidBrush(Theme.TextMuted))
+                g.DrawString(status, body, muted, new RectangleF(26, 64, w - 52, 40));
+            const int blocks = 14, bw = 22, bh = 8, gap = 6;
+            int x0 = (w - (blocks * bw + (blocks - 1) * gap)) / 2, y0 = h - 34;
+            int lit = (tick / 2) % (blocks + 4);
+            for (int i = 0; i < blocks; i++)
+            {
+                using (Brush b = new SolidBrush(i < lit ? Theme.BlueLight : Theme.BgTile))
+                    g.FillRectangle(b, x0 + i * (bw + gap), y0, bw, bh);
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) { try { timer.Dispose(); } catch { } }
+            base.Dispose(disposing);
+        }
+    }
+
     internal static class Program
     {
         [STAThread]
@@ -3343,6 +3692,16 @@ namespace PokeBotDesktop
                 MessageBox.Show("Use --account com um número de 1 a 4.");
                 return;
             }
+            if (Array.IndexOf(args, "--uninstall") >= 0)
+            {
+                Installer.Uninstall();
+                return;
+            }
+            if (Array.IndexOf(args, "--install") >= 0)
+            {
+                Installer.Run(PokeBotMainForm.FindProjectRoot());
+                return;
+            }
             if (updateMode)
             {
                 string updErr;
@@ -3362,6 +3721,10 @@ namespace PokeBotDesktop
                 long launchAt = BootGuard.NowMs();
                 // Lê o período de teste antes do Electron subir (o boot mexe nos arquivos .pokebot-* da pasta)
                 BootGuard.Probation pending = BootGuard.ReadProbation(PokeBotMainForm.FindProjectRoot());
+                // Pasta solta (ZIP extraído): oferece instalar; num update em teste não pergunta nada
+                if (pending == null && Installer.MaybeOffer(PokeBotMainForm.FindProjectRoot())) return;
+                Installer.RefreshRegisteredVersion(PokeBotMainForm.FindProjectRoot());
+                launchAt = BootGuard.NowMs();
                 if (PokeBotMainForm.TryLaunchElectronHub(out hubError))
                 {
                     // Splash enquanto o Hub sobe; depois de um update, também decide se a versão nova fica.
