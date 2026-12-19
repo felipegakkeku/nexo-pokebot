@@ -1145,7 +1145,20 @@ export function applyOptimizedRanking(result, context = null) {
 
 export function describeHuntGuide(result, metric) {
     if (!result) return '';
-    const number = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 2 });
+    let number;
+    try {
+        number = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 2 });
+    } catch {
+        number = {
+            format: (n) => {
+                const abs = Math.abs(n);
+                if (abs >= 1e9) return `${(n / 1e9).toFixed(2)} bi`;
+                if (abs >= 1e6) return `${(n / 1e6).toFixed(2)} mi`;
+                if (abs >= 1e3) return `${(n / 1e3).toFixed(1)} mil`;
+                return String(Math.round(n * 100) / 100);
+            },
+        };
+    }
     const safeVal = Number.isFinite(Number(result.value)) ? Number(result.value) : 0;
     if (metric === OPTIMIZED_METRIC) {
         const best = result.best || result;

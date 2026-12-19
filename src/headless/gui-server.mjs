@@ -5181,10 +5181,20 @@ export function createHeadlessController(options = {}) {
 
     const formatObjectiveRate = (value, focus) => {
         if (!Number.isFinite(value) || value <= 0) return '';
-        const fmt = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 2 });
+        const formatCompact = (n) => {
+            try {
+                return new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 2 }).format(n);
+            } catch {
+                const abs = Math.abs(n);
+                if (abs >= 1e9) return `${(n / 1e9).toFixed(2)} bi`;
+                if (abs >= 1e6) return `${(n / 1e6).toFixed(2)} mi`;
+                if (abs >= 1e3) return `${(n / 1e3).toFixed(1)} mil`;
+                return String(Math.round(n * 100) / 100);
+            }
+        };
         if (focus === OPTIMIZED_METRIC) return `${Math.round(value)} pts (XP + captura)`;
-        if (focus === 'shiny') return `1 shiny / ${fmt.format(1 / value)} h`;
-        return `${fmt.format(value)} ${focus === 'ouro' ? 'ouro/h' : 'XP/h'}`;
+        if (focus === 'shiny') return `1 shiny / ${formatCompact(1 / value)} h`;
+        return `${formatCompact(value)} ${focus === 'ouro' ? 'ouro/h' : 'XP/h'}`;
     };
 
     const canSendAutomaticHunt = (origin) => !config.economyPingOnly && (origin?.source === 'shinybuff'
@@ -11198,7 +11208,7 @@ if (isEntrypoint) {
 function pickPvpRankLabel(pvp) {
     if (!pvp || typeof pvp !== 'object') return null;
     const text = (v) => {
-        if (typeof v === 'string') return /\p{L}/u.test(v) && v.trim().length <= 24 ? v.trim() : null;
+        if (typeof v === 'string') return /[A-Za-z\u00C0-\u024F]/.test(v) && v.trim().length <= 24 ? v.trim() : null;
         if (v && typeof v === 'object') {
             for (const k of ['nome', 'name', 'label', 'titulo', 'rotulo']) {
                 const t = text(v[k]);

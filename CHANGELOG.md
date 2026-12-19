@@ -4,6 +4,10 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.49
+
+- Corrigido `SyntaxError` em `/\p{L}/u` (`pickPvpRankLabel`) e adicionado fallback para `Intl.NumberFormat` no runtime `nodejs-mobile` sem ICU no Android, eliminando o `Erro interno.` em `/api/snapshots` ao assumir o farm pelo celular.
+
 ## 1.0.48
 
 - App Android com motor de farm embutido (`nodejs-mobile` v18.20.4 arm64-v8a em processo dedicado `:node`), eliminando a necessidade de Termux ou runtime externo.

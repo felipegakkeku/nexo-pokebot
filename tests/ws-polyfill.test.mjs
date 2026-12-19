@@ -219,3 +219,14 @@ test('mobile-daemon: consome .pokebot-pending-handoff.json no boot e remove o ar
         rmSync(dir, { recursive: true, force: true });
     }
 });
+
+test('nodejs-mobile: arquivos do bundle mobile não usam escapes Unicode \\p{...}/\\P{...}', async () => {
+    const { readdirSync, readFileSync } = await import('node:fs');
+    for (const dir of ['src/headless', 'src/modules']) {
+        for (const entry of readdirSync(dir)) {
+            if (!entry.endsWith('.mjs') && !entry.endsWith('.js')) continue;
+            const src = readFileSync(join(dir, entry), 'utf8');
+            assert.doesNotMatch(src, /\\[pP]\{/, `${dir}/${entry} contem escape \\p{...} incompatível com nodejs-mobile sem ICU`);
+        }
+    }
+});
