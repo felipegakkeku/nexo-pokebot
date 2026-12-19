@@ -238,6 +238,13 @@ Acompanhe e controle suas contas pelo celular com pareamento guiado por QR Code 
   - Ative **alertas 4G/5G fora de casa** usando o aplicativo gratuito **ntfy** da App Store.
   - No iOS, o farm permanece rodando no PC enquanto você acompanha tudo por controle remoto e notificações em tempo real.
 
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/telas/app-mobile-controle-remoto.jpg" alt="App Android do Nexo PokeBot em Controle Remoto PC com 4 contas e desempenho da sessão" width="320" /><br /><sub><b>App Mobile (Controle Remoto PC)</b>: troca entre 4 contas, modo escuro/temas, botão <b>Assumir no celular</b>, chocadeira e desempenho da sessão em tempo real.</sub></td>
+    <td width="50%" align="center"><img src="docs/telas/app-mobile-pokemon-hunt.jpg" alt="App Android do Nexo PokeBot com Pokémon ativo, ranking /hunt nativo e inteligência de farm" width="320" /><br /><sub><b>Pokémon Ativo &amp; Hunt</b>: HP/XP ao vivo, ranking <code>/hunt</code> nativo, seletor de hunt e Outland ideal, alertas sazonais e inteligência de farm.</sub></td>
+  </tr>
+</table>
+
 ### Opção 2: Rodar direto pelo código-fonte
 
 Pré-requisito: **Node.js 24 LTS** no Windows.

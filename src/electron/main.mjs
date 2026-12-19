@@ -3066,6 +3066,10 @@ const DIRECT_CONTROLLER_ACTIONS = new Set([
     'bag-discard',
     'use-item',
     'guild-boss-raid',
+    'tower-info',
+    'tower-enter',
+    'tower-leave',
+    'tower-ranking',
 ]);
 
 function startJornadaPilot() {

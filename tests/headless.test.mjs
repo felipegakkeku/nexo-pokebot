@@ -5490,3 +5490,52 @@ test('gui: espera do standby após 4001 dobra a cada vez seguida e para em 30 mi
     assert.equal(computeStandbySec(3600, 3), 3600);
     assert.equal(computeStandbySec(undefined, 0), 180);
 });
+
+test('auditoria: updateConfig(sniperRuleEdit), forcePrey e unlockedSlugs', () => {
+    const token = makeFakeJwt({ nick: 'ContaAudit', exp: Date.now() + 3_600_000 });
+    const ctrl = createHeadlessController({
+        configPath: null,
+        disableAdvisor: true,
+        disableVotePolling: true,
+        resolveSession: () => ({ nick: 'ContaAudit', token, prefs: {} }),
+    });
+    ctrl.updateConfig({
+        sniperRules: [{ id: 'r1', kind: 'item', itemId: 1, maxPrice: 100, maxQty: 5, boughtQty: 0, enabled: true }],
+    });
+    ctrl.updateConfig({
+        sniperRuleEdit: { id: 'r1', maxPrice: 250, maxQty: 10 },
+    });
+    const snap = ctrl.getSnapshot({ includeHunts: false, advisorLists: false, includeCatalogs: false, lite: true });
+    assert.equal(snap.config.sniperRules[0].maxPrice, 250);
+    assert.equal(snap.config.sniperRules[0].maxQty, 10);
+
+    const preyActions = evaluateHeadlessTick({
+        state: {
+            nick: 'ContaAudit',
+            activeId: 1,
+            noCentro: false,
+            huntSlug: 'kanto-1',
+            pokemons: [{ id: 1, speciesId: 1, level: 100, slot: 0, hp: 100, maxHp: 100 }],
+            automation: { prey: { dia: '2026-12-18', cartelas: [null, null] } },
+        },
+        field: { getFallenCorpses: () => [] },
+        config: { preyEnabled: false },
+        tracker: { lastPreyActionAt: 0 },
+        nowMs: Date.UTC(2026, 11, 18, 15, 0, 0),
+        forcePrey: true,
+    });
+    assert.ok(preyActions.some((a) => a.t === 'prey.roletar'));
+
+    const obj = selectObjectiveHunt({
+        mode: 'pokedex',
+        focus: 'fast',
+        hunts: [
+            { slug: 'locked-hunt', nome: 'Locked', nivel: 10, requer: 'quest_x', especies: [{ pokeId: 50 }] },
+            { slug: 'open-hunt', nome: 'Open', nivel: 20, requer: null, especies: [{ pokeId: 51 }] },
+        ],
+        trainerLevel: 100,
+        capturedSet: new Set(),
+        unlockedSlugs: ['open-hunt'],
+    });
+    assert.equal(obj.targetSlug, 'open-hunt');
+});

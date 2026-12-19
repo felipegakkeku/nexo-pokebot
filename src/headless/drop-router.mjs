@@ -178,6 +178,10 @@ export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
         return { action: 'vender', reason: `Nada melhor que o depot: vende por ${fmt(depot)} gold.` };
     }
     if (c.dropRest === 'sacrifice' || c.dropRest === 'sacrificar') {
+        const rowNota = Number(row?.nota);
+        if (Number(row?.sacPoints || 0) <= 0 || !Number.isFinite(rowNota) || rowNota < AUTO_COLLECTION_NOTA_DEFAULT - 1e-9) {
+            return { action: 'deixar', reason: 'Sacrifício exige nota atual >= 3,5.' };
+        }
         return { action: 'sacrifice', reason: `Segue para sacrifício (depot pagaria ${fmt(depot)} gold).` };
     }
     if (c.dropRest === 'oferenda') {

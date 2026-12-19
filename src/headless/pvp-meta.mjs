@@ -1619,6 +1619,7 @@ export function selectBestRaidTeam(pokemons = [], speciesCatalog = null, maxSlot
 
     for (const pk of list) {
         if (!pk || pk.id == null) continue;
+        if (pk.anunciado || pk.ehTeste) continue;
         const idKey = String(pk.id);
         if (seen.has(idKey)) continue;
         seen.add(idKey);

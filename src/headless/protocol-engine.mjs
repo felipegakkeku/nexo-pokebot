@@ -1199,6 +1199,7 @@ export function evaluateHeadlessTick({
     tracker = {},
     nowMs = Date.now(),
     forceRestock = false,
+    forcePrey = false,
     desiredMissingKeys = null,
     evolutionReadyList = null,
     bossRotation = null,
@@ -1493,7 +1494,7 @@ export function evaluateHeadlessTick({
         }
     }
 
-    if (config.preyEnabled !== false && state.automation && nowMs - (tracker.lastPreyActionAt || 0) >= 15_000) {
+    if ((forcePrey || config.preyEnabled !== false) && state.automation && (forcePrey || nowMs - (tracker.lastPreyActionAt || 0) >= 15_000)) {
         const dia = getSeasonalDayKey(nowMs);
         const liberadas = Number(state.automation.preyCartela2) > 0 ? 2 : 1;
         const prey = state.automation.prey?.dia === dia ? state.automation.prey : { dia, cartelas: [null, null] };
@@ -2460,9 +2461,13 @@ export function computeCollectionSummary({
     pokedex = null,
     weeklyCaughtSet = null,
     extraPokedexKeys = null,
+    unlockedSlugs = null,
 } = {}) {
     const dexSet = getPokedexCapturedSet(pokedex, extraPokedexKeys);
     const weekSet = weeklyCaughtSet instanceof Set ? weeklyCaughtSet : null;
+    const unlockedSet = Array.isArray(unlockedSlugs) && unlockedSlugs.length > 0
+        ? new Set(unlockedSlugs.map(String))
+        : (unlockedSlugs instanceof Set && unlockedSlugs.size > 0 ? new Set([...unlockedSlugs].map(String)) : null);
     const lvl = Number(trainerLevel) || 0;
     const unlockedSpecies = new Set();
     const unlockedDexCaught = new Set();
@@ -2472,6 +2477,7 @@ export function computeCollectionSummary({
 
     for (const h of hunts || []) {
         if (!h || typeof h !== 'object') continue;
+        if (h.requer && unlockedSet && h.slug && !unlockedSet.has(String(h.slug))) continue;
         if (lvl > 0 && Number(h.nivel || 0) > lvl) continue;
         const allSp = getHuntMissingSpecies(h, null);
         if (allSp.length === 0) continue;
@@ -2609,10 +2615,14 @@ export function selectObjectiveHunt({
     bestiaryCounts = null,
     speciesCatalog = null,
     preferEasyStage = true,
+    unlockedSlugs = null,
 } = {}) {
     if (mode !== 'pokedex' && mode !== 'topcatch' && mode !== 'bestiary') {
         return { active: false, targetSlug: null, completed: false };
     }
+    const unlockedSet = Array.isArray(unlockedSlugs) && unlockedSlugs.length > 0
+        ? new Set(unlockedSlugs.map(String))
+        : (unlockedSlugs instanceof Set && unlockedSlugs.size > 0 ? new Set([...unlockedSlugs].map(String)) : null);
     const lvl = Number(trainerLevel) || 0;
     const pkLvl = Number(activePokemonLevel) || lvl || 0;
     const rankMap = new Map();
@@ -2634,6 +2644,7 @@ export function selectObjectiveHunt({
 
     for (const h of hunts || []) {
         if (!h?.slug) continue;
+        if (h.requer && unlockedSet && !unlockedSet.has(String(h.slug))) continue;
         const huntLevel = Number(h.nivel ?? h.level ?? 0) || 0;
         if (lvl > 0 && huntLevel > lvl) continue;
         let missing;

@@ -227,6 +227,7 @@ function createEmptyCatalog() {
         huntsList: [],
         pokemonNames: {},
         pokemonIdByName: {},
+        typeChart: null,
     };
 }
 
@@ -329,6 +330,9 @@ function ingestWelcomeCatalog(welcomeMsg, catalog) {
     }
     huntsList.sort((a, b) => (a.nivel - b.nivel) || a.nome.localeCompare(b.nome));
     catalog.huntsList = huntsList;
+    if (welcomeMsg?.tabelaTipos && typeof welcomeMsg.tabelaTipos === 'object') {
+        catalog.typeChart = welcomeMsg.tabelaTipos;
+    }
 }
 
 function attachWsListeners(ws, { onOpen, onMessage, onClose, onError }) {
@@ -649,20 +653,38 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
             }
         }, args.statusIntervalSec * 1000);
 
+        let campoDrainTimer = null;
+        const clearCampoDrainTimer = () => {
+            if (campoDrainTimer) {
+                clearTimeout(campoDrainTimer);
+                campoDrainTimer = null;
+            }
+        };
         const runTickForState = (state) => {
             if (args.pingOnly || config.economyPingOnly) return;
             const evalCatalog = {
                 ...catalog,
                 huntSpeciesId: catalog.huntSpeciesBySlug?.[state?.huntSlug] ?? null,
             };
-            sendActions(evaluateHeadlessTick({
+            const actions = evaluateHeadlessTick({
                 state,
                 field,
                 catalog: evalCatalog,
                 config,
                 tracker,
                 nowMs: Date.now(),
-            }));
+            });
+            sendActions(actions);
+            if (actions.some((a) => a.t === 'ball.throw') && field.getFallenCorpses(Date.now()).length > 1) {
+                clearCampoDrainTimer();
+                campoDrainTimer = setTimeout(() => {
+                    campoDrainTimer = null;
+                    if (shuttingDown) return;
+                    const cur = merger.getState();
+                    if (cur && field.getFallenCorpses(Date.now()).length > 0) runTickForState(cur);
+                }, 1250);
+                campoDrainTimer.unref?.();
+            }
         };
 
         const handleBattleEvents = (msg) => {
@@ -744,7 +766,7 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                         sendFrame({ t: 'hunt.select', slug: args.hunt });
                     }
 
-                    const ecoActive = args.economy === 'on'
+                    const ecoActive = args.economy === 'on' || config.economyPingOnly === true
                         ? true
                         : args.economy === 'off'
                             ? false
@@ -829,6 +851,7 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
         const connect = () => {
             if (shuttingDown) return;
             clearSocketTimers();
+            clearCampoDrainTimer();
             field.reset();
             lastMsgAt = Date.now();
             lastSimAt = lastMsgAt;

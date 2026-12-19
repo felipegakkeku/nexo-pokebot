@@ -227,6 +227,13 @@ Monitor and control your accounts from your phone with guided QR Code pairing in
   - Enable **4G/5G alerts away from home** using the free **ntfy** app from the App Store.
   - On iOS, farming stays running on your PC while you get full remote control and real-time 4G/5G notifications.
 
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/telas/app-mobile-controle-remoto.jpg" alt="Nexo PokeBot Android App in PC Remote Control mode showing 4 accounts and session performance" width="320" /><br /><sub><b>Mobile App (PC Remote Control)</b>: switch between 4 accounts, themes, <b>Take over on mobile</b> button, incubator and live session performance.</sub></td>
+    <td width="50%" align="center"><img src="docs/telas/app-mobile-pokemon-hunt.jpg" alt="Nexo PokeBot Android App showing active Pokemon, native /hunt ranking and farm intelligence" width="320" /><br /><sub><b>Active Pokémon &amp; Hunt</b>: live HP/XP, native <code>/hunt</code> ranking, hunt and ideal Outland selector, seasonal alerts and farm intelligence.</sub></td>
+  </tr>
+</table>
+
 ### Option 2: Run from Source
 
 Requirement: **Node.js 24 LTS** on Windows.

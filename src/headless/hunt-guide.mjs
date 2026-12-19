@@ -650,14 +650,14 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
         return normalizeNativeResult(raw, { activePk: resolvedPk, metric, region, huntsBySlug });
     };
 
-    const evaluateMetric = async ({ welcome, state, metric = 'xp', region = '', captureConfig, ballPrices, speciesById } = {}) => {
+    const evaluateMetric = async ({ welcome, state, metric = 'xp', region = '', captureConfig, ballPrices, speciesById, preferNative = false } = {}) => {
         if (!welcome || !state) return null;
         const activePk = (state.pokemons || []).find((pk) => pk && String(pk.id) === String(state.activeId));
         if (!activePk?.id) return null;
         const extDir = getExtensionDir();
-        const canRunExtension = Boolean(extDir && activePk.stats && metric !== 'frag' && metric !== 'shiny');
+        const canRunExtension = Boolean(!preferNative && extDir && activePk.stats && metric !== 'frag' && metric !== 'shiny');
 
-        const cacheKey = buildEvalCacheKey(welcome, state, activePk, metric, region, captureConfig, ballPrices, speciesById);
+        const cacheKey = `${buildEvalCacheKey(welcome, state, activePk, metric, region, captureConfig, ballPrices, speciesById)}:${preferNative ? 'n' : 'e'}`;
         const now = Date.now();
         const cached = evalCache.get(cacheKey);
         if (cached && now - cached.at < EVAL_CACHE_TTL_MS) {
@@ -961,6 +961,15 @@ function setContainsSpecies(collection, pokeId) {
  * @param {object} [options] Conjuntos pokedexSet e topCatchKeys.
  * @returns {{ missingDex: number, missingTopCatch: number, bonusPct: number, bonusMult: number }}
  */
+function normalizePokedexKey(pokeId) {
+    const id = Number(pokeId);
+    if (!Number.isFinite(id) || id < 1) return null;
+    if (id >= 10501 && id <= 10548) return id - 8500;
+    if (id >= 2001 && id < 2059) return id;
+    if (id >= 13000) return id % 1000;
+    return id;
+}
+
 export function computeCollectionHuntSynergy(hunt, { pokedexSet = null, topCatchKeys = null } = {}) {
     if (!hunt?.especies?.length) {
         return { missingDex: 0, missingTopCatch: 0, bonusPct: 0, bonusMult: 1 };
@@ -970,8 +979,9 @@ export function computeCollectionHuntSynergy(hunt, { pokedexSet = null, topCatch
     for (const esp of hunt.especies) {
         const pokeId = Number(esp?.pokeId);
         if (!Number.isFinite(pokeId)) continue;
-        if (pokedexSet && !setContainsSpecies(pokedexSet, pokeId)) missingDex++;
-        if (topCatchKeys && !setContainsSpecies(topCatchKeys, pokeId)) missingTopCatch++;
+        const dexKey = esp?.key ?? normalizePokedexKey(pokeId) ?? pokeId;
+        if (pokedexSet && !setContainsSpecies(pokedexSet, dexKey) && !setContainsSpecies(pokedexSet, pokeId)) missingDex++;
+        if (topCatchKeys && !setContainsSpecies(topCatchKeys, dexKey) && !setContainsSpecies(topCatchKeys, pokeId)) missingTopCatch++;
     }
     const bonusPct = Math.min(12, (missingTopCatch > 0 ? 8 : 0) + (missingDex > 0 ? 6 : 0));
     return {

@@ -21,6 +21,7 @@ import { applyPvpMessage, evaluatePvpQueue, evaluateAutoPokedexEvolve } from '..
 import { advisePokemons, buildSpeciesIndex } from '../src/headless/economy-advisor.mjs';
 import { planFinalEvolution, findPokedexEvolutions } from '../src/headless/evolution-plan.mjs';
 import { buildDropOffering, decideDrop, frameForDecision } from '../src/headless/drop-router.mjs';
+import { selectBestRaidTeam } from '../src/headless/pvp-meta.mjs';
 
 test('destino dos drops: só guarda potencial que atinge o Mercado antes da Mega', () => {
     const pokemon = { nota: 2.1, level: 40, depot: 5000, maxNota: 6, potentialMega: { nota: 6 } };
@@ -1369,4 +1370,223 @@ test('trainer: auto-treino da Coleção entra depois da fila manual, respeita me
     assert.equal(on.summary.queue[1].targetLevel, 100);
     // a Casa recebe o primeiro Pokemon automatico depois do manual
     assert.ok(on.actions.some((a) => a.t === 'xpshare.escolher' && a.pokemonId === 1));
+});
+
+test('trainer: team rotation puxa da Coleção, mantém enquanto < alvo e substitui ao atingir trainerAutoTarget', () => {
+    const configBase = {
+        trainerEnabled: true,
+        trainerAutoCollection: true,
+        trainerAutoTarget: 100,
+        trainerUseTeamSlots: true,
+        trainerTeamPullCollection: false,
+        trainerMode: 'sequential',
+        trainerQueue: [],
+    };
+    const makeState = (pokemons) => ({
+        activeId: 1,
+        noCentro: true,
+        automation: { pokemonTravado: [501, 502] },
+        pokemons,
+    });
+
+    // Passo 1: slot 1 livre -> puxa 501 da Colecao
+    const pullPlan = evaluateTrainerTeamRotation({
+        state: makeState([
+            { id: 1, nome: 'Starter', level: 150, slot: 0, speciesId: 1 },
+            { id: 501, nome: 'ColA', level: 20, slot: null, speciesId: 10, nota: 5 },
+            { id: 502, nome: 'ColB', level: 30, slot: null, speciesId: 11, nota: 3 },
+        ]),
+        config: configBase,
+        nowMs: 10_000,
+    });
+    assert.deepEqual(pullPlan.actions, [
+        { t: 'team.move', pokemonId: 501, slot: 1 },
+        { t: 'team.move', pokemonId: 502, slot: 2 },
+    ]);
+
+    // Passo 2: 501 em slot reserva com level < 100 (e 502 agora no slot 2, equipe 3/5) -> mantem 501
+    const keepPlan = evaluateTrainerTeamRotation({
+        state: makeState([
+            { id: 1, nome: 'Starter', level: 150, slot: 0, speciesId: 1 },
+            { id: 501, nome: 'ColA', level: 50, slot: 1, speciesId: 10, nota: 5 },
+            { id: 502, nome: 'ColB', level: 30, slot: 2, speciesId: 11, nota: 3 },
+        ]),
+        config: configBase,
+        nowMs: 20_000,
+    });
+    assert.equal(keepPlan.actions.some((a) => a.t === 'team.move' && Number(a.pokemonId) === 501 && a.slot === null), false);
+
+    // Passo 3: equipe cheia (5/5) com 501 no alvo (level 100) e 502 na Colecao -> remove 501 e depois puxa 502
+    const fullState = {
+        activeId: 1,
+        noCentro: true,
+        automation: { pokemonTravado: [501, 502, 503, 504, 505] },
+        pokemons: [
+            { id: 1, nome: 'Starter', level: 150, slot: 0, speciesId: 1 },
+            { id: 501, nome: 'ColA', level: 100, slot: 1, speciesId: 10, nota: 5 },
+            { id: 503, nome: 'ColC', level: 40, slot: 2, speciesId: 12, nota: 4 },
+            { id: 504, nome: 'ColD', level: 45, slot: 3, speciesId: 13, nota: 4 },
+            { id: 505, nome: 'ColE', level: 50, slot: 4, speciesId: 14, nota: 4 },
+            { id: 502, nome: 'ColB', level: 30, slot: null, speciesId: 11, nota: 3 },
+        ],
+    };
+    const removePlan = evaluateTrainerTeamRotation({
+        state: fullState,
+        config: configBase,
+        nowMs: 30_000,
+    });
+    assert.ok(removePlan.actions.some((a) => a.t === 'team.move' && Number(a.pokemonId) === 501 && a.slot === null));
+
+    fullState.pokemons[1].slot = null;
+    const addPlan = evaluateTrainerTeamRotation({
+        state: fullState,
+        config: configBase,
+        nowMs: 35_000,
+    });
+    assert.ok(addPlan.actions.some((a) => a.t === 'team.move' && Number(a.pokemonId) === 502 && a.slot === 1));
+});
+
+test('trainer: House e Exp. Share rotacionam quando Pokémon da Coleção atinge trainerAutoTarget', () => {
+    const plan = evaluateTrainerPlan({
+        state: {
+            activeId: 99,
+            automation: { pokemonTravado: [601, 602, 603, 604] },
+            casa: { lista: [{ id: 1, rar: 'lendaria', postos: [601] }] },
+            items: { [XP_SHARE_HELD_ID]: 0 },
+            pokemons: [
+                { id: 99, nome: 'Starter', level: 150, slot: 0, speciesId: 1 },
+                { id: 601, nome: 'HouseDone', level: 100, slot: null, speciesId: 20, casa: 1, nota: 5 },
+                { id: 602, nome: 'ExpDone', level: 100, slot: 1, speciesId: 21, heldItemId: XP_SHARE_HELD_ID, nota: 4 },
+                { id: 603, nome: 'ExpNext', level: 40, slot: 2, speciesId: 22, nota: 3 },
+                { id: 604, nome: 'HouseNext', level: 25, slot: null, speciesId: 23, nota: 5 },
+            ],
+        },
+        config: {
+            trainerEnabled: true,
+            trainerAutoCollection: true,
+            trainerAutoTarget: 100,
+            trainerQueue: [],
+        },
+        nowMs: 100_000,
+    });
+    assert.ok(plan.actions.some((a) => a.t === 'xpshare.escolher' && Number(a.casaId) === 1 && Number(a.pokemonId) === 604));
+    assert.ok(plan.actions.some((a) => a.t === 'xpshareheld.remover' && Number(a.pokemonId) === 602));
+});
+
+test('trainer: team rotation respeita trainerAutoMinNota via speciesCatalog e não repuxa trainerAutoSkip com trainerTeamPullCollection', () => {
+    const speciesCatalog = {
+        byId: new Map([
+            [10, { pokeId: 10, name: 'StrongCol', hp: 130, atk: 130, def: 130, spa: 130, spd: 130, spe: 130 }],
+            [11, { pokeId: 11, name: 'LowNotaCol', hp: 30, atk: 30, def: 30, spa: 30, spd: 30, spe: 30 }],
+            [12, { pokeId: 12, name: 'SkippedCol', hp: 130, atk: 130, def: 130, spa: 130, spd: 130, spe: 130 }],
+        ]),
+    };
+    const highIvs = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
+    const lowIvs = { hp: 5, atk: 5, def: 5, spa: 5, spd: 5, spe: 5 };
+    const plan = evaluateTrainerTeamRotation({
+        state: {
+            activeId: 1,
+            noCentro: true,
+            automation: { pokemonTravado: [701, 702, 703] },
+            pokemons: [
+                { id: 1, nome: 'Starter', level: 150, slot: 0, speciesId: 1 },
+                { id: 701, nome: 'StrongCol', level: 20, slot: null, speciesId: 10, potencia: 5, qualidade: 1.2, ivs: highIvs },
+                { id: 702, nome: 'LowNotaCol', level: 20, slot: null, speciesId: 11, potencia: 1, qualidade: 0.8, ivs: lowIvs },
+                { id: 703, nome: 'SkippedCol', level: 20, slot: null, speciesId: 12, potencia: 5, qualidade: 1.2, ivs: highIvs },
+            ],
+        },
+        config: {
+            trainerEnabled: true,
+            trainerAutoCollection: true,
+            trainerAutoTarget: 150,
+            trainerAutoMinNota: 4.0,
+            trainerAutoSkip: ['703'],
+            trainerUseTeamSlots: true,
+            trainerTeamPullCollection: true,
+            trainerMode: 'sequential',
+            trainerQueue: [],
+        },
+        speciesCatalog,
+        nowMs: 10_000,
+    });
+    assert.deepEqual(plan.actions, [{ t: 'team.move', pokemonId: 701, slot: 1 }]);
+});
+
+test('trainer: evaluateTrainerAutoEvolve evolui Pokémon de trainerAutoCollection em Casa ou Exp. Share', () => {
+    const speciesIndex = new Map([
+        [1, { pokeId: 1, name: 'Bulbasaur', type1: 'GRASS', type2: 'POISON', evolvesToId: 2, evolveLevel: 16 }],
+        [2, { pokeId: 2, name: 'Ivysaur', type1: 'GRASS', type2: 'POISON', evolvesToId: 3, evolveLevel: 32 }],
+    ]);
+    const pedras = { GRASS: { itemId: 103, nome: 'Leaf Stone' } };
+    const res = evaluateTrainerAutoEvolve({
+        state: {
+            activeId: 99,
+            items: { 103: 2 },
+            casa: { lista: [{ id: 1, rar: 'comum', postos: [801] }] },
+            automation: { pokemonTravado: [801] },
+            pokemons: [
+                { id: 99, speciesId: 2, level: 150, slot: 0 },
+                { id: 801, nome: 'Bulbasaur', level: 40, slot: null, speciesId: 1, casa: 1, shiny: false },
+            ],
+        },
+        config: {
+            trainerEnabled: true,
+            trainerAutoEvolve: true,
+            trainerAutoCollection: true,
+            trainerAutoTarget: 100,
+            trainerQueue: [],
+        },
+        tracker: {},
+        nowMs: 20_000,
+        speciesIndex,
+        pedras,
+    });
+    assert.deepEqual(res.actions, [{ t: 'pokemon.evoluir', pokemonId: 801, alvoId: 2 }]);
+});
+
+test('trainer: Casa e Exp. Share liberam Pokémon da Auto-Coleção quando entra em trainerAutoSkip', () => {
+    const plan = evaluateTrainerPlan({
+        state: {
+            activeId: 99,
+            automation: { pokemonTravado: [901, 902, 903, 904] },
+            casa: { lista: [{ id: 1, rar: 'lendaria', postos: [901] }] },
+            items: { [XP_SHARE_HELD_ID]: 0 },
+            pokemons: [
+                { id: 99, nome: 'Starter', level: 150, slot: 0, speciesId: 1 },
+                { id: 901, nome: 'SkippedHouse', level: 30, slot: null, speciesId: 20, casa: 1, nota: 5 },
+                { id: 902, nome: 'SkippedExp', level: 30, slot: 1, speciesId: 21, heldItemId: XP_SHARE_HELD_ID, nota: 5 },
+                { id: 903, nome: 'NextExp', level: 20, slot: 2, speciesId: 22, nota: 4 },
+                { id: 904, nome: 'NextHouse', level: 20, slot: null, speciesId: 23, nota: 5 },
+            ],
+        },
+        config: {
+            trainerEnabled: true,
+            trainerAutoCollection: true,
+            trainerAutoTarget: 200,
+            trainerAutoSkip: ['901', '902'],
+            trainerQueue: [],
+        },
+        nowMs: 100_000,
+    });
+    assert.ok(plan.actions.some((a) => a.t === 'xpshare.escolher' && Number(a.casaId) === 1 && Number(a.pokemonId) === 904));
+    assert.ok(plan.actions.some((a) => a.t === 'xpshareheld.remover' && Number(a.pokemonId) === 902));
+});
+
+test('drop-router e raid: decideDrop rejeita sacrifice com nota < 3.5 e selectBestRaidTeam ignora anunciado/ehTeste', () => {
+    const dropRes = decideDrop({
+        nota: 2.0,
+        sacPoints: 0,
+        level: 40,
+        depot: 1000,
+        maxNota: 2.0,
+        potential: { nota: 2.0 },
+    }, { dropRest: 'sacrifice' });
+    assert.equal(dropRes.action, 'deixar');
+
+    const raidTeam = selectBestRaidTeam([
+        { id: 1, speciesId: 10, level: 200, potencia: 5, anunciado: true },
+        { id: 2, speciesId: 11, level: 200, potencia: 5, ehTeste: true },
+        { id: 3, speciesId: 12, level: 150, potencia: 4 },
+    ], { maxSlots: 2 });
+    assert.deepEqual(raidTeam.pokemonIds, [3]);
 });

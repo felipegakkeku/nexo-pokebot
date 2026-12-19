@@ -4,6 +4,13 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.47
+
+- Treinador Automático e Auto-Coleção: `evaluateTrainerTeamRotation` passa a puxar e acompanhar Pokémon da Coleção com `trainerAutoCollection: true` (incluindo `speciesCatalog` para `trainerAutoMinNota` e ordenação por nota), `evaluateTrainerAutoEvolve` evolui Pokémon da Auto-Coleção em Casa/Exp. Share, corrigido o conflito com `trainerTeamPullCollection`/`trainerAutoSkip`, destravada a liberação de Casas e Exp. Share ao pular ou atingir a meta, corrigida a invalidação do cache `xpTrainerPlan` no HUD e evitado o vazamento de `trainerTeamSwapPending`.
+- Sniper, Drops, Oferenda, Raid e Chocadeira: corrigido `TypeError` ao editar regras do Sniper (`sniperRuleEdit`), exigida nota atual >= 3,5 no sacrifício do Drop Router, `oferenda-run` manual passa a excluir anunciados/teste e respeitar `monoTypeOnly`, `selectBestRaidTeam` ignora anunciados/teste, `incubator-run` prioriza `config.incubatorFirst`, `autoExtendListings` ganhou TTL de 300s e o acoplamento `browser-bridge` mid-session inicia os timers do Sniper e Consultor.
+- `/hunt`, Coletor, Centro Médico e Prey: corrigida a sinergia de Pokédex no `/hunt` otimizado, `huntGuideSource: 'hub'` força o motor nativo, `flushPendingHunt` respeita Torre/Místico e preserva o contexto otimizado, evitada a trava `manualCenter` após Torre/Safari/Boss/morte, Coletor filtra hunts bloqueadas por `requer` via `state.huntsLiberadas` e botão manual Rolar Prey funciona mesmo com Auto-Prey desligado.
+- Electron, Mobile, CLI e Documentação: liberadas as ações `tower-*` no IPC do Electron, adicionada opção `Otimizado` no Hub Mobile, paridade do `cli-runner.mjs` (`catalog.typeChart`, `economyPingOnly` e drenagem de múltiplos caídos) e inclusão das telas reais do app Android nos READMEs.
+
 ## 1.0.46
 
 - Wizard de Onboarding em 7 passos para iniciantes (idioma/tema ao vivo, conexão da Conta 1, estilo de farm em 1 clique, reserva de gold/bolas/`/hunt`, bônus das Lives Twitch/Kick, som/avisos/Windows e Modo Visual vs Eco + Celular + cópia para Contas 2-4).

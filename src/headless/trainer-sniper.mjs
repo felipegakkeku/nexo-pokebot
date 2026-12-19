@@ -174,26 +174,44 @@ function trainerLevel(pk) {
  * @param {object} params Contexto com pokemons, state, config, manualIds (Set) e speciesCatalog.
  * @returns {Array<object>} Itens no formato da fila, com auto: true.
  */
-export function collectAutoCollectionQueue({ pokemons = [], state = null, config = {}, manualIds = new Set(), speciesCatalog = null } = {}) {
-    if (config?.trainerAutoCollection !== true) return [];
+function resolveAutoCollectionTarget(pk, config = {}) {
     const defaultTarget = Math.max(2, Math.min(10000, Math.floor(Number(config?.trainerAutoTarget || 200) || 200)));
-    const minNota = Math.max(0, Number(config?.trainerAutoMinNota || 0) || 0);
     const skip = new Set((Array.isArray(config?.trainerAutoSkip) ? config.trainerAutoSkip : []).map(String));
-    const rules = new Map();
+    const idStr = pk?.id != null ? String(pk.id) : '';
+    if (!idStr || skip.has(idStr) || pk?.anunciado || pk?.ehTeste) {
+        return { targetLevel: defaultTarget, skipped: true };
+    }
+    const speciesId = pk.speciesId ?? pk.pokeId ?? null;
+    let targetLevel = defaultTarget;
     for (const r of Array.isArray(config?.trainerAutoRules) ? config.trainerAutoRules : []) {
         const sp = Number(r?.speciesId);
         const lv = Math.floor(Number(r?.targetLevel));
-        if (Number.isFinite(sp) && Number.isFinite(lv) && lv >= 2) rules.set(sp, Math.min(10000, lv));
+        if (Number.isFinite(sp) && Number.isFinite(lv) && lv >= 2 && sp === Number(speciesId)) {
+            targetLevel = Math.min(10000, lv);
+            break;
+        }
     }
+    return { targetLevel, skipped: false };
+}
+
+export function collectAutoCollectionQueue({ pokemons = [], state = null, config = {}, manualIds = new Set(), speciesCatalog = null } = {}) {
+    if (config?.trainerAutoCollection !== true) return [];
+    const minNota = Math.max(0, Number(config?.trainerAutoMinNota || 0) || 0);
+    const travadosSet = new Set(
+        (Array.isArray(state?.automation?.pokemonTravado) ? state.automation.pokemonTravado : []).map(Number),
+    );
+    const activeId = state?.activeId ?? state?.activePokemonId;
+    const activeIdStr = activeId != null ? String(activeId) : null;
     const out = [];
     for (const pk of pokemons) {
         if (!pk || pk.id == null) continue;
         const idStr = String(pk.id);
-        if (manualIds.has(idStr) || skip.has(idStr)) continue;
-        if (pk.anunciado || pk.ehTeste) continue;
-        if (getPokemonLocation(pk, state) !== 'colecao') continue;
+        if (idStr === activeIdStr) continue;
+        if (manualIds.has(idStr)) continue;
+        if (!travadosSet.has(Number(pk.id))) continue;
+        const { targetLevel, skipped } = resolveAutoCollectionTarget(pk, config);
+        if (skipped) continue;
         const speciesId = pk.speciesId ?? pk.pokeId ?? null;
-        const targetLevel = rules.get(Number(speciesId)) ?? defaultTarget;
         const level = Math.max(1, Number(pk.level ?? pk.nivel ?? 1) || 1);
         if (level >= targetLevel) continue;
         const nota = resolveTrainerNota(pk, speciesCatalog);
@@ -266,7 +284,8 @@ export function evaluateTrainerPlan({
     ];
     const mode = config?.trainerMode === 'sequential' ? 'sequential' : 'step';
     const stepLevels = Math.max(5, Math.min(1000, Math.floor(Number(config?.trainerStepLevels || 50) || 50)));
-    const activeIdStr = state?.activeId != null ? String(state.activeId) : null;
+    const activeId = state?.activeId ?? state?.activePokemonId;
+    const activeIdStr = activeId != null ? String(activeId) : null;
 
     const queueItems = [];
     for (let idx = 0; idx < rawQueue.length; idx++) {
@@ -274,7 +293,7 @@ export function evaluateTrainerPlan({
         if (!raw || raw.pokemonId == null) continue;
         const idStr = String(raw.pokemonId);
         const pk = byId.get(idStr) || null;
-        const speciesId = pk?.speciesId ?? raw.speciesId ?? null;
+        const speciesId = pk?.speciesId ?? pk?.pokeId ?? raw.speciesId ?? null;
         const resolvedName = pk?.apelido || pk?.nome || pk?.name || raw.name || (speciesId != null ? catalog?.pokemonNames?.[speciesId] : '') || `#${idStr}`;
         const level = pk ? Math.max(1, Number(pk.level ?? pk.nivel ?? 1) || 1) : null;
         const targetLevel = Math.max(2, Math.min(10000, Math.floor(Number(raw.targetLevel || 200) || 200)));
@@ -351,7 +370,29 @@ export function evaluateTrainerPlan({
 
                 const occStr = slotInfo.occupantId != null ? String(slotInfo.occupantId) : null;
                 if (occStr != null) {
-                    const occQueue = queueById.get(occStr);
+                    let occQueue = queueById.get(occStr);
+                    if (!occQueue && config?.trainerAutoCollection === true) {
+                        const occPk = byId.get(occStr) || null;
+                        const isTravado = occPk && (Array.isArray(state?.automation?.pokemonTravado) ? state.automation.pokemonTravado : []).some((id) => Number(id) === Number(occPk.id));
+                        if (isTravado) {
+                            const { targetLevel, skipped } = resolveAutoCollectionTarget(occPk, config);
+                            const occLevel = Math.max(1, Number(occPk.level ?? occPk.nivel ?? 1) || 1);
+                            const occActiveId = state?.activeId ?? state?.activePokemonId;
+                            const occActive = occActiveId != null && String(occActiveId) === occStr;
+                            const minNota = Math.max(0, Number(config?.trainerAutoMinNota || 0) || 0);
+                            const occNota = resolveTrainerNota(occPk, speciesCatalog);
+                            const belowMinNota = minNota > 0 && occNota != null && occNota < minNota;
+                            const stepGoal = currentStepCeiling != null ? Math.min(targetLevel, currentStepCeiling) : targetLevel;
+                            occQueue = {
+                                name: trainerPokemonLabel(occPk, catalog),
+                                level: occLevel,
+                                targetLevel,
+                                isActive: occActive,
+                                done: skipped || belowMinNota || occLevel >= targetLevel,
+                                stepGoal,
+                            };
+                        }
+                    }
                     // Nunca remove Pokemon que nao pertence a fila gerenciada
                     if (!occQueue) continue;
 
@@ -415,7 +456,29 @@ export function evaluateTrainerPlan({
 
             let swappedOrRemoved = false;
             for (const pk of equippedExpShare) {
-                const q = queueById.get(String(pk.id));
+                const pkStr = String(pk.id);
+                let q = queueById.get(pkStr);
+                if (!q && config?.trainerAutoCollection === true) {
+                    const isTravado = (Array.isArray(state?.automation?.pokemonTravado) ? state.automation.pokemonTravado : []).some((id) => Number(id) === Number(pk.id));
+                    if (isTravado) {
+                        const { targetLevel, skipped } = resolveAutoCollectionTarget(pk, config);
+                        const pkLevel = Math.max(1, Number(pk.level ?? pk.nivel ?? 1) || 1);
+                        const pkActiveId = state?.activeId ?? state?.activePokemonId;
+                        const pkActive = pkActiveId != null && String(pkActiveId) === pkStr;
+                        const minNota = Math.max(0, Number(config?.trainerAutoMinNota || 0) || 0);
+                        const pkNota = resolveTrainerNota(pk, speciesCatalog);
+                        const belowMinNota = minNota > 0 && pkNota != null && pkNota < minNota;
+                        const stepGoal = currentStepCeiling != null ? Math.min(targetLevel, currentStepCeiling) : targetLevel;
+                        q = {
+                            name: trainerPokemonLabel(pk, catalog),
+                            level: pkLevel,
+                            targetLevel,
+                            isActive: pkActive,
+                            done: skipped || belowMinNota || pkLevel >= targetLevel,
+                            stepGoal,
+                        };
+                    }
+                }
                 if (!q) continue;
                 const hitStepWait = mode === 'step' && q.level >= q.stepGoal && expShareBag === 0 && behindExpEligible.length > 0;
                 if (q.isActive || ((q.done || hitStepWait) && expEligible.length > 0)) {
@@ -490,6 +553,8 @@ export function evaluateTrainerTeamRotation({
     combatLockMs = 0,
     hasCatchPriority = false,
     manualCenter = false,
+    towerPendingEntry = false,
+    lastHuntSlug = null,
 } = {}) {
     if (!state || config?.trainerEnabled !== true || config?.trainerUseTeamSlots !== true) {
         tracker.trainerTeamSwapPending = null;
@@ -499,6 +564,7 @@ export function evaluateTrainerTeamRotation({
 
     if (
         state.torre ||
+        towerPendingEntry ||
         tracker?.towerPendingEntry ||
         state.boss?.arena ||
         state.safari?.dentro ||
@@ -517,7 +583,8 @@ export function evaluateTrainerTeamRotation({
     }
 
     const pokemons = Array.isArray(state.pokemons) ? state.pokemons : [];
-    const activeId = state.activeId != null ? String(state.activeId) : null;
+    const activeIdRaw = state.activeId ?? state.activePokemonId;
+    const activeId = activeIdRaw != null ? String(activeIdRaw) : null;
     const activePk = activeId != null
         ? pokemons.find((p) => p && p.id != null && p.slot != null && String(p.id) === activeId) || null
         : null;
@@ -536,7 +603,10 @@ export function evaluateTrainerTeamRotation({
     const travadosSet = new Set(
         (Array.isArray(state?.automation?.pokemonTravado) ? state.automation.pokemonTravado : []).map(Number),
     );
-    const rawQueue = Array.isArray(config?.trainerQueue) ? config.trainerQueue : [];
+    const manualQueue = Array.isArray(config?.trainerQueue) ? config.trainerQueue : [];
+    const manualIds = new Set(manualQueue.map((item) => String(item?.pokemonId)));
+    const autoQueue = collectAutoCollectionQueue({ pokemons, state, config, manualIds, speciesCatalog });
+    const rawQueue = autoQueue.length > 0 ? [...manualQueue, ...autoQueue] : manualQueue;
     const mode = config?.trainerMode === 'sequential' ? 'sequential' : 'step';
     const stepLevels = Math.max(5, Math.min(1000, Math.floor(Number(config?.trainerStepLevels || 50) || 50)));
     const teamTargetLv = Math.max(2, Math.min(10000, Math.floor(Number(config?.trainerTeamTargetLevel || 200) || 200)));
@@ -611,7 +681,7 @@ export function evaluateTrainerTeamRotation({
     const byFarmRank = (a, b) => byNota(a, b) || (trainerLevel(b) - trainerLevel(a));
 
     const preferredCollectionPool = [];
-    if (config.trainerTeamPullCollection === true) {
+    if (config.trainerTeamPullCollection === true && config.trainerAutoCollection !== true) {
         for (const pk of pokemons) {
             if (!pk || pk.id == null || pk.anunciado || pk.ehTeste) continue;
             const idStr = String(pk.id);
@@ -658,6 +728,13 @@ export function evaluateTrainerTeamRotation({
         const inQueue = queuedIdSet.has(idStr);
         const inCol = travadosSet.has(Number(pk.id));
         if (!inCol || (!inQueue && config.trainerTeamPullCollection !== true)) continue;
+        if (config.trainerAutoCollection === true && !inQueue) {
+            const { skipped } = resolveAutoCollectionTarget(pk, config);
+            if (skipped) continue;
+            const autoMinNota = Math.max(0, Number(config?.trainerAutoMinNota || 0) || 0);
+            const pkNota = qualOf(pk).nota;
+            if (autoMinNota > 0 && pkNota != null && pkNota < autoMinNota) continue;
+        }
         if (shouldReturnToDepot(pk)) continue;
         if (!inQueue && qualOf(pk).nota != null && !valuable(pk)) continue;
         seenFallback.add(idStr);
@@ -714,6 +791,13 @@ export function evaluateTrainerTeamRotation({
         if (pendingDesiredIds.has(idStr)) {
             keptReserves.push(pk);
             continue;
+        }
+        if (config.trainerAutoCollection === true && travadosSet.has(Number(pk.id))) {
+            const { targetLevel, skipped } = resolveAutoCollectionTarget(pk, config);
+            if (skipped || lv >= targetLevel) {
+                finishedManagedReserves.push(pk);
+                continue;
+            }
         }
         if (config.trainerTeamPullCollection === true && travadosSet.has(Number(pk.id)) && lv < teamTargetLv) {
             if (holdingXpShare) keptReserves.push(pk);
@@ -880,6 +964,7 @@ export function evaluateTrainerTeamRotation({
             ? toRemove.filter((p) => !needsCollectionProtect(p))
             : toRemove;
         if (readyRemove.length === 0) {
+            tracker.trainerTeamSwapPending = null;
             return { actions: [], logs: [], pending: false };
         }
         const names = readyRemove.map((p) => trainerPokemonLabel(p, catalog)).join(', ');
@@ -913,7 +998,7 @@ export function evaluateTrainerTeamRotation({
         return { actions: [], logs: [], pending: true };
     }
 
-    const returnSlug = tracker.trainerTeamSwapPending?.returnHuntSlug || tracker.lastHuntSlug || config.targetHuntSlug || null;
+    const returnSlug = tracker.trainerTeamSwapPending?.returnHuntSlug || lastHuntSlug || tracker.lastHuntSlug || config.targetHuntSlug || null;
     tracker.trainerTeamSwapPending = null;
     tracker.lastTeamRotationTripAt = nowMs;
     const actions = [{ t: 'centro.curar' }];
@@ -1153,13 +1238,32 @@ export function evaluateTrainerAutoEvolve({
     const bag = state.items && typeof state.items === 'object' ? state.items : {};
     const bagEmpty = Object.keys(bag).length === 0;
     const pokemons = Array.isArray(state.pokemons) ? state.pokemons : [];
-    const activeId = state.activeId != null ? String(state.activeId) : null;
+    const activeIdRaw = state.activeId ?? state.activePokemonId;
+    const activeId = activeIdRaw != null ? String(activeIdRaw) : null;
 
     const candidateIds = new Set(
         (Array.isArray(config.trainerQueue) ? config.trainerQueue : [])
             .map((q) => (q?.pokemonId != null ? String(q.pokemonId) : null))
             .filter(Boolean),
     );
+    if (config.trainerAutoCollection === true) {
+        for (const item of collectAutoCollectionQueue({ pokemons, state, config, manualIds: candidateIds, speciesCatalog: speciesIndex })) {
+            if (item?.pokemonId != null) candidateIds.add(String(item.pokemonId));
+        }
+        const inHouseIds = getHousePokemonIds(state);
+        const travadosSet = new Set(
+            (Array.isArray(state?.automation?.pokemonTravado) ? state.automation.pokemonTravado : []).map(Number),
+        );
+        for (const p of pokemons) {
+            if (!p || p.id == null) continue;
+            const idStr = String(p.id);
+            if (candidateIds.has(idStr) || !travadosSet.has(Number(p.id))) continue;
+            const inHouseOrExp = inHouseIds.has(idStr) || Number(p.heldItemId) === XP_SHARE_HELD_ID;
+            if (!inHouseOrExp) continue;
+            const { skipped } = resolveAutoCollectionTarget(p, config);
+            if (!skipped) candidateIds.add(idStr);
+        }
+    }
     if (config.trainerUseTeamSlots === true) {
         for (const p of pokemons) {
             if (p && p.id != null && p.slot != null && String(p.id) !== activeId) {
@@ -1629,7 +1733,8 @@ export function buildSniperPokemonQueries({
         const key = JSON.stringify([currency, speciesId, speciesNameLow, minLevel, maxLevel, maxPrice, onlyShiny, frame.notaMin, frame.potenciaMin]);
         if (seen.has(key)) continue;
 
-        if (!force && nowMs - (tracker.pokeQueryAt[key] || 0) < cooldownMs) continue;
+        const effectiveCooldown = Math.max(1_000, cooldownMs - 500);
+        if (!force && nowMs - (tracker.pokeQueryAt[key] || 0) < effectiveCooldown) continue;
         tracker.pokeQueryAt[key] = nowMs;
         seen.add(key);
         commands.push(frame);
