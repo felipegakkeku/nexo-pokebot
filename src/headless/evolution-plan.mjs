@@ -245,7 +245,7 @@ export function resolveShinyStone(stoneType, normalInfo = null, pedrasShiny = nu
 
 export function planFinalEvolution(pk, species, { pedras = {}, pedrasShiny = null, itemNames = null, stonePrice = () => null, maxLevel = NIVEL_FINAL_MAX } = {}) {
     if (!pk || !species?.byId) return null;
-    const spId = Number(pk.speciesId) || 0;
+    const spId = Number(pk.speciesId ?? pk.pokeId) || 0;
     const esp = species.byId.get(spId);
     if (!esp) return null;
     const isShiny = Boolean(pk.shiny);
@@ -275,7 +275,7 @@ export function planFinalEvolution(pk, species, { pedras = {}, pedrasShiny = nul
             name: f.esp.name,
             path: f.caminho,
             level: f.nivel,
-            levelsLeft: Math.max(0, f.nivel - (Number(pk.level) || 1)),
+            levelsLeft: Math.max(0, f.nivel - (Number(pk.level ?? pk.nivel) || 1)),
             nota,
             stones,
             stoneCost: Math.round(stoneCost),
@@ -286,7 +286,7 @@ export function planFinalEvolution(pk, species, { pedras = {}, pedrasShiny = nul
     for (const f of finals) if (f.nota != null && (best == null || f.nota > best.nota)) best = f;
 
     // Mega Evoluções alcançáveis a partir da forma atual ou de qualquer forma final.
-    const megaCandidates = [...rawFinals, { esp, nivel: Number(pk.level) || 1 }];
+    const megaCandidates = [...rawFinals, { esp, nivel: Number(pk.level ?? pk.nivel) || 1 }];
     const megas = [];
     const seenMega = new Set();
     for (const cand of megaCandidates) {
@@ -300,7 +300,7 @@ export function planFinalEvolution(pk, species, { pedras = {}, pedrasShiny = nul
                 name: mEsp.name,
                 fromSpeciesId: cand.esp.pokeId,
                 fromName: cand.esp.name,
-                level: Math.max(Number(pk.level) || 1, Number(cand.nivel) || 1),
+                level: Math.max(Number(pk.level ?? pk.nivel) || 1, Number(cand.nivel) || 1),
                 nota: mNota,
                 bstGain: bstSum(mEsp) - baseBst,
             });
@@ -386,7 +386,7 @@ export function findPokedexEvolutions(
 
     for (const pk of pokemons) {
         if (!pk || pk.id == null) continue;
-        const spId = Number(pk.speciesId) || 0;
+        const spId = Number(pk.speciesId ?? pk.pokeId) || 0;
         if (spId >= OUTLAND_POKE_MIN && spId <= OUTLAND_POKE_MAX) continue;
         const esp = byId.get(spId);
         if (!esp) continue;

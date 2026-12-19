@@ -11,6 +11,7 @@ import {
     isMegaSpeciesId,
     ehOuTemMega,
 } from './pvp-meta.mjs';
+import { formatIntBR } from './format-br.mjs';
 
 export function ivTotalOf(pk) {
     if (!pk || typeof pk !== 'object') return null;
@@ -68,8 +69,8 @@ function getSpecialReasons(pk, esp) {
         out.add('especial');
     }
     if (pk.shiny) out.add('shiny');
-    if (isLegendary(esp, pk.speciesId)) out.add('lendario');
-    if (pk.mega || esp?.mega || isMegaSpeciesId(pk.speciesId)) out.add('mega');
+    if (isLegendary(esp, pk.speciesId ?? pk.pokeId)) out.add('lendario');
+    if (pk.mega || esp?.mega || isMegaSpeciesId(pk.speciesId ?? pk.pokeId)) out.add('mega');
     if (Number(pk.level ?? pk.nivel ?? 0) > 100) out.add('nivel > 100');
     if (Number(pk.potencia) >= 5) out.add('p5');
     if (pk.zmove || pk.zMove) out.add('zmove');
@@ -115,7 +116,7 @@ export function sellValueBaseDe(esp) {
 
 export function depotValueOf(pk, esp) {
     const base = sellValueBaseDe(esp);
-    const lvRaw = Number(pk?.level);
+    const lvRaw = Number(pk?.level ?? pk?.nivel);
     const nivel = Math.max(1, Math.min(Number.isFinite(lvRaw) && lvRaw > 0 ? lvRaw : 1, NIVEL_TETO_VENDA_POKEMON));
     const qRaw = Number(pk?.quality ?? pk?.qualidade);
     const q = Number.isFinite(qRaw) && qRaw > 0 ? qRaw : 1;
@@ -217,7 +218,17 @@ export function notaOf(pk, esp, ancestors = []) {
     return Math.round(nota * 1000) / 1000;
 }
 
-const fmtMilesBR = (n, casas) => Number(n).toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
+const fmtMilesBR = (n, casas) => {
+    const num = Number(n);
+    if (!Number.isFinite(num)) return (0).toFixed(casas).replace('.', ',');
+    try {
+        return num.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
+    } catch {
+        const [intPart, decPart] = num.toFixed(casas).split('.');
+        const intFmt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        return decPart ? `${intFmt},${decPart}` : intFmt;
+    }
+};
 
 /**
  * Resumo curto de um Pokémon recém-capturado, na mesma ordem e escrita do painel Capturas do jogo
@@ -302,7 +313,7 @@ const median = (arr) => {
  * @returns {{price:number, currency:'gold'|'orb', n:number, confidence:'alta'|'media'|'baixa'}|null}
  */
 export function estimatePokemonPrice(pk, nota, salesBySpecies, { nowMs = Date.now(), windowDays = 30 } = {}) {
-    const sales = salesBySpecies?.get(Number(pk?.speciesId)) || [];
+    const sales = salesBySpecies?.get(Number(pk?.speciesId ?? pk?.pokeId)) || [];
     if (!sales.length) return null;
     const cut = nowMs - windowDays * 86_400_000;
     const shiny = Boolean(pk?.shiny);
@@ -363,7 +374,7 @@ export function estimatePokemonPrice(pk, nota, salesBySpecies, { nowMs = Date.no
 }
 
 // ---------- recomendações ----------
-const fmt = (n) => Number(n || 0).toLocaleString('pt-BR');
+const fmt = (n) => formatIntBR(n);
 
 /**
  * @param {object} p
@@ -390,7 +401,7 @@ export function advisePokemons({
         if (!pk || pk.id == null) continue;
         const loc = locationOf ? locationOf(pk) : (pk.slot != null ? 'equipe' : 'depot');
         if (loc === 'equipe') continue;
-        const spId = Number(pk.speciesId) || 0;
+        const spId = Number(pk.speciesId ?? pk.pokeId) || 0;
         const esp = species?.byId?.get(spId) || null;
         const nota = notaOf(pk, esp, species?.ancestorsOf?.(spId) || []);
         const level = Number(pk.level ?? pk.nivel) || 1;
@@ -613,7 +624,7 @@ export function adviseItems({ items = {}, medias = {}, names = {}, keepIds = new
         else if (liquidity === 'baixa') { action = 'aos-poucos'; reason = `Pouca saída (${fmt(sold)} em 7 dias): venda aos poucos para não derrubar o preço.`; }
         const valueGold = gold ? Math.round(gold.avg * qty) : 0;
         const valueOrb = orb ? Math.round(orb.avg * qty) : 0;
-        const netValueOrb = orb ? netOrbSale(orb.avg, 'item') * qty : 0;
+        const netValueOrb = orb ? netOrbSale(orb.avg * qty, 'item') : 0;
         out.push({
             id,
             name: names?.[id] || `Item #${id}`,

@@ -1510,7 +1510,8 @@ function createCompactActionPopup({ key, account, title, width, height, url, all
         if (actionPopups.get(key) === popup) actionPopups.delete(key);
         if (typeof onClosed === 'function') onClosed();
     });
-    void popup.loadURL(url, cleanUa ? { userAgent: cleanUa } : undefined);
+    void popup.loadURL(url, cleanUa ? { userAgent: cleanUa } : undefined)
+        .catch((err) => console.warn('[window] load failed:', err?.message || err));
     return popup;
 }
 
@@ -2931,7 +2932,8 @@ function openPopout(panel, account) {
     win.on('closed', () => {
         if (popoutWindows.get(key) === win) popoutWindows.delete(key);
     });
-    void win.loadFile(join(HERE, 'renderer.html'), { query: { popout: key, acc: String(acc) } });
+    void win.loadFile(join(HERE, 'renderer.html'), { query: { popout: key, acc: String(acc) } })
+        .catch((err) => console.warn('[window] load failed:', err?.message || err));
     return { ok: true };
 }
 
@@ -2974,7 +2976,8 @@ function toggleMiniHud(force = null) {
         refreshTrayMenu();
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('hub:minihud-state', false);
     });
-    void win.loadFile(join(HERE, 'minihud.html'));
+    void win.loadFile(join(HERE, 'minihud.html'))
+        .catch((err) => console.warn('[window] load failed:', err?.message || err));
     lastTraySignature = '';
     refreshTrayMenu();
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('hub:minihud-state', true);
@@ -3070,6 +3073,9 @@ const DIRECT_CONTROLLER_ACTIONS = new Set([
     'tower-enter',
     'tower-leave',
     'tower-ranking',
+    'auction-list',
+    'auction-arm',
+    'auction-stop',
 ]);
 
 function startJornadaPilot() {
@@ -3403,9 +3409,12 @@ function registerIpcHandlers() {
                     pendingHuntQueries.delete(qid);
                     resolveQuery(null);
                 }, 4000);
-                pendingHuntQueries.set(qid, (val) => {
-                    clearTimeout(timer);
-                    resolveQuery(val ?? null);
+                pendingHuntQueries.set(qid, {
+                    acc,
+                    resolve: (val) => {
+                        clearTimeout(timer);
+                        resolveQuery(val ?? null);
+                    },
                 });
                 const wc = webviewContentsByAcc.get(acc);
                 if (wc && !wc.isDestroyed()) {
@@ -3487,12 +3496,14 @@ function registerIpcHandlers() {
         syncWebviewThrottling();
     });
 
-    ipcOn('hub:webview-hunt-result', (_ev, { queryId, result } = {}) => {
-        const resolver = pendingHuntQueries.get(queryId);
-        if (resolver) {
-            pendingHuntQueries.delete(queryId);
-            resolver(result ?? null);
-        }
+    ipcOn('hub:webview-hunt-result', (ev, { queryId, result } = {}) => {
+        const entry = pendingHuntQueries.get(queryId);
+        if (!entry) return;
+        const senderAcc = webviewAccByWcId.get(ev.sender?.id);
+        const isMainHost = Boolean(mainWindow && !mainWindow.isDestroyed() && ev.sender === mainWindow.webContents);
+        if (!isMainHost && senderAcc !== entry.acc) return;
+        pendingHuntQueries.delete(queryId);
+        entry.resolve(result ?? null);
     });
 
     ipcHandle('hub:window-minimize-tray', () => {
@@ -3664,7 +3675,11 @@ function registerIpcHandlers() {
             try {
                 parsed = JSON.parse(trimmed);
             } catch {
-                return { ok: false, error: 'JSON invalido. Verifique o texto colado.', snapshots: getAllSnapshots() };
+                return {
+                    ok: false,
+                    error: 'JSON invalido. Verifique o texto colado.',
+                    snapshots: shipSnapshots(getAllSnapshots(), undefined, { cache: snapshotDeltaCache }).payload,
+                };
             }
         }
         const res = importSyncBundle(getControllersMap(), parsed, {

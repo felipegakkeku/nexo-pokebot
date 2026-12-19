@@ -7,11 +7,13 @@ import vm from 'node:vm';
 import { Worker } from 'node:worker_threads';
 import { blendHuntRowWithMeasured } from './hunt-history.mjs';
 import { bestiaryProgress } from './pvp-meta.mjs';
+import { formatCompactBR } from './format-br.mjs';
 
 const WORKER_URL = new URL('./hunt-guide-worker.mjs', import.meta.url);
 const NATIVE_ANALYSER_URL = new URL('./native-hunt-analyser.mjs', import.meta.url);
 const EVAL_CACHE_TTL_MS = 5 * 60_000;
 const MAX_EVAL_CACHE = 64;
+const IDLE_WORKER_MS = 90_000;
 
 let cachedNativeAnalyser = null;
 async function getNativeHuntAnalyser() {
@@ -273,6 +275,8 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
     let resolvedExtDir = null;
     let runtimePromise = null;
     let worker = null;
+    let disposed = false;
+    let idleTimer = null;
     let nextReqId = 1;
     let nextWelcomeId = 1;
     const pending = new Map();
@@ -288,7 +292,29 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
         return resolvedExtDir;
     };
 
+    const clearIdleTimer = () => {
+        if (idleTimer) {
+            clearTimeout(idleTimer);
+            idleTimer = null;
+        }
+    };
+
+    const scheduleIdleTerminate = () => {
+        clearIdleTimer();
+        if (!worker || disposed || pending.size > 0) return;
+        idleTimer = setTimeout(() => {
+            idleTimer = null;
+            if (!worker || pending.size > 0) return;
+            const w = worker;
+            worker = null;
+            sentWelcomes = new WeakMap();
+            w.terminate().catch(() => {});
+        }, IDLE_WORKER_MS);
+        idleTimer.unref?.();
+    };
+
     const failPendingWorker = (err) => {
+        clearIdleTimer();
         for (const [, p] of pending) {
             p.reject(err);
         }
@@ -311,6 +337,7 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
             }
             if (msg.error) p.reject(new Error(msg.error));
             else p.resolve(msg.result ?? null);
+            if (worker === w && pending.size === 0) scheduleIdleTerminate();
         });
         w.on('error', (err) => {
             if (worker !== w) return;
@@ -318,6 +345,7 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
         });
         w.on('exit', (code) => {
             if (worker !== w) return;
+            clearIdleTimer();
             if (pending.size > 0) {
                 failPendingWorker(new Error(`Worker /hunt encerrado (${code})`));
             } else {
@@ -330,6 +358,7 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
     };
 
     const evaluateInWorker = (extDir, { welcome, state, activePk, metric, region }, retried = false) => new Promise((resolvePromise, rejectPromise) => {
+        clearIdleTimer();
         const w = ensureWorker(extDir);
         const id = nextReqId++;
         const existingKey = sentWelcomes.get(welcome);
@@ -377,6 +406,7 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
         } catch (err) {
             pending.delete(id);
             if (!existingKey) sentWelcomes.delete(welcome);
+            if (pending.size === 0) scheduleIdleTerminate();
             rejectPromise(err);
         }
     });
@@ -674,6 +704,7 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
                     try {
                         res = await evaluateInWorker(extDir, { welcome, state, activePk, metric, region });
                     } catch {
+                        if (disposed) return null;
                         res = await evaluateInline({ welcome, state, activePk, metric, region });
                     }
                 } else {
@@ -772,6 +803,8 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
     };
 
     const dispose = () => {
+        disposed = true;
+        clearIdleTimer();
         const w = worker;
         failPendingWorker(new Error('Evaluator disposed'));
         if (w) {
@@ -1145,34 +1178,20 @@ export function applyOptimizedRanking(result, context = null) {
 
 export function describeHuntGuide(result, metric) {
     if (!result) return '';
-    let number;
-    try {
-        number = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 2 });
-    } catch {
-        number = {
-            format: (n) => {
-                const abs = Math.abs(n);
-                if (abs >= 1e9) return `${(n / 1e9).toFixed(2)} bi`;
-                if (abs >= 1e6) return `${(n / 1e6).toFixed(2)} mi`;
-                if (abs >= 1e3) return `${(n / 1e3).toFixed(1)} mil`;
-                return String(Math.round(n * 100) / 100);
-            },
-        };
-    }
     const safeVal = Number.isFinite(Number(result.value)) ? Number(result.value) : 0;
     if (metric === OPTIMIZED_METRIC) {
         const best = result.best || result;
         const xpVal = Number.isFinite(Number(best.xpH)) ? Number(best.xpH) : 0;
         const capVal = Number.isFinite(Number(best.capPct)) ? Number(best.capPct) : 0;
-        return `${result.name} · Nv ${result.level} · otimizado ${Math.round(safeVal)} pts (${number.format(xpVal)} XP/h, captura em ${Math.round(capVal)}% do melhor)`;
+        return `${result.name} · Nv ${result.level} · otimizado ${Math.round(safeVal)} pts (${formatCompactBR(xpVal)} XP/h, captura em ${Math.round(capVal)}% do melhor)`;
     }
     if (metric === 'frag') {
         const fragVal = safeVal > 0 ? safeVal : 0;
-        const hEgg = fragVal > 0 ? number.format(10 / fragVal) : '?';
+        const hEgg = fragVal > 0 ? formatCompactBR(10 / fragVal) : '?';
         return `${result.name} · Nv ${result.level} · ${fragVal.toFixed(2).replace('.', ',')} frag/h (~${hEgg} h/Ovo)`;
     }
     const rate = metric === 'shiny'
-        ? (safeVal > 0 ? `1 shiny a cada ${number.format(1 / safeVal)} h (estimativa)` : '1 shiny a cada ? h (estimativa)')
-        : `${number.format(safeVal)} ${metric === 'xp' ? 'XP/h' : 'ouro/h'}`;
+        ? (safeVal > 0 ? `1 shiny a cada ${formatCompactBR(1 / safeVal)} h (estimativa)` : '1 shiny a cada ? h (estimativa)')
+        : `${formatCompactBR(safeVal)} ${metric === 'xp' ? 'XP/h' : 'ouro/h'}`;
     return `${result.name} · Nv ${result.level} · ${rate}`;
 }

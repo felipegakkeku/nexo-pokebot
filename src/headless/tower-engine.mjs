@@ -545,7 +545,8 @@ export function evaluateTowerTeamSwap(state, { towerInfo = null, catalog = {}, c
     const aliveTeam = state.pokemons.filter((p) => p && p.id != null && p.slot != null && hpRatioOf(p) > 0);
     if (aliveTeam.length === 0) return [];
 
-    const activeIdStr = state.activeId != null ? String(state.activeId) : null;
+    const activeRaw = state.activeId ?? state.activePokemonId;
+    const activeIdStr = activeRaw != null ? String(activeRaw) : null;
     const active = activeIdStr != null
         ? (state.pokemons.find((p) => p && p.id != null && String(p.id) === activeIdStr) || null)
         : null;
@@ -713,7 +714,8 @@ export function evaluateTowerChoice(state, { config = {}, tracker = {}, nowMs = 
     const avgAliveHp = alive.length > 0
         ? alive.reduce((s, p) => s + hpRatioOf(p), 0) / alive.length
         : 0;
-    const activeIdStr = state.activeId != null ? String(state.activeId) : null;
+    const activeRaw = state.activeId ?? state.activePokemonId;
+    const activeIdStr = activeRaw != null ? String(activeRaw) : null;
     const active = (activeIdStr != null ? alive.find((p) => String(p.id) === activeIdStr) : null) || alive[0] || null;
 
     if (esc.tipo === 'comum') {

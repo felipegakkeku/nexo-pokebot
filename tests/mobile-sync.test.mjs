@@ -25,6 +25,8 @@ function createMockController(accountId, {
     kickToken = '',
     status = 'disconnected',
     config = {},
+    snapshotExtras = {},
+    onTrigger = null,
     events = [],
     label = `acc${accountId}`,
 } = {}) {
@@ -54,6 +56,7 @@ function createMockController(accountId, {
                 liveTwitchToken: live.twitchToken,
                 liveKickToken: live.kickToken,
             },
+            ...snapshotExtras,
             hunts: includeHunts ? [{ slug: 'kanto-1', nome: 'Rota 1', nivel: 5 }] : undefined,
         }),
         updateConfig: (patch = {}) => {
@@ -108,6 +111,7 @@ function createMockController(accountId, {
         },
         triggerAction: (name, payload) => {
             actionLog.push({ type: 'trigger', name, payload });
+            if (typeof onTrigger === 'function') return onTrigger(name, payload);
             return ['go-center', 'cancel-pending-hunt', 'restock', 'pass', 'prey', 'heal', 'run-lives', 'refresh-lives', 'reset-stats', 'refresh-topcatch'].includes(name);
         },
     };
@@ -748,5 +752,185 @@ test('arquivos novos nao contem travessao (em-dash U+2014)', () => {
     for (const rel of files) {
         const content = readFileSync(rel, 'utf8');
         assert.equal(content.includes('\u2014'), false, `Em-dash encontrado em ${rel}`);
+    }
+});
+
+test('mobile-sync acoes avancadas, bulk start-all/pause-all e accountsSummary compacto', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nexo-sync-adv-'));
+    const events = [];
+    const allowedTriggers = new Set([
+        'tower-info',
+        'sniper-scan-now',
+        'trainer-step-now',
+        'oferenda-run',
+    ]);
+    const ctrl1 = createMockController(1, {
+        nick: 'Red',
+        token: 'tok-red',
+        status: 'paused',
+        events,
+        label: 'c1',
+        config: {
+            trainerEnabled: true,
+            trainerAutoCollection: true,
+            trainerUseTeamSlots: false,
+            trainerAutoTarget: 100,
+            sniperEnabled: true,
+        },
+        snapshotExtras: {
+            stats: {
+                xpPerHour: 120000,
+                netGoldPerHour: 45000,
+                kills: 350,
+                captures: 28,
+                shiniesCaptured: 2,
+            },
+            gameIntel: {
+                tower: {
+                    enabled: true,
+                    inTower: false,
+                    active: false,
+                    usedToday: false,
+                    floor: 15,
+                    target: 20,
+                    remaining: 0,
+                    tokens: 12,
+                    nextResetAt: 1700000000000,
+                },
+            },
+            collection: {
+                mode: 'pokedex',
+                pokedex: { pct: 84.5, missing: 42, captured: 230, total: 272 },
+                topCatch: { count: 14, pct: 70, unlockedTotal: 20, unlockedCaptured: 14, unlockedMissing: 6, milestone: 15 },
+            },
+            xpTrainer: {
+                enabled: true,
+                queue: [{ pokemonId: 10 }, { pokemonId: 11 }],
+            },
+            sniper: {
+                enabled: true,
+                rules: [
+                    { id: 'r1', enabled: true },
+                    { id: 'r2', enabled: false },
+                ],
+                recentHits: [{ id: 'h1' }],
+            },
+        },
+        onTrigger: (name) => allowedTriggers.has(name),
+    });
+    const ctrl2 = createMockController(2, {
+        nick: 'Blue',
+        token: 'tok-blue',
+        status: 'connected',
+        events,
+        label: 'c2',
+    });
+    const ctrl3 = createMockController(3, {
+        status: 'disconnected',
+        events,
+        label: 'c3',
+    });
+    // ctrl3 sem sessao simula slot nao configurado onde start() falha
+    ctrl3.reconnect = () => false;
+    ctrl3.start = () => false;
+
+    const srv = await createMobileSyncServer({
+        getControllers: () => new Map([[1, ctrl1], [2, ctrl2], [3, ctrl3]]),
+        role: 'mobile',
+        host: '127.0.0.1',
+        port: 0,
+        dataRoot: dir,
+    });
+
+    try {
+        const local = await fetch(`${srv.url}/api/local-token`).then((r) => r.json());
+        const headers = {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${local.token}`,
+        };
+
+        // 1) Verifica accountsSummary compacto em GET /api/snapshots
+        const snaps = await fetch(`${srv.url}/api/snapshots`, { headers }).then((r) => r.json());
+        assert.equal(snaps.ok, true);
+        const s1 = snaps.accountsSummary.find((x) => x.account === 1);
+        assert.equal(s1.nick, 'Red');
+        assert.equal(s1.xpPerHour, 120000);
+        assert.equal(s1.profitPerHour, 45000);
+        assert.equal(s1.kills, 350);
+        assert.equal(s1.captures, 28);
+        assert.equal(s1.shiniesSession, 2);
+        assert.equal(s1.tower.floor, 15);
+        assert.equal(s1.tower.tokens, 12);
+        assert.equal(s1.collection.pokedex.pct, 84.5);
+        assert.equal(s1.collection.pokedex.missing, 42);
+        assert.equal(s1.collection.topCatch.count, 14);
+        assert.equal(s1.xpTrainer.enabled, true);
+        assert.equal(s1.xpTrainer.autoCollection, true);
+        assert.equal(s1.xpTrainer.autoTarget, 100);
+        assert.equal(s1.xpTrainer.queueCount, 2);
+        assert.equal(s1.sniper.enabled, true);
+        assert.equal(s1.sniper.rulesCount, 2);
+        assert.equal(s1.sniper.activeRulesCount, 1);
+        assert.equal(s1.sniper.recentHitsCount, 1);
+
+        // 2) Dispatch de acoes avancadas
+        for (const [action, payload] of [
+            ['tower-info', {}],
+            ['sniper-scan-now', {}],
+            ['trainer-step-now', {}],
+            ['oferenda-run', { monoTypeOnly: false }],
+        ]) {
+            const resp = await fetch(`${srv.url}/api/action`, {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({ account: 1, action, payload }),
+            });
+            assert.equal(resp.status, 200);
+            const data = await resp.json();
+            assert.equal(data.ok, true);
+        }
+
+        // sacrifice-run e conhecido, mas triggerAction retorna false -> 200 com ok: false (nao 400 desconhecida)
+        const sacResp = await fetch(`${srv.url}/api/action`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ account: 1, action: 'sacrifice-run', payload: { pokemonIds: [99] } }),
+        });
+        assert.equal(sacResp.status, 200);
+        const sacData = await sacResp.json();
+        assert.equal(sacData.ok, false);
+
+        assert.deepEqual(
+            ctrl1.actionLog.map((e) => e.name),
+            ['tower-info', 'sniper-scan-now', 'trainer-step-now', 'oferenda-run', 'sacrifice-run'],
+        );
+        assert.deepEqual(ctrl1.actionLog[3].payload, { monoTypeOnly: false });
+        assert.deepEqual(ctrl1.actionLog[4].payload, { pokemonIds: [99] });
+
+        // 3) Bulk start-all e pause-all
+        const startAll = await fetch(`${srv.url}/api/action`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ action: 'start-all' }),
+        }).then((r) => r.json());
+        assert.equal(startAll.ok, true);
+        assert.deepEqual(startAll.started, [1]);
+        assert.deepEqual(startAll.alreadyRunning, [2]);
+        assert.deepEqual(startAll.skipped, [3]);
+        assert.equal(ctrl1.getSnapshot().status, 'connected');
+
+        const pauseAll = await fetch(`${srv.url}/api/actions/bulk`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ action: 'pause-all' }),
+        }).then((r) => r.json());
+        assert.equal(pauseAll.ok, true);
+        assert.deepEqual(pauseAll.paused, [1, 2]);
+        assert.deepEqual(pauseAll.alreadyPaused, [3]);
+        assert.equal(ctrl1.getSnapshot().status, 'paused');
+        assert.equal(ctrl2.getSnapshot().status, 'paused');
+    } finally {
+        await srv.close();
+        rmSync(dir, { recursive: true, force: true });
     }
 });

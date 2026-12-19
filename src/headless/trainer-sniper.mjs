@@ -5,6 +5,7 @@ import { taxaOrbDaVenda, findBestBikeUpgrade, CASA_XP_SHARE, passivaParaEspecie,
 import { basesComRefino, poderNoGinasio } from './pvp-simulator.mjs';
 import { notaOf, MERCADO_POKEMON_MIN } from './economy-advisor.mjs';
 import { evolutionTargets, stoneTypeFor, OUTLAND_POKE_MIN, OUTLAND_POKE_MAX } from './evolution-plan.mjs';
+import { formatIntBR } from './format-br.mjs';
 
 export const TRAINER_PREFERRED_MIN_NOTA = MERCADO_POKEMON_MIN.nota;
 
@@ -228,6 +229,21 @@ export function collectAutoCollectionQueue({ pokemons = [], state = null, config
  * @param {object} params Contexto contendo state, config, tracker, nowMs e catalog.
  * @returns {{ actions: Array<object>, logs: Array<{kind: string, text: string}>, summary: object }}
  */
+function pruneTimestampRecord(obj, nowMs, maxAgeMs, maxKeys = 200) {
+    if (!obj || typeof obj !== 'object') return;
+    const keys = Object.keys(obj);
+    if (keys.length <= maxKeys) return;
+    for (const k of keys) {
+        if (nowMs - (Number(obj[k]) || 0) > maxAgeMs) delete obj[k];
+    }
+    const remaining = Object.keys(obj);
+    if (remaining.length > maxKeys) {
+        remaining.sort((a, b) => (Number(obj[a]) || 0) - (Number(obj[b]) || 0));
+        const dropCount = remaining.length - maxKeys;
+        for (let i = 0; i < dropCount; i++) delete obj[remaining[i]];
+    }
+}
+
 export function evaluateTrainerPlan({
     state = null,
     config = {},
@@ -237,6 +253,7 @@ export function evaluateTrainerPlan({
     speciesCatalog = null,
 } = {}) {
     tracker.houseSlotAt ??= {};
+    pruneTimestampRecord(tracker.houseSlotAt, nowMs, 600_000);
 
     const actions = [];
     const logs = [];
@@ -673,6 +690,7 @@ export function evaluateTrainerTeamRotation({
         if (queued && !queued.done) return false;
         const { nota } = qualOf(pk);
         if (nota == null || nota >= TRAINER_PREFERRED_MIN_NOTA - 1e-9) return false;
+        if (Number(pk?.potencia) >= 4) return false;
         if (motivosEspecial(pk).some((reason) => reason !== 'nivel > 100')) return false;
         const potential = normalEvolutionNota(pk);
         return Number.isFinite(potential) && potential < TRAINER_PREFERRED_MIN_NOTA - 1e-9;
@@ -1342,6 +1360,7 @@ export function evaluateSniperSummary({
     tracker = {},
 } = {}) {
     tracker.itemQueryAt ??= {};
+    pruneTimestampRecord(tracker.itemQueryAt, nowMs, 300_000);
     if (!resumo || typeof resumo !== 'object' || !Array.isArray(rules) || rules.length === 0) {
         return [];
     }
@@ -1475,7 +1494,7 @@ export function evaluateSniperItemListings({
             if (price > ruleMaxPrice) continue;
             if (Number(listing.compravelEm || 0) > syncedNowMs) continue;
             if (tracker.pendingListings?.has(String(listing.id))) continue;
-            const prevAttempt = tracker.attemptedListings.get(listing.id) || 0;
+            const prevAttempt = tracker.attemptedListings.get(String(listing.id)) || 0;
             if (syncedNowMs - prevAttempt < 30_000) continue;
             eligibleForRule.push({ listing, price, qtyAvail });
         }
@@ -1506,7 +1525,7 @@ export function evaluateSniperItemListings({
             simulatedBought.set(rule, curBought + totalQtd);
             for (const u of used) {
                 batchSkipIds.add(u.listing.id);
-                tracker.attemptedListings.set(u.listing.id, syncedNowMs);
+                tracker.attemptedListings.set(String(u.listing.id), syncedNowMs);
             }
             const itemLabel = rule.itemName || `Item #${cleanId}`;
             const avgPrice = Math.round(totalCost / totalQtd);
@@ -1541,7 +1560,7 @@ export function evaluateSniperItemListings({
             logs.push({
                 kind: 'info',
                 operationId: purchase.operationId,
-                text: `Sniper pediu compra em lote: ${itemLabel} x${totalQtd} até ${(ruleMaxPrice || maxPriceSeen).toLocaleString('pt-BR')} ${currencyLabel} (total ${totalCost.toLocaleString('pt-BR')}).`,
+                text: `Sniper pediu compra em lote: ${itemLabel} x${totalQtd} até ${formatIntBR(ruleMaxPrice || maxPriceSeen)} ${currencyLabel} (total ${formatIntBR(totalCost)}).`,
             });
         }
     }
@@ -1571,21 +1590,21 @@ export function evaluateSniperItemListings({
             if (recheckAtMs == null || candidateRecheck < recheckAtMs) {
                 recheckAtMs = candidateRecheck;
             }
-            if (tracker.retentionNotified.get(listing.id) !== compravelEm) {
-                tracker.retentionNotified.set(listing.id, compravelEm);
+            if (tracker.retentionNotified.get(String(listing.id)) !== compravelEm) {
+                tracker.retentionNotified.set(String(listing.id), compravelEm);
                 const waitSec = Math.max(1, Math.ceil((compravelEm - syncedNowMs) / 1000));
                 logs.push({
                     kind: 'info',
-                    text: `Sniper: ${itemLabel} por ${price.toLocaleString('pt-BR')} ${currencyLabel} em retenção (libera em ${waitSec}s).`,
+                    text: `Sniper: ${itemLabel} por ${formatIntBR(price)} ${currencyLabel} em retenção (libera em ${waitSec}s).`,
                 });
             }
             continue;
         }
 
         if (!rule.autoBuy) {
-            const prevAlertTs = tracker.alertedListings.get(listing.id) || 0;
+            const prevAlertTs = tracker.alertedListings.get(String(listing.id)) || 0;
             if (syncedNowMs - prevAlertTs >= 120_000) {
-                tracker.alertedListings.set(listing.id, syncedNowMs);
+                tracker.alertedListings.set(String(listing.id), syncedNowMs);
                 const hit = {
                     ts: syncedNowMs,
                     listingId: listing.id,
@@ -1600,14 +1619,14 @@ export function evaluateSniperItemListings({
                 hits.push(hit);
                 logs.push({
                     kind: 'reward',
-                    text: `Sniper encontrou: ${itemLabel} x${qtyAvail} por ${price.toLocaleString('pt-BR')} ${currencyLabel} (${hit.seller}).`,
+                    text: `Sniper encontrou: ${itemLabel} x${qtyAvail} por ${formatIntBR(price)} ${currencyLabel} (${hit.seller}).`,
                 });
             }
             continue;
         }
 
         if (tracker.pendingListings?.has(String(listing.id))) continue;
-        const prevAttempt = tracker.attemptedListings.get(listing.id) || 0;
+        const prevAttempt = tracker.attemptedListings.get(String(listing.id)) || 0;
         if (syncedNowMs - prevAttempt < 30_000) continue;
 
         const maxQty = Math.max(0, Math.floor(Number(rule.maxQty || 0) || 0));
@@ -1619,7 +1638,7 @@ export function evaluateSniperItemListings({
         if (buyQty >= 1) {
             availableBalance -= buyQty * price;
             simulatedBought.set(rule, curBought + buyQty);
-            tracker.attemptedListings.set(listing.id, syncedNowMs);
+            tracker.attemptedListings.set(String(listing.id), syncedNowMs);
 
             actions.push({
                 t: 'market.comprar',
@@ -1649,7 +1668,7 @@ export function evaluateSniperItemListings({
             logs.push({
                 kind: 'info',
                 operationId: purchase.operationId,
-                text: `Sniper pediu a compra: ${itemLabel} x${buyQty} por ${price.toLocaleString('pt-BR')} ${currencyLabel} (${purchase.seller}). Aguardando o resultado.`,
+                text: `Sniper pediu a compra: ${itemLabel} x${buyQty} por ${formatIntBR(price)} ${currencyLabel} (${purchase.seller}). Aguardando o resultado.`,
             });
         }
     }
@@ -1709,6 +1728,7 @@ export function buildSniperPokemonQueries({
     force = false,
 } = {}) {
     tracker.pokeQueryAt ??= {};
+    pruneTimestampRecord(tracker.pokeQueryAt, nowMs, 300_000);
     if (!Array.isArray(rules) || rules.length === 0) return [];
 
     const cooldownMs = Math.max(8_000, Number(intervalMs) || 30_000);
@@ -1908,12 +1928,12 @@ export function evaluateSniperPokemonListings({
                 recheckAtMs = candidateRecheck;
                 recheckRule = matchedRule;
             }
-            if (tracker.retentionNotified.get(listing.id) !== compravelEm) {
-                tracker.retentionNotified.set(listing.id, compravelEm);
+            if (tracker.retentionNotified.get(String(listing.id)) !== compravelEm) {
+                tracker.retentionNotified.set(String(listing.id), compravelEm);
                 const waitSec = Math.max(1, Math.ceil((compravelEm - syncedNowMs) / 1000));
                 logs.push({
                     kind: 'info',
-                    text: `Sniper Pokémon: ${shinyTag}${pokeName} Nv ${level} por ${price.toLocaleString('pt-BR')} ${currencyLabel} em retenção (libera em ${waitSec}s).`,
+                    text: `Sniper Pokémon: ${shinyTag}${pokeName} Nv ${level} por ${formatIntBR(price)} ${currencyLabel} em retenção (libera em ${waitSec}s).`,
                 });
             }
             continue;
@@ -1921,9 +1941,9 @@ export function evaluateSniperPokemonListings({
 
         const seller = listing.vendedor || 'Desconhecido';
         if (!matchedRule.autoBuy) {
-            const prevAlertTs = tracker.alertedListings.get(listing.id) || 0;
+            const prevAlertTs = tracker.alertedListings.get(String(listing.id)) || 0;
             if (syncedNowMs - prevAlertTs >= 120_000) {
-                tracker.alertedListings.set(listing.id, syncedNowMs);
+                tracker.alertedListings.set(String(listing.id), syncedNowMs);
                 const hit = {
                     ts: syncedNowMs,
                     kind: 'pokemon',
@@ -1941,21 +1961,21 @@ export function evaluateSniperPokemonListings({
                 hits.push(hit);
                 logs.push({
                     kind: 'reward',
-                    text: `Sniper Pokémon encontrou: ${shinyTag}${pokeName} Nv ${level} por ${price.toLocaleString('pt-BR')} ${currencyLabel} (${seller}).`,
+                    text: `Sniper Pokémon encontrou: ${shinyTag}${pokeName} Nv ${level} por ${formatIntBR(price)} ${currencyLabel} (${seller}).`,
                 });
             }
             continue;
         }
 
         if (tracker.pendingListings?.has(String(listing.id))) continue;
-        const prevAttempt = tracker.attemptedListings.get(listing.id) || 0;
+        const prevAttempt = tracker.attemptedListings.get(String(listing.id)) || 0;
         if (syncedNowMs - prevAttempt < 30_000) continue;
         if (availableByCurrency[currency] < price) continue;
 
         availableByCurrency[currency] -= price;
         const curBought = simulatedBought.get(matchedRule) || 0;
         simulatedBought.set(matchedRule, curBought + 1);
-        tracker.attemptedListings.set(listing.id, syncedNowMs);
+        tracker.attemptedListings.set(String(listing.id), syncedNowMs);
 
         actions.push({
             t: 'market.comprar',
@@ -1988,7 +2008,7 @@ export function evaluateSniperPokemonListings({
         logs.push({
             kind: 'info',
             operationId: purchase.operationId,
-            text: `Sniper Pokémon pediu a compra: ${shinyTag}${pokeName} Nv ${level} por ${price.toLocaleString('pt-BR')} ${currencyLabel} (${seller}). Aguardando o resultado.`,
+            text: `Sniper Pokémon pediu a compra: ${shinyTag}${pokeName} Nv ${level} por ${formatIntBR(price)} ${currencyLabel} (${seller}). Aguardando o resultado.`,
         });
     }
 
@@ -2107,7 +2127,9 @@ export function evaluateGearOptimization(state, nowMs = Date.now(), tracker = {}
         } else if (inactive.length > 0) {
             const bestInactive = inactive[0];
             const emptyActive = activeHouses
-                .filter((c) => c.id != null && getHouseSlots(c, state).filter((id) => id != null).length === 0)
+                .filter((c) => c.id != null
+                    && (Array.isArray(c.postos) || String(state?.xpShare?.casaId) === String(c.id))
+                    && getHouseSlots(c, state).filter((id) => id != null).length === 0)
                 .sort((a, b) => getHouseRankScore(a) - getHouseRankScore(b));
             const worstEmptyActive = emptyActive[0];
             if (worstEmptyActive && getHouseRankScore(worstEmptyActive) < getHouseRankScore(bestInactive)) {

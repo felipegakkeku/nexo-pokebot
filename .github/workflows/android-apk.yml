@@ -6,6 +6,7 @@ on:
     paths:
       - 'android/**'
       - 'src/headless/**'
+      - 'src/modules/**'
       - 'scripts/build-mobile-node.mjs'
       - '.github/workflows/android-apk.yml'
 

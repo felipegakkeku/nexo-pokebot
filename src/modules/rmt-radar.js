@@ -27,6 +27,18 @@ export const nameMatchesRule = (normName, ruleName) => {
 
 const MAX_RADAR_KEYS = 600;
 
+const formatIntBR = (value) => {
+    const num = Number(value);
+    if (!Number.isFinite(num)) return '0';
+    try {
+        return num.toLocaleString('pt-BR');
+    } catch {
+        const rounded = Math.round(num);
+        const sign = rounded < 0 ? '-' : '';
+        return sign + String(Math.abs(rounded)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    }
+};
+
 export const parseRmtPriceEl = (priceEl) => {
     if (!priceEl) return null;
     const isGems =
@@ -73,7 +85,7 @@ const scan = (ctx) => {
             if (!state.radarNotifiedKeys.has(hitKey)) {
                 state.radarNotifiedKeys.add(hitKey);
                 if (CONFIG.radar.soundAlert) dom.playBeep(960, 0.18);
-                state.lastActionNote = `RMT! ${nameText} por ${priceInfo.value.toLocaleString('pt-BR')} ${priceInfo.currency}`;
+                state.lastActionNote = `RMT! ${nameText} por ${formatIntBR(priceInfo.value)} ${priceInfo.currency}`;
             }
 
             // Uma tentativa de compra por anúncio (nome+preço+moeda): antes clicava a cada tick de 1,8 s
@@ -118,7 +130,7 @@ const scan = (ctx) => {
                 if (!state.radarNotifiedKeys.has(hitKey)) {
                     state.radarNotifiedKeys.add(hitKey);
                     if (CONFIG.radar.soundAlert) dom.playBeep(960, 0.18);
-                    state.lastActionNote = `RMT Item! ${itemName} por ${priceInfo.value.toLocaleString('pt-BR')} ${priceInfo.currency}`;
+                    state.lastActionNote = `RMT Item! ${itemName} por ${formatIntBR(priceInfo.value)} ${priceInfo.currency}`;
                 }
             }
         }

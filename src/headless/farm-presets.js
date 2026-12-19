@@ -12,6 +12,18 @@
         autoSafariSmart: false, autoMisticoEnter: false, autoOptimizeGear: false,
     };
 
+    const formatIntBR = (value) => {
+        const num = Number(value);
+        if (!Number.isFinite(num)) return '0';
+        try {
+            return num.toLocaleString('pt-BR');
+        } catch {
+            const rounded = Math.round(num);
+            const sign = rounded < 0 ? '-' : '';
+            return sign + String(Math.abs(rounded)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        }
+    };
+
     const preset = (label, config) => Object.freeze({ label, config: Object.freeze({ ...common, ...config }) });
 
     globalThis.nexoFarmPresets = Object.freeze({
@@ -50,7 +62,7 @@
         if (config.caidosEnabled === false) lines.push('Captura automática do Hub pausada.');
         else if (config.ballMaxGoldPerThrow > 0) lines.push(`Limite por bola · ${config.ballMaxGoldPerThrow} gold`);
         if (config.minGoldReserve != null && Number.isFinite(Number(config.minGoldReserve))) {
-            lines.push(`Reserva para reposição · ${Number(config.minGoldReserve).toLocaleString('pt-BR')} gold`);
+            lines.push(`Reserva para reposição · ${formatIntBR(config.minGoldReserve)} gold`);
         }
         if (config.restockEnabled === true) lines.push('Reposição automática ligada.');
         if (config.ensureNativeAutoHeal === true) lines.push('Cura e Revive automáticos ligados.');

@@ -57,9 +57,9 @@ export function pickHeadlessBallForCorpse(corpse, balls = {}, config = {}, playe
         }
     }
 
-    const maxPrice = Number(config.ballMaxGoldPerThrow) || 0;
+    const maxPrice = Number(config?.ballMaxGoldPerThrow) || 0;
     for (const id of order) {
-        const price = Number(ballPrices[id] ?? DEFAULT_BALL_PRICES[id]);
+        const price = Number(ballPrices?.[id] ?? DEFAULT_BALL_PRICES[id]);
         if (!corpse?.shiny && maxPrice > 0 && (!Number.isFinite(price) || price > maxPrice)) continue;
         if (Number(balls?.[id] ?? balls?.[String(id)] ?? 0) > 0) {
             return id;

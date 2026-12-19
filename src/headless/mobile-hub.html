@@ -19,6 +19,7 @@
       --card: #121418;
       --card-2: #181b21;
       --border: #232732;
+      --border-hi: rgba(255, 255, 255, 0.08);
       --text: #f3f4f6;
       --muted: #9ca3af;
       --dim: #6b7280;
@@ -36,6 +37,9 @@
       --radius-sm: 10px;
       --safe-top: env(safe-area-inset-top, 0px);
       --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+      --card-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.05);
     }
 
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -105,6 +109,7 @@
       --card: #ffffff;
       --card-2: #f8fafc;
       --border: #cbd5e1;
+      --border-hi: rgba(15, 23, 42, 0.08);
       --text: #0f172a;
       --muted: #475569;
       --dim: #64748b;
@@ -118,6 +123,7 @@
       --red-soft: rgba(220, 38, 38, 0.12);
       --violet: #7c3aed;
       --violet-soft: rgba(124, 58, 237, 0.12);
+      --card-shadow: 0 4px 16px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.9);
     }
     html[data-theme="claro"] select option {
       background: #ffffff;
@@ -155,9 +161,9 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      min-width: 38px;
-      min-height: 38px;
-      padding: 0 10px;
+      min-width: 44px;
+      min-height: 44px;
+      padding: 0 12px;
       border-radius: 999px;
       border: 1px solid var(--border);
       background: var(--card);
@@ -165,20 +171,25 @@
       font-weight: 700;
       color: var(--text);
       cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
     }
+    .icon-pill:active { transform: scale(0.97); }
     .mode-banner {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      padding: 7px 10px;
+      gap: 10px;
+      padding: 8px 12px;
       border-radius: var(--radius-sm);
       border: 1px solid var(--border);
+      border-top: 2px solid var(--blue);
       background: var(--card);
+      box-shadow: var(--card-shadow);
       font-size: 11px;
     }
     .mode-banner.is-mobile {
-      border-color: rgba(16, 185, 129, 0.4);
+      border-color: rgba(16, 185, 129, 0.45);
+      border-top-color: var(--green);
       background: var(--green-soft);
     }
     .mode-banner-txt {
@@ -188,38 +199,46 @@
       min-width: 0;
     }
     .mode-banner-txt b {
-      font-size: 11.5px;
+      font-size: 12px;
       color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .mode-banner-txt small {
       color: var(--muted);
       font-size: 10.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .subtab-bar {
       display: flex;
       gap: 6px;
       overflow-x: auto;
-      padding-bottom: 2px;
+      padding: 2px 0;
       scrollbar-width: none;
     }
     .subtab-bar::-webkit-scrollbar { display: none; }
     .subtab-btn {
       flex: 1 0 auto;
-      min-height: 36px;
-      padding: 6px 12px;
+      min-height: 44px;
+      padding: 8px 14px;
       border-radius: 999px;
       border: 1px solid var(--border);
       background: var(--card);
       color: var(--muted);
-      font-size: 12px;
+      font-size: 12.5px;
       font-weight: 700;
       cursor: pointer;
       white-space: nowrap;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     }
     .subtab-btn.active {
       background: var(--blue-soft);
       border-color: var(--blue);
       color: var(--text);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
     }
     .subtab-pane {
       display: flex;
@@ -229,14 +248,16 @@
     .theme-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 8px;
+      gap: 10px;
     }
     .theme-card {
+      position: relative;
       display: flex;
       align-items: center;
       gap: 10px;
-      padding: 10px 12px;
-      border-radius: var(--radius-sm);
+      min-height: 58px;
+      padding: 10px 11px;
+      border-radius: 12px;
       border: 1px solid var(--border);
       background: var(--card-2);
       color: var(--text);
@@ -244,17 +265,68 @@
       font-weight: 700;
       cursor: pointer;
       text-align: left;
+      transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
     }
+    .theme-card:active { transform: scale(0.98); }
     .theme-card.active {
       border-color: var(--blue);
       background: var(--blue-soft);
+      box-shadow: 0 0 0 1px var(--blue);
     }
-    .theme-swatch {
-      width: 22px;
-      height: 22px;
-      border-radius: 50%;
-      border: 2px solid var(--border);
+    .theme-preview {
+      width: 38px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      padding: 4px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
       flex-shrink: 0;
+      overflow: hidden;
+    }
+    .theme-preview-bar {
+      height: 4px;
+      width: 100%;
+      border-radius: 999px;
+    }
+    .theme-preview-card {
+      flex: 1;
+      border-radius: 4px;
+      border: 1px solid transparent;
+      padding: 3px;
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+    .theme-preview-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .theme-preview-line {
+      height: 3px;
+      flex: 1;
+      border-radius: 999px;
+    }
+    .theme-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+    }
+    .theme-name {
+      font-size: 12.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .theme-tag {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--muted);
     }
     .limitation-list {
       margin: 0;
@@ -271,6 +343,7 @@
 
     /* Auth / Pairing overlay */
     .auth-screen {
+      min-height: 100vh;
       min-height: 100dvh;
       display: flex;
       align-items: center;
@@ -280,16 +353,19 @@
     }
 
     .auth-card {
+      position: relative;
+      overflow: hidden;
       width: 100%;
       max-width: 400px;
       background: var(--card);
       border: 1px solid var(--border);
+      border-top: 2px solid var(--blue);
       border-radius: 20px;
       padding: 24px 20px;
       display: flex;
       flex-direction: column;
       gap: 16px;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
     }
 
     .auth-brand {
@@ -327,6 +403,7 @@
       border-radius: 12px;
       font-size: 26px;
       font-weight: 800;
+      font-variant-numeric: tabular-nums;
       letter-spacing: 8px;
       text-align: center;
       outline: none;
@@ -348,10 +425,11 @@
 
     /* App Shell */
     .app-shell {
+      min-height: 100vh;
       min-height: 100dvh;
       display: flex;
       flex-direction: column;
-      padding-bottom: calc(74px + var(--safe-bottom));
+      padding-bottom: calc(76px + var(--safe-bottom));
     }
 
     .top-header {
@@ -359,11 +437,14 @@
       top: 0;
       z-index: 30;
       background: var(--bg-elev);
+      background: color-mix(in srgb, var(--bg-elev) 92%, transparent);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
       border-bottom: 1px solid var(--border);
-      padding: calc(10px + var(--safe-top)) 12px 10px;
+      padding: calc(8px + var(--safe-top)) calc(12px + var(--safe-right)) 8px calc(12px + var(--safe-left));
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
     }
 
     .header-row {
@@ -483,7 +564,8 @@
 
     .acc-tab.active {
       border-color: var(--blue);
-      background: rgba(56, 189, 248, 0.1);
+      background: var(--blue-soft);
+      box-shadow: inset 0 2px 0 var(--blue);
     }
 
     .acc-top {
@@ -517,6 +599,7 @@
 
     .acc-sub {
       font-size: 10px;
+      font-variant-numeric: tabular-nums;
       color: var(--muted);
       white-space: nowrap;
       overflow: hidden;
@@ -584,7 +667,7 @@
     .textarea {
       min-height: 92px;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 12px;
+      font-size: 16px;
       resize: vertical;
     }
 
@@ -593,13 +676,14 @@
       width: 100%;
       max-width: 720px;
       margin: 0 auto;
-      padding: 12px;
+      padding: 12px calc(12px + var(--safe-right)) 12px calc(12px + var(--safe-left));
       display: flex;
       flex-direction: column;
       gap: 12px;
     }
 
     .card {
+      position: relative;
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: var(--radius);
@@ -607,6 +691,18 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
+      box-shadow: var(--card-shadow);
+    }
+
+    .card::before {
+      content: '';
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      top: 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--border-hi), transparent);
+      pointer-events: none;
     }
 
     .card-head {
@@ -694,8 +790,10 @@
     .hp-fill {
       height: 100%;
       width: 0%;
-      background: var(--green);
-      transition: width 0.25s ease;
+      background: linear-gradient(90deg, var(--green), color-mix(in srgb, var(--green) 78%, #ffffff));
+      border-radius: 999px;
+      will-change: width;
+      transition: width 0.25s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .badge-row {
@@ -712,6 +810,7 @@
       border-radius: 999px;
       font-size: 11px;
       font-weight: 700;
+      font-variant-numeric: tabular-nums;
       background: var(--card-2);
       border: 1px solid var(--border);
       color: var(--text);
@@ -857,6 +956,7 @@
     .kpi-card {
       background: var(--bg-elev);
       border: 1px solid var(--border);
+      border-top: 2px solid color-mix(in srgb, var(--blue) 45%, var(--border));
       border-radius: 11px;
       padding: 10px 11px;
       display: flex;
@@ -875,10 +975,13 @@
     .kpi-card .val {
       font-size: 18px;
       font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.3px;
     }
 
     .kpi-card .sub {
       font-size: 11px;
+      font-variant-numeric: tabular-nums;
       color: var(--blue);
     }
 
@@ -895,6 +998,7 @@
       align-items: center;
       gap: 8px;
       font-size: 12px;
+      font-variant-numeric: tabular-nums;
     }
 
     .bar-track {
@@ -908,7 +1012,9 @@
     .bar-fill {
       height: 100%;
       background: var(--violet);
-      transition: width 0.25s ease;
+      border-radius: 999px;
+      will-change: width;
+      transition: width 0.25s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .bar-fill.kick { background: var(--green); }
@@ -1109,14 +1215,18 @@
       bottom: 0;
       z-index: 40;
       background: var(--bg-elev);
+      background: color-mix(in srgb, var(--bg-elev) 94%, transparent);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
       border-top: 1px solid var(--border);
-      padding: 6px 8px calc(6px + var(--safe-bottom));
+      padding: 6px calc(8px + var(--safe-right)) calc(6px + var(--safe-bottom)) calc(8px + var(--safe-left));
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 6px;
     }
 
     .nav-btn {
+      position: relative;
       min-height: 48px;
       border: 0;
       border-radius: 12px;
@@ -1130,6 +1240,7 @@
       font-size: 11px;
       font-weight: 700;
       cursor: pointer;
+      transition: color 0.15s ease, background 0.15s ease;
     }
 
     .nav-btn svg {
@@ -1144,8 +1255,63 @@
 
     .nav-btn.active {
       color: var(--blue);
-      background: rgba(56, 189, 248, 0.1);
+      background: var(--blue-soft);
     }
+
+    .nav-btn.active::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 24%;
+      right: 24%;
+      height: 2.5px;
+      border-radius: 0 0 999px 999px;
+      background: var(--blue);
+    }
+
+    /* Compact Density Mode */
+    body.compact .main {
+      padding: 8px calc(10px + var(--safe-right)) 8px calc(10px + var(--safe-left));
+      gap: 8px;
+    }
+    body.compact .card {
+      padding: 10px 11px;
+      gap: 8px;
+    }
+    body.compact .kpi-card {
+      padding: 8px 9px;
+    }
+    body.compact .kpi-card .val {
+      font-size: 16px;
+    }
+    body.compact .intel-box {
+      padding: 7px 9px;
+    }
+    body.compact .switch-row {
+      min-height: 44px;
+      padding: 6px 2px;
+    }
+    body.compact .log-item {
+      padding: 5px 8px;
+      font-size: 11.5px;
+    }
+    .multi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .multi-card {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px;
+      padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; text-align: left;
+      color: var(--text); cursor: pointer; min-height: 44px; font-variant-numeric: tabular-nums;
+    }
+    .multi-card.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+    .multi-card-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 12px; font-weight: 800; }
+    .multi-card-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .filter-pills { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+    .filter-pill {
+      min-height: 36px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--muted); font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap;
+    }
+    .filter-pill.active { background: var(--blue-soft); border-color: var(--blue); color: var(--text); }
+    .progress-track { height: 7px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--accent); transition: width .25s ease; }
 
     /* Toast */
     .toast-host {
@@ -1219,7 +1385,9 @@
         <button id="btnGoCenter" type="button" class="btn">Centro</button>
         <button id="btnClaimAll" type="button" class="btn warn hidden">Resgatar tudo</button>
       </div>
+    </header>
 
+    <main class="main">
       <div id="modeBanner" class="mode-banner">
         <div class="mode-banner-txt">
           <b id="modeBannerTitle">Modo: Controle Remoto (PC)</b>
@@ -1227,9 +1395,6 @@
         </div>
         <button id="btnModeBannerAction" type="button" class="btn sm primary">Assumir no celular</button>
       </div>
-    </header>
-
-    <main class="main">
       <!-- TAB GERAL -->
       <section id="tabGeral" class="tab-pane">
         <div class="subtab-bar" data-parent-tab="geral">
@@ -1288,6 +1453,39 @@
         </div>
 
         <div class="subtab-pane hidden" data-subpane="desempenho">
+          <div id="multiAccCard" class="card">
+            <div class="card-head">
+              <h2 class="card-title">Visão Geral (4 Contas)</h2>
+              <span id="multiTotalBadge" class="badge info">0/4 on</span>
+            </div>
+            <div id="multiTotalsLine" class="muted" style="font-variant-numeric:tabular-nums;">XP/h: 0 · Lucro/h: 0 · Shinies: 0</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <button id="btnStartAll" type="button" class="btn sm success">Iniciar todas</button>
+              <button id="btnPauseAll" type="button" class="btn sm warn">Pausar todas</button>
+            </div>
+            <div id="multiAccGrid" class="multi-grid"></div>
+          </div>
+
+          <div id="collectionProgressCard" class="card">
+            <div class="card-head">
+              <h2 class="card-title">Pokédex &amp; Top Catch</h2>
+              <button id="btnRefreshTopCatch" type="button" class="btn sm">Atualizar</button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              <div style="display:flex;justify-content:space-between;font-size:12px;">
+                <span>Pokédex liberada</span>
+                <b id="dexProgressTxt">0%</b>
+              </div>
+              <div class="progress-track"><div id="dexProgressFill" class="progress-fill" style="width:0%"></div></div>
+              <div style="display:flex;justify-content:space-between;font-size:12px;">
+                <span>Top Catch semanal</span>
+                <b id="tcProgressTxt">0</b>
+              </div>
+              <div class="progress-track"><div id="tcProgressFill" class="progress-fill" style="width:0%"></div></div>
+              <small id="colProgressSub" class="muted">-</small>
+            </div>
+          </div>
+
           <div class="card">
           <div class="card-head">
             <h2 class="card-title">Inteligência de Farm</h2>
@@ -1389,6 +1587,13 @@
             <h2 class="card-title">Últimos Eventos</h2>
             <span id="logCountBadge" class="muted">0</span>
           </div>
+            <div id="logFilterRow" class="filter-pills" role="tablist" aria-label="Filtrar eventos">
+            <button type="button" class="filter-pill active" role="tab" aria-selected="true" data-log-cat="all">Tudo</button>
+            <button type="button" class="filter-pill" role="tab" aria-selected="false" data-log-cat="shiny">Shiny</button>
+            <button type="button" class="filter-pill" role="tab" aria-selected="false" data-log-cat="drop">Drops</button>
+            <button type="button" class="filter-pill" role="tab" aria-selected="false" data-log-cat="live">Lives</button>
+            <button type="button" class="filter-pill" role="tab" aria-selected="false" data-log-cat="error">Erros</button>
+          </div>
           <div id="logList" class="log-list"></div>
           </div>
         </div>
@@ -1469,6 +1674,8 @@
             <button type="button" class="btn" data-quick-action="run-lives">Lives</button>
             <button type="button" class="btn" data-quick-action="sacrifice-run">Sacrifício</button>
             <button type="button" class="btn" data-quick-action="oferenda-run">Oferenda 5/5</button>
+            <button type="button" class="btn" data-quick-action="sniper-scan-now">Escanear Sniper</button>
+            <button type="button" class="btn" data-quick-action="heal-now">Curar Centro</button>
           </div>
           </div>
         </div>
@@ -1493,6 +1700,33 @@
 
         <div class="subtab-pane hidden" data-subpane="avancado">
           <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">Treinador &amp; Auto-Coleção</h2>
+              <button id="btnTrainerStepNow" type="button" class="btn sm primary">Executar passo</button>
+            </div>
+            <div id="trainerAutoSummary" class="muted">Carregando estado do Treinador...</div>
+            <div class="switch-list">
+              <label class="switch-row">
+                <div class="switch-meta"><b>Treinador ativo</b><small>Gerencia Casas, Exp. Share e fila</small></div>
+                <input type="checkbox" id="chkTrainerEnabled" data-auto-toggle="trainerEnabled" />
+              </label>
+              <label class="switch-row">
+                <div class="switch-meta"><b>Auto-treino da Coleção</b><small>Puxa e treina Pokémon travados até o alvo</small></div>
+                <input type="checkbox" id="chkTrainerAutoCol" data-auto-toggle="trainerAutoCollection" />
+              </label>
+              <label class="switch-row">
+                <div class="switch-meta"><b>Usar vagas da equipe</b><small>Rotaciona slots livres no Centro</small></div>
+                <input type="checkbox" id="chkTrainerTeamSlots" data-auto-toggle="trainerUseTeamSlots" />
+              </label>
+            </div>
+            <div class="field"><label for="cfgTrainerAutoTarget">Nível alvo da Auto-Coleção</label>
+              <input type="number" class="input" id="cfgTrainerAutoTarget" data-auto-number="trainerAutoTarget" min="2" max="10000" />
+            </div>
+            <div class="field"><label for="cfgTrainerAutoMinNota">Nota mínima da Auto-Coleção</label>
+              <input type="number" class="input" id="cfgTrainerAutoMinNota" data-auto-number="trainerAutoMinNota" min="0" max="10" step="0.1" />
+            </div>
+          </div>
+          <div class="card">
             <details id="advancedAutomation" open>
             <summary>Treinador, compras e destino dos drops</summary>
             <div class="field"><label for="cfgTrainerTargetLevel">Nível alvo do treino da equipe</label>
@@ -1516,7 +1750,7 @@
             </div>
           </details>
           <details id="mobileSniper">
-            <summary>Sniper do Mercado</summary>
+            <summary>Sniper do Mercado <span id="mobileSniperBadge" class="badge">off</span></summary>
             <div><label for="cfgSniperInterval">Intervalo entre buscas (s)</label>
               <input type="number" class="input" id="cfgSniperInterval" data-auto-number="sniperIntervalSec" min="10" max="300" />
             </div>
@@ -1550,6 +1784,13 @@
         </div>
 
         <div class="subtab-pane" data-subpane="agenda">
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">Torre Eterna</h2>
+              <button id="btnTowerRefresh" type="button" class="btn sm">Atualizar</button>
+            </div>
+            <div id="towerHost" style="display:flex;flex-direction:column;gap:8px;"></div>
+          </div>
           <div class="card">
           <h2 class="card-title">Agenda &amp; Raid</h2>
           <div id="agendaHost" style="display:flex;flex-direction:column;gap:8px;"></div>
@@ -1609,6 +1850,7 @@
             <div style="display:flex;flex-direction:column;gap:8px;">
               <button id="btnModeAssumeMobile" type="button" class="btn success">Assumir todo o farm no celular</button>
               <button id="btnModeReturnPc" type="button" class="btn warn hidden">Devolver farm para o PC</button>
+              <a href="https://github.com/felipegakkeku/nexo-pokebot/issues/new" target="_blank" rel="noopener noreferrer" class="btn">Bugs e sugestões (GitHub)</a>
             </div>
           </div>
 
@@ -1717,6 +1959,19 @@
             <p class="muted" style="margin:0;">Escolha uma paleta de cores para o Nexo PokeBot no celular.</p>
             <div id="themeGrid" class="theme-grid"></div>
           </div>
+          <div class="card">
+            <h2 class="card-title">Densidade da Interface</h2>
+            <label class="switch-row">
+              <span class="switch-lbl">
+                <b>Modo compacto</b>
+                <small>Reduz espaçamento dos cartões para mostrar mais dados na tela</small>
+              </span>
+              <span class="switch">
+                <input id="chkCompactDensity" type="checkbox" />
+                <span class="slider"></span>
+              </span>
+            </label>
+          </div>
         </div>
       </section>
     </main>
@@ -1753,15 +2008,16 @@
       const ACTIVE_ACC_KEY = 'nexo.mobile.activeAccount';
       const ACTIVE_TAB_KEY = 'nexo.mobile.activeTab';
       const THEME_KEY = 'nexo.mobile.theme';
+      const COMPACT_KEY = 'nexo.mobile.compact';
       const SUBTABS_KEY = 'nexo.mobile.subtabs';
 
       const THEMES = [
-        { id: 'nexo', name: 'Nexo Escuro', accent: '#38bdf8', bg: '#050607' },
-        { id: 'esmeralda', name: 'Esmeralda', accent: '#10b981', bg: '#040b08' },
-        { id: 'ametista', name: 'Ametista', accent: '#a855f7', bg: '#08060f' },
-        { id: 'rubi', name: 'Rubi', accent: '#fb7185', bg: '#0d0507' },
-        { id: 'safira', name: 'Safira', accent: '#60a5fa', bg: '#040812' },
-        { id: 'claro', name: 'Claro', accent: '#0284c7', bg: '#f1f5f9' },
+        { id: 'nexo', name: 'Nexo Escuro', tag: 'Padrão', accent: '#38bdf8', bg: '#050607', card: '#121418', border: '#232732' },
+        { id: 'esmeralda', name: 'Esmeralda', tag: 'Floresta', accent: '#10b981', bg: '#040b08', card: '#0e1c16', border: '#1e3a2d' },
+        { id: 'ametista', name: 'Ametista', tag: 'Arcano', accent: '#a855f7', bg: '#08060f', card: '#161126', border: '#2f254f' },
+        { id: 'rubi', name: 'Rubi', tag: 'Carmesim', accent: '#fb7185', bg: '#0d0507', card: '#1d0e13', border: '#421d28' },
+        { id: 'safira', name: 'Safira', tag: 'Abissal', accent: '#60a5fa', bg: '#040812', card: '#0e172d', border: '#223561' },
+        { id: 'claro', name: 'Claro', tag: 'Diurno', accent: '#0284c7', bg: '#f1f5f9', card: '#ffffff', border: '#cbd5e1' },
       ];
       const TAB_SECTION_IDS = { geral: 'tabGeral', automacao: 'tabAutomacao', eventos: 'tabEventos', sync: 'tabSync' };
       const DEFAULT_SUBTABS = { geral: 'hunt', automacao: 'perfis', eventos: 'agenda', sync: 'modo' };
@@ -1818,6 +2074,7 @@
         huntsLoadingAcc: null,
         dismissedAlerts: loadDismissedAlerts(),
         lastSpriteKey: '',
+        lastSnapPayloadSig: '',
         lastSyncAt: 0,
         pollTimer: null,
         pollInFlight: false,
@@ -1888,7 +2145,30 @@
       }
 
       function fmtNum(v) {
-        return Math.round(safeNum(v, 0)).toLocaleString('pt-BR');
+        const n = Math.round(safeNum(v, 0));
+        try {
+          return n.toLocaleString('pt-BR');
+        } catch {
+          return String(n);
+        }
+      }
+
+      function formatAreaLabel(area) {
+        const raw = String(area || '').trim();
+        if (!raw) return '';
+        const low = raw.toLowerCase();
+        const known = { kanto: 'Kanto', johto: 'Johto', hoenn: 'Hoenn', sinnoh: 'Sinnoh', unova: 'Unova', kalos: 'Kalos', alola: 'Alola', galar: 'Galar', paldea: 'Paldea', orre: 'Orre', outland: 'Outland' };
+        return known[low] || raw.replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
+      }
+
+      function formatLogTime(ts) {
+        if (!(ts > 0)) return '';
+        try {
+          return new Date(ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        } catch {
+          const d = new Date(ts);
+          return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+        }
       }
 
       function fmtCompact(v) {
@@ -1999,6 +2279,7 @@
 
       async function bootstrap() {
         applyTheme(safeLsGet(THEME_KEY, 'nexo'), false);
+        applyCompactDensity(safeLsGet(COMPACT_KEY, '0') === '1', false);
         registerServiceWorker();
         buildStaticSwitches();
         renderThemeGrid();
@@ -2120,8 +2401,8 @@
           }
           if (!state.pollInFlight) {
             try {
-              await fetchSnapshotsOnce();
-              renderAll();
+              const changed = await fetchSnapshotsOnce();
+              if (changed) renderAll();
             } catch (e) {
               if (e.status === 401) {
                 if (isLoopbackHost()) {
@@ -2130,8 +2411,8 @@
                     if (local.token) {
                       state.token = local.token;
                       safeLsSet(TOKEN_KEY, local.token);
-                      await fetchSnapshotsOnce();
-                      renderAll();
+                      const changed = await fetchSnapshotsOnce();
+                      if (changed) renderAll();
                     } else {
                       state.token = '';
                       safeLsDel(TOKEN_KEY);
@@ -2171,7 +2452,21 @@
       async function fetchSnapshotsOnce() {
         state.pollInFlight = true;
         try {
-          const data = await api('/api/snapshots');
+          const data = await api('/api/snapshots?lite=1');
+          let payloadSig = '';
+          try {
+            payloadSig = JSON.stringify({
+              accounts: data.accounts || {},
+              accountsSummary: data.accountsSummary || null,
+              role: data.role || '',
+              deviceName: data.deviceName || '',
+              peer: data.peer ?? null,
+            });
+          } catch {
+            payloadSig = '';
+          }
+          const changed = state.syncError || !payloadSig || payloadSig !== state.lastSnapPayloadSig;
+          state.lastSnapPayloadSig = payloadSig;
           state.accounts = data.accounts || {};
           state.accountsSummary = data.accountsSummary || null;
           if (data.role) state.role = data.role;
@@ -2179,6 +2474,7 @@
           if (data.peer !== undefined) state.peer = data.peer;
           state.lastSyncAt = Date.now();
           state.syncError = false;
+          return changed;
         } finally {
           state.pollInFlight = false;
         }
@@ -2258,16 +2554,36 @@
         renderThemeGrid();
       }
 
+      function applyCompactDensity(enabled, persist = true) {
+        const on = Boolean(enabled);
+        document.body.classList.toggle('compact', on);
+        const chk = $('chkCompactDensity');
+        if (chk) chk.checked = on;
+        if (persist) safeLsSet(COMPACT_KEY, on ? '1' : '0');
+      }
+
       function renderThemeGrid() {
         const host = $('themeGrid');
         if (!host) return;
         const cur = document.documentElement.dataset.theme || 'nexo';
-        host.innerHTML = THEMES.map((t) => `
-          <button type="button" class="theme-card${cur === t.id ? ' active' : ''}" data-theme-id="${t.id}">
-            <span class="theme-swatch" style="background:linear-gradient(135deg, ${t.bg} 50%, ${t.accent} 50%);"></span>
-            <span>${escapeHtml(t.name)}</span>
-          </button>
-        `).join('');
+        host.innerHTML = THEMES.map((t) => {
+          const active = cur === t.id;
+          return `
+            <button type="button" class="theme-card${active ? ' active' : ''}" data-theme-id="${t.id}" aria-pressed="${active ? 'true' : 'false'}">
+              <span class="theme-preview" style="background:${t.bg};border-color:${t.border};">
+                <span class="theme-preview-bar" style="background:${t.accent};"></span>
+                <span class="theme-preview-card" style="background:${t.card};border-color:${t.border};">
+                  <span class="theme-preview-dot" style="background:${t.accent};"></span>
+                  <span class="theme-preview-line" style="background:${t.border};"></span>
+                </span>
+              </span>
+              <span class="theme-meta">
+                <span class="theme-name">${escapeHtml(t.name)}</span>
+                <span class="theme-tag">${escapeHtml(t.tag)}</span>
+              </span>
+            </button>
+          `;
+        }).join('');
       }
 
       function loadSubtabs() {
@@ -2289,7 +2605,9 @@
           ? subtab
           : (DEFAULT_SUBTABS[tab] || panes[0].dataset.subpane);
         sec.querySelectorAll('.subtab-btn').forEach((btn) => {
-          btn.classList.toggle('active', btn.dataset.subtab === validSub);
+          const isSel = btn.dataset.subtab === validSub;
+          btn.classList.toggle('active', isSel);
+          btn.setAttribute('aria-selected', String(isSel));
         });
         panes.forEach((pane) => {
           pane.classList.toggle('hidden', pane.dataset.subpane !== validSub);
@@ -2309,7 +2627,9 @@
         $('tabEventos').classList.toggle('hidden', next !== 'eventos');
         $('tabSync').classList.toggle('hidden', next !== 'sync');
         document.querySelectorAll('.nav-btn').forEach((btn) => {
-          btn.classList.toggle('active', btn.dataset.tab === next);
+          const isSel = btn.dataset.tab === next;
+          btn.classList.toggle('active', isSel);
+          btn.setAttribute('aria-current', isSel ? 'page' : 'false');
         });
         if (state.dirtyTabs.has(next)) {
           renderTab(next, getActiveSnapshot());
@@ -2368,12 +2688,16 @@
         });
 
         $('btnManualRefresh').addEventListener('click', async () => {
+          const btn = $('btnManualRefresh');
+          if (btn) { btn.setAttribute('aria-busy', 'true'); btn.style.opacity = '0.6'; }
           try {
             await fetchSnapshotsOnce();
             renderAll();
             showToast('Dados atualizados.', 'ok');
           } catch (e) {
             showToast(e.message || 'Falha ao atualizar.', 'error');
+          } finally {
+            if (btn) { btn.removeAttribute('aria-busy'); btn.style.opacity = ''; }
           }
         });
 
@@ -2406,13 +2730,35 @@
           applyTheme(btn.dataset.themeId);
           if (t) showToast(`Tema: ${t.name}`);
         });
+        $('chkCompactDensity')?.addEventListener('change', (ev) => {
+          applyCompactDensity(ev.target.checked);
+        });
         $('btnModeBannerAction')?.addEventListener('click', () => {
           selectTab('sync');
           selectSubtab('sync', 'modo');
         });
         $('btnModeAssumeMobile')?.addEventListener('click', async () => {
+          const btn = $('btnModeAssumeMobile');
           const bridge = globalThis.NexoAndroid;
           if (bridge && typeof bridge.hasLocalRuntime === 'function' && bridge.hasLocalRuntime()) {
+            if (btn) btn.disabled = true;
+            let pausedAccounts = [];
+            const rollbackPausedPcAccounts = async (pausedList) => {
+              if (!Array.isArray(pausedList) || !pausedList.length) return;
+              for (const acc of pausedList) {
+                const num = Number(acc);
+                if (!Number.isFinite(num) || num <= 0) continue;
+                try {
+                  await api('/api/action', {
+                    method: 'POST',
+                    body: { account: num, action: 'reconnect', payload: {} },
+                    allowFailed: true,
+                  });
+                } catch {
+                  // Best-effort rollback on PC
+                }
+              }
+            };
             try {
               if (state.role === 'pc' && typeof bridge.saveHandoffForLocalFarm === 'function') {
                 showToast('Transferindo contas do PC para o celular...');
@@ -2420,17 +2766,21 @@
                   method: 'POST',
                   body: { pauseSource: true, accounts: [1, 2, 3, 4] },
                 });
+                pausedAccounts = Array.isArray(exported?.pausedAccounts)
+                  ? exported.pausedAccounts
+                  : (Array.isArray(exported?.accounts) ? exported.accounts : []);
                 const saved = bridge.saveHandoffForLocalFarm(JSON.stringify({
                   url: location.origin,
                   token: state.token || '',
                   bundle: exported.bundle || exported,
                 }));
                 if (!saved) {
+                  await rollbackPausedPcAccounts(pausedAccounts);
                   showToast('Não foi possível salvar o pacote local no celular.', 'error');
                   return;
                 }
               }
-              bridge.startLocalFarm();
+              if (typeof bridge.startLocalFarm === 'function') bridge.startLocalFarm();
               showToast('Iniciando motor local no celular...');
               let ready = false;
               for (let i = 0; i < 40; i++) {
@@ -2443,10 +2793,22 @@
               if (ready && typeof bridge.openLocalHub === 'function') {
                 bridge.openLocalHub();
               } else {
-                showToast('Motor local demorou para responder. Tente novamente em instantes.', 'warn');
+                await rollbackPausedPcAccounts(pausedAccounts);
+                const localErr = typeof bridge.getLastLocalFarmError === 'function'
+                  ? String(bridge.getLastLocalFarmError() || '').trim()
+                  : '';
+                const msg = localErr
+                  ? `Motor local falhou: ${localErr.slice(0, 140)}`
+                  : 'Motor local demorou para responder. Tente novamente em instantes.';
+                showToast(msg, localErr ? 'error' : 'warn');
               }
             } catch (e) {
+              if (pausedAccounts.length > 0) {
+                await rollbackPausedPcAccounts(pausedAccounts);
+              }
               showToast(e?.message || 'Falha ao assumir o farm no celular.', 'error');
+            } finally {
+              if (btn) btn.disabled = false;
             }
             return;
           }
@@ -2458,6 +2820,66 @@
             showToast('Use Sincronizar / Backup Offline para assumir no celular.');
           }
         });
+        $('btnStartAll')?.addEventListener('click', async () => {
+          const btn = $('btnStartAll');
+          if (btn) btn.disabled = true;
+          try {
+            const res = await api('/api/actions/bulk', { method: 'POST', body: { action: 'start-all' }, allowFailed: true });
+            showToast(res?.ok ? `Iniciadas: ${(res.started || []).length} conta(s)` : (res?.error || 'Falha ao iniciar contas'), res?.ok ? 'ok' : 'warn');
+            await fetchSnapshotsOnce();
+            renderAll();
+          } catch (e) {
+            showToast(e?.message || 'Falha ao iniciar contas.', 'error');
+          } finally {
+            if (btn) btn.disabled = false;
+          }
+        });
+        $('btnPauseAll')?.addEventListener('click', async () => {
+          const btn = $('btnPauseAll');
+          if (btn) btn.disabled = true;
+          try {
+            const res = await api('/api/actions/bulk', { method: 'POST', body: { action: 'pause-all' }, allowFailed: true });
+            showToast(res?.ok ? `Pausadas: ${(res.paused || []).length} conta(s)` : (res?.error || 'Falha ao pausar contas'), res?.ok ? 'ok' : 'warn');
+            await fetchSnapshotsOnce();
+            renderAll();
+          } catch (e) {
+            showToast(e?.message || 'Falha ao pausar contas.', 'error');
+          } finally {
+            if (btn) btn.disabled = false;
+          }
+        });
+        $('btnRefreshTopCatch')?.addEventListener('click', () => {
+          void sendAction('refresh-topcatch', {}, 'Top Catch atualizado!');
+        });
+        $('btnTrainerStepNow')?.addEventListener('click', () => {
+          void sendAction('trainer-step-now', {}, 'Passo do Treinador executado!');
+        });
+        $('btnTowerRefresh')?.addEventListener('click', () => {
+          void sendAction('tower-info', {}, 'Torre atualizada!');
+        });
+        $('towerHost')?.addEventListener('click', (ev) => {
+          const btn = ev.target.closest('[data-tower-act]');
+          if (!btn) return;
+          const act = btn.dataset.towerAct;
+          void sendAction(act, {}, act === 'tower-enter' ? 'Entrada na Torre enviada!' : 'Saída da Torre enviada!');
+        });
+        $('logFilterRow')?.addEventListener('click', (ev) => {
+          const pill = ev.target.closest('[data-log-cat]');
+          if (!pill) return;
+          state.logCategory = pill.dataset.logCat || 'all';
+          document.querySelectorAll('#logFilterRow .filter-pill').forEach((p) => {
+            const isSel = p === pill;
+            p.classList.toggle('active', isSel);
+            p.setAttribute('aria-selected', String(isSel));
+          });
+          renderGeralTab(getActiveSnapshot());
+        });
+        for (const inp of document.querySelectorAll('[data-auto-toggle]')) {
+          inp.addEventListener('change', () => {
+            const key = inp.dataset.autoToggle;
+            void sendAction('set-config', { config: { [key]: Boolean(inp.checked) } }, 'Configuração salva');
+          });
+        }
         $('btnModeReturnPc')?.addEventListener('click', async () => {
           selectTab('sync');
           selectSubtab('sync', 'sincronizar');
@@ -3122,12 +3544,16 @@
         const currentSlug = snap?.trainer?.huntSlug || '';
 
         if (document.activeElement === sel) return;
+        const listSig = JSON.stringify([state.activeAccount, currentSlug, query, filtered.length, filtered[0]?.slug || '', filtered[filtered.length - 1]?.slug || '']);
+        if (listSig === sel.dataset.sig) return;
+        sel.dataset.sig = listSig;
         if (filtered.length === 0) {
           sel.replaceChildren(new Option(hunts.length ? 'Nenhuma hunt corresponde ao filtro' : 'Carregando hunts...', ''));
           return;
         }
         sel.replaceChildren(...filtered.map((h) => {
-          const areaTxt = h.area ? ` [${h.area}]` : '';
+          const areaLabel = formatAreaLabel(h.area);
+          const areaTxt = areaLabel ? ` [${areaLabel}]` : '';
           const lvTxt = h.nivel != null ? ` Nv ${fmtNum(h.nivel)}` : '';
           return new Option(`${h.nome || h.slug}${lvTxt}${areaTxt}`, h.slug);
         }));
@@ -3319,17 +3745,24 @@
         const slots = Array.isArray(inc?.slots) && inc.slots.length > 0
           ? inc.slots
           : Array.from({ length: totalSlots }, (_, i) => ({ slot: i, occupied: false, ready: false }));
-        $('incSlotsGrid').innerHTML = slots.map((sl) => {
-          if (!sl.occupied) {
-            return `<div class="inc-slot"><span>Slot ${safeNum(sl.slot, 0) + 1}</span><span class="muted">Livre</span></div>`;
+        const incEl = $('incSlotsGrid');
+        if (incEl) {
+          const incSig = JSON.stringify([state.activeAccount, slots.map((sl) => [sl.slot, sl.occupied, sl.ovo, sl.ready, sl.finishesAt, Math.floor(safeNum(sl.remainingMs, 0) / 1000)])]);
+          if (incSig !== incEl.dataset.sig) {
+            incEl.dataset.sig = incSig;
+            incEl.innerHTML = slots.map((sl) => {
+              if (!sl.occupied) {
+                return `<div class="inc-slot"><span>Slot ${safeNum(sl.slot, 0) + 1}</span><span class="muted">Livre</span></div>`;
+              }
+              const lbl = /70094|shiny/i.test(String(sl.ovo)) ? 'Ovo Shiny'
+                : /70093|p4/i.test(String(sl.ovo)) ? 'Ovo P4'
+                : /70092|p3/i.test(String(sl.ovo)) ? 'Ovo P3'
+                : /70091|p2/i.test(String(sl.ovo)) ? 'Ovo P2' : 'Chocando';
+              const rem = sl.ready ? 'Pronto!' : (sl.finishesAt ? fmtCountdown(sl.finishesAt) : fmtRemainingMs(sl.remainingMs));
+              return `<div class="inc-slot${sl.ready ? ' ready' : ''}"><b>${escapeHtml(lbl)}</b><span>${escapeHtml(rem)}</span></div>`;
+            }).join('');
           }
-          const lbl = /70094|shiny/i.test(String(sl.ovo)) ? 'Ovo Shiny'
-            : /70093|p4/i.test(String(sl.ovo)) ? 'Ovo P4'
-            : /70092|p3/i.test(String(sl.ovo)) ? 'Ovo P3'
-            : /70091|p2/i.test(String(sl.ovo)) ? 'Ovo P2' : 'Chocando';
-          const rem = sl.ready ? 'Pronto!' : (sl.finishesAt ? fmtCountdown(sl.finishesAt) : fmtRemainingMs(sl.remainingMs));
-          return `<div class="inc-slot${sl.ready ? ' ready' : ''}"><b>${escapeHtml(lbl)}</b><span>${escapeHtml(rem)}</span></div>`;
-        }).join('');
+        }
         $('incBagLine').textContent = `Ovos na mochila: Shiny ${fmtNum(bagEggs.shiny)} | P4 ${fmtNum(bagEggs.p4)} | P3 ${fmtNum(bagEggs.p3)} | P2 ${fmtNum(bagEggs.p2)}`;
         const totalBag = safeNum(bagEggs.shiny) + safeNum(bagEggs.p4) + safeNum(bagEggs.p3) + safeNum(bagEggs.p2);
         $('btnIncubatorRun').disabled = totalBag === 0 && safeNum(inc?.readyCount, 0) === 0;
@@ -3379,29 +3812,98 @@
           ['KK Cap', ab.kick?.captura, true],
           ['KK Shiny', ab.kick?.shiny, true],
         ];
-        $('livesBars').innerHTML = liveBars.map(([label, mins, isKick]) => {
-          const m = Math.max(0, safeNum(mins, 0));
-          const pct = Math.min(100, Math.round((m / targetMins) * 100));
-          return `
-            <div class="live-bar-row">
-              <span class="muted">${escapeHtml(label)}</span>
-              <div class="bar-track"><div class="bar-fill${isKick ? ' kick' : ''}" style="width:${pct}%"></div></div>
-              <span style="text-align:right;font-size:11px;font-weight:700;">${escapeHtml(fmtBonusMins(m))}</span>
-            </div>
-          `;
-        }).join('');
+        const livesEl = $('livesBars');
+        if (livesEl) {
+          const livesSig = JSON.stringify([state.activeAccount, targetMins, liveBars.map(([l, m]) => [l, Math.floor(safeNum(m, 0))])]);
+          if (livesSig !== livesEl.dataset.sig) {
+            livesEl.dataset.sig = livesSig;
+            livesEl.innerHTML = liveBars.map(([label, mins, isKick]) => {
+              const m = Math.max(0, safeNum(mins, 0));
+              const pct = Math.min(100, Math.round((m / targetMins) * 100));
+              return `
+                <div class="live-bar-row">
+                  <span class="muted">${escapeHtml(label)}</span>
+                  <div class="bar-track"><div class="bar-fill${isKick ? ' kick' : ''}" style="width:${pct}%"></div></div>
+                  <span style="text-align:right;font-size:11px;font-weight:700;">${escapeHtml(fmtBonusMins(m))}</span>
+                </div>
+              `;
+            }).join('');
+          }
+        }
 
-        // Logs (last 15)
-        const logs = Array.isArray(snap?.logs) ? snap.logs.slice(-15).reverse() : [];
-        $('logCountBadge').textContent = String(logs.length);
-        $('logList').innerHTML = logs.length
-          ? logs.map((l) => {
-            const ts = safeNum(l.lastTs || l.ts, 0);
-            const time = ts > 0 ? new Date(ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
-            const rep = safeNum(l.repeat, 1) > 1 ? ` (x${fmtNum(l.repeat)})` : '';
-            return `<div class="log-item ${escapeHtml(l.kind || 'info')}">[${escapeHtml(time)}] ${escapeHtml(l.text)}${escapeHtml(rep)}</div>`;
-          }).join('')
-          : '<div class="muted">Nenhum evento registrado ainda.</div>';
+        // Multi-Conta Overview
+        const summary = Array.isArray(state.accountsSummary) ? state.accountsSummary : [];
+        let totalXpH = 0, totalGoldH = 0, totalShinies = 0, onlineCount = 0;
+        for (const item of summary) {
+          if (item.status === 'connected' || item.status === 'bridge') onlineCount += 1;
+          totalXpH += safeNum(item.xpPerHour, 0);
+          totalGoldH += safeNum(item.profitPerHour, 0);
+          totalShinies += safeNum(item.shiniesSession, 0);
+        }
+        if ($('multiTotalBadge')) $('multiTotalBadge').textContent = `${onlineCount}/${summary.length || 4} on`;
+        if ($('multiTotalsLine')) $('multiTotalsLine').textContent = `XP/h: ${fmtCompact(totalXpH)} · Lucro/h: ${fmtCompact(totalGoldH)} · Shinies: ${fmtNum(totalShinies)}`;
+        const multiGrid = $('multiAccGrid');
+        if (multiGrid) {
+          const multiSig = JSON.stringify([state.activeAccount, summary.map((x) => [x.account, x.status, x.nick, x.huntName, x.xpPerHour, x.profitPerHour])]);
+          if (multiSig !== multiGrid.dataset.sig) {
+            multiGrid.dataset.sig = multiSig;
+            multiGrid.replaceChildren(...summary.map((item) => {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              const isAccActive = String(item.account) === String(state.activeAccount);
+              btn.className = `multi-card${isAccActive ? ' active' : ''}`;
+              btn.setAttribute('aria-pressed', String(isAccActive));
+              btn.setAttribute('aria-label', `Selecionar Conta ${item.account}`);
+              btn.onclick = () => selectAccount(item.account);
+              const stLabel = statusLabel(item.status);
+              btn.innerHTML = `<div class="multi-card-top"><span>C${item.account} · ${escapeHtml(item.nick || '-')}</span><span class="badge ${item.status === 'connected' || item.status === 'bridge' ? 'good' : ''}">${escapeHtml(stLabel)}</span></div><div class="multi-card-sub">${escapeHtml(item.huntName || 'Sem hunt')} · ${fmtCompact(item.xpPerHour)}/h</div>`;
+              return btn;
+            }));
+          }
+        }
+
+        // Pokedex & Top Catch progress
+        const dexPct = Math.max(0, Math.min(100, Math.round(safeNum(col?.pokedex?.pct, 0))));
+        const tcCount = safeNum(col?.topCatch?.count, 0);
+        const tcPct = Math.max(0, Math.min(100, Math.round(safeNum(col?.topCatch?.pct, 0))));
+        if ($('dexProgressTxt')) $('dexProgressTxt').textContent = `${dexPct}% (${fmtNum(col?.pokedex?.unlockedCaptured ?? col?.pokedex?.captured ?? 0)}/${fmtNum(col?.pokedex?.unlockedTotal ?? col?.pokedex?.total ?? 0)})`;
+        if ($('dexProgressFill')) $('dexProgressFill').style.width = `${dexPct}%`;
+        if ($('tcProgressTxt')) $('tcProgressTxt').textContent = `${fmtNum(tcCount)} (${tcPct}%)`;
+        if ($('tcProgressFill')) $('tcProgressFill').style.width = `${tcPct}%`;
+        if ($('colProgressSub')) $('colProgressSub').textContent = col?.statusText || `Modo: ${col?.mode || 'off'}`;
+
+        // Logs (last 15 with category filter)
+        const rawLogs = Array.isArray(snap?.logs) ? snap.logs : [];
+        const cat = state.logCategory || 'all';
+        const filteredLogs = cat === 'all'
+          ? rawLogs
+          : rawLogs.filter((l) => {
+            const k = String(l.kind || '').toLowerCase();
+            const c = String(l.category || '').toLowerCase();
+            const txt = String(l.text || '').toLowerCase();
+            if (cat === 'shiny') return c === 'shiny' || txt.includes('shiny');
+            if (cat === 'drop') return c === 'drops' || c === 'drop' || txt.includes('drop') || txt.includes('captur');
+            if (cat === 'live') return c === 'live' || txt.includes('twitch') || txt.includes('kick');
+            if (cat === 'error') return k === 'error' || k === 'warn';
+            return true;
+          });
+        const logs = filteredLogs.slice(-15).reverse();
+        if ($('logCountBadge')) $('logCountBadge').textContent = String(logs.length);
+        const logListEl = $('logList');
+        if (logListEl) {
+          const logSig = JSON.stringify([state.activeAccount, cat, logs.map((l) => [l.ts, l.lastTs, l.repeat, l.text])]);
+          if (logSig !== logListEl.dataset.sig) {
+            logListEl.dataset.sig = logSig;
+            logListEl.innerHTML = logs.length
+              ? logs.map((l) => {
+                const ts = safeNum(l.lastTs || l.ts, 0);
+                const time = formatLogTime(ts);
+                const rep = safeNum(l.repeat, 1) > 1 ? ` (x${fmtNum(l.repeat)})` : '';
+                return `<div class="log-item ${escapeHtml(l.kind || 'info')}">[${escapeHtml(time)}] ${escapeHtml(l.text)}${escapeHtml(rep)}</div>`;
+              }).join('')
+              : '<div class="muted">Nenhum evento nesta categoria.</div>';
+          }
+        }
       }
 
       async function previewFarmPreset(preset) {
@@ -3490,7 +3992,24 @@
         if (document.activeElement !== dropRestSel) {
           dropRestSel.value = cfg.dropRest === 'sacrificar' ? 'sacrifice' : (cfg.dropRest || 'deixar');
         }
+        for (const inp of document.querySelectorAll('[data-auto-toggle]')) {
+          const key = inp.dataset.autoToggle;
+          if (document.activeElement !== inp) inp.checked = Boolean(cfg[key]);
+        }
+        const xpt = snap?.xpTrainer || {};
+        const trSummaryEl = $('trainerAutoSummary');
+        if (trSummaryEl) {
+          const qCount = Array.isArray(xpt.queue) ? xpt.queue.length : 0;
+          const housesUsed = Array.isArray(xpt.houses) ? xpt.houses.filter((h) => h.occupied).length : 0;
+          trSummaryEl.textContent = `Fila: ${fmtNum(qCount)} · Casas ocupadas: ${fmtNum(housesUsed)} · Auto-Coleção: ${cfg.trainerAutoCollection ? `ON (alvo Nv ${fmtNum(cfg.trainerAutoTarget || 200)})` : 'OFF'}`;
+        }
         const rules = snap?.sniper?.rules || [];
+        const sniperBadge = $('mobileSniperBadge');
+        if (sniperBadge) {
+          const activeRules = rules.filter((r) => r && r.enabled !== false).length;
+          sniperBadge.className = `badge ${cfg.sniperEnabled ? 'good' : ''}`;
+          sniperBadge.textContent = cfg.sniperEnabled ? `ON · ${activeRules}` : `OFF · ${rules.length}`;
+        }
         const list = $('mobileSniperRules');
         const sig = JSON.stringify([state.activeAccount, rules.map(({ id, itemName, speciesName, currency, enabled, maxPrice, maxQty, boughtQty }) =>
           [id, itemName, speciesName, currency, enabled, maxPrice, maxQty, boughtQty])]);
@@ -3530,7 +4049,11 @@
         const cpEnrolled = Boolean(cp.enrolled ?? cp.inscrito);
         const raidMembers = Array.isArray(raidDetail.suggestedTeam?.members) ? raidDetail.suggestedTeam.members : [];
 
-        $('agendaHost').innerHTML = `
+        const agendaEl = $('agendaHost');
+        const agendaSig = JSON.stringify([state.activeAccount, rEnrolled, swEnrolled, cpEnrolled, r.closesAt || r.startsAt, sw.closesAt || sw.startsAt, cp.closesAt || cp.startsAt, raidMembers.length]);
+        if (agendaEl && agendaSig !== agendaEl.dataset.sig) {
+          agendaEl.dataset.sig = agendaSig;
+          agendaEl.innerHTML = `
           <div class="event-row">
             <div class="event-info">
               <b>Raid (${escapeHtml(r.dayLabel || 'Segunda 16h')})</b>
@@ -3560,6 +4083,7 @@
             <button type="button" class="btn sm ${cpEnrolled ? '' : 'primary'}" data-ev-action="camp-enroll" ${cpEnrolled ? 'disabled' : ''}>${cpEnrolled ? 'Inscrito' : 'Inscrever'}</button>
           </div>
         `;
+        }
 
         // Safari & Mistico
         const safari = gi.safari || {};
@@ -3567,31 +4091,40 @@
         const batch = Math.max(6, Math.floor(safeNum(batchObj ? batchObj.ticketsToUse : safari.optimalBatch, 6)));
         const tickets = safeNum(safari.tickets, 0);
         const sfActive = fmtCountdown(safari.activeUntil);
-        $('safariHost').innerHTML = `
-          <div class="event-row">
-            <div class="event-info">
-              <b>Safari (${fmtNum(tickets)} tickets)</b>
-              <span class="muted">Lote 6x: ${fmtNum(batch)} · Shiny ${fmtDec(safari.multShiny || 3.04, 2)}x${sfActive ? ` · ativo (${sfActive})` : ''}</span>
+        const safariEl = $('safariHost');
+        const safariSig = JSON.stringify([state.activeAccount, tickets, batch, safari.multShiny, sfActive]);
+        if (safariEl && safariSig !== safariEl.dataset.sig) {
+          safariEl.dataset.sig = safariSig;
+          safariEl.innerHTML = `
+            <div class="event-row">
+              <div class="event-info">
+                <b>Safari (${fmtNum(tickets)} tickets)</b>
+                <span class="muted">Lote 6x: ${fmtNum(batch)} · Shiny ${fmtDec(safari.multShiny || 3.04, 2)}x${sfActive ? ` · ativo (${sfActive})` : ''}</span>
+              </div>
+              <button type="button" class="btn sm primary" data-safari-batch="${batch}" ${tickets < 6 ? 'disabled' : ''}>Entrar ${batch}x</button>
             </div>
-            <button type="button" class="btn sm primary" data-safari-batch="${batch}" ${tickets < 6 ? 'disabled' : ''}>Entrar ${batch}x</button>
-          </div>
-          <div class="event-row">
-            <div class="event-info">
-              <b>Místico</b>
-              <span class="muted">Entrada rápida para eventos do Místico</span>
+            <div class="event-row">
+              <div class="event-info">
+                <b>Místico</b>
+                <span class="muted">Entrada rápida para eventos do Místico</span>
+              </div>
+              <button type="button" class="btn sm violet" data-mistico-enter="1">Entrar Místico</button>
             </div>
-            <button type="button" class="btn sm violet" data-mistico-enter="1">Entrar Místico</button>
-          </div>
-        `;
+          `;
+        }
 
         // Bosses do dia
         const bossRot = gi.bossRotation || {};
         const regions = Array.isArray(bossRot.regions) ? bossRot.regions : [];
         $('bossRotMeta').textContent = `${bossRot.dayKey || '-'}${bossRot.nextAt ? ` · vira em ${fmtCountdown(bossRot.nextAt)}` : ''}`;
-        if (!regions.length) {
-          $('bossHost').innerHTML = '<div class="muted">Conecte a conta para carregar os bosses de hoje.</div>';
-        } else {
-          $('bossHost').innerHTML = regions.map((reg) => {
+        const bossEl = $('bossHost');
+        const bossSig = JSON.stringify([state.activeAccount, bossRot.dayKey, regions.map((reg) => [reg.region || reg.regiao, reg.auto, (reg.bosses || []).length])]);
+        if (bossEl && bossSig !== bossEl.dataset.sig) {
+          bossEl.dataset.sig = bossSig;
+          if (!regions.length) {
+            bossEl.innerHTML = '<div class="muted">Conecte a conta para carregar os bosses de hoje.</div>';
+          } else {
+            bossEl.innerHTML = regions.map((reg) => {
             const regName = reg.nome || reg.regiao || reg.region || '?';
             const regKey = String(reg.region || reg.regiao || regName).toLowerCase();
             const ch = reg.chances || null;
@@ -3631,6 +4164,7 @@
               </div>
             `;
           }).join('');
+          }
         }
 
         // Ginasios
@@ -3659,8 +4193,32 @@
             </div>
           `).join('')
           : '<div class="muted">Nenhum pódio ativo no momento.</div>';
+        const tw = snap?.tower || gi.tower || {};
+        const towerEl = $('towerHost');
+        if (towerEl) {
+          const twSig = JSON.stringify([state.activeAccount, tw.inTower, tw.floor, tw.target, tw.remaining, tw.tokens, tw.usedToday]);
+          if (twSig !== towerEl.dataset.sig) {
+            towerEl.dataset.sig = twSig;
+            towerEl.innerHTML = `
+              <div class="badge-row">
+                <span class="badge ${tw.inTower ? 'good' : ''}">${tw.inTower ? `Na Torre (Andar ${fmtNum(tw.floor)})` : 'Fora da Torre'}</span>
+                <span class="badge info">Tickets: ${fmtNum(tw.tokens)}</span>
+                <span class="badge">Restantes hoje: ${fmtNum(tw.remaining)}</span>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <button type="button" class="btn sm success" data-tower-act="tower-enter" ${tw.inTower ? 'disabled' : ''}>Entrar na Torre</button>
+                <button type="button" class="btn sm warn" data-tower-act="tower-leave" ${!tw.inTower ? 'disabled' : ''}>Sair da Torre</button>
+              </div>
+            `;
+          }
+        }
         const curSelGym = $('gymTypeSelect')?.value || (gyms.recommendedType ? String(gyms.recommendedType).toLowerCase() : 'normal');
-        $('gymHost').innerHTML = `
+        const gymEl = $('gymHost');
+        const gymFocused = document.activeElement?.id === 'gymTypeSelect';
+        const gymSig = JSON.stringify([state.activeAccount, gyms.activeBuffPct, gyms.cooldownReady, gyms.recommendedType, podiums.length]);
+        if (gymEl && !gymFocused && gymSig !== gymEl.dataset.sig) {
+          gymEl.dataset.sig = gymSig;
+          gymEl.innerHTML = `
           <div class="badge-row">
             <span class="badge good">Buff ativo: +${fmtNum(gyms.activeBuffPct)}%</span>
             <span class="badge ${gyms.cooldownReady ? 'good' : 'warn'}">${gyms.cooldownReady ? 'Pronto!' : (cdLeft ? `Cooldown: ${cdLeft}` : 'Aguardando')}</span>
@@ -3672,31 +4230,35 @@
               ${GYM_TYPES.map((t) => `<option value="${t}"${t === curSelGym ? ' selected' : ''}>Ginásio: ${t}</option>`).join('')}
             </select>
             <button id="btnGymCustomChallenge" type="button" class="btn primary">Desafiar</button>
-          </div>
-        `;
-
+          </div>`;
+        }
         // Montar Time PvP
         const tb = gi.teamBuilder || null;
         const applyBtn = $('btnApplyPvpTeam');
-        if (!tb) {
-          applyBtn.disabled = true;
-          $('pvpTeamHost').innerHTML = '<div class="muted">Conecte a conta para calcular os slots do Time PvP.</div>';
-        } else {
-          const canApply = Array.isArray(tb.suggestedFormation?.pokemonIds) && tb.suggestedFormation.pokemonIds.length > 0;
-          applyBtn.disabled = !canApply;
-          const slotsHtml = (tb.slots || []).map((s) => `
-            <div class="event-row">
-              <div class="event-info">
-                <b>#${fmtNum(s.slot)} ${escapeHtml(s.name)}</b>
-                <span class="muted">${escapeHtml(s.reason || '')}</span>
+        const pvpEl = $('pvpTeamHost');
+        const pvpSig = JSON.stringify([state.activeAccount, tb?.readyCount, tb?.summaryText, (tb?.slots || []).map((s) => [s.slot, s.name, s.ready])]);
+        if (pvpEl && pvpSig !== pvpEl.dataset.sig) {
+          pvpEl.dataset.sig = pvpSig;
+          if (!tb) {
+            applyBtn.disabled = true;
+            pvpEl.innerHTML = '<div class="muted">Conecte a conta para calcular os slots do Time PvP.</div>';
+          } else {
+            const canApply = Array.isArray(tb.suggestedFormation?.pokemonIds) && tb.suggestedFormation.pokemonIds.length > 0;
+            applyBtn.disabled = !canApply;
+            const slotsHtml = (tb.slots || []).map((s) => `
+              <div class="event-row">
+                <div class="event-info">
+                  <b>#${fmtNum(s.slot)} ${escapeHtml(s.name)}</b>
+                  <span class="muted">${escapeHtml(s.reason || '')}</span>
+                </div>
+                <span class="badge ${s.ready ? 'good' : 'warn'}">${s.ready ? 'Pronto' : escapeHtml(s.huntName || 'Pendente')}</span>
               </div>
-              <span class="badge ${s.ready ? 'good' : 'warn'}">${s.ready ? 'Pronto' : escapeHtml(s.huntName || 'Pendente')}</span>
-            </div>
-          `).join('');
-          $('pvpTeamHost').innerHTML = `
-            <div class="muted">${escapeHtml(tb.summaryText || `Prontos: ${fmtNum(tb.readyCount)}/5`)}</div>
-            ${slotsHtml}
-          `;
+            `).join('');
+            pvpEl.innerHTML = `
+              <div class="muted">${escapeHtml(tb.summaryText || `Prontos: ${fmtNum(tb.readyCount)}/5`)}</div>
+              ${slotsHtml}
+            `;
+          }
         }
       }
 
@@ -3721,7 +4283,9 @@
         }
       }
 
-      void bootstrap();
+      bootstrap().catch((e) => {
+        try { showToast(e?.message || 'Erro ao inicializar'); } catch {}
+      });
     })();
   </script>
 </body>

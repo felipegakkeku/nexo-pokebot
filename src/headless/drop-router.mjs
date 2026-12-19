@@ -5,12 +5,13 @@
 // Taxas e diária do anúncio seguem o jogo (shared/taxa-mercado.mjs e o diálogo de dias do mercado).
 import { isProtectedSpecial, motivosEspecial, taxaOrbDaVenda, liquidoVenda, selectOferendaBatches } from './pvp-meta.mjs';
 import { AUTO_COLLECTION_NOTA_DEFAULT } from './auto-collection.mjs';
+import { formatIntBR } from './format-br.mjs';
 
 export const TAXA_GOLD_PADRAO = 0.15;
 export const DIARIA_PADRAO = 100_000;
 export const PRECO_MIN_GOLD = Math.ceil(1 / (1 - TAXA_GOLD_PADRAO));
 const CONFIANCA = { baixa: 0, media: 1, alta: 2 };
-const fmt = (n) => Number(n || 0).toLocaleString('pt-BR');
+const fmt = (n) => formatIntBR(n);
 
 export const DROP_DEFAULTS = Object.freeze({
     dropRouteEnabled: false,
@@ -109,12 +110,16 @@ export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
     const r = rules || marketRulesOf(null);
     if (!row) return { action: 'deixar', reason: 'Sem dados.' };
     const specialReasons = getSpecialBlockReasons(row);
-    if (specialReasons.some((reason) => ['shiny', 'lendario', 'p5', 'mega'].includes(reason))) {
+    const pot = Number(row?.potencia ?? row?.pokemon?.potencia);
+    if (specialReasons.some((reason) => ['shiny', 'lendario', 'p5', 'mega'].includes(reason)) || (Number.isFinite(pot) && pot >= 4)) {
+        const reasons = Number.isFinite(pot) && pot >= 4 && !specialReasons.includes('p5') && !specialReasons.includes('p4')
+            ? [...specialReasons, `p${Math.floor(pot)}`]
+            : specialReasons;
         return {
             action: 'guardar',
             protectedSpecial: true,
-            motivosEspecial: specialReasons,
-            reason: `Especial protegido (${specialReasons.join(', ')}): vai para a coleção.`,
+            motivosEspecial: reasons,
+            reason: `Especial protegido (${reasons.join(', ')}): vai para a coleção.`,
         };
     }
     const depot = Math.max(0, Number.isFinite(Number(row.depot)) ? Number(row.depot) : 0);
@@ -134,6 +139,8 @@ export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
                 : `Nota ${maxNota.toFixed(1)} já na forma final.`,
         };
     }
+    const daysRaw = Number(c.dropListDays);
+    const dias = Math.max(r.diasMin, Math.min(r.diasMax, Math.round(Number.isFinite(daysRaw) && daysRaw > 0 ? daysRaw : 1)));
     // Regra 2 (independente da nota): valor da forma final.
     // A forma final vende muito mais do que ele vale hoje, mesmo pagando as pedras: guarda para treinar.
     const fm = best?.market;
@@ -143,9 +150,12 @@ export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
         && (CONFIANCA[fm.confidence] ?? 0) >= (CONFIANCA[c.dropMinConfidence] ?? 1)) {
         const nowValRaw = Number(row.nowValue);
         const hoje = Math.max(1, (Number.isFinite(nowValRaw) && nowValRaw > 0 ? nowValRaw : depot) || 1);
-        const stoneCost = Number.isFinite(Number(best.stoneCost)) ? Number(best.stoneCost) : 0;
-        const ganho = Number(fm.price) - stoneCost;
-        if (ganho >= hoje * mult) {
+        const rawStoneCost = best.stoneCost;
+        const stoneCostKnown = rawStoneCost != null && Number.isFinite(Number(rawStoneCost)) && Number(rawStoneCost) >= 0;
+        const stoneCost = stoneCostKnown ? Number(rawStoneCost) : null;
+        const netFinal = netOfListing(Number(fm.price), dias, r, 'gold');
+        const ganho = stoneCostKnown ? netFinal - stoneCost : null;
+        if (ganho != null && ganho >= hoje * mult) {
             const pedraTxt = stoneCost ? ` (já tirando ~${fmt(stoneCost)} de pedras)` : '';
             return {
                 action: 'guardar',
@@ -157,8 +167,6 @@ export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
     if (c.dropSellMarket && row.eligible && est?.currency === 'gold'
         && Number.isFinite(Number(est.price)) && Number(est.price) > 0
         && (CONFIANCA[est.confidence] ?? 0) >= (CONFIANCA[c.dropMinConfidence] ?? 1)) {
-        const daysRaw = Number(c.dropListDays);
-        const dias = Math.max(r.diasMin, Math.min(r.diasMax, Math.round(Number.isFinite(daysRaw) && daysRaw > 0 ? daysRaw : 1)));
         const pricePctRaw = Number(c.dropPricePct);
         const pricePct = Number.isFinite(pricePctRaw) && pricePctRaw > 0 ? pricePctRaw : 100;
         const price = Math.max(r.precoMinGold, Math.round(Number(est.price) * pricePct / 100));

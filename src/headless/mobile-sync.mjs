@@ -16,6 +16,23 @@ const REPO_ROOT = process.env.NEXO_APP_ROOT ? resolve(process.env.NEXO_APP_ROOT)
 const MOBILE_HUB_HTML_PATH = join(HERE, 'mobile-hub.html');
 const FARM_PRESETS_PATH = join(HERE, 'farm-presets.js');
 const ICON_PNG_PATH = join(REPO_ROOT, 'assets', 'nexo-pokebot-icon.png');
+const staticFileCache = new Map();
+
+function readStaticFileCached(filePath, encoding) {
+    try {
+        const { mtimeMs } = statSync(filePath);
+        const cached = staticFileCache.get(filePath);
+        if (cached && cached.mtimeMs === mtimeMs && cached.encoding === encoding) {
+            return cached.content;
+        }
+        const content = encoding ? readFileSync(filePath, encoding) : readFileSync(filePath);
+        staticFileCache.set(filePath, { mtimeMs, encoding, content });
+        return content;
+    } catch {
+        staticFileCache.delete(filePath);
+        return null;
+    }
+}
 const PEER_FILENAME = '.pokebot-mobile-peer.json';
 const PAIR_CODE_TTL_MS = 5 * 60_000;
 const SETUP_CODE_TTL_MS = 10 * 60_000;
@@ -347,7 +364,8 @@ function escapeLandingHtml(str) {
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 }
 
 const ANDROID_APK_URL = 'https://github.com/felipegakkeku/nexo-pokebot/releases/latest/download/nexo-pokebot-mobile.apk';
@@ -617,9 +635,27 @@ function normalizePeerUrl(rawUrl) {
     let clean = String(rawUrl || '').trim();
     if (!clean) throw new Error('Informe o endereco do dispositivo (ex.: http://192.168.1.50:17899).');
     if (!/^https?:\/\//i.test(clean)) clean = `http://${clean}`;
+    const rawAuthMatch = clean.match(/^https?:\/\/(?:[^@/?#]+@)?(\[[^\]]+\]|[^:/?#]+)(?::\d*)?(?:[/?#]|$)/i);
+    const rawHost = rawAuthMatch ? rawAuthMatch[1].replace(/\.+$/, '') : '';
+    if (
+        rawHost &&
+        /^(?:0x[0-9a-f]+|\d+)(?:\.(?:0x[0-9a-f]+|\d+)){0,3}$/i.test(rawHost) &&
+        !/^(?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){3}$/.test(rawHost)
+    ) {
+        throw new Error('Endereco invalido: formato numerico/hexadecimal de IP nao permitido.');
+    }
     const parsed = new URL(clean);
     if (!['http:', 'https:'].includes(parsed.protocol)) {
         throw new Error('Endereco invalido: use http:// ou https://.');
+    }
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+    if (
+        host.startsWith('169.254.') ||
+        /^::ffff:169\.254\./.test(host) ||
+        /^::ffff:a9fe:[0-9a-f]{1,4}$/.test(host) ||
+        /^(?:0{1,4}:){5}ffff:(?:a9fe:[0-9a-f]{1,4}|169\.254\.)/.test(host)
+    ) {
+        throw new Error('Endereco invalido: host link-local/metadados nao permitido.');
     }
     return parsed.origin;
 }
@@ -638,7 +674,7 @@ self.addEventListener('activate', (event) => {
     event.waitUntil(
         caches.keys().then((keys) =>
             Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-        )
+        ).catch(() => {})
     );
     self.clients.claim();
 });
@@ -667,7 +703,12 @@ self.addEventListener('fetch', (event) => {
                 }
                 return res;
             })
-            .catch(() => caches.match(event.request).then((hit) => hit || caches.match('/')))
+            .catch(() =>
+                caches.match(event.request)
+                    .then((hit) => hit || caches.match('/'))
+                    .then((hit) => hit || new Response('Offline', { status: 503 }))
+                    .catch(() => new Response('Offline', { status: 503 }))
+            )
     );
 });
 `;
@@ -700,7 +741,33 @@ const FALLBACK_MOBILE_HTML = `<!doctype html>
 </body>
 </html>`;
 
+const CONTROLLER_TRIGGER_ACTIONS = new Set([
+    'tower-info',
+    'tower-enter',
+    'tower-leave',
+    'tower-ranking',
+    'sniper-scan-now',
+    'trainer-step-now',
+    'oferenda-run',
+    'sacrifice-run',
+    'raid-team-auto',
+    'resume-pvp',
+    'claim-all',
+    'craft-shiny-egg',
+    'incubator-run',
+    'outland-tier',
+    'safari-enter',
+    'mistico-enter',
+    'boss-enter',
+    'boss-leave',
+    'boss-auto',
+    'gym-info',
+    'gym-challenge',
+    'apply-pvp-team',
+]);
+
 async function executeControllerAction(ctrl, action, body = {}) {
+    const runTrigger = async (name, payload) => ({ ok: Boolean(await ctrl.triggerAction?.(name, payload)) });
     if (action === 'start' || action === 'reconnect') {
         const res = typeof ctrl.reconnect === 'function' ? ctrl.reconnect() : ctrl.start?.();
         return { ok: Boolean(res) };
@@ -713,13 +780,15 @@ async function executeControllerAction(ctrl, action, body = {}) {
         return { ok: Boolean(ctrl.setHunt?.(body.slug)) };
     }
     if (action === 'go-center') {
-        const res = typeof ctrl.triggerAction === 'function' ? ctrl.triggerAction('go-center') : ctrl.goCenter?.();
+        const res = typeof ctrl.triggerAction === 'function'
+            ? await ctrl.triggerAction('go-center')
+            : await ctrl.goCenter?.();
         return { ok: Boolean(res) };
     }
     if (action === 'cancel-pending-hunt') {
         const res = typeof ctrl.triggerAction === 'function'
-            ? ctrl.triggerAction('cancel-pending-hunt')
-            : ctrl.cancelPendingHunt?.();
+            ? await ctrl.triggerAction('cancel-pending-hunt')
+            : await ctrl.cancelPendingHunt?.();
         return { ok: Boolean(res) };
     }
     if (action === 'set-config') {
@@ -727,32 +796,32 @@ async function executeControllerAction(ctrl, action, body = {}) {
             ctrl.updateConfig(body.config || body);
             return { ok: true };
         } catch (error) {
-            return { ok: false, statusCode: 400, error: error?.message || 'Não foi possível salvar a configuração.' };
+            return { ok: false, statusCode: 400, error: error?.message || 'Nao foi possivel salvar a configuracao.' };
         }
     }
     if (action === 'restock-now') {
-        return { ok: Boolean(ctrl.triggerAction?.('restock')) };
+        return runTrigger('restock');
     }
     if (action === 'claim-pass') {
-        return { ok: Boolean(ctrl.triggerAction?.('pass')) };
+        return runTrigger('pass');
     }
     if (action === 'roll-prey') {
-        return { ok: Boolean(ctrl.triggerAction?.('prey')) };
+        return runTrigger('prey');
     }
     if (action === 'heal-now') {
-        return { ok: Boolean(ctrl.triggerAction?.('heal')) };
+        return runTrigger('heal');
     }
     if (action === 'run-lives') {
-        return { ok: Boolean(ctrl.triggerAction?.('run-lives')) };
+        return runTrigger('run-lives');
     }
     if (action === 'refresh-lives') {
-        return { ok: Boolean(ctrl.triggerAction?.('refresh-lives')) };
+        return runTrigger('refresh-lives');
     }
     if (action === 'reset-stats') {
-        return { ok: Boolean(ctrl.triggerAction?.('reset-stats')) };
+        return runTrigger('reset-stats');
     }
     if (action === 'refresh-topcatch') {
-        return { ok: Boolean(ctrl.triggerAction?.('refresh-topcatch')) };
+        return runTrigger('refresh-topcatch');
     }
     if (action === 'refresh-vote') {
         await ctrl.refreshVoteStatus?.({ force: true });
@@ -779,7 +848,10 @@ async function executeControllerAction(ctrl, action, body = {}) {
         }
         return { ok: true };
     }
-    if (ctrl.triggerAction?.(action, body)) {
+    if (CONTROLLER_TRIGGER_ACTIONS.has(action)) {
+        return runTrigger(action, body);
+    }
+    if (await ctrl.triggerAction?.(action, body)) {
         return { ok: true };
     }
     return { ok: false, statusCode: 400, error: `Acao desconhecida: ${action}` };
@@ -882,24 +954,79 @@ export async function createMobileSyncServer({
         return matched;
     };
 
-    const buildAccountsSummary = (accounts = DEFAULT_ACCOUNTS) => {
+    const summarizeAccountSnapshot = (acc, snap, rawSess) => {
+        const sniperRules = Array.isArray(snap?.sniper?.rules)
+            ? snap.sniper.rules
+            : (Array.isArray(snap?.config?.sniperRules) ? snap.config.sniperRules : null);
+        return {
+            account: acc,
+            status: snap?.status || 'disconnected',
+            nick: snap?.trainer?.nick && snap.trainer.nick !== '-' ? snap.trainer.nick : (rawSess?.nick || null),
+            level: Number(snap?.trainer?.level || 0),
+            huntSlug: snap?.trainer?.huntSlug || null,
+            huntName: snap?.trainer?.huntName || '-',
+            gold: Number(snap?.trainer?.gold || 0),
+            hasSession: Boolean(rawSess?.token && rawSess?.nick),
+            xpPerHour: Number(snap?.stats?.xpPerHour || 0),
+            profitPerHour: Number(snap?.stats?.netGoldPerHour ?? snap?.stats?.goldPerHour ?? 0),
+            kills: Number(snap?.stats?.kills || 0),
+            captures: Number(snap?.stats?.captures || 0),
+            shiniesSession: Number(snap?.stats?.shiniesCaptured ?? snap?.ownShinies?.length ?? 0),
+            tower: snap?.gameIntel?.tower ? {
+                enabled: Boolean(snap.gameIntel.tower.enabled),
+                inTower: Boolean(snap.gameIntel.tower.inTower),
+                active: Boolean(snap.gameIntel.tower.active),
+                usedToday: Boolean(snap.gameIntel.tower.usedToday),
+                floor: Number(snap.gameIntel.tower.floor || 0),
+                target: Number(snap.gameIntel.tower.target || 0),
+                remaining: Number(snap.gameIntel.tower.remaining || 0),
+                tokens: Number(snap.gameIntel.tower.tokens || 0),
+                nextResetAt: snap.gameIntel.tower.nextResetAt || null,
+            } : null,
+            collection: snap?.collection ? {
+                mode: snap.collection.mode || 'off',
+                pokedex: snap.collection.pokedex ? {
+                    pct: Number(snap.collection.pokedex.pct || 0),
+                    missing: Number(snap.collection.pokedex.missing || 0),
+                    captured: Number(snap.collection.pokedex.captured || 0),
+                    total: Number(snap.collection.pokedex.total || 0),
+                } : null,
+                topCatch: snap.collection.topCatch ? {
+                    count: Number(snap.collection.topCatch.count || 0),
+                    pct: Number(snap.collection.topCatch.pct || 0),
+                    unlockedTotal: Number(snap.collection.topCatch.unlockedTotal || 0),
+                    unlockedCaptured: Number(snap.collection.topCatch.unlockedCaptured || 0),
+                    unlockedMissing: Number(snap.collection.topCatch.unlockedMissing || 0),
+                    milestone: snap.collection.topCatch.milestone || null,
+                } : null,
+            } : null,
+            xpTrainer: (snap?.xpTrainer || snap?.config) ? {
+                enabled: Boolean(snap?.xpTrainer?.enabled ?? snap?.config?.trainerEnabled),
+                autoCollection: Boolean(snap?.config?.trainerAutoCollection),
+                useTeamSlots: Boolean(snap?.config?.trainerUseTeamSlots),
+                autoTarget: snap?.config?.trainerAutoTarget ?? null,
+                queueCount: Array.isArray(snap?.xpTrainer?.queue) ? snap.xpTrainer.queue.length : 0,
+            } : null,
+            sniper: (snap?.sniper || snap?.config) ? {
+                enabled: Boolean(snap?.sniper?.enabled ?? snap?.config?.sniperEnabled),
+                rulesCount: sniperRules ? sniperRules.length : 0,
+                activeRulesCount: sniperRules ? sniperRules.filter((r) => r && r.enabled !== false).length : 0,
+                recentHitsCount: Array.isArray(snap?.sniper?.recentHits) ? snap.sniper.recentHits.length : 0,
+            } : null,
+        };
+    };
+
+    const buildAccountsSummary = (accounts = DEFAULT_ACCOUNTS, preloadedSnapshots = null) => {
         const map = resolveMap();
         const summary = [];
         for (const acc of accounts) {
             const ctrl = resolveController(map, acc);
             if (!ctrl) continue;
-            const snap = ctrl.getSnapshot?.({ includeHunts: false, advisorLists: false }) || null;
+            const snap = preloadedSnapshots && Object.prototype.hasOwnProperty.call(preloadedSnapshots, acc)
+                ? preloadedSnapshots[acc]
+                : (ctrl.getSnapshot?.({ includeHunts: false, advisorLists: false, includeCatalogs: false }) || null);
             const rawSess = ctrl.getRawSession?.() || null;
-            summary.push({
-                account: acc,
-                status: snap?.status || 'disconnected',
-                nick: snap?.trainer?.nick && snap.trainer.nick !== '-' ? snap.trainer.nick : (rawSess?.nick || null),
-                level: Number(snap?.trainer?.level || 0),
-                huntSlug: snap?.trainer?.huntSlug || null,
-                huntName: snap?.trainer?.huntName || '-',
-                gold: Number(snap?.trainer?.gold || 0),
-                hasSession: Boolean(rawSess?.token && rawSess?.nick),
-            });
+            summary.push(summarizeAccountSnapshot(acc, snap, rawSess));
         }
         return summary;
     };
@@ -910,13 +1037,69 @@ export async function createMobileSyncServer({
         for (const acc of accounts) {
             const ctrl = resolveController(map, acc);
             if (!ctrl) continue;
-            const snap = ctrl.getSnapshot?.({ includeHunts: false, advisorLists: false }) || null;
+            const snap = ctrl.getSnapshot?.({ includeHunts: false, advisorLists: false, includeCatalogs: false }) || null;
             if (isRunningStatus(snap?.status)) {
                 await ctrl.pause?.();
                 paused.push(acc);
             }
         }
         return paused;
+    };
+
+    const executeBulkAccountAction = async (action, accounts = DEFAULT_ACCOUNTS) => {
+        const normalized = action === 'start' ? 'start-all' : (action === 'pause' ? 'pause-all' : action);
+        if (normalized !== 'start-all' && normalized !== 'pause-all') {
+            return { ok: false, statusCode: 400, error: `Acao em lote desconhecida: ${action}` };
+        }
+        const map = resolveMap();
+        if (normalized === 'pause-all') {
+            const paused = [];
+            const alreadyPaused = [];
+            for (const acc of accounts) {
+                const ctrl = resolveController(map, acc);
+                if (!ctrl) continue;
+                const snap = ctrl.getSnapshot?.({ includeHunts: false, advisorLists: false, includeCatalogs: false }) || null;
+                if (isRunningStatus(snap?.status)) {
+                    await ctrl.pause?.();
+                    paused.push(acc);
+                } else {
+                    alreadyPaused.push(acc);
+                }
+            }
+            return {
+                ok: true,
+                action: 'pause-all',
+                paused,
+                alreadyPaused,
+                accountsSummary: buildAccountsSummary(accounts),
+            };
+        }
+        const started = [];
+        const alreadyRunning = [];
+        const skipped = [];
+        for (const acc of accounts) {
+            const ctrl = resolveController(map, acc);
+            if (!ctrl) continue;
+            const snap = ctrl.getSnapshot?.({ includeHunts: false, advisorLists: false, includeCatalogs: false }) || null;
+            if (isRunningStatus(snap?.status)) {
+                alreadyRunning.push(acc);
+                continue;
+            }
+            const res = typeof ctrl.reconnect === 'function' ? ctrl.reconnect() : ctrl.start?.();
+            if (res) {
+                started.push(acc);
+            } else {
+                skipped.push(acc);
+            }
+        }
+        return {
+            ok: true,
+            action: 'start-all',
+            started,
+            alreadyRunning,
+            skipped,
+            accountsSummary: buildAccountsSummary(accounts),
+        };
     };
 
     const confirmConnections = async (started) => {
@@ -1018,16 +1201,17 @@ export async function createMobileSyncServer({
             return;
         }
 
-        if (req.method === 'GET' && urlPath === '/farm-presets.js' && existsSync(FARM_PRESETS_PATH)) {
-            res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
-            res.end(readFileSync(FARM_PRESETS_PATH));
-            return;
+        if (req.method === 'GET' && urlPath === '/farm-presets.js') {
+            const presets = readStaticFileCached(FARM_PRESETS_PATH);
+            if (presets !== null) {
+                res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+                res.end(presets);
+                return;
+            }
         }
 
         if (req.method === 'GET' && urlPath === '/') {
-            const html = existsSync(MOBILE_HUB_HTML_PATH)
-                ? readFileSync(MOBILE_HUB_HTML_PATH, 'utf8')
-                : FALLBACK_MOBILE_HTML;
+            const html = readStaticFileCached(MOBILE_HUB_HTML_PATH, 'utf8') ?? FALLBACK_MOBILE_HTML;
             res.writeHead(200, {
                 'Content-Type': 'text/html; charset=utf-8',
                 'Cache-Control': 'no-store',
@@ -1037,14 +1221,36 @@ export async function createMobileSyncServer({
         }
 
         if (req.method === 'GET' && (urlPath === '/celular' || urlPath === '/setup' || urlPath.startsWith('/setup/'))) {
-            const info = getPairingInfo();
-            const offeredCode = String(
-                reqUrl.searchParams.get('code') || (urlPath.startsWith('/setup/') ? decodeURIComponent(urlPath.slice('/setup/'.length)) : ''),
-            ).trim();
+            const clientIp = String(req.socket?.remoteAddress || 'unknown');
             const now = Date.now();
+            if (lockStatus(clientIp, now)) {
+                res.writeHead(429, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+                res.end('Muitas tentativas invalidas. Aguarde 60 segundos.');
+                return;
+            }
+            const info = getPairingInfo();
+            let pathCode = '';
+            if (urlPath.startsWith('/setup/')) {
+                try {
+                    pathCode = decodeURIComponent(urlPath.slice('/setup/'.length));
+                } catch {
+                    pathCode = '';
+                }
+            }
+            const offeredCode = String(reqUrl.searchParams.get('code') || pathCode).trim();
             const valid = Boolean(offeredCode)
                 && now <= credentials.setupCodeExpiresAt
                 && safeEqual(credentials.setupCode, offeredCode);
+            if (offeredCode && !valid) {
+                pruneRateLimits(now);
+                const entry = rateLimits.get(clientIp) || { failures: [], lockedUntil: 0 };
+                entry.failures = entry.failures.filter((ts) => now - ts < RATE_LIMIT_WINDOW_MS);
+                entry.failures.push(now);
+                if (entry.failures.length >= RATE_LIMIT_MAX_ATTEMPTS) {
+                    entry.lockedUntil = now + RATE_LIMIT_LOCK_MS;
+                }
+                rateLimits.set(clientIp, entry);
+            }
             const html = buildMobileLandingHtml({
                 valid,
                 origin: resolveRequestOrigin(req, info.lanUrl),
@@ -1281,11 +1487,18 @@ export async function createMobileSyncServer({
 
         if (req.method === 'GET' && urlPath === '/api/snapshots') {
             const map = resolveMap();
+            const includeCatalogs = reqUrl.searchParams.get('includeCatalogs') === '1';
+            const lite = reqUrl.searchParams.get('lite') === '1';
             const accounts = {};
             for (const acc of DEFAULT_ACCOUNTS) {
                 const ctrl = resolveController(map, acc);
                 if (!ctrl) continue;
-                accounts[acc] = ctrl.getSnapshot?.({ includeHunts: false, advisorLists: true }) || null;
+                accounts[acc] = ctrl.getSnapshot?.({
+                    includeHunts: false,
+                    advisorLists: !lite,
+                    includeCatalogs,
+                    lite,
+                }) || null;
             }
             const savedPeer = readSavedPeer();
             sendJson(res, 200, {
@@ -1293,7 +1506,7 @@ export async function createMobileSyncServer({
                 role,
                 deviceName,
                 accounts,
-                accountsSummary: buildAccountsSummary(),
+                accountsSummary: buildAccountsSummary(DEFAULT_ACCOUNTS, accounts),
                 peer: savedPeer
                     ? {
                         configured: true,
@@ -1322,6 +1535,29 @@ export async function createMobileSyncServer({
             return;
         }
 
+        if (req.method === 'POST' && urlPath === '/api/actions/bulk') {
+            let body;
+            try {
+                body = await readJsonBody(req);
+            } catch (err) {
+                sendJson(res, 400, { ok: false, error: err?.message || 'Requisicao invalida.' });
+                return;
+            }
+            const action = String(body.action || '').trim();
+            if (!action) {
+                sendJson(res, 400, { ok: false, error: 'Informe o campo action.' });
+                return;
+            }
+            const accounts = parseAccountsParam(body.accounts);
+            const result = await executeBulkAccountAction(action, accounts);
+            if (!result.ok && result.statusCode) {
+                sendJson(res, result.statusCode, { ok: false, error: result.error });
+                return;
+            }
+            sendJson(res, 200, result);
+            return;
+        }
+
         if (req.method === 'POST' && urlPath === '/api/action') {
             let body;
             try {
@@ -1330,20 +1566,27 @@ export async function createMobileSyncServer({
                 sendJson(res, 400, { ok: false, error: err?.message || 'Requisicao invalida.' });
                 return;
             }
+            const action = String(body.action || '').trim();
+            if (!action) {
+                sendJson(res, 400, { ok: false, error: 'Informe o campo action.' });
+                return;
+            }
+            if (action === 'start-all' || action === 'pause-all') {
+                const payload = body.payload && typeof body.payload === 'object' && !Array.isArray(body.payload) ? body.payload : body;
+                const accounts = parseAccountsParam(payload.accounts ?? body.accounts);
+                const result = await executeBulkAccountAction(action, accounts);
+                sendJson(res, 200, result);
+                return;
+            }
             const acc = Number(body.account ?? 1);
             const ctrl = resolveController(resolveMap(), acc);
             if (!ctrl) {
                 sendJson(res, 404, { ok: false, error: `Conta ${acc} nao encontrada.` });
                 return;
             }
-            const action = String(body.action || '').trim();
-            if (!action) {
-                sendJson(res, 400, { ok: false, error: 'Informe o campo action.' });
-                return;
-            }
             const payload = body.payload && typeof body.payload === 'object' && !Array.isArray(body.payload) ? body.payload : body;
             const result = await executeControllerAction(ctrl, action, payload);
-            const snapshot = ctrl.getSnapshot?.({ includeHunts: false, advisorLists: true }) || null;
+            const snapshot = ctrl.getSnapshot?.({ includeHunts: false, advisorLists: true, includeCatalogs: false }) || null;
             if (!result.ok && result.statusCode) {
                 sendJson(res, result.statusCode, { ok: false, error: result.error, snapshot });
                 return;

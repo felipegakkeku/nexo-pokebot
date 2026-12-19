@@ -79,7 +79,7 @@ function createMobileHubDom(snapshotsQueue) {
             json: async () => ({ ok: true, token: 'test-token', role: 'pc', deviceName: 'TestPC' }),
           };
         }
-        if (u === '/api/snapshots') {
+        if (u.startsWith('/api/snapshots')) {
           currentSnap = snapshotsQueue[Math.min(snapIndex, snapshotsQueue.length - 1)];
           snapIndex += 1;
           return {
@@ -110,7 +110,7 @@ function createMobileHubDom(snapshotsQueue) {
     },
   });
 
-  return dom;
+  return { dom, getSnapshotCalls: () => snapIndex };
 }
 
 async function flushAsync() {
@@ -142,13 +142,14 @@ test('mobile-hub only redraws active tab on poll and renders dirty tabs on switc
     pvpSummary: 'Prontos: 5/5',
   });
 
-  const dom = createMobileHubDom([snap1, snap2]);
+  const { dom, getSnapshotCalls } = createMobileHubDom([snap1, snap2]);
   t.after(() => dom.window.close());
 
   const { document } = dom.window;
   await flushAsync();
 
-  // Bootstrap com aba 'geral' ativa e dados do snap1
+  // Bootstrap com aba 'geral' ativa e dados do snap1 (sem fallback/double-fetch silencioso)
+  assert.equal(getSnapshotCalls(), 1, 'bootstrap deve buscar /api/snapshots exatamente uma vez');
   assert.match(document.getElementById('pokeName').textContent, /Pikachu/);
   assert.equal(document.getElementById('trainerGoldBadge').textContent, '100 gold');
   assert.match(document.getElementById('alertsStack').textContent, /Alerta Inicial/);

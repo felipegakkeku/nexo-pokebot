@@ -42,6 +42,8 @@ static void redirect_output_to_logcat() {
     if (pipe(g_pipe_fds) != 0) return;
     dup2(g_pipe_fds[1], STDOUT_FILENO);
     dup2(g_pipe_fds[1], STDERR_FILENO);
+    close(g_pipe_fds[1]);
+    g_pipe_fds[1] = -1;
     pthread_t t;
     if (pthread_create(&t, nullptr, pump_logs, nullptr) == 0) pthread_detach(t);
 }
@@ -57,6 +59,7 @@ Java_com_nexopokebot_mobile_NodeBridge_startNodeWithArguments(
         jsize ec = env->GetArrayLength(envVars);
         for (jsize i = 0; i < ec; i++) {
             jstring js = (jstring) env->GetObjectArrayElement(envVars, i);
+            if (js == nullptr) continue;
             const char *c = env->GetStringUTFChars(js, nullptr);
             if (c != nullptr) {
                 const char *eq = strchr(c, '=');
@@ -77,6 +80,7 @@ Java_com_nexopokebot_mobile_NodeBridge_startNodeWithArguments(
         }
     }
 
+    if (args == nullptr) return -1;
     jsize argc = env->GetArrayLength(args);
     if (argc <= 0) return -3;
 
@@ -85,6 +89,7 @@ Java_com_nexopokebot_mobile_NodeBridge_startNodeWithArguments(
     size_t total = 0;
     for (jsize i = 0; i < argc; i++) {
         jstring js = (jstring) env->GetObjectArrayElement(args, i);
+        if (js == nullptr) return -1;
         const char *c = env->GetStringUTFChars(js, nullptr);
         items.emplace_back(c ? c : "");
         total += items.back().size() + 1;
@@ -93,6 +98,11 @@ Java_com_nexopokebot_mobile_NodeBridge_startNodeWithArguments(
     }
     char *buffer = (char *) calloc(total + 1, 1);
     char **argv = (char **) calloc((size_t) argc + 1, sizeof(char *));
+    if (buffer == nullptr || argv == nullptr) {
+        free(buffer);
+        free(argv);
+        return -1;
+    }
     char *cur = buffer;
     for (jsize i = 0; i < argc; i++) {
         memcpy(cur, items[i].c_str(), items[i].size() + 1);

@@ -400,7 +400,7 @@ export function buildRecommendedPvpTeam({
         const repEsp = ownedEntry?.ready ? ownedEntry.esp : esp;
         // Tipos do pk só valem se o pk for da própria espécie avaliada: um Vaporeon na conta não pode
         // somar WATER aos tipos do Jolteon avaliado na mesma cadeia.
-        const samePk = ownedEntry?.pk && Number(ownedEntry.pk.speciesId) === Number(repEsp?.pokeId);
+        const samePk = ownedEntry?.pk && Number(ownedEntry.pk.speciesId ?? ownedEntry.pk.pokeId) === Number(repEsp?.pokeId);
         const types = speciesTypes(repEsp, samePk ? ownedEntry.pk : null);
         const passive = passivaParaEspecie(repEsp, byId);
         const speciesScore = computeSpeciesScore(repEsp, passive, nowMs);

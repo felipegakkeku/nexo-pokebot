@@ -20,6 +20,8 @@ import {
     ingestItemHeal,
 } from './protocol-engine.mjs';
 import { createLiveRewardsBridge, trySilentProfileCookieSync } from './gui-server.mjs';
+import { installWebSocketPolyfill } from './ws-polyfill.mjs';
+import { formatIntBR } from './format-br.mjs';
 
 const USER_AGENT = 'Nexo-PokeBot-Headless/1.0';
 const PING_INTERVAL_MS = 25_000;
@@ -169,7 +171,7 @@ function buildHeadlessConfig(prefs, targetHunt) {
         potionOptimize: p.potionOptimize,
         minRevives: typeof p.minRevives === 'number' ? p.minRevives : 5,
         targetRevives: typeof p.targetRevives === 'number' ? p.targetRevives : 20,
-        restockRevive: p.restockRevive ?? false,
+        restockRevive: p.restockRevive ?? true,
         revivePotionCombo: p.revivePotionCombo ?? true,
         ensureNativeAutoHeal: p.ensureNativeAutoHeal ?? true,
         dailyPassEnabled: p.dailyPassEnabled ?? true,
@@ -360,9 +362,9 @@ function formatStatusLine(state, tracker, catalog, stats, livesSnap) {
         : '';
     return [
         `[Headless] Hunt: ${huntLabel}`,
-        `Gold: ${gold.toLocaleString('pt-BR')}`,
+        `Gold: ${formatIntBR(gold)}`,
         `Kills: ${stats.kills}`,
-        `XP: ${stats.xpGained.toLocaleString('pt-BR')}`,
+        `XP: ${formatIntBR(stats.xpGained)}`,
         `Capturas: ${stats.captures}${shinySuffix}`,
         `Bolas: ${stats.ballsThrown}`,
         `Pongs: ${stats.pongs}${livesPart}`,
@@ -573,6 +575,7 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                 // ignora erro ao descartar bridge de lives
             }
             clearSocketTimers();
+            clearCampoDrainTimer();
             if (statusTimer) {
                 clearInterval(statusTimer);
                 statusTimer = null;
@@ -857,6 +860,7 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
             lastSimAt = lastMsgAt;
 
             console.log(`[Headless] Conectando em ${DEFAULT_WS_URL} como ${session.nick}...`);
+            installWebSocketPolyfill();
             const socket = new WebSocket(DEFAULT_WS_URL, {
                 headers: {
                     Origin: DEFAULT_ORIGIN,

@@ -5,7 +5,7 @@ import http from 'node:http';
 import https from 'node:https';
 
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
-const MAX_PAYLOAD = 256 * 1024 * 1024;
+const MAX_PAYLOAD = 32 * 1024 * 1024;
 
 class WsMessageEvent extends Event {
     constructor(type, data) {
@@ -75,6 +75,7 @@ export class NodeWebSocket extends EventTarget {
         this._buf = Buffer.alloc(0);
         this._frag = null;
         this._closeSent = false;
+        this._closeReceived = false;
         this._closeEmitted = false;
         this._closeInfo = { code: 1006, reason: '' };
         this._connect(parsed, headers, protocols);
@@ -127,7 +128,7 @@ export class NodeWebSocket extends EventTarget {
             socket.setNoDelay?.(true);
             socket.on('data', (chunk) => this._onData(chunk));
             socket.on('error', (err) => fail(err));
-            socket.on('close', () => this._finalize(this._closeSent && this._closeInfo.code !== 1006));
+            socket.on('close', () => this._finalize(this._closeSent && this._closeReceived));
             socket.on('end', () => socket.end());
             this.readyState = 1;
             this._emit('open', new Event('open'));
@@ -159,6 +160,7 @@ export class NodeWebSocket extends EventTarget {
             const b = this._buf;
             if (b.length < 2) return;
             const fin = (b[0] & 0x80) !== 0;
+            if ((b[0] & 0x70) !== 0) return this._protocolError(1002, 'Bits RSV invalidos');
             const opcode = b[0] & 0x0f;
             const masked = (b[1] & 0x80) !== 0;
             let len = b[1] & 0x7f;
@@ -184,7 +186,14 @@ export class NodeWebSocket extends EventTarget {
             if (b.length < off + len) return;
             let payload = Buffer.from(b.subarray(off, off + len));
             if (mask) for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i & 3];
-            this._buf = b.subarray(off + len);
+            const nextOff = off + len;
+            if (nextOff >= b.length) {
+                this._buf = Buffer.alloc(0);
+            } else {
+                const rem = b.length - nextOff;
+                const tail = b.subarray(nextOff);
+                this._buf = (b.buffer.byteLength > rem * 4 && b.buffer.byteLength > 4096) ? Buffer.from(tail) : tail;
+            }
             if (!this._handleFrame(fin, opcode, payload)) return;
         }
     }
@@ -195,6 +204,7 @@ export class NodeWebSocket extends EventTarget {
             if (opcode === 0x9) {
                 this._sendFrame(0xa, payload);
             } else if (opcode === 0x8) {
+                this._closeReceived = true;
                 let code = 1005;
                 let reason = '';
                 if (payload.length >= 2) {
@@ -214,10 +224,15 @@ export class NodeWebSocket extends EventTarget {
         }
         if (opcode === 0x0) {
             if (!this._frag) { this._protocolError(1002, 'Continuacao inesperada'); return false; }
+            if (this._frag.totalBytes + payload.length > MAX_PAYLOAD) {
+                this._protocolError(1009, 'Mensagem grande demais');
+                return false;
+            }
+            this._frag.totalBytes += payload.length;
             this._frag.chunks.push(payload);
         } else if (opcode === 0x1 || opcode === 0x2) {
             if (this._frag) { this._protocolError(1002, 'Frame de dados inesperado'); return false; }
-            this._frag = { opcode, chunks: [payload] };
+            this._frag = { opcode, chunks: [payload], totalBytes: payload.length };
         } else {
             this._protocolError(1002, 'Opcode invalido');
             return false;
@@ -286,7 +301,12 @@ export class NodeWebSocket extends EventTarget {
         this.readyState = 2;
         this._closeSent = true;
         this._closeInfo = { code, reason };
-        const r = Buffer.from(String(reason), 'utf8');
+        let r = Buffer.from(String(reason), 'utf8');
+        if (r.length > 123) {
+            let end = 123;
+            while (end > 0 && (r[end] & 0xc0) === 0x80) end -= 1;
+            r = r.subarray(0, end);
+        }
         const payload = Buffer.alloc(2 + r.length);
         payload.writeUInt16BE(code, 0);
         r.copy(payload, 2);

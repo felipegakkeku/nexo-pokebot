@@ -12,6 +12,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -29,6 +30,7 @@ class NexoFarmService : Service() {
         const val NODE_PORT = 17899
         private const val PROJECT_DIR = "nodejs-project"
         private const val MARKER_FILE = ".nexo-assets-version"
+        const val LAST_ERROR_FILE = ".nexo-node-last-error.json"
 
         /** True when the glue/runtime native libs were packaged in the APK (no loading, safe in any process). */
         fun hasPackagedRuntime(context: android.content.Context): Boolean {
@@ -113,10 +115,32 @@ class NexoFarmService : Service() {
         wakeLock = null
     }
 
+    private fun clearLastError(dataDir: File) {
+        try {
+            val errFile = File(dataDir, LAST_ERROR_FILE)
+            if (errFile.exists()) errFile.delete()
+        } catch (_: Exception) {
+            // Best-effort cleanup
+        }
+    }
+
+    private fun writeLastError(dataDir: File, code: Int?, message: String) {
+        try {
+            val payload = JSONObject().apply {
+                put("ts", System.currentTimeMillis())
+                put("code", if (code != null) code else JSONObject.NULL)
+                put("message", message.take(500))
+            }
+            File(dataDir, LAST_ERROR_FILE).writeText(payload.toString(), Charsets.UTF_8)
+        } catch (_: Exception) {
+            // Best-effort error persistence
+        }
+    }
+
     private fun runNode() {
+        val dataDir = File(filesDir, "nexo-data").apply { mkdirs() }
         try {
             val projectDir = prepareProject()
-            val dataDir = File(filesDir, "nexo-data").apply { mkdirs() }
             val tmpDir = File(cacheDir, "node-tmp").apply { mkdirs() }
             val envVars = arrayOf(
                 "HOME=${filesDir.absolutePath}",
@@ -126,10 +150,15 @@ class NexoFarmService : Service() {
                 "NEXO_MOBILE_PORT=$NODE_PORT"
             )
             val args = arrayOf("node", File(projectDir, "main.mjs").absolutePath)
+            clearLastError(dataDir)
             val code = NodeBridge.startNodeWithArguments(args, null, envVars)
             Log.i(TAG, "node exited with code $code")
+            if (code != 0) {
+                writeLastError(dataDir, code, "Motor local encerrou com codigo $code")
+            }
         } catch (t: Throwable) {
             Log.e(TAG, "node failed to start", t)
+            writeLastError(dataDir, null, t.message ?: t.javaClass.simpleName)
         } finally {
             stopSelf()
         }

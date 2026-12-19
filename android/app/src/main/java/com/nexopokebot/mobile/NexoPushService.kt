@@ -39,6 +39,12 @@ class NexoPushService : Service() {
     @Volatile
     private var backoffResetRequested: Boolean = false
 
+    private fun readNtfyServer(prefs: android.content.SharedPreferences): String {
+        val raw = (prefs.getString(MainActivity.KEY_NTFY_SERVER, DEFAULT_NTFY_SERVER)
+            ?: DEFAULT_NTFY_SERVER).trim().ifBlank { DEFAULT_NTFY_SERVER }.trimEnd('/')
+        return if (raw.startsWith("https://", ignoreCase = true)) raw else DEFAULT_NTFY_SERVER
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val notification = buildServiceNotification("Monitorando alertas 4G/5G...")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -53,8 +59,7 @@ class NexoPushService : Service() {
 
         val prefs = getSharedPreferences(MainActivity.PREFS_NAME, MODE_PRIVATE)
         val newTopic = prefs.getString(MainActivity.KEY_PUSH_TOPIC, null)?.trim()
-        val newServer = (prefs.getString(MainActivity.KEY_NTFY_SERVER, DEFAULT_NTFY_SERVER)
-            ?: DEFAULT_NTFY_SERVER).trim().ifBlank { DEFAULT_NTFY_SERVER }.trimEnd('/')
+        val newServer = readNtfyServer(prefs)
 
         if (running.compareAndSet(false, true)) {
             workerThread = Thread(::listenLoop, "NexoPushStream").apply { start() }
@@ -94,8 +99,7 @@ class NexoPushService : Service() {
                 backoffMs = 2000L
             }
             val topic = prefs.getString(MainActivity.KEY_PUSH_TOPIC, null)?.trim()
-            val server = (prefs.getString(MainActivity.KEY_NTFY_SERVER, DEFAULT_NTFY_SERVER)
-                ?: DEFAULT_NTFY_SERVER).trim().ifBlank { DEFAULT_NTFY_SERVER }.trimEnd('/')
+            val server = readNtfyServer(prefs)
 
             activeTopic = topic
             activeServer = server

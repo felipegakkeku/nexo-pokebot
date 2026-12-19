@@ -851,8 +851,8 @@ export function computeModeWarnings({
 export function resolveRestockBallId(config = {}, playerGold = 0, huntLevel = 0, ballPrices = DEFAULT_BALL_PRICES) {
     const pref = config?.preferredBall || 'auto';
     const id = preferredRestockBallId(pref, config, playerGold, huntLevel);
-    const cap = Number(config.ballMaxGoldPerThrow) || 0;
-    const price = Number(ballPrices[id] ?? DEFAULT_BALL_PRICES[id]);
+    const cap = Number(config?.ballMaxGoldPerThrow) || 0;
+    const price = Number(ballPrices?.[id] ?? DEFAULT_BALL_PRICES[id]);
     if (cap <= 0 || price <= cap) return id;
     return pickHeadlessBallForCorpse({ level: huntLevel }, { 1: 1, 2: 1, 3: 1, 4: 1 }, config, playerGold, ballPrices);
 }
@@ -1482,13 +1482,10 @@ export function evaluateHeadlessTick({
 
     if (config.dailyPassEnabled !== false && state.passe) {
         const passSt = computePassStatus(state.passe, state.level, nowMs);
-        const claimKey = `${passSt.hoje}:${passSt.jaPegouHoje}`;
         if (
             passSt.canClaim &&
-            tracker.lastPassClaimKey !== claimKey &&
             nowMs - (tracker.lastPassAttemptAt || 0) >= 30_000
         ) {
-            tracker.lastPassClaimKey = claimKey;
             tracker.lastPassAttemptAt = nowMs;
             actions.push({ t: 'passe.resgatar' });
         }

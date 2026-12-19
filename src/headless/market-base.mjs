@@ -12,7 +12,13 @@ export const SPECIES_CACHE_FILE = '.pokebot-species-cache.json';
 /** Arquivo pequeno com a hora da última leitura do mercado: as contas consultam sem abrir a base inteira. */
 export const MARKET_SYNC_FILE = '.pokebot-market-sync.json';
 export const MARKET_WINDOW_DAYS = 30;
-const MAX_SALES = 50_000;
+function resolveMaxSales() {
+    const raw = Number(process.env.NEXO_MARKET_MAX_SALES);
+    if (Number.isFinite(raw) && raw > 0) return Math.max(1_000, Math.min(50_000, Math.floor(raw)));
+    if (process.env.NEXO_MOBILE_DAEMON === '1' || process.env.NEXO_ECO === '1') return 10_000;
+    return 50_000;
+}
+const MAX_SALES = resolveMaxSales();
 
 /** Pasta raiz compartilhada (fora de .pokebot-accounts/<n>). */
 export function resolveSharedRoot(cwd) {
@@ -169,7 +175,8 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
                     const s = data.sales[i];
                     if (s && !merged.has(s.k)) merged.set(s.k, s);
                 }
-                nextSales = [...merged.values()].sort((a, b) => (a.em || 0) - (b.em || 0));
+                const mergedValues = [...merged.values()];
+                nextSales = isSortedByEm(mergedValues) ? mergedValues : mergedValues.sort((a, b) => (a.em || 0) - (b.em || 0));
             }
             data = {
                 ...data,
@@ -220,7 +227,7 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
                         keys.add(s.k);
                     }
                 }
-                data.sales.sort((a, b) => (a.em || 0) - (b.em || 0));
+                if (!isSortedByEm(data.sales)) data.sales.sort((a, b) => (a.em || 0) - (b.em || 0));
                 if ((disk.medias?.em || 0) > (data.medias?.em || 0)) data.medias = disk.medias;
                 data.lastSyncAt = Math.max(Number(disk.lastSyncAt) || 0, data.lastSyncAt);
             }

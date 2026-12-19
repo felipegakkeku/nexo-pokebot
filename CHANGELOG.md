@@ -4,6 +4,13 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.50
+
+- Correções da auditoria completa (HIGH e MEDIUM) em Electron, Mobile/Android/Segurança, Treinador/Drops/Economia/PvP e Core Headless/CLI.
+- Otimizações para o orçamento de ~300 MB de RAM no modo eco e mobile: `MAX_PAYLOAD` do `ws-polyfill.mjs` reduzido para 32 MB com liberação de slabs, polling `/api/snapshots?lite=1` com skip de `renderAll()` sem mudança, cache em memória de `mobile-hub.html`/`farm-presets.js` por `mtimeMs`, limite `MAX_SALES` reduzido em `NEXO_MOBILE_DAEMON=1`/`NEXO_ECO=1` (10k) e encerramento ocioso do `hunt-guide-worker` após 90s.
+- Novo helper compartilhado `src/headless/format-br.mjs` (`formatIntBR`/`formatCompactBR`) com fallback sem ICU para `nodejs-mobile`, trava automática contra escapes `\p{...}`/`\P{...}` em `scripts/build-mobile-node.mjs` e testes de regressão em `tests/audit-regression-guards.test.mjs`.
+- Android & Hub Mobile: rollback automático das contas do PC se o takeover 1-clique falhar, persistência e exibição do último erro de boot do daemon (`.nexo-node-last-error.json`), tela offline diferenciada com botão de farm local e probe TCP antes do `loadLocalHub()`, validação de bridge unificada na UI thread exigindo `https://nexo.local`, além do redesign visual mobile, overview multi-contas (`Iniciar todas`/`Pausar todas`), Pokédex/Top Catch, Torre Eterna, filtros de eventos e botão de feedback (`Bugs e sugestões`) no PC e no celular.
+
 ## 1.0.49
 
 - Corrigido `SyntaxError` em `/\p{L}/u` (`pickPvpRankLabel`) e adicionado fallback para `Intl.NumberFormat` no runtime `nodejs-mobile` sem ICU no Android, eliminando o `Erro interno.` em `/api/snapshots` ao assumir o farm pelo celular.

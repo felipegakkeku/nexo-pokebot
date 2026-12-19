@@ -9171,6 +9171,9 @@ function wireEvents() {
         const acc = configAccount();
         if (snapshots[acc]?.session) void window.pokeHub.openExternal(GAME_REFERRAL_URL, acc);
     });
+    $('btnSettingsFeedback')?.addEventListener('click', () => {
+        void window.pokeHub.openExternal?.('https://github.com/felipegakkeku/nexo-pokebot/issues/new');
+    });
     $('btnCopyPokeReferral').addEventListener('click', async () => {
         const acc = configAccount();
         if (!snapshots[acc]?.session) return;

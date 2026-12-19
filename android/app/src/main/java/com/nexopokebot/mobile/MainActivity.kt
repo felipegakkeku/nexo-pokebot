@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.Gravity
@@ -30,6 +31,11 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import java.io.File
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class MainActivity : AppCompatActivity() {
 
@@ -50,6 +56,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var batteryBtn: Button
     private var pairDialog: AlertDialog? = null
+    private val localStartProbeSeq = AtomicInteger(0)
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -68,7 +75,7 @@ class MainActivity : AppCompatActivity() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.databaseEnabled = true
-            settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(
                     view: WebView?,
@@ -99,7 +106,10 @@ class MainActivity : AppCompatActivity() {
                 ) {
                     super.onReceivedError(view, request, error)
                     if (request?.isForMainFrame == true) {
-                        val origin = isValidHttpUrl(prefs.getString(KEY_ORIGIN, null)) ?: DEFAULT_LOCAL_HUB
+                        val failingUrl = request.url?.toString().orEmpty()
+                        val origin = isValidHttpUrl(failingUrl)
+                            ?: isValidHttpUrl(prefs.getString(KEY_ORIGIN, null))
+                            ?: DEFAULT_LOCAL_HUB
                         loadOfflinePage(origin)
                     }
                 }
@@ -107,8 +117,15 @@ class MainActivity : AppCompatActivity() {
             webChromeClient = object : WebChromeClient() {
                 override fun onPermissionRequest(request: PermissionRequest?) {
                     val req = request ?: return
-                    if (isAllowedHubUri(req.origin)) {
-                        req.grant(req.resources)
+                    if (!isAllowedHubUri(req.origin)) {
+                        req.deny()
+                        return
+                    }
+                    val allowed = req.resources
+                        ?.filter { it == PermissionRequest.RESOURCE_VIDEO_CAPTURE }
+                        ?.toTypedArray()
+                    if (allowed != null && allowed.isNotEmpty()) {
+                        req.grant(allowed)
                     } else {
                         req.deny()
                     }
@@ -164,6 +181,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        localStartProbeSeq.incrementAndGet()
         pairDialog?.dismiss()
         pairDialog = null
         webView.removeJavascriptInterface("NexoAndroid")
@@ -207,6 +225,60 @@ class MainActivity : AppCompatActivity() {
         val uriPort = if (uri.port != -1) uri.port else if (scheme == "https") 443 else 80
         val savedPort = if (savedUri.port != -1) savedUri.port else if (savedScheme == "https") 443 else 80
         return scheme == savedScheme && host == savedHost && uriPort == savedPort
+    }
+
+    private fun readCurrentWebViewUrl(): String? {
+        if (isDestroyed || isFinishing || !::webView.isInitialized) return null
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            return try {
+                webView.url
+            } catch (_: Exception) {
+                null
+            }
+        }
+        val latch = CountDownLatch(1)
+        var currentUrl: String? = null
+        return try {
+            runOnUiThread {
+                try {
+                    if (!isDestroyed && !isFinishing) {
+                        currentUrl = webView.url
+                    }
+                } catch (_: Exception) {
+                    currentUrl = null
+                } finally {
+                    latch.countDown()
+                }
+            }
+            if (latch.await(500, TimeUnit.MILLISECONDS)) currentUrl else null
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun readCurrentWebViewUri(): Uri? {
+        val raw = readCurrentWebViewUrl() ?: return null
+        return try {
+            Uri.parse(raw)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun isTrustedLocalOnboardingUri(uri: Uri?): Boolean {
+        return uri != null &&
+            uri.scheme.equals("https", ignoreCase = true) &&
+            uri.host.equals("nexo.local", ignoreCase = true)
+    }
+
+    private fun isBridgeCallerAllowed(): Boolean = isAllowedHubUri(readCurrentWebViewUri())
+
+    private fun isBridgeCallerAllowedOrOnboarding(): Boolean {
+        val currentUri = readCurrentWebViewUri()
+        return isAllowedHubUri(currentUri) || isTrustedLocalOnboardingUri(currentUri)
     }
 
     private fun handlePairUri(uri: Uri) {
@@ -281,9 +353,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun probeLocalDaemon(): Boolean {
         return try {
-            java.net.Socket().use { s ->
+            Socket().use { s ->
                 s.connect(
-                    java.net.InetSocketAddress(NexoFarmService.NODE_HOST, NexoFarmService.NODE_PORT),
+                    InetSocketAddress(NexoFarmService.NODE_HOST, NexoFarmService.NODE_PORT),
                     400
                 )
                 true
@@ -291,6 +363,41 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {
             false
         }
+    }
+
+    private fun loadLocalStartingPage() {
+        val html = """
+            <!doctype html>
+            <html lang="pt-BR">
+            <head>
+              <meta charset="utf-8" />
+              <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+              <style>
+                :root{color-scheme:dark;--bg:#050607;--card:#121418;--line:#232732;--txt:#f3f4f6;--muted:#9ca3af;--pri:#38bdf8;}
+                *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+                body{margin:0;padding:calc(28px + env(safe-area-inset-top,0px)) 16px calc(76px + env(safe-area-inset-bottom,0px));font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Inter,sans-serif;background:radial-gradient(circle at 50% 0%,rgba(56,189,248,.12),transparent 55%),var(--bg);color:var(--txt);line-height:1.45}
+                .wrap{max-width:460px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+                .card{background:var(--card);border:1px solid var(--line);border-top:2px solid var(--pri);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:11px;box-shadow:0 14px 36px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.05)}
+                .badge{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;font-size:.72rem;font-weight:700;background:rgba(56,189,248,.14);border:1px solid rgba(56,189,248,.4);color:#7dd3fc;width:fit-content}
+                h1{margin:0;font-size:1.15rem;font-weight:800;letter-spacing:-.2px}
+                p{margin:0;font-size:.86rem;color:var(--muted)}
+                .spinner{width:28px;height:28px;border:3px solid rgba(56,189,248,.22);border-top-color:var(--pri);border-radius:50%;animation:spin .85s linear infinite}
+                @keyframes spin{to{transform:rotate(360deg)}}
+              </style>
+            </head>
+            <body>
+              <div class="wrap">
+                <div class="card">
+                  <span class="badge">MOTOR LOCAL</span>
+                  <div class="spinner" aria-hidden="true"></div>
+                  <h1>Iniciando motor local...</h1>
+                  <p>Aguardando o Hub local ficar pronto neste aparelho. Isso leva alguns segundos na primeira inicializacao.</p>
+                </div>
+              </div>
+            </body>
+            </html>
+        """.trimIndent()
+        webView.loadDataWithBaseURL("https://nexo.local/", html, "text/html", "UTF-8", null)
     }
 
     private fun escapeHtml(raw: String): String = raw
@@ -305,22 +412,25 @@ class MainActivity : AppCompatActivity() {
             <html lang="pt-BR">
             <head>
               <meta charset="utf-8" />
-              <meta name="viewport" content="width=device-width,initial-scale=1" />
+              <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
               <style>
-                :root{color-scheme:dark;--bg:#0b0c10;--card:#131823;--line:#243044;--txt:#e6edf3;--muted:#93a4bd;--pri:#0ea5e9;--ok:#10b981;--warn:#f59e0b;}
-                *{box-sizing:border-box}
-                body{margin:0;padding:18px 16px 76px;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--txt);line-height:1.45}
+                :root{color-scheme:dark;--bg:#050607;--bg-elev:#0b0c0c;--card:#121418;--card-2:#181b21;--line:#232732;--txt:#f3f4f6;--muted:#9ca3af;--pri:#38bdf8;--ok:#10b981;--warn:#f59e0b;}
+                *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+                body{margin:0;padding:calc(18px + env(safe-area-inset-top,0px)) 16px calc(76px + env(safe-area-inset-bottom,0px));font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Inter,sans-serif;background:radial-gradient(circle at 50% 0%,rgba(56,189,248,.12),transparent 55%),var(--bg);color:var(--txt);line-height:1.45}
                 .wrap{max-width:480px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
-                .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px}
-                h1{margin:0;font-size:1.2rem}
-                h2{margin:0;font-size:1rem}
-                .badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:.72rem;font-weight:700;background:rgba(16,185,129,.16);color:var(--ok);width:fit-content}
-                .warn-box{padding:11px 12px;border-radius:10px;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.4);color:#fde68a;font-size:.82rem}
+                .card{background:var(--card);border:1px solid var(--line);border-top:2px solid var(--pri);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:11px;box-shadow:0 14px 36px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.05)}
+                .card.sec{border-top:1px solid var(--line)}
+                h1{margin:0;font-size:1.2rem;font-weight:800;letter-spacing:-.2px}
+                h2{margin:0;font-size:1rem;font-weight:800;letter-spacing:-.1px}
+                .badge{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;font-size:.72rem;font-weight:700;background:rgba(16,185,129,.14);border:1px solid rgba(16,185,129,.35);color:#6ee7b7;width:fit-content}
+                .warn-box{padding:11px 12px;border-radius:10px;background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.4);color:#fde68a;font-size:.82rem}
                 ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:.88rem;color:var(--txt)}
                 li b{color:#fff}
-                label{font-size:.8rem;color:var(--muted);display:flex;flex-direction:column;gap:4px}
-                input{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:#080a0f;color:var(--txt);font-size:.92rem}
-                .btn{width:100%;min-height:46px;border:0;border-radius:11px;background:var(--pri);color:#04121d;font-weight:700;font-size:.95rem;cursor:pointer}
+                label{font-size:.8rem;color:var(--muted);display:flex;flex-direction:column;gap:5px;font-weight:600}
+                input{width:100%;min-height:46px;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg-elev);color:var(--txt);font-size:16px;outline:none;transition:border-color .15s ease}
+                input:focus{border-color:var(--pri)}
+                .btn{width:100%;min-height:48px;border:1px solid #0ea5e9;border-radius:11px;background:#0369a1;color:#fff;font-weight:700;font-size:.95rem;cursor:pointer;transition:transform .08s ease,opacity .12s ease}
+                .btn:active{transform:scale(.98)}
                 .err{color:#fca5a5;font-size:.82rem;min-height:1.1em}
               </style>
             </head>
@@ -336,7 +446,7 @@ class MainActivity : AppCompatActivity() {
                   </ol>
                   <div class="warn-box"><b>Importante:</b> siga os passos ate o fim. So instalar o APK nao conecta suas contas automaticamente.</div>
                 </div>
-                <div class="card">
+                <div class="card sec">
                   <h2>Ou conecte digitando a URL do PC</h2>
                   <label>URL local na rede Wi-Fi (mostrada no Hub do PC)
                     <input id="urlInput" type="url" placeholder="http://192.168.0.10:17910" autocomplete="off" />
@@ -362,44 +472,115 @@ class MainActivity : AppCompatActivity() {
         webView.loadDataWithBaseURL("https://nexo.local/", html, "text/html", "UTF-8", null)
     }
 
+    private fun readLastLocalFarmError(): String {
+        return try {
+            val file = File(File(filesDir, "nexo-data"), NexoFarmService.LAST_ERROR_FILE)
+            if (!file.exists()) return ""
+            val raw = file.readText(Charsets.UTF_8).trim()
+            if (raw.isEmpty()) return ""
+            val obj = JSONObject(raw)
+            obj.optString("message", raw).trim()
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
     private fun loadOfflinePage(origin: String) {
         val safeOrigin = escapeHtml(origin)
-        val html = """
-            <!doctype html>
-            <html lang="pt-BR">
-            <head>
-              <meta charset="utf-8" />
-              <meta name="viewport" content="width=device-width,initial-scale=1" />
-              <style>
-                :root{color-scheme:dark;--bg:#0b0c10;--card:#131823;--line:#243044;--txt:#e6edf3;--muted:#93a4bd;--pri:#0ea5e9;--sec:#1c2536;}
-                *{box-sizing:border-box}
-                body{margin:0;padding:24px 16px 76px;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--txt);line-height:1.45}
-                .wrap{max-width:460px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
-                .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px}
-                h1{margin:0;font-size:1.12rem}
-                p{margin:0;font-size:.86rem;color:var(--muted)}
-                code{background:#080a0f;padding:4px 8px;border-radius:6px;font-size:.8rem;color:#7dd3fc;word-break:break-all}
-                .btn{width:100%;min-height:46px;border:0;border-radius:11px;font-weight:700;font-size:.94rem;cursor:pointer}
-                .pri{background:var(--pri);color:#04121d}
-                .sec{background:var(--sec);color:var(--txt);border:1px solid var(--line)}
-              </style>
-            </head>
-            <body>
-              <div class="wrap">
-                <div class="card">
+        val isLocalOrigin = origin.trimEnd('/') == DEFAULT_LOCAL_HUB.trimEnd('/')
+        val hasRuntime = NexoFarmService.hasPackagedRuntime(this)
+        val lastErr = if (isLocalOrigin) readLastLocalFarmError() else ""
+        val errBlock = if (lastErr.isNotEmpty()) {
+            """<div class="err-box"><b>Ultimo erro:</b> ${escapeHtml(lastErr)}</div>"""
+        } else {
+            ""
+        }
+        val bodyContent = if (isLocalOrigin) {
+            """
+                  <span class="badge">MOTOR LOCAL</span>
+                  <h1>Motor local iniciando ou parou</h1>
+                  <p>Nao foi possivel conectar ao Hub local em:</p>
+                  <code>$safeOrigin</code>
+                  $errBlock
+                  <p id="retryHint">Tentando reconectar automaticamente...</p>
+                  <button class="btn pri" type="button" onclick="retryLocalNow()">Tentar novamente</button>
+                  ${if (hasRuntime) """<button class="btn sec" type="button" onclick="NexoAndroid.startLocalFarmOffline()">Reiniciar motor local</button>""" else ""}
+                  <button class="btn sec" type="button" onclick="NexoAndroid.openSetup()">Sincronizar outro PC</button>
+            """.trimIndent()
+        } else {
+            """
+                  <span class="badge">CONEXAO INTERROMPIDA</span>
                   <h1>Servidor do PC indisponivel</h1>
                   <p>Nao foi possivel conectar em:</p>
                   <code>$safeOrigin</code>
                   <p>Verifique se o <b>Hub do PC</b> esta aberto com <b>Ligar servidor Celular</b> ativo e se os dois aparelhos estao no mesmo Wi-Fi. Se voce estiver fora de casa no 4G/5G, os alertas de notificacao continuam chegando em segundo plano.</p>
                   <button class="btn pri" type="button" onclick="NexoAndroid.retryHub()">Tentar novamente</button>
+                  ${if (hasRuntime) """<button class="btn sec" type="button" onclick="NexoAndroid.startLocalFarmOffline()">Iniciar farm local no celular</button>""" else ""}
                   <button class="btn sec" type="button" onclick="NexoAndroid.openSetup()">Sincronizar outro PC</button>
+            """.trimIndent()
+        }
+        val localRetryScript = if (isLocalOrigin) {
+            """
+              <script>
+                (function () {
+                  var delays = [2000, 4000, 8000, 15000];
+                  var idx = 0;
+                  var timer = null;
+                  var hint = document.getElementById('retryHint');
+                  function schedule() {
+                    var ms = delays[Math.min(idx, delays.length - 1)];
+                    idx++;
+                    if (hint) hint.textContent = 'Nova tentativa automatica em ' + Math.round(ms / 1000) + 's...';
+                    timer = setTimeout(function () {
+                      if (window.NexoAndroid && NexoAndroid.retryLocalHub) NexoAndroid.retryLocalHub();
+                    }, ms);
+                  }
+                  window.retryLocalNow = function () {
+                    if (timer) clearTimeout(timer);
+                    if (window.NexoAndroid && NexoAndroid.retryLocalHub) NexoAndroid.retryLocalHub();
+                  };
+                  schedule();
+                })();
+              </script>
+            """.trimIndent()
+        } else {
+            ""
+        }
+        val html = """
+            <!doctype html>
+            <html lang="pt-BR">
+            <head>
+              <meta charset="utf-8" />
+              <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+              <style>
+                :root{color-scheme:dark;--bg:#050607;--bg-elev:#0b0c0c;--card:#121418;--card-2:#181b21;--line:#232732;--txt:#f3f4f6;--muted:#9ca3af;--pri:#38bdf8;--warn:#f59e0b;}
+                *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+                body{margin:0;padding:calc(24px + env(safe-area-inset-top,0px)) 16px calc(76px + env(safe-area-inset-bottom,0px));font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Inter,sans-serif;background:radial-gradient(circle at 50% 0%,rgba(245,158,11,.1),transparent 55%),var(--bg);color:var(--txt);line-height:1.45}
+                .wrap{max-width:460px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+                .card{background:var(--card);border:1px solid var(--line);border-top:2px solid var(--warn);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:11px;box-shadow:0 14px 36px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.05)}
+                .badge{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;font-size:.72rem;font-weight:700;background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.4);color:#fcd34d;width:fit-content}
+                h1{margin:0;font-size:1.15rem;font-weight:800;letter-spacing:-.2px}
+                p{margin:0;font-size:.86rem;color:var(--muted)}
+                code{background:var(--bg-elev);border:1px solid var(--line);padding:8px 10px;border-radius:8px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.8rem;color:#7dd3fc;word-break:break-all}
+                .err-box{background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.4);border-radius:8px;padding:9px 10px;font-size:.8rem;color:#fca5a5;word-break:break-word}
+                .btn{width:100%;min-height:48px;border-radius:11px;font-weight:700;font-size:.94rem;cursor:pointer;transition:transform .08s ease}
+                .btn:active{transform:scale(.98)}
+                .pri{background:#0369a1;border:1px solid #0ea5e9;color:#fff}
+                .sec{background:var(--card-2);color:var(--txt);border:1px solid var(--line)}
+              </style>
+            </head>
+            <body>
+              <div class="wrap">
+                <div class="card">
+                  $bodyContent
                 </div>
               </div>
+              $localRetryScript
             </body>
             </html>
         """.trimIndent()
         webView.loadDataWithBaseURL("https://nexo.local/", html, "text/html", "UTF-8", null)
-        if (origin != DEFAULT_LOCAL_HUB.trimEnd('/') && NexoFarmService.hasPackagedRuntime(this)) {
+        if (!isLocalOrigin && hasRuntime) {
             Thread {
                 if (probeLocalDaemon()) {
                     runOnUiThread { if (!isDestroyed && !isFinishing) loadLocalHub() }
@@ -483,7 +664,10 @@ class MainActivity : AppCompatActivity() {
 
     inner class NexoAndroidBridge {
         @JavascriptInterface
-        fun getPushTopic(): String = prefs.getString(KEY_PUSH_TOPIC, "") ?: ""
+        fun getPushTopic(): String {
+            if (!isBridgeCallerAllowed()) return ""
+            return prefs.getString(KEY_PUSH_TOPIC, "") ?: ""
+        }
 
         @JavascriptInterface
         fun setPushTopic(topicRaw: String) {
@@ -491,8 +675,7 @@ class MainActivity : AppCompatActivity() {
             if (!Regex("^[A-Za-z0-9_-]{12,128}$").matches(clean)) return
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
-                val currentUri = webView.url?.let { try { Uri.parse(it) } catch (_: Exception) { null } }
-                if (!isAllowedHubUri(currentUri)) return@runOnUiThread
+                if (!isBridgeCallerAllowed()) return@runOnUiThread
                 prefs.edit().putString(KEY_PUSH_TOPIC, clean).apply()
                 ensurePushServiceIfConfigured()
             }
@@ -505,6 +688,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun startLocalFarm() {
+            if (!isBridgeCallerAllowed()) return
             if (!NexoFarmService.hasPackagedRuntime(this@MainActivity)) return
             val intent = Intent(this@MainActivity, NexoFarmService::class.java)
             ContextCompat.startForegroundService(this@MainActivity, intent)
@@ -512,6 +696,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun stopLocalFarm() {
+            if (!isBridgeCallerAllowed()) return
             stopService(Intent(this@MainActivity, NexoFarmService::class.java))
         }
 
@@ -521,11 +706,13 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun openLocalHub() {
+            if (!isBridgeCallerAllowed()) return
             runOnUiThread { if (!isDestroyed && !isFinishing) loadLocalHub() }
         }
 
         @JavascriptInterface
         fun saveHandoffForLocalFarm(payloadJson: String): Boolean {
+            if (!isBridgeCallerAllowed()) return false
             return try {
                 val obj = JSONObject(payloadJson)
                 val bundle = obj.optJSONObject("bundle") ?: return false
@@ -549,6 +736,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun pairManual(originRaw: String): Boolean {
+            if (!isBridgeCallerAllowedOrOnboarding()) return false
             val cleanOrigin = isValidHttpUrl(originRaw) ?: return false
             prefs.edit().apply {
                 putString(KEY_ORIGIN, cleanOrigin)
@@ -563,8 +751,57 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun getLastLocalFarmError(): String {
+            if (!isBridgeCallerAllowed()) return ""
+            return readLastLocalFarmError()
+        }
+
+        @JavascriptInterface
         fun hasLocalRuntime(): Boolean {
             return NexoFarmService.hasPackagedRuntime(this@MainActivity)
+        }
+
+        @JavascriptInterface
+        fun retryLocalHub() {
+            if (!isBridgeCallerAllowedOrOnboarding()) return
+            runOnUiThread { if (!isDestroyed && !isFinishing) loadLocalHub() }
+        }
+
+        @JavascriptInterface
+        fun startLocalFarmOffline() {
+            if (!isBridgeCallerAllowedOrOnboarding()) return
+            if (!NexoFarmService.hasPackagedRuntime(this@MainActivity)) return
+            val intent = Intent(this@MainActivity, NexoFarmService::class.java)
+            ContextCompat.startForegroundService(this@MainActivity, intent)
+            val seq = localStartProbeSeq.incrementAndGet()
+            runOnUiThread {
+                if (!isDestroyed && !isFinishing) loadLocalStartingPage()
+            }
+            Thread {
+                val deadline = System.currentTimeMillis() + 16_000L
+                var ready = false
+                while (System.currentTimeMillis() < deadline) {
+                    if (isDestroyed || isFinishing || localStartProbeSeq.get() != seq) return@Thread
+                    if (probeLocalDaemon()) {
+                        ready = true
+                        break
+                    }
+                    try {
+                        Thread.sleep(350L)
+                    } catch (_: InterruptedException) {
+                        return@Thread
+                    }
+                }
+                if (isDestroyed || isFinishing || localStartProbeSeq.get() != seq) return@Thread
+                runOnUiThread {
+                    if (isDestroyed || isFinishing || localStartProbeSeq.get() != seq) return@runOnUiThread
+                    if (ready) {
+                        loadLocalHub()
+                    } else {
+                        loadOfflinePage(DEFAULT_LOCAL_HUB)
+                    }
+                }
+            }.start()
         }
 
         @JavascriptInterface

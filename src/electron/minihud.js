@@ -209,8 +209,10 @@
             if (act === 'focus') {
                 void window.pokeHub.showMain(acc);
             } else {
-                await window.pokeHub.action(acc, act);
-                void tick();
+                try {
+                    await window.pokeHub.action(acc, act);
+                    void tick();
+                } catch { /* ignore */ }
             }
             return;
         }

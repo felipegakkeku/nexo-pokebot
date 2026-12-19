@@ -4,6 +4,7 @@
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { prepareDataRoot } from './data-dir.mjs';
+import { formatIntBR, formatCompactBR } from './format-br.mjs';
 import { spawnBrowserWithPipe } from './cdp-pipe.mjs';
 import { decryptText, encryptText, isEncrypted, isSecretStoreAvailable } from './secret-store.mjs';
 import {
@@ -3198,6 +3199,8 @@ export function createHeadlessController(options = {}) {
     let huntGuideSwapAt = null;
     let huntGuideTarget = null;
     let huntGuideRanking = null; // { metric, ranked, fetchedAt, pokemonId }
+    let huntGuideLastErrorMsg = '';
+    let huntGuideLastErrorLogAt = 0;
     let lastExtensionRegion = '';
     let objectiveTargetSlug = null;
     let objectiveRotateFromSlug = null;
@@ -3294,7 +3297,7 @@ export function createHeadlessController(options = {}) {
     const sniperHitLabel = (p) => (p.kind === 'pokemon'
         ? `${p.shiny ? '★ ' : ''}${p.itemName || 'Pokémon'} Nv ${p.level || 1}`
         : `${p.itemName || `Item #${p.itemId}`} x${p.qty}`);
-    const sniperPriceLabel = (p) => `${Number(p.price || 0).toLocaleString('pt-BR')} ${p.currency === 'orb' ? 'gemas' : 'gold'}`;
+    const sniperPriceLabel = (p) => `${formatIntBR(p.price)} ${p.currency === 'orb' ? 'gemas' : 'gold'}`;
     const sniperPendingQtyByRule = () => {
         const out = new Map();
         for (const { purchase } of sniperPending.values()) {
@@ -3452,7 +3455,7 @@ export function createHeadlessController(options = {}) {
             sniperPendingTimer.unref?.();
         }
     };
-    const marketMoney = (valor, moeda) => `${Number(valor || 0).toLocaleString('pt-BR')} ${moeda === 'orb' ? 'gemas' : 'gold'}`;
+    const marketMoney = (valor, moeda) => `${formatIntBR(valor)} ${moeda === 'orb' ? 'gemas' : 'gold'}`;
     const handleSniperMarketEvent = (kind, e) => {
         if (kind === 'marketVendido') {
             pushLog('reward', `Mercado: vendeu ${e.descricao || 'um anúncio'} por ${marketMoney(e.valor, e.moeda)}.`);
@@ -3838,7 +3841,7 @@ export function createHeadlessController(options = {}) {
                 return false;
             });
             tracker.lastAutoOferendaAt = now;
-            pushLog('info', `Destino dos drops: lote enviado para Oferenda · 5 Pokémon elegíveis com nota abaixo de ${maxNota.toLocaleString('pt-BR')}. Lotes de um só tipo têm prioridade.`);
+            pushLog('info', `Destino dos drops: lote enviado para Oferenda · 5 Pokémon elegíveis com nota abaixo de ${formatIntBR(maxNota)}. Lotes de um só tipo têm prioridade.`);
         }
         dropPumpTimer = setTimeout(() => { dropPumpTimer = null; pumpDropQueue(); }, DROP_STEP_MS);
         dropPumpTimer.unref?.();
@@ -3926,7 +3929,7 @@ export function createHeadlessController(options = {}) {
     // ===== Ficha do shiny: o anúncio do servidor traz só espécie e nível; o resto sai do catálogo,
     // da base de mercado e, quando o shiny é desta conta, do Pokémon de verdade.
     const RARIDADE_PT = { COMMON: 'Comum', UNCOMMON: 'Incomum', RARE: 'Raro', EPIC: 'Épico', LEGENDARY: 'Lendário', MYTHIC: 'Mítico' };
-    const fmtBR = (n) => Number(n || 0).toLocaleString('pt-BR');
+    const fmtBR = (n) => formatIntBR(n);
     // Ficha pública de um Pokémon de outro treinador: o mesmo pedido que o jogo faz ao clicar no anúncio.
     // Vai com dica:true para o jogo aberto no navegador só guardar a resposta, sem abrir janela por cima do bot.
     const publicSheetWaits = new Map();
@@ -5181,20 +5184,9 @@ export function createHeadlessController(options = {}) {
 
     const formatObjectiveRate = (value, focus) => {
         if (!Number.isFinite(value) || value <= 0) return '';
-        const formatCompact = (n) => {
-            try {
-                return new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 2 }).format(n);
-            } catch {
-                const abs = Math.abs(n);
-                if (abs >= 1e9) return `${(n / 1e9).toFixed(2)} bi`;
-                if (abs >= 1e6) return `${(n / 1e6).toFixed(2)} mi`;
-                if (abs >= 1e3) return `${(n / 1e3).toFixed(1)} mil`;
-                return String(Math.round(n * 100) / 100);
-            }
-        };
         if (focus === OPTIMIZED_METRIC) return `${Math.round(value)} pts (XP + captura)`;
-        if (focus === 'shiny') return `1 shiny / ${formatCompact(1 / value)} h`;
-        return `${formatCompact(value)} ${focus === 'ouro' ? 'ouro/h' : 'XP/h'}`;
+        if (focus === 'shiny') return `1 shiny / ${formatCompactBR(1 / value)} h`;
+        return `${formatCompactBR(value)} ${focus === 'ouro' ? 'ouro/h' : 'XP/h'}`;
     };
 
     const canSendAutomaticHunt = (origin) => !config.economyPingOnly && (origin?.source === 'shinybuff'
@@ -5412,7 +5404,7 @@ export function createHeadlessController(options = {}) {
         if (decision.targetSlug === state.huntSlug) {
             if (mode === 'bestiary') {
                 const remTxt = Number.isFinite(decision.bestiaryClosestRemaining)
-                    ? `faltam ${Number(decision.bestiaryClosestRemaining).toLocaleString('pt-BR')} abates p/ degrau`
+                    ? `faltam ${formatIntBR(decision.bestiaryClosestRemaining)} abates p/ degrau`
                     : decision.targetName;
                 decision.statusText = `${modeLabel} (${focusLabel}): ${remTxt}${rateTxt ? ` · ${rateTxt}` : ''} · faltam ${decision.pendingHuntsCount} hunts`;
             } else {
@@ -5683,9 +5675,16 @@ export function createHeadlessController(options = {}) {
                 }
                 pushLog('info', `/hunt pediu a troca para ${best.name}.`);
             }
-        } catch {
+        } catch (err) {
+            const errMsg = String(err?.message || err || 'erro desconhecido').slice(0, 160);
             if (status === activeStatus && config.huntGuideMode === mode && huntHistoryAccountKey(merger.getState()) === accountKey) {
-                if (mode !== 'off') huntGuideStatus = { note: 'Ranking /hunt indisponível no momento.' };
+                if (mode !== 'off') huntGuideStatus = { note: 'Ranking /hunt indisponível no momento.', lastError: errMsg };
+                const now = nowFn();
+                if (mode !== 'off' && (errMsg !== huntGuideLastErrorMsg || now - huntGuideLastErrorLogAt >= 60_000)) {
+                    huntGuideLastErrorMsg = errMsg;
+                    huntGuideLastErrorLogAt = now;
+                    pushLog('warn', `/hunt indisponível: ${errMsg}`);
+                }
                 if (isObjActive) {
                     evaluateFarmObjective({ triggerSwap: true });
                 }
@@ -6100,8 +6099,8 @@ export function createHeadlessController(options = {}) {
         const report = tracker.lastRestockReport;
         if (!forceRestock && report?.blockedByGold && nowFn() - (tracker.lastGoldReserveWarnAt || 0) >= 300_000) {
             tracker.lastGoldReserveWarnAt = nowFn();
-            const goldFmt = Number(report.currentGold || 0).toLocaleString('pt-BR');
-            const reserveFmt = Number(report.reserveGold || 0).toLocaleString('pt-BR');
+            const goldFmt = formatIntBR(report.currentGold);
+            const reserveFmt = formatIntBR(report.reserveGold);
             pushLog(
                 'warn',
                 report.currentGold <= report.reserveGold
@@ -8542,8 +8541,8 @@ export function createHeadlessController(options = {}) {
             if (bought.length === 0) {
                 const report = tracker.lastRestockReport;
                 if (report?.blockedByGold) {
-                    const goldFmt = Number(report.currentGold || 0).toLocaleString('pt-BR');
-                    const reserveFmt = Number(report.reserveGold || 0).toLocaleString('pt-BR');
+                    const goldFmt = formatIntBR(report.currentGold);
+                    const reserveFmt = formatIntBR(report.reserveGold);
                     pushLog(
                         'warn',
                         `Restock manual sem gold disponível (${goldFmt} / reserva ${reserveFmt}). Reduza "Reserva mínima gold" em Automação.`

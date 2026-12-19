@@ -419,7 +419,7 @@ export function motivosEspecial(pk) {
     if (pk.shiny) motivos.push('shiny');
     if (pk.starter === true) motivos.push('inicial');
     if (Number(pk.heldItemId) === 70050) motivos.push('xpshare');
-    const spId = Number(pk.speciesId);
+    const spId = Number(pk.speciesId ?? pk.pokeId);
     const dex = baseDexFromSpeciesId(spId);
     const isLend = Boolean(
         pk.lendario
@@ -925,6 +925,7 @@ export function selectOferendaBatches(
     const groups = new Map();
     for (const pk of pokemons || []) {
         if (!pk || pk.id == null) continue;
+        if (pk.anunciado || pk.ehTeste) continue;
         if (pk.slot != null) continue;
         if (blocked.has(String(pk.id))) continue;
 
@@ -939,7 +940,7 @@ export function selectOferendaBatches(
             ? pk.tipos
             : [pk.type1, pk.type2];
         const tipos = [...new Set(rawTypes.filter(Boolean).map((t) => String(t).toUpperCase()))];
-        if (monoTypeOnly && tipos.length > 1) continue;
+        if (monoTypeOnly && tipos.length !== 1) continue;
 
         const isShiny = Boolean(pk.shiny);
         const typeKey = monoTypeOnly ? (tipos[0] || 'ANY') : 'ANY';
@@ -1701,6 +1702,7 @@ export function buildPvpFormationForMode(state = {}, mode = 'padrao', speciesCat
 
     for (const pk of pool) {
         if (!pk || pk.id == null) continue;
+        if (pk.anunciado || pk.ehTeste) continue;
         const idKey = String(pk.id);
         if (seen.has(idKey)) continue;
         seen.add(idKey);
