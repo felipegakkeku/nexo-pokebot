@@ -4,7 +4,7 @@
 // @homepageURL  https://github.com/felipegakkeku/nexo-pokebot
 // @author       Felipe (gake)
 // @license      AGPL-3.0-only
-// @version      1.0.49
+// @version      1.0.50
 // @description  Automação desenvolvida especificamente para o PokeIdle (pokeidle.io): captura, restock, equipe, auto-evoluir, bosses, mapa/hunt, lives e HUD flutuante
 // @match        https://pokeidle.io/app*
 // @run-at       document-idle
@@ -2220,6 +2220,17 @@
     return new RegExp(`(^|[^a-z0-9])${esc}($|[^a-z0-9])`).test(normName);
   };
   var MAX_RADAR_KEYS = 600;
+  var formatIntBR = (value) => {
+    const num = Number(value);
+    if (!Number.isFinite(num)) return "0";
+    try {
+      return num.toLocaleString("pt-BR");
+    } catch {
+      const rounded = Math.round(num);
+      const sign = rounded < 0 ? "-" : "";
+      return sign + String(Math.abs(rounded)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    }
+  };
   var parseRmtPriceEl = (priceEl) => {
     if (!priceEl) return null;
     const isGems = priceEl.classList.contains("orb") || Boolean(priceEl.querySelector(SEL_LOCAL10.gemaImg));
@@ -2254,7 +2265,7 @@
         if (!state.radarNotifiedKeys.has(hitKey)) {
           state.radarNotifiedKeys.add(hitKey);
           if (CONFIG.radar.soundAlert) dom.playBeep(960, 0.18);
-          state.lastActionNote = `RMT! ${nameText} por ${priceInfo.value.toLocaleString("pt-BR")} ${priceInfo.currency}`;
+          state.lastActionNote = `RMT! ${nameText} por ${formatIntBR(priceInfo.value)} ${priceInfo.currency}`;
         }
         const buyKey = `buy_${hitKey}`;
         if (rule.autoComprar && !state.radarNotifiedKeys.has(buyKey)) {
@@ -2289,7 +2300,7 @@
           if (!state.radarNotifiedKeys.has(hitKey)) {
             state.radarNotifiedKeys.add(hitKey);
             if (CONFIG.radar.soundAlert) dom.playBeep(960, 0.18);
-            state.lastActionNote = `RMT Item! ${itemName} por ${priceInfo.value.toLocaleString("pt-BR")} ${priceInfo.currency}`;
+            state.lastActionNote = `RMT Item! ${itemName} por ${formatIntBR(priceInfo.value)} ${priceInfo.currency}`;
           }
         }
       }
@@ -4628,7 +4639,7 @@
         // instância antiga já encerrada
     }
 
-    const VERSION = '1.0.49'; // preenchido no build a partir do package.json
+    const VERSION = '1.0.50'; // preenchido no build a partir do package.json
     const HUD_ID = 'pokebot-hud';
     const STYLE_ID = 'pokebot-hud-style';
     // Mantém chaves v60 para preservar Pokédex importada, alertas e preferências
