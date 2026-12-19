@@ -360,13 +360,6 @@ class MainActivity : AppCompatActivity() {
             </html>
         """.trimIndent()
         webView.loadDataWithBaseURL("https://nexo.local/", html, "text/html", "UTF-8", null)
-        if (origin != DEFAULT_LOCAL_HUB.trimEnd('/') && NexoFarmService.hasPackagedRuntime(this)) {
-            Thread {
-                if (probeLocalDaemon()) {
-                    runOnUiThread { if (!isDestroyed && !isFinishing) loadLocalHub() }
-                }
-            }.start()
-        }
     }
 
     private fun loadOfflinePage(origin: String) {
