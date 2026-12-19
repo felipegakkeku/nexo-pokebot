@@ -3,6 +3,7 @@
 // Instala o /hunt no próprio Hub: baixa o pacote oficial da Chrome Web Store (o mesmo que o Chrome instalaria),
 // guarda em .pokebot-hunt-ext/<versão> na pasta do Hub e confere atualização uma vez por dia.
 // Assim ninguém precisa instalar a extensão no navegador para o bot ter o /hunt.
+import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, normalize, resolve, sep } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
@@ -13,6 +14,8 @@ const STATE_FILE = 'state.json';
 const CHECK_EVERY_MS = 24 * 3600_000;
 const MAX_DOWNLOAD = 40 * 1024 * 1024;
 const MAX_UNPACKED = 120 * 1024 * 1024;
+const VERSION_RE = /^\d+(?:\.\d+)*$/;
+const inFlightByBase = new Map();
 
 /** Endereço oficial de download da Chrome Web Store para uma extensão. */
 export function webStoreCrxUrl(id = HUNT_EXTENSION_ID, prodVersion = '130.0.0.0') {
@@ -30,7 +33,7 @@ export function crxToZip(buf) {
     if (ver === 3) start = 12 + buf.readUInt32LE(8);
     else if (ver === 2) start = 16 + buf.readUInt32LE(8) + buf.readUInt32LE(12);
     else throw new Error(`Versão de pacote desconhecida (${ver})`);
-    if (start >= buf.length || buf.readUInt32LE(start) !== 0x04034b50) throw new Error('Pacote corrompido');
+    if (start + 4 > buf.length || buf.readUInt32LE(start) !== 0x04034b50) throw new Error('Pacote corrompido');
     return buf.subarray(start);
 }
 
@@ -46,7 +49,7 @@ export function readZipEntries(zip) {
     const out = [];
     let total = 0;
     for (let n = 0; n < count; n++) {
-        if (zip.readUInt32LE(off) !== 0x02014b50) throw new Error('Zip corrompido');
+        if (off + 46 > zip.length || zip.readUInt32LE(off) !== 0x02014b50) throw new Error('Zip corrompido');
         const method = zip.readUInt16LE(off + 10);
         const csize = zip.readUInt32LE(off + 20);
         const usize = zip.readUInt32LE(off + 24);
@@ -54,19 +57,23 @@ export function readZipEntries(zip) {
         const extraLen = zip.readUInt16LE(off + 30);
         const commentLen = zip.readUInt16LE(off + 32);
         const local = zip.readUInt32LE(off + 42);
+        if (off + 46 + nameLen + extraLen + commentLen > zip.length) throw new Error('Zip corrompido');
         const name = zip.toString('utf8', off + 46, off + 46 + nameLen).replace(/\\/g, '/');
         off += 46 + nameLen + extraLen + commentLen;
         if (name.endsWith('/')) continue;
         const clean = normalize(name);
-        if (!name || isAbsolute(name) || clean.startsWith('..') || clean.split(sep).includes('..')) {
+        if (!name || name.includes('\0') || /^[a-zA-Z]:/.test(name) || isAbsolute(name) || clean.startsWith('..') || clean.split(sep).includes('..')) {
             throw new Error(`Caminho inválido no pacote: ${name}`);
         }
-        if (zip.readUInt32LE(local) !== 0x04034b50) throw new Error('Zip corrompido');
+        if (local + 30 > zip.length || zip.readUInt32LE(local) !== 0x04034b50) throw new Error('Zip corrompido');
         const dataAt = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
+        if (dataAt + csize > zip.length) throw new Error('Zip corrompido');
         const raw = zip.subarray(dataAt, dataAt + csize);
+        const remaining = MAX_UNPACKED - total;
+        if (usize > remaining) throw new Error('Pacote grande demais');
         let data;
         if (method === 0) data = Buffer.from(raw);
-        else if (method === 8) data = inflateRawSync(raw, { maxOutputLength: Math.max(usize, 1) });
+        else if (method === 8) data = inflateRawSync(raw, { maxOutputLength: Math.max(1, Math.min(Math.max(usize, 1), remaining + 1)) });
         else throw new Error(`Compressão não suportada (${method})`);
         total += data.length;
         if (total > MAX_UNPACKED) throw new Error('Pacote grande demais');
@@ -80,11 +87,11 @@ export function unpackHuntExtension(crxBuf, baseDir) {
     const entries = readZipEntries(crxToZip(crxBuf));
     const manifest = entries.find((e) => e.name === 'manifest.json');
     if (!manifest) throw new Error('Pacote sem manifest.json');
-    const version = String(JSON.parse(manifest.data.toString('utf8').replace(/^﻿/, '')).version || '').trim();
-    if (!/^[\d.]+$/.test(version)) throw new Error('Versão inválida no manifest');
+    const version = String(JSON.parse(manifest.data.toString('utf8').replace(/^\uFEFF/, '')).version || '').trim();
+    if (!VERSION_RE.test(version)) throw new Error('Versão inválida no manifest');
     const finalDir = join(baseDir, version);
     if (isValidHuntExtensionVersionDir(finalDir)) return { dir: resolve(finalDir), version, fresh: false };
-    const tmp = join(baseDir, `.tmp-${process.pid}-${Date.now()}`);
+    const tmp = join(baseDir, `.tmp-${process.pid}-${Date.now()}-${randomBytes(4).toString('hex')}`);
     mkdirSync(tmp, { recursive: true });
     try {
         for (const e of entries) {
@@ -113,17 +120,53 @@ const readState = (path) => {
     }
 };
 
+async function readResponseWithLimit(res, maxBytes) {
+    const reader = res.body?.getReader?.();
+    if (!reader) {
+        const buf = Buffer.from(await res.arrayBuffer());
+        if (buf.length > maxBytes) throw new Error('Pacote grande demais');
+        return buf;
+    }
+    const chunks = [];
+    let total = 0;
+    while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const part = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+        total += part.length;
+        if (total > maxBytes) {
+            await reader.cancel().catch(() => {});
+            throw new Error('Pacote grande demais');
+        }
+        chunks.push(part);
+    }
+    return Buffer.concat(chunks, total);
+}
+
 /**
  * Garante uma cópia local do /hunt. Sem internet ou com a loja fora, segue com o que já tiver.
  * @returns {Promise<{dir:string|null, version?:string, updated:boolean, error?:string}>}
  */
-export async function ensureHuntExtension({ root, fetchImpl = globalThis.fetch, prodVersion, nowFn = Date.now, force = false } = {}) {
-    const base = join(root, HUNT_EXT_LOCAL_DIR);
+export async function ensureHuntExtension(opts = {}) {
+    const base = join(opts.root, HUNT_EXT_LOCAL_DIR);
+    const key = resolve(base);
+    const prev = inFlightByBase.get(key) || Promise.resolve();
+    const run = prev.catch(() => {}).then(() => ensureHuntExtensionInner(base, opts));
+    inFlightByBase.set(key, run);
+    try {
+        return await run;
+    } finally {
+        if (inFlightByBase.get(key) === run) inFlightByBase.delete(key);
+    }
+}
+
+async function ensureHuntExtensionInner(base, { fetchImpl = globalThis.fetch, prodVersion, nowFn = Date.now, force = false } = {}) {
     const statePath = join(base, STATE_FILE);
     const state = readState(statePath);
-    const current = state.version && isValidHuntExtensionVersionDir(join(base, state.version)) ? resolve(join(base, state.version)) : null;
+    const safePrevVersion = typeof state.version === 'string' && VERSION_RE.test(state.version) ? state.version : null;
+    const current = safePrevVersion && isValidHuntExtensionVersionDir(join(base, safePrevVersion)) ? resolve(join(base, safePrevVersion)) : null;
     if (!force && current && nowFn() - (Number(state.checkedAt) || 0) < CHECK_EVERY_MS) {
-        return { dir: current, version: state.version, updated: false };
+        return { dir: current, version: safePrevVersion, updated: false };
     }
     try {
         if (typeof fetchImpl !== 'function') throw new Error('Sem fetch');
@@ -131,18 +174,17 @@ export async function ensureHuntExtension({ root, fetchImpl = globalThis.fetch, 
         if (!res?.ok) throw new Error(`Loja respondeu ${res?.status}`);
         const len = Number(res.headers?.get?.('content-length')) || 0;
         if (len > MAX_DOWNLOAD) throw new Error('Pacote grande demais');
-        const buf = Buffer.from(await res.arrayBuffer());
-        if (buf.length > MAX_DOWNLOAD) throw new Error('Pacote grande demais');
+        const buf = await readResponseWithLimit(res, MAX_DOWNLOAD);
         mkdirSync(base, { recursive: true });
         const got = unpackHuntExtension(buf, base);
         writeFileSync(statePath, JSON.stringify({ version: got.version, checkedAt: nowFn() }));
         // Guarda só a versão em uso.
-        if (state.version && state.version !== got.version) rmSync(join(base, state.version), { recursive: true, force: true });
-        return { dir: got.dir, version: got.version, updated: got.fresh || got.version !== state.version };
+        if (safePrevVersion && safePrevVersion !== got.version) rmSync(join(base, safePrevVersion), { recursive: true, force: true });
+        return { dir: got.dir, version: got.version, updated: got.fresh || got.version !== safePrevVersion };
     } catch (err) {
         if (current) {
-            try { writeFileSync(statePath, JSON.stringify({ ...state, checkedAt: nowFn() - CHECK_EVERY_MS + 3600_000 })); } catch { /* sem disco */ }
+            try { writeFileSync(statePath, JSON.stringify({ ...state, version: safePrevVersion, checkedAt: nowFn() - CHECK_EVERY_MS + 3600_000 })); } catch { /* sem disco */ }
         }
-        return { dir: current, version: state.version, updated: false, error: err?.message || String(err) };
+        return { dir: current, version: safePrevVersion ?? undefined, updated: false, error: err?.message || String(err) };
     }
 }

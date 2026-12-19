@@ -98,9 +98,11 @@ export async function pullFromSavedPeerOnBoot({ controllersMap, dataRoot, pauseP
         }
         // A conta que não subiu aqui foi pausada no PC: pede para o PC retomar, senão fica parada dos dois lados
         if (pausePc !== false) {
-            const failed = new Set((imported.errors || []).map((entry) => entry.account));
+            const failed = new Set((imported.errors || []).map((entry) => Number(entry.account)));
+            const startedSet = new Set((imported.started || []).map(Number));
             for (const acc of data.pausedAccounts || []) {
-                if (!failed.has(acc)) continue;
+                const accNum = Number(acc);
+                if (!failed.has(accNum) && startedSet.has(accNum)) continue;
                 try {
                     await fetch(`${String(peer.url).replace(/\/+$/, '')}/api/action`, {
                         method: 'POST',

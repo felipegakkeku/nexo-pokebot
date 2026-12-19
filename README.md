@@ -11,7 +11,7 @@
   <a href="README.en.md"><img src="https://img.shields.io/badge/Idioma-PT--BR%20%7C%20English-42e8d1?style=for-the-badge" alt="PT-BR e English" /></a>
   <img src="https://img.shields.io/badge/Testes-650%20Checks-22c55e?style=for-the-badge&logo=node.js&logoColor=white" alt="650 testes automatizados" />
   <img src="https://img.shields.io/badge/Ultra--Eco-~60%20MB%20RAM-10b981?style=for-the-badge" alt="Modo Ultra-Eco 60 MB RAM" />
-  <img src="https://img.shields.io/badge/Plataforma-Windows%20%2B%20Android-181919?style=for-the-badge&logo=windows&logoColor=white" alt="Windows e Android" />
+  <img src="https://img.shields.io/badge/Plataforma-Windows%20%2B%20Android%20%2B%20iOS-181919?style=for-the-badge&logo=windows&logoColor=white" alt="Windows, Android e iOS" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/Licença-AGPL--3.0-64748b?style=for-the-badge" alt="Licença AGPL-3.0" /></a>
   <a href="#apoiar-o-projeto"><img src="https://img.shields.io/badge/Apoiar-Pix%20%7C%20Card-ffb86b?style=for-the-badge&logo=mercadopago&logoColor=111" alt="Apoiar o projeto" /></a>
 </p>
@@ -26,7 +26,8 @@
   <a href="#dentro-das-regras-do-pokeidle">Regras do PokeIdle</a> ·
   <a href="#performance-e-consumo-de-ram">Performance</a> ·
   <a href="#instalação-e-execução">Instalação</a> ·
-  <a href="docs/CELULAR-ANDROID.md">Android (QR Code)</a> ·
+  <a href="#celular-android--ios">Celular (Android &amp; iOS)</a> ·
+  <a href="#guia-inicial-onboarding-em-7-passos">Guia Inicial</a> ·
   <a href="#arquitetura-do-projeto">Arquitetura</a> ·
   <a href="#apoiar-o-projeto">Apoiar</a>
 </p>
@@ -36,21 +37,21 @@
 ## Visual em ação
 
 <p align="center">
-  <img src="docs/telas/grade-colunas-jogo.webp" alt="Nexo PokeBot em modo Grade Colunas (Tema Índigo) com 4 contas ao vivo, molduras RPG 9-slice, toast de captura, gráficos de XP/h, Lucro/h, buffs e PvP minimalista" width="100%" />
+  <img src="docs/video-telas/01-grade-colunas-floresta-4-contas.webp" alt="Nexo PokeBot em modo Grade Colunas (Tema Floresta) com 4 contas ao vivo, molduras RPG 9-slice, toast de captura, gráficos de XP/h, Lucro/h, buffs e PvP minimalista" width="100%" />
   <br />
-  <sub><b>Grade em Colunas (Tema Índigo, 4 contas ao vivo)</b>: molduras RPG 9-slice, panorama HD no topo, gráficos de XP/h, lucro/h, abates e capturas em tempo real, buffs das lives, PvP minimalista (emblema + bolinha de fila) e toast de captura ao vivo.</sub>
+  <sub><b>Grade em Colunas (Tema Floresta, 4 contas ao vivo)</b>: molduras RPG 9-slice, panorama HD no topo, gráficos de XP/h, lucro/h, abates e capturas em tempo real, buffs das lives, fila PvP minimalista e toast de captura ao vivo.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/telas/paineis.webp" alt="Nexo PokeBot em modo Resumo das contas (Tema Abissal) com PvP e buffs ao lado do Pokémon, sparklines e eventos recentes" width="100%" />
+  <img src="docs/video-telas/06-painel-e-jogo-cristal.webp" alt="Nexo PokeBot em modo Painel + Jogo (Tema Cristal) com telemetria completa, buffs das lives, Pokédex, Top Catch e jogo embutido lado a lado" width="100%" />
   <br />
-  <sub><b>Resumo das contas (Tema Abissal)</b>: visão executiva das 4 contas com PvP e buffs das lives ao lado do Pokémon ativo, 3 gráficos por conta, eventos recentes e notificações flutuantes.</sub>
+  <sub><b>Painel + Jogo (Tema Cristal)</b>: Pokémon ativo, Desempenho e eficiência, Drops da sessão, Buffs das lives (XP, Captura e Shiny na Kick e Twitch), Pokédex &amp; Top Catch, Mochila e jogo embutido lado a lado.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/telas/automacao-e-consultor.webp" alt="Nexo PokeBot Painel da conta (Tema Cobre) com Visão geral e Automação completas" width="100%" />
+  <img src="docs/video-telas/04-grade-2x2-eclipse.webp" alt="Nexo PokeBot em modo Grade 2x2 (Tema Eclipse) com 4 jogos ao vivo, toast de captura e gráficos compactos" width="100%" />
   <br />
-  <sub><b>Painel da conta (Tema Cobre)</b>: Visão geral e todas as automações lado a lado (Captura e cura, Compras e reservas, Equipe e PvP, Rotinas diárias, Eventos automáticos, Lives, Prey por Região e Treinador).</sub>
+  <sub><b>Grade 2x2 (Tema Eclipse)</b>: 4 instâncias de jogo simultâneas em grade 2x2 com resumo compacto, gráficos em tempo real e notificação de captura.</sub>
 </p>
 
 > [!NOTE]
@@ -97,12 +98,12 @@
       </ul>
     </td>
     <td width="50%" valign="top">
-      <h3>🌍 Bilíngue (PT-BR / EN) &amp; Celular Android</h3>
+      <h3>📱 Celular (Android &amp; iOS), Guia Inicial &amp; Bilíngue</h3>
       <ul>
-        <li><b>Troca ao vivo PT-BR / English</b> em todo o Hub, pop-outs, tooltips, notificações e Mini-HUD (em 1 clique no menu).</li>
-        <li><b><a href="docs/CELULAR-ANDROID.md">Sincronização Android por QR Code</a></b>: rode suas 4 contas no Termux pela rede Wi-Fi de casa, com pareamento por PIN e backup offline em JSON.</li>
-        <li><b>Importador 1 clique</b> (<code>Recuperar Sessoes Nexo PokeBot.bat</code>) compatível com PokeIdleMulti, IdleDeck e PokeGrid.</li>
-        <li><b>Atualização nativa</b> via GitHub Releases assinadas sem perder sessões, presets ou histórico.</li>
+        <li><b>App Android oficial (<code>nexo-pokebot-mobile.apk</code>)</b>: disponível na <a href="https://github.com/felipegakkeku/nexo-pokebot/releases/latest">última Release</a> com ícone oficial, pareamento guiado por QR Code, controle remoto, <b>6 temas</b>, sub-abas por categoria e <b>notificações Push 4G/5G</b> fora de casa.</li>
+        <li><b>iPhone / iPad (iOS)</b>: PWA direto no Safari (<b>Compartilhar &gt; Adicionar à Tela de Início</b>) + alertas 4G/5G fora de casa via app gratuito <b>ntfy</b> da App Store (no iOS o farm permanece no PC com controle remoto).</li>
+        <li><b>Guia Inicial (Onboarding em 7 passos)</b>: assistente guiado para iniciantes escolherem idioma/tema, conectar conta, preset de farm, reserva de gold/bolas/<code>/hunt</code>, bônus das lives, alertas/Windows e Modo Eco.</li>
+        <li><b>Troca ao vivo PT-BR / English</b>, importador em 1 clique (PokeIdleMulti, IdleDeck e PokeGrid) e atualização nativa via Releases assinadas.</li>
       </ul>
     </td>
   </tr>
@@ -164,12 +165,12 @@ flowchart LR
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/telas/grade-colunas-vulcao.webp" alt="Grade Colunas no Tema Vulcão" /><br /><sub><b>Grade Colunas (Tema Vulcão)</b>: panorama vulcânico HD, molduras em brasa e toast de captura.</sub></td>
-    <td width="50%"><img src="docs/telas/grade-colunas-floresta.webp" alt="Grade Colunas no Tema Floresta" /><br /><sub><b>Grade Colunas (Tema Floresta)</b>: 4 contas ao vivo com paleta esmeralda e molduras ornamentadas.</sub></td>
+    <td width="50%"><img src="docs/video-telas/02-resumo-das-contas-floresta.webp" alt="Resumo das contas no Tema Floresta" /><br /><sub><b>Resumo das Contas (Tema Floresta)</b>: visão executiva das 4 contas com gráficos de XP/h, lucro/h, capturas por abate e eventos recentes.</sub></td>
+    <td width="50%"><img src="docs/video-telas/03-resumo-das-contas-eclipse.webp" alt="Resumo das contas no Tema Eclipse" /><br /><sub><b>Resumo das Contas (Tema Eclipse)</b>: paleta cobre/eclipse com panorama no topo, buffs das lives e histórico em tempo real.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/telas/grade-2x2-jogo.webp" alt="Grade 2x2 no Tema Cobre" /><br /><sub><b>Grade 2x2 (Tema Cobre)</b>: 4 jogos lado a lado em grade 2x2 com resumo compacto e panoramas HD.</sub></td>
-    <td width="50%"><img src="docs/telas/grade-2x2-oled.webp" alt="Grade 2x2 no Tema Preto OLED" /><br /><sub><b>Grade 2x2 (Tema Preto OLED)</b>: alto contraste escuro com foco total nos jogos e KPIs.</sub></td>
+    <td width="50%"><img src="docs/video-telas/05-resumo-das-contas-cristal.webp" alt="Resumo das contas no Tema Cristal" /><br /><sub><b>Resumo das Contas (Tema Cristal)</b>: visual roxo cristal com KPIs de sessão, PR/PvP e resumo compacto por conta.</sub></td>
+    <td width="50%"><img src="docs/telas/automacao-e-consultor.webp" alt="Painel da conta no Tema Cobre com Automação completa" /><br /><sub><b>Painel da Conta (Tema Cobre)</b>: Visão geral e automações completas (Captura, Compras, Equipe, PvP, Rotinas, Lives, Prey e Treinador).</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/telas/painel-e-jogo.webp" alt="Painel + Jogo no Tema Abissal" /><br /><sub><b>Painel + Jogo (Tema Abissal)</b>: aba Lives e telemetria completa ao lado do jogo embutido.</sub></td>
@@ -206,15 +207,36 @@ flowchart LR
 3. Abra **`Nexo PokeBot.exe`**.
 4. Clique em **Abrir no Embutido** (ou vá em **Conexões**) para conectar suas contas, ou use o migrador em 1 clique abaixo.
 
+### Guia Inicial (Onboarding em 7 passos)
+
+Ao abrir o Hub pela primeira vez (ou pelo menu de ajuda), um assistente guiado configura tudo para você em 7 passos:
+
+1. **Idioma e tema**: escolha PT-BR ou English e o tema visual do Hub.
+2. **Conta do PokeIdle**: conecte a Conta 1 pelo jogo embutido ou importe sessões (com suporte para expandir até 4 contas).
+3. **Preset de farm**: selecione em 1 clique entre *Primeiros passos*, *Farm de Ouro*, *Caça Shiny*, *Top Catch* ou *Madrugada AFK*.
+4. **Reserva de gold, bolas e `/hunt`**: defina reserva mínima de gold, economia de Pokébolas, captura automática de caídos/Shinies e modo de troca de `/hunt`.
+5. **Bônus das lives**: conecte Twitch e Kick (ou cole tokens) para ativar bônus passivos de XP, Captura e Shiny.
+6. **Alertas e Windows**: configure som/notificações no Hub e opção de iniciar junto com o Windows.
+7. **Modo Visual, Modo Eco e Celular**: escolha entre *Painel + Jogo* ou *Modo Eco (Headless)*, copie configs para as Contas 2 a 4 ou abra o pareamento mobile.
+
 ### Migrar ou recuperar contas em 1 clique
 
 Execute **`Recuperar Sessoes Nexo PokeBot.bat`** (na raiz do app):
 - Importa sessões (**PokeIdle + Twitch + Kick**) de **[PokeIdleMulti](https://github.com/artbruno35/PokeIdleMulti)**, **IdleDeck** e **PokeGrid** com descriptografia DPAPI local do Windows.
 - Recupera pastas antigas do PokeBot ou sessões da Lixeira do Windows (`$Recycle.Bin`) sem depender de Node.js externo.
 
-### Celular Android (Termux + QR Code na rede Wi-Fi)
+### Celular (Android & iOS)
 
-Quer acompanhar ou rodar as 4 contas no celular usando a internet de casa? Acesse **Celular** na barra superior do Hub e escaneie o QR Code no Termux. Veja o guia completo em [docs/CELULAR-ANDROID.md](docs/CELULAR-ANDROID.md).
+Acompanhe e controle suas contas pelo celular com pareamento guiado por QR Code na aba **Celular** do Hub:
+
+- **Android (App oficial `nexo-pokebot-mobile.apk`)**:
+  - Baixe **`nexo-pokebot-mobile.apk`** na [última Release](https://github.com/felipegakkeku/nexo-pokebot/releases/latest) ou escaneie o QR Code no Hub (PC e celular no mesmo Wi-Fi) para instalar com o ícone oficial e fazer o pareamento guiado.
+  - **Aviso do Google Play Protect**: por ser um aplicativo independente fora da Play Store, o Android pode exibir um aviso na primeira instalação. Basta tocar em **Mais detalhes > Instalar assim mesmo** (e liberar **Fontes desconhecidas** se solicitado).
+  - Inclui **controle remoto**, **6 temas**, **sub-abas por categoria** e **notificações Push 4G/5G** fora de casa.
+- **iPhone / iPad (iOS)**:
+  - Escaneie o mesmo QR Code no **Safari** e toque em **Compartilhar > Adicionar à Tela de Início** para usar como PWA.
+  - Ative **alertas 4G/5G fora de casa** usando o aplicativo gratuito **ntfy** da App Store.
+  - No iOS, o farm permanece rodando no PC enquanto você acompanha tudo por controle remoto e notificações em tempo real.
 
 ### Opção 2: Rodar direto pelo código-fonte
 

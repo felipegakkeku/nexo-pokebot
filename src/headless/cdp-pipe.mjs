@@ -79,6 +79,7 @@ export function createPipeCdpHub(writable, readable, { commandTimeoutMs = COMMAN
     readable.on('end', shutdown);
     readable.on('close', shutdown);
     readable.on('error', shutdown);
+    writable.on('close', shutdown);
     writable.on('error', shutdown);
 
     const handle = () => {
@@ -99,7 +100,7 @@ export function createPipeCdpHub(writable, readable, { commandTimeoutMs = COMMAN
             },
         };
         const send = (method, params = {}, sessionId = undefined) => new Promise((resolveCmd, rejectCmd) => {
-            if (closed || handleClosed) {
+            if (closed || handleClosed || writable.destroyed || writable.writableEnded) {
                 rejectCmd(new Error('CDP fechado'));
                 return;
             }
@@ -144,7 +145,9 @@ export function createPipeCdpHub(writable, readable, { commandTimeoutMs = COMMAN
         };
         const onHubClose = () => {
             handleClosed = true;
+            eventListeners.clear();
             view.fireClose();
+            wsCloseListeners.clear();
         };
         if (closed) {
             handleClosed = true;
@@ -177,8 +180,16 @@ export async function spawnBrowserWithPipe(exe, args, { spawnImpl = spawn } = {}
         windowsHide: false,
     });
     await new Promise((resolveLaunch, rejectLaunch) => {
-        child.once('spawn', resolveLaunch);
-        child.once('error', rejectLaunch);
+        const onSpawn = () => {
+            child.off?.('error', onError);
+            resolveLaunch();
+        };
+        const onError = (err) => {
+            child.off?.('spawn', onSpawn);
+            rejectLaunch(err);
+        };
+        child.once('spawn', onSpawn);
+        child.once('error', onError);
     });
     // fd 3: o navegador lê (nós escrevemos); fd 4: o navegador escreve (nós lemos).
     const hub = createPipeCdpHub(child.stdio[3], child.stdio[4]);

@@ -70,7 +70,9 @@
             pokemon: poke ? `${poke.name} Nv${poke.level ?? '?'} (${poke.types.join('/') || '-'})` : '-',
             regiao: farm ? farm.regiao : '-',
             filaHuntTotal: state.huntQueue.length,
-            filaHuntProximo: state.huntQueue.length ? state.huntQueue[state.huntQueueIndex % state.huntQueue.length]?.name : '-',
+            filaHuntProximo: state.huntQueue.length
+                ? state.huntQueue[Math.max(0, Math.floor(Number(state.huntQueueIndex) || 0)) % state.huntQueue.length]?.name || '-'
+                : '-',
             filaFallbackSeguro: CONFIG.huntQueue.fallbackToSafeArea,
             autoEvoluir: CONFIG.evolve.enabled,
             bolaPreferida: CONFIG.caidos.preferredBall,

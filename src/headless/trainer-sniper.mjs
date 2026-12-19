@@ -239,17 +239,19 @@ export function evaluateTrainerPlan({
     const inHouseIds = new Set();
     const houseByPokemonId = new Map();
     for (const casa of houses) {
+        const rawRar = String(casa?.rar ?? casa?.raridade ?? casa?.rarity ?? '').trim().toLowerCase();
+        const casaRarity = HOUSE_RARITY_ALIAS[rawRar] || rawRar || 'comum';
         const postos = getHouseSlots(casa, state);
         for (let slotIdx = 0; slotIdx < postos.length; slotIdx++) {
             const occupantId = postos[slotIdx];
             const occupantStr = occupantId != null ? String(occupantId) : null;
             if (occupantStr) {
                 inHouseIds.add(occupantStr);
-                houseByPokemonId.set(occupantStr, { casaId: casa.id, slot: slotIdx, rarity: casa.rar || 'comum' });
+                houseByPokemonId.set(occupantStr, { casaId: casa.id, slot: slotIdx, rarity: casaRarity });
             }
             houseSlots.push({
                 casaId: casa.id,
-                rarity: casa.rar || 'comum',
+                rarity: casaRarity,
                 slot: slotIdx,
                 occupantId: occupantId ?? null,
             });
@@ -368,6 +370,7 @@ export function evaluateTrainerPlan({
                     });
                     if (replacement) {
                         assignFreeHouseIds.add(replacement.idStr);
+                        replacement.inHouse = true;
                         logs.push({
                             kind: 'ok',
                             text: `Treinador: Casa #${slotInfo.casaId} trocou ${occQueue.name} (Nv ${occQueue.level}) por ${replacement.name} (Nv ${replacement.level} -> alvo Nv ${replacement.targetLevel}).`,
@@ -1173,8 +1176,13 @@ export function evaluateTrainerAutoEvolve({
         if (activeId != null && String(pk.id) === activeId) continue;
         if (pk.shiny === true) continue;
 
-        const rawSpId = Number(pk.speciesId) || 0;
-        if ((rawSpId >= OUTLAND_POKE_MIN && rawSpId <= OUTLAND_POKE_MAX) || (rawSpId > 3000 && rawSpId < 4000)) {
+        const rawSpId = Number(pk.speciesId ?? pk.pokeId) || 0;
+        if (
+            (rawSpId >= OUTLAND_POKE_MIN && rawSpId <= OUTLAND_POKE_MAX)
+            || isMegaSpeciesId(rawSpId)
+            || pk.mega
+            || pk.isMega
+        ) {
             continue;
         }
         const esp = byId.get(rawSpId) || null;
@@ -1245,6 +1253,9 @@ export function evaluateSniperSummary({
         const boughtQty = Math.max(0, Math.floor(Number(rule.boughtQty || 0) || 0));
         if (maxQty > 0 && boughtQty >= maxQty) continue;
 
+        const maxPrice = Number(rule.maxPrice);
+        if (!Number.isFinite(maxPrice) || maxPrice <= 0) continue;
+
         const moeda = rule.currency === 'orb' ? 'orb' : 'gold';
         const pairKey = `${itemId}:${moeda}`;
         if (seenPair.has(pairKey)) continue;
@@ -1253,7 +1264,7 @@ export function evaluateSniperSummary({
         if (!entry || !entry.anuncios) continue;
 
         const minPrice = moeda === 'orb' ? entry.minOrb : entry.minGold;
-        if (typeof minPrice !== 'number' || minPrice <= 0 || minPrice > Number(rule.maxPrice || 0)) {
+        if (typeof minPrice !== 'number' || !Number.isFinite(minPrice) || minPrice <= 0 || minPrice > maxPrice) {
             continue;
         }
 
@@ -1336,26 +1347,28 @@ export function evaluateSniperItemListings({
         }
     }
 
-    const simulatedBought = new Map(activeRules.map((r) => [r.id, Math.max(0, Math.floor(Number(r.boughtQty || 0) || 0))]));
+    const simulatedBought = new Map(activeRules.map((r) => [r, Math.max(0, Math.floor(Number(r.boughtQty || 0) || 0))]));
 
     // Compra em lote (market.comprarLote) quando uma regra com autoBuy precisa de qty > 1
     // e existem multiplos anuncios elegiveis disponiveis para compra imediata.
     const batchSkipIds = new Set();
     for (const rule of activeRules) {
         if (!rule.autoBuy) continue;
+        const ruleMaxPrice = Number(rule.maxPrice);
+        if (!Number.isFinite(ruleMaxPrice) || ruleMaxPrice <= 0) continue;
         const maxQty = Math.max(0, Math.floor(Number(rule.maxQty ?? rule.qty ?? 0) || 0));
-        const curBought = simulatedBought.get(rule.id) || 0;
+        const curBought = simulatedBought.get(rule) || 0;
         const wanted = maxQty > 0 ? Math.max(0, maxQty - curBought) : Infinity;
         if (wanted <= 1) continue;
 
         const eligibleForRule = [];
         for (const listing of sortedListings) {
             if (!listing || listing.id == null || batchSkipIds.has(listing.id)) continue;
-            const price = Number(listing.preco || 0);
+            const price = Number(listing.preco);
             const qtyAvail = Math.max(0, Math.floor(Number(listing.qtd || 0) || 0));
-            if (price <= 0 || qtyAvail <= 0) continue;
+            if (!Number.isFinite(price) || price <= 0 || qtyAvail <= 0) continue;
             if (listing.vendedorId != null && state?.id != null && Number(listing.vendedorId) === Number(state.id)) continue;
-            if (price > Number(rule.maxPrice || 0)) continue;
+            if (price > ruleMaxPrice) continue;
             if (Number(listing.compravelEm || 0) > syncedNowMs) continue;
             if (tracker.pendingListings?.has(String(listing.id))) continue;
             const prevAttempt = tracker.attemptedListings.get(listing.id) || 0;
@@ -1386,7 +1399,7 @@ export function evaluateSniperItemListings({
 
         if (used.length > 1 && totalQtd > 1) {
             availableBalance -= totalCost;
-            simulatedBought.set(rule.id, curBought + totalQtd);
+            simulatedBought.set(rule, curBought + totalQtd);
             for (const u of used) {
                 batchSkipIds.add(u.listing.id);
                 tracker.attemptedListings.set(u.listing.id, syncedNowMs);
@@ -1399,7 +1412,7 @@ export function evaluateSniperItemListings({
                 itemId: cleanId,
                 moeda: currency,
                 qtd: totalQtd,
-                precoMax: Number(rule.maxPrice || maxPriceSeen),
+                precoMax: ruleMaxPrice || maxPriceSeen,
                 totalMax: totalCost,
             });
             const purchase = {
@@ -1424,24 +1437,25 @@ export function evaluateSniperItemListings({
             logs.push({
                 kind: 'info',
                 operationId: purchase.operationId,
-                text: `Sniper pediu compra em lote: ${itemLabel} x${totalQtd} até ${Number(rule.maxPrice || maxPriceSeen).toLocaleString('pt-BR')} ${currencyLabel} (total ${totalCost.toLocaleString('pt-BR')}).`,
+                text: `Sniper pediu compra em lote: ${itemLabel} x${totalQtd} até ${(ruleMaxPrice || maxPriceSeen).toLocaleString('pt-BR')} ${currencyLabel} (total ${totalCost.toLocaleString('pt-BR')}).`,
             });
         }
     }
 
     for (const listing of sortedListings) {
         if (!listing || listing.id == null || batchSkipIds.has(listing.id)) continue;
-        const price = Number(listing.preco || 0);
+        const price = Number(listing.preco);
         const qtyAvail = Math.max(0, Math.floor(Number(listing.qtd || 0) || 0));
-        if (price <= 0 || qtyAvail <= 0) continue;
+        if (!Number.isFinite(price) || price <= 0 || qtyAvail <= 0) continue;
         if (listing.vendedorId != null && state?.id != null && Number(listing.vendedorId) === Number(state.id)) {
             continue;
         }
 
         const rule = activeRules.find((r) => {
-            if (price > Number(r.maxPrice || 0)) return false;
+            const ruleMax = Number(r.maxPrice);
+            if (!Number.isFinite(ruleMax) || ruleMax <= 0 || price > ruleMax) return false;
             const maxQty = Math.max(0, Math.floor(Number(r.maxQty || 0) || 0));
-            const curBought = simulatedBought.get(r.id) || 0;
+            const curBought = simulatedBought.get(r) || 0;
             return maxQty === 0 || curBought < maxQty;
         });
         if (!rule) continue;
@@ -1493,14 +1507,14 @@ export function evaluateSniperItemListings({
         if (syncedNowMs - prevAttempt < 30_000) continue;
 
         const maxQty = Math.max(0, Math.floor(Number(rule.maxQty || 0) || 0));
-        const curBought = simulatedBought.get(rule.id) || 0;
+        const curBought = simulatedBought.get(rule) || 0;
         const remNeed = maxQty > 0 ? Math.max(0, maxQty - curBought) : qtyAvail;
         const maxAfford = Math.floor(availableBalance / price);
         const buyQty = Math.min(qtyAvail, remNeed, maxAfford);
 
         if (buyQty >= 1) {
             availableBalance -= buyQty * price;
-            simulatedBought.set(rule.id, curBought + buyQty);
+            simulatedBought.set(rule, curBought + buyQty);
             tracker.attemptedListings.set(listing.id, syncedNowMs);
 
             actions.push({
@@ -1628,7 +1642,8 @@ export function buildSniperPokemonQueries({
 function pokemonMatchesSniperRule(rule, { currency, price, level, speciesId, pokeName, isShiny, nota, power, iv }) {
     const ruleCurrency = rule.currency === 'orb' ? 'orb' : 'gold';
     if (ruleCurrency !== currency) return false;
-    if (price > Number(rule.maxPrice || 0)) return false;
+    const maxPrice = Number(rule.maxPrice);
+    if (!Number.isFinite(maxPrice) || maxPrice <= 0 || price > maxPrice) return false;
 
     const minLevel = Math.max(1, Math.floor(Number(rule.minLevel || 1) || 1));
     const maxLevel = Math.max(0, Math.floor(Number(rule.maxLevel || 0) || 0));
@@ -1730,7 +1745,7 @@ export function evaluateSniperPokemonListings({
     let recheckAtMs = null;
     let recheckRule = null;
 
-    const simulatedBought = new Map(activeRules.map((r) => [r.id, Math.max(0, Math.floor(Number(r.boughtQty || 0) || 0))]));
+    const simulatedBought = new Map(activeRules.map((r) => [r, Math.max(0, Math.floor(Number(r.boughtQty || 0) || 0))]));
     const needsNota = activeRules.some((rule) => Number(rule.minNota) > 0);
 
     for (const listing of pokeListings) {
@@ -1751,10 +1766,16 @@ export function evaluateSniperPokemonListings({
             (ivValues.length === 6 && ivValues.every((value) => Number.isFinite(Number(value)))
                 ? ivValues.reduce((sum, value) => sum + Number(value), 0) : NaN));
         const suppliedNota = ficha.nota ?? listing.nota;
+        const spObj = species instanceof Map
+            ? species.get(speciesId)
+            : (species?.byId instanceof Map
+                ? species.byId.get(speciesId)
+                : (species && typeof species === 'object' ? (species[speciesId] ?? species[String(speciesId)] ?? null) : null));
+        const spAncestors = typeof species?.ancestorsOf === 'function' ? species.ancestorsOf(speciesId) : [];
         const nota = suppliedNota != null
             ? Number(suppliedNota)
-            : needsNota && Number.isFinite(iv)
-                ? notaOf({ ...ficha, iv }, species?.byId.get(speciesId), species?.ancestorsOf(speciesId)) ?? NaN
+            : needsNota && Number.isFinite(iv) && spObj
+                ? notaOf({ ...ficha, iv }, spObj, spAncestors) ?? NaN
                 : NaN;
         const currency = listing.moeda === 'orb' ? 'orb' : 'gold';
         const currencyLabel = currency === 'orb' ? 'gemas' : 'gold';
@@ -1767,7 +1788,7 @@ export function evaluateSniperPokemonListings({
                 matchedRuleStats[r.id] = { minPrice: price, bestLevel: level };
             }
             const maxQty = Math.max(0, Math.floor(Number(r.maxQty || 0) || 0));
-            const curBought = simulatedBought.get(r.id) || 0;
+            const curBought = simulatedBought.get(r) || 0;
             if (maxQty > 0 && curBought >= maxQty) continue;
             matchedRule = r;
             break;
@@ -1827,8 +1848,8 @@ export function evaluateSniperPokemonListings({
         if (availableByCurrency[currency] < price) continue;
 
         availableByCurrency[currency] -= price;
-        const curBought = simulatedBought.get(matchedRule.id) || 0;
-        simulatedBought.set(matchedRule.id, curBought + 1);
+        const curBought = simulatedBought.get(matchedRule) || 0;
+        simulatedBought.set(matchedRule, curBought + 1);
         tracker.attemptedListings.set(listing.id, syncedNowMs);
 
         actions.push({
@@ -1879,6 +1900,7 @@ export function evaluateSniperPokemonListings({
  */
 export function evaluateOwnListingsExtension(listings = [], nowMs = Date.now(), { autoExtend = false } = {}) {
     if (!autoExtend || !Array.isArray(listings) || listings.length === 0) return [];
+    const now = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
     const actions = [];
     for (const listing of listings) {
         if (!listing || listing.id == null) continue;
@@ -1887,7 +1909,7 @@ export function evaluateOwnListingsExtension(listings = [], nowMs = Date.now(), 
         let remainingMs = null;
         const expiresAt = listing.expiraEm ?? listing.terminaEm ?? listing.fimEm ?? listing.vencimento;
         if (expiresAt != null && Number.isFinite(Number(expiresAt))) {
-            remainingMs = Number(expiresAt) - Number(nowMs);
+            remainingMs = Number(expiresAt) - now;
         } else if (listing.restaMs != null && Number.isFinite(Number(listing.restaMs))) {
             remainingMs = Number(listing.restaMs);
         } else if (listing.restanteMs != null && Number.isFinite(Number(listing.restanteMs))) {
@@ -1980,7 +2002,7 @@ export function evaluateGearOptimization(state, nowMs = Date.now(), tracker = {}
         } else if (inactive.length > 0) {
             const bestInactive = inactive[0];
             const emptyActive = activeHouses
-                .filter((c) => c.id != null && (!Array.isArray(c.postos) || c.postos.filter((id) => id != null).length === 0))
+                .filter((c) => c.id != null && getHouseSlots(c, state).filter((id) => id != null).length === 0)
                 .sort((a, b) => getHouseRankScore(a) - getHouseRankScore(b));
             const worstEmptyActive = emptyActive[0];
             if (worstEmptyActive && getHouseRankScore(worstEmptyActive) < getHouseRankScore(bestInactive)) {

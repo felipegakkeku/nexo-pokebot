@@ -397,13 +397,23 @@ function decodeValueStrings(rawValue) {
     return results;
 }
 
+const POKEIDLE_HOST_RE = /(?:^|\.)pokeidle\.io$/i;
+const POKEIDLE_WORD_RE = /(?:^|[^a-z0-9.-])(?:[a-z0-9-]+\.)*pokeidle\.io(?=$|[^a-z0-9.-])/i;
+
+function isPokeidleOriginText(originText) {
+    if (!originText || /^_?META(?:ACCESS)?:/i.test(originText)) return false;
+    const stripped = originText.replace(/^_/, '');
+    const urlMatch = stripped.match(/^https?:\/\/([^/:?#]+)/i);
+    const host = urlMatch ? urlMatch[1] : stripped.replace(/[:/].*$/, '');
+    return POKEIDLE_HOST_RE.test(host);
+}
+
 function classifyLocalStorageKey(keyBuf) {
     if (!keyBuf || keyBuf.length === 0) return null;
 
     const parseParts = (originText, keyText) => {
         if (!originText || !keyText) return null;
-        if (/^_?META(?:ACCESS)?:/i.test(originText)) return null;
-        if (!/pokeidle\.io\b/i.test(originText)) return null;
+        if (!isPokeidleOriginText(originText)) return null;
         const cleanKey = keyText.replace(/\0+$/, '');
         if (cleanKey === 'sessao') return 'sessao';
         if (cleanKey === 'id-dispositivo') return 'id-dispositivo';
@@ -457,12 +467,13 @@ function recordEntry(collector, keyKind, rawValue, meta) {
             }
             const payload = decodeJwtPayload(parsed.token);
             if (!payload) continue;
+            const expNum = Number(parsed.token ? payload.exp : 0);
             collector.sessions.push({
                 nick: parsed.nick,
                 token: parsed.token,
                 provedor: parsed.provedor || payload.provedor || null,
                 payload,
-                exp: Number(payload.exp || 0),
+                exp: Number.isFinite(expNum) ? expNum : 0,
                 ...meta,
             });
             return;
@@ -529,7 +540,10 @@ function parseLevelDbBlockEntries(block) {
         } catch {
             break;
         }
-        if (shared < 0 || nonShared < 0 || valLen < 0 || shared > prevKey.length || pos + nonShared + valLen > entriesEnd) {
+        if (
+            !Number.isSafeInteger(shared) || !Number.isSafeInteger(nonShared) || !Number.isSafeInteger(valLen) ||
+            shared < 0 || nonShared < 0 || valLen < 0 || shared > prevKey.length || pos + nonShared + valLen > entriesEnd
+        ) {
             break;
         }
         const key = Buffer.concat([prevKey.subarray(0, shared), block.subarray(pos, pos + nonShared)]);
@@ -644,7 +658,7 @@ function parseWriteBatchRecords(batchBuf, baseMeta, collector) {
         } catch {
             break;
         }
-        if (keyLen < 0 || pos + keyLen > batchBuf.length) break;
+        if (!Number.isSafeInteger(keyLen) || keyLen < 0 || pos + keyLen > batchBuf.length) break;
         const keyBuf = batchBuf.subarray(pos, pos + keyLen);
         pos += keyLen;
 
@@ -657,7 +671,7 @@ function parseWriteBatchRecords(batchBuf, baseMeta, collector) {
             } catch {
                 break;
             }
-            if (valLen < 0 || pos + valLen > batchBuf.length) break;
+            if (!Number.isSafeInteger(valLen) || valLen < 0 || pos + valLen > batchBuf.length) break;
             const valBuf = batchBuf.subarray(pos, pos + valLen);
             pos += valLen;
 
@@ -737,7 +751,7 @@ function hasPokeidleOriginNearby(buf, keyPos) {
             if (/META(?:ACCESS)?:$/i.test(prefix)) return false;
             return /(?:^|\.)pokeidle\.io$/i.test(last[1]);
         }
-        return /pokeidle\.io/i.test(text);
+        return POKEIDLE_WORD_RE.test(text);
     };
 
     const utf8Win = windowSlice.toString('utf8');
@@ -756,6 +770,12 @@ function isKeyBoundaryValid(buf, keyPos, keyByteLen, isUtf16) {
         const prev = buf[keyPos - 1];
         if ((prev >= 0x41 && prev <= 0x5a) || (prev >= 0x61 && prev <= 0x7a) || (prev >= 0x30 && prev <= 0x39)) {
             if (!isUtf16 || prev !== 0x00) return false;
+        }
+        if (isUtf16 && prev === 0x00 && keyPos >= 2) {
+            const prevCh = buf[keyPos - 2];
+            if ((prevCh >= 0x41 && prevCh <= 0x5a) || (prevCh >= 0x61 && prevCh <= 0x7a) || (prevCh >= 0x30 && prevCh <= 0x39)) {
+                return false;
+            }
         }
     }
     const afterPos = keyPos + keyByteLen;
@@ -841,12 +861,13 @@ function scanRawBuffer(buf, fileMeta, collector) {
                 if (typeof extracted.nick === 'string' && extracted.nick && typeof extracted.token === 'string' && extracted.token) {
                     const payload = decodeJwtPayload(extracted.token);
                     if (payload) {
+                        const expNum = Number(payload.exp || 0);
                         collector.sessions.push({
                             nick: extracted.nick,
                             token: extracted.token,
                             provedor: extracted.provedor || payload.provedor || null,
                             payload,
-                            exp: Number(payload.exp || 0),
+                            exp: Number.isFinite(expNum) ? expNum : 0,
                             mtimeMs: fileMeta.mtimeMs,
                             isLog: fileMeta.isLog,
                             fileNum: fileMeta.fileNum,
@@ -922,7 +943,8 @@ function scanLdbSnappyFallback(buf, fileMeta, collector) {
                 if (
                     decompressed.includes('pokeidle.io') ||
                     decompressed.includes('sessao') ||
-                    decompressed.includes('id-dispositivo')
+                    decompressed.includes('id-dispositivo') ||
+                    decompressed.includes(needles[3])
                 ) {
                     const entries = parseLevelDbBlockEntries(decompressed);
                     for (let i = 0; i < entries.length; i++) {
@@ -949,8 +971,8 @@ function scanLdbSnappyFallback(buf, fileMeta, collector) {
 }
 
 function compareSessionCandidates(a, b, nowMs) {
-    const aValid = !a.exp || a.exp > nowMs + 60_000;
-    const bValid = !b.exp || b.exp > nowMs + 60_000;
+    const aValid = isTokenValid(a.payload, nowMs);
+    const bValid = isTokenValid(b.payload, nowMs);
     if (aValid !== bValid) return bValid ? 1 : -1;
 
     if (Math.abs(b.mtimeMs - a.mtimeMs) > 1000) {

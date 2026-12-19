@@ -299,7 +299,8 @@ const diasDaChave = (dia) => Math.round(Date.parse(`${dia}T00:00:00Z`) / DIA_MS)
  * @returns {string} Chave YYYY-MM-DD.
  */
 export function chaveDoDiaTorre(nowMs = Date.now()) {
-    return new Date(Number(nowMs) + DESLOCAMENTO_SAZONAL_MS).toISOString().slice(0, 10);
+    const t = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+    return new Date(t + DESLOCAMENTO_SAZONAL_MS).toISOString().slice(0, 10);
 }
 
 /**
@@ -319,7 +320,8 @@ export function proximaViradaTorre(nowMs = Date.now()) {
  * @returns {boolean} True quando proximo da virada.
  */
 export function torrePedeConfirmacao(nowMs = Date.now()) {
-    return proximaViradaTorre(nowMs) - Number(nowMs) < TORRE_CONFIRMAR_ANTES_DO_RESET_MS;
+    const t = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+    return proximaViradaTorre(t) - t < TORRE_CONFIRMAR_ANTES_DO_RESET_MS;
 }
 
 export function rotacaoDaChave(dia) {
@@ -419,7 +421,8 @@ export function computeTowerElapsedMs(torreState, nowMs = Date.now()) {
     const base = Math.max(0, Number(torreState.tempoMs) || 0);
     const desde = Number(torreState.trechoEm);
     if (torreState.trechoEm != null && Number.isFinite(desde)) {
-        return base + Math.max(0, Number(nowMs) - desde);
+        const now = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+        return base + Math.max(0, now - desde);
     }
     return base;
 }
@@ -443,7 +446,8 @@ export function suggestSafeTowerTarget(state, availableTokens = null) {
         .filter((lv) => Number.isFinite(lv) && lv > 0)
         .sort((a, b) => b - a);
 
-    const topLevel = team[0] ?? Number(state?.level || 0);
+    const stateLv = Number(state?.level);
+    const topLevel = team[0] ?? (Number.isFinite(stateLv) ? stateLv : 0);
     const topSlice = team.slice(0, 3);
     const avgLevel = topSlice.length > 0
         ? topSlice.reduce((acc, lv) => acc + lv, 0) / topSlice.length
@@ -541,7 +545,10 @@ export function evaluateTowerTeamSwap(state, { towerInfo = null, catalog = {}, c
     const aliveTeam = state.pokemons.filter((p) => p && p.id != null && p.slot != null && hpRatioOf(p) > 0);
     if (aliveTeam.length === 0) return [];
 
-    const active = state.pokemons.find((p) => p && String(p.id) === String(state.activeId)) || null;
+    const activeIdStr = state.activeId != null ? String(state.activeId) : null;
+    const active = activeIdStr != null
+        ? (state.pokemons.find((p) => p && p.id != null && String(p.id) === activeIdStr) || null)
+        : null;
     const candidates = active ? aliveTeam.filter((p) => String(p.id) !== String(active.id)) : aliveTeam;
     if (candidates.length === 0) return [];
 
@@ -569,7 +576,8 @@ export function evaluateTowerTeamSwap(state, { towerInfo = null, catalog = {}, c
 
     const scoreCandidate = (pk) => {
         const hpScore = hpRatioOf(pk) * 200;
-        const lv = Math.min(2000, Number(pk.level ?? pk.nivel ?? 1) * 0.5);
+        const lvRaw = Number(pk.level ?? pk.nivel ?? 1);
+        const lv = Math.min(2000, (Number.isFinite(lvRaw) && lvRaw > 0 ? lvRaw : 1) * 0.5);
         const pot = (Number(pk.potencia || 1) || 1) * 15;
         let matchBonus = 0;
         if (bossTypes.length > 0 && typeChart) {
@@ -618,7 +626,12 @@ export function evaluateAutoTowerEntry(
         tracker.towerPendingEntry = null;
     }
     const pending = tracker.towerPendingEntry;
-    if (pending && pending.manual !== true && config?.autoTowerEnabled !== true) {
+    if (pending && pending.manual !== true && (
+        config?.autoTowerEnabled !== true
+        || !towerInfo?.ligada
+        || towerInfo.ativa
+        || towerInfo.usadaHoje
+    )) {
         tracker.towerPendingEntry = null;
         return [];
     }
@@ -649,8 +662,10 @@ export function evaluateAutoTowerEntry(
     const hasTeam = Array.isArray(state.pokemons) && state.pokemons.some((p) => p && p.slot != null);
     if (!hasTeam) return [];
 
-    const rawTokens = Math.max(0, Math.floor(Number(state.items?.[TORRE_TOKEN_ID] ?? towerInfo.tokens ?? 0)));
-    const reserve = Math.max(0, Math.floor(Number(config.autoTowerReserveTokens || 0)));
+    const rawTokensNum = Number(state.items?.[TORRE_TOKEN_ID] ?? towerInfo.tokens ?? 0);
+    const rawTokens = Math.max(0, Math.floor(Number.isFinite(rawTokensNum) ? rawTokensNum : 0));
+    const reserveNum = Number(config.autoTowerReserveTokens ?? 0);
+    const reserve = Math.max(0, Math.floor(Number.isFinite(reserveNum) ? reserveNum : 0));
     const usable = Math.max(0, rawTokens - reserve);
 
     const target = config.autoTowerTarget === 'auto' || !config.autoTowerTarget
@@ -698,7 +713,8 @@ export function evaluateTowerChoice(state, { config = {}, tracker = {}, nowMs = 
     const avgAliveHp = alive.length > 0
         ? alive.reduce((s, p) => s + hpRatioOf(p), 0) / alive.length
         : 0;
-    const active = alive.find((p) => String(p.id) === String(state.activeId)) || alive[0] || null;
+    const activeIdStr = state.activeId != null ? String(state.activeId) : null;
+    const active = (activeIdStr != null ? alive.find((p) => String(p.id) === activeIdStr) : null) || alive[0] || null;
 
     if (esc.tipo === 'comum') {
         const opcao = avgAliveHp < 0.55 || (active && hpRatioOf(active) < 0.45) ? 'defesa' : 'dano';
@@ -707,9 +723,16 @@ export function evaluateTowerChoice(state, { config = {}, tracker = {}, nowMs = 
     }
 
     const aoeIds = new Set((Array.isArray(state.torre.aoe) ? state.torre.aoe : []).map(String));
+    const pkLevel = (p) => {
+        const v = Number(p?.level ?? p?.nivel ?? 0);
+        return Number.isFinite(v) ? v : 0;
+    };
+    const pkPot = (p) => {
+        const v = Number(p?.potencia);
+        return Number.isFinite(v) && v > 0 ? v : 1;
+    };
     const sortByPower = (arr) => [...arr].sort(
-        (a, b) => (Number(b.level ?? b.nivel ?? 0) - Number(a.level ?? a.nivel ?? 0))
-            || ((Number(b.potencia) || 1) - (Number(a.potencia) || 1)),
+        (a, b) => (pkLevel(b) - pkLevel(a)) || (pkPot(b) - pkPot(a)),
     );
     const aliveSorted = sortByPower(alive);
     const aoeCandidates = aliveSorted.filter((p) => !aoeIds.has(String(p.id)));
@@ -720,7 +743,7 @@ export function evaluateTowerChoice(state, { config = {}, tracker = {}, nowMs = 
         action = { t: 'torre.escolher', opcao: 'aoe', pokemonId: aoeCandidates[0].id };
     } else if (deadCandidates.length > 0 && (
         alive.length <= 2
-        || Number(deadCandidates[0].level ?? deadCandidates[0].nivel ?? 0) >= Number(aliveSorted[0]?.level ?? aliveSorted[0]?.nivel ?? 0)
+        || pkLevel(deadCandidates[0]) >= pkLevel(aliveSorted[0])
     )) {
         action = { t: 'torre.escolher', opcao: 'reviver', pokemonId: deadCandidates[0].id };
     } else if (avgAliveHp < 0.85 && alive.length > 0) {

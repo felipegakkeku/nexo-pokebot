@@ -85,9 +85,9 @@ const ivSum = (f) => {
 /** Converte uma linha do histórico global do jogo numa venda compacta. Depósito e saque ficam de fora. */
 export function compactSale(l) {
     if (!l || (l.tipo !== 'pokemon' && l.tipo !== 'item')) return null;
-    const em = Number(l.em) || 0;
-    const pr = Number(l.bruto ?? l.preco ?? l.valor) || 0;
-    if (!em || pr <= 0) return null;
+    const em = Number(l.em);
+    const pr = Number(l.bruto ?? l.preco ?? l.valor);
+    if (!Number.isFinite(em) || em <= 0 || !Number.isFinite(pr) || pr <= 0) return null;
     const m = l.moeda === 'orb' ? 'orb' : 'gold';
     if (l.tipo === 'pokemon') {
         const f = l.ficha || {};
@@ -109,7 +109,8 @@ export function compactSale(l) {
         };
     }
     const id = Number(l.itemId ?? l.item?.id) || 0;
-    const qt = Math.max(1, Number(l.qtd) || 1);
+    const qtRaw = Number(l.qtd);
+    const qt = Math.max(1, Number.isFinite(qtRaw) ? qtRaw : 1);
     return {
         k: `i|${em}|${id || l.descricao || ''}|${pr}|${qt}|${l.vendedor ?? ''}`,
         t: 'i', em, id: id || null, d: id ? undefined : String(l.descricao || '').slice(0, 60),
@@ -154,20 +155,21 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
         loaded = true;
         diskMtime = mt;
         if (disk && Array.isArray(disk.sales)) {
+            const validDiskSales = disk.sales.filter((s) => s && s.k && Number.isFinite(Number(s.em)));
             let nextSales;
             if (data.sales.length === 0) {
-                nextSales = isSortedByEm(disk.sales) ? disk.sales : [...disk.sales].sort((a, b) => a.em - b.em);
+                nextSales = isSortedByEm(validDiskSales) ? validDiskSales : [...validDiskSales].sort((a, b) => (a.em || 0) - (b.em || 0));
             } else {
                 const merged = new Map();
-                for (let i = 0; i < disk.sales.length; i++) {
-                    const s = disk.sales[i];
-                    if (s) merged.set(s.k, s);
+                for (let i = 0; i < validDiskSales.length; i++) {
+                    const s = validDiskSales[i];
+                    merged.set(s.k, s);
                 }
                 for (let i = 0; i < data.sales.length; i++) {
                     const s = data.sales[i];
                     if (s && !merged.has(s.k)) merged.set(s.k, s);
                 }
-                nextSales = [...merged.values()].sort((a, b) => a.em - b.em);
+                nextSales = [...merged.values()].sort((a, b) => (a.em || 0) - (b.em || 0));
             }
             data = {
                 ...data,
@@ -212,8 +214,13 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
             const mt = mtimeOf(basePath);
             const disk = mt && mt !== diskMtime ? readJson(basePath) : null;
             if (disk && Array.isArray(disk.sales)) {
-                for (const s of disk.sales) if (s && !keys.has(s.k)) { data.sales.push(s); keys.add(s.k); }
-                data.sales.sort((a, b) => a.em - b.em);
+                for (const s of disk.sales) {
+                    if (s && s.k && Number.isFinite(Number(s.em)) && !keys.has(s.k)) {
+                        data.sales.push(s);
+                        keys.add(s.k);
+                    }
+                }
+                data.sales.sort((a, b) => (a.em || 0) - (b.em || 0));
                 if ((disk.medias?.em || 0) > (data.medias?.em || 0)) data.medias = disk.medias;
                 data.lastSyncAt = Math.max(Number(disk.lastSyncAt) || 0, data.lastSyncAt);
             }
@@ -247,8 +254,9 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
     };
 
     const setMedias = (medias, dias = 7) => {
-        if (!medias || typeof medias !== 'object') return;
-        data.medias = { em: nowFn(), dias: Number(dias) || 7, itens: medias };
+        if (!medias || typeof medias !== 'object' || Array.isArray(medias)) return;
+        const dRaw = Number(dias);
+        data.medias = { em: nowFn(), dias: Number.isFinite(dRaw) && dRaw > 0 ? dRaw : 7, itens: medias };
         dirty = true;
         version++;
         invalidateCaches();

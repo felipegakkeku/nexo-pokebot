@@ -29,6 +29,7 @@ export const normalizeQueueList = (list, mode) =>
 
 // Casa uma entrada da fila (espécie/alvo do Hub ou nome de região) com um marcador liberado do mapa
 export const findQueueMatch = (entry, candidates) => {
+    if (!entry) return null;
     if (entry.markerMeta) return entry.markerMeta;
     const needle = normalizeText(entry.regionName || entry.name);
     if (!needle) return null;
@@ -113,15 +114,19 @@ export const buildHuntQueueItems = async (ctx) => {
         const poke = dom.getActivePokemon();
         const modal = await openMapModal(ctx);
         if (modal) {
-            const candidates = await collectCandidatesFromOpenMap(
-                ctx,
-                modal,
-                poke,
-                CONFIG.map.preferTypeAdvantage,
-                CONFIG.mode === 'topcatch' ? 'Top Catch' : null,
-                CONFIG.mode === 'topcatch'
-            );
-            await dom.closeActiveModal();
+            let candidates = [];
+            try {
+                candidates = await collectCandidatesFromOpenMap(
+                    ctx,
+                    modal,
+                    poke,
+                    CONFIG.map.preferTypeAdvantage,
+                    CONFIG.mode === 'topcatch' ? 'Top Catch' : null,
+                    CONFIG.mode === 'topcatch'
+                );
+            } finally {
+                await dom.closeActiveModal();
+            }
             items = candidates.slice(0, 8).map((c) => ({
                 name: c.regionName,
                 regionName: c.regionName,
@@ -150,7 +155,7 @@ export const syncHuntGuideQueue = async (ctx, force = false) => {
             const items = await buildHuntQueueItems(ctx);
             if (items.length > 0) {
                 adoptHuntQueue(ctx, items);
-            } else if (!state.lastActionNote.startsWith('Guia /hunt:')) {
+            } else if (!String(state.lastActionNote || '').startsWith('Guia /hunt:')) {
                 state.lastActionNote = 'Nenhuma área encontrada para a fila';
             }
             return state.huntQueue;
@@ -176,18 +181,23 @@ export const irProximaHuntGuia = async (ctx, force = false) => {
             const poke = dom.getActivePokemon();
             const modal = await openMapModal(ctx);
             if (!modal) return false;
-            const liveCandidates = await collectCandidatesFromOpenMap(
-                ctx,
-                modal,
-                poke,
-                false,
-                null,
-                CONFIG.mode === 'topcatch'
-            );
-            await dom.closeActiveModal();
+            let liveCandidates = [];
+            try {
+                liveCandidates = await collectCandidatesFromOpenMap(
+                    ctx,
+                    modal,
+                    poke,
+                    false,
+                    null,
+                    CONFIG.mode === 'topcatch'
+                );
+            } finally {
+                await dom.closeActiveModal();
+            }
 
+            const startIdx = Math.max(0, Math.floor(Number(state.huntQueueIndex) || 0)) % state.huntQueue.length;
             for (let attempt = 0; attempt < state.huntQueue.length; attempt++) {
-                const idx = (state.huntQueueIndex + attempt) % state.huntQueue.length;
+                const idx = (startIdx + attempt) % state.huntQueue.length;
                 const entry = state.huntQueue[idx];
                 const matchedMeta = findQueueMatch(entry, liveCandidates);
                 if (!matchedMeta) continue;
@@ -204,12 +214,13 @@ export const irProximaHuntGuia = async (ctx, force = false) => {
 
             // Nenhuma entrada casou com marcador do mapa: usa área segura/liberada como fallback
             if (CONFIG.huntQueue.fallbackToSafeArea) {
-                const entry = state.huntQueue[state.huntQueueIndex % state.huntQueue.length];
+                const fallbackIdx = Math.max(0, Math.floor(Number(state.huntQueueIndex) || 0)) % state.huntQueue.length;
+                const entry = state.huntQueue[fallbackIdx];
                 const fallback = pickSafeFallback(entry, liveCandidates, poke);
                 if (fallback) {
-                    state.huntQueueIndex = (state.huntQueueIndex + 1) % state.huntQueue.length;
+                    state.huntQueueIndex = (fallbackIdx + 1) % state.huntQueue.length;
                     saveHuntQueueState(ctx);
-                    state.lastActionNote = `Fila sem match (${entry.name}) -> fallback ${fallback.regionName} Nv${fallback.areaLevel}`;
+                    state.lastActionNote = `Fila sem match (${entry?.name || '?'}) -> fallback ${fallback.regionName} Nv${fallback.areaLevel}`;
                     const ok = await travelToMarkerMeta(ctx, fallback);
                     if (ok) {
                         state.session = createSession(ctx, dom.getCurrentHunt(), dom.getActivePokemon(), fallback);

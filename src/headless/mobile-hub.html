@@ -10,6 +10,7 @@
   <title>Nexo PokeBot Mobile</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/icon.png" />
+  <link rel="apple-touch-icon" href="/icon.png" />
   <style>
     :root {
       color-scheme: dark;
@@ -122,6 +123,28 @@
       background: #ffffff;
       color: #0f172a;
     }
+    html[data-theme="claro"] .slider {
+      background: #cbd5e1;
+    }
+    html[data-theme="claro"] .badge.good { color: #065f46; }
+    html[data-theme="claro"] .badge.warn { color: #92400e; }
+    html[data-theme="claro"] .badge.danger { color: #991b1b; }
+    html[data-theme="claro"] .badge.info { color: #075985; }
+    html[data-theme="claro"] .badge.violet { color: #5b21b6; }
+    html[data-theme="claro"] .alert-pill.warn { color: #92400e; }
+    html[data-theme="claro"] .alert-pill.danger { color: #991b1b; }
+    html[data-theme="claro"] .alert-pill.good { color: #065f46; }
+    html[data-theme="claro"] .log-item.ok { color: #065f46; }
+    html[data-theme="claro"] .log-item.warn { color: #92400e; }
+    html[data-theme="claro"] .log-item.error { color: #991b1b; }
+    html[data-theme="claro"] .log-item.catch { color: #075985; }
+    html[data-theme="claro"] .log-item.live { color: #5b21b6; }
+    html[data-theme="claro"] .log-item.shiny, html[data-theme="claro"] .log-item.reward { color: #854d0e; }
+    html[data-theme="claro"] .auth-err { color: #991b1b; }
+    html[data-theme="claro"] .toast { box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16); }
+    html[data-theme="claro"] .toast.ok { color: #065f46; }
+    html[data-theme="claro"] .toast.warn { color: #92400e; }
+    html[data-theme="claro"] .toast.error { color: #991b1b; }
 
     .header-actions {
       display: flex;
@@ -335,7 +358,7 @@
       position: sticky;
       top: 0;
       z-index: 30;
-      background: rgba(5, 6, 7, 0.97);
+      background: var(--bg-elev);
       border-bottom: 1px solid var(--border);
       padding: calc(10px + var(--safe-top)) 12px 10px;
       display: flex;
@@ -1085,7 +1108,7 @@
       right: 0;
       bottom: 0;
       z-index: 40;
-      background: rgba(11, 12, 12, 0.98);
+      background: var(--bg-elev);
       border-top: 1px solid var(--border);
       padding: 6px 8px calc(6px + var(--safe-bottom));
       display: grid;
@@ -1142,7 +1165,7 @@
     .toast {
       padding: 11px 14px;
       border-radius: 12px;
-      background: #181c24;
+      background: var(--card-2);
       border: 1px solid var(--border);
       color: var(--text);
       font-size: 13px;
@@ -1181,8 +1204,8 @@
           <span id="roleBadge" class="role-badge">Conectando</span>
         </div>
         <div class="header-actions">
-          <button id="btnThemeCycle" type="button" class="icon-pill" title="Trocar tema">Tema</button>
-          <button id="btnManualRefresh" type="button" class="sync-pill" title="Atualizar agora">
+          <button id="btnThemeCycle" type="button" class="icon-pill" title="Trocar tema" aria-label="Trocar tema">Tema</button>
+          <button id="btnManualRefresh" type="button" class="sync-pill" title="Atualizar agora" aria-label="Atualizar agora">
             <span id="syncDot" class="pulse-dot"></span>
             <span id="syncLabel">Ao vivo</span>
           </button>
@@ -1661,7 +1684,7 @@
 
           <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:8px;">
             <label for="bundleInput" class="muted">Importar pacote JSON (cole o texto ou selecione arquivo .json)</label>
-            <textarea id="bundleInput" class="textarea" placeholder='{"format":"nexo-sync-v1",...}'></textarea>
+            <textarea id="bundleInput" class="textarea" placeholder='{"schema":"nexo-sync-v1",...}'></textarea>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
               <label class="btn sm" style="cursor:pointer;">
                 Selecionar arquivo .json
@@ -2006,6 +2029,7 @@
               state.token = paired.token;
               safeLsSet(TOKEN_KEY, paired.token);
             }
+            if (paired.pushTopic) globalThis.NexoAndroid?.setPushTopic?.(paired.pushTopic);
             if (paired.role) state.role = paired.role;
             if (paired.deviceName) state.deviceName = paired.deviceName;
             history.replaceState({}, '', location.pathname + location.hash);
@@ -2026,6 +2050,7 @@
               state.token = '';
               safeLsDel(TOKEN_KEY);
             } else {
+              state.syncError = true;
               enterApp();
               return;
             }
@@ -2329,6 +2354,7 @@
             if (!res.token) throw new Error('Token não retornado pelo servidor.');
             state.token = res.token;
             safeLsSet(TOKEN_KEY, res.token);
+            if (res.pushTopic) globalThis.NexoAndroid?.setPushTopic?.(res.pushTopic);
             if (res.role) state.role = res.role;
             if (res.deviceName) state.deviceName = res.deviceName;
             await fetchSnapshotsOnce();
@@ -2370,14 +2396,14 @@
           const idx = THEMES.findIndex((t) => t.id === cur);
           const next = THEMES[(idx + 1) % THEMES.length];
           applyTheme(next.id);
-          toast(`Tema: ${next.name}`);
+          showToast(`Tema: ${next.name}`);
         });
         $('themeGrid')?.addEventListener('click', (ev) => {
           const btn = ev.target.closest('[data-theme-id]');
           if (!btn) return;
           const t = THEMES.find((x) => x.id === btn.dataset.themeId);
           applyTheme(btn.dataset.themeId);
-          if (t) toast(`Tema: ${t.name}`);
+          if (t) showToast(`Tema: ${t.name}`);
         });
         $('btnModeBannerAction')?.addEventListener('click', () => {
           selectTab('sync');
@@ -2387,22 +2413,24 @@
           const bridge = globalThis.NexoAndroid;
           if (bridge && typeof bridge.hasLocalRuntime === 'function' && bridge.hasLocalRuntime()) {
             bridge.startLocalFarm();
-            toast('Iniciando farm autônomo no celular...');
+            showToast('Iniciando farm autônomo no celular...');
             return;
           }
           selectTab('sync');
           selectSubtab('sync', 'sincronizar');
           if (state.role === 'mobile' && state.peer?.configured) {
-            void runPeerHandoff('pull');
+            void runPeerTransfer('pull-from-pc', true);
           } else {
-            toast('Use Sincronizar / Backup Offline para assumir no celular.');
+            showToast('Use Sincronizar / Backup Offline para assumir no celular.');
           }
         });
         $('btnModeReturnPc')?.addEventListener('click', () => {
           selectTab('sync');
           selectSubtab('sync', 'sincronizar');
           if (state.role === 'mobile' && state.peer?.configured) {
-            void runPeerHandoff('push');
+            void runPeerTransfer('push-to-pc', true);
+          } else {
+            showToast('Pareie com o PC na aba Sincronizar primeiro.', 'warn');
           }
         });
 
@@ -2873,6 +2901,7 @@
 
       function renderModeState() {
         const isMobile = state.role === 'mobile';
+        const isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
         const hasPush = Boolean(globalThis.NexoAndroid?.getPushTopic?.());
         const hasRuntime = Boolean(globalThis.NexoAndroid?.hasLocalRuntime?.());
         const banner = $('modeBanner');
@@ -2883,14 +2912,21 @@
             : 'Modo: Controle Remoto (PC farmando)';
           $('modeBannerSub').textContent = isMobile
             ? 'Rodando direto no celular, independente do PC.'
-            : (hasPush ? 'PC farmando + Push 4G/5G ativo. Você pode assumir no celular.' : 'PC farmando. Você pode assumir todo o farm no celular.');
+            : (isIos
+              ? 'No iPhone/iPad: Controle Remoto do PC + Alertas 4G/5G (ntfy).'
+              : (hasPush ? 'PC farmando + Push 4G/5G ativo. Você pode assumir no celular.' : 'PC farmando. Você pode assumir todo o farm no celular.'));
           const actionBtn = $('btnModeBannerAction');
-          if (actionBtn) actionBtn.textContent = isMobile ? 'Ver modo / PC' : 'Assumir no celular';
+          if (actionBtn) actionBtn.textContent = isMobile ? 'Ver modo / PC' : (isIos ? 'Ver modo / limites' : 'Assumir no celular');
         }
         const pushBadge = $('modePushBadge');
         if (pushBadge) {
-          pushBadge.className = `badge ${hasPush ? 'good' : ''}`;
-          pushBadge.textContent = hasPush ? 'Push 4G/5G ativo' : 'Push 4G/5G inativo';
+          if (isIos && !isMobile) {
+            pushBadge.className = 'badge info';
+            pushBadge.textContent = 'Push 4G/5G via ntfy';
+          } else {
+            pushBadge.className = `badge ${hasPush ? 'good' : ''}`;
+            pushBadge.textContent = hasPush ? 'Push 4G/5G ativo' : 'Push 4G/5G inativo';
+          }
         }
         if ($('modeStatusDesc')) {
           $('modeStatusDesc').textContent = isMobile
@@ -2900,11 +2936,13 @@
         if ($('modeRuntimeHint')) {
           $('modeRuntimeHint').textContent = isMobile
             ? 'Você pode devolver o farm para o PC quando voltar para casa na mesma rede Wi-Fi.'
-            : (hasRuntime
-              ? 'Runtime autônomo detectado no aparelho: você pode assumir todo o farm direto neste celular.'
-              : 'Para assumir o farm 100% sem depender do PC, puxe as sessões na aba Sincronizar ou exporte o pacote nexo-sync-v1.');
+            : (isIos
+              ? 'No iOS o sistema encerra processos em segundo plano, então o farm permanece no PC enquanto você controla tudo pelo Safari/PWA e recebe alertas 4G/5G pelo app ntfy.'
+              : (hasRuntime
+                ? 'Runtime autônomo detectado no aparelho: você pode assumir todo o farm direto neste celular.'
+                : 'Para assumir o farm 100% sem depender do PC, puxe as sessões na aba Sincronizar ou exporte o pacote nexo-sync-v1.'));
         }
-        $('btnModeAssumeMobile')?.classList.toggle('hidden', isMobile);
+        $('btnModeAssumeMobile')?.classList.toggle('hidden', isMobile || isIos);
         $('btnModeReturnPc')?.classList.toggle('hidden', !isMobile);
       }
 
@@ -3349,7 +3387,10 @@
             presetUndo.delete(acc);
             if (Object.keys(before).length) {
               presetUndo.set(acc, { before, applied: res.snapshot?.config || preset.config, until: Date.now() + 20_000 });
-              setTimeout(() => renderAutomacaoTab(getActiveSnapshot()), 20_100);
+              setTimeout(() => {
+                if (state.activeTab === 'automacao') renderAutomacaoTab(getActiveSnapshot());
+                else state.dirtyTabs.add('automacao');
+              }, 20_100);
             }
           }
         }
@@ -3400,8 +3441,14 @@
         for (const input of $('tabAutomacao').querySelectorAll('[data-auto-number]')) {
           if (document.activeElement !== input) input.value = cfg[input.dataset.autoNumber] ?? '';
         }
-        $('cfgDropRouteMode').value = cfg.dropRouteMode || 'sugerir';
-        $('cfgDropRest').value = cfg.dropRest === 'sacrificar' ? 'sacrifice' : (cfg.dropRest || 'deixar');
+        const dropRouteSel = $('cfgDropRouteMode');
+        if (document.activeElement !== dropRouteSel) {
+          dropRouteSel.value = cfg.dropRouteMode || 'sugerir';
+        }
+        const dropRestSel = $('cfgDropRest');
+        if (document.activeElement !== dropRestSel) {
+          dropRestSel.value = cfg.dropRest === 'sacrificar' ? 'sacrifice' : (cfg.dropRest || 'deixar');
+        }
         const rules = snap?.sniper?.rules || [];
         const list = $('mobileSniperRules');
         const sig = JSON.stringify([state.activeAccount, rules.map(({ id, itemName, speciesName, currency, enabled, maxPrice, maxQty, boughtQty }) =>

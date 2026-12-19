@@ -41,6 +41,7 @@
     });
 
     globalThis.nexoFarmPresetPreview = (config) => {
+        if (!config || typeof config !== 'object') return [];
         const lines = [];
         const objective = config.farmObjective === 'topcatch' ? 'Top Catch'
             : ({ xp: 'XP', ouro: 'Ouro por hora', shiny: 'Shiny por hora' })[config.huntGuideMetric];
@@ -48,7 +49,9 @@
         if (config.huntGuideMode === 'off') lines.push('Trocas automáticas de hunt pausadas.');
         if (config.caidosEnabled === false) lines.push('Captura automática do Hub pausada.');
         else if (config.ballMaxGoldPerThrow > 0) lines.push(`Limite por bola · ${config.ballMaxGoldPerThrow} gold`);
-        if (config.minGoldReserve != null) lines.push(`Reserva para reposição · ${Number(config.minGoldReserve).toLocaleString('pt-BR')} gold`);
+        if (config.minGoldReserve != null && Number.isFinite(Number(config.minGoldReserve))) {
+            lines.push(`Reserva para reposição · ${Number(config.minGoldReserve).toLocaleString('pt-BR')} gold`);
+        }
         if (config.restockEnabled === true) lines.push('Reposição automática ligada.');
         if (config.ensureNativeAutoHeal === true) lines.push('Cura e Revive automáticos ligados.');
         if (config.dropRouteMode === 'sugerir') lines.push('Destino dos drops em modo de sugestões.');

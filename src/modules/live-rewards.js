@@ -539,9 +539,7 @@ export const resetLiveRateLimits = () => {
     sharedKickInfoInFlight.clear();
     sharedKickRewardsCache.clear();
     sharedKickRewardsInFlight.clear();
-    sharedTwitchProbeCache.at = 0;
-    sharedTwitchProbeCache.key = '';
-    sharedTwitchProbeCache.map = null;
+    sharedTwitchProbeCache.clear();
     platformPaceState.twitch = { chain: Promise.resolve(), nextAt: 0 };
     platformPaceState.kick = { chain: Promise.resolve(), nextAt: 0 };
 };
@@ -1436,7 +1434,7 @@ export const stepTwitchChannel = async (ctx, login, { token = '', deviceId = '',
                 state.lastActionNote = `Twitch resgatou ${reward.title} (${login})`;
                 pushLiveStepEvent(state, `Twitch resgatou ${reward.title} (${login}).`);
             } else {
-                rt.redeemRetryAt.twitch.set(login, now + RETRY_WAIT_MS);
+                rt.redeemRetryAt.twitch.set(channelKey, now + RETRY_WAIT_MS);
                 status.error = p?.error?.code || redRes?.errors?.[0]?.message || redRes?.failed || 'resgate recusado';
                 break;
             }
@@ -1935,7 +1933,7 @@ export const stepKickChannel = async (ctx, slug, { token = '', force = false, gu
                         status.error = formatRateLimitError('kick', getPlatformRateLimit('kick').remainingMs);
                         break;
                     } else {
-                        rt.redeemRetryAt.kick.set(slug, now + RETRY_WAIT_MS);
+                        rt.redeemRetryAt.kick.set(channelKey, now + RETRY_WAIT_MS);
                         status.error = `resgate erro ${redRes.status}`;
                         break;
                     }

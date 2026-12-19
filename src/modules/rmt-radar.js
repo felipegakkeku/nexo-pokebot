@@ -59,6 +59,7 @@ const scan = (ctx) => {
 
         const normName = normalizeText(nameText);
         for (const rule of CONFIG.radar.alerts) {
+            if (!rule || typeof rule !== 'object') continue;
             if (!nameMatchesRule(normName, rule.nome)) continue;
             if (rule.moeda !== 'todas' && rule.moeda !== priceInfo.currency) continue;
             if (priceInfo.value > rule.maxPreco) continue;
@@ -103,6 +104,7 @@ const scan = (ctx) => {
             if (!priceInfo) continue;
 
             for (const rule of CONFIG.radar.alerts) {
+                if (!rule || typeof rule !== 'object') continue;
                 if (!nameMatchesRule(normName, rule.nome)) continue;
                 if (rule.moeda !== 'todas' && rule.moeda !== priceInfo.currency) continue;
                 if (priceInfo.value > rule.maxPreco) continue;
@@ -126,10 +128,12 @@ const scan = (ctx) => {
 };
 
 const addAlert = ({ CONFIG, storage, hud }, { nome, maxPreco, moeda = 'coins', autoComprar = false }) => {
-    if (!nome || !maxPreco) return false;
+    const cleanName = String(nome || '').trim();
+    const price = Number(maxPreco);
+    if (!cleanName || !Number.isFinite(price) || price <= 0) return false;
     CONFIG.radar.alerts.push({
-        nome: String(nome).trim(),
-        maxPreco: Number(maxPreco),
+        nome: cleanName,
+        maxPreco: price,
         moeda: normalizeText(moeda),
         autoComprar: Boolean(autoComprar),
     });
@@ -139,7 +143,7 @@ const addAlert = ({ CONFIG, storage, hud }, { nome, maxPreco, moeda = 'coins', a
 };
 
 const removeAlert = ({ CONFIG, storage, hud }, index) => {
-    if (index < 0 || index >= CONFIG.radar.alerts.length) return;
+    if (!Number.isInteger(index) || index < 0 || index >= CONFIG.radar.alerts.length) return;
     CONFIG.radar.alerts.splice(index, 1);
     storage.persistPrefs();
     hud.renderAlertList();

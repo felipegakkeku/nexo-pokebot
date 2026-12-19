@@ -86,7 +86,8 @@ export function saveSeenAvisos(dataDir, seen) {
 /** Endereço atual do servidor de avisos (https), lido do main. */
 export async function fetchAvisosServer({ fetchImpl = fetch, signal } = {}) {
     try {
-        const res = await fetchImpl(`${AVISOS_SERVER_URL}?t=${Date.now()}`, { signal, cache: 'no-store' });
+        const reqSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000);
+        const res = await fetchImpl(`${AVISOS_SERVER_URL}?t=${Date.now()}`, { signal: reqSignal, cache: 'no-store' });
         if (!res.ok) return '';
         const j = await res.json();
         const url = str(j?.servidor, 200).replace(/\/+$/, '');
@@ -104,21 +105,28 @@ const sleep = (ms, signal) => new Promise((resolve) => {
 /** Uma conexão WebSocket; resolve quando ela fecha. Devolve quanto tempo ficou aberta. */
 function openOnce(url, { WebSocketImpl, signal, onAviso }) {
     return new Promise((resolve) => {
+        if (signal?.aborted) { resolve(0); return; }
         let ws;
         try { ws = new WebSocketImpl(url); } catch { resolve(0); return; }
         let opened = 0;
         let idle = null;
+        let finished = false;
         // O servidor manda {"t":1} a cada 25 s. Sem nada por 70 s a conexão morreu em silêncio
         // (PC suspenso, túnel trocado): fecha para reconectar.
         const arm = (ms) => { clearTimeout(idle); idle = setTimeout(() => { try { ws.close(); } catch { /* fecha */ } }, ms); };
         const done = () => {
+            if (finished) return;
+            finished = true;
             clearTimeout(idle);
-            signal.removeEventListener('abort', stop);
+            signal?.removeEventListener('abort', stop);
             resolve(opened ? Date.now() - opened : 0);
         };
         arm(20_000);
-        const stop = () => { try { ws.close(); } catch { /* fecha */ } };
-        signal.addEventListener('abort', stop, { once: true });
+        const stop = () => {
+            try { ws.close(); } catch { /* fecha */ }
+            if (ws.readyState === 3) done();
+        };
+        signal?.addEventListener('abort', stop, { once: true });
         ws.addEventListener('open', () => { opened = Date.now(); arm(70_000); });
         ws.addEventListener('message', (ev) => {
             arm(70_000);

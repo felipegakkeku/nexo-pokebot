@@ -192,6 +192,11 @@ const MAIN_WORLD_HOOK = `(() => {
     const trackMediaEl = (el) => {
         if (!el || el.__pbVolTracked) return;
         el.__pbVolTracked = true;
+        if (pbTrackedMedia.size > 64) {
+            for (const ref of pbTrackedMedia) {
+                if (!ref.deref()) pbTrackedMedia.delete(ref);
+            }
+        }
         pbTrackedMedia.add(wrapRef(el));
     };
     const applyElGameVolume = (el) => {
@@ -506,14 +511,19 @@ const MAIN_WORLD_HOOK = `(() => {
         }
     };
     let aliveSignaled = false;
+    let aliveTimer = null;
     const checkAlive = () => {
         if (aliveSignaled) return;
         if (isGameReadyInDom()) {
             aliveSignaled = true;
+            if (aliveTimer !== null && typeof clearInterval === 'function') {
+                clearInterval(aliveTimer);
+                aliveTimer = null;
+            }
             window.postMessage({ __pbHub: 'ws-alive' }, '*');
         }
     };
-    setInterval(checkAlive, 2000);
+    aliveTimer = setInterval(checkAlive, 2000);
     setTimeout(checkAlive, 800);
     if (typeof document !== 'undefined') {
         document.addEventListener('DOMContentLoaded', checkAlive, { once: true });
@@ -585,11 +595,14 @@ window.addEventListener('message', (ev) => {
 });
 
 ipcRenderer.on('pb-direct-ws-send', (_ev, rawJson) => {
-    window.postMessage({ __pbHubCmd: 'send', rawJson }, '*');
+    if (window.location.origin !== GAME_ORIGIN) return;
+    window.postMessage({ __pbHubCmd: 'send', rawJson }, GAME_ORIGIN);
 });
 ipcRenderer.on('pb-direct-read-hunt', (_ev, payload) => {
-    window.postMessage({ __pbHubCmd: 'read-hunt', ...(payload || {}) }, '*');
+    if (window.location.origin !== GAME_ORIGIN) return;
+    window.postMessage({ __pbHubCmd: 'read-hunt', ...(payload || {}) }, GAME_ORIGIN);
 });
 ipcRenderer.on('pb-direct-throttle', (_ev, payload) => {
-    window.postMessage({ __pbHubCmd: 'throttle', hidden: Boolean(payload?.hidden) }, '*');
+    const targetOrigin = window.location.origin && window.location.origin !== 'null' ? window.location.origin : '*';
+    window.postMessage({ __pbHubCmd: 'throttle', hidden: Boolean(payload?.hidden) }, targetOrigin);
 });

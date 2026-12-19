@@ -11,6 +11,9 @@ import {
     DEFAULT_WS_URL,
     DEFAULT_ORIGIN,
     ITEM_IDS,
+    chavePokedex,
+    renovaOVigia,
+    computeReconnectDelay,
     createStateMerger,
     createFieldTracker,
     evaluateHeadlessTick,
@@ -22,8 +25,8 @@ const USER_AGENT = 'Nexo-PokeBot-Headless/1.0';
 const PING_INTERVAL_MS = 25_000;
 const WATCHDOG_INTERVAL_MS = 10_000;
 const WATCHDOG_TIMEOUT_MS = 35_000;
-const MIN_RECONNECT_MS = 2_000;
-const MAX_RECONNECT_MS = 30_000;
+const MAX_TIMEOUT_MS = 2_147_483_647;
+const SESSION_INVALID_MAX_RETRIES = 3;
 
 /**
  * Faz o parse de argumentos CLI para o runner headless.
@@ -148,8 +151,11 @@ function buildHeadlessConfig(prefs, targetHunt) {
         smartBallSelect: p.smartBallSelect ?? true,
         preferredBall: p.preferredBall || 'auto',
         shinyBall: p.shinyBall || 'best',
+        ballEconomy: Boolean(p.ballEconomy),
+        ballMaxGoldPerThrow: typeof p.ballMaxGoldPerThrow === 'number' ? p.ballMaxGoldPerThrow : 0,
         highLevelUltraThreshold: typeof p.highLevelUltraThreshold === 'number' ? p.highLevelUltraThreshold : 20,
         prioritizeExpiring: p.prioritizeExpiring ?? true,
+        economyPingOnly: Boolean(p.economyPingOnly),
         restockEnabled: p.restockEnabled ?? true,
         autoUpgradeBalls: p.autoUpgradeBalls ?? true,
         minGoldReserve: typeof p.minGoldReserve === 'number' ? p.minGoldReserve : 50000,
@@ -158,12 +164,34 @@ function buildHeadlessConfig(prefs, targetHunt) {
         restockSmallPotion: p.restockSmallPotion ?? true,
         minPotions: typeof p.minPotions === 'number' ? p.minPotions : 10,
         targetPotions: typeof p.targetPotions === 'number' ? p.targetPotions : 40,
+        preferredPotionIds: Array.isArray(p.preferredPotionIds) ? p.preferredPotionIds : [],
+        restockPotionId: p.restockPotionId ?? 0,
+        potionOptimize: p.potionOptimize,
         minRevives: typeof p.minRevives === 'number' ? p.minRevives : 5,
         targetRevives: typeof p.targetRevives === 'number' ? p.targetRevives : 20,
         restockRevive: p.restockRevive ?? false,
+        revivePotionCombo: p.revivePotionCombo ?? true,
         ensureNativeAutoHeal: p.ensureNativeAutoHeal ?? true,
         dailyPassEnabled: p.dailyPassEnabled ?? true,
         preyEnabled: p.preyEnabled ?? true,
+        preySelection: p.preySelection,
+        incubatorEnabled: p.incubatorEnabled ?? true,
+        incubatorFirst: p.incubatorFirst,
+        autoCraftShinyEgg: p.autoCraftShinyEgg ?? true,
+        autoSacrificeRedeem: p.autoSacrificeRedeem ?? false,
+        autoSacrificeMinPts: p.autoSacrificeMinPts,
+        autoRaidEnroll: p.autoRaidEnroll ?? false,
+        autoShowdownEnroll: p.autoShowdownEnroll ?? false,
+        autoMisticoEnter: p.autoMisticoEnter ?? false,
+        autoOutlandTier: p.autoOutlandTier ?? false,
+        autoSeasonalSwap: p.autoSeasonalSwap ?? false,
+        autoTeamManage: p.autoTeamManage ?? false,
+        autoPokedexEvolve: p.autoPokedexEvolve ?? false,
+        autoBossEnabled: p.autoBossEnabled ?? false,
+        autoBossPrize: p.autoBossPrize,
+        autoSafariSmart: p.autoSafariSmart ?? false,
+        autoSafariRequireAllBuffs: p.autoSafariRequireAllBuffs ?? false,
+        autoSafariReserveTickets: p.autoSafariReserveTickets ?? 0,
         targetHuntSlug: targetHunt || null,
         liveEnabled: p.liveEnabled ?? true,
         liveWatchTwitch: p.liveWatchTwitch ?? true,
@@ -195,7 +223,10 @@ function createEmptyCatalog() {
         huntSpeciesBySlug: {},
         huntSpeciesId: null,
         huntNames: {},
+        huntsBySlug: {},
+        huntsList: [],
         pokemonNames: {},
+        pokemonIdByName: {},
     };
 }
 
@@ -238,6 +269,9 @@ function ingestWelcomeCatalog(welcomeMsg, catalog) {
         ? hunts.map((h) => [h?.slug, h])
         : Object.entries(hunts);
 
+    catalog.huntsBySlug = {};
+    catalog.pokemonIdByName ??= {};
+    const huntsList = [];
     for (const [rawSlug, hunt] of entries) {
         if (!hunt || typeof hunt !== 'object') continue;
         const slug = hunt.slug ?? rawSlug;
@@ -246,12 +280,25 @@ function ingestWelcomeCatalog(welcomeMsg, catalog) {
         const especies = Array.isArray(hunt.especies) ? hunt.especies : [];
         let primarySpecies = null;
         let primaryWeight = -1;
+        const normalizedSpecies = [];
         for (const sp of especies) {
             if (!sp || sp.pokeId == null) continue;
-            if (sp.nome) catalog.pokemonNames[sp.pokeId] = String(sp.nome);
+            const pid = Number(sp.pokeId);
+            const spName = sp.nome ? String(sp.nome) : (catalog.pokemonNames[pid] || `#${pid}`);
+            if (sp.nome) {
+                catalog.pokemonNames[pid] = spName;
+                catalog.pokemonIdByName[spName.trim().toLowerCase()] = pid;
+            }
             const weight = Number(sp.pontos || 0);
+            const keyNum = chavePokedex(pid);
+            normalizedSpecies.push({
+                pokeId: pid,
+                key: keyNum != null ? String(keyNum) : String(pid),
+                nome: spName,
+                pontos: weight,
+            });
             if (primarySpecies == null || weight > primaryWeight) {
-                primarySpecies = sp.pokeId;
+                primarySpecies = pid;
                 primaryWeight = weight;
             }
         }
@@ -260,14 +307,28 @@ function ingestWelcomeCatalog(welcomeMsg, catalog) {
         if (speciesId !== null && speciesId !== undefined) {
             catalog.huntSpeciesBySlug[slug] = speciesId;
         }
-        const huntName = hunt.nome ?? hunt.name ?? hunt.titulo;
-        if (huntName) catalog.huntNames[slug] = String(huntName);
+        const huntName = String(hunt.nome ?? hunt.name ?? hunt.titulo ?? slug);
+        catalog.huntNames[slug] = huntName;
+        const huntInfo = {
+            slug: String(slug),
+            nome: huntName,
+            area: String(hunt.area ?? hunt.regiao ?? ''),
+            nivel: Number(hunt.nivel ?? hunt.level ?? 0) || 0,
+            requer: hunt.requer ?? null,
+            speciesId,
+            especies: normalizedSpecies,
+        };
+        catalog.huntsBySlug[slug] = huntInfo;
+        huntsList.push(huntInfo);
 
         const pokeName = hunt.pokemonNome ?? hunt.pokemonName ?? hunt.especieNome ?? hunt.pokemon?.nome ?? hunt.pokemon?.name;
         if (speciesId !== null && speciesId !== undefined && pokeName && !catalog.pokemonNames[speciesId]) {
             catalog.pokemonNames[speciesId] = String(pokeName);
+            catalog.pokemonIdByName[String(pokeName).trim().toLowerCase()] = Number(speciesId);
         }
     }
+    huntsList.sort((a, b) => (a.nivel - b.nivel) || a.nome.localeCompare(b.nome));
+    catalog.huntsList = huntsList;
 }
 
 function attachWsListeners(ws, { onOpen, onMessage, onClose, onError }) {
@@ -287,7 +348,8 @@ function attachWsListeners(ws, { onOpen, onMessage, onClose, onError }) {
 function formatStatusLine(state, tracker, catalog, stats, livesSnap) {
     const slug = state?.huntSlug || tracker.lastHuntSlug || '-';
     const huntLabel = catalog.huntNames?.[slug] ? `${catalog.huntNames[slug]} (${slug})` : slug;
-    const gold = Number(state?.treinador?.ouro ?? state?.treinador?.gold ?? state?.ouro ?? state?.gold ?? 0);
+    const rawGold = Number(state?.treinador?.ouro ?? state?.treinador?.gold ?? state?.ouro ?? state?.gold ?? 0);
+    const gold = Number.isFinite(rawGold) ? rawGold : 0;
     const shinySuffix = stats.shiniesCaptured > 0 ? ` (${stats.shiniesCaptured} shiny)` : '';
     const livesPart = livesSnap?.enabled
         ? ` | Lives: ${livesSnap.minutesWatched}m/${livesSnap.chestsClaimed}b/${livesSnap.rewardsRedeemed}r`
@@ -319,7 +381,11 @@ export function applyCliBattleEvents({
 }) {
     const eventos = Array.isArray(msg?.ev)
         ? msg.ev
-        : (Array.isArray(msg?.eventos) ? msg.eventos : (msg?.evento ? [msg.evento] : [msg]));
+        : (Array.isArray(msg?.eventos)
+            ? msg.eventos
+            : (Array.isArray(msg?.evento)
+                ? msg.evento
+                : (msg?.evento && typeof msg.evento === 'object' ? [msg.evento] : [msg])));
     let addedCorpse = false;
     for (const e of eventos) {
         if (!e || typeof e !== 'object') continue;
@@ -327,7 +393,7 @@ export function applyCliBattleEvents({
             if (field?.applyBattleEvent?.(e, ts)) {
                 addedCorpse = true;
             }
-            const kind = e.k || e.t || e.tipo || e.acao || e.evento;
+            const kind = e.k || (e.t !== 'batalha' ? e.t : undefined) || e.tipo || e.acao || e.evento;
             if (kind === 'ataque') {
                 stats.attacks += 1;
             } else if (kind === 'cura') {
@@ -346,8 +412,15 @@ export function applyCliBattleEvents({
                 tracker.lastPlayerDeathAt = ts;
             } else if (kind === 'morte' && e.quem !== 'jogador') {
                 stats.kills += 1;
-                stats.xpGained += Number(e.xpPokemon ?? e.xp ?? 0);
-                stats.goldGained += Number(e.ouro || 0);
+                const xp = Number(e.xpPokemon ?? e.xp ?? 0);
+                if (Number.isFinite(xp)) stats.xpGained += xp;
+                const ouro = Number(e.ouro || 0);
+                if (Number.isFinite(ouro)) stats.goldGained += ouro;
+            } else if (kind === 'bossMorto') {
+                const xp = Number(e.xpPokemon ?? e.xp ?? 0);
+                if (Number.isFinite(xp)) stats.xpGained += xp;
+                const ouro = Number(e.valor || e.ouro || 0);
+                if (Number.isFinite(ouro)) stats.goldGained += ouro;
             } else if (kind === 'bola') {
                 stats.ballsThrown += 1;
             } else if (kind === 'capturado') {
@@ -399,8 +472,10 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
 
     const config = buildHeadlessConfig(session.prefs, args.hunt);
     const rawList = Array.isArray(argv) ? argv : [];
-    if (rawList.includes('--lives')) config.liveEnabled = true;
-    if (rawList.includes('--no-lives')) config.liveEnabled = false;
+    for (const flag of rawList) {
+        if (flag === '--lives') config.liveEnabled = true;
+        else if (flag === '--no-lives') config.liveEnabled = false;
+    }
 
     if (args.checkSession) {
         const payload = session.payload || decodeJwtPayload(session.token);
@@ -470,7 +545,9 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
         let reconnectTimer = null;
         let durationTimer = null;
         let lastMsgAt = Date.now();
-        let backoffMs = MIN_RECONNECT_MS;
+        let lastSimAt = lastMsgAt;
+        let reconnectAttempt = 0;
+        let sessionInvalidRetries = 0;
         let shuttingDown = false;
         let settled = false;
 
@@ -486,7 +563,11 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
         };
 
         const cleanupAll = () => {
-            liveBridge.dispose();
+            try {
+                liveBridge.dispose();
+            } catch {
+                // ignora erro ao descartar bridge de lives
+            }
             clearSocketTimers();
             if (statusTimer) {
                 clearInterval(statusTimer);
@@ -513,7 +594,11 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
 
         const sendFrame = (frame) => {
             if (ws && ws.readyState === 1 && frame) {
-                ws.send(JSON.stringify(frame));
+                try {
+                    ws.send(JSON.stringify(frame));
+                } catch (err) {
+                    console.warn(`[Headless] Falha ao enviar frame (${frame.t || '?'}): ${err?.message || err}`);
+                }
             }
         };
 
@@ -526,7 +611,11 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
             if (shuttingDown) return;
             shuttingDown = true;
             if (reason) console.log(`[Headless] ${reason}`);
-            console.log(formatStatusLine(merger.getState(), tracker, catalog, stats, liveBridge.getLivesSnapshot()));
+            try {
+                console.log(formatStatusLine(merger.getState(), tracker, catalog, stats, liveBridge.getLivesSnapshot()));
+            } catch {
+                // ignora erro ao formatar status final
+            }
             if (ws && (ws.readyState === 0 || ws.readyState === 1)) {
                 try {
                     ws.close(1000, 'shutdown');
@@ -545,14 +634,18 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
         process.on('SIGTERM', onSignal);
 
         if (args.durationSec > 0) {
+            const durationMs = Math.min(MAX_TIMEOUT_MS, Math.max(1, Math.round(args.durationSec * 1000)));
             durationTimer = setTimeout(() => {
                 requestShutdown(0, `Duracao de ${args.durationSec}s concluida. Encerrando limpo.`);
-            }, args.durationSec * 1000);
+            }, durationMs);
         }
 
         statusTimer = setInterval(() => {
-            if (!shuttingDown) {
+            if (shuttingDown) return;
+            try {
                 console.log(formatStatusLine(merger.getState(), tracker, catalog, stats, liveBridge.getLivesSnapshot()));
+            } catch (err) {
+                console.warn(`[Headless] Falha ao logar status: ${err?.message || err}`);
             }
         }, args.statusIntervalSec * 1000);
 
@@ -587,6 +680,17 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
             }
         };
 
+        const reconcilePostReviveHp = (patch, state) => {
+            if (!tracker.awaitingPostReviveHp || !patch || !state) return;
+            const targetId = tracker.postRevivePokemonId ?? (state.activeId != null ? String(state.activeId) : null);
+            if (targetId == null || (state.activeId != null && String(state.activeId) !== targetId)) return;
+            const hpUpdate = (patch.pokemons ?? patch.pkMud)?.find((pk) =>
+                pk && String(pk.id) === targetId && Object.hasOwn(pk, 'hp'));
+            if (hpUpdate && Number(hpUpdate.hp) > 0 && hpUpdate.morto !== true) {
+                tracker.awaitingPostReviveHp = false;
+            }
+        };
+
         const handleMessage = (rawData) => {
             let m;
             try {
@@ -596,6 +700,9 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
             }
             if (!m || typeof m !== 'object') return;
             lastMsgAt = Date.now();
+            if (renovaOVigia(m.t)) {
+                lastSimAt = lastMsgAt;
+            }
 
             try {
                 if (m.t === 'pong') {
@@ -622,10 +729,14 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                 }
 
                 if (m.t === 'welcome') {
+                    sessionInvalidRetries = 0;
+                    field.reset();
                     liveBridge.ingestWsMessage(m);
                     ingestWelcomeCatalog(m, catalog);
                     if (m.estado) merger.merge(m.estado);
                     const state = merger.getState();
+                    reconcilePostReviveHp(m.estado, state);
+                    if (state?.noCentro === true) field.reset();
                     tracker.lastHuntSlug = state?.huntSlug || tracker.lastHuntSlug;
 
                     if (args.hunt && state?.huntSlug !== args.hunt) {
@@ -653,6 +764,8 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                     liveBridge.ingestWsMessage(m);
                     if (m.estado) merger.merge(m.estado);
                     const state = merger.getState();
+                    reconcilePostReviveHp(m.estado, state);
+                    if (state?.noCentro === true) field.reset();
                     tracker.lastHuntSlug = state?.huntSlug || tracker.lastHuntSlug;
                     runTickForState(state);
                     return;
@@ -675,7 +788,20 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                 }
 
                 if (m.t === 'erro') {
-                    console.error(`[Headless] Erro do servidor: ${m.chave || m.msg || 'desconhecido'}`);
+                    const errTxt = m.chave || m.msg || 'desconhecido';
+                    console.error(`[Headless] Erro do servidor: ${errTxt}`);
+                    if (errTxt === 'auth.sessaoInvalida') {
+                        sessionInvalidRetries += 1;
+                        if (sessionInvalidRetries > SESSION_INVALID_MAX_RETRIES) {
+                            requestShutdown(1, 'Sessao rejeitada pelo servidor (auth.sessaoInvalida). Encerrando.');
+                            return;
+                        }
+                        try {
+                            ws?.close(4002, 'session invalid');
+                        } catch {
+                            // socket ja fechado
+                        }
+                    }
                 }
             } catch (err) {
                 console.warn(`[Headless] Erro ao processar frame (${m.t || 'desconhecido'}): ${err?.message || err}`);
@@ -684,6 +810,7 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
 
         const scheduleReconnect = (delayMs) => {
             if (shuttingDown || reconnectTimer) return;
+            const safeDelayMs = Math.min(MAX_TIMEOUT_MS, Math.max(0, Math.round(Number(delayMs) || 0)));
             reconnectTimer = setTimeout(async () => {
                 reconnectTimer = null;
                 if (shuttingDown) return;
@@ -696,7 +823,7 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                     // mantem sessao em memoria se cache/Chrome estiver indisponivel
                 }
                 connect();
-            }, delayMs);
+            }, safeDelayMs);
         };
 
         const connect = () => {
@@ -704,6 +831,7 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
             clearSocketTimers();
             field.reset();
             lastMsgAt = Date.now();
+            lastSimAt = lastMsgAt;
 
             console.log(`[Headless] Conectando em ${DEFAULT_WS_URL} como ${session.nick}...`);
             const socket = new WebSocket(DEFAULT_WS_URL, {
@@ -717,8 +845,9 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
             attachWsListeners(socket, {
                 onOpen: () => {
                     if (ws !== socket || shuttingDown) return;
-                    backoffMs = MIN_RECONNECT_MS;
+                    reconnectAttempt = 0;
                     lastMsgAt = Date.now();
+                    lastSimAt = lastMsgAt;
                     sendFrame({
                         t: 'hello',
                         nick: session.nick,
@@ -730,13 +859,17 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                         sendFrame({ t: 'ping' });
                     }, PING_INTERVAL_MS);
                     watchdogTimer = setInterval(() => {
-                        if (Date.now() - lastMsgAt > WATCHDOG_TIMEOUT_MS) {
-                            console.warn('[Headless] Watchdog sem resposta do servidor (>35s). Reiniciando conexao...');
-                            try {
-                                socket.close(4000, 'watchdog timeout');
-                            } catch {
-                                // socket ja fechado
+                        try {
+                            if (Date.now() - (lastSimAt || lastMsgAt) > WATCHDOG_TIMEOUT_MS) {
+                                console.warn('[Headless] Watchdog sem resposta do servidor (>35s). Reiniciando conexao...');
+                                try {
+                                    socket.close(4000, 'watchdog timeout');
+                                } catch {
+                                    // socket ja fechado
+                                }
                             }
+                        } catch (err) {
+                            console.warn(`[Headless] Erro no watchdog: ${err?.message || err}`);
                         }
                     }, WATCHDOG_INTERVAL_MS);
                 },
@@ -770,8 +903,8 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                         return;
                     }
 
-                    const waitMs = backoffMs;
-                    backoffMs = Math.min(MAX_RECONNECT_MS, backoffMs * 2);
+                    reconnectAttempt += 1;
+                    const waitMs = computeReconnectDelay({ attempt: reconnectAttempt, code });
                     console.warn(`[Headless] Conexao fechada (code=${code}). Reconectando em ${Math.round(waitMs / 1000)}s...`);
                     scheduleReconnect(waitMs);
                 },

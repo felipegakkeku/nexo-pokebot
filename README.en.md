@@ -11,7 +11,7 @@
   <a href="README.md"><img src="https://img.shields.io/badge/Language-PT--BR%20%7C%20English-42e8d1?style=for-the-badge" alt="PT-BR & English" /></a>
   <img src="https://img.shields.io/badge/Tests-650%20Passing-22c55e?style=for-the-badge&logo=node.js&logoColor=white" alt="650 automated tests" />
   <img src="https://img.shields.io/badge/Ultra--Eco-~60%20MB%20RAM-10b981?style=for-the-badge" alt="Ultra-Eco Mode 60 MB RAM" />
-  <img src="https://img.shields.io/badge/Platform-Windows%20%2B%20Android-181919?style=for-the-badge&logo=windows&logoColor=white" alt="Windows and Android" />
+  <img src="https://img.shields.io/badge/Platform-Windows%20%2B%20Android%20%2B%20iOS-181919?style=for-the-badge&logo=windows&logoColor=white" alt="Windows, Android and iOS" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-64748b?style=for-the-badge" alt="AGPL-3.0 License" /></a>
   <a href="#support-the-project"><img src="https://img.shields.io/badge/Support-Card%20%7C%20Pix-ffb86b?style=for-the-badge&logo=mercadopago&logoColor=111" alt="Support the project" /></a>
 </p>
@@ -26,7 +26,8 @@
   <a href="#pokeidle-terms-compliance">PokeIdle Rules</a> ·
   <a href="#performance--ram-footprint">Performance</a> ·
   <a href="#installation--usage">Installation</a> ·
-  <a href="docs/CELULAR-ANDROID.md">Android Sync</a> ·
+  <a href="#mobile-android--ios">Mobile (Android &amp; iOS)</a> ·
+  <a href="#guided-onboarding-7-step-wizard">Onboarding</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#support-the-project">Support</a>
 </p>
@@ -36,21 +37,21 @@
 ## Screenshots
 
 <p align="center">
-  <img src="docs/telas/grade-colunas-jogo.webp" alt="Nexo PokeBot Columns Grid (Indigo Theme) showing 4 live accounts, 9-slice RPG frames, live catch toast, sparklines, buffs and minimalist PvP" width="100%" />
+  <img src="docs/video-telas/01-grade-colunas-floresta-4-contas.webp" alt="Nexo PokeBot Columns Grid (Forest Theme) showing 4 live accounts, 9-slice RPG frames, live catch toast, sparklines, buffs and minimalist PvP" width="100%" />
   <br />
-  <sub><b>Columns Grid (Indigo Theme, 4 live accounts)</b>: 9-slice RPG frames, HD unified header panorama, real-time XP/h, profit/h, kills and catch sparklines, live stream buffs, minimalist PvP (rank emblem + queue dot) and live catch toasts.</sub>
+  <sub><b>Columns Grid (Forest Theme, 4 live accounts)</b>: 9-slice RPG frames, HD unified header panorama, real-time XP/h, profit/h, kills and catch sparklines, live stream buffs, minimalist PvP queue and live catch toasts.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/telas/paineis.webp" alt="Nexo PokeBot Account Cards view (Abyssal Theme) with PvP and live buffs beside the active Pokemon, sparklines and recent events" width="100%" />
+  <img src="docs/video-telas/06-painel-e-jogo-cristal.webp" alt="Nexo PokeBot Panel + Game view (Crystal Theme) with active Pokemon, telemetry, live stream buffs, Pokedex, Top Catch and embedded game side by side" width="100%" />
   <br />
-  <sub><b>Account Summary Cards (Abyssal Theme)</b>: executive overview of all 4 accounts with PvP and live buffs beside the active Pokémon, 3 sparklines per account, recent events and floating alerts.</sub>
+  <sub><b>Panel + Game (Crystal Theme)</b>: active Pokémon, performance and efficiency metrics, session drops, Kick &amp; Twitch live buffs (XP, Catch &amp; Shiny), Pokédex &amp; Top Catch, Bag and embedded game side by side.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/telas/automacao-e-consultor.webp" alt="Nexo PokeBot Account Panel (Copper Theme) with full Overview and Automation cards" width="100%" />
+  <img src="docs/video-telas/04-grade-2x2-eclipse.webp" alt="Nexo PokeBot 2x2 Grid (Eclipse Theme) showing 4 live game windows, catch toast and compact sparklines" width="100%" />
   <br />
-  <sub><b>Account Panel (Copper Theme)</b>: Overview and all automation modules side by side (Catch &amp; Heal, Restock &amp; Reserves, Team &amp; PvP, Daily Routines, Auto-Events, Lives, Region Prey and XP Trainer).</sub>
+  <sub><b>2x2 Grid (Eclipse Theme)</b>: 4 live game windows in a 2x2 grid with compact telemetry, real-time sparklines and catch notifications.</sub>
 </p>
 
 > [!NOTE]
@@ -96,12 +97,12 @@
       </ul>
     </td>
     <td width="50%" valign="top">
-      <h3>📱 Android Companion &amp; Easy Migration</h3>
+      <h3>📱 Mobile (Android &amp; iOS), Onboarding &amp; Migration</h3>
       <ul>
-        <li><b><a href="docs/CELULAR-ANDROID.md">Android QR Code Sync</a></b>: run all 4 accounts in Termux over your home Wi-Fi with 6-digit PIN pairing or offline JSON export.</li>
-        <li><b>1-click session importer</b> (<code>Recuperar Sessoes Nexo PokeBot.bat</code>) supporting PokeIdleMulti, IdleDeck and PokeGrid.</li>
-        <li><b>Signed auto-updates</b> via GitHub Releases preserving all 4 accounts, sessions and preferences.</li>
-        <li><b>IdleHub Vote &amp; Earn tracker</b> notifying when daily votes unlock across accounts.</li>
+        <li><b>Official Android App (<code>nexo-pokebot-mobile.apk</code>)</b>: available in the <a href="https://github.com/felipegakkeku/nexo-pokebot/releases/latest">latest Release</a> with official app icon, guided QR Code pairing, remote control, <b>6 themes</b>, category sub-tabs and <b>4G/5G push notifications</b> away from home.</li>
+        <li><b>iPhone / iPad (iOS)</b>: install as a Safari PWA (<b>Share &gt; Add to Home Screen</b>) + get 4G/5G alerts away from home via the free <b>ntfy</b> app from the App Store (on iOS, farming stays running on your PC with remote control).</li>
+        <li><b>Guided Onboarding (7-step wizard)</b>: beginner-friendly setup for language/theme, account connection, farm preset, gold/Pokéball reserves &amp; <code>/hunt</code>, live stream buffs, alerts/Windows startup and Eco Mode.</li>
+        <li><b>1-click session importer</b> (<code>Recuperar Sessoes Nexo PokeBot.bat</code>) for PokeIdleMulti, IdleDeck and PokeGrid, plus signed GitHub auto-updates.</li>
       </ul>
     </td>
   </tr>
@@ -158,12 +159,12 @@ flowchart LR
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/telas/grade-colunas-vulcao.webp" alt="Columns Grid in Volcano Theme" /><br /><sub><b>Columns Grid (Volcano Theme)</b>: HD volcanic panorama, ember RPG frames and live catch toast.</sub></td>
-    <td width="50%"><img src="docs/telas/grade-colunas-floresta.webp" alt="Columns Grid in Forest Theme" /><br /><sub><b>Columns Grid (Forest Theme)</b>: 4 live accounts with emerald palette and ornate frames.</sub></td>
+    <td width="50%"><img src="docs/video-telas/02-resumo-das-contas-floresta.webp" alt="Account Summary Cards in Forest Theme" /><br /><sub><b>Account Summary Cards (Forest Theme)</b>: executive view of all 4 accounts with XP/h, profit/h, catches per kill and recent events.</sub></td>
+    <td width="50%"><img src="docs/video-telas/03-resumo-das-contas-eclipse.webp" alt="Account Summary Cards in Eclipse Theme" /><br /><sub><b>Account Summary Cards (Eclipse Theme)</b>: copper/eclipse palette with header panorama, live stream buffs and real-time log.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/telas/grade-2x2-jogo.webp" alt="2x2 Grid in Copper Theme" /><br /><sub><b>2x2 Grid (Copper Theme)</b>: 4 live game slots in 2x2 layout with compact telemetry.</sub></td>
-    <td width="50%"><img src="docs/telas/grade-2x2-oled.webp" alt="2x2 Grid in OLED Theme" /><br /><sub><b>2x2 Grid (OLED Black Theme)</b>: pure dark contrast keeping focus on games and KPIs.</sub></td>
+    <td width="50%"><img src="docs/video-telas/05-resumo-das-contas-cristal.webp" alt="Account Summary Cards in Crystal Theme" /><br /><sub><b>Account Summary Cards (Crystal Theme)</b>: purple crystal styling with session KPIs, PvP rank and compact per-account controls.</sub></td>
+    <td width="50%"><img src="docs/telas/automacao-e-consultor.webp" alt="Account Panel in Copper Theme with full Automation modules" /><br /><sub><b>Account Panel (Copper Theme)</b>: Overview and all automation modules side by side (Catch &amp; Heal, Restock, Team &amp; PvP, Routines, Lives, Prey &amp; Trainer).</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/telas/painel-e-jogo.webp" alt="Panel + Game in Abyssal Theme" /><br /><sub><b>Panel + Game (Abyssal Theme)</b>: Live Streams buff manager and full telemetry beside the embedded client.</sub></td>
@@ -200,6 +201,31 @@ flowchart LR
 3. Launch **`Nexo PokeBot.exe`**.
 4. Open the top-right **More (`⋯`)** menu or **Settings** to switch the interface to **English** right away!
 5. Click **Open Embedded** (or use **Connections**) to sign into Accounts 1 to 4, or run **`Recuperar Sessoes Nexo PokeBot.bat`** to import existing sessions from PokeIdleMulti, IdleDeck or PokeGrid.
+
+### Guided Onboarding (7-Step Wizard)
+
+On first launch (or from the help menu), a 7-step setup wizard configures everything for newcomers:
+
+1. **Language & Theme**: pick English or PT-BR and choose your preferred Hub visual theme.
+2. **PokeIdle Account**: sign into Account 1 in the embedded client or import existing sessions (expandable up to 4 accounts).
+3. **Farm Preset**: apply a 1-click preset (*First Steps*, *Gold Farm*, *Shiny Hunt*, *Top Catch* or *Overnight AFK*).
+4. **Gold Reserve, Balls & `/hunt`**: set your minimum gold reserve, Pokéball economy mode, fallen/Shiny auto-catch and `/hunt` rotation mode.
+5. **Free Stream Buffs**: connect Twitch and Kick (or paste session tokens) to earn passive XP, Catch & Shiny bonuses.
+6. **Alerts & Windows Startup**: configure Hub sound/toast notifications and optional Windows auto-start.
+7. **Visual Mode, Eco Mode & Mobile**: pick *Panel + Game* or *Eco Mode (Headless)*, copy settings to Accounts 2 to 4 or launch mobile pairing.
+
+### Mobile (Android & iOS)
+
+Monitor and control your accounts from your phone with guided QR Code pairing in the Hub's **Mobile** tab:
+
+- **Android (Official App `nexo-pokebot-mobile.apk`)**:
+  - Download **`nexo-pokebot-mobile.apk`** from the [latest Release](https://github.com/felipegakkeku/nexo-pokebot/releases/latest) or scan the QR Code in the Hub (PC and phone on the same Wi-Fi) to install with the official app icon and complete guided pairing.
+  - **Google Play Protect notice**: because this is an independent app outside the Play Store, Android may warn on first install. Simply tap **More details > Install anyway** (and allow **Unknown sources** if prompted).
+  - Features **remote control**, **6 themes**, **category sub-tabs** and **4G/5G push notifications** away from home.
+- **iPhone / iPad (iOS)**:
+  - Scan the same QR Code in **Safari** and tap **Share > Add to Home Screen** to install the PWA.
+  - Enable **4G/5G alerts away from home** using the free **ntfy** app from the App Store.
+  - On iOS, farming stays running on your PC while you get full remote control and real-time 4G/5G notifications.
 
 ### Option 2: Run from Source
 

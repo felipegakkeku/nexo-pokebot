@@ -106,10 +106,11 @@
             CONFIG.radar.alerts.length === 0
                 ? 'Nenhum alerta configurado.'
                 : CONFIG.radar.alerts
-                      .map(
-                          (a, idx) =>
-                              `<div class="pb-item"><span>${escapeHtml(a.nome)} ≤ ${a.maxPreco.toLocaleString('pt-BR')} ${escapeHtml(a.moeda)}</span><button class="pb-del" data-pb-del="${idx}">×</button></div>`
-                      )
+                      .map((a, idx) => {
+                          const maxVal = Number(a?.maxPreco);
+                          const maxTxt = Number.isFinite(maxVal) ? maxVal.toLocaleString('pt-BR') : '?';
+                          return `<div class="pb-item"><span>${escapeHtml(a?.nome || '')} ≤ ${maxTxt} ${escapeHtml(a?.moeda || 'coins')}</span><button class="pb-del" data-pb-del="${idx}">×</button></div>`;
+                      })
                       .join('');
     };
 
@@ -136,12 +137,15 @@
         document.getElementById(HUD_ID)?.remove();
         injectHudStyles();
         state.hudCache = {};
+        state.lastQuizSigRendered = '';
 
         const hud = document.createElement('div');
         hud.id = HUD_ID;
         if (CONFIG.hud.minimized) hud.classList.add('min');
-        hud.style.left = `${CONFIG.hud.left}px`;
-        hud.style.top = `${CONFIG.hud.top}px`;
+        const maxLeft = window.innerWidth > 80 ? window.innerWidth - 60 : CONFIG.hud.left;
+        const maxTop = window.innerHeight > 60 ? window.innerHeight - 40 : CONFIG.hud.top;
+        hud.style.left = `${Math.max(4, Math.min(maxLeft, CONFIG.hud.left))}px`;
+        hud.style.top = `${Math.max(4, Math.min(maxTop, CONFIG.hud.top))}px`;
 
         hud.innerHTML = `
             <div class="pb-head" data-pb-drag="1">
@@ -150,7 +154,7 @@
                     <span data-pb="headTitle">Nexo PokeBot v${VERSION}</span>
                 </div>
                 <div class="pb-head-btns">
-                    <button class="pb-icon-btn" data-pb-act="min" title="Minimizar">—</button>
+                    <button class="pb-icon-btn" data-pb-act="min" title="Minimizar">-</button>
                     <button class="pb-icon-btn" data-pb-act="stop" title="Encerrar">×</button>
                 </div>
             </div>
@@ -507,13 +511,15 @@
                 const priceEl = hud.querySelector('[data-pb-in="rPrice"]');
                 const curEl = hud.querySelector('[data-pb-in="rCur"]');
                 if (nameEl?.value && priceEl?.value) {
-                    adicionarAlertaRadar({
+                    const added = adicionarAlertaRadar({
                         nome: nameEl.value,
                         maxPreco: parseInt(priceEl.value, 10),
                         moeda: curEl?.value || 'coins',
                     });
-                    nameEl.value = '';
-                    priceEl.value = '';
+                    if (added) {
+                        nameEl.value = '';
+                        priceEl.value = '';
+                    }
                 }
             }
         };

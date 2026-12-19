@@ -39,7 +39,8 @@ export const getTeamCards = ({ dom, consts }) => {
             });
 
         const hpStyle = el.querySelector(SEL_LOCAL.rowHp)?.style?.width || '';
-        const hpPercent = hpStyle.endsWith('%') ? Math.round(parseFloat(hpStyle)) : 100;
+        const parsedHp = hpStyle.endsWith('%') ? parseFloat(hpStyle) : NaN;
+        const hpPercent = Number.isFinite(parsedHp) ? Math.round(parsedHp) : 100;
 
         return { el, id, key: id || `${name}_${level}`, name, level, power, types, hpPercent, isActive };
     });
@@ -63,7 +64,7 @@ export const triggerTeamSwap = (ctx, chosen, noteLabel) => {
         const currentActiveRow = dom.$(SEL_LOCAL.activeRow);
         const swapped =
             (chosen.id && currentActiveRow?.getAttribute('data-id') === chosen.id) ||
-            dom.getActivePokemon()?.name.toLowerCase() === chosen.name.toLowerCase();
+            dom.getActivePokemon()?.name?.toLowerCase?.() === chosen.name.toLowerCase();
 
         if (swapped) {
             state.stats.teamSwaps++;

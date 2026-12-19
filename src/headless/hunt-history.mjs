@@ -99,40 +99,46 @@ export function createHuntHistoryStore({
         nowMs = Date.now(),
     } = {}) => {
         if (!slug) return false;
-        const sec = Number(sampleSec) || 0;
-        const k = Math.max(0, Number(kills) || 0);
-        const d = Math.max(0, Number(deaths) || 0);
-        const rev = Math.max(0, Number(revives) || 0);
+        const finite = (v, fb = 0) => {
+            const n = Number(v);
+            return Number.isFinite(n) ? n : fb;
+        };
+        const sec = finite(sampleSec, 0);
+        if (sec <= 0) return false;
+        const k = Math.max(0, finite(kills, 0));
+        const d = Math.max(0, finite(deaths, 0));
+        const rev = Math.max(0, finite(revives, 0));
         const hadDanger = (d > 0) || (rev > 0);
 
         if (!hadDanger && (sec < 120 || k < 15)) return false;
         if (hadDanger && sec < 15) return false;
 
         const hours = sec / 3600;
-        const safeXpMult = Math.max(1, Number(xpMult) || 1);
-        const safeLootMult = Math.max(1, Number(lootMult) || 1);
+        const safeXpMult = Math.max(1, finite(xpMult, 1));
+        const safeLootMult = Math.max(1, finite(lootMult, 1));
 
         const killsH = k / hours;
-        const normXpH = (Math.max(0, Number(xpEarned) || 0) / hours) / safeXpMult;
-        const normGoldH = (Math.max(0, Number(goldEarned) || 0) / hours) / safeLootMult;
-        const netGoldH = ((Number(goldEarned) || 0) - (Number(goldSpent) || 0)) / hours;
-        const capturesH = Math.max(0, Number(captures) || 0) / hours;
+        const normXpH = (Math.max(0, finite(xpEarned, 0)) / hours) / safeXpMult;
+        const normGoldH = (Math.max(0, finite(goldEarned, 0)) / hours) / safeLootMult;
+        const netGoldH = (finite(goldEarned, 0) - finite(goldSpent, 0)) / hours;
+        const capturesH = Math.max(0, finite(captures, 0)) / hours;
         const deathsH = d / hours;
         const revivesH = rev / hours;
-        const potionsPerMin = Math.max(0, Number(potions) || 0) / (sec / 60);
+        const potionsPerMin = Math.max(0, finite(potions, 0)) / (sec / 60);
 
         const slugStr = String(slug);
-        const spId = Number(speciesId) || 0;
+        const spId = finite(speciesId, 0);
         const bucket = levelBucketOf(pokemonLevel);
         const key = scopedPairKey(accountKey, spId, pokemonLevel, slugStr);
         const prev = state.byPair[key] || null;
-        const prevSec = prev?.sampleSec || 0;
+        const prevSec = Math.max(0, finite(prev?.sampleSec, 0));
         const w = prev ? Math.min(0.45, sec / (sec + prevSec)) : 1;
-        const ema = (oldVal, newVal) => (prev ? (1 - w) * (Number(oldVal) || 0) + w * newVal : newVal);
+        const ema = (oldVal, newVal) => (prev ? (1 - w) * finite(oldVal, 0) + w * newVal : newVal);
 
         const emaDeathsH = ema(prev?.deathsH, deathsH);
         const emaRevivesH = ema(prev?.revivesH, revivesH);
-        const ts = Number(nowMs) || Date.now();
+        const tsRaw = Number(nowMs);
+        const ts = Number.isFinite(tsRaw) ? tsRaw : Date.now();
 
         state.byPair[key] = {
             slug: slugStr,
@@ -187,37 +193,45 @@ export function createHuntHistoryStore({
         lootMult = 1,
     } = {}) => {
         if (!slug) return null;
+        const finite = (v, fb = 0) => {
+            const n = Number(v);
+            return Number.isFinite(n) ? n : fb;
+        };
         const slugStr = String(slug);
         const entry = state.byPair[scopedPairKey(accountKey, speciesId, pokemonLevel, slugStr)];
         if (entry) {
-            const confidence = Math.min(0.75, (entry.sampleSec / 1200) * 0.75) * Math.min(1, entry.kills / 80);
-            const unsafeMeasured = (entry.deathsH >= 0.5) || (entry.revivesH >= 0.5);
+            const sampleSec = Math.max(0, finite(entry.sampleSec, 0));
+            const kills = Math.max(0, finite(entry.kills, 0));
+            const confidence = Math.min(0.75, (sampleSec / 1200) * 0.75) * Math.min(1, kills / 80);
+            const unsafeMeasured = (finite(entry.deathsH, 0) >= 0.5) || (finite(entry.revivesH, 0) >= 0.5);
             return {
                 confidence,
-                killsH: entry.killsH,
-                xpH: entry.normXpH * Math.max(1, Number(xpMult) || 1),
-                goldH: entry.normGoldH * Math.max(1, Number(lootMult) || 1),
-                netGoldH: entry.netGoldH,
-                capturesH: entry.capturesH,
+                killsH: Math.max(0, finite(entry.killsH, 0)),
+                xpH: Math.max(0, finite(entry.normXpH, 0)) * Math.max(1, finite(xpMult, 1)),
+                goldH: Math.max(0, finite(entry.normGoldH, 0)) * Math.max(1, finite(lootMult, 1)),
+                netGoldH: Number.isFinite(Number(entry.netGoldH)) ? Number(entry.netGoldH) : null,
+                capturesH: Math.max(0, finite(entry.capturesH, 0)),
                 unsafeMeasured,
-                sampleSec: entry.sampleSec,
-                kills: entry.kills,
+                sampleSec,
+                kills,
                 fromMapOnly: false,
             };
         }
         const m = state.byMap[slugStr];
-        if (m && m.kills >= 30) {
-            const confidence = Math.min(0.30, (m.sampleSec / 1800) * 0.30) * Math.min(1, m.kills / 120);
+        if (m && finite(m.kills, 0) >= 30) {
+            const sampleSec = Math.max(0, finite(m.sampleSec, 0));
+            const kills = Math.max(0, finite(m.kills, 0));
+            const confidence = Math.min(0.30, (sampleSec / 1800) * 0.30) * Math.min(1, kills / 120);
             return {
                 confidence,
-                killsH: m.killsH,
+                killsH: Math.max(0, finite(m.killsH, 0)),
                 xpH: 0,
                 goldH: 0,
                 netGoldH: null,
                 capturesH: 0,
                 unsafeMeasured: false,
-                sampleSec: m.sampleSec,
-                kills: m.kills,
+                sampleSec,
+                kills,
                 fromMapOnly: true,
             };
         }
@@ -234,24 +248,29 @@ export function createHuntHistoryStore({
     } = {}) => {
         const spId = Number(speciesId) || 0;
         const bucket = levelBucketOf(pokemonLevel);
-        const safeXpMult = Math.max(1, Number(xpMult) || 1);
-        const safeLootMult = Math.max(1, Number(lootMult) || 1);
-        const maxItems = Math.max(0, Number(limit) || 10);
+        const safeAccountKey = String(accountKey || '');
+        const safeXpMult = Math.max(1, Number.isFinite(Number(xpMult)) ? Number(xpMult) : 1);
+        const safeLootMult = Math.max(1, Number.isFinite(Number(lootMult)) ? Number(lootMult) : 1);
+        const maxItems = limit == null ? 10 : Math.max(0, Number.isFinite(Number(limit)) ? Math.floor(Number(limit)) : 10);
         return Object.values(state.byPair)
-            .filter((entry) => entry && (entry.accountKey || '') === accountKey && entry.speciesId === spId && entry.levelBucket === bucket)
-            .map((entry) => ({
-                slug: entry.slug,
-                confidence: Math.min(0.75, (entry.sampleSec / 1200) * 0.75) * Math.min(1, entry.kills / 80),
-                killsH: entry.killsH,
-                xpH: entry.normXpH * safeXpMult,
-                goldH: entry.normGoldH * safeLootMult,
-                netGoldH: entry.netGoldH,
-                capturesH: entry.capturesH,
-                unsafeMeasured: (entry.deathsH >= 0.5) || (entry.revivesH >= 0.5),
-                sampleSec: entry.sampleSec,
-                kills: entry.kills,
-                updatedAt: entry.updatedAt,
-            }))
+            .filter((entry) => entry && (entry.accountKey || '') === safeAccountKey && entry.speciesId === spId && entry.levelBucket === bucket)
+            .map((entry) => {
+                const sampleSec = Math.max(0, Number(entry.sampleSec) || 0);
+                const kills = Math.max(0, Number(entry.kills) || 0);
+                return {
+                    slug: entry.slug,
+                    confidence: Math.min(0.75, (sampleSec / 1200) * 0.75) * Math.min(1, kills / 80),
+                    killsH: Number.isFinite(Number(entry.killsH)) ? Number(entry.killsH) : 0,
+                    xpH: (Number.isFinite(Number(entry.normXpH)) ? Number(entry.normXpH) : 0) * safeXpMult,
+                    goldH: (Number.isFinite(Number(entry.normGoldH)) ? Number(entry.normGoldH) : 0) * safeLootMult,
+                    netGoldH: Number.isFinite(Number(entry.netGoldH)) ? Number(entry.netGoldH) : null,
+                    capturesH: Number.isFinite(Number(entry.capturesH)) ? Number(entry.capturesH) : 0,
+                    unsafeMeasured: (Number(entry.deathsH) >= 0.5) || (Number(entry.revivesH) >= 0.5),
+                    sampleSec,
+                    kills,
+                    updatedAt: entry.updatedAt,
+                };
+            })
             .sort((a, b) => (b.xpH - a.xpH) || (b.killsH - a.killsH))
             .slice(0, maxItems);
     };
@@ -280,29 +299,41 @@ export function createHuntHistoryStore({
  */
 export function blendHuntRowWithMeasured(row, measured) {
     if (!row || !measured) return row;
-    if (measured.confidence < 0.08) {
+    const rawConf = Number(measured.confidence);
+    const safeConf = Number.isFinite(rawConf) ? rawConf : 0;
+    if (safeConf < 0.08) {
         return measured.unsafeMeasured ? { ...row, unsafe: true, unsafeMeasured: true } : row;
     }
 
-    const c = Math.min(0.75, Math.max(0, Number(measured.confidence) || 0));
-    const baseXpH = Number(row.xpH) || 0;
-    const baseGoldH = Number(row.goldH) || 0;
-    const baseKillsH = Number(row.killsH) || 0;
+    const pos = (v) => {
+        const n = Number(v);
+        return Number.isFinite(n) && n > 0 ? n : 0;
+    };
+    const c = Math.min(0.75, Math.max(0, safeConf));
+    const baseXpH = pos(row.xpH);
+    const baseGoldH = pos(row.goldH);
+    const baseKillsH = pos(row.killsH);
 
-    const xpH = measured.xpH > 0 ? ((1 - c) * baseXpH + c * measured.xpH) : baseXpH;
-    const measuredGoldRef = measured.netGoldH != null ? Math.max(0, measured.netGoldH) : measured.goldH;
+    const mXpH = pos(measured.xpH);
+    const mGoldH = pos(measured.goldH);
+    const mKillsH = pos(measured.killsH);
+    const netGoldNum = measured.netGoldH != null ? Number(measured.netGoldH) : NaN;
+    const netGoldFinite = Number.isFinite(netGoldNum) ? netGoldNum : null;
+
+    const xpH = mXpH > 0 ? ((1 - c) * baseXpH + c * mXpH) : baseXpH;
+    const measuredGoldRef = netGoldFinite != null ? Math.max(0, netGoldFinite) : mGoldH;
     const goldH = (!measured.fromMapOnly && measuredGoldRef > 0)
         ? ((1 - c) * baseGoldH + c * measuredGoldRef)
         : baseGoldH;
-    const killsH = measured.killsH > 0
-        ? ((baseKillsH > 0 ? (1 - c) * baseKillsH : 0) + (baseKillsH > 0 ? c : 1) * measured.killsH)
+    const killsH = mKillsH > 0
+        ? ((baseKillsH > 0 ? (1 - c) * baseKillsH : 0) + (baseKillsH > 0 ? c : 1) * mKillsH)
         : baseKillsH;
 
-    const eggChance = Number(row.eggChance) || 0;
+    const eggChance = pos(row.eggChance);
     let fragPatch = {};
     if (eggChance > 0 && killsH > 0) {
         const fragH = Number((killsH * eggChance).toFixed(4));
-        const hoursPerEgg = fragH > 0 ? Number((10 / fragH).toFixed(2)) : null;
+        const hoursPerEgg = (Number.isFinite(fragH) && fragH > 0) ? Number((10 / fragH).toFixed(2)) : null;
         fragPatch = { fragH, hoursPerEgg };
     }
 
@@ -317,8 +348,8 @@ export function blendHuntRowWithMeasured(row, measured) {
         ...(measured.unsafeMeasured ? { unsafeMeasured: true } : {}),
         measured: true,
         measuredConfidence: Math.round(c * 100),
-        measuredSampleSec: Math.round(measured.sampleSec || 0),
-        measuredXpH: Math.round(measured.xpH || 0),
-        netGoldH: measured.netGoldH != null ? Math.round(measured.netGoldH) : null,
+        measuredSampleSec: Math.round(pos(measured.sampleSec)),
+        measuredXpH: Math.round(mXpH),
+        netGoldH: netGoldFinite != null ? Math.round(netGoldFinite) : null,
     };
 }

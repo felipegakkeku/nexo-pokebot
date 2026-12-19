@@ -47,6 +47,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var prefs: SharedPreferences
     private lateinit var webView: WebView
     private lateinit var batteryBtn: Button
+    private var pairDialog: AlertDialog? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,10 +78,12 @@ class MainActivity : AppCompatActivity() {
                         return true
                     }
                     if (!isAllowedHubUri(uri)) {
-                        try {
-                            startActivity(Intent(Intent.ACTION_VIEW, uri))
-                        } catch (_: Exception) {
-                            // No external handler available
+                        if (uri.scheme?.lowercase() in listOf("http", "https")) {
+                            try {
+                                startActivity(Intent(Intent.ACTION_VIEW, uri))
+                            } catch (_: Exception) {
+                                // No external handler available
+                            }
                         }
                         return true
                     }
@@ -137,12 +140,33 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleIntent(intent)
+        val data = intent.data
+        if (data != null && data.scheme == "nexobot" && data.host == "pair") {
+            handlePairUri(data)
+            return
+        }
+        if (webView.url == null) {
+            loadHubUrl()
+        }
     }
 
     override fun onResume() {
         super.onResume()
+        webView.onResume()
         updateBatteryButtonVisibility()
+    }
+
+    override fun onPause() {
+        webView.onPause()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        pairDialog?.dismiss()
+        pairDialog = null
+        webView.removeJavascriptInterface("NexoAndroid")
+        webView.destroy()
+        super.onDestroy()
     }
 
     private fun handleIntent(intent: Intent?) {
@@ -156,13 +180,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun isValidHttpUrl(raw: String?, httpsOnly: Boolean = false): String? {
         val clean = raw?.trim()?.trimEnd('/') ?: return null
-        if (clean.isEmpty()) return null
+        if (clean.isEmpty() || clean.any { it.isWhitespace() }) return null
         val parsed = try { Uri.parse(clean) } catch (_: Exception) { return null }
-        val scheme = parsed.scheme?.lowercase()
-        val host = parsed.host
+        val scheme = parsed.scheme?.lowercase() ?: return null
         val allowedSchemes = if (httpsOnly) listOf("https") else listOf("http", "https")
-        if (scheme !in allowedSchemes || host.isNullOrBlank()) return null
-        return clean
+        if (scheme !in allowedSchemes) return null
+        if (!parsed.userInfo.isNullOrEmpty()) return null
+        val host = parsed.host?.lowercase()?.takeIf { it.isNotBlank() } ?: return null
+        val port = parsed.port
+        if (port != -1 && port !in 1..65535) return null
+        return if (port != -1) "$scheme://$host:$port" else "$scheme://$host"
     }
 
     private fun isAllowedHubUri(uri: Uri?): Boolean {
@@ -181,12 +208,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handlePairUri(uri: Uri) {
-        val origin = isValidHttpUrl(uri.getQueryParameter("origin")) ?: return
+        val origin = isValidHttpUrl(uri.getQueryParameter("origin"))
+        if (origin == null) {
+            if (webView.url == null) loadHubUrl()
+            return
+        }
         val pairCode = uri.getQueryParameter("pairCode")?.trim()?.takeIf { it.isNotEmpty() }
             ?: uri.getQueryParameter("pair")?.trim()?.takeIf { it.isNotEmpty() }
         val pushTopic = uri.getQueryParameter("pushTopic")?.trim()
             ?.takeIf { Regex("^[A-Za-z0-9_-]{12,128}$").matches(it) }
-        val ntfyServer = isValidHttpUrl(uri.getQueryParameter("ntfyServer"), httpsOnly = true)
+        val rawNtfy = uri.getQueryParameter("ntfyServer")
+        val ntfyServer = isValidHttpUrl(rawNtfy, httpsOnly = true)
 
         val summary = buildString {
             append("Conectar ao servidor:\n")
@@ -198,7 +230,8 @@ class MainActivity : AppCompatActivity() {
             append("\n\nAo confirmar e aceitar as permissoes, voce ativa o controle remoto, alertas 4G/5G e a transferencia para farmar apenas pelo celular.")
         }
 
-        AlertDialog.Builder(this)
+        pairDialog?.dismiss()
+        pairDialog = AlertDialog.Builder(this)
             .setTitle("Parear Nexo PokeBot")
             .setMessage(summary)
             .setPositiveButton("Conectar") { _, _ ->
@@ -207,12 +240,18 @@ class MainActivity : AppCompatActivity() {
                     remove(KEY_PAIR_CODE)
                     if (pushTopic != null) putString(KEY_PUSH_TOPIC, pushTopic)
                     if (ntfyServer != null) putString(KEY_NTFY_SERVER, ntfyServer)
+                    else if (rawNtfy == null) remove(KEY_NTFY_SERVER)
                     apply()
                 }
                 ensurePushServiceIfConfigured()
                 loadHubUrl(pairCode)
             }
-            .setNegativeButton("Cancelar", null)
+            .setNegativeButton("Cancelar") { _, _ ->
+                if (webView.url == null) loadHubUrl()
+            }
+            .setOnCancelListener {
+                if (webView.url == null) loadHubUrl()
+            }
             .show()
     }
 
@@ -401,7 +440,11 @@ class MainActivity : AppCompatActivity() {
             val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
                 data = Uri.parse("package:$packageName")
             }
-            startActivity(intent)
+            try {
+                startActivity(intent)
+            } catch (_: Exception) {
+                // Device lacks battery optimization settings activity
+            }
         }
     }
 
@@ -414,6 +457,19 @@ class MainActivity : AppCompatActivity() {
     inner class NexoAndroidBridge {
         @JavascriptInterface
         fun getPushTopic(): String = prefs.getString(KEY_PUSH_TOPIC, "") ?: ""
+
+        @JavascriptInterface
+        fun setPushTopic(topicRaw: String) {
+            val clean = topicRaw.trim()
+            if (!Regex("^[A-Za-z0-9_-]{12,128}$").matches(clean)) return
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                val currentUri = webView.url?.let { try { Uri.parse(it) } catch (_: Exception) { null } }
+                if (!isAllowedHubUri(currentUri)) return@runOnUiThread
+                prefs.edit().putString(KEY_PUSH_TOPIC, clean).apply()
+                ensurePushServiceIfConfigured()
+            }
+        }
 
         @JavascriptInterface
         fun requestBatteryExemption() {

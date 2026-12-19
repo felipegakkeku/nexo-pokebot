@@ -65,13 +65,23 @@ parentPort?.on('message', async (msg) => {
     try {
         const targetExtDir = extDir || workerData?.extDir;
         if (welcomeKey && welcome) {
+            welcomeCache.delete(welcomeKey);
             welcomeCache.set(welcomeKey, welcome);
             if (welcomeCache.size > 6) {
                 const oldest = welcomeCache.keys().next().value;
                 welcomeCache.delete(oldest);
             }
         }
-        const effectiveWelcome = welcome || (welcomeKey ? welcomeCache.get(welcomeKey) : null);
+        const cachedWelcome = welcomeKey ? welcomeCache.get(welcomeKey) : null;
+        if (cachedWelcome && !welcome) {
+            welcomeCache.delete(welcomeKey);
+            welcomeCache.set(welcomeKey, cachedWelcome);
+        }
+        const effectiveWelcome = welcome || cachedWelcome;
+        if (welcomeKey && !effectiveWelcome) {
+            parentPort.postMessage({ id, cacheMiss: true });
+            return;
+        }
         if (!targetExtDir || !effectiveWelcome || !state) {
             parentPort.postMessage({ id, result: null });
             return;
@@ -131,20 +141,25 @@ parentPort?.on('message', async (msg) => {
         }
         const ranked = pool
             .filter((row) => row?.slug)
-            .map((row) => ({
-                slug: String(row.slug),
-                name: String(row.nome || row.slug),
-                level: Number(row.nivel || 0),
-                region: String(row.regiao || ''),
-                value: Number({ xp: row.xpPokemonH, ouro: row.ouroH, shiny: row.shinyH }[metric] || 0),
-                xpH: Number(row.xpPokemonH || 0),
-                goldH: Number(row.ouroH || 0),
-                shinyH: Number(row.shinyH || 0),
-                fragH: Number(row.fragH || 0),
-                hoursPerEgg: row.hoursPerEgg != null ? Number(row.hoursPerEgg) : null,
-                killsH: Number(row.killsH ?? row.abatesH ?? 0),
-                unsafe: Boolean(row.umHit || Number(row.mortesH || 0) >= 0.5),
-            }));
+            .map((row) => {
+                const rawVal = Number({ xp: row.xpPokemonH, ouro: row.ouroH, shiny: row.shinyH }[metric]);
+                const rawHours = row.hoursPerEgg != null ? Number(row.hoursPerEgg) : NaN;
+                const safeNum = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+                return {
+                    slug: String(row.slug),
+                    name: String(row.nome || row.slug),
+                    level: safeNum(row.nivel),
+                    region: String(row.regiao || ''),
+                    value: Number.isFinite(rawVal) ? rawVal : 0,
+                    xpH: safeNum(row.xpPokemonH),
+                    goldH: safeNum(row.ouroH),
+                    shinyH: safeNum(row.shinyH),
+                    fragH: safeNum(row.fragH),
+                    hoursPerEgg: Number.isFinite(rawHours) ? rawHours : null,
+                    killsH: safeNum(row.killsH ?? row.abatesH),
+                    unsafe: Boolean(row.umHit || Number(row.mortesH || 0) >= 0.5),
+                };
+            });
         parentPort.postMessage({
             id,
             result: {

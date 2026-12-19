@@ -4,7 +4,7 @@
 import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { execFile, spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, basename } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { sha256File, verifyUpdateSignature } from './update-signature.mjs';
@@ -477,6 +477,8 @@ export async function downloadFileWithProgress(url, destPath, options = {}) {
             timer = setTimeout(() => { stalled = true; ctrl.abort(); }, stallMs);
         };
         let out = null;
+        let outErr = null;
+        let reader = null;
         try {
             arm();
             const headers = { 'User-Agent': 'Nexo-PokeBot-Updater' };
@@ -493,16 +495,24 @@ export async function downloadFileWithProgress(url, destPath, options = {}) {
                 totalBytes = len;
             }
             out = createWriteStream(destPath, { flags: resumed ? 'a' : 'w' });
+            out.on('error', (err) => { outErr = err; });
             if (res.body && typeof res.body.getReader === 'function') {
-                const reader = res.body.getReader();
+                reader = res.body.getReader();
                 while (true) {
                     const { done, value } = await reader.read();
                     if (done) break;
+                    if (outErr) throw outErr;
                     arm();
                     const chunk = Buffer.from(value);
                     downloadedBytes += chunk.length;
                     if (!out.write(chunk)) {
-                        await new Promise((resDrain) => out.once('drain', resDrain));
+                        await new Promise((resDrain, rejDrain) => {
+                            if (outErr) { rejDrain(outErr); return; }
+                            const onDrain = () => { out.removeListener('error', onErr); resDrain(); };
+                            const onErr = (e) => { out.removeListener('drain', onDrain); rejDrain(e); };
+                            out.once('drain', onDrain);
+                            out.once('error', onErr);
+                        });
                     }
                     emitProgress(false);
                 }
@@ -511,6 +521,7 @@ export async function downloadFileWithProgress(url, destPath, options = {}) {
                 downloadedBytes += buf.length;
                 out.write(buf);
             }
+            if (outErr) throw outErr;
             clearTimeout(timer);
             await new Promise((resEnd, rejEnd) => {
                 out.once('error', rejEnd);
@@ -523,8 +534,20 @@ export async function downloadFileWithProgress(url, destPath, options = {}) {
             return { downloadedBytes, totalBytes: totalBytes || downloadedBytes };
         } catch (err) {
             clearTimeout(timer);
-            if (out) {
-                await new Promise((r) => out.end(r)).catch(() => {});
+            if (reader) {
+                await reader.cancel?.().catch(() => {});
+            }
+            if (out && !out.closed && !out.destroyed) {
+                await new Promise((r) => {
+                    const done = () => {
+                        out.off?.('error', done);
+                        out.off?.('close', done);
+                        r();
+                    };
+                    out.once('error', done);
+                    out.once('close', done);
+                    out.destroy();
+                });
             }
             if (options.signal?.aborted) throw new Error('Download cancelado.');
             const retryable = stalled || /incompleto|terminated|fetch failed|aborted|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket/i.test(`${err?.message} ${err?.cause?.code || ''}`);
@@ -590,7 +613,8 @@ export async function downloadAndStageUpdate(options = {}) {
     const onProgress = typeof options.onProgress === 'function' ? options.onProgress : () => {};
     const stamp = `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
     const tempRoot = join(tmpdir(), `nexo-update-${stamp}`);
-    const zipPath = join(tempRoot, releaseInfo.asset.name || 'Nexo-PokeBot-update.zip');
+    const safeZipName = basename(String(releaseInfo.asset.name || 'Nexo-PokeBot-update.zip')) || 'Nexo-PokeBot-update.zip';
+    const zipPath = join(tempRoot, safeZipName);
     const extractDir = join(tempRoot, 'extracted');
     mkdirSync(tempRoot, { recursive: true });
 

@@ -144,7 +144,7 @@ export const processCaidos = (ctx, container) => {
     if (shinyButtons.length > 0) {
         state.shinyAlertActive = true;
         shinyButtons.forEach((b) => {
-            const slot = b.dataset.slot || b.textContent;
+            const slot = b.dataset?.slot || b.textContent;
             if (!state.shinyNotifiedSlots.has(slot)) {
                 state.shinyNotifiedSlots.add(slot);
                 state.stats.shiniesSpotted++;
@@ -181,7 +181,7 @@ export const processCaidos = (ctx, container) => {
             : normalButtons;
     const ordered = shinyButtons.length > 0 ? [...shinyButtons, ...orderedNormals] : orderedNormals;
     const nextBtn = ordered.find((btn) => {
-        const lastTry = parseInt(btn.dataset.pbTriedAt || '0', 10);
+        const lastTry = parseInt(btn.dataset?.pbTriedAt || '0', 10) || 0;
         const retryMs = isShinyCaidoButton(btn) ? 1400 : CONFIG.caidos.retryAfterMs;
         return now - lastTry >= retryMs;
     });
@@ -193,10 +193,16 @@ export const processCaidos = (ctx, container) => {
     const jitter = randomDelay(CONFIG.delays.clickMinMs, CONFIG.delays.clickMaxMs);
 
     state.throwPending = true;
-    setTimeout(() => {
+    state.throwTimer = setTimeout(() => {
+        state.throwTimer = null;
         // Libera já no timeout: o rAF não roda com a aba oculta e deixava throwPending preso em true
         state.throwPending = false;
-        const run = (fn) => (typeof document !== 'undefined' && document.hidden ? fn() : window.requestAnimationFrame(fn));
+        const run = (fn) =>
+            typeof document !== 'undefined' && document.hidden
+                ? fn()
+                : typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function'
+                ? window.requestAnimationFrame(fn)
+                : fn();
         run(() => {
             if (!state.running || state.paused) return;
             // Mesmo critério da entrada: só um modal visível bloqueia. A trava do benchmark/fila não abre modal
@@ -214,7 +220,7 @@ export const processCaidos = (ctx, container) => {
 
             if (dom.isInteractable(nextBtn)) {
                 ensureBestBallSelected(ctx, nextBtn);
-                nextBtn.dataset.pbTriedAt = String(Date.now());
+                if (nextBtn.dataset) nextBtn.dataset.pbTriedAt = String(Date.now());
                 state.lastThrowAt = Date.now();
                 nextBtn.click();
                 state.stats.caidosClicked++;
@@ -257,6 +263,11 @@ export const capture = {
     process: processCaidos,
     ensureObserver: ensureCaidosObserver,
     dispose: ({ state }) => {
+        if (state.throwTimer) {
+            clearTimeout(state.throwTimer);
+            state.throwTimer = null;
+        }
+        state.throwPending = false;
         if (state.caidosObserver) {
             state.caidosObserver.disconnect();
             state.caidosObserver = null;

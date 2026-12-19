@@ -35,7 +35,10 @@
             hpPercent = Math.round((hpCurrent / hpMax) * 100);
         } else {
             const fillW = card.querySelector('.barra.hp .fill')?.style?.width;
-            if (fillW && fillW.endsWith('%')) hpPercent = Math.round(parseFloat(fillW));
+            if (fillW && fillW.endsWith('%')) {
+                const parsed = parseFloat(fillW);
+                if (Number.isFinite(parsed)) hpPercent = Math.round(parsed);
+            }
         }
 
         return { name, level, types, power, hpCurrent, hpMax, hpPercent };
@@ -136,10 +139,10 @@
             balls,
             revives,
             potions,
-            pokeBalls: balls ? balls[0] : null,
+            pokeBalls: balls && balls.length ? balls[0] : null,
             totalBalls: sumValid(balls),
-            maxRevives: revives ? revives[0] : null,
-            reviveNormal: revives && revives.length > 1 ? revives[1] : revives ? revives[0] : null,
+            maxRevives: revives && revives.length ? revives[0] : null,
+            reviveNormal: revives && revives.length > 1 ? revives[1] : revives && revives.length ? revives[0] : null,
             totalRevives: sumValid(revives),
             smallPotions: potions && potions.length ? potions[potions.length - 1] : null,
         };
@@ -150,7 +153,7 @@
         if (prefIdx !== undefined && BALL_TIERS[prefIdx]) return BALL_TIERS[prefIdx];
         if (!CONFIG.restock.autoUpgradeBalls) return BALL_TIERS[0];
         const { gold } = getTrainerHeaderInfo();
-        const available = Math.max(0, (gold ?? 0) - CONFIG.restock.minGoldReserve);
+        const available = Math.max(0, (gold ?? 0) - (Number(CONFIG.restock.minGoldReserve) || 0));
         let chosen = BALL_TIERS[0];
         for (const tier of BALL_TIERS) {
             if (available >= tier.minGold) chosen = tier;

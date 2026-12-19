@@ -32,7 +32,9 @@ export async function startMultiAccountDaemon(options = {}) {
     for (const acc of accountIds) {
         const isPrimary = acc === 1;
         const cwd = isPrimary ? rootDir : resolve(rootDir, '.pokebot-accounts', String(acc));
-        const port = useRandomPort ? 0 : (basePort + (acc - 1));
+        const accNum = Number(acc);
+        const portOffset = Number.isInteger(accNum) && accNum >= 1 ? accNum - 1 : accounts.size;
+        const port = useRandomPort ? 0 : (basePort + portOffset);
         const opts = {
             port,
             host: '127.0.0.1',
@@ -77,13 +79,18 @@ export async function startMultiAccountDaemon(options = {}) {
         );
     }
 
-    const close = async () => {
-        const closing = [...accounts.values()].map((entry) => entry.instance.close().catch(() => {}));
-        accounts.clear();
-        await Promise.allSettled(closing);
-        if (options.headlessHuntGuide === undefined) {
-            try { sharedHuntGuide?.dispose?.(); } catch { /* ignore */ }
-        }
+    let closePromise = null;
+    const close = () => {
+        if (closePromise) return closePromise;
+        closePromise = (async () => {
+            const closing = [...accounts.values()].map((entry) => entry.instance?.close?.().catch(() => {}));
+            accounts.clear();
+            await Promise.allSettled(closing);
+            if (options.headlessHuntGuide === undefined) {
+                try { sharedHuntGuide?.dispose?.(); } catch { /* ignore */ }
+            }
+        })();
+        return closePromise;
     };
 
     return { accounts, close };
@@ -92,22 +99,30 @@ export async function startMultiAccountDaemon(options = {}) {
 const isCliEntry = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 
 if (isCliEntry) {
-    // Dados fora da pasta do app (que costuma estar no OneDrive): ver data-dir.mjs.
-    const { dataRoot } = prepareDataRoot({
-        legacyRoot: resolve(dirname(fileURLToPath(import.meta.url)), '..', '..'),
-        log: (msg) => console.log(msg),
-    });
-    const daemon = await startMultiAccountDaemon({ rootDir: dataRoot });
-    console.log('[Nexo PokeBot Eco] 1 unico processo Node ativo. Pressione Ctrl+C para encerrar todas as contas.');
+    try {
+        // Dados fora da pasta do app (que costuma estar no OneDrive): ver data-dir.mjs.
+        const { dataRoot } = prepareDataRoot({
+            legacyRoot: resolve(dirname(fileURLToPath(import.meta.url)), '..', '..'),
+            log: (msg) => console.log(msg),
+        });
+        const daemon = await startMultiAccountDaemon({ rootDir: dataRoot });
+        console.log('[Nexo PokeBot Eco] 1 unico processo Node ativo. Pressione Ctrl+C para encerrar todas as contas.');
 
-    let exiting = false;
-    const shutdown = async () => {
-        if (exiting) return;
-        exiting = true;
-        console.log('\n[Nexo PokeBot Eco] Encerrando contas...');
-        await daemon.close();
-        process.exit(0);
-    };
-    process.on('SIGINT', () => void shutdown());
-    process.on('SIGTERM', () => void shutdown());
+        let exiting = false;
+        const shutdown = async () => {
+            if (exiting) return;
+            exiting = true;
+            console.log('\n[Nexo PokeBot Eco] Encerrando contas...');
+            try {
+                await daemon.close();
+            } finally {
+                process.exit(0);
+            }
+        };
+        process.on('SIGINT', () => void shutdown());
+        process.on('SIGTERM', () => void shutdown());
+    } catch (err) {
+        console.error('[Nexo PokeBot Eco] Erro fatal:', err?.message || err);
+        process.exit(1);
+    }
 }

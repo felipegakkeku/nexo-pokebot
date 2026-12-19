@@ -17,7 +17,7 @@ import {
 
 // Durante o aquecimento: aborta se o HP caiu abaixo do limite ou se gastou revive desde antes do aquecimento
 export const shouldAbortWarmup = (livePoke, preWarm, nowSnap, hpThreshold) =>
-    (livePoke?.hpPercent !== null && livePoke.hpPercent < hpThreshold) ||
+    (Number.isFinite(livePoke?.hpPercent) && livePoke.hpPercent < hpThreshold) ||
     Boolean(preWarm && nowSnap && nowSnap.revivesUsados > preWarm.revivesUsados);
 
 // Aquecimento termina cedo quando o primeiro abate aparece
@@ -25,7 +25,7 @@ export const warmupDone = (preWarm, nowSnap) => Boolean(preWarm && nowSnap && no
 
 // Durante a medição: aborta por HP baixo ou por revive/min > 0
 export const shouldAbortMeasure = (livePoke, metrics, hpThreshold) =>
-    (livePoke?.hpPercent !== null && livePoke.hpPercent < hpThreshold) || metrics.revivesMin > 0;
+    (Number.isFinite(livePoke?.hpPercent) && livePoke.hpPercent < hpThreshold) || Boolean(metrics && metrics.revivesMin > 0);
 
 // Registro de uma área testada: segura só se não abortou, as métricas dizem seguro e houve abate
 export const buildBenchmarkResult = (metrics, { aborted, cand, modo }) => {
@@ -43,7 +43,7 @@ export const rankResults = (results) => [...results].sort((a, b) => b.score - a.
 
 // Subiu `levelStep` níveis desde a última otimização?
 export const trainerLevelReached = (trainerLv, lastOptimizedLv, levelStep) =>
-    trainerLv !== null && lastOptimizedLv !== null && trainerLv >= lastOptimizedLv + levelStep;
+    trainerLv != null && lastOptimizedLv != null && trainerLv >= lastOptimizedLv + levelStep;
 
 // Farm ruim (revive ou poção demais depois de 3+ abates): hora de trocar de área
 export const sessionIsDangerous = (metrics, maxPotionsPerMinSafe) =>
@@ -60,9 +60,13 @@ export const hopNextTopCatchArea = async (ctx, force = false) => {
             const modal = await openMapModal(ctx);
             if (!modal) return false;
 
-            let candidates = await collectCandidatesFromOpenMap(ctx, modal, poke, false, 'Top Catch', true);
-            candidates = candidates.filter((c) => !c.isCurrent);
-            await dom.closeActiveModal();
+            let candidates = [];
+            try {
+                candidates = await collectCandidatesFromOpenMap(ctx, modal, poke, false, 'Top Catch', true);
+                candidates = candidates.filter((c) => !c.isCurrent);
+            } finally {
+                await dom.closeActiveModal();
+            }
 
             if (candidates.length === 0) {
                 state.lastActionNote = 'Top Catch: todas as áreas liberadas capturadas!';
@@ -107,21 +111,25 @@ export const otimizarRegiao = async (ctx, options = {}) => {
             const modal = await openMapModal(ctx);
             if (!modal) return null;
 
-            let candidates = await collectCandidatesFromOpenMap(
-                ctx,
-                modal,
-                poke,
-                usarVantagemTipo,
-                dexFilter,
-                modo === 'topcatch'
-            );
-            if (candidates.length === 0 && usarVantagemTipo) {
-                candidates = await collectCandidatesFromOpenMap(ctx, modal, poke, false, dexFilter, modo === 'topcatch');
+            let candidates = [];
+            try {
+                candidates = await collectCandidatesFromOpenMap(
+                    ctx,
+                    modal,
+                    poke,
+                    usarVantagemTipo,
+                    dexFilter,
+                    modo === 'topcatch'
+                );
+                if (candidates.length === 0 && usarVantagemTipo) {
+                    candidates = await collectCandidatesFromOpenMap(ctx, modal, poke, false, dexFilter, modo === 'topcatch');
+                }
+                if (candidates.length === 0 && dexFilter) {
+                    candidates = await collectCandidatesFromOpenMap(ctx, modal, poke, false, null, false);
+                }
+            } finally {
+                await dom.closeActiveModal();
             }
-            if (candidates.length === 0 && dexFilter) {
-                candidates = await collectCandidatesFromOpenMap(ctx, modal, poke, false, null, false);
-            }
-            await dom.closeActiveModal();
 
             if (candidates.length === 0) return null;
 

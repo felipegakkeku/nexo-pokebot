@@ -355,10 +355,16 @@ const ANDROID_APK_URL = 'https://github.com/felipegakkeku/nexo-pokebot/releases/
 function buildMobileLandingHtml({ valid, origin, pairCode, pushTopic, deviceName }) {
     const remoteHref = valid ? `/?pair=${encodeURIComponent(pairCode)}` : '/';
     const deepLinkParams = new URLSearchParams({ origin: String(origin || ''), pairCode: String(pairCode || '') });
-    if (pushTopic) deepLinkParams.set('pushTopic', String(pushTopic));
+    const cleanPushTopic = String(pushTopic || '').trim();
+    if (cleanPushTopic) deepLinkParams.set('pushTopic', cleanPushTopic);
     const appPairHref = valid ? `nexobot://pair?${deepLinkParams.toString()}` : '#';
     const safeAppPairHref = escapeLandingHtml(appPairHref);
     const safeApkUrl = escapeLandingHtml(ANDROID_APK_URL);
+    const ntfyStoreUrl = 'https://apps.apple.com/app/ntfy/id1625396347';
+    const ntfyAppHref = cleanPushTopic ? `ntfy://ntfy.sh/${encodeURIComponent(cleanPushTopic)}` : '';
+    const safeNtfyStoreUrl = escapeLandingHtml(ntfyStoreUrl);
+    const safeNtfyHref = escapeLandingHtml(ntfyAppHref);
+    const safePushTopic = escapeLandingHtml(cleanPushTopic);
     const safeDev = escapeLandingHtml(deviceName || 'PC');
 
     return `<!doctype html>
@@ -401,14 +407,14 @@ function buildMobileLandingHtml({ valid, origin, pairCode, pushTopic, deviceName
       </div>
     </div>
     ${valid ? `
-    <div class="card">
+    <div class="card" id="androidCard1">
       <span class="badge">SIGA OS 2 PASSOS ATE O FIM</span>
       <h2>1. Instalar o App Android (APK)</h2>
       <p class="hint">Primeiro baixe e instale o aplicativo oficial do Nexo PokeBot no seu celular.</p>
       <a class="btn btn-pri" href="${safeApkUrl}" target="_blank" rel="noopener">Passo 1: Baixar e instalar App (APK)</a>
       <div class="warn"><b>Aviso do Google Play Protect:</b> e normal o Android ou Play Protect avisar ou tentar bloquear a instalacao porque este e um aplicativo independente fora da Play Store. Toque em <b>Mais detalhes</b> &gt; <b>Instalar assim mesmo</b> e libere <b>Fontes desconhecidas</b> se pedir.</div>
     </div>
-    <div class="card">
+    <div class="card" id="androidCard2">
       <h2>2. Sincronizar o App com o PC</h2>
       <p class="hint"><b>Depois</b> de instalar o APK acima, toque no botao verde abaixo para abrir o app ja pareado com este PC:</p>
       <a class="btn btn-ok" href="${safeAppPairHref}">Passo 2: Sincronizar no App instalado</a>
@@ -417,6 +423,18 @@ function buildMobileLandingHtml({ valid, origin, pairCode, pushTopic, deviceName
         <li>Aceite as permissoes de notificacao e bateria para nao encerrar em segundo plano.</li>
       </ol>
       <p class="hint">Conclua ate o fim para funcionar corretamente o <b>controle remoto</b>, os <b>alertas 4G/5G fora de casa</b> e a transferencia para <b>farmar apenas pelo celular</b>.</p>
+    </div>
+    <div class="card" id="iosCard">
+      <span class="badge" id="iosBadge">IPHONE / IPAD (IOS)</span>
+      <h2>iPhone / iPad (Safari + Alertas ntfy)</h2>
+      <p class="hint"><b>Passo 1 (Tela de Início):</b> abra no Safari e toque em <b>Compartilhar</b> &gt; <b>Adicionar à Tela de Início</b> &gt; <b>Adicionar</b>.</p>
+      <a class="btn btn-pri" href="${remoteHref}">Abrir Painel no Safari</a>
+      <p class="hint"><b>Passo 2 (Alertas 4G/5G fora de casa, grátis):</b> instale o app gratuito <b>ntfy</b> na App Store e assine o tópico abaixo.</p>
+      <a class="btn btn-sec" href="${safeNtfyStoreUrl}" target="_blank" rel="noopener">Instalar app ntfy (App Store)</a>
+      ${cleanPushTopic ? `<a class="btn btn-ok" href="${safeNtfyHref}">Assinar alertas 4G/5G no ntfy</a>
+      <p class="hint">Ou copie e cole este tópico manualmente no app ntfy:</p>
+      <code class="cmd">${safePushTopic}</code>` : ''}
+      <p class="hint">No iOS, o sistema encerra processos em segundo plano; por isso no iPhone/iPad o uso é Controle Remoto do PC + Alertas 4G/5G fora de casa (o farm segue rodando no PC).</p>
     </div>
     <div class="card">
       <h2>Alternativa rapida: controlar pelo navegador</h2>
@@ -429,6 +447,19 @@ function buildMobileLandingHtml({ valid, origin, pairCode, pushTopic, deviceName
       <a class="btn btn-pri" href="/">Ir para tela de PIN</a>
     </div>`}
   </div>
+  <script>
+    (function () {
+      var isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent || '')
+        || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+      if (!isIos) return;
+      var wrap = document.querySelector('.wrap');
+      var iosCard = document.getElementById('iosCard');
+      var androidCard1 = document.getElementById('androidCard1');
+      var iosBadge = document.getElementById('iosBadge');
+      if (iosBadge) iosBadge.textContent = 'RECOMENDADO PARA IPHONE / IPAD';
+      if (wrap && iosCard && androidCard1) wrap.insertBefore(iosCard, androidCard1);
+    })();
+  </script>
 </body>
 </html>`;
 }
@@ -789,6 +820,20 @@ export async function createMobileSyncServer({
     };
 
     const rateLimits = new Map();
+    const pruneRateLimits = (now = Date.now()) => {
+        if (rateLimits.size <= 256) return;
+        for (const [ip, entry] of rateLimits.entries()) {
+            const activeFailures = entry.failures.filter((ts) => now - ts < RATE_LIMIT_WINDOW_MS);
+            if (now >= entry.lockedUntil && activeFailures.length === 0) {
+                rateLimits.delete(ip);
+            }
+        }
+    };
+    const parseAccountsParam = (raw) => {
+        if (!Array.isArray(raw) || !raw.length) return DEFAULT_ACCOUNTS;
+        const valid = raw.map(Number).filter((n) => Number.isInteger(n) && n > 0);
+        return valid.length ? valid : DEFAULT_ACCOUNTS;
+    };
     // Falhas de PIN somadas de todos os IPs: depois de PIN_GLOBAL_MAX_FAILURES o PIN é trocado,
     // para que muitas conexões em paralelo não testem o espaço de 6 dígitos.
     let pinGlobalFailures = 0;
@@ -955,7 +1000,13 @@ export async function createMobileSyncServer({
     });
 
     const handleRequest = async (req, res) => {
-        const reqUrl = new URL(req.url || '/', 'http://localhost');
+        let reqUrl;
+        try {
+            reqUrl = new URL(req.url || '/', 'http://localhost');
+        } catch {
+            sendJson(res, 400, { ok: false, error: 'URL invalida.' });
+            return;
+        }
         const urlPath = reqUrl.pathname;
 
         if (req.method === 'OPTIONS') {
@@ -1033,6 +1084,7 @@ export async function createMobileSyncServer({
                 && safeEqual(credentials.setupCode, offeredCode);
 
             if (!codeValid) {
+                pruneRateLimits(now);
                 entry.failures = entry.failures.filter((ts) => now - ts < RATE_LIMIT_WINDOW_MS);
                 entry.failures.push(now);
                 if (entry.failures.length >= RATE_LIMIT_MAX_ATTEMPTS) {
@@ -1164,6 +1216,7 @@ export async function createMobileSyncServer({
             const codeValid = Boolean(offeredCode) && now <= credentials.pairCodeExpiresAt && safeEqual(credentials.pairCode, offeredCode);
 
             if (!pinMatched && !codeValid) {
+                pruneRateLimits(now);
                 entry.failures = entry.failures.filter((ts) => now - ts < RATE_LIMIT_WINDOW_MS);
                 entry.failures.push(now);
                 if (entry.failures.length >= RATE_LIMIT_MAX_ATTEMPTS) {
@@ -1288,7 +1341,7 @@ export async function createMobileSyncServer({
                 sendJson(res, 400, { ok: false, error: 'Informe o campo action.' });
                 return;
             }
-            const payload = body.payload && typeof body.payload === 'object' ? body.payload : body;
+            const payload = body.payload && typeof body.payload === 'object' && !Array.isArray(body.payload) ? body.payload : body;
             const result = await executeControllerAction(ctrl, action, payload);
             const snapshot = ctrl.getSnapshot?.({ includeHunts: false, advisorLists: true }) || null;
             if (!result.ok && result.statusCode) {
@@ -1317,7 +1370,7 @@ export async function createMobileSyncServer({
                 sendJson(res, 400, { ok: false, error: err?.message || 'Requisicao invalida.' });
                 return;
             }
-            const accounts = Array.isArray(body.accounts) && body.accounts.length ? body.accounts.map(Number) : DEFAULT_ACCOUNTS;
+            const accounts = parseAccountsParam(body.accounts);
             const pauseSource = body.pauseSource !== false;
             let pausedAccounts = [];
             if (pauseSource) {
@@ -1337,7 +1390,7 @@ export async function createMobileSyncServer({
                 sendJson(res, 400, { ok: false, error: err?.message || 'Requisicao invalida.' });
                 return;
             }
-            const accounts = Array.isArray(body.accounts) && body.accounts.length ? body.accounts.map(Number) : DEFAULT_ACCOUNTS;
+            const accounts = parseAccountsParam(body.accounts);
             const autoStart = body.autoStart !== false;
             const overwriteConfig = body.overwriteConfig !== false;
             const result = importSyncBundle(resolveMap(), body.bundle, {
@@ -1491,7 +1544,7 @@ export async function createMobileSyncServer({
                 return;
             }
             const handoff = body.handoff !== false;
-            const accounts = Array.isArray(body.accounts) && body.accounts.length ? body.accounts.map(Number) : DEFAULT_ACCOUNTS;
+            const accounts = parseAccountsParam(body.accounts);
 
             try {
                 const outResp = await fetch(`${peer.url}/api/sync/handoff-out`, {
@@ -1521,9 +1574,9 @@ export async function createMobileSyncServer({
                 const connection = handoff ? await confirmConnections(importResult.started) : {};
                 const resumedRemote = [];
                 if (handoff) {
-                    const failedStarts = new Set(importResult.errors.map((entry) => entry.account));
+                    const failedStarts = new Set(importResult.errors.map((entry) => Number(entry.account)));
                     for (const acc of outData.pausedAccounts || []) {
-                        if (!failedStarts.has(acc)) continue;
+                        if (!failedStarts.has(Number(acc))) continue;
                         try {
                             const resumed = await fetch(`${peer.url}/api/action`, {
                                 method: 'POST',
@@ -1570,7 +1623,7 @@ export async function createMobileSyncServer({
                 return;
             }
             const handoff = body.handoff !== false;
-            const accounts = Array.isArray(body.accounts) && body.accounts.length ? body.accounts.map(Number) : DEFAULT_ACCOUNTS;
+            const accounts = parseAccountsParam(body.accounts);
 
             const pausedLocal = handoff ? await pauseActiveAccounts(accounts) : [];
             // Envio falhou (PC desligado, rede caiu): as contas daqui voltam a farmar em vez de ficarem paradas
@@ -1603,9 +1656,9 @@ export async function createMobileSyncServer({
                     return;
                 }
                 const resumedLocal = [];
-                const failedStarts = new Set((inData.errors || []).map((entry) => entry.account));
+                const failedStarts = new Set((inData.errors || []).map((entry) => Number(entry.account)));
                 for (const acc of pausedLocal) {
-                    if (failedStarts.has(acc) && resolveController(resolveMap(), acc)?.reconnect?.() === true) resumedLocal.push(acc);
+                    if (failedStarts.has(Number(acc)) && resolveController(resolveMap(), acc)?.reconnect?.() === true) resumedLocal.push(acc);
                 }
                 sendJson(res, 200, {
                     ok: inData.ok !== false,

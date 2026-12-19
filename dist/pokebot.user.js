@@ -4,7 +4,7 @@
 // @homepageURL  https://github.com/felipegakkeku/nexo-pokebot
 // @author       Felipe (gake)
 // @license      AGPL-3.0-only
-// @version      1.0.45
+// @version      1.0.46
 // @description  Automação desenvolvida especificamente para o PokeIdle (pokeidle.io): captura, restock, equipe, auto-evoluir, bosses, mapa/hunt, lives e HUD flutuante
 // @match        https://pokeidle.io/app*
 // @run-at       document-idle
@@ -694,7 +694,7 @@
     if (shinyButtons.length > 0) {
       state.shinyAlertActive = true;
       shinyButtons.forEach((b) => {
-        const slot = b.dataset.slot || b.textContent;
+        const slot = b.dataset?.slot || b.textContent;
         if (!state.shinyNotifiedSlots.has(slot)) {
           state.shinyNotifiedSlots.add(slot);
           state.stats.shiniesSpotted++;
@@ -723,7 +723,7 @@
     ] : normalButtons;
     const ordered = shinyButtons.length > 0 ? [...shinyButtons, ...orderedNormals] : orderedNormals;
     const nextBtn = ordered.find((btn) => {
-      const lastTry = parseInt(btn.dataset.pbTriedAt || "0", 10);
+      const lastTry = parseInt(btn.dataset?.pbTriedAt || "0", 10) || 0;
       const retryMs = isShinyCaidoButton(btn) ? 1400 : CONFIG.caidos.retryAfterMs;
       return now - lastTry >= retryMs;
     });
@@ -732,9 +732,10 @@
     const baseWait = Math.max(0, CONFIG.caidos.minThrowIntervalMs - elapsed);
     const jitter = randomDelay(CONFIG.delays.clickMinMs, CONFIG.delays.clickMaxMs);
     state.throwPending = true;
-    setTimeout(() => {
+    state.throwTimer = setTimeout(() => {
+      state.throwTimer = null;
       state.throwPending = false;
-      const run = (fn) => typeof document !== "undefined" && document.hidden ? fn() : window.requestAnimationFrame(fn);
+      const run = (fn) => typeof document !== "undefined" && document.hidden ? fn() : typeof window !== "undefined" && typeof window.requestAnimationFrame === "function" ? window.requestAnimationFrame(fn) : fn();
       run(() => {
         if (!state.running || state.paused) return;
         const softLock = state.modalLockOwner === "Otimizando" || state.modalLockOwner === "Montando fila";
@@ -746,7 +747,7 @@
         }
         if (dom.isInteractable(nextBtn)) {
           ensureBestBallSelected(ctx, nextBtn);
-          nextBtn.dataset.pbTriedAt = String(Date.now());
+          if (nextBtn.dataset) nextBtn.dataset.pbTriedAt = String(Date.now());
           state.lastThrowAt = Date.now();
           nextBtn.click();
           state.stats.caidosClicked++;
@@ -784,6 +785,11 @@
     process: processCaidos,
     ensureObserver: ensureCaidosObserver,
     dispose: ({ state }) => {
+      if (state.throwTimer) {
+        clearTimeout(state.throwTimer);
+        state.throwTimer = null;
+      }
+      state.throwPending = false;
       if (state.caidosObserver) {
         state.caidosObserver.disconnect();
         state.caidosObserver = null;
@@ -1007,10 +1013,17 @@
       state.lastActionNote = "Loot de Boss coletado!";
       return;
     }
+    const pickInteractable = (...sels) => {
+      for (const sel of sels) {
+        const el = dom.$(sel);
+        if (el && dom.isInteractable(el)) return el;
+      }
+      return null;
+    };
     const misticoBox = dom.$(SEL_LOCAL5.rcMistico);
     if (misticoBox && dom.isVisible(misticoBox)) {
-      const ballBtn = dom.$(SEL_LOCAL5.mstBestBall) || dom.$(SEL_LOCAL5.mstAnyBall) || dom.$(SEL_LOCAL5.rcOk);
-      if (ballBtn && dom.isInteractable(ballBtn)) {
+      const ballBtn = pickInteractable(SEL_LOCAL5.mstBestBall, SEL_LOCAL5.mstAnyBall, SEL_LOCAL5.rcOk);
+      if (ballBtn) {
         ballBtn.click();
         state.stats.mysticBallsThrown = (state.stats.mysticBallsThrown || 0) + 1;
         state.lastActionNote = "Bola lan\xE7ada no M\xEDtico!";
@@ -1019,8 +1032,8 @@
     }
     const rcBox = dom.$(SEL_LOCAL5.rcBox);
     if (rcBox && dom.isVisible(rcBox)) {
-      const dismissBtn = dom.$(SEL_LOCAL5.rcTodos) || dom.$(SEL_LOCAL5.rcOk);
-      if (dismissBtn && dom.isInteractable(dismissBtn)) {
+      const dismissBtn = pickInteractable(SEL_LOCAL5.rcTodos, SEL_LOCAL5.rcOk);
+      if (dismissBtn) {
         dismissBtn.click();
         state.lastActionNote = "Loot de Boss coletado!";
       }
@@ -1353,6 +1366,7 @@
     (entry) => typeof entry === "string" ? parseQueueEntry(entry, mode) : { ...entry, name: String(entry?.name || "").trim() }
   ).filter((x) => x.name.length > 0);
   var findQueueMatch = (entry, candidates) => {
+    if (!entry) return null;
     if (entry.markerMeta) return entry.markerMeta;
     const needle = normalizeText2(entry.regionName || entry.name);
     if (!needle) return null;
@@ -1417,15 +1431,19 @@
       const poke = dom.getActivePokemon();
       const modal = await openMapModal(ctx);
       if (modal) {
-        const candidates = await collectCandidatesFromOpenMap(
-          ctx,
-          modal,
-          poke,
-          CONFIG.map.preferTypeAdvantage,
-          CONFIG.mode === "topcatch" ? "Top Catch" : null,
-          CONFIG.mode === "topcatch"
-        );
-        await dom.closeActiveModal();
+        let candidates = [];
+        try {
+          candidates = await collectCandidatesFromOpenMap(
+            ctx,
+            modal,
+            poke,
+            CONFIG.map.preferTypeAdvantage,
+            CONFIG.mode === "topcatch" ? "Top Catch" : null,
+            CONFIG.mode === "topcatch"
+          );
+        } finally {
+          await dom.closeActiveModal();
+        }
         items = candidates.slice(0, 8).map((c) => ({
           name: c.regionName,
           regionName: c.regionName,
@@ -1452,7 +1470,7 @@
         const items = await buildHuntQueueItems(ctx);
         if (items.length > 0) {
           adoptHuntQueue(ctx, items);
-        } else if (!state.lastActionNote.startsWith("Guia /hunt:")) {
+        } else if (!String(state.lastActionNote || "").startsWith("Guia /hunt:")) {
           state.lastActionNote = "Nenhuma \xE1rea encontrada para a fila";
         }
         return state.huntQueue;
@@ -1476,17 +1494,22 @@
         const poke = dom.getActivePokemon();
         const modal = await openMapModal(ctx);
         if (!modal) return false;
-        const liveCandidates = await collectCandidatesFromOpenMap(
-          ctx,
-          modal,
-          poke,
-          false,
-          null,
-          CONFIG.mode === "topcatch"
-        );
-        await dom.closeActiveModal();
+        let liveCandidates = [];
+        try {
+          liveCandidates = await collectCandidatesFromOpenMap(
+            ctx,
+            modal,
+            poke,
+            false,
+            null,
+            CONFIG.mode === "topcatch"
+          );
+        } finally {
+          await dom.closeActiveModal();
+        }
+        const startIdx = Math.max(0, Math.floor(Number(state.huntQueueIndex) || 0)) % state.huntQueue.length;
         for (let attempt = 0; attempt < state.huntQueue.length; attempt++) {
-          const idx = (state.huntQueueIndex + attempt) % state.huntQueue.length;
+          const idx = (startIdx + attempt) % state.huntQueue.length;
           const entry = state.huntQueue[idx];
           const matchedMeta = findQueueMatch(entry, liveCandidates);
           if (!matchedMeta) continue;
@@ -1500,12 +1523,13 @@
           }
         }
         if (CONFIG.huntQueue.fallbackToSafeArea) {
-          const entry = state.huntQueue[state.huntQueueIndex % state.huntQueue.length];
+          const fallbackIdx = Math.max(0, Math.floor(Number(state.huntQueueIndex) || 0)) % state.huntQueue.length;
+          const entry = state.huntQueue[fallbackIdx];
           const fallback = pickSafeFallback(entry, liveCandidates, poke);
           if (fallback) {
-            state.huntQueueIndex = (state.huntQueueIndex + 1) % state.huntQueue.length;
+            state.huntQueueIndex = (fallbackIdx + 1) % state.huntQueue.length;
             saveHuntQueueState(ctx);
-            state.lastActionNote = `Fila sem match (${entry.name}) -> fallback ${fallback.regionName} Nv${fallback.areaLevel}`;
+            state.lastActionNote = `Fila sem match (${entry?.name || "?"}) -> fallback ${fallback.regionName} Nv${fallback.areaLevel}`;
             const ok = await travelToMarkerMeta(ctx, fallback);
             if (ok) {
               state.session = createSession(ctx, dom.getCurrentHunt(), dom.getActivePokemon(), fallback);
@@ -1529,9 +1553,9 @@
   };
 
   // src/modules/map-hop-optimize.js
-  var shouldAbortWarmup = (livePoke, preWarm, nowSnap, hpThreshold) => livePoke?.hpPercent !== null && livePoke.hpPercent < hpThreshold || Boolean(preWarm && nowSnap && nowSnap.revivesUsados > preWarm.revivesUsados);
+  var shouldAbortWarmup = (livePoke, preWarm, nowSnap, hpThreshold) => Number.isFinite(livePoke?.hpPercent) && livePoke.hpPercent < hpThreshold || Boolean(preWarm && nowSnap && nowSnap.revivesUsados > preWarm.revivesUsados);
   var warmupDone = (preWarm, nowSnap) => Boolean(preWarm && nowSnap && nowSnap.abates > preWarm.abates);
-  var shouldAbortMeasure = (livePoke, metrics, hpThreshold) => livePoke?.hpPercent !== null && livePoke.hpPercent < hpThreshold || metrics.revivesMin > 0;
+  var shouldAbortMeasure = (livePoke, metrics, hpThreshold) => Number.isFinite(livePoke?.hpPercent) && livePoke.hpPercent < hpThreshold || Boolean(metrics && metrics.revivesMin > 0);
   var buildBenchmarkResult = (metrics, { aborted, cand, modo }) => {
     const isSafe = !aborted && metrics.segura && metrics.abates > 0;
     return {
@@ -1542,7 +1566,7 @@
     };
   };
   var rankResults = (results) => [...results].sort((a, b) => b.score - a.score);
-  var trainerLevelReached = (trainerLv, lastOptimizedLv, levelStep) => trainerLv !== null && lastOptimizedLv !== null && trainerLv >= lastOptimizedLv + levelStep;
+  var trainerLevelReached = (trainerLv, lastOptimizedLv, levelStep) => trainerLv != null && lastOptimizedLv != null && trainerLv >= lastOptimizedLv + levelStep;
   var sessionIsDangerous = (metrics, maxPotionsPerMinSafe) => metrics.abates >= 3 && (metrics.revivesMin > 0 || metrics.pocoesMin > maxPotionsPerMinSafe);
   var hopNextTopCatchArea = async (ctx, force = false) => {
     const { state, dom, withModalLock } = ctx;
@@ -1552,9 +1576,13 @@
         const poke = dom.getActivePokemon();
         const modal = await openMapModal(ctx);
         if (!modal) return false;
-        let candidates = await collectCandidatesFromOpenMap(ctx, modal, poke, false, "Top Catch", true);
-        candidates = candidates.filter((c) => !c.isCurrent);
-        await dom.closeActiveModal();
+        let candidates = [];
+        try {
+          candidates = await collectCandidatesFromOpenMap(ctx, modal, poke, false, "Top Catch", true);
+          candidates = candidates.filter((c) => !c.isCurrent);
+        } finally {
+          await dom.closeActiveModal();
+        }
         if (candidates.length === 0) {
           state.lastActionNote = "Top Catch: todas as \xE1reas liberadas capturadas!";
           return false;
@@ -1592,21 +1620,25 @@
         const dexFilter = modo === "topcatch" ? "Top Catch" : null;
         const modal = await openMapModal(ctx);
         if (!modal) return null;
-        let candidates = await collectCandidatesFromOpenMap(
-          ctx,
-          modal,
-          poke,
-          usarVantagemTipo,
-          dexFilter,
-          modo === "topcatch"
-        );
-        if (candidates.length === 0 && usarVantagemTipo) {
-          candidates = await collectCandidatesFromOpenMap(ctx, modal, poke, false, dexFilter, modo === "topcatch");
+        let candidates = [];
+        try {
+          candidates = await collectCandidatesFromOpenMap(
+            ctx,
+            modal,
+            poke,
+            usarVantagemTipo,
+            dexFilter,
+            modo === "topcatch"
+          );
+          if (candidates.length === 0 && usarVantagemTipo) {
+            candidates = await collectCandidatesFromOpenMap(ctx, modal, poke, false, dexFilter, modo === "topcatch");
+          }
+          if (candidates.length === 0 && dexFilter) {
+            candidates = await collectCandidatesFromOpenMap(ctx, modal, poke, false, null, false);
+          }
+        } finally {
+          await dom.closeActiveModal();
         }
-        if (candidates.length === 0 && dexFilter) {
-          candidates = await collectCandidatesFromOpenMap(ctx, modal, poke, false, null, false);
-        }
-        await dom.closeActiveModal();
         if (candidates.length === 0) return null;
         const toTest = candidates.slice(0, maxRegioes);
         const results = [];
@@ -2075,7 +2107,8 @@
         if (consts.VALID_TYPES.has(tok) && !types.includes(tok)) types.push(tok);
       });
       const hpStyle = el.querySelector(SEL_LOCAL9.rowHp)?.style?.width || "";
-      const hpPercent = hpStyle.endsWith("%") ? Math.round(parseFloat(hpStyle)) : 100;
+      const parsedHp = hpStyle.endsWith("%") ? parseFloat(hpStyle) : NaN;
+      const hpPercent = Number.isFinite(parsedHp) ? Math.round(parsedHp) : 100;
       return { el, id, key: id || `${name}_${level}`, name, level, power, types, hpPercent, isActive };
     });
   };
@@ -2090,7 +2123,7 @@
     setTimeout(() => {
       if (!state.running) return;
       const currentActiveRow = dom.$(SEL_LOCAL9.activeRow);
-      const swapped = chosen.id && currentActiveRow?.getAttribute("data-id") === chosen.id || dom.getActivePokemon()?.name.toLowerCase() === chosen.name.toLowerCase();
+      const swapped = chosen.id && currentActiveRow?.getAttribute("data-id") === chosen.id || dom.getActivePokemon()?.name?.toLowerCase?.() === chosen.name.toLowerCase();
       if (swapped) {
         state.stats.teamSwaps++;
         state.lastActionNote = noteLabel || `Equipe: ${chosen.name} Nv${chosen.level}`;
@@ -2210,6 +2243,7 @@
       if (!nameText || !priceInfo) return;
       const normName = normalizeText2(nameText);
       for (const rule of CONFIG.radar.alerts) {
+        if (!rule || typeof rule !== "object") continue;
         if (!nameMatchesRule(normName, rule.nome)) continue;
         if (rule.moeda !== "todas" && rule.moeda !== priceInfo.currency) continue;
         if (priceInfo.value > rule.maxPreco) continue;
@@ -2244,6 +2278,7 @@
         const priceInfo = parseRmtPriceEl(pNode);
         if (!priceInfo) continue;
         for (const rule of CONFIG.radar.alerts) {
+          if (!rule || typeof rule !== "object") continue;
           if (!nameMatchesRule(normName, rule.nome)) continue;
           if (rule.moeda !== "todas" && rule.moeda !== priceInfo.currency) continue;
           if (priceInfo.value > rule.maxPreco) continue;
@@ -2262,10 +2297,12 @@
     state.radarHits = hits;
   };
   var addAlert = ({ CONFIG, storage, hud }, { nome, maxPreco, moeda = "coins", autoComprar = false }) => {
-    if (!nome || !maxPreco) return false;
+    const cleanName = String(nome || "").trim();
+    const price = Number(maxPreco);
+    if (!cleanName || !Number.isFinite(price) || price <= 0) return false;
     CONFIG.radar.alerts.push({
-      nome: String(nome).trim(),
-      maxPreco: Number(maxPreco),
+      nome: cleanName,
+      maxPreco: price,
       moeda: normalizeText2(moeda),
       autoComprar: Boolean(autoComprar)
     });
@@ -2274,7 +2311,7 @@
     return true;
   };
   var removeAlert = ({ CONFIG, storage, hud }, index) => {
-    if (index < 0 || index >= CONFIG.radar.alerts.length) return;
+    if (!Number.isInteger(index) || index < 0 || index >= CONFIG.radar.alerts.length) return;
     CONFIG.radar.alerts.splice(index, 1);
     storage.persistPrefs();
     hud.renderAlertList();
@@ -2445,7 +2482,7 @@
       }
       return;
     }
-    let matches = state.dexCatalog;
+    let matches = state.dexCatalog.filter((p) => p && typeof p === "object" && Array.isArray(p.types));
     if (clueTypes.length > 0) {
       matches = matches.filter((p) => clueTypes.every((t) => p.types.includes(t)));
       if (clueTypes.length === 1) {
@@ -2456,7 +2493,7 @@
       matches = matches.filter((p) => !p.region || p.region.includes(clueRegion));
     }
     if (letterPattern) {
-      matches = matches.filter((p) => letterPattern.test(p.cleanName));
+      matches = matches.filter((p) => typeof p.cleanName === "string" && letterPattern.test(p.cleanName));
     }
     const untried = matches.filter((p) => !state.roundTriedNames.has(p.cleanName));
     state.miniGameMatches = untried.slice(0, 8).map((p) => p.name);
@@ -2996,9 +3033,7 @@
     sharedKickInfoInFlight.clear();
     sharedKickRewardsCache.clear();
     sharedKickRewardsInFlight.clear();
-    sharedTwitchProbeCache.at = 0;
-    sharedTwitchProbeCache.key = "";
-    sharedTwitchProbeCache.map = null;
+    sharedTwitchProbeCache.clear();
     platformPaceState.twitch = { chain: Promise.resolve(), nextAt: 0 };
     platformPaceState.kick = { chain: Promise.resolve(), nextAt: 0 };
   };
@@ -3753,7 +3788,7 @@
           state.lastActionNote = `Twitch resgatou ${reward.title} (${login})`;
           pushLiveStepEvent(state, `Twitch resgatou ${reward.title} (${login}).`);
         } else {
-          rt.redeemRetryAt.twitch.set(login, now + RETRY_WAIT_MS);
+          rt.redeemRetryAt.twitch.set(channelKey, now + RETRY_WAIT_MS);
           status.error = p?.error?.code || redRes?.errors?.[0]?.message || redRes?.failed || "resgate recusado";
           break;
         }
@@ -4214,7 +4249,7 @@
               status.error = formatRateLimitError("kick", getPlatformRateLimit("kick").remainingMs);
               break;
             } else {
-              rt.redeemRetryAt.kick.set(slug, now + RETRY_WAIT_MS);
+              rt.redeemRetryAt.kick.set(channelKey, now + RETRY_WAIT_MS);
               status.error = `resgate erro ${redRes.status}`;
               break;
             }
@@ -4585,11 +4620,15 @@
             // instância antiga já encerrada
         }
     });
-    if (window.FarmAnalyzer && typeof window.FarmAnalyzer.stop === 'function') {
-        window.FarmAnalyzer.stop();
+    try {
+        if (window.FarmAnalyzer && typeof window.FarmAnalyzer.stop === 'function') {
+            window.FarmAnalyzer.stop();
+        }
+    } catch {
+        // instância antiga já encerrada
     }
 
-    const VERSION = '1.0.45'; // preenchido no build a partir do package.json
+    const VERSION = '1.0.46'; // preenchido no build a partir do package.json
     const HUD_ID = 'pokebot-hud';
     const STYLE_ID = 'pokebot-hud-style';
     // Mantém chaves v60 para preservar Pokédex importada, alertas e preferências
@@ -4719,7 +4758,10 @@
             smartBallSelect: savedPrefs.smartBallSelect ?? true,
             preferredBall: BALL_PREF_OPTIONS.includes(savedPrefs.preferredBall) ? savedPrefs.preferredBall : 'auto',
             shinyBall: SHINY_BALL_OPTIONS.includes(savedPrefs.shinyBall) ? savedPrefs.shinyBall : 'best',
-            highLevelUltraThreshold: typeof savedPrefs.highLevelUltraThreshold === 'number' ? savedPrefs.highLevelUltraThreshold : 20,
+            highLevelUltraThreshold:
+                typeof savedPrefs.highLevelUltraThreshold === 'number' && Number.isFinite(savedPrefs.highLevelUltraThreshold)
+                    ? Math.max(1, Math.min(200, savedPrefs.highLevelUltraThreshold))
+                    : 20,
             prioritizeExpiring: savedPrefs.prioritizeExpiring ?? true,
             containerSelector: '#caidos-lista',
             buttonSelector: 'button.caido',
@@ -4734,15 +4776,27 @@
         restock: {
             enabled: savedPrefs.restockEnabled ?? true,
             autoUpgradeBalls: savedPrefs.autoUpgradeBalls ?? true,
-            minGoldReserve: savedPrefs.minGoldReserve ?? 50000,
+            minGoldReserve:
+                typeof savedPrefs.minGoldReserve === 'number' && Number.isFinite(savedPrefs.minGoldReserve)
+                    ? Math.max(0, savedPrefs.minGoldReserve)
+                    : 50000,
             minBalls: 10,
-            targetBalls: typeof savedPrefs.targetBalls === 'number' ? savedPrefs.targetBalls : 50,
+            targetBalls:
+                typeof savedPrefs.targetBalls === 'number' && Number.isFinite(savedPrefs.targetBalls)
+                    ? Math.max(10, savedPrefs.targetBalls)
+                    : 50,
             restockSmallPotion: true,
             minPotions: 10,
-            targetPotions: typeof savedPrefs.targetPotions === 'number' ? savedPrefs.targetPotions : 40,
+            targetPotions:
+                typeof savedPrefs.targetPotions === 'number' && Number.isFinite(savedPrefs.targetPotions)
+                    ? Math.max(0, savedPrefs.targetPotions)
+                    : 40,
             restockRevive: savedPrefs.restockRevive ?? false,
             minRevives: 5,
-            targetRevives: typeof savedPrefs.targetRevives === 'number' ? savedPrefs.targetRevives : 20,
+            targetRevives:
+                typeof savedPrefs.targetRevives === 'number' && Number.isFinite(savedPrefs.targetRevives)
+                    ? Math.max(0, savedPrefs.targetRevives)
+                    : 20,
             ensureNativeAutoHeal: savedPrefs.ensureNativeAutoHeal ?? true,
             batchButton: '×10',
             maxPurchases: 6,
@@ -4774,12 +4828,24 @@
             autoClaimChest: savedPrefs.liveAutoClaimChest ?? true,
             autoRedeem: savedPrefs.liveAutoRedeem ?? true,
             rewardType: LIVE_REWARD_TYPES.includes(savedPrefs.liveRewardType) ? savedPrefs.liveRewardType : 'xp',
-            guardThresholdMin: typeof savedPrefs.liveGuardThresholdMin === 'number' ? savedPrefs.liveGuardThresholdMin : 30,
-            maxSlots: typeof savedPrefs.liveMaxSlots === 'number' ? savedPrefs.liveMaxSlots : 4,
-            maxTwitchSlots: typeof savedPrefs.liveMaxTwitchSlots === 'number'
-                ? savedPrefs.liveMaxTwitchSlots
-                : (typeof savedPrefs.liveMaxSlots === 'number' ? savedPrefs.liveMaxSlots : 4),
-            maxKickSlots: typeof savedPrefs.liveMaxKickSlots === 'number' ? savedPrefs.liveMaxKickSlots : 2,
+            guardThresholdMin:
+                typeof savedPrefs.liveGuardThresholdMin === 'number' && Number.isFinite(savedPrefs.liveGuardThresholdMin)
+                    ? Math.max(0, Math.min(600, savedPrefs.liveGuardThresholdMin))
+                    : 30,
+            maxSlots:
+                typeof savedPrefs.liveMaxSlots === 'number' && Number.isFinite(savedPrefs.liveMaxSlots)
+                    ? Math.max(1, Math.min(12, savedPrefs.liveMaxSlots))
+                    : 4,
+            maxTwitchSlots:
+                typeof savedPrefs.liveMaxTwitchSlots === 'number' && Number.isFinite(savedPrefs.liveMaxTwitchSlots)
+                    ? Math.max(1, Math.min(12, savedPrefs.liveMaxTwitchSlots))
+                    : (typeof savedPrefs.liveMaxSlots === 'number' && Number.isFinite(savedPrefs.liveMaxSlots)
+                        ? Math.max(1, Math.min(12, savedPrefs.liveMaxSlots))
+                        : 4),
+            maxKickSlots:
+                typeof savedPrefs.liveMaxKickSlots === 'number' && Number.isFinite(savedPrefs.liveMaxKickSlots)
+                    ? Math.max(1, Math.min(12, savedPrefs.liveMaxKickSlots))
+                    : 2,
             twitchToken: typeof savedPrefs.liveTwitchToken === 'string' ? savedPrefs.liveTwitchToken : '',
             twitchDeviceId: typeof savedPrefs.liveTwitchDeviceId === 'string' ? savedPrefs.liveTwitchDeviceId : '',
             kickToken: typeof savedPrefs.liveKickToken === 'string' ? savedPrefs.liveKickToken : '',
@@ -4812,7 +4878,17 @@
             enabled: savedPrefs.radarEnabled ?? true,
             checkIntervalMs: 1800,
             soundAlert: true,
-            alerts: Array.isArray(savedPrefs.radarAlerts) ? savedPrefs.radarAlerts : [],
+            alerts: Array.isArray(savedPrefs.radarAlerts)
+                ? savedPrefs.radarAlerts.filter(
+                      (a) =>
+                          a &&
+                          typeof a === 'object' &&
+                          typeof a.nome === 'string' &&
+                          a.nome.trim() &&
+                          Number.isFinite(Number(a.maxPreco)) &&
+                          Number(a.maxPreco) > 0
+                  )
+                : [],
         },
         minigame: {
             enabled: savedPrefs.minigameEnabled ?? true,
@@ -4854,10 +4930,10 @@
             abortHpThreshold: 25,
         },
         hud: {
-            tab: savedPrefs.hudTab || 'geral',
+            tab: ['geral', 'modulos', 'lives', 'radar'].includes(savedPrefs.hudTab) ? savedPrefs.hudTab : 'geral',
             minimized: savedPrefs.hudMinimized ?? false,
-            left: typeof savedPrefs.hudLeft === 'number' ? savedPrefs.hudLeft : 14,
-            top: typeof savedPrefs.hudTop === 'number' ? savedPrefs.hudTop : 14,
+            left: typeof savedPrefs.hudLeft === 'number' && Number.isFinite(savedPrefs.hudLeft) ? savedPrefs.hudLeft : 14,
+            top: typeof savedPrefs.hudTop === 'number' && Number.isFinite(savedPrefs.hudTop) ? savedPrefs.hudTop : 14,
             refreshMs: 2500,
         },
         delays: {
@@ -4947,8 +5023,10 @@
         liveStatus: { twitch: {}, kick: {} },
         lastOptimizedTrainerLevel: null,
         lastMarkerMeta: null,
-        huntQueue: Array.isArray(savedQueueStore?.items) ? savedQueueStore.items : [],
-        huntQueueIndex: typeof savedQueueStore?.index === 'number' ? savedQueueStore.index : 0,
+        huntQueue: Array.isArray(savedQueueStore?.items)
+            ? savedQueueStore.items.filter((x) => x && typeof x === 'object' && typeof x.name === 'string' && x.name.trim())
+            : [],
+        huntQueueIndex: Number.isInteger(savedQueueStore?.index) && savedQueueStore.index >= 0 ? savedQueueStore.index : 0,
         lastSessionCaptures: null,
         lastShiniesVistos: null,
         shinyAlertActive: false,
@@ -4961,7 +5039,9 @@
         roundTriedNames: new Set(),
         lastQuizSigRendered: '',
         lastGuessedStageKey: '',
-        dexCatalog: loadJson(STORAGE_DEX_KEY, []),
+        dexCatalog: loadJson(STORAGE_DEX_KEY, []).filter(
+            (p) => p && typeof p === 'object' && typeof p.name === 'string' && p.name.trim() && Array.isArray(p.types)
+        ),
         startedAt: Date.now(),
         timers: [],
         cleanupListeners: [],
@@ -5090,6 +5170,14 @@
             gain.gain.value = 0.08;
             osc.connect(gain);
             gain.connect(ctx.destination);
+            osc.onended = () => {
+                try {
+                    const p = ctx.close?.();
+                    if (p && typeof p.catch === 'function') p.catch(() => {});
+                } catch {
+                    // Ignora falha ao fechar AudioContext
+                }
+            };
             osc.start();
             osc.stop(ctx.currentTime + dur);
         } catch {
@@ -5116,6 +5204,7 @@
     };
 
     const findClickableByText = (text, root = document, exact = false) => {
+        if (!root || typeof root.querySelectorAll !== 'function') return null;
         const target = normalizeText(text);
         const matchFn = (el) => {
             const txt = normalizeText(el.textContent);
@@ -5178,8 +5267,9 @@
         const modal = getVisibleModal();
         if (!modal) return;
 
+        const acoesBtn = modal.querySelector('.modal-acoes button');
         const closeBtn =
-            modal.querySelector('.modal-acoes button') ||
+            (acoesBtn && isInteractable(acoesBtn) ? acoesBtn : null) ||
             Array.from(modal.querySelectorAll('button, a')).find((btn) => {
                 if (!isInteractable(btn)) return false;
                 const txt = normalizeText(btn.textContent);
@@ -5383,7 +5473,10 @@
             hpPercent = Math.round((hpCurrent / hpMax) * 100);
         } else {
             const fillW = card.querySelector('.barra.hp .fill')?.style?.width;
-            if (fillW && fillW.endsWith('%')) hpPercent = Math.round(parseFloat(fillW));
+            if (fillW && fillW.endsWith('%')) {
+                const parsed = parseFloat(fillW);
+                if (Number.isFinite(parsed)) hpPercent = Math.round(parsed);
+            }
         }
 
         return { name, level, types, power, hpCurrent, hpMax, hpPercent };
@@ -5484,10 +5577,10 @@
             balls,
             revives,
             potions,
-            pokeBalls: balls ? balls[0] : null,
+            pokeBalls: balls && balls.length ? balls[0] : null,
             totalBalls: sumValid(balls),
-            maxRevives: revives ? revives[0] : null,
-            reviveNormal: revives && revives.length > 1 ? revives[1] : revives ? revives[0] : null,
+            maxRevives: revives && revives.length ? revives[0] : null,
+            reviveNormal: revives && revives.length > 1 ? revives[1] : revives && revives.length ? revives[0] : null,
             totalRevives: sumValid(revives),
             smallPotions: potions && potions.length ? potions[potions.length - 1] : null,
         };
@@ -5498,7 +5591,7 @@
         if (prefIdx !== undefined && BALL_TIERS[prefIdx]) return BALL_TIERS[prefIdx];
         if (!CONFIG.restock.autoUpgradeBalls) return BALL_TIERS[0];
         const { gold } = getTrainerHeaderInfo();
-        const available = Math.max(0, (gold ?? 0) - CONFIG.restock.minGoldReserve);
+        const available = Math.max(0, (gold ?? 0) - (Number(CONFIG.restock.minGoldReserve) || 0));
         let chosen = BALL_TIERS[0];
         for (const tier of BALL_TIERS) {
             if (available >= tier.minGold) chosen = tier;
@@ -5614,10 +5707,11 @@
             CONFIG.radar.alerts.length === 0
                 ? 'Nenhum alerta configurado.'
                 : CONFIG.radar.alerts
-                      .map(
-                          (a, idx) =>
-                              `<div class="pb-item"><span>${escapeHtml(a.nome)} ≤ ${a.maxPreco.toLocaleString('pt-BR')} ${escapeHtml(a.moeda)}</span><button class="pb-del" data-pb-del="${idx}">×</button></div>`
-                      )
+                      .map((a, idx) => {
+                          const maxVal = Number(a?.maxPreco);
+                          const maxTxt = Number.isFinite(maxVal) ? maxVal.toLocaleString('pt-BR') : '?';
+                          return `<div class="pb-item"><span>${escapeHtml(a?.nome || '')} ≤ ${maxTxt} ${escapeHtml(a?.moeda || 'coins')}</span><button class="pb-del" data-pb-del="${idx}">×</button></div>`;
+                      })
                       .join('');
     };
 
@@ -5644,12 +5738,15 @@
         document.getElementById(HUD_ID)?.remove();
         injectHudStyles();
         state.hudCache = {};
+        state.lastQuizSigRendered = '';
 
         const hud = document.createElement('div');
         hud.id = HUD_ID;
         if (CONFIG.hud.minimized) hud.classList.add('min');
-        hud.style.left = `${CONFIG.hud.left}px`;
-        hud.style.top = `${CONFIG.hud.top}px`;
+        const maxLeft = window.innerWidth > 80 ? window.innerWidth - 60 : CONFIG.hud.left;
+        const maxTop = window.innerHeight > 60 ? window.innerHeight - 40 : CONFIG.hud.top;
+        hud.style.left = `${Math.max(4, Math.min(maxLeft, CONFIG.hud.left))}px`;
+        hud.style.top = `${Math.max(4, Math.min(maxTop, CONFIG.hud.top))}px`;
 
         hud.innerHTML = `
             <div class="pb-head" data-pb-drag="1">
@@ -5658,7 +5755,7 @@
                     <span data-pb="headTitle">Nexo PokeBot v${VERSION}</span>
                 </div>
                 <div class="pb-head-btns">
-                    <button class="pb-icon-btn" data-pb-act="min" title="Minimizar">—</button>
+                    <button class="pb-icon-btn" data-pb-act="min" title="Minimizar">-</button>
                     <button class="pb-icon-btn" data-pb-act="stop" title="Encerrar">×</button>
                 </div>
             </div>
@@ -6015,13 +6112,15 @@
                 const priceEl = hud.querySelector('[data-pb-in="rPrice"]');
                 const curEl = hud.querySelector('[data-pb-in="rCur"]');
                 if (nameEl?.value && priceEl?.value) {
-                    adicionarAlertaRadar({
+                    const added = adicionarAlertaRadar({
                         nome: nameEl.value,
                         maxPreco: parseInt(priceEl.value, 10),
                         moeda: curEl?.value || 'coins',
                     });
-                    nameEl.value = '';
-                    priceEl.value = '';
+                    if (added) {
+                        nameEl.value = '';
+                        priceEl.value = '';
+                    }
                 }
             }
         };
@@ -6329,7 +6428,9 @@
             pokemon: poke ? `${poke.name} Nv${poke.level ?? '?'} (${poke.types.join('/') || '-'})` : '-',
             regiao: farm ? farm.regiao : '-',
             filaHuntTotal: state.huntQueue.length,
-            filaHuntProximo: state.huntQueue.length ? state.huntQueue[state.huntQueueIndex % state.huntQueue.length]?.name : '-',
+            filaHuntProximo: state.huntQueue.length
+                ? state.huntQueue[Math.max(0, Math.floor(Number(state.huntQueueIndex) || 0)) % state.huntQueue.length]?.name || '-'
+                : '-',
             filaFallbackSeguro: CONFIG.huntQueue.fallbackToSafeArea,
             autoEvoluir: CONFIG.evolve.enabled,
             bolaPreferida: CONFIG.caidos.preferredBall,
@@ -6486,8 +6587,20 @@
             preyDay: STORAGE_PREY_DAY_KEY,
         },
         storage: {
-            get: (key) => localStorage.getItem(key),
-            set: (key, value) => localStorage.setItem(key, value),
+            get: (key) => {
+                try {
+                    return localStorage.getItem(key);
+                } catch {
+                    return null;
+                }
+            },
+            set: (key, value) => {
+                try {
+                    localStorage.setItem(key, value);
+                } catch {
+                    // ignora falha de escrita no localStorage
+                }
+            },
             saveJson,
             persistPrefs,
         },

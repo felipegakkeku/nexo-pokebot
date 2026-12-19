@@ -42,7 +42,7 @@ export function parseCookies(header) {
         const idx = part.indexOf('=');
         if (idx <= 0) continue;
         const name = part.slice(0, idx).trim();
-        if (!name || name in out) continue;
+        if (!name || name === '__proto__' || name === 'constructor' || name === 'prototype' || Object.hasOwn(out, name)) continue;
         try { out[name] = decodeURIComponent(part.slice(idx + 1).trim()); } catch { out[name] = part.slice(idx + 1).trim(); }
     }
     return out;
@@ -57,7 +57,8 @@ export function isAuthorized(req, { token, port }) {
 }
 
 export function sessionCookie(token, port) {
-    return `${cookieNameForPort(port)}=${token}; Path=/; HttpOnly; SameSite=Strict`;
+    const safeToken = String(token || '').replace(/[\r\n;]/g, '');
+    return `${cookieNameForPort(port)}=${safeToken}; Path=/; HttpOnly; SameSite=Strict`;
 }
 
 /** Link do painel que já entrega o token (a página troca por cookie e limpa a URL). */

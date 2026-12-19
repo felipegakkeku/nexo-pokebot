@@ -31,10 +31,18 @@ export const dismissBossLoot = ({ CONFIG, state, dom }) => {
         return;
     }
 
+    const pickInteractable = (...sels) => {
+        for (const sel of sels) {
+            const el = dom.$(sel);
+            if (el && dom.isInteractable(el)) return el;
+        }
+        return null;
+    };
+
     const misticoBox = dom.$(SEL_LOCAL.rcMistico);
     if (misticoBox && dom.isVisible(misticoBox)) {
-        const ballBtn = dom.$(SEL_LOCAL.mstBestBall) || dom.$(SEL_LOCAL.mstAnyBall) || dom.$(SEL_LOCAL.rcOk);
-        if (ballBtn && dom.isInteractable(ballBtn)) {
+        const ballBtn = pickInteractable(SEL_LOCAL.mstBestBall, SEL_LOCAL.mstAnyBall, SEL_LOCAL.rcOk);
+        if (ballBtn) {
             ballBtn.click();
             state.stats.mysticBallsThrown = (state.stats.mysticBallsThrown || 0) + 1;
             state.lastActionNote = 'Bola lançada no Mítico!';
@@ -44,8 +52,8 @@ export const dismissBossLoot = ({ CONFIG, state, dom }) => {
 
     const rcBox = dom.$(SEL_LOCAL.rcBox);
     if (rcBox && dom.isVisible(rcBox)) {
-        const dismissBtn = dom.$(SEL_LOCAL.rcTodos) || dom.$(SEL_LOCAL.rcOk);
-        if (dismissBtn && dom.isInteractable(dismissBtn)) {
+        const dismissBtn = pickInteractable(SEL_LOCAL.rcTodos, SEL_LOCAL.rcOk);
+        if (dismissBtn) {
             dismissBtn.click();
             state.lastActionNote = 'Loot de Boss coletado!';
         }

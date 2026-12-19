@@ -559,8 +559,8 @@ export function bestiaryProgress(kills, killsPerMin = 0) {
     const pct = next
         ? Math.min(100, Math.max(0, ((k - prevThreshold) / (next.abates - prevThreshold)) * 100))
         : 100;
-    const rate = Number(killsPerMin) || 0;
-    const etaMin = next ? (rate > 0 ? killsRemaining / rate : null) : 0;
+    const rate = Number(killsPerMin);
+    const etaMin = next ? (Number.isFinite(rate) && rate > 0 ? killsRemaining / rate : null) : 0;
     const etaMs = etaMin != null ? Math.round(etaMin * 60_000) : null;
 
     return {
@@ -1665,7 +1665,7 @@ export function selectBestRaidTeam(pokemons = [], speciesCatalog = null, maxSlot
 
     scored.sort((a, b) => (b.score - a.score) || (b.level - a.level));
     const byId = new Map(scored.map((member) => [String(member.id), member]));
-    const pinned = new Set(pinnedIds.map(String));
+    const pinned = new Set((Array.isArray(pinnedIds) ? pinnedIds : []).filter((id) => id != null).map(String));
     const members = [
         ...[...pinned].map((id) => byId.get(id)).filter(Boolean),
         ...scored.filter((member) => !pinned.has(String(member.id))),

@@ -4,6 +4,12 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.46
+
+- Wizard de Onboarding em 7 passos para iniciantes (idioma/tema ao vivo, conexão da Conta 1, estilo de farm em 1 clique, reserva de gold/bolas/`/hunt`, bônus das Lives Twitch/Kick, som/avisos/Windows e Modo Visual vs Eco + Celular + cópia para Contas 2-4).
+- Suporte iOS (iPhone e iPad): detecção automática no QR Code com passo a passo para Tela de Início (Safari PWA) e alertas 4G/5G via app gratuito `ntfy`.
+- Auditoria completa de estabilidade e segurança em todo o código (protocolo/CLI, servidor do Hub, `/hunt` e economia, PvP/Torre/Treinador/Sniper, sessões/DPAPI/extensão, Android APK/Mobile Hub, Electron/updater, isolamento multi-conta, acessibilidade/i18n e userscript).
+
 ## 1.0.45
 
 - App Android (APK): ícone oficial do Nexo PokeBot, tela inicial guiada antes do primeiro pareamento, tela amigável quando o PC está offline e remoção das citações de Termux.

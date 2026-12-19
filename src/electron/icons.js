@@ -935,8 +935,8 @@
     }
 
     function icon(name, cls = '') {
-        if (!P[name]) return '';
-        const pxAttr = PXI_COLOR[name] ? ` data-pxi="${name}" data-pxc="1"` : (PXI_SRC[name] ? ` data-pxi="${name}"` : '');
+        if (!Object.hasOwn(P, name)) return '';
+        const pxAttr = Object.hasOwn(PXI_COLOR, name) ? ` data-pxi="${name}" data-pxc="1"` : (Object.hasOwn(PXI_SRC, name) ? ` data-pxi="${name}"` : '');
         return `<svg class="ico${cls ? ` ${cls}` : ''}"${pxAttr} aria-hidden="true" focusable="false"><use href="#i-${name}"></use></svg>`;
     }
 

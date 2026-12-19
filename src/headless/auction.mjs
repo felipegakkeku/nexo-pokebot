@@ -37,9 +37,9 @@ function formatLotName(lot, id) {
 }
 
 function currentMinimum(lot) {
-    const quote = integer(lot.minimo);
+    const quote = integer(lot?.minimo);
     if (quote >= MIN_BID) return quote;
-    const bid = integer(lot.lanceAtual);
+    const bid = integer(lot?.lanceAtual);
     if (bid === null || bid === Number.MAX_SAFE_INTEGER) return null;
     return Math.max(MIN_BID, bid + 1);
 }
@@ -114,6 +114,7 @@ export function createAuctionMonitor({ send, account, now = Date.now, log }) {
     };
 
     const onMarket = (message) => {
+        if (!message || typeof message !== 'object') return false;
         if (message.aba !== 'leilao' && message.aba !== 'leilaoLote') return false;
         if (!syncOwner()) return true;
         if (message.aba === 'leilao') {
@@ -176,21 +177,22 @@ export function createAuctionMonitor({ send, account, now = Date.now, log }) {
         const result = Object.hasOwn(OUTCOMES, kind) ? OUTCOMES[kind] : null;
         if (!result && !(pending && (kind === 'leilaoLance' || kind === 'erro'))) return;
         if (!syncOwner()) return;
-        if (kind === 'leilaoLance' && pending && integer(event.id) === pending.id && integer(event.valor) === pending.value) {
+        const ev = event && typeof event === 'object' ? event : {};
+        if (kind === 'leilaoLance' && pending && integer(ev.id) === pending.id && integer(ev.valor) === pending.value) {
             if (plan?.id === pending.id) plan.lastConfirmed = pending.value;
             pending = null;
             note = 'Lance confirmado pelo jogo.';
             log('info', note);
             return;
         }
-        if (kind === 'erro' && pending && String(event.msg || event.chave || '').startsWith('leilao.')) {
+        if (kind === 'erro' && pending && String(ev.msg || ev.chave || '').startsWith('leilao.')) {
             pending = null;
-            stop(`Leilão: o jogo recusou o lance (${event.msg || event.chave}).`);
+            stop(`Leilão: o jogo recusou o lance (${ev.msg || ev.chave}).`);
             return;
         }
         if (!result) return;
-        log('info', `Leilão: ${result} ${String(event.nome || '')}`.trim());
-        if (plan && integer(event.loteId ?? event.id) === plan.id) {
+        log('info', `Leilão: ${result} ${String(ev.nome || '')}`.trim());
+        if (plan && integer(ev.loteId ?? ev.id) === plan.id) {
             if (kind === 'leilaoSuperado') note = 'Lance coberto. Aguardando nova cotação.';
             else stop(`Leilão: ${result}`);
         }

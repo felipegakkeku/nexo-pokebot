@@ -45,11 +45,12 @@ function percentile(sorted, p) {
  * @returns {number}
  */
 export function xpForLevel(level, ref = null) {
-    const lv = Math.max(1, Math.floor(Number(level) || 1));
+    const lvRaw = Number(level);
+    const lv = Math.max(1, Number.isFinite(lvRaw) ? Math.floor(lvRaw) : 1);
     const refLv = Number(ref?.level || 0);
     const refNext = Number(ref?.xpNext || 0);
-    if (refNext > 0 && refLv > 0 && refLv === lv) return Math.round(refNext);
-    const k = (refNext > 0 && refLv >= 10)
+    if (Number.isFinite(refNext) && refNext > 0 && Number.isFinite(refLv) && refLv > 0 && refLv === lv) return Math.round(refNext);
+    const k = (Number.isFinite(refNext) && refNext > 0 && Number.isFinite(refLv) && refLv >= 10)
         ? clamp(refNext / (refLv * refLv), 20, 200)
         : DEFAULT_XP_K;
     return Math.max(100, Math.round(k * lv * lv));
@@ -63,12 +64,17 @@ export function xpForLevel(level, ref = null) {
  * @returns {number}
  */
 export function xpRemainingToLevel(level, targetLevel, ref = null) {
-    const start = Math.max(1, Math.floor(Number(level) || 1));
-    const end = Math.max(start, Math.floor(Number(targetLevel) || start));
+    const startRaw = Number(level);
+    const start = Math.max(1, Number.isFinite(startRaw) ? Math.floor(startRaw) : 1);
+    const endRaw = Number(targetLevel);
+    if (!Number.isFinite(endRaw)) return 0;
+    const end = Math.min(start + 500_000, Math.max(start, Math.floor(endRaw)));
     if (end <= start) return 0;
-    const calRef = ref?.xpNext > 0 ? { level: start, xpNext: Number(ref.xpNext) } : null;
+    const refNext = Number(ref?.xpNext);
+    const calRef = Number.isFinite(refNext) && refNext > 0 ? { level: start, xpNext: refNext } : null;
     const firstLevelNeed = xpForLevel(start, calRef);
-    const curXp = Math.max(0, Math.min(firstLevelNeed, Number(ref?.curXp || 0)));
+    const curXpRaw = Number(ref?.curXp || 0);
+    const curXp = Math.max(0, Math.min(firstLevelNeed, Number.isFinite(curXpRaw) ? curXpRaw : 0));
     let total = Math.max(0, firstLevelNeed - curXp);
     for (let lv = start + 1; lv < end; lv++) {
         total += xpForLevel(lv, calRef);
@@ -92,12 +98,16 @@ export function computeXpGoalProjection({
     xpPerHour = 0,
     targetLevel = 0,
 } = {}) {
-    const lv = Math.max(1, Math.floor(Number(level) || 1));
-    const xph = Math.max(0, Number(xpPerHour) || 0);
+    const lvRaw = Number(level);
+    const lv = Math.max(1, Number.isFinite(lvRaw) ? Math.floor(lvRaw) : 1);
+    const xphRaw = Number(xpPerHour);
+    const xph = Math.max(0, Number.isFinite(xphRaw) ? xphRaw : 0);
     const ref = { curXp: Number(curXp) || 0, xpNext: Number(xpNext) || 0 };
 
     const makeGoal = (kind, destLevel, extra = {}) => {
-        const dest = Math.floor(Number(destLevel) || 0);
+        const destRaw = Number(destLevel);
+        if (!Number.isFinite(destRaw)) return null;
+        const dest = Math.floor(destRaw);
         if (dest <= lv) return null;
         const xpNeeded = xpRemainingToLevel(lv, dest, ref);
         const etaHours = xph > 0 ? xpNeeded / xph : null;
@@ -106,10 +116,13 @@ export function computeXpGoalProjection({
     };
 
     const nextLevel = makeGoal('next', lv + 1);
-    const capLevelNum = (!starter && trainerLevel > 0) ? (Math.floor(trainerLevel) + 5) : 0;
+    const trLv = Number(trainerLevel);
+    const capLevelNum = (!starter && Number.isFinite(trLv) && trLv > 0) ? (Math.floor(trLv) + 5) : 0;
     const cap = capLevelNum > lv ? makeGoal('cap', capLevelNum) : null;
-    const evolve = evolveLevel > lv ? makeGoal('evolve', evolveLevel, { evolveToName: evolveToName || null }) : null;
-    const custom = targetLevel > lv ? makeGoal('custom', targetLevel) : null;
+    const evoLv = Number(evolveLevel);
+    const evolve = Number.isFinite(evoLv) && evoLv > lv ? makeGoal('evolve', evoLv, { evolveToName: evolveToName || null }) : null;
+    const tgtLv = Number(targetLevel);
+    const custom = Number.isFinite(tgtLv) && tgtLv > lv ? makeGoal('custom', tgtLv) : null;
 
     return {
         level: lv,
@@ -132,7 +145,7 @@ function resolveCurrencyStats(sales, { nowMs, netOf, preferOrb = false }) {
     const currency = (preferOrb && byCurrency.orb.length > 0) || byCurrency.orb.length > byCurrency.gold.length ? 'orb' : 'gold';
     const list = byCurrency[currency];
     if (!list.length) return null;
-    const prices = list.map((s) => Number(s.pr) || 0).filter((p) => p > 0).sort((a, b) => a - b);
+    const prices = list.map((s) => Number(s.pr)).filter((p) => Number.isFinite(p) && p > 0).sort((a, b) => a - b);
     if (!prices.length) return null;
 
     const minPrice = prices[0];
@@ -142,8 +155,8 @@ function resolveCurrencyStats(sales, { nowMs, netOf, preferOrb = false }) {
     const maxPrice = prices[prices.length - 1];
 
     const cutoff7d = nowMs - 7 * DAY_MS;
-    const recentPrices = list.filter((s) => Number(s.em) >= cutoff7d).map((s) => Number(s.pr) || 0).sort((a, b) => a - b);
-    const olderPrices = list.filter((s) => Number(s.em) < cutoff7d).map((s) => Number(s.pr) || 0).sort((a, b) => a - b);
+    const recentPrices = list.filter((s) => Number(s.em) >= cutoff7d).map((s) => Number(s.pr)).filter((p) => Number.isFinite(p) && p > 0).sort((a, b) => a - b);
+    const olderPrices = list.filter((s) => Number(s.em) < cutoff7d).map((s) => Number(s.pr)).filter((p) => Number.isFinite(p) && p > 0).sort((a, b) => a - b);
     let trendPct = null;
     let trendDir = 'flat';
     if (recentPrices.length >= 2 && olderPrices.length >= 2) {
@@ -211,9 +224,11 @@ export function pricePokemonDetailed(pk, salesBySpecies, speciesIndex = null, op
     const depotValue = esp ? depotValueOf({ ...pk, level, shiny }, esp) : null;
     const sacPoints = nota != null ? sacrificePointsOf(nota) : 0;
 
-    const allForSpecies = (salesBySpecies?.get?.(spId) || []).filter(
-        (s) => s && Boolean(s.sh) === shiny && Number(s.em) >= cutoff30 && Number(s.pr) > 0,
-    );
+    const allForSpecies = (salesBySpecies?.get?.(spId) || []).filter((s) => {
+        const em = Number(s?.em);
+        const pr = Number(s?.pr);
+        return s && Boolean(s.sh) === shiny && Number.isFinite(em) && em >= cutoff30 && Number.isFinite(pr) && pr > 0;
+    });
     const sales30d = allForSpecies.length;
     const sales7d = allForSpecies.filter((s) => Number(s.em) >= cutoff7).length;
     const liquidity = (sales7d >= 8 || sales30d >= 20)
@@ -272,9 +287,11 @@ export function pricePokemonDetailed(pk, salesBySpecies, speciesIndex = null, op
             }
             if (!mega && plan?.bestMega) {
                 const bm = plan.bestMega;
-                const megaSalesRaw = (salesBySpecies?.get?.(bm.speciesId) || []).filter(
-                    (s) => s && Boolean(s.sh) === shiny && Number(s.em) >= cutoff30 && Number(s.pr) > 0,
-                );
+                const megaSalesRaw = (salesBySpecies?.get?.(bm.speciesId) || []).filter((s) => {
+                    const em = Number(s?.em);
+                    const pr = Number(s?.pr);
+                    return s && Boolean(s.sh) === shiny && Number.isFinite(em) && em >= cutoff30 && Number.isFinite(pr) && pr > 0;
+                });
                 const megaPotPool = potencia === 5
                     ? megaSalesRaw.filter((s) => Number(s.pot) === 5)
                     : (potencia >= 1 ? megaSalesRaw.filter((s) => Number(s.pot) !== 5) : megaSalesRaw);
@@ -336,7 +353,9 @@ export function computeDemandRadar(salesBySpecies, speciesIndex = null, { nowMs 
 
     for (const [spId, sales] of salesBySpecies.entries()) {
         for (const s of sales || []) {
-            if (!s || Number(s.em) < cutoff30 || !(Number(s.pr) > 0)) continue;
+            const em = Number(s?.em);
+            const pr = Number(s?.pr);
+            if (!s || !Number.isFinite(em) || em < cutoff30 || !Number.isFinite(pr) || pr <= 0) continue;
             const sh = s.sh ? 1 : 0;
             const key = `${spId}:${sh}`;
             let b = buckets.get(key);
@@ -345,16 +364,16 @@ export function computeDemandRadar(salesBySpecies, speciesIndex = null, { nowMs 
                 buckets.set(key, b);
             }
             b.sales30d++;
-            const isRecent = Number(s.em) >= cutoff7;
+            const isRecent = em >= cutoff7;
             if (isRecent) b.sales7d++;
             if (s.m === 'orb') {
-                b.allOrb.push(Number(s.pr));
-                if (isRecent) b.recentOrb.push(Number(s.pr));
-                else b.oldOrb.push(Number(s.pr));
+                b.allOrb.push(pr);
+                if (isRecent) b.recentOrb.push(pr);
+                else b.oldOrb.push(pr);
             } else {
-                b.allGold.push(Number(s.pr));
-                if (isRecent) b.recentGold.push(Number(s.pr));
-                else b.oldGold.push(Number(s.pr));
+                b.allGold.push(pr);
+                if (isRecent) b.recentGold.push(pr);
+                else b.oldGold.push(pr);
             }
         }
     }
@@ -397,8 +416,9 @@ export function computeDemandRadar(salesBySpecies, speciesIndex = null, { nowMs 
     }
 
     entries.sort((a, b) => (b.demandScore - a.demandScore) || (b.sales7d - a.sales7d) || (b.sales30d - a.sales30d));
-    const topShinies = entries.filter((e) => e.shiny).slice(0, limit);
-    const topNormal = entries.filter((e) => !e.shiny).slice(0, limit);
+    const safeLimit = Math.max(0, Number.isFinite(Number(limit)) ? Math.floor(Number(limit)) : 15);
+    const topShinies = entries.filter((e) => e.shiny).slice(0, safeLimit);
+    const topNormal = entries.filter((e) => !e.shiny).slice(0, safeLimit);
     return { topShinies, topNormal, byKey };
 }
 
@@ -414,14 +434,17 @@ function synthesizeCombatPokemon(rawPk, speciesIndex) {
             tipos: rawPk.tipos || [esp?.type1, esp?.type2].filter(Boolean),
         };
     }
-    const level = Math.max(1, Number(rawPk.level ?? rawPk.nivel) || 1);
-    const quality = clamp(Number(rawPk.quality ?? rawPk.qualidade) || 1.2, 0.8, 1.8);
-    const potencia = clamp(Math.round(Number(rawPk.potencia) || 1), 1, 5);
+    const level = Math.max(1, Number.isFinite(Number(rawPk.level ?? rawPk.nivel)) ? (Number(rawPk.level ?? rawPk.nivel) || 1) : 1);
+    const qRaw = Number(rawPk.quality ?? rawPk.qualidade);
+    const quality = clamp(Number.isFinite(qRaw) && qRaw > 0 ? qRaw : 1.2, 0.8, 1.8);
+    const potRaw = Number(rawPk.potencia);
+    const potencia = clamp(Number.isFinite(potRaw) ? (Math.round(potRaw) || 1) : 1, 1, 5);
     const potBonus = [0, 0.05, 0.1, 0.25, 1][potencia - 1] ?? 0;
     const shinyMult = rawPk.shiny ? 3 : 1;
     const mult = (1 + potBonus) * shinyMult;
-    const totalIv = rawPk.iv ?? rawPk.ivTotal ?? (rawPk.ivs ? Object.values(rawPk.ivs).reduce((s, v) => s + (Number(v) || 0), 0) : 96);
-    const ivEach = clamp(Math.round(Number(totalIv) / 6), 1, 32);
+    const totalIv = rawPk.iv ?? rawPk.ivTotal ?? (rawPk.ivs ? Object.values(rawPk.ivs).reduce((s, v) => s + (Number.isFinite(Number(v)) ? Number(v) : 0), 0) : 96);
+    const totalIvNum = Number.isFinite(Number(totalIv)) ? Number(totalIv) : 96;
+    const ivEach = clamp(Math.round(totalIvNum / 6), 1, 32);
     const refino = rawPk.refino && typeof rawPk.refino === 'object' ? rawPk.refino : {};
     const statKeys = [
         ['hp', 'baseHp', 0.95],
@@ -433,11 +456,15 @@ function synthesizeCombatPokemon(rawPk, speciesIndex) {
     ];
     const stats = {};
     for (const [k, bk, exp] of statKeys) {
-        const baseVal = Number(esp?.[bk] || 80) + (Number(refino[k]) || 0);
-        const ivVal = Number(rawPk.ivs?.[k] ?? ivEach);
+        const espBase = Number(esp?.[bk]);
+        const refAdd = Number(refino[k]);
+        const baseVal = (Number.isFinite(espBase) && espBase > 0 ? espBase : 80) + (Number.isFinite(refAdd) && refAdd > 0 ? refAdd : 0);
+        const rawStatIv = Number(rawPk.ivs?.[k]);
+        const ivVal = Number.isFinite(rawStatIv) ? rawStatIv : ivEach;
         const scaled = (baseVal + 2 * ivVal) * (quality ** exp) * mult * (0.6 + level * 0.03);
         stats[k] = Math.max(10, Math.round(scaled));
     }
+    const rawMaxHp = Number(rawPk.maxHp);
     return {
         ...rawPk,
         speciesId: spId,
@@ -448,7 +475,7 @@ function synthesizeCombatPokemon(rawPk, speciesIndex) {
         shiny: Boolean(rawPk.shiny),
         tipos: rawPk.tipos || [esp?.type1, esp?.type2].filter(Boolean),
         stats,
-        maxHp: rawPk.maxHp || stats.hp * 4,
+        maxHp: Number.isFinite(rawMaxHp) && rawMaxHp > 0 ? rawMaxHp : stats.hp * 4,
     };
 }
 
@@ -530,7 +557,11 @@ export function compareCandidatePokemon({
     const curTop = summarizeTopHunt(runAnalysis(curSynth));
     const candTop = summarizeTopHunt(runAnalysis(candSynth));
 
-    const pctDiff = (a, b) => (a > 0 ? Math.round(((b - a) / a) * 100) : (b > 0 ? 100 : 0));
+    const pctDiff = (a, b) => {
+        const na = Number.isFinite(Number(a)) ? Number(a) : 0;
+        const nb = Number.isFinite(Number(b)) ? Number(b) : 0;
+        return na > 0 ? Math.round(((nb - na) / na) * 100) : (nb > 0 ? 100 : 0);
+    };
     const xpDeltaPct = curTop && candTop ? pctDiff(curTop.xpH, candTop.xpH) : null;
     const goldDeltaPct = curTop && candTop ? pctDiff(curTop.goldH, candTop.goldH) : null;
     const shinyDeltaPct = curTop && candTop ? pctDiff(curTop.shinyH, candTop.shinyH) : null;
@@ -540,7 +571,8 @@ export function compareCandidatePokemon({
     const pricing = pricePokemonDetailed(candSynth, salesBySpecies, speciesIndex, { nowMs });
     const candNota = pricing.nota;
 
-    const askPrice = Math.max(0, Number(candidate.price ?? candidate.preco) || 0);
+    const rawAskPrice = Number(candidate.price ?? candidate.preco);
+    const askPrice = Number.isFinite(rawAskPrice) && rawAskPrice > 0 ? rawAskPrice : 0;
     const askCurrency = candidate.currency === 'orb' || candidate.moeda === 'orb' ? 'orb' : 'gold';
 
     let marketFairnessPct = null;
@@ -549,9 +581,10 @@ export function compareCandidatePokemon({
     }
 
     const goldGainPerHour = (curTop && candTop) ? (candTop.goldH - curTop.goldH) : 0;
-    const paybackHours = (askPrice > 0 && askCurrency === 'gold' && goldGainPerHour > 0)
+    const rawPayback = (askPrice > 0 && askCurrency === 'gold' && goldGainPerHour > 0)
         ? Number((askPrice / goldGainPerHour).toFixed(1))
         : null;
+    const paybackHours = (rawPayback != null && Number.isFinite(rawPayback)) ? rawPayback : null;
 
     // Pontuacao ponderada de ROI (0.0 a 10.0)
     let score = 5.0;

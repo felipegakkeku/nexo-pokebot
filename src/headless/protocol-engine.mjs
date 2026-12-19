@@ -44,12 +44,15 @@ export function renovaOVigia(type) {
  * @returns {number} Atraso em milissegundos.
  */
 export function computeReconnectDelay({ attempt = 1, code = 0, rand = Math.random } = {}) {
-    if (attempt <= 1) {
-        if (code === 1012) return Math.round(1000 + rand() * 14_000);
-        return Math.round(800 + rand() * 1700);
+    const att = Number.isFinite(Number(attempt)) ? Number(attempt) : 1;
+    const rawRand = typeof rand === 'function' ? Number(rand()) : Math.random();
+    const r = Number.isFinite(rawRand) ? Math.min(1, Math.max(0, rawRand)) : 0.5;
+    if (att <= 1) {
+        if (code === 1012) return Math.round(1000 + r * 14_000);
+        return Math.round(800 + r * 1700);
     }
-    const cap = Math.min(30_000, 2000 * (2 ** (attempt - 2)));
-    return Math.round(cap / 2 + rand() * (cap / 2));
+    const cap = Math.min(30_000, 2000 * (2 ** (att - 2)));
+    return Math.round(cap / 2 + r * (cap / 2));
 }
 
 export const ITEM_IDS = Object.freeze({
@@ -112,11 +115,13 @@ export function ingestItemHeal(source, target) {
  * @returns {number} HP curado.
  */
 export function potionHealFor(id, maxHp, catalog = {}) {
+    const hp = Number(maxHp);
+    const validHp = Number.isFinite(hp) && hp > 0 ? hp : 0;
     const info = catalog?.itemHeal?.[id];
-    if (info?.pct > 0) return info.pct * maxHp;
+    if (info?.pct > 0) return validHp > 0 ? info.pct * validHp : 0;
     if (info?.amount > 0) return info.amount;
     if (POTION_HEAL[id] > 0) return POTION_HEAL[id];
-    if (id === ITEM_IDS.GOLDEN_POTION) return GOLDEN_HEAL_PCT * maxHp;
+    if (id === ITEM_IDS.GOLDEN_POTION) return validHp > 0 ? GOLDEN_HEAL_PCT * validHp : 0;
     return 0;
 }
 
@@ -339,26 +344,39 @@ export function createStateMerger() {
 
         if (cheio || !campos) {
             campos = { ...resto };
-            pokemons = new Map((lista ?? []).map((k) => [k.id, k]));
+            const validList = Array.isArray(lista) ? lista.filter((k) => k && k.id != null) : [];
+            pokemons = new Map(validList.map((k) => [k.id, k]));
+            if (dexMud && typeof dexMud === 'object') {
+                campos.pokedex = { ...(campos.pokedex ?? {}), ...dexMud };
+            }
+            if (Array.isArray(dexFora) && campos.pokedex && typeof campos.pokedex === 'object') {
+                for (const chave of dexFora) delete campos.pokedex[chave];
+            }
             return getState();
         }
 
         Object.assign(campos, resto);
 
         if (Array.isArray(lista)) {
-            pokemons = new Map(lista.map((k) => [k.id, k]));
+            pokemons = new Map(lista.filter((k) => k && k.id != null).map((k) => [k.id, k]));
         }
-        for (const k of pkMud ?? []) {
-            if (k && k.id != null) pokemons.set(k.id, k);
+        if (Array.isArray(pkMud)) {
+            for (const k of pkMud) {
+                if (k && k.id != null) pokemons.set(k.id, k);
+            }
         }
-        for (const id of pkFora ?? []) {
-            pokemons.delete(id);
+        if (Array.isArray(pkFora)) {
+            for (const id of pkFora) {
+                pokemons.delete(id);
+            }
         }
 
-        if (dexMud || dexFora) {
-            campos.pokedex = { ...(campos.pokedex ?? {}), ...(dexMud ?? {}) };
-            for (const chave of dexFora ?? []) {
-                delete campos.pokedex[chave];
+        if ((dexMud && typeof dexMud === 'object') || Array.isArray(dexFora)) {
+            campos.pokedex = { ...(campos.pokedex ?? {}), ...(dexMud && typeof dexMud === 'object' ? dexMud : {}) };
+            if (Array.isArray(dexFora)) {
+                for (const chave of dexFora) {
+                    delete campos.pokedex[chave];
+                }
             }
         }
 
@@ -490,33 +508,46 @@ export function createFieldTracker() {
     };
 
     const mergeCampoDelta = (m, nowMs) => {
-        serverNow = Number(m?.ts || nowMs || serverNow);
-        for (const b of m?.mobs ?? []) {
+        const rawTs = Number(m?.ts);
+        const rawNow = Number(nowMs);
+        serverNow = Number.isFinite(rawTs) && rawTs > 0
+            ? rawTs
+            : (Number.isFinite(rawNow) && rawNow > 0 ? rawNow : serverNow);
+        const mobsList = Array.isArray(m?.mobs) ? m.mobs : [];
+        for (const b of mobsList) {
             if (!b || b.s == null) continue;
             const prev = mobs.get(b.s) || {};
             const isNewName = b.n !== undefined && b.n !== prev.nome;
+            const rawSp = b.p ?? b.pokeId ?? b.speciesId;
+            const parsedSp = rawSp != null ? Number(rawSp) : null;
+            const explicitSp = parsedSp != null && Number.isFinite(parsedSp) && parsedSp > 0 ? parsedSp : null;
+            const isNewSpecies = explicitSp != null && prev.speciesId != null && explicitSp !== prev.speciesId;
+            const isRespawn = prev.morto === true && b.x === false;
+            const isNewEntity = isNewName || isNewSpecies || isRespawn;
+            const rawXr = b.xr !== undefined ? Number(b.xr) : NaN;
             mobs.set(b.s, {
                 ...prev,
                 slot: b.s,
-                speciesId: (b.p ?? b.pokeId ?? b.speciesId) !== undefined
-                    ? Number(b.p ?? b.pokeId ?? b.speciesId)
-                    : (isNewName ? null : (prev.speciesId ?? null)),
-                nome: b.n !== undefined ? b.n : prev.nome,
-                level: b.nv !== undefined ? b.nv : prev.level,
-                shiny: b.sh !== undefined ? Boolean(b.sh) : (isNewName ? false : Boolean(prev.shiny)),
+                speciesId: rawSp != null
+                    ? explicitSp
+                    : (isNewEntity ? null : (prev.speciesId ?? null)),
+                nome: b.n !== undefined ? b.n : (isNewEntity ? '' : prev.nome),
+                level: b.nv !== undefined ? b.nv : (isNewEntity ? undefined : prev.level),
+                shiny: b.sh !== undefined ? Boolean(b.sh) : (isNewEntity ? false : Boolean(prev.shiny)),
                 morto: b.x !== undefined ? Boolean(b.x) : Boolean(prev.morto),
-                ehTreinador: b.tr !== undefined ? Boolean(b.tr) : (isNewName ? false : Boolean(prev.ehTreinador)),
-                dono: b.dn !== undefined ? b.dn : (isNewName ? null : (prev.dono ?? null)),
-                equipe: b.eq !== undefined ? b.eq : (isNewName ? null : (prev.equipe ?? null)),
-                ehBoneco: b.bn !== undefined ? Boolean(b.bn) : (isNewName ? false : Boolean(prev.ehBoneco)),
-                emTreino: b.ti !== undefined ? true : (isNewName ? false : Boolean(prev.emTreino)),
-                ehNpc: (b.cura || b.tm || b.depot) ? true : (isNewName ? false : Boolean(prev.ehNpc)),
+                ehTreinador: b.tr !== undefined ? Boolean(b.tr) : (isNewEntity ? false : Boolean(prev.ehTreinador)),
+                dono: b.dn !== undefined ? b.dn : (isNewEntity ? null : (prev.dono ?? null)),
+                equipe: b.eq !== undefined ? b.eq : (isNewEntity ? null : (prev.equipe ?? null)),
+                ehBoneco: b.bn !== undefined ? Boolean(b.bn) : (isNewEntity ? false : Boolean(prev.ehBoneco)),
+                emTreino: (b.ti !== undefined && b.ti !== null && b.ti !== false) ? true : (isNewEntity ? false : Boolean(prev.emTreino)),
+                ehNpc: (b.cura || b.tm || b.depot) ? true : (isNewEntity ? false : Boolean(prev.ehNpc)),
                 hp: b.hp !== undefined ? b.hp : prev.hp,
                 maxHp: b.mhp !== undefined ? b.mhp : prev.maxHp,
-                expiraEm: b.xr !== undefined ? serverNow + Number(b.xr) : (b.x === false ? undefined : prev.expiraEm),
+                expiraEm: Number.isFinite(rawXr) ? serverNow + rawXr : (b.x === false ? undefined : prev.expiraEm),
             });
         }
-        for (const slot of m?.fora ?? []) {
+        const foraList = Array.isArray(m?.fora) ? m.fora : [];
+        for (const slot of foraList) {
             mobs.delete(slot);
         }
     };
@@ -543,7 +574,11 @@ export function createFieldTracker() {
             casa: Boolean(m?.casa),
             pracaTag,
         };
-        serverNow = Number(m?.ts || nowMs || Date.now());
+        const rawInitTs = Number(m?.ts);
+        const rawInitNow = Number(nowMs);
+        serverNow = Number.isFinite(rawInitTs) && rawInitTs > 0
+            ? rawInitTs
+            : (Number.isFinite(rawInitNow) && rawInitNow > 0 ? rawInitNow : Date.now());
         if (m?.mobs || m?.fora) {
             mergeCampoDelta(m, nowMs);
         }
@@ -551,8 +586,9 @@ export function createFieldTracker() {
 
     const applyBattleEvent = (e, nowMs = Date.now()) => {
         if (!e || typeof e !== 'object') return false;
-        const ts = Number(nowMs || Date.now());
-        const kind = e.k || e.t || e.tipo || e.acao;
+        const rawTs = Number(nowMs);
+        const ts = Number.isFinite(rawTs) ? rawTs : Date.now();
+        const kind = e.k || (e.t !== 'batalha' ? e.t : undefined) || e.tipo || e.acao || e.evento;
         if (kind === 'ataque' && e.slot != null) {
             recordAttackedSlot(e.slot, ts);
             return false;
@@ -566,11 +602,16 @@ export function createFieldTracker() {
             }
             const prev = mobs.get(slot) || {};
             if (prev.morto && Number(prev.expiraEm || 0) > ts) return false;
+            const rawEvSp = e.p ?? e.pokeId ?? e.speciesId;
+            const parsedEvSp = rawEvSp != null ? Number(rawEvSp) : null;
+            const explicitEvSp = parsedEvSp != null && Number.isFinite(parsedEvSp) && parsedEvSp > 0 ? parsedEvSp : null;
+            const rawEvXr = Number(e.xr);
+            const ttlMs = Number.isFinite(rawEvXr) && rawEvXr > 0 ? rawEvXr : 25_000;
             mobs.set(slot, {
                 ...prev,
                 slot,
-                speciesId: (e.p ?? e.pokeId ?? e.speciesId) !== undefined
-                    ? Number(e.p ?? e.pokeId ?? e.speciesId)
+                speciesId: rawEvSp != null
+                    ? explicitEvSp
                     : (prev.speciesId ?? null),
                 nome: e.nome ?? prev.nome ?? '',
                 level: Number(e.level ?? e.nivel ?? prev.level ?? 1) || 1,
@@ -582,7 +623,7 @@ export function createFieldTracker() {
                 ehBoneco: false,
                 emTreino: false,
                 ehNpc: false,
-                expiraEm: ts + Number(e.xr || 25_000),
+                expiraEm: ts + ttlMs,
             });
             return true;
         }
@@ -1268,7 +1309,7 @@ export function evaluateHeadlessTick({
             if (nm && sp?.pokeId != null) sceneIdByName.set(nm, Number(sp.pokeId));
         }
         const resolveCorpseSpeciesId = (c) => {
-            if (c.speciesId != null) return c.speciesId;
+            if (c.speciesId != null && Number.isFinite(Number(c.speciesId)) && Number(c.speciesId) > 0) return c.speciesId;
             const nm = String(c.nome || '').trim().toLowerCase();
             if (!nm) return null;
             if (sceneIdByName.has(nm)) return sceneIdByName.get(nm);
@@ -1304,6 +1345,14 @@ export function evaluateHeadlessTick({
         if (target) {
             const ballId = pickHeadlessBallForCorpse(target, state.balls, config, state.gold, catalog.ballPrices);
             if (ballId != null) {
+                const thrownKeys = Object.keys(tracker.slotThrownAt);
+                if (thrownKeys.length > 64) {
+                    for (const k of thrownKeys) {
+                        if (nowMs - (tracker.slotThrownAt[k] || 0) > 60_000) {
+                            delete tracker.slotThrownAt[k];
+                        }
+                    }
+                }
                 tracker.slotThrownAt[target.slot] = nowMs;
                 actions.push({ t: 'ball.throw', ballId, slot: target.slot });
             }
@@ -1311,26 +1360,31 @@ export function evaluateHeadlessTick({
     }
 
     if ((forceRestock || config.restockEnabled !== false) && (forceRestock || nowMs - (tracker.lastRestockAt || 0) >= 10_000)) {
-        const reserveGold = Math.max(0, Number(config.minGoldReserve ?? 50_000));
-        const currentGold = Number(state.gold || 0);
+        const rawReserve = Number(config.minGoldReserve ?? 50_000);
+        const reserveGold = Number.isFinite(rawReserve) ? Math.max(0, rawReserve) : 50_000;
+        const rawGold = Number(state.gold || 0);
+        const currentGold = Number.isFinite(rawGold) ? Math.max(0, rawGold) : 0;
         let availableGold = Math.max(0, currentGold - reserveGold);
         const checks = [];
 
-        const currentHuntLevel = Number(catalog.huntsBySlug?.[state.huntSlug]?.nivel || 0);
+        const currentHuntLevel = Number(catalog.huntsBySlug?.[state.huntSlug]?.nivel || 0) || 0;
         const ballId = resolveRestockBallId(config, currentGold, currentHuntLevel, catalog.ballPrices);
-        const ballTarget = Math.max(0, Math.floor(Number(config.targetBalls ?? 100)));
+        const rawBallTarget = Number(config.targetBalls ?? 100);
+        const ballTarget = Number.isFinite(rawBallTarget) ? Math.max(0, Math.floor(rawBallTarget)) : 100;
         if (ballTarget > 0 && ballId != null) {
+            const curBalls = Number(state.balls?.[ballId] ?? state.balls?.[String(ballId)] ?? 0);
             checks.push({
                 kind: 'ball',
                 id: ballId,
-                current: Number(state.balls?.[ballId] ?? state.balls?.[String(ballId)] ?? 0),
+                current: Number.isFinite(curBalls) ? Math.max(0, curBalls) : 0,
                 min: computeEffectiveRestockMin(ballTarget, config.minBalls ?? 25),
                 target: ballTarget,
                 price: Number(catalog.ballPrices?.[ballId] ?? DEFAULT_BALL_PRICES[ballId] ?? 50),
             });
         }
 
-        const potionTarget = Math.max(0, Math.floor(Number(config.targetPotions ?? 100)));
+        const rawPotionTarget = Number(config.targetPotions ?? 100);
+        const potionTarget = Number.isFinite(rawPotionTarget) ? Math.max(0, Math.floor(rawPotionTarget)) : 100;
         let potionFallbackFrom = null;
         if (config.restockSmallPotion !== false && potionTarget > 0) {
             let potionId = resolveRestockPotionId(state, config, catalog);
@@ -1342,22 +1396,25 @@ export function evaluateHeadlessTick({
                     potionId = fallback.id;
                 }
             }
+            const curPotions = Number(state.items?.[potionId] ?? state.items?.[String(potionId)] ?? 0);
             checks.push({
                 kind: 'item',
                 id: potionId,
-                current: Number(state.items?.[potionId] ?? state.items?.[String(potionId)] ?? 0),
+                current: Number.isFinite(curPotions) ? Math.max(0, curPotions) : 0,
                 min: computeEffectiveRestockMin(potionTarget, config.minPotions ?? 20),
                 target: potionTarget,
                 price: priceOfPotion(potionId),
             });
         }
 
-        const reviveTarget = Math.max(0, Math.floor(Number(config.targetRevives ?? 50)));
+        const rawReviveTarget = Number(config.targetRevives ?? 50);
+        const reviveTarget = Number.isFinite(rawReviveTarget) ? Math.max(0, Math.floor(rawReviveTarget)) : 50;
         if (config.restockRevive !== false && reviveTarget > 0) {
+            const curRevives = Number(state.items?.[ITEM_IDS.REVIVE] ?? state.items?.[String(ITEM_IDS.REVIVE)] ?? 0);
             checks.push({
                 kind: 'item',
                 id: ITEM_IDS.REVIVE,
-                current: Number(state.items?.[ITEM_IDS.REVIVE] ?? state.items?.[String(ITEM_IDS.REVIVE)] ?? 0),
+                current: Number.isFinite(curRevives) ? Math.max(0, curRevives) : 0,
                 min: computeEffectiveRestockMin(reviveTarget, config.minRevives ?? 10),
                 target: reviveTarget,
                 price: Number(catalog.itemPrices?.[ITEM_IDS.REVIVE] ?? DEFAULT_ITEM_PRICES[ITEM_IDS.REVIVE]),
@@ -1372,7 +1429,7 @@ export function evaluateHeadlessTick({
         let blockedByGold = false;
         for (const item of checks) {
             const needsBuy = forceRestock ? item.current < item.target : item.current < item.min;
-            if (!needsBuy || item.price <= 0) continue;
+            if (!needsBuy || !Number.isFinite(item.price) || item.price <= 0) continue;
             const deficit = Math.max(0, item.target - item.current);
             if (deficit <= 0) continue;
             neededAny = true;
@@ -1402,18 +1459,22 @@ export function evaluateHeadlessTick({
 
     if (inTower || state.noCentro !== true) {
         tracker.centerHealSinceAt = 0;
-    } else if (
-        nowMs >= Number(state.centroLivreEm || 0) &&
-        nowMs - (tracker.lastHealAt || 0) >= 5000
-    ) {
-        if (!tracker.centerHealSinceAt) tracker.centerHealSinceAt = nowMs;
-        tracker.lastHealAt = nowMs;
-        actions.push({ t: 'centro.curar' });
-        if (!pendingTowerEntry && !pendingTrainerSwap && !tracker.manualCenter && config.ensureNativeAutoHeal !== false) {
-            const huntSlug = tracker.lastHuntSlug || config.targetHuntSlug;
-            const stuckInCenter = nowMs - tracker.centerHealSinceAt >= 4_000;
-            if (huntSlug && (!state.automation?.autoVoltarHunt || stuckInCenter)) {
-                actions.push({ t: 'hunt.select', slug: huntSlug });
+    } else {
+        const rawCentroLivre = Number(state.centroLivreEm || 0);
+        const centroLivreEm = Number.isFinite(rawCentroLivre) ? rawCentroLivre : 0;
+        if (
+            nowMs >= centroLivreEm &&
+            nowMs - (tracker.lastHealAt || 0) >= 5000
+        ) {
+            if (!tracker.centerHealSinceAt) tracker.centerHealSinceAt = nowMs;
+            tracker.lastHealAt = nowMs;
+            actions.push({ t: 'centro.curar' });
+            if (!pendingTowerEntry && !pendingTrainerSwap && !tracker.manualCenter && config.ensureNativeAutoHeal !== false) {
+                const huntSlug = tracker.lastHuntSlug || config.targetHuntSlug;
+                const stuckInCenter = nowMs - tracker.centerHealSinceAt >= 4_000;
+                if (huntSlug && (!state.automation?.autoVoltarHunt || stuckInCenter)) {
+                    actions.push({ t: 'hunt.select', slug: huntSlug });
+                }
             }
         }
     }

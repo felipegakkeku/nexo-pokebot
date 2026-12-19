@@ -90,6 +90,14 @@
             gain.gain.value = 0.08;
             osc.connect(gain);
             gain.connect(ctx.destination);
+            osc.onended = () => {
+                try {
+                    const p = ctx.close?.();
+                    if (p && typeof p.catch === 'function') p.catch(() => {});
+                } catch {
+                    // Ignora falha ao fechar AudioContext
+                }
+            };
             osc.start();
             osc.stop(ctx.currentTime + dur);
         } catch {
@@ -116,6 +124,7 @@
     };
 
     const findClickableByText = (text, root = document, exact = false) => {
+        if (!root || typeof root.querySelectorAll !== 'function') return null;
         const target = normalizeText(text);
         const matchFn = (el) => {
             const txt = normalizeText(el.textContent);
@@ -178,8 +187,9 @@
         const modal = getVisibleModal();
         if (!modal) return;
 
+        const acoesBtn = modal.querySelector('.modal-acoes button');
         const closeBtn =
-            modal.querySelector('.modal-acoes button') ||
+            (acoesBtn && isInteractable(acoesBtn) ? acoesBtn : null) ||
             Array.from(modal.querySelectorAll('button, a')).find((btn) => {
                 if (!isInteractable(btn)) return false;
                 const txt = normalizeText(btn.textContent);

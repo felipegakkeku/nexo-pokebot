@@ -186,7 +186,7 @@ const tick = (ctx) => {
         return;
     }
 
-    let matches = state.dexCatalog;
+    let matches = state.dexCatalog.filter((p) => p && typeof p === 'object' && Array.isArray(p.types));
     if (clueTypes.length > 0) {
         matches = matches.filter((p) => clueTypes.every((t) => p.types.includes(t)));
         if (clueTypes.length === 1) {
@@ -197,7 +197,7 @@ const tick = (ctx) => {
         matches = matches.filter((p) => !p.region || p.region.includes(clueRegion));
     }
     if (letterPattern) {
-        matches = matches.filter((p) => letterPattern.test(p.cleanName));
+        matches = matches.filter((p) => typeof p.cleanName === 'string' && letterPattern.test(p.cleanName));
     }
 
     const untried = matches.filter((p) => !state.roundTriedNames.has(p.cleanName));

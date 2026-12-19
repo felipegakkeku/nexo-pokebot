@@ -93,11 +93,14 @@
         applyCompactMode(localStorage.getItem('nexo.miniHudCompact') === '1');
     } catch { /* ignore */ }
 
+    let tickSeq = 0;
     async function tick() {
         let snaps = {};
         if (document.visibilityState === 'hidden') return; // só janela realmente escondida (jsdom e prerender seguem desenhando)
+        const seq = ++tickSeq;
         // maxAgeMs reaproveita o snapshot que o Hub já montou neste intervalo em vez de forçar outro completo
         try { snaps = await window.pokeHub.getAllSnapshots({ maxAgeMs: 2000 }); } catch { return; }
+        if (seq !== tickSeq) return;
         const rows = [];
         let totalXp = 0;
         let totalGold = 0;
@@ -161,6 +164,7 @@
         }
         const html = rows.join('') || '<li class="mh-empty">Nenhuma conta ativa</li>';
         const list = $('mhList');
+        if (!list) return;
         if (list.dataset.sig !== html) {
             // Reescrever a lista derruba o foco do teclado: guarda o botão em foco da conta e devolve depois.
             const focused = document.activeElement;

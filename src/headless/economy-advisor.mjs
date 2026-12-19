@@ -25,7 +25,10 @@ export function ivTotalOf(pk) {
 
 export function refineTotalOf(pk) {
     if (!pk?.refino || typeof pk.refino !== 'object') return 0;
-    return Object.values(pk.refino).reduce((s, v) => s + Math.max(0, Math.floor(Number(v) || 0)), 0);
+    return Object.values(pk.refino).reduce((s, v) => {
+        const n = Number(v);
+        return s + (Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
+    }, 0);
 }
 
 function getOrbFeeRate(price, tipo = 'pokemon') {
@@ -112,8 +115,10 @@ export function sellValueBaseDe(esp) {
 
 export function depotValueOf(pk, esp) {
     const base = sellValueBaseDe(esp);
-    const nivel = Math.min(Number(pk?.level) || 1, NIVEL_TETO_VENDA_POKEMON);
-    const q = Number(pk?.quality ?? pk?.qualidade) || 1;
+    const lvRaw = Number(pk?.level);
+    const nivel = Math.max(1, Math.min(Number.isFinite(lvRaw) && lvRaw > 0 ? lvRaw : 1, NIVEL_TETO_VENDA_POKEMON));
+    const qRaw = Number(pk?.quality ?? pk?.qualidade);
+    const q = Number.isFinite(qRaw) && qRaw > 0 ? qRaw : 1;
     return Math.max(1, Math.floor(base * (1 + nivel / 50) * q * (pk?.shiny ? 10 : 1)));
 }
 
@@ -139,14 +144,18 @@ function ivsDeSoma(soma) {
 }
 
 function somaStats({ iv, ivs: ivsRaw, qualidade, potencia, shiny = false, bases }) {
-    const b = { ...REF_BASE, ...(bases || {}) };
+    const b = bases || {};
     const ivs = ivsRaw ?? ivsDeSoma(iv);
     const q = limitar(Number(qualidade) || 1, QUALIDADE_MIN, QUALIDADE_MAX);
     const p = limitar(Math.round(Number(potencia) || 1), 1, 5);
     const mult = (1 + (BONUS_POTENCIA[p - 1] ?? 0)) * (shiny ? 3 : 1);
     let soma = 0;
     for (const k of STAT_KEYS) {
-        soma += Math.round((b[k] + 2 * (Number(ivs[k]) || 1)) * (q ** EXPO_QUALIDADE[k]) * mult);
+        const baseRaw = Number(b[k]);
+        const baseVal = Number.isFinite(baseRaw) && baseRaw > 0 ? baseRaw : REF_BASE[k];
+        const ivRaw = Number(ivs[k]);
+        const ivVal = Number.isFinite(ivRaw) && ivRaw > 0 ? ivRaw : 1;
+        soma += Math.round((baseVal + 2 * ivVal) * (q ** EXPO_QUALIDADE[k]) * mult);
     }
     return soma;
 }
@@ -179,7 +188,12 @@ export const basesDaEspecie = (esp) => (esp ? {
 function basesComRefino(esp, refino) {
     const r = refino && typeof refino === 'object' ? refino : {};
     const b = basesDaEspecie(esp);
-    for (const k of ['hp', 'atk', 'def', 'spAtk', 'spDef']) b[k] = (b[k] ?? 0) + Math.max(0, Math.floor(Number(r[k]) || 0));
+    for (const k of ['hp', 'atk', 'def', 'spAtk', 'spDef']) {
+        const add = Number(r[k]);
+        const baseRaw = Number(b[k]);
+        const base = Number.isFinite(baseRaw) && baseRaw > 0 ? baseRaw : REF_BASE[k];
+        b[k] = base + (Number.isFinite(add) && add > 0 ? Math.floor(add) : 0);
+    }
     return b;
 }
 
@@ -309,7 +323,11 @@ export function estimatePokemonPrice(pk, nota, salesBySpecies, { nowMs = Date.no
 
     const pick = (rows) => {
         const byCur = { gold: [], orb: [] };
-        for (const r of rows) (byCur[r.m === 'orb' ? 'orb' : 'gold']).push(r.pr);
+        for (const r of rows) {
+            const pr = Number(r?.pr);
+            if (!Number.isFinite(pr) || pr <= 0) continue;
+            (byCur[r.m === 'orb' ? 'orb' : 'gold']).push(pr);
+        }
         const cur = (shiny && byCur.orb.length > 0) || byCur.orb.length > byCur.gold.length ? 'orb' : 'gold';
         return { cur, prices: byCur[cur] };
     };
@@ -579,8 +597,12 @@ export function adviseItems({ items = {}, medias = {}, names = {}, keepIds = new
         const qty = Math.max(0, Math.floor(Number(qtyRaw) || 0));
         if (!id || !qty) continue;
         const m = medias?.[id] || medias?.[idStr];
-        const gold = m?.gold?.media ? { avg: Number(m.gold.media), sold: Number(m.gold.unidades || 0) } : null;
-        const orb = m?.orb?.media ? { avg: Number(m.orb.media), sold: Number(m.orb.unidades || 0) } : null;
+        const gAvg = Number(m?.gold?.media);
+        const gSold = Number(m?.gold?.unidades || 0);
+        const oAvg = Number(m?.orb?.media);
+        const oSold = Number(m?.orb?.unidades || 0);
+        const gold = Number.isFinite(gAvg) && gAvg > 0 ? { avg: gAvg, sold: Number.isFinite(gSold) ? gSold : 0 } : null;
+        const orb = Number.isFinite(oAvg) && oAvg > 0 ? { avg: oAvg, sold: Number.isFinite(oSold) ? oSold : 0 } : null;
         if (!gold && !orb) continue;
         const keep = keepIds.has(id);
         const sold = (gold?.sold || 0) + (orb?.sold || 0);

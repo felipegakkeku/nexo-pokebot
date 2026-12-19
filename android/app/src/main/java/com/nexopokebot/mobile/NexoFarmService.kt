@@ -70,6 +70,7 @@ class NexoFarmService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    @Synchronized
     private fun acquireWakeLock() {
         if (wakeLock?.isHeld == true) return
         val pm = getSystemService(PowerManager::class.java) ?: return
@@ -82,6 +83,7 @@ class NexoFarmService : Service() {
         }
     }
 
+    @Synchronized
     private fun releaseWakeLock() {
         try {
             if (wakeLock?.isHeld == true) {

@@ -43,7 +43,7 @@ const sniperRuleSaves = new Set();
 let lastAdvisorSig = '';
 let lastAutoColSig = '';
 const autoColUserDirtyByAcc = {};
-let lastCsvDownloadSig = '';
+const lastCsvDownloadSigByAcc = new Map();
 let lastHuntRankSig = '';
 let lastOwnListingsSig = '';
 let pvpSelectedSlot = 1;
@@ -123,7 +123,17 @@ function escapeHtml(text) {
     return String(text || '')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function setFieldIfIdle(el, value, acc) {
+    if (!el) return;
+    const key = String(acc);
+    const changed = el.dataset.fieldAcc !== key;
+    el.dataset.fieldAcc = key;
+    if (changed || document.activeElement !== el) el.value = value;
 }
 
 function buildSeedJs(seed) {
@@ -383,16 +393,28 @@ function pollPokemonXp() {
 }
 setInterval(() => { void pollPokemonXp(); }, 2_500);
 
+const openingWebviews = new Set();
+const webviewEpoch = new Map();
+
 async function openEmbeddedForAccount(acc) {
-    if (webviews.has(acc)) return;
+    if (webviews.has(acc) || openingWebviews.has(acc)) return;
     const body = $(`wv-body-${acc}`);
     const ph = $(`wv-ph-${acc}`);
     if (!body) return;
 
-    const res = await window.pokeHub.attachWebview(acc);
-    if (!res?.ok) {
-        showToast({ kind: 'error', title: `Conta ${acc}`, text: res?.error || 'Não foi possível abrir o jogo.', account: acc });
-        return;
+    const epoch = (webviewEpoch.get(acc) || 0) + 1;
+    webviewEpoch.set(acc, epoch);
+    openingWebviews.add(acc);
+    let res;
+    try {
+        res = await window.pokeHub.attachWebview(acc);
+        if (!res?.ok) {
+            showToast({ kind: 'error', title: `Conta ${acc}`, text: res?.error || 'Não foi possível abrir o jogo.', account: acc });
+            return;
+        }
+        if (webviewEpoch.get(acc) !== epoch || webviews.has(acc) || !body.isConnected) return;
+    } finally {
+        openingWebviews.delete(acc);
     }
     setEcoTotal(false);
 
@@ -408,14 +430,17 @@ async function openEmbeddedForAccount(acc) {
     let seedDone = false;
     audioState.set(acc, { muted: true, playing: false });
     wv.addEventListener('media-started-playing', () => {
+        if (webviews.get(acc) !== wv) return;
         const st = audioState.get(acc);
         if (st) { st.playing = true; updateAudioIndicators(acc); }
     });
     wv.addEventListener('media-paused', () => {
+        if (webviews.get(acc) !== wv) return;
         const st = audioState.get(acc);
         if (st) { st.playing = false; updateAudioIndicators(acc); }
     });
     wv.addEventListener('dom-ready', async () => {
+        if (webviews.get(acc) !== wv) return;
         try { wv.setAudioMuted(isAccountMuted(acc)); } catch { /* ignore */ }
         wv.__ready = true;
         wv.__zoom = null;
@@ -446,7 +471,7 @@ async function openEmbeddedForAccount(acc) {
             if (script) {
                 try {
                     const seeded = await wv.executeJavaScript(script);
-                    if (seeded) {
+                    if (seeded && webviews.get(acc) === wv) {
                         wv.reload();
                     }
                 } catch {
@@ -457,20 +482,21 @@ async function openEmbeddedForAccount(acc) {
     });
 
     wv.addEventListener('did-start-navigation', (ev) => {
-        if (!ev.isMainFrame || ev.isSameDocument) return;
+        if (webviews.get(acc) !== wv || !ev.isMainFrame || ev.isSameDocument) return;
         wv.__failedSince = null;
         wv.__openSince = Date.now();
         wv.__viewStatus = wv.__stuckReloads ? 'retrying' : 'loading';
         renderWebviewStatus(acc);
     });
     wv.addEventListener('did-start-loading', () => {
-        if (wv.__viewStatus === 'ready') return;
+        if (webviews.get(acc) !== wv || wv.__viewStatus === 'ready') return;
         wv.__failedSince = null;
         if (!wv.__openSince) wv.__openSince = Date.now();
         wv.__viewStatus = wv.__stuckReloads ? 'retrying' : 'loading';
         renderWebviewStatus(acc);
     });
     wv.addEventListener('did-finish-load', () => {
+        if (webviews.get(acc) !== wv) return;
         if (wv.__viewStatus !== 'ready') {
             if (!wv.__openSince) wv.__openSince = Date.now();
             setTimeout(() => {
@@ -479,6 +505,7 @@ async function openEmbeddedForAccount(acc) {
         }
     });
     wv.addEventListener('did-fail-load', (ev) => {
+        if (webviews.get(acc) !== wv) return;
         if (ev.isMainFrame && ev.errorCode !== -3) {
             wv.__failedSince = Date.now();
             wv.__viewStatus = 'failed';
@@ -486,6 +513,7 @@ async function openEmbeddedForAccount(acc) {
         }
     });
     wv.addEventListener('ipc-message', (ev) => {
+        if (webviews.get(acc) !== wv) return;
         if (ev.channel === 'pb-ws-frame' || ev.channel === 'pb-ws-alive') {
             wv.__failedSince = null;
             if (wv.__openSince) { wv.__openSince = null; wv.__stuckReloads = 0; }
@@ -533,6 +561,7 @@ async function openEmbeddedForAccount(acc) {
 }
 
 async function closeEmbeddedForAccount(acc, { startHeadless = false } = {}) {
+    webviewEpoch.set(acc, (webviewEpoch.get(acc) || 0) + 1);
     const wv = webviews.get(acc);
     const prev = snapshots;
     const scope = snapshotScope();
@@ -972,6 +1001,7 @@ function focusAccountInGrid(acc) {
         const order = [...gridState.order];
         const i = order.indexOf(acc);
         const j = order.indexOf(cur);
+        if (i < 0 || j < 0) return false;
         [order[i], order[j]] = [order[j], order[i]];
         gridState.order = order;
         if (gridState.hidden.includes(acc)) {
@@ -1370,6 +1400,7 @@ function wireGridDrag() {
                 if (e.pointerId !== pointerId) return;
                 bar.removeEventListener('pointermove', move);
                 bar.removeEventListener('pointerup', end);
+                bar.removeEventListener('pointercancel', end);
                 bar.removeEventListener('lostpointercapture', end);
                 target?.classList.remove('drag-over');
                 slot.classList.remove('drag-src');
@@ -1395,6 +1426,7 @@ function wireGridDrag() {
             bar.setPointerCapture(pointerId);
             bar.addEventListener('pointermove', move);
             bar.addEventListener('pointerup', end);
+            bar.addEventListener('pointercancel', end);
             bar.addEventListener('lostpointercapture', end);
         });
     }
@@ -3024,17 +3056,18 @@ function renderModeWarningsBanner(data) {
             setClass(btn, 'btn sm primary');
             setText(btn, w.fixLabel || 'Restaurar modo completo');
             btn.addEventListener('click', async () => {
-                dirtyByAcc[activeAccount] = false;
-                await sendAction('set-config', { config: w.fixConfig });
-                const activeWv = webviews.get(activeAccount);
+                const targetAcc = activeAccount;
+                dirtyByAcc[targetAcc] = false;
+                await sendAction('set-config', { config: w.fixConfig }, targetAcc);
+                const activeWv = webviews.get(targetAcc);
                 if (activeWv && w.fixConfig.caidosEnabled !== false) {
                     activeWv.executeJavaScript('window.__pbSetNeedCampoFeed && window.__pbSetNeedCampoFeed(true)').catch(() => {});
                 }
                 showToast({
                     kind: 'ok',
-                    title: `Conta ${activeAccount}`,
+                    title: `Conta ${targetAcc}`,
                     text: 'Captura automática restaurada.',
-                    account: activeAccount,
+                    account: targetAcc,
                 });
             });
             actRow.appendChild(btn);
@@ -3339,6 +3372,7 @@ function renderAccountSettings() {
         const values = { ...cfg, ...hubHook('getConfigDraft', acc) };
         const cfgSig = `${acc}|${JSON.stringify(values)}|${gamePots.join(',')}`;
         if (cfgSig !== lastSettingsFormSig || lastRenderedAccount !== acc) {
+            const accountChanged = lastRenderedAccount !== acc;
             lastSettingsFormSig = cfgSig;
             lastRenderedAccount = acc;
             $('cCaidos').checked = Boolean(values.caidosEnabled);
@@ -3346,9 +3380,9 @@ function renderAccountSettings() {
             $('cRestock').checked = Boolean(values.restockEnabled);
             $('cPass').checked = Boolean(values.dailyPassEnabled);
             $('cPrey').checked = Boolean(values.preyEnabled);
-            if (document.activeElement !== $('cPreySelection')) $('cPreySelection').value = values.preySelection || 'unlocked';
+            if (accountChanged || document.activeElement !== $('cPreySelection')) $('cPreySelection').value = values.preySelection || 'unlocked';
             if ($('cIncubator')) $('cIncubator').checked = values.incubatorEnabled !== false;
-            if (document.activeElement !== $('cIncubatorFirst')) $('cIncubatorFirst').value = values.incubatorFirst || 'shiny';
+            if (accountChanged || document.activeElement !== $('cIncubatorFirst')) $('cIncubatorFirst').value = values.incubatorFirst || 'shiny';
             if ($('cAutoSeasonalSwap')) $('cAutoSeasonalSwap').checked = Boolean(values.autoSeasonalSwap);
             if ($('cAutoTeamManage')) $('cAutoTeamManage').checked = Boolean(values.autoTeamManage);
             if ($('cRevivePotionCombo')) $('cRevivePotionCombo').checked = values.revivePotionCombo !== false;
@@ -3368,7 +3402,7 @@ function renderAccountSettings() {
             $('cTargetPotions').value = values.targetPotions ?? 40;
             $('cRestockPotion').value = values.potionOptimize ? 'opt' : String(values.restockPotionId || 0);
             $('cBallEconomy').checked = Boolean(values.ballEconomy);
-            if (document.activeElement !== $('cBallMaxGoldPerThrow')) $('cBallMaxGoldPerThrow').value = String(values.ballMaxGoldPerThrow ?? 0);
+            if (accountChanged || document.activeElement !== $('cBallMaxGoldPerThrow')) $('cBallMaxGoldPerThrow').value = String(values.ballMaxGoldPerThrow ?? 0);
             $('cPvpQueue').checked = Boolean(values.pvpQueue);
             if ($('cPvpAutoTeam')) $('cPvpAutoTeam').checked = Boolean(values.pvpAutoTeam);
             $('cPvpMonitor').checked = values.pvpMonitor !== false;
@@ -3387,7 +3421,7 @@ function renderAccountSettings() {
             showMin('cMinRevives', values.minRevives, values.restockRevive === false ? 0 : (values.targetRevives ?? 20), 5);
             $('cGuideMode').value = values.huntGuideMode || 'off';
             $('cGuideMetric').value = values.huntGuideMetric || 'xp';
-            if (document.activeElement !== $('cGuideSource')) $('cGuideSource').value = values.huntGuideSource || 'extension';
+            if (accountChanged || document.activeElement !== $('cGuideSource')) $('cGuideSource').value = values.huntGuideSource || 'extension';
             if ($('cHuntOptHistory')) $('cHuntOptHistory').checked = values.huntOptUseHistory !== false;
             if ($('cHuntOptBestiary')) $('cHuntOptBestiary').checked = values.huntOptUseBestiary !== false;
             if ($('cHuntOptCollection')) $('cHuntOptCollection').checked = values.huntOptUseCollection !== false;
@@ -3400,7 +3434,7 @@ function renderAccountSettings() {
             $('cLiveCustomKk').value = values.liveCustomKick || '';
             if ($('cAutoCraftShinyEgg')) $('cAutoCraftShinyEgg').checked = values.autoCraftShinyEgg !== false;
             if ($('cAutoSacrificeRedeem')) $('cAutoSacrificeRedeem').checked = Boolean(values.autoSacrificeRedeem);
-            if ($('cAutoSacrificeMinPts') && document.activeElement !== $('cAutoSacrificeMinPts')) {
+            if ($('cAutoSacrificeMinPts') && (accountChanged || document.activeElement !== $('cAutoSacrificeMinPts'))) {
                 $('cAutoSacrificeMinPts').value = String(values.autoSacrificeMinPts || 50);
             }
             if ($('cAutoRaidEnroll')) $('cAutoRaidEnroll').checked = Boolean(values.autoRaidEnroll);
@@ -3408,18 +3442,18 @@ function renderAccountSettings() {
             if ($('cAutoShowdownEnroll')) $('cAutoShowdownEnroll').checked = Boolean(values.autoShowdownEnroll);
             if ($('cAutoMisticoEnter')) $('cAutoMisticoEnter').checked = Boolean(values.autoMisticoEnter);
             if ($('cAutoBossEnabled')) $('cAutoBossEnabled').checked = Boolean(values.autoBossEnabled);
-            if ($('cAutoBossPrize') && document.activeElement !== $('cAutoBossPrize')) $('cAutoBossPrize').value = values.autoBossPrize || 'mega';
+            if ($('cAutoBossPrize') && (accountChanged || document.activeElement !== $('cAutoBossPrize'))) $('cAutoBossPrize').value = values.autoBossPrize || 'mega';
             if ($('cAutoSafariSmart')) $('cAutoSafariSmart').checked = Boolean(values.autoSafariSmart);
             if ($('cAutoSafariRequireAllBuffs')) $('cAutoSafariRequireAllBuffs').checked = Boolean(values.autoSafariRequireAllBuffs);
-            if ($('cAutoSafariReserveTickets') && document.activeElement !== $('cAutoSafariReserveTickets')) $('cAutoSafariReserveTickets').value = String(values.autoSafariReserveTickets ?? 0);
+            if ($('cAutoSafariReserveTickets') && (accountChanged || document.activeElement !== $('cAutoSafariReserveTickets'))) $('cAutoSafariReserveTickets').value = String(values.autoSafariReserveTickets ?? 0);
             if ($('cAutoTowerEnabled')) $('cAutoTowerEnabled').checked = Boolean(values.autoTowerEnabled);
             if ($('cAutoTowerChoice')) $('cAutoTowerChoice').checked = values.autoTowerChoice !== false;
-            if ($('cAutoTowerTarget') && document.activeElement !== $('cAutoTowerTarget')) {
+            if ($('cAutoTowerTarget') && (accountChanged || document.activeElement !== $('cAutoTowerTarget'))) {
                 $('cAutoTowerTarget').value = values.autoTowerTarget != null ? String(values.autoTowerTarget) : 'auto';
             }
             if ($('cAutoTowerTeamSwap')) $('cAutoTowerTeamSwap').checked = values.autoTowerTeamSwap !== false;
             if ($('cAutoTowerAvoidNearReset')) $('cAutoTowerAvoidNearReset').checked = values.autoTowerAvoidNearReset !== false;
-            if ($('cAutoTowerReserveTokens') && document.activeElement !== $('cAutoTowerReserveTokens')) {
+            if ($('cAutoTowerReserveTokens') && (accountChanged || document.activeElement !== $('cAutoTowerReserveTokens'))) {
                 $('cAutoTowerReserveTokens').value = String(values.autoTowerReserveTokens ?? 0);
             }
             if ($('cAutoExtendListings')) $('cAutoExtendListings').checked = Boolean(values.autoExtendListings);
@@ -3453,9 +3487,7 @@ function renderAccountSettings() {
         if ($('cNotifyDropCommon')) $('cNotifyDropCommon').checked = Boolean(cfg.dropNotifyCommon);
         if ($('cNotifyNewSpecies')) $('cNotifyNewSpecies').checked = cfg.notifyCatchNewSpecies !== false;
         const allowInp = $('cNotifyDropAllow');
-        if (allowInp && document.activeElement !== allowInp) {
-            allowInp.value = Array.isArray(cfg.dropNotifyAllowItems) ? cfg.dropNotifyAllowItems.join(', ') : '';
-        }
+        setFieldIfIdle(allowInp, Array.isArray(cfg.dropNotifyAllowItems) ? cfg.dropNotifyAllowItems.join(', ') : '', acc);
     }
     const mode = $('cFarmObjective').value || data.collection?.mode || 'off';
     const focus = $('cFarmObjectiveFocus').value || data.collection?.focus || 'xp';
@@ -3463,7 +3495,9 @@ function renderAccountSettings() {
         btn.classList.toggle('active', btn.dataset.colMode === mode);
     });
     const focusSel = $('colFocusSelect');
-    if (focusSel && document.activeElement !== focusSel && focusSel.value !== focus) {
+    const focusChanged = focusSel?.dataset.fieldAcc !== String(acc);
+    if (focusSel) focusSel.dataset.fieldAcc = String(acc);
+    if (focusSel && (focusChanged || document.activeElement !== focusSel) && focusSel.value !== focus) {
         focusSel.value = focus;
     }
     $('colFocusRow')?.classList.toggle('is-dim', mode === 'off');
@@ -3782,20 +3816,15 @@ function renderTrainerCard(data, acc = configAccount()) {
     if ($('cTrainerTeamPullCollection')) $('cTrainerTeamPullCollection').checked = Boolean(cfg.trainerTeamPullCollection);
     if ($('cTrainerAutoEvolve')) $('cTrainerAutoEvolve').checked = Boolean(cfg.trainerAutoEvolve);
     if ($('cTrainerAutoCollection')) $('cTrainerAutoCollection').checked = Boolean(cfg.trainerAutoCollection);
-    const autoTargetEl = $('cTrainerAutoTarget');
-    if (autoTargetEl && document.activeElement !== autoTargetEl) autoTargetEl.value = String(cfg.trainerAutoTarget ?? 200);
-    const autoNotaEl = $('cTrainerAutoMinNota');
-    if (autoNotaEl && document.activeElement !== autoNotaEl) autoNotaEl.value = String(cfg.trainerAutoMinNota ?? 0);
-    const modeEl = $('cTrainerMode');
-    if (modeEl && document.activeElement !== modeEl) modeEl.value = cfg.trainerMode === 'sequential' ? 'sequential' : 'step';
-    const stepEl = $('cTrainerStep');
-    if (stepEl && document.activeElement !== stepEl) stepEl.value = String(cfg.trainerStepLevels ?? 50);
-    const teamTargetEl = $('cTrainerTeamTarget');
-    if (teamTargetEl && document.activeElement !== teamTargetEl) teamTargetEl.value = String(cfg.trainerTeamTargetLevel ?? 200);
+    setFieldIfIdle($('cTrainerAutoTarget'), String(cfg.trainerAutoTarget ?? 200), acc);
+    setFieldIfIdle($('cTrainerAutoMinNota'), String(cfg.trainerAutoMinNota ?? 0), acc);
+    setFieldIfIdle($('cTrainerMode'), cfg.trainerMode === 'sequential' ? 'sequential' : 'step', acc);
+    setFieldIfIdle($('cTrainerStep'), String(cfg.trainerStepLevels ?? 50), acc);
+    setFieldIfIdle($('cTrainerTeamTarget'), String(cfg.trainerTeamTargetLevel ?? 200), acc);
 
     const pokes = Array.isArray(tr.availablePokemons) ? tr.availablePokemons : [];
     const sel = $('trainerPokeSelect');
-    if (sel && document.activeElement !== sel) {
+    if (sel && (sel.dataset.account !== String(acc) || document.activeElement !== sel)) {
         const queuedIds = new Set((tr.queue || []).map((q) => String(q.pokemonId)));
         const selList = pokes.filter((p) => !queuedIds.has(String(p.id)));
         const selSig = `${acc}|${selList.map((p) => `${p.id}:${p.level}:${p.location}`).join(';')}`;
@@ -3970,12 +3999,9 @@ function renderSniperCard(data, acc = configAccount()) {
     }
     if ($('cSniperEnabled')) $('cSniperEnabled').checked = Boolean(cfg.sniperEnabled);
     if ($('cSniperHideLotteryPopup')) $('cSniperHideLotteryPopup').checked = cfg.sniperHideLotteryPopup !== false;
-    const intEl = $('cSniperInterval');
-    if (intEl && document.activeElement !== intEl) intEl.value = String(cfg.sniperIntervalSec ?? 30);
-    const mgEl = $('cSniperMinGold');
-    if (mgEl && document.activeElement !== mgEl) mgEl.value = String(cfg.sniperMinGoldReserve ?? 0);
-    const moEl = $('cSniperMinOrbs');
-    if (moEl && document.activeElement !== moEl) moEl.value = String(cfg.sniperMinOrbsReserve ?? 0);
+    setFieldIfIdle($('cSniperInterval'), String(cfg.sniperIntervalSec ?? 30), acc);
+    setFieldIfIdle($('cSniperMinGold'), String(cfg.sniperMinGoldReserve ?? 0), acc);
+    setFieldIfIdle($('cSniperMinOrbs'), String(cfg.sniperMinOrbsReserve ?? 0), acc);
 
     if (!Array.isArray(sn.marketItems) && sn.catalogVersion) {
         void ensureSniperCatalogs(acc, sn.catalogVersion);
@@ -4149,7 +4175,7 @@ function syncGuideToolsCatalogs(acc) {
     }
 }
 
-function syncPvpSimulatorChoices(data) {
+function syncPvpSimulatorChoices(data, acc = configAccount()) {
     const accSel = $('gtPvpAccountPoke');
     const cmpSel = $('gtPvpComparePoke');
     if (!accSel && !cmpSel) return;
@@ -4162,10 +4188,12 @@ function syncPvpSimulatorChoices(data) {
         seen.add(key);
         merged.push(p);
     }
-    const sig = `${activeAccount}|${merged.map((p) => `${p.id}:${p.level}`).join(',')}`;
+    const sig = `${acc}|${merged.map((p) => `${p.id}:${p.level}`).join(',')}`;
     const updateSelect = (sel, emptyLabel) => {
-        if (!sel || document.activeElement === sel || sel.dataset.sig === sig) return;
+        if (!sel || sel.dataset.sig === sig) return;
+        if (sel.dataset.account === String(acc) && document.activeElement === sel) return;
         const prev = sel.value;
+        sel.dataset.account = String(acc);
         sel.dataset.sig = sig;
         const opts = [new Option(emptyLabel, '')];
         for (const p of merged) {
@@ -4226,12 +4254,10 @@ function renderAdvisorCard(data, acc) {
     renderDropRouting(lite, cfg, acc);
     if (!lite) return;
     if (lite.enabled) refreshAdvisorLists();
-    if (acc === activeAccount) {
-        syncGuideToolsCatalogs(acc);
-        syncPvpSimulatorChoices(data);
-        if (!getSniperCatalogs(acc).marketSpecies.length && data?.sniper?.catalogVersion) {
-            void ensureSniperCatalogs(acc, data.sniper.catalogVersion);
-        }
+    syncGuideToolsCatalogs(acc);
+    syncPvpSimulatorChoices(data, acc);
+    if (!getSniperCatalogs(acc).marketSpecies.length && data?.sniper?.catalogVersion) {
+        void ensureSniperCatalogs(acc, data.sniper.catalogVersion);
     }
     const full = lite.lite && advisorLists.account === acc ? advisorLists.data : null;
     if (full?.demandRadar) renderDemandRadarList(full.demandRadar);
@@ -4351,7 +4377,7 @@ function renderAdvisorCard(data, acc) {
                 i.gold ? `~${fmtNum(Math.round(i.gold.avg))} gold/un` : '',
                 i.orb ? `~${fmtNum(Math.round(i.orb.avg))} gemas/un` : '',
                 i.valueGold ? `total ${fmtNum(i.valueGold)} gold` : (i.valueOrb ? `total ${fmtNum(i.valueOrb)} gemas` : ''),
-                `saída ${i.liquidity}`,
+                `saída ${escapeHtml(i.liquidity)}`,
             ].filter(Boolean).join(' · ');
             return `<li class="adv-row">` +
                 `<span class="adv-act ${cls}">${label}</span>` +
@@ -4384,7 +4410,7 @@ function renderDropRouting(adv, cfg, acc) {
     for (const [id, key, def] of [...DROP_FIELDS, ...DROP_SELECTS]) {
         const el = $(id);
         const value = key === 'dropRest' && cfg[key] === 'sacrificar' ? 'sacrifice' : (cfg[key] ?? def);
-        if (el && document.activeElement !== el) el.value = String(value);
+        setFieldIfIdle(el, String(value), acc);
     }
     const dr = adv?.drops || {};
     $('dropWarn')?.classList.toggle('hidden', !(dr.enabled && dr.gameAutoSell));
@@ -6027,7 +6053,7 @@ function buildDropInsightTitle(d, data = snapshots[activeAccount]) {
     const chance = d.chance || known?.chance || (d.rare ? 'Drop raro' : 'Drop comum');
     let avgTxt = d.avgPrice ? `${fmtNum(d.avgPrice)} gold` : '';
     if (!avgTxt) {
-        const advItems = (advisorLists.account === activeAccount ? advisorLists.data?.items : null) || data?.advisor?.items || [];
+        const advItems = (data === snapshots[advisorLists.account] ? advisorLists.data?.items : null) || data?.advisor?.items || [];
         const match = advItems.find((it) => String(it.name || '').toLowerCase() === nameLow);
         if (match?.gold?.avg > 0) avgTxt = `~${fmtNum(Math.round(match.gold.avg))} gold`;
         else if (match?.orb?.avg > 0) avgTxt = `~${fmtNum(Math.round(match.orb.avg))} gemas`;
@@ -6717,7 +6743,7 @@ function renderXpGoalBox(data, acc = configAccount()) {
         return;
     }
     box.classList.remove('hidden');
-    const xpd = activePokemonXp(activeAccount, pk);
+    const xpd = activePokemonXp(acc, pk);
     const items = [];
     const nextNeed = xpNeedRangeClient(pk.level, pk.level + 1, xpd);
     items.push({ lbl: `Próx. (Nv ${fmtNum(pk.level + 1)})`, val: xpPerHour > 0 ? formatEtaClient(nextNeed / xpPerHour) : `${fmtNum(nextNeed)} XP` });
@@ -7120,8 +7146,9 @@ function renderEventsMetaCard(data) {
           </div>`;
 
         const allChoices = getTeamChoices(data);
-        if (!treinoPickA && allChoices[0]) treinoPickA = String(allChoices[0].id);
-        if (!treinoPickB && (allChoices[1] || allChoices[0])) treinoPickB = String((allChoices[1] || allChoices[0]).id);
+        const choiceIds = new Set(allChoices.map((p) => String(p.id)));
+        if ((!treinoPickA || !choiceIds.has(treinoPickA)) && allChoices[0]) treinoPickA = String(allChoices[0].id);
+        if ((!treinoPickB || !choiceIds.has(treinoPickB)) && (allChoices[1] || allChoices[0])) treinoPickB = String((allChoices[1] || allChoices[0]).id);
         const mkTeamOpts = (picked) => allChoices.length
             ? allChoices.map((p) => `<option value="${escapeHtml(p.id)}"${String(picked) === String(p.id) ? ' selected' : ''}>${escapeHtml(p.name)} (Nv ${fmtNum(p.level)})</option>`).join('')
             : '<option value="">Sem equipe</option>';
@@ -7403,7 +7430,7 @@ function renderAutomationExtras(data, acc = configAccount()) {
     // Refino Cúbico
     const team = getTeamChoices(data);
     const refSel = $('refinePokeSel');
-    if (refSel && document.activeElement !== refSel) {
+    if (refSel && (refSel.dataset.account !== String(acc) || document.activeElement !== refSel)) {
         const sig = `${acc}|${team.map((p) => `${p.id}:${p.name}:${p.level}`).join(';')}`;
         if (refSel.dataset.sig !== sig) {
             const accountChanged = refSel.dataset.account !== String(acc);
@@ -7650,10 +7677,11 @@ function renderGameIntel(data) {
     if (!data) return;
     const csvExp = data?.gameIntel?.lastCsvExport;
     if (csvExp && (csvExp.csv || csvExp.content)) {
-        const csvSig = `${activeAccount}|${csvExp.ts || csvExp.at || ''}|${csvExp.tipo || csvExp.type || ''}|${String(csvExp.csv || csvExp.content).length}`;
-        if (csvSig !== lastCsvDownloadSig) {
-            lastCsvDownloadSig = csvSig;
-            const fname = csvExp.filename || `nexo-${csvExp.tipo || csvExp.type || 'pokemon'}-conta${activeAccount}.csv`;
+        const csvAcc = activeAccount;
+        const csvSig = `${csvAcc}|${csvExp.ts || csvExp.at || ''}|${csvExp.tipo || csvExp.type || ''}|${String(csvExp.csv || csvExp.content).length}`;
+        if (csvSig !== lastCsvDownloadSigByAcc.get(csvAcc)) {
+            lastCsvDownloadSigByAcc.set(csvAcc, csvSig);
+            const fname = csvExp.filename || `nexo-${csvExp.tipo || csvExp.type || 'pokemon'}-conta${csvAcc}.csv`;
             triggerCsvDownload(fname, String(csvExp.csv || csvExp.content));
         }
     }
@@ -8109,6 +8137,8 @@ async function pollSnapshots() {
             lastHiddenRenderAt = now;
         }
         renderAll();
+        updateOnboardingBanner();
+        if ($('onboardingWizard')?.open && obState.step === 2) updateOnboardingStatus1();
     } catch {
         // aguarda proximo ciclo
     } finally {
@@ -8699,7 +8729,10 @@ function wireEvents() {
             b.setAttribute('aria-selected', on ? 'true' : 'false');
         });
         if (tabName === 'radar' && !lastDemandRadar && window.pokeHub?.getDemandRadar) {
-            void window.pokeHub.getDemandRadar(activeAccount).then((r) => { if (r) renderDemandRadarList(r); }).catch(() => {});
+            const acc = configAccount();
+            void window.pokeHub.getDemandRadar(acc).then((r) => {
+                if (r && acc === configAccount()) renderDemandRadarList(r);
+            }).catch(() => {});
         }
     };
 
@@ -8708,7 +8741,7 @@ function wireEvents() {
         if (btn) setGuideToolsTab(btn.dataset.gtTab);
     });
 
-    const parseSpeciesIdInput = (el) => {
+    const parseSpeciesIdInput = (el, acc = configAccount()) => {
         if (!el) return 0;
         const picked = Number(window.nexoSearchPicker?.value?.(el) || 0);
         if (picked > 0) return picked;
@@ -8716,7 +8749,7 @@ function wireEvents() {
         if (m) return Number(m[1]);
         const nameLow = String(el.value || '').trim().toLowerCase();
         if (!nameLow) return 0;
-        const hit = getSniperCatalogs(activeAccount).marketSpecies.find((s) => s.name.toLowerCase() === nameLow);
+        const hit = getSniperCatalogs(acc).marketSpecies.find((s) => s.name.toLowerCase() === nameLow);
         return hit ? Number(hit.id) : 0;
     };
 
@@ -8779,7 +8812,8 @@ function wireEvents() {
     };
 
     const runCompareFromForm = async () => {
-        const speciesId = parseSpeciesIdInput($('gtCmpSpecies'));
+        const acc = configAccount();
+        const speciesId = parseSpeciesIdInput($('gtCmpSpecies'), acc);
         if (!speciesId || !window.pokeHub?.comparePokemon) {
             setHtml($('gtCmpResult'), '<span class="hint-text">Selecione uma espécie válida da lista.</span>');
             return;
@@ -8795,15 +8829,16 @@ function wireEvents() {
             currency: $('gtCmpCurrency')?.value === 'orb' ? 'orb' : 'gold',
         };
         try {
-            const res = await window.pokeHub.comparePokemon(activeAccount, candidate);
-            renderCompareResult(res);
+            const res = await window.pokeHub.comparePokemon(acc, candidate);
+            if (acc === configAccount()) renderCompareResult(res);
         } catch {
-            renderCompareResult(null);
+            if (acc === configAccount()) renderCompareResult(null);
         }
     };
 
     $('btnGtCalcPrice')?.addEventListener('click', async () => {
-        const speciesId = parseSpeciesIdInput($('gtPriceSpecies'));
+        const acc = configAccount();
+        const speciesId = parseSpeciesIdInput($('gtPriceSpecies'), acc);
         if (!speciesId || !window.pokeHub?.pricePokemon) {
             setHtml($('gtPriceResult'), '<span class="hint-text">Selecione uma espécie válida da lista.</span>');
             return;
@@ -8812,7 +8847,7 @@ function wireEvents() {
         try {
             const ivVal = $('gtPriceIv')?.value ? Number($('gtPriceIv').value) : undefined;
             const qVal = $('gtPriceQuality')?.value ? Number(String($('gtPriceQuality').value).replace(',', '.')) : undefined;
-            const res = await window.pokeHub.pricePokemon(activeAccount, {
+            const res = await window.pokeHub.pricePokemon(acc, {
                 speciesId,
                 level: Math.max(1, Number($('gtPriceLevel')?.value || 100)),
                 nota: $('gtPriceNota')?.value ? Number(String($('gtPriceNota').value).replace(',', '.')) : undefined,
@@ -8821,9 +8856,9 @@ function wireEvents() {
                 quality: Number.isFinite(qVal) ? qVal : undefined,
                 shiny: Boolean($('gtPriceShiny')?.checked),
             });
-            renderPriceResult(res);
+            if (acc === configAccount()) renderPriceResult(res);
         } catch {
-            renderPriceResult(null);
+            if (acc === configAccount()) renderPriceResult(null);
         }
     });
     $('btnGtCompare')?.addEventListener('click', () => void runCompareFromForm());
@@ -8863,7 +8898,7 @@ function wireEvents() {
         $('gtPvpManualFields')?.classList.toggle('hidden', hasAcc);
         $('gtPvpShiny')?.closest('label')?.classList.toggle('hidden', hasAcc);
         if (hasAcc) {
-            const curSnap = snapshots[activeAccount];
+            const curSnap = snapshots[configAccount()];
             const accPoke = [...getTeamChoices(curSnap), ...(curSnap?.xpTrainer?.availablePokemons || [])].find((p) => String(p.id) === String(val));
             const curLv = Number(accPoke?.level || 0);
             const tgtInput = $('gtPvpTargetLevel');
@@ -8878,7 +8913,7 @@ function wireEvents() {
         if (!btn || !input) return;
         if (btn.dataset.pvpDelta) {
             const accId = $('gtPvpAccountPoke')?.value;
-            const curSnap = snapshots[activeAccount];
+            const curSnap = snapshots[configAccount()];
             const accPoke = accId ? [...getTeamChoices(curSnap), ...(curSnap?.xpTrainer?.availablePokemons || [])].find((p) => String(p.id) === String(accId)) : null;
             const baseLv = accPoke ? Number(accPoke.level || 1) : Number($('gtPvpCurrentLevel')?.value || 1);
             input.value = String(Math.min(99999, Math.max(1, Math.floor((Number(input.value) || baseLv) + Number(btn.dataset.pvpDelta)))));
@@ -8887,15 +8922,16 @@ function wireEvents() {
         }
     });
     $('btnGtCalcPvp')?.addEventListener('click', async () => {
+        const acc = configAccount();
         const pokemonId = $('gtPvpAccountPoke')?.value || '';
-        const speciesId = pokemonId ? 0 : parseSpeciesIdInput($('gtPvpSpecies'));
+        const speciesId = pokemonId ? 0 : parseSpeciesIdInput($('gtPvpSpecies'), acc);
         if ((!pokemonId && !speciesId) || !window.pokeHub?.simulatePvpLevel) {
             setHtml($('gtPvpResult'), '<span class="hint-text">Selecione um Pokémon válido ou da conta para simular.</span>');
             return;
         }
         setHtml($('gtPvpResult'), '<span class="hint-text">Simulando poder PvP...</span>');
         try {
-            const res = await window.pokeHub.simulatePvpLevel(activeAccount, {
+            const res = await window.pokeHub.simulatePvpLevel(acc, {
                 pokemonId: pokemonId || undefined,
                 speciesId: speciesId || undefined,
                 level: Math.max(1, Number($('gtPvpCurrentLevel')?.value || 1)),
@@ -8909,15 +8945,16 @@ function wireEvents() {
                 extraRefineAll: Math.max(0, Math.floor(Number($('gtPvpExtraRefine')?.value || 0))),
                 comparePokemonId: $('gtPvpComparePoke')?.value || undefined,
             });
-            renderPvpSimResult(res);
+            if (acc === configAccount()) renderPvpSimResult(res);
         } catch {
-            renderPvpSimResult(null);
+            if (acc === configAccount()) renderPvpSimResult(null);
         }
     });
     $('btnGtRadarRefresh')?.addEventListener('click', async () => {
         if (!window.pokeHub?.getDemandRadar) return;
-        const r = await window.pokeHub.getDemandRadar(activeAccount).catch(() => null);
-        renderDemandRadarList(r);
+        const acc = configAccount();
+        const r = await window.pokeHub.getDemandRadar(acc).catch(() => null);
+        if (acc === configAccount()) renderDemandRadarList(r);
     });
     $('gtRadarList')?.addEventListener('click', (ev) => {
         const btn = ev.target.closest('[data-wishlist-toggle]');
@@ -9090,7 +9127,12 @@ function wireEvents() {
         } else {
             return;
         }
-        await sendAction('set-config', { config: { sniperRules: curRules } }, acc);
+        sniperRuleSaves.add(acc);
+        try {
+            await sendAction('set-config', { config: { sniperRules: curRules } }, acc);
+        } finally {
+            sniperRuleSaves.delete(acc);
+        }
     });
 
     $('liveChannelList').addEventListener('change', async (ev) => {
@@ -10145,6 +10187,7 @@ function syncAutoStartUi(nextState = autoStartState) {
 async function init() {
     webviewPreloadUrl = await window.pokeHub.getWebviewPreload();
     wireEvents();
+    wireOnboardingWizard();
     wireJornadaPilot();
     if (typeof window.pokeHub.getAwake === 'function') {
         window.pokeHub.getAwake().then(syncAwakeUi).catch(() => {});
@@ -10159,7 +10202,216 @@ async function init() {
         void refreshMobileSyncState();
     }
     await pollSnapshots();
+    updateOnboardingBanner();
     startPolling();
+}
+
+const OB_DONE_KEY = 'nexo.onboardingDone';
+const obState = {
+    step: 1,
+    preset: 'beginner',
+    mode: 'visual',
+};
+
+function readObDone() {
+    try { return localStorage.getItem(OB_DONE_KEY) === '1'; } catch { return true; }
+}
+
+function writeObDone() {
+    try { localStorage.setItem(OB_DONE_KEY, '1'); } catch { /* ignore */ }
+    updateOnboardingBanner();
+}
+
+function updateOnboardingBanner() {
+    const banner = $('onboardingBanner');
+    if (!banner) return;
+    const snap1 = snapshots?.[1];
+    const nick = snap1?.trainer?.nick && snap1.trainer.nick !== '-' ? snap1.trainer.nick : '';
+    const hasAcc1 = Boolean(nick || snap1?.status === 'connected' || snap1?.status === 'bridge');
+    banner.classList.toggle('hidden', readObDone() || hasAcc1);
+}
+
+function updateOnboardingStatus1() {
+    const box = $('obAcc1Status');
+    if (!box) return;
+    const snap1 = snapshots?.[1];
+    const nick = snap1?.trainer?.nick && snap1.trainer.nick !== '-' ? snap1.trainer.nick : '';
+    const lv = Number(snap1?.trainer?.level || 0);
+    if (nick || snap1?.status === 'connected' || snap1?.status === 'bridge') {
+        box.textContent = `Conta 1: conectada (${nick || 'Conectada'}${lv > 0 ? ` · Nv ${lv}` : ''})`;
+    } else {
+        box.textContent = 'Conta 1: desconectada';
+    }
+}
+
+function syncOnboardingStep4FromPreset(presetId = obState.preset) {
+    const cfg = globalThis.nexoFarmPresets?.[presetId]?.config || {};
+    if ($('obMinGold')) $('obMinGold').value = String(cfg.minGoldReserve ?? 100000);
+    if ($('obCaidosEnabled')) $('obCaidosEnabled').checked = cfg.caidosEnabled !== false;
+    if ($('obBallEconomy')) $('obBallEconomy').checked = Boolean(cfg.ballEconomy);
+    if ($('obHuntGuideMode')) $('obHuntGuideMode').value = cfg.huntGuideMode || 'notify';
+}
+
+function renderOnboardingStep(step = obState.step) {
+    obState.step = Math.max(1, Math.min(7, Number(step) || 1));
+    const dialog = $('onboardingWizard');
+    if (!dialog) return;
+    dialog.querySelectorAll('.ob-step').forEach((sec) => {
+        sec.classList.toggle('hidden', Number(sec.dataset.obStep) !== obState.step);
+    });
+    const counter = $('obStepCounter');
+    if (counter) counter.textContent = `Passo ${obState.step} de 7`;
+    const fill = $('obProgressFill');
+    if (fill) fill.style.transform = `scaleX(${(obState.step / 7).toFixed(4)})`;
+    $('btnObPrev')?.classList.toggle('hidden', obState.step <= 1);
+    $('btnObNext')?.classList.toggle('hidden', obState.step >= 7);
+    $('btnObFinish')?.classList.toggle('hidden', obState.step < 7);
+    if (obState.step === 2) updateOnboardingStatus1();
+    if (obState.step === 6) {
+        const sndEl = $('obSoundEnabled');
+        if (sndEl) sndEl.checked = soundCfg?.enabled !== false;
+        const toastEl = $('obToastEnabled');
+        if (toastEl) toastEl.checked = toastPos !== 'off';
+        const autoEl = $('obAutoStart');
+        if (autoEl) autoEl.checked = Boolean(autoStartState?.enabled);
+    }
+}
+
+function openOnboardingWizard(step = 1) {
+    const dialog = $('onboardingWizard');
+    if (!dialog) return;
+    syncOnboardingStep4FromPreset(obState.preset);
+    renderOnboardingStep(step);
+    if (typeof dialog.showModal === 'function' && !dialog.open) dialog.showModal();
+    else dialog.setAttribute('open', '');
+}
+
+function closeOnboardingWizard() {
+    const dialog = $('onboardingWizard');
+    if (!dialog) return;
+    if (typeof dialog.close === 'function' && dialog.open) dialog.close();
+    else dialog.removeAttribute('open');
+}
+
+function wireOnboardingWizard() {
+    $('btnStartOnboarding')?.addEventListener('click', () => openOnboardingWizard(1));
+    $('btnOpenOnboarding')?.addEventListener('click', () => {
+        const dlg = $('automationSettings');
+        if (dlg?.open) dlg.close();
+        openOnboardingWizard(1);
+    });
+    $('btnDismissOnboarding')?.addEventListener('click', () => writeObDone());
+    $('btnCloseOnboarding')?.addEventListener('click', () => closeOnboardingWizard());
+    $('btnObSkip')?.addEventListener('click', () => {
+        writeObDone();
+        closeOnboardingWizard();
+    });
+    $('btnObPrev')?.addEventListener('click', () => renderOnboardingStep(obState.step - 1));
+    $('btnObNext')?.addEventListener('click', () => renderOnboardingStep(obState.step + 1));
+
+    const wiz = $('onboardingWizard');
+    if (!wiz) return;
+
+    wiz.querySelectorAll('[data-ob-lang]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const lang = btn.dataset.obLang;
+            document.querySelector(`[data-lang-pick="${lang}"]`)?.click();
+            wiz.querySelectorAll('[data-ob-lang]').forEach((b) => b.classList.toggle('primary', b === btn));
+        });
+    });
+
+    wiz.querySelectorAll('[data-ob-theme]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const theme = btn.dataset.obTheme;
+            document.querySelector(`#themeSwatches [data-theme-pick="${theme}"]`)?.click();
+            wiz.querySelectorAll('[data-ob-theme]').forEach((b) => b.classList.toggle('active', b === btn));
+        });
+    });
+
+    $('btnObOpenGame')?.addEventListener('click', () => {
+        closeOnboardingWizard();
+        void openEmbeddedForAccount(1);
+    });
+
+    $('btnObOpenConn')?.addEventListener('click', () => {
+        closeOnboardingWizard();
+        window.hubUi?.openSettings?.('connections', 1);
+    });
+
+    wiz.querySelectorAll('[data-ob-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            obState.preset = btn.dataset.obPreset || 'beginner';
+            wiz.querySelectorAll('[data-ob-preset]').forEach((b) => b.classList.toggle('active', b === btn));
+            syncOnboardingStep4FromPreset(obState.preset);
+        });
+    });
+
+    wiz.querySelectorAll('[data-ob-gold]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const input = $('obMinGold');
+            if (input) input.value = String(btn.dataset.obGold || 0);
+        });
+    });
+
+    $('btnObTwitch')?.addEventListener('click', () => {
+        closeOnboardingWizard();
+        void runConnectionAction('login-twitch', { interactive: true }, 1);
+    });
+    $('btnObKick')?.addEventListener('click', () => {
+        closeOnboardingWizard();
+        void runConnectionAction('login-kick', { interactive: true }, 1);
+    });
+    $('btnObPasteTokens')?.addEventListener('click', () => {
+        closeOnboardingWizard();
+        window.hubUi?.openSettings?.('connections', 1);
+    });
+
+    wiz.querySelectorAll('[data-ob-mode]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            obState.mode = btn.dataset.obMode || 'visual';
+            wiz.querySelectorAll('[data-ob-mode]').forEach((b) => b.classList.toggle('active', b === btn));
+        });
+    });
+
+    $('btnObMobile')?.addEventListener('click', () => {
+        closeOnboardingWizard();
+        $('btnMobileSync')?.click();
+    });
+    $('btnObCopyAccounts')?.addEventListener('click', () => {
+        closeOnboardingWizard();
+        $('btnCopyCfg')?.click();
+    });
+
+    $('btnObFinish')?.addEventListener('click', async () => {
+        const presetCfg = globalThis.nexoFarmPresets?.[obState.preset]?.config || {};
+        const minGold = Math.max(0, Math.floor(Number($('obMinGold')?.value || 0) || 0));
+        const patch = {
+            ...presetCfg,
+            minGoldReserve: minGold,
+            caidosEnabled: Boolean($('obCaidosEnabled')?.checked ?? true),
+            ballEconomy: Boolean($('obBallEconomy')?.checked ?? false),
+            huntGuideMode: $('obHuntGuideMode')?.value || 'notify',
+        };
+        await sendAction('set-config', { config: patch }, 1);
+        const wantSound = Boolean($('obSoundEnabled')?.checked);
+        if (typeof window.pokeHub?.setSoundConfig === 'function') {
+            soundCfg = await window.pokeHub.setSoundConfig({ enabled: wantSound }).catch(() => soundCfg);
+            if ($('sndEnabled')) $('sndEnabled').checked = Boolean(soundCfg?.enabled);
+        }
+        const wantToast = Boolean($('obToastEnabled')?.checked);
+        setToastPos(wantToast ? (toastPos === 'off' ? 'top-right' : toastPos) : 'off');
+        const wantAutoStart = Boolean($('obAutoStart')?.checked);
+        if (typeof window.pokeHub?.setAutoStart === 'function' && wantAutoStart !== Boolean(autoStartState?.enabled)) {
+            const next = await window.pokeHub.setAutoStart({ enabled: wantAutoStart }).catch(() => null);
+            if (next) syncAutoStartUi(next);
+        }
+        writeObDone();
+        closeOnboardingWizard();
+        if (obState.mode === 'eco') {
+            $('btnAllHeadless')?.click();
+        }
+        showToast({ kind: 'ok', title: 'Guia inicial', text: 'Configuração inicial aplicada na Conta 1!' });
+    });
 }
 
 init();

@@ -36,6 +36,8 @@ class NexoPushService : Service() {
     private var activeServer: String? = null
     @Volatile
     private var lastEventId: String? = null
+    @Volatile
+    private var backoffResetRequested: Boolean = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val notification = buildServiceNotification("Monitorando alertas 4G/5G...")
@@ -58,10 +60,12 @@ class NexoPushService : Service() {
             workerThread = Thread(::listenLoop, "NexoPushStream").apply { start() }
         } else if (newTopic != activeTopic || newServer != activeServer) {
             lastEventId = null
+            backoffResetRequested = true
             val connToClose = activeConn
             if (connToClose != null) {
                 Thread({ try { connToClose.disconnect() } catch (_: Exception) {} }, "NexoPushReset").start()
             }
+            workerThread?.interrupt()
         }
         return START_STICKY
     }
@@ -85,6 +89,10 @@ class NexoPushService : Service() {
         var backoffMs = 2000L
 
         while (running.get()) {
+            if (backoffResetRequested) {
+                backoffResetRequested = false
+                backoffMs = 2000L
+            }
             val topic = prefs.getString(MainActivity.KEY_PUSH_TOPIC, null)?.trim()
             val server = (prefs.getString(MainActivity.KEY_NTFY_SERVER, DEFAULT_NTFY_SERVER)
                 ?: DEFAULT_NTFY_SERVER).trim().ifBlank { DEFAULT_NTFY_SERVER }.trimEnd('/')
@@ -93,12 +101,9 @@ class NexoPushService : Service() {
             activeServer = server
 
             if (topic.isNullOrEmpty()) {
-                try {
-                    Thread.sleep(5000L)
-                } catch (_: InterruptedException) {
-                    break
-                }
-                continue
+                running.set(false)
+                stopSelf()
+                break
             }
 
             var conn: HttpURLConnection? = null
@@ -128,7 +133,7 @@ class NexoPushService : Service() {
                     }
                 }
             } catch (_: InterruptedException) {
-                break
+                if (!running.get()) break
             } catch (_: Exception) {
                 // Reconnect with exponential backoff on 4G/5G drops
             } finally {
@@ -142,7 +147,7 @@ class NexoPushService : Service() {
             try {
                 Thread.sleep(backoffMs)
             } catch (_: InterruptedException) {
-                break
+                if (!running.get()) break
             }
             backoffMs = (backoffMs * 2).coerceAtMost(30000L)
         }

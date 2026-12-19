@@ -23,7 +23,7 @@ export function createRemotePushNotifier({
     fetchImpl = fetch,
     minIntervalMs = DEFAULT_MIN_INTERVAL_MS,
 } = {}) {
-    const cleanServerUrl = String(serverUrl || DEFAULT_SERVER_URL).replace(/\/+$/, '');
+    const cleanServerUrl = String(serverUrl || DEFAULT_SERVER_URL).trim().replace(/\/+$/, '') || DEFAULT_SERVER_URL;
     const cleanTopic = String(topic || '').trim();
     const lastSentByKey = new Map();
 
@@ -55,6 +55,11 @@ export function createRemotePushNotifier({
         if (lastSentByKey.size > 200) {
             for (const [k, ts] of lastSentByKey.entries()) {
                 if (now - ts >= minIntervalMs) lastSentByKey.delete(k);
+            }
+            while (lastSentByKey.size > 500) {
+                const oldestKey = lastSentByKey.keys().next().value;
+                if (oldestKey === undefined) break;
+                lastSentByKey.delete(oldestKey);
             }
         }
         const lastSentAt = lastSentByKey.get(dedupKey);

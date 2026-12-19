@@ -250,7 +250,12 @@ export function somaStatsNascimento({
     lendario = false,
     bases = REF_BASE,
 } = {}) {
-    const b = { ...REF_BASE, ...(bases || {}) };
+    const rawBases = bases && typeof bases === 'object' ? bases : {};
+    const b = {};
+    for (const k of STAT_KEYS) {
+        const val = rawBases[k];
+        b[k] = val != null && Number.isFinite(Number(val)) ? Number(val) : REF_BASE[k];
+    }
     const ivs = ivsRaw ?? ivsDeSoma(iv ?? IV_MIN);
     const qual = limitar(Number(qualidade) || 1, QUALIDADE_MIN, QUALIDADE_MAX);
     const pot = limitar(Math.round(Number(potencia) || 1), POTENCIA_MIN, POTENCIA_MAX);
@@ -342,7 +347,8 @@ export function melhorGolpeDoGinasio(
     { pvp = false, inicial = false } = {}
 ) {
     const lv = Math.max(1, Number(nivel) || 1);
-    const golpes = (esp?.attacks ?? []).filter((a) => a && (a.learnLevel ?? 1) <= lv);
+    const ataques = Array.isArray(esp?.attacks) ? esp.attacks : [];
+    const golpes = ataques.filter((a) => a && (a.learnLevel ?? 1) <= lv);
     if (tmElemental) {
         const tmType = String(tmElemental).toUpperCase();
         const fullPower = pvp ? TM_ELEMENTAL_POWER_PVP : TM_ELEMENTAL_POWER;
@@ -401,8 +407,10 @@ export function ratingNoNivel(pk, esp, nivelBruto, pvp = false) {
     const atk = Math.max(st.atk, st.spAtk);
     const def = (st.def + st.spDef) / 2;
     const multDesm = pk?.desmoralizado ? DANO_DESMORALIZADO : 1;
-    const dps = ((((2 * nivel) / 5 + 2) * (g.power ?? 30) * atk) / 50)
-        / (Math.max(400, g.cooldownMs ?? 2000) / 1000)
+    const movePower = Number(g.power ?? 30);
+    const moveCd = Number(g.cooldownMs ?? 2000);
+    const dps = ((((2 * nivel) / 5 + 2) * (Number.isFinite(movePower) ? movePower : 0) * atk) / 50)
+        / (Math.max(400, Number.isFinite(moveCd) ? moveCd : 2000) / 1000)
         * multDesm;
     return dps * hpDeCombateGinasio(st.hp) * def;
 }
@@ -512,8 +520,10 @@ function speciesDisplayName(esp, pkFallback) {
 function isEvolvedSpecies(species, evolveSpecies) {
     if (!evolveSpecies) return false;
     if (!species) return true;
-    if (evolveSpecies.pokeId != null && species.pokeId != null) {
-        return Number(evolveSpecies.pokeId) !== Number(species.pokeId);
+    const evoId = evolveSpecies.pokeId ?? evolveSpecies.speciesId;
+    const spId = species.pokeId ?? species.speciesId;
+    if (evoId != null && spId != null) {
+        return Number(evoId) !== Number(spId);
     }
     if (evolveSpecies.name != null && species.name != null) {
         return String(evolveSpecies.name) !== String(species.name);

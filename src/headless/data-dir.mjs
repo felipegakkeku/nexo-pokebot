@@ -79,7 +79,9 @@ function moveItem(src, dst, { renameImpl, copyImpl }) {
                 throw new Error(`cópia incompleta (${after.files}/${before.files} arquivos)`);
             }
         } catch (err) {
-            rmSync(dst, { recursive: true, force: true });
+            if (err?.code !== 'ERR_FS_CP_EEXIST' && err?.code !== 'EEXIST') {
+                rmSync(dst, { recursive: true, force: true });
+            }
             throw err;
         }
         rmSync(src, { recursive: true, force: true });

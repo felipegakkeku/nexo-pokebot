@@ -25,12 +25,15 @@ const TAG_BYTES = 16;
 
 let customProvider = null;
 let cachedKey; // undefined = ainda não tentou; null = indisponível; Buffer = pronta
+let keyEpoch = 0;
 let warned = false;
 
 /** Só para testes: troca a origem da chave mestra (função que devolve Buffer de 32 bytes ou null). */
 export function setSecretKeyProvider(provider) {
     customProvider = typeof provider === 'function' ? provider : null;
     cachedKey = undefined;
+    keyEpoch++;
+    warmingKeyPromise = null;
 }
 
 function warnOnce(message) {
@@ -77,6 +80,7 @@ function dpapiAsync(mode, base64In) {
                 else resolve(String(stdout || '').trim());
             },
         );
+        child.stdin?.on('error', () => {});
         child.stdin?.end(base64In);
     });
 }
@@ -91,6 +95,7 @@ function loadOrCreateDpapiKey() {
     if (existsSync(file)) {
         // Arquivo existe mas não abre (outro usuário/máquina): nunca gerar chave nova por cima, perderia os dados.
         const meta = JSON.parse(readFileSync(file, 'utf8'));
+        if (typeof meta?.key !== 'string' || !meta.key) throw new Error('arquivo de chave invalido');
         const key = Buffer.from(dpapi('unprotect', meta.key), 'base64');
         if (key.length !== KEY_BYTES) throw new Error('chave mestra com tamanho inesperado');
         return key;
@@ -116,6 +121,7 @@ async function loadOrCreateDpapiKeyAsync() {
     const file = keyFilePath();
     if (existsSync(file)) {
         const meta = JSON.parse(readFileSync(file, 'utf8'));
+        if (typeof meta?.key !== 'string' || !meta.key) throw new Error('arquivo de chave invalido');
         const key = Buffer.from(await dpapiAsync('unprotect', meta.key), 'base64');
         if (key.length !== KEY_BYTES) throw new Error('chave mestra com tamanho inesperado');
         return key;
@@ -140,19 +146,24 @@ let warmingKeyPromise = null;
 export async function warmMasterKeyAsync() {
     if (cachedKey !== undefined) return Boolean(cachedKey);
     if (warmingKeyPromise) return warmingKeyPromise;
-    warmingKeyPromise = (async () => {
+    const epoch = keyEpoch;
+    let promise;
+    promise = (async () => {
         try {
             const key = customProvider ? customProvider() : await loadOrCreateDpapiKeyAsync();
-            cachedKey = Buffer.isBuffer(key) && key.length === KEY_BYTES ? key : null;
+            const resolved = Buffer.isBuffer(key) && key.length === KEY_BYTES ? key : null;
+            if (epoch === keyEpoch && cachedKey === undefined) cachedKey = resolved;
+            return Boolean(epoch === keyEpoch ? cachedKey : resolved);
         } catch (err) {
-            cachedKey = null;
+            if (epoch === keyEpoch && cachedKey === undefined) cachedKey = null;
             warnOnce(`criptografia DPAPI indisponível (${err?.message || 'erro desconhecido'}); segredos locais seguem em texto puro.`);
+            return false;
         }
-        return Boolean(cachedKey);
     })().finally(() => {
-        warmingKeyPromise = null;
+        if (warmingKeyPromise === promise) warmingKeyPromise = null;
     });
-    return warmingKeyPromise;
+    warmingKeyPromise = promise;
+    return promise;
 }
 
 function masterKey() {

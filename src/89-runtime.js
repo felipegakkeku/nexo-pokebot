@@ -28,8 +28,20 @@
             preyDay: STORAGE_PREY_DAY_KEY,
         },
         storage: {
-            get: (key) => localStorage.getItem(key),
-            set: (key, value) => localStorage.setItem(key, value),
+            get: (key) => {
+                try {
+                    return localStorage.getItem(key);
+                } catch {
+                    return null;
+                }
+            },
+            set: (key, value) => {
+                try {
+                    localStorage.setItem(key, value);
+                } catch {
+                    // ignora falha de escrita no localStorage
+                }
+            },
             saveJson,
             persistPrefs,
         },

@@ -9,8 +9,12 @@
             // instância antiga já encerrada
         }
     });
-    if (window.FarmAnalyzer && typeof window.FarmAnalyzer.stop === 'function') {
-        window.FarmAnalyzer.stop();
+    try {
+        if (window.FarmAnalyzer && typeof window.FarmAnalyzer.stop === 'function') {
+            window.FarmAnalyzer.stop();
+        }
+    } catch {
+        // instância antiga já encerrada
     }
 
     const VERSION = '__VERSION__'; // preenchido no build a partir do package.json
@@ -143,7 +147,10 @@
             smartBallSelect: savedPrefs.smartBallSelect ?? true,
             preferredBall: BALL_PREF_OPTIONS.includes(savedPrefs.preferredBall) ? savedPrefs.preferredBall : 'auto',
             shinyBall: SHINY_BALL_OPTIONS.includes(savedPrefs.shinyBall) ? savedPrefs.shinyBall : 'best',
-            highLevelUltraThreshold: typeof savedPrefs.highLevelUltraThreshold === 'number' ? savedPrefs.highLevelUltraThreshold : 20,
+            highLevelUltraThreshold:
+                typeof savedPrefs.highLevelUltraThreshold === 'number' && Number.isFinite(savedPrefs.highLevelUltraThreshold)
+                    ? Math.max(1, Math.min(200, savedPrefs.highLevelUltraThreshold))
+                    : 20,
             prioritizeExpiring: savedPrefs.prioritizeExpiring ?? true,
             containerSelector: '#caidos-lista',
             buttonSelector: 'button.caido',
@@ -158,15 +165,27 @@
         restock: {
             enabled: savedPrefs.restockEnabled ?? true,
             autoUpgradeBalls: savedPrefs.autoUpgradeBalls ?? true,
-            minGoldReserve: savedPrefs.minGoldReserve ?? 50000,
+            minGoldReserve:
+                typeof savedPrefs.minGoldReserve === 'number' && Number.isFinite(savedPrefs.minGoldReserve)
+                    ? Math.max(0, savedPrefs.minGoldReserve)
+                    : 50000,
             minBalls: 10,
-            targetBalls: typeof savedPrefs.targetBalls === 'number' ? savedPrefs.targetBalls : 50,
+            targetBalls:
+                typeof savedPrefs.targetBalls === 'number' && Number.isFinite(savedPrefs.targetBalls)
+                    ? Math.max(10, savedPrefs.targetBalls)
+                    : 50,
             restockSmallPotion: true,
             minPotions: 10,
-            targetPotions: typeof savedPrefs.targetPotions === 'number' ? savedPrefs.targetPotions : 40,
+            targetPotions:
+                typeof savedPrefs.targetPotions === 'number' && Number.isFinite(savedPrefs.targetPotions)
+                    ? Math.max(0, savedPrefs.targetPotions)
+                    : 40,
             restockRevive: savedPrefs.restockRevive ?? false,
             minRevives: 5,
-            targetRevives: typeof savedPrefs.targetRevives === 'number' ? savedPrefs.targetRevives : 20,
+            targetRevives:
+                typeof savedPrefs.targetRevives === 'number' && Number.isFinite(savedPrefs.targetRevives)
+                    ? Math.max(0, savedPrefs.targetRevives)
+                    : 20,
             ensureNativeAutoHeal: savedPrefs.ensureNativeAutoHeal ?? true,
             batchButton: '×10',
             maxPurchases: 6,
@@ -198,12 +217,24 @@
             autoClaimChest: savedPrefs.liveAutoClaimChest ?? true,
             autoRedeem: savedPrefs.liveAutoRedeem ?? true,
             rewardType: LIVE_REWARD_TYPES.includes(savedPrefs.liveRewardType) ? savedPrefs.liveRewardType : 'xp',
-            guardThresholdMin: typeof savedPrefs.liveGuardThresholdMin === 'number' ? savedPrefs.liveGuardThresholdMin : 30,
-            maxSlots: typeof savedPrefs.liveMaxSlots === 'number' ? savedPrefs.liveMaxSlots : 4,
-            maxTwitchSlots: typeof savedPrefs.liveMaxTwitchSlots === 'number'
-                ? savedPrefs.liveMaxTwitchSlots
-                : (typeof savedPrefs.liveMaxSlots === 'number' ? savedPrefs.liveMaxSlots : 4),
-            maxKickSlots: typeof savedPrefs.liveMaxKickSlots === 'number' ? savedPrefs.liveMaxKickSlots : 2,
+            guardThresholdMin:
+                typeof savedPrefs.liveGuardThresholdMin === 'number' && Number.isFinite(savedPrefs.liveGuardThresholdMin)
+                    ? Math.max(0, Math.min(600, savedPrefs.liveGuardThresholdMin))
+                    : 30,
+            maxSlots:
+                typeof savedPrefs.liveMaxSlots === 'number' && Number.isFinite(savedPrefs.liveMaxSlots)
+                    ? Math.max(1, Math.min(12, savedPrefs.liveMaxSlots))
+                    : 4,
+            maxTwitchSlots:
+                typeof savedPrefs.liveMaxTwitchSlots === 'number' && Number.isFinite(savedPrefs.liveMaxTwitchSlots)
+                    ? Math.max(1, Math.min(12, savedPrefs.liveMaxTwitchSlots))
+                    : (typeof savedPrefs.liveMaxSlots === 'number' && Number.isFinite(savedPrefs.liveMaxSlots)
+                        ? Math.max(1, Math.min(12, savedPrefs.liveMaxSlots))
+                        : 4),
+            maxKickSlots:
+                typeof savedPrefs.liveMaxKickSlots === 'number' && Number.isFinite(savedPrefs.liveMaxKickSlots)
+                    ? Math.max(1, Math.min(12, savedPrefs.liveMaxKickSlots))
+                    : 2,
             twitchToken: typeof savedPrefs.liveTwitchToken === 'string' ? savedPrefs.liveTwitchToken : '',
             twitchDeviceId: typeof savedPrefs.liveTwitchDeviceId === 'string' ? savedPrefs.liveTwitchDeviceId : '',
             kickToken: typeof savedPrefs.liveKickToken === 'string' ? savedPrefs.liveKickToken : '',
@@ -236,7 +267,17 @@
             enabled: savedPrefs.radarEnabled ?? true,
             checkIntervalMs: 1800,
             soundAlert: true,
-            alerts: Array.isArray(savedPrefs.radarAlerts) ? savedPrefs.radarAlerts : [],
+            alerts: Array.isArray(savedPrefs.radarAlerts)
+                ? savedPrefs.radarAlerts.filter(
+                      (a) =>
+                          a &&
+                          typeof a === 'object' &&
+                          typeof a.nome === 'string' &&
+                          a.nome.trim() &&
+                          Number.isFinite(Number(a.maxPreco)) &&
+                          Number(a.maxPreco) > 0
+                  )
+                : [],
         },
         minigame: {
             enabled: savedPrefs.minigameEnabled ?? true,
@@ -278,10 +319,10 @@
             abortHpThreshold: 25,
         },
         hud: {
-            tab: savedPrefs.hudTab || 'geral',
+            tab: ['geral', 'modulos', 'lives', 'radar'].includes(savedPrefs.hudTab) ? savedPrefs.hudTab : 'geral',
             minimized: savedPrefs.hudMinimized ?? false,
-            left: typeof savedPrefs.hudLeft === 'number' ? savedPrefs.hudLeft : 14,
-            top: typeof savedPrefs.hudTop === 'number' ? savedPrefs.hudTop : 14,
+            left: typeof savedPrefs.hudLeft === 'number' && Number.isFinite(savedPrefs.hudLeft) ? savedPrefs.hudLeft : 14,
+            top: typeof savedPrefs.hudTop === 'number' && Number.isFinite(savedPrefs.hudTop) ? savedPrefs.hudTop : 14,
             refreshMs: 2500,
         },
         delays: {
@@ -371,8 +412,10 @@
         liveStatus: { twitch: {}, kick: {} },
         lastOptimizedTrainerLevel: null,
         lastMarkerMeta: null,
-        huntQueue: Array.isArray(savedQueueStore?.items) ? savedQueueStore.items : [],
-        huntQueueIndex: typeof savedQueueStore?.index === 'number' ? savedQueueStore.index : 0,
+        huntQueue: Array.isArray(savedQueueStore?.items)
+            ? savedQueueStore.items.filter((x) => x && typeof x === 'object' && typeof x.name === 'string' && x.name.trim())
+            : [],
+        huntQueueIndex: Number.isInteger(savedQueueStore?.index) && savedQueueStore.index >= 0 ? savedQueueStore.index : 0,
         lastSessionCaptures: null,
         lastShiniesVistos: null,
         shinyAlertActive: false,
@@ -385,7 +428,9 @@
         roundTriedNames: new Set(),
         lastQuizSigRendered: '',
         lastGuessedStageKey: '',
-        dexCatalog: loadJson(STORAGE_DEX_KEY, []),
+        dexCatalog: loadJson(STORAGE_DEX_KEY, []).filter(
+            (p) => p && typeof p === 'object' && typeof p.name === 'string' && p.name.trim() && Array.isArray(p.types)
+        ),
         startedAt: Date.now(),
         timers: [],
         cleanupListeners: [],

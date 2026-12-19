@@ -312,13 +312,18 @@ async function applyStagedMain({ confirmOnBoot = false } = {}) {
             at: Date.now(),
         }), 'utf8');
     } catch { /* sem marcador o update segue igual */ }
-    patchUpdateState({ status: 'applying', percent: 100 });
-    await launchApplyUpdateScript(st.scriptPath);
-    setTimeout(() => {
-        isQuitting = true;
-        app.quit();
-    }, 300);
-    return true;
+    try {
+        await launchApplyUpdateScript(st.scriptPath);
+        patchUpdateState({ status: 'applying', percent: 100 });
+        setTimeout(() => {
+            isQuitting = true;
+            app.quit();
+        }, 300);
+        return true;
+    } catch (err) {
+        patchUpdateState({ status: 'error', error: err?.message || String(err) });
+        throw err;
+    }
 }
 
 function mainReadyFromState() {
@@ -937,7 +942,8 @@ function invalidateAccountSnapCache(acc = null) {
     accountSnapCache.delete(Number(acc));
 }
 
-function getAllSnapshots({ maxAgeMs = 0, activeAccount = null, settingsAccount = null, liteOnly = false } = {}) {
+function getAllSnapshots(opts = {}) {
+    const { maxAgeMs = 0, activeAccount = null, settingsAccount = null, liteOnly = false } = (opts && typeof opts === 'object') ? opts : {};
     const now = Date.now();
     const detailed = new Set([activeAccount, settingsAccount].map(Number).filter((acc) => ACCOUNT_IDS.includes(acc)));
     const scope = liteOnly ? 'lite' : detailed.size ? [...detailed].sort().join(',') : 'all';
@@ -1132,6 +1138,8 @@ function refreshTrayMenu(snapsArg = null) {
     tray.setContextMenu(menu);
 }
 
+let trayTimer = null;
+
 function setupTray() {
     const icon = getAppIcon();
     if (!icon) return;
@@ -1144,10 +1152,11 @@ function setupTray() {
         });
         tray.on('double-click', () => showMainWindow());
         refreshTrayMenu();
-        const timer = setInterval(() => {
+        if (trayTimer) clearInterval(trayTimer);
+        trayTimer = setInterval(() => {
             if (Date.now() - lastTrayRefreshAt >= 10_000) refreshTrayMenu();
         }, 15_000);
-        timer.unref?.();
+        trayTimer.unref?.();
     } catch {
         tray = null;
     }
@@ -1259,11 +1268,13 @@ function registerWebviewSecurity() {
         });
 
         if (contents.getType() !== 'webview') {
+            const foldUrl = (u) => (process.platform === 'win32' ? String(u || '').toLowerCase() : String(u || ''));
+            const hubDirPrefix = foldUrl(pathToFileURL(HERE).href.replace(/\/?$/, '/'));
             // Telas do Hub (file://, com o preload inteiro) nunca navegam para fora nem abrem janela:
             // um link ou arquivo arrastado de fora levava a página remota para dentro do contexto do preload.
             contents.on('will-navigate', (ev, url) => {
                 const cur = String(contents.getURL() || '');
-                if (cur.startsWith('file:') && !String(url).startsWith('file:')) ev.preventDefault();
+                if (cur.startsWith('file:') && !foldUrl(url).startsWith(hubDirPrefix)) ev.preventDefault();
             });
             contents.setWindowOpenHandler(({ url }) => {
                 if (String(contents.getURL() || '').startsWith('file:')) {
@@ -1286,6 +1297,14 @@ function registerWebviewSecurity() {
                     const parsed = new URL(url);
                     if (parsed.protocol === 'https:') shell.openExternal(parsed.toString()).catch(() => {});
                 } catch { /* ignora */ }
+            }
+        });
+        contents.on('will-redirect', (ev, url) => {
+            try {
+                const parsed = new URL(url);
+                if (parsed.protocol !== 'https:' && parsed.protocol !== 'about:') ev.preventDefault();
+            } catch {
+                ev.preventDefault();
             }
         });
         let ownerAcc = 0;
@@ -1670,6 +1689,7 @@ async function runHiddenTwitchChestClaim(acc, channel) {
 
         // 1) clique "real" injetado no renderer; 2) se nao sumir, clique via DOM
         for (const type of ['mouseMove', 'mouseDown', 'mouseUp']) {
+            if (win.isDestroyed()) return { ok: false, reason: 'closed' };
             win.webContents.sendInputEvent({ type, x: found.x, y: found.y, button: 'left', clickCount: 1 });
         }
         for (let attempt = 0; attempt < 2; attempt++) {
@@ -1780,6 +1800,17 @@ function startAutoChestWatcher() {
     autoChestTimer = setInterval(() => void autoChestTick(), AUTO_CHEST_TICK_MS);
     autoChestTimer.unref?.();
     startKickChestWatcher();
+}
+
+function stopAutoChestWatcher() {
+    if (autoChestTimer) {
+        clearInterval(autoChestTimer);
+        autoChestTimer = null;
+    }
+    if (kickChestTimer) {
+        clearInterval(kickChestTimer);
+        kickChestTimer = null;
+    }
 }
 
 // ===== Baú (recompensa diária) da Kick =====
@@ -1910,6 +1941,7 @@ async function runHiddenKickChestClaim(acc) {
         let noneSince = 0;
         let sawPage = false;
         while (Date.now() < deadline && claimed < 6) {
+            if (win.isDestroyed()) return { ok: claimed > 0, claimed, reason: claimed > 0 ? '' : 'closed' };
             const st = await run(KICK_CHEST_PROBE_JS);
             const state = st?.state || 'waiting';
             if (state === 'blocked') return { ok: claimed > 0, claimed, reason: claimed > 0 ? '' : 'blocked' };
@@ -2150,6 +2182,7 @@ async function runHiddenTwitchWatch(acc, channel, job, { watchMs, follow, onProg
                 followClicks += 1;
                 if (followClicks < 3) {
                     for (const type of ['mouseMove', 'mouseDown', 'mouseUp']) {
+                        if (win.isDestroyed()) break;
                         win.webContents.sendInputEvent({ type, x: st.follow.x, y: st.follow.y, button: 'left', clickCount: 1 });
                     }
                 } else {
@@ -3180,7 +3213,9 @@ function registerIpcHandlers() {
 
     ipcHandle('hub:get-webview-preload', () => pathToFileURL(join(HERE, 'webview-preload.cjs')).href);
 
-    ipcHandle('hub:action', async (_ev, { account, action, payload = {}, snapshotScope } = {}) => {
+    ipcHandle('hub:action', async (_ev, req = {}) => {
+        const { account, action, payload: rawPayload, snapshotScope } = (req && typeof req === 'object') ? req : {};
+        const payload = rawPayload && typeof rawPayload === 'object' ? rawPayload : {};
         const acc = Number(account);
         const entry = servers.get(acc);
         if (!entry) return { ok: false, error: `Conta ${acc} nao inicializada.` };
@@ -3223,7 +3258,7 @@ function registerIpcHandlers() {
         } else if (act === 'cancel-pending-hunt') {
             ok = controller.triggerAction('cancel-pending-hunt');
         } else if (act === 'set-config') {
-            const config = payload.config || payload;
+            const config = (payload.config && typeof payload.config === 'object') ? payload.config : payload;
             if (Object.hasOwn(config, 'browserProfile')) {
                 const conflict = profileConflict(config.browserProfile);
                 if (conflict) return conflict;
@@ -3325,10 +3360,17 @@ function registerIpcHandlers() {
         return { ok, snapshots };
     });
 
-    ipcHandle('hub:webview-attach', (_ev, { account } = {}) => {
+    ipcHandle('hub:webview-attach', (_ev, req = {}) => {
+        const { account } = (req && typeof req === 'object') ? req : {};
         const acc = Number(account);
         const entry = servers.get(acc);
         if (!entry) return { ok: false, error: 'Conta invalida.' };
+
+        if (entry.attached) {
+            const prev = entry.attached;
+            entry.attached = null;
+            try { prev.onDetach?.(); } catch { /* ignore */ }
+        }
 
         const { controller } = entry.instance;
         const seedSession = controller.getRawSession();
@@ -3730,6 +3772,9 @@ app.on('second-instance', () => {
     showMainWindow();
 });
 
+let huntSyncTimer = null;
+let warmSoundsTimer = null;
+let avisosBootTimer = null;
 let cleanedUp = false;
 app.on('before-quit', (ev) => {
     isQuitting = true;
@@ -3737,13 +3782,36 @@ app.on('before-quit', (ev) => {
     ev.preventDefault();
     cleanedUp = true;
     if (jornadaTimer) clearInterval(jornadaTimer);
+    jornadaTimer = null;
     jornadaPilot?.close();
     if (awakeId !== null) {
         try { powerSaveBlocker.stop(awakeId); } catch { /* ignore */ }
         awakeId = null;
     }
+    stopAutoChestWatcher();
     stopLiveWatchJobs();
     stopSoundWatcher();
+    try { perf.stop(); } catch { /* ignore */ }
+    if (trayTimer) {
+        clearInterval(trayTimer);
+        trayTimer = null;
+    }
+    if (huntSyncTimer) {
+        clearInterval(huntSyncTimer);
+        huntSyncTimer = null;
+    }
+    if (warmSoundsTimer) {
+        clearTimeout(warmSoundsTimer);
+        warmSoundsTimer = null;
+    }
+    if (avisosBootTimer) {
+        clearTimeout(avisosBootTimer);
+        avisosBootTimer = null;
+    }
+    if (tray && !tray.isDestroyed()) {
+        try { tray.destroy(); } catch { /* ignore */ }
+        tray = null;
+    }
     closeExtraWindows();
     const closing = [...servers.values()].map((entry) => entry.instance.close().catch(() => {}));
     servers.clear();
@@ -3762,7 +3830,10 @@ app.on('before-quit', (ev) => {
     avisosAbort?.abort();
     try { sharedHuntGuide?.dispose?.(); } catch { /* ignore */ }
     try { sharedHuntHistory?.flush?.(); } catch { /* ignore */ }
-    Promise.allSettled(closing).finally(() => app.exit(0));
+    Promise.race([
+        Promise.allSettled(closing),
+        new Promise((resolveWait) => setTimeout(resolveWait, 4000)),
+    ]).finally(() => app.exit(0));
 });
 
 app.on('window-all-closed', () => {
@@ -3788,7 +3859,8 @@ app.whenReady().then(async () => {
     await loadHuntExtensionIntoPartitions();
     // Garante o /hunt mesmo para quem nunca instalou a extensão no navegador (roda em segundo plano).
     void syncHuntExtension();
-    setInterval(() => void syncHuntExtension(), 6 * 3600_000).unref?.();
+    huntSyncTimer = setInterval(() => void syncHuntExtension(), 6 * 3600_000);
+    huntSyncTimer.unref?.();
     setupTray();
     await loadLocalPlugin();
     await createMainWindow();
@@ -3796,8 +3868,11 @@ app.whenReady().then(async () => {
     startAutoChestWatcher();
     startLiveWatchManager();
     startSoundWatcher();
-    const warmTimer = setTimeout(() => warmDefaultSounds(), 1500);
-    warmTimer.unref?.();
+    warmSoundsTimer = setTimeout(() => {
+        warmSoundsTimer = null;
+        warmDefaultSounds();
+    }, 1500);
+    warmSoundsTimer.unref?.();
     updateBootTimer = setTimeout(() => {
         updateBootTimer = null;
         void runUpdateCheck();
@@ -3809,8 +3884,11 @@ app.whenReady().then(async () => {
     updateCheckTimer.unref?.();
     mainSyncTimer = setInterval(() => void runMainSync(), MAIN_SYNC_INTERVAL_MS);
     mainSyncTimer.unref?.();
-    const avisosBoot = setTimeout(() => startAvisos(), 4000);
-    avisosBoot.unref?.();
+    avisosBootTimer = setTimeout(() => {
+        avisosBootTimer = null;
+        startAvisos();
+    }, 4000);
+    avisosBootTimer.unref?.();
 }).catch((err) => {
     console.error('[Nexo PokeBot] Falha ao iniciar:', err);
     isQuitting = true;

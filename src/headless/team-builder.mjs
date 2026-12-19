@@ -34,8 +34,11 @@ const DEFENSIVE_PASSIVE_IDS = new Set([
 
 function normalizeSpeciesMap(speciesById) {
     const list = [];
-    if (speciesById instanceof Map) {
-        for (const [k, v] of speciesById.entries()) {
+    const mapSrc = speciesById instanceof Map
+        ? speciesById
+        : (speciesById?.byId instanceof Map ? speciesById.byId : null);
+    if (mapSrc) {
+        for (const [k, v] of mapSrc.entries()) {
             if (v) list.push({ ...v, pokeId: Number(v.pokeId ?? k) });
         }
     } else if (speciesById && typeof speciesById === 'object') {
@@ -314,7 +317,7 @@ export function buildRecommendedPvpTeam({
     for (const h of unlockedHunts) {
         const huntLevel = Math.max(1, Number(h.nivel ?? h.level) || 1);
         const huntName = String(h.nome ?? h.name ?? h.slug);
-        for (const e of h.especies || []) {
+        for (const e of (Array.isArray(h.especies) ? h.especies : [])) {
             const pid = Number(e?.pokeId);
             if (!(pid > 0)) continue;
             if (e.nome || e.name) huntSpeciesNames.set(pid, String(e.nome ?? e.name));
@@ -337,8 +340,8 @@ export function buildRecommendedPvpTeam({
     const bestOwnedByChain = new Map();
     const ownedSpeciesIds = new Set();
     for (const pk of pokemons || []) {
-        if (!pk || pk.id == null) continue;
-        const spId = Number(pk.speciesId);
+        if (!pk || pk.id == null || pk.anunciado || pk.ehTeste) continue;
+        const spId = Number(pk.speciesId ?? pk.pokeId);
         if (!(spId > 0)) continue;
         ownedSpeciesIds.add(spId);
         const esp = byId.get(spId) || synthesizeFallbackSpecies(spId, pk.nome || pk.name, pk.tipos);

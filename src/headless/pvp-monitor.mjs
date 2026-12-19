@@ -80,7 +80,7 @@ function mean(values, fallback, priorWeight) {
  */
 export function computePvpMonitor(pvp, level = PVP_MONITOR_DEFAULT_LEVEL) {
     const cfg = PVP_MONITOR_LEVELS[normalizePvpMonitorLevel(level)];
-    const history = Array.isArray(pvp?.history) ? pvp.history : [];
+    const history = (Array.isArray(pvp?.history) ? pvp.history : []).filter((h) => h && typeof h === 'object');
     const games = history.length;
     const wins = history.filter((h) => h.won).length;
     const losses = games - wins;
@@ -102,12 +102,14 @@ export function computePvpMonitor(pvp, level = PVP_MONITOR_DEFAULT_LEVEL) {
 
     const recent = history.slice(-PVP_WINDOW);
     const recentWins = recent.filter((h) => h.won).length;
-    const recentNet = recent.reduce((a, h) => a + h.delta, 0);
+    const recentNet = recent.reduce((a, h) => a + (Number(h.delta) || 0), 0);
     const recentWinRate = recent.length > 0 ? recentWins / recent.length : null;
     const windowFloor = -cfg.windowLosses * avgLoss;
 
-    const netPr = Number(pvp?.netPr || 0);
-    const peakPr = Math.max(Number(pvp?.peakPr || 0), netPr);
+    const rawNetPr = Number(pvp?.netPr);
+    const netPr = Number.isFinite(rawNetPr) ? rawNetPr : 0;
+    const rawPeakPr = Number(pvp?.peakPr);
+    const peakPr = Math.max(Number.isFinite(rawPeakPr) ? rawPeakPr : 0, netPr);
     const drawdown = peakPr - netPr;
     const drawdownLimit = cfg.dropLosses * avgLoss;
 

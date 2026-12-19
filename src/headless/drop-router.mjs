@@ -45,26 +45,31 @@ function resolveOrbFeeRate(price, tipo = 'pokemon') {
 export function marketRulesOf(welcome) {
     const reg = welcome?.mercado || {};
     const pct = welcome?.economia?.taxaMercadoGoldPct ?? reg.taxaGoldPct;
+    const diasMin = Number.isFinite(reg.diasMin) && reg.diasMin >= 1 ? reg.diasMin : 1;
+    const diasMaxRaw = Number.isFinite(reg.diasMax) && reg.diasMax >= 1 ? reg.diasMax : 30;
     return {
-        taxaGold: Number.isFinite(pct) ? pct / 100 : TAXA_GOLD_PADRAO,
+        taxaGold: (Number.isFinite(pct) && pct >= 0 && pct < 100) ? pct / 100 : TAXA_GOLD_PADRAO,
         taxaOrb: resolveOrbFeeRate,
-        diaria: Number.isFinite(reg.taxaDiaria) ? reg.taxaDiaria : DIARIA_PADRAO,
-        diasMin: Number.isFinite(reg.diasMin) ? reg.diasMin : 1,
-        diasMax: Number.isFinite(reg.diasMax) ? reg.diasMax : 30,
-        precoMinGold: Number.isFinite(reg.precoMinGold) ? reg.precoMinGold : PRECO_MIN_GOLD,
+        diaria: (Number.isFinite(reg.taxaDiaria) && reg.taxaDiaria >= 0) ? reg.taxaDiaria : DIARIA_PADRAO,
+        diasMin,
+        diasMax: Math.max(diasMin, diasMaxRaw),
+        precoMinGold: (Number.isFinite(reg.precoMinGold) && reg.precoMinGold >= 1) ? reg.precoMinGold : PRECO_MIN_GOLD,
     };
 }
 
 /** Quanto sobra de um anúncio (gold ou orb): preço menos a taxa de venda e a diária (gold). */
-export function netOfListing(price, dias, rules, moeda = 'gold', tipo = 'pokemon') {
+export function netOfListing(price, dias, rules = marketRulesOf(null), moeda = 'gold', tipo = 'pokemon') {
+    const r = rules || marketRulesOf(null);
+    const p = Math.max(0, Number.isFinite(Number(price)) ? Number(price) : 0);
+    const d = Math.max(0, Number.isFinite(Number(dias)) ? Number(dias) : 0);
     if (moeda === 'orb') {
         if (typeof liquidoVenda === 'function') {
-            const net = Number(liquidoVenda(price, 'orb', tipo));
+            const net = Number(liquidoVenda(p, 'orb', tipo));
             if (Number.isFinite(net) && net >= 0) return net;
         }
-        return Math.floor(price * (1 - resolveOrbFeeRate(price, tipo)));
+        return Math.floor(p * (1 - resolveOrbFeeRate(p, tipo)));
     }
-    return Math.floor(price * (1 - rules.taxaGold)) - rules.diaria * dias;
+    return Math.floor(p * (1 - r.taxaGold)) - r.diaria * d;
 }
 
 function getSpecialBlockReasons(row) {
@@ -101,6 +106,7 @@ function getSpecialBlockReasons(row) {
  */
 export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
     const c = { ...DROP_DEFAULTS, ...cfg };
+    const r = rules || marketRulesOf(null);
     if (!row) return { action: 'deixar', reason: 'Sem dados.' };
     const specialReasons = getSpecialBlockReasons(row);
     if (specialReasons.some((reason) => ['shiny', 'lendario', 'p5', 'mega'].includes(reason))) {
@@ -111,12 +117,16 @@ export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
             reason: `Especial protegido (${specialReasons.join(', ')}): vai para a coleção.`,
         };
     }
+    const depot = Math.max(0, Number.isFinite(Number(row.depot)) ? Number(row.depot) : 0);
     const best = row.potential;
     // Regra 1 (sozinha basta): nota máxima. Vale a da forma final ou a de agora, quando ele já é a forma final.
-    const maxNota = Math.max(best?.nota ?? -1, row.nota ?? -1);
+    const bestNota = best?.nota != null && Number.isFinite(Number(best.nota)) ? Number(best.nota) : -1;
+    const rowNota = row.nota != null && Number.isFinite(Number(row.nota)) ? Number(row.nota) : -1;
+    const maxNota = Math.max(bestNota, rowNota);
+    const keepNotaCfg = Number.isFinite(Number(c.dropKeepNota)) ? Number(c.dropKeepNota) : AUTO_COLLECTION_NOTA_DEFAULT;
     const reachesMarket = maxNota >= AUTO_COLLECTION_NOTA_DEFAULT - 1e-9;
-    if (reachesMarket && maxNota >= Number(c.dropKeepNota) - 1e-9) {
-        const viaFinal = best?.nota != null && best.nota >= maxNota - 1e-9;
+    if (reachesMarket && maxNota >= keepNotaCfg - 1e-9) {
+        const viaFinal = bestNota >= 0 && bestNota >= maxNota - 1e-9;
         return {
             action: 'guardar',
             reason: viaFinal
@@ -127,12 +137,16 @@ export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
     // Regra 2 (independente da nota): valor da forma final.
     // A forma final vende muito mais do que ele vale hoje, mesmo pagando as pedras: guarda para treinar.
     const fm = best?.market;
-    const mult = Number(c.dropKeepFinalMult) || 0;
-    if (mult > 0 && best?.nota >= AUTO_COLLECTION_NOTA_DEFAULT - 1e-9 && fm?.currency === 'gold' && (CONFIANCA[fm.confidence] ?? 0) >= (CONFIANCA[c.dropMinConfidence] ?? 1)) {
-        const hoje = Math.max(1, Number(row.nowValue) || row.depot || 1);
-        const ganho = fm.price - (best.stoneCost || 0);
+    const mult = Number.isFinite(Number(c.dropKeepFinalMult)) ? Number(c.dropKeepFinalMult) : 0;
+    if (mult > 0 && bestNota >= AUTO_COLLECTION_NOTA_DEFAULT - 1e-9 && fm?.currency === 'gold'
+        && Number.isFinite(Number(fm.price)) && Number(fm.price) > 0
+        && (CONFIANCA[fm.confidence] ?? 0) >= (CONFIANCA[c.dropMinConfidence] ?? 1)) {
+        const nowValRaw = Number(row.nowValue);
+        const hoje = Math.max(1, (Number.isFinite(nowValRaw) && nowValRaw > 0 ? nowValRaw : depot) || 1);
+        const stoneCost = Number.isFinite(Number(best.stoneCost)) ? Number(best.stoneCost) : 0;
+        const ganho = Number(fm.price) - stoneCost;
         if (ganho >= hoje * mult) {
-            const pedraTxt = best.stoneCost ? ` (já tirando ~${fmt(best.stoneCost)} de pedras)` : '';
+            const pedraTxt = stoneCost ? ` (já tirando ~${fmt(stoneCost)} de pedras)` : '';
             return {
                 action: 'guardar',
                 reason: `Evoluído até ${best.name} (Nv ${fmt(best.level)}) vende ~${fmt(fm.price)} gold${pedraTxt}; hoje vale ~${fmt(hoje)}.`,
@@ -141,34 +155,40 @@ export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
     }
     const est = row.market;
     if (c.dropSellMarket && row.eligible && est?.currency === 'gold'
+        && Number.isFinite(Number(est.price)) && Number(est.price) > 0
         && (CONFIANCA[est.confidence] ?? 0) >= (CONFIANCA[c.dropMinConfidence] ?? 1)) {
-        const dias = Math.max(rules.diasMin, Math.min(rules.diasMax, Math.round(Number(c.dropListDays) || 1)));
-        const price = Math.max(rules.precoMinGold, Math.round(est.price * (Number(c.dropPricePct) || 100) / 100));
-        const net = netOfListing(price, dias, rules, 'gold');
-        const alvo = Math.round(row.depot * (1 + (Number(c.dropMinProfitPct) || 0) / 100));
+        const daysRaw = Number(c.dropListDays);
+        const dias = Math.max(r.diasMin, Math.min(r.diasMax, Math.round(Number.isFinite(daysRaw) && daysRaw > 0 ? daysRaw : 1)));
+        const pricePctRaw = Number(c.dropPricePct);
+        const pricePct = Number.isFinite(pricePctRaw) && pricePctRaw > 0 ? pricePctRaw : 100;
+        const price = Math.max(r.precoMinGold, Math.round(Number(est.price) * pricePct / 100));
+        const net = netOfListing(price, dias, r, 'gold');
+        const minProfitRaw = Number(c.dropMinProfitPct);
+        const minProfitPct = Number.isFinite(minProfitRaw) && minProfitRaw >= 0 ? minProfitRaw : 0;
+        const alvo = Math.round(depot * (1 + minProfitPct / 100));
         if (net >= alvo) {
             return {
                 action: 'anunciar', price, dias, net,
-                reason: `Vendas parecidas saem por ~${fmt(est.price)} gold. Anúncio a ${fmt(price)} por ${dias} dia(s) deixa ~${fmt(net)} limpo; depot paga ${fmt(row.depot)}.`,
+                reason: `Vendas parecidas saem por ~${fmt(est.price)} gold. Anúncio a ${fmt(price)} por ${dias} dia(s) deixa ~${fmt(net)} limpo; depot paga ${fmt(depot)}.`,
             };
         }
     }
     if (specialReasons.length) return { action: 'deixar', protectedSpecial: true, reason: 'Pokémon protegido permanece no Depot.' };
     if (c.dropRest === 'vender') {
-        return { action: 'vender', reason: `Nada melhor que o depot: vende por ${fmt(row.depot)} gold.` };
+        return { action: 'vender', reason: `Nada melhor que o depot: vende por ${fmt(depot)} gold.` };
     }
     if (c.dropRest === 'sacrifice' || c.dropRest === 'sacrificar') {
-        return { action: 'sacrifice', reason: `Segue para sacrifício (depot pagaria ${fmt(row.depot)} gold).` };
+        return { action: 'sacrifice', reason: `Segue para sacrifício (depot pagaria ${fmt(depot)} gold).` };
     }
     if (c.dropRest === 'oferenda') {
         if (maxNota < 0 || maxNota >= AUTO_COLLECTION_NOTA_DEFAULT) {
             return { action: 'deixar', reason: 'Oferenda automática exige nota conhecida abaixo de 3,5.' };
         }
-        return { action: 'oferenda', reason: `Aguarda lote 5/5 para oferenda (depot pagaria ${fmt(row.depot)} gold).` };
+        return { action: 'oferenda', reason: `Aguarda lote 5/5 para oferenda (depot pagaria ${fmt(depot)} gold).` };
     }
     const reason = maxNota < 0 ? 'Ainda não há nota suficiente para avaliar a captura.'
         : !reachesMarket ? 'A nota atual e a evolução normal ficam abaixo de 3,5.'
-        : `Não atingiu o critério configurado para a Coleção e não há anúncio mais vantajoso (Depósito: ${fmt(row.depot)} gold).`;
+        : `Não atingiu o critério configurado para a Coleção e não há anúncio mais vantajoso (Depósito: ${fmt(depot)} gold).`;
     return { action: 'deixar', reason };
 }
 
@@ -178,6 +198,7 @@ export function isDropOfferingCandidate({ pokemon, nota }, maxNota = AUTO_COLLEC
 }
 
 export function buildDropOffering(candidates, maxNota = AUTO_COLLECTION_NOTA_DEFAULT) {
+    if (!Array.isArray(candidates) || candidates.length === 0) return null;
     const ordered = candidates
         .filter((candidate) => isDropOfferingCandidate(candidate, maxNota))
         .sort((a, b) => a.nota - b.nota)

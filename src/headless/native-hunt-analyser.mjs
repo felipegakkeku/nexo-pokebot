@@ -343,15 +343,16 @@ function resolveBikeSpeed(bikeRarity) {
  * @returns {number} Kills por hora estimados.
  */
 export function killsPorHora(hunt, { bikeSpeed = 0, preySpawnExtra = 0 } = {}) {
-    const pontos = (hunt?.especies ?? []).reduce((s, e) => s + (Number(e?.pontos) || 0), 0) || 1;
-    const extra = Math.max(0, Number(preySpawnExtra) || 0);
+    const rawPontos = (hunt?.especies ?? []).reduce((s, e) => s + Math.max(0, Number.isFinite(Number(e?.pontos)) ? Number(e.pontos) : 0), 0);
+    const pontos = rawPontos > 0 ? rawPontos : 1;
+    const extra = Math.max(0, Number.isFinite(Number(preySpawnExtra)) ? Number(preySpawnExtra) : 0);
     const porOnda = Math.min(MAX_MOBS, pontos) + extra;
-    const speedRaw = Math.max(0, Number(bikeSpeed) || 0);
+    const speedRaw = Math.max(0, Number.isFinite(Number(bikeSpeed)) ? Number(bikeSpeed) : 0);
     const speedFrac = speedRaw > 10 ? speedRaw / 100 : speedRaw;
     const deslocMs = MS_DESLOC_MS / (1 + speedFrac);
     const msPorKill = CD_GOLPE_MS + deslocMs + CD_MOVIMENTO_MEDIO_MS;
     const segPorOnda = (porOnda * msPorKill + MS_ONDA) / 1000;
-    return (porOnda / segPorOnda) * 3600;
+    return segPorOnda > 0 ? (porOnda / segPorOnda) * 3600 : 0;
 }
 
 function getSpecies(speciesById, pokeId) {
@@ -457,13 +458,17 @@ function computeXpAndLootMultipliers(trainer, nowMs) {
     let multTr = 1;
 
     if (b && Array.isArray(b.partes)) {
+        const posMult = (v) => {
+            const n = Number(v);
+            return Number.isFinite(n) && n > 0 ? n : 1;
+        };
         const active = b.partes.filter((x) => !(Number(x?.ate) > 0) || Number(x.ate) > nowMs);
-        const basePk = active.reduce((acc, x) => acc * (Number(x?.pk) || 1), 1);
-        const baseTr = active.reduce((acc, x) => acc * (Number(x?.tr) || 1), 1);
-        const allPk = b.partes.reduce((acc, x) => acc * (Number(x?.pk) || 1), 1);
-        const allTr = b.partes.reduce((acc, x) => acc * (Number(x?.tr) || 1), 1);
-        const extraPk = Number(b.pk) > 0 ? Number(b.pk) / allPk : 1;
-        const extraTr = Number(b.tr) > 0 ? Number(b.tr) / allTr : 1;
+        const basePk = active.reduce((acc, x) => acc * posMult(x?.pk), 1);
+        const baseTr = active.reduce((acc, x) => acc * posMult(x?.tr), 1);
+        const allPk = b.partes.reduce((acc, x) => acc * posMult(x?.pk), 1);
+        const allTr = b.partes.reduce((acc, x) => acc * posMult(x?.tr), 1);
+        const extraPk = Number.isFinite(Number(b.pk)) && Number(b.pk) > 0 && allPk > 0 ? Number(b.pk) / allPk : 1;
+        const extraTr = Number.isFinite(Number(b.tr)) && Number(b.tr) > 0 && allTr > 0 ? Number(b.tr) / allTr : 1;
         multPk = basePk * (Math.abs(extraPk - 1) < 1e-4 ? 1 : extraPk);
         multTr = baseTr * (Math.abs(extraTr - 1) < 1e-4 ? 1 : extraTr);
     } else if (b && (Number(b.pk) > 0 || Number(b.tr) > 0)) {
@@ -526,7 +531,10 @@ function computeXpAndLootMultipliers(trainer, nowMs) {
 
 function estimateUnsafe(huntLevel, especiesHunt, activePokemon, typeChart, tipoDia) {
     if (!activePokemon?.stats || !especiesHunt.length) return false;
-    const hpPk = Number(activePokemon.maxHp) || Math.max(24, Math.round((Number(activePokemon.stats.hp) || 0) * 12));
+    const rawMaxHp = Number(activePokemon.maxHp);
+    const hpPk = (Number.isFinite(rawMaxHp) && rawMaxHp > 0)
+        ? rawMaxHp
+        : Math.max(24, Math.round((Number(activePokemon.stats.hp) || 0) * 12));
     if (!(hpPk > 0)) return false;
 
     const pkTipos = activePokemon.tipos?.length ? activePokemon.tipos : [];
@@ -657,15 +665,16 @@ function estimateKillsPerHourWithTtk(hunt, { bikeSpeed = 0, preySpawnExtra = 0, 
     if (combatMs == null || !Number.isFinite(combatMs)) {
         return killsPorHora(hunt, { bikeSpeed, preySpawnExtra });
     }
-    const pontos = (hunt?.especies ?? []).reduce((s, e) => s + (Number(e?.pontos) || 0), 0) || 1;
-    const extra = Math.max(0, Number(preySpawnExtra) || 0);
+    const rawPontos = (hunt?.especies ?? []).reduce((s, e) => s + Math.max(0, Number.isFinite(Number(e?.pontos)) ? Number(e.pontos) : 0), 0);
+    const pontos = rawPontos > 0 ? rawPontos : 1;
+    const extra = Math.max(0, Number.isFinite(Number(preySpawnExtra)) ? Number(preySpawnExtra) : 0);
     const porOnda = Math.min(MAX_MOBS, pontos) + extra;
-    const speedRaw = Math.max(0, Number(bikeSpeed) || 0);
+    const speedRaw = Math.max(0, Number.isFinite(Number(bikeSpeed)) ? Number(bikeSpeed) : 0);
     const speedFrac = speedRaw > 10 ? speedRaw / 100 : speedRaw;
     const deslocMs = MS_DESLOC_MS / (1 + speedFrac);
-    const msPorKill = deslocMs + combatMs;
+    const msPorKill = deslocMs + Math.max(0, combatMs);
     const segPorOnda = (porOnda * msPorKill + MS_ONDA) / 1000;
-    return (porOnda / segPorOnda) * 3600;
+    return segPorOnda > 0 ? (porOnda / segPorOnda) * 3600 : 0;
 }
 
 /**
@@ -707,20 +716,28 @@ export function analyzeNativeHunts({
         ? trainer.automation.ballIds.find((id) => Number(trainer.balls?.[id]) > 0)
         : null;
 
+    const safeCaptureCfg = captureConfig && typeof captureConfig === 'object' ? captureConfig : {};
     const items = [];
     for (const h of huntList) {
         if (!h || !h.slug) continue;
-        const level = Math.max(1, Number(h.nivel ?? h.level) || 1);
-        const especiesHunt = (h.especies ?? []).map((e) => ({
-            pokeId: Number(e.pokeId),
-            pontos: Number(e.pontos) || 0,
-            esp: getSpecies(speciesById, e.pokeId),
-        })).filter((e) => e.pontos > 0);
+        const rawLevel = Number(h.nivel ?? h.level);
+        const level = Math.max(1, Number.isFinite(rawLevel) ? rawLevel : 1);
+        const especiesHunt = (h.especies ?? []).map((e) => {
+            const p = Number(e?.pontos);
+            return {
+                pokeId: Number(e?.pokeId),
+                pontos: Number.isFinite(p) && p > 0 ? p : 0,
+                esp: getSpecies(speciesById, e?.pokeId),
+            };
+        }).filter((e) => e.pontos > 0);
         const totalPontos = especiesHunt.reduce((s, e) => s + e.pontos, 0) || 1;
 
         const extraForHunt = typeof preySpawnExtra === 'object' && preySpawnExtra !== null
-            ? especiesHunt.reduce((acc, e) => acc + (Number(preySpawnExtra[e.pokeId]) || 0), 0)
-            : (Number(preySpawnExtra) || 0);
+            ? especiesHunt.reduce((acc, e) => {
+                const ex = Number(preySpawnExtra[e.pokeId]);
+                return acc + (Number.isFinite(ex) && ex > 0 ? ex : 0);
+            }, 0)
+            : (Number.isFinite(Number(preySpawnExtra)) && Number(preySpawnExtra) > 0 ? Number(preySpawnExtra) : 0);
 
         const isOutland = h.area === 'outland';
         const combatMs = estimateCombatMsPerKill({
@@ -738,9 +755,9 @@ export function analyzeNativeHunts({
         let ballId = null;
         if (!isOutland) {
             if (nativeBallId != null) ballId = nativeBallId;
-            else if (captureConfig.caidosEnabled !== false) {
+            else if (safeCaptureCfg.caidosEnabled !== false) {
                 ballId = trainer?.balls
-                    ? pickHeadlessBallForCorpse({ level }, trainer.balls, captureConfig, trainer.gold, ballPrices)
+                    ? pickHeadlessBallForCorpse({ level }, trainer.balls, safeCaptureCfg, trainer.gold, ballPrices)
                     : BALL_IDS.POKE;
             }
         }
@@ -783,7 +800,8 @@ export function analyzeNativeHunts({
         const eggStep = isOutland ? 0 : degrauFragmentoOvoShiny(level);
         const eggChance = chanceFragmentoOvoShiny(h);
         const nextEggStep = isOutland ? null : proximoDegrauOvoShiny(level);
-        const fragH = Number((killsH * eggChance).toFixed(4));
+        const fragRaw = killsH * eggChance;
+        const fragH = Number.isFinite(fragRaw) ? Number(fragRaw.toFixed(4)) : 0;
         const hoursPerEgg = fragH > 0 ? Number((10 / fragH).toFixed(2)) : null;
         const unsafe = estimateUnsafe(level, especiesHunt, activePokemon, typeChart, tipoDia);
 

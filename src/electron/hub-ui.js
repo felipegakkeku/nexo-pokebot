@@ -1368,6 +1368,7 @@
         const up = () => {
             window.removeEventListener('pointermove', move);
             window.removeEventListener('pointerup', up);
+            window.removeEventListener('pointercancel', up);
             document.body.classList.remove('hud-dragging');
             hud.classList.remove('dragging');
             LS.set('nexo.hudXY', hudXY);
@@ -1375,6 +1376,7 @@
         };
         window.addEventListener('pointermove', move);
         window.addEventListener('pointerup', up);
+        window.addEventListener('pointercancel', up);
     }
     function setHudPos(pos) {
         hudPos = ['top', 'bottom', 'free', 'off'].includes(pos) ? pos : 'top';
@@ -1392,6 +1394,7 @@
     }
     function slotToast(acc, { kind, category, title, text, card, onClick, actionLabel }) {
         const slot = $(`wv-slot-${acc}`);
+        if (!slot) return;
         let stack = slot.querySelector('.slot-toasts');
         if (!stack) {
             stack = document.createElement('div');
@@ -2125,10 +2128,12 @@
             const up = () => {
                 grip.removeEventListener('pointermove', move);
                 grip.removeEventListener('pointerup', up);
+                grip.removeEventListener('pointercancel', up);
                 LS.set('nexo.dockShiniesH', dockShiniesH);
             };
             grip.addEventListener('pointermove', move);
             grip.addEventListener('pointerup', up);
+            grip.addEventListener('pointercancel', up);
         });
         grip.addEventListener('dblclick', () => {
             dockShiniesH = 0;
@@ -2217,12 +2222,14 @@
             const up = () => {
                 g.removeEventListener('pointermove', move);
                 g.removeEventListener('pointerup', up);
+                g.removeEventListener('pointercancel', up);
                 document.body.classList.remove('is-resizing');
                 LS.set('nexo.activityDockW', dockWidth);
                 if (viewMode === 'grid') applyGridLayout();
             };
             g.addEventListener('pointermove', move);
             g.addEventListener('pointerup', up);
+            g.addEventListener('pointercancel', up);
         });
     }
     function setActivityPinned(on) {
@@ -2362,11 +2369,13 @@
             const up = () => {
                 gut.removeEventListener('pointermove', move);
                 gut.removeEventListener('pointerup', up);
+                gut.removeEventListener('pointercancel', up);
                 document.body.classList.remove('is-resizing');
                 saveDock();
             };
             gut.addEventListener('pointermove', move);
             gut.addEventListener('pointerup', up);
+            gut.addEventListener('pointercancel', up);
         });
     }
     function setColPanel(i, p) {
@@ -2579,8 +2588,8 @@
         }
         state.undo = null;
         state.base = { ...state.base, ...undo.config };
-        if (state.draft) void flushSave(acc);
         setSaveState(IC('undo') + ' Alteração desfeita', 'ok', acc);
+        if (state.draft) void flushSave(acc);
     }
 
     let copySource = null;
@@ -3124,7 +3133,7 @@
           <header class="ov-head"><h2>${IC('moon')}Enquanto você estava fora</h2><span class="ov-sub">${dur}</span>
             <button type="button" class="icon-btn" data-ov-close aria-label="Fechar">${IC('x')}</button></header>
           ${rows.length ? `<table class="away-table"><thead><tr><th>Conta</th><th>XP</th><th>Lucro</th><th>Abates</th><th>Capturas</th></tr></thead><tbody>${rows.join('')}</tbody></table>` : ''}
-          ${highlights.length ? `<ul class="away-list">${highlights.slice(0, 12).map((h) => `<li class="${h.cls}">${IC(h.icon)}${h.html}<time>${relTime(h.ts)}</time></li>`).join('')}</ul>` : '<p class="hint-text">Nenhum evento especial no período.</p>'}
+          ${highlights.length ? `<ul class="away-list">${highlights.slice(0, 12).map((h) => `<li class="${esc(h.cls)}">${IC(h.icon)}${h.html}<time>${relTime(h.ts)}</time></li>`).join('')}</ul>` : '<p class="hint-text">Nenhum evento especial no período.</p>'}
           <div class="away-cats" role="group" aria-label="O que destacar no resumo"><span>Destacar:</span>${AWAY_CATS.map(([k, label]) => `<label class="pill-chk"><input type="checkbox" data-away-cat="${k}"${cats[k] ? ' checked' : ''} /> ${label}</label>`).join('')}</div>
           <footer class="ov-foot"><button type="button" class="btn primary" data-ov-close>Beleza</button></footer>`);
         $('hubOverlay')?.querySelectorAll('[data-away-cat]').forEach((chk) => chk.addEventListener('change', () => {
@@ -5274,9 +5283,11 @@
         bellFeed = bellFeed.filter((r) => Number(r?.acc) !== num);
         if (bellFeed.length !== prevBellLen) saveBellFeed();
         renderBell();
+        if (num === activeAccount) lastHeroSig = '';
         const stage = $(`stageLive-${num}`);
         if (stage) {
             delete stage.dataset.sparkSig;
+            delete stage.dataset.stageSig;
             delete stage.dataset.sig;
             const ul = stage.querySelector('.sl-events');
             if (ul) delete ul.dataset.sig;
@@ -5694,7 +5705,14 @@
             syncCopySubmitState();
         });
         $('accountTabs')?.addEventListener('pointerdown', () => void flushSave(), true);
-        window.addEventListener('beforeunload', () => { for (const acc of ACCOUNTS) void flushSave(acc); });
+        window.addEventListener('beforeunload', () => {
+            if (saveFeedTimer) {
+                clearTimeout(saveFeedTimer);
+                saveFeedTimer = null;
+                LS.set(BELL_FEED_KEY, limitedBellFeed(60));
+            }
+            for (const acc of ACCOUNTS) void flushSave(acc);
+        });
 
         // ausência
         document.addEventListener('visibilitychange', () => {
