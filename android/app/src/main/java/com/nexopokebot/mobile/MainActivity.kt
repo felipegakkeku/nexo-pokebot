@@ -28,6 +28,8 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import org.json.JSONObject
+import java.io.File
 
 class MainActivity : AppCompatActivity() {
 
@@ -273,6 +275,24 @@ class MainActivity : AppCompatActivity() {
         webView.loadUrl(finalUrl)
     }
 
+    private fun loadLocalHub() {
+        webView.loadUrl(DEFAULT_LOCAL_HUB)
+    }
+
+    private fun probeLocalDaemon(): Boolean {
+        return try {
+            java.net.Socket().use { s ->
+                s.connect(
+                    java.net.InetSocketAddress(NexoFarmService.NODE_HOST, NexoFarmService.NODE_PORT),
+                    400
+                )
+                true
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun escapeHtml(raw: String): String = raw
         .replace("&", "&amp;")
         .replace("<", "&lt;")
@@ -340,6 +360,13 @@ class MainActivity : AppCompatActivity() {
             </html>
         """.trimIndent()
         webView.loadDataWithBaseURL("https://nexo.local/", html, "text/html", "UTF-8", null)
+        if (origin != DEFAULT_LOCAL_HUB.trimEnd('/') && NexoFarmService.hasPackagedRuntime(this)) {
+            Thread {
+                if (probeLocalDaemon()) {
+                    runOnUiThread { if (!isDestroyed && !isFinishing) loadLocalHub() }
+                }
+            }.start()
+        }
     }
 
     private fun loadOfflinePage(origin: String) {
@@ -379,6 +406,13 @@ class MainActivity : AppCompatActivity() {
             </html>
         """.trimIndent()
         webView.loadDataWithBaseURL("https://nexo.local/", html, "text/html", "UTF-8", null)
+        if (origin != DEFAULT_LOCAL_HUB.trimEnd('/') && NexoFarmService.hasPackagedRuntime(this)) {
+            Thread {
+                if (probeLocalDaemon()) {
+                    runOnUiThread { if (!isDestroyed && !isFinishing) loadLocalHub() }
+                }
+            }.start()
+        }
     }
 
     private fun ensurePushServiceIfConfigured() {
@@ -478,6 +512,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun startLocalFarm() {
+            if (!NexoFarmService.hasPackagedRuntime(this@MainActivity)) return
             val intent = Intent(this@MainActivity, NexoFarmService::class.java)
             ContextCompat.startForegroundService(this@MainActivity, intent)
         }
@@ -485,6 +520,38 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun stopLocalFarm() {
             stopService(Intent(this@MainActivity, NexoFarmService::class.java))
+        }
+
+        /** Probes the loopback daemon (separate :node process). Safe on the JS binder thread. */
+        @JavascriptInterface
+        fun isLocalFarmRunning(): Boolean = probeLocalDaemon()
+
+        @JavascriptInterface
+        fun openLocalHub() {
+            runOnUiThread { if (!isDestroyed && !isFinishing) loadLocalHub() }
+        }
+
+        @JavascriptInterface
+        fun saveHandoffForLocalFarm(payloadJson: String): Boolean {
+            return try {
+                val obj = JSONObject(payloadJson)
+                val bundle = obj.optJSONObject("bundle") ?: return false
+                val dataDir = File(filesDir, "nexo-data").apply { mkdirs() }
+                File(dataDir, ".pokebot-pending-handoff.json").writeText(bundle.toString(), Charsets.UTF_8)
+                val rawUrl = obj.optString("url", "")
+                val cleanUrl = isValidHttpUrl(rawUrl)
+                val token = obj.optString("token", "").trim()
+                if (cleanUrl != null && token.isNotEmpty()) {
+                    val peerObj = JSONObject()
+                    peerObj.put("url", cleanUrl)
+                    peerObj.put("token", token)
+                    peerObj.put("pairedAt", System.currentTimeMillis())
+                    File(dataDir, ".pokebot-mobile-peer.json").writeText(peerObj.toString(), Charsets.UTF_8)
+                }
+                true
+            } catch (_: Exception) {
+                false
+            }
         }
 
         @JavascriptInterface
@@ -504,8 +571,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun hasLocalRuntime(): Boolean {
-            val runtimeDir = java.io.File(filesDir, "runtime")
-            return java.io.File(runtimeDir, "node").exists() && java.io.File(runtimeDir, "mobile-daemon.mjs").exists()
+            return NexoFarmService.hasPackagedRuntime(this@MainActivity)
         }
 
         @JavascriptInterface

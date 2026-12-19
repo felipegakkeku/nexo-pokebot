@@ -12,7 +12,7 @@ import { createRemotePushTopic } from './mobile-push.mjs';
 import { renderQrSvg } from './qr-svg.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = resolve(HERE, '..', '..');
+const REPO_ROOT = process.env.NEXO_APP_ROOT ? resolve(process.env.NEXO_APP_ROOT) : resolve(HERE, '..', '..');
 const MOBILE_HUB_HTML_PATH = join(HERE, 'mobile-hub.html');
 const FARM_PRESETS_PATH = join(HERE, 'farm-presets.js');
 const ICON_PNG_PATH = join(REPO_ROOT, 'assets', 'nexo-pokebot-icon.png');

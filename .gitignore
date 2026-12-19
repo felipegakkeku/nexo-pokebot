@@ -13,3 +13,8 @@ node_modules/
 /dist/*.ico
 /release/
 /local-plugins/
+
+# nodejs-mobile prebuilt (baixado pelo CI / dev)
+android/app/libnode/
+
+/android/app/src/main/assets/nodejs-project/

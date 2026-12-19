@@ -4,6 +4,13 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.48
+
+- App Android com motor de farm embutido (`nodejs-mobile` v18.20.4 arm64-v8a em processo dedicado `:node`), eliminando a necessidade de Termux ou runtime externo.
+- Polyfill nativo RFC6455 de `WebSocket` (`src/headless/ws-polyfill.mjs`) com suporte a headers `Origin`/`User-Agent`, fragmentação e ping/pong para compatibilidade total com Node 18.
+- Botão **Assumir no celular** funcionando em 1 clique: exporta sessões/configs do Hub do PC, grava handoff local, inicia o `NexoFarmService` e abre o Hub local em `127.0.0.1:17899`, com devolução para o PC via **Devolver farm para o PC**.
+- Empacotamento automatizado via `npm run build:mobile-node` e workflows do GitHub Actions (`android-apk.yml` e `release.yml`).
+
 ## 1.0.47
 
 - Treinador Automático e Auto-Coleção: `evaluateTrainerTeamRotation` passa a puxar e acompanhar Pokémon da Coleção com `trainerAutoCollection: true` (incluindo `speciesCatalog` para `trainerAutoMinNota` e ordenação por nota), `evaluateTrainerAutoEvolve` evolui Pokémon da Auto-Coleção em Casa/Exp. Share, corrigido o conflito com `trainerTeamPullCollection`/`trainerAutoSkip`, destravada a liberação de Casas e Exp. Share ao pular ou atingir a meta, corrigida a invalidação do cache `xpTrainerPlan` no HUD e evitado o vazamento de `trainerTeamSwapPending`.

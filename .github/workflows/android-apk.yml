@@ -5,6 +5,8 @@ on:
   push:
     paths:
       - 'android/**'
+      - 'src/headless/**'
+      - 'scripts/build-mobile-node.mjs'
       - '.github/workflows/android-apk.yml'
 
 jobs:
@@ -26,6 +28,39 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Cache nodejs-mobile libnode
+        id: libnode-cache
+        uses: actions/cache@v4
+        with:
+          path: android/app/libnode
+          key: libnode-v18.20.4-arm64-v8a
+
+      - name: Baixar nodejs-mobile v18.20.4
+        if: steps.libnode-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          curl -fsSL -o nodejs-mobile.zip https://github.com/nodejs-mobile/nodejs-mobile/releases/download/v18.20.4/nodejs-mobile-v18.20.4-android.zip
+          echo "bd7321eaa1a7602fbe0bb87302df2d79d87835cf4363fbdd17c350dbb485c2af  nodejs-mobile.zip" | sha256sum -c -
+          mkdir -p android/app/libnode
+          unzip -q nodejs-mobile.zip 'bin/arm64-v8a/*' 'include/*' -d android/app/libnode
+          rm nodejs-mobile.zip
+
+      - name: Instalar NDK e CMake
+        run: |
+          set -euo pipefail
+          SDKM="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "ndk;26.1.10909125" "cmake;3.22.1"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Gerar projeto Node do APK
+        run: |
+          npm ci
+          npm run build:mobile-node
       - name: Build Debug APK
         working-directory: android
         run: gradle assembleDebug --max-workers=2 --no-daemon

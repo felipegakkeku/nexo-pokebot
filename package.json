@@ -1,6 +1,6 @@
 {
   "name": "nexo-pokebot",
-  "version": "1.0.47",
+  "version": "1.0.48",
   "license": "AGPL-3.0-only",
   "author": {
     "name": "Felipe (gake)",
@@ -45,6 +45,7 @@
     "hub": "node src/desktop/launch-hub.mjs",
     "eco": "node src/headless/multi-daemon.mjs",
     "mobile": "node src/headless/mobile-daemon.mjs",
+    "build:mobile-node": "node scripts/build-mobile-node.mjs",
     "brand:runtime": "node src/desktop/brand-runtime.mjs",
     "build:exe": "node src/desktop/build-exe.mjs",
     "package:friend": "node src/desktop/build-friend-zip.mjs",

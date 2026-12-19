@@ -1,6 +1,8 @@
 package com.nexopokebot.mobile
 
 import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
@@ -8,25 +10,43 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.util.Log
 import androidx.core.app.NotificationCompat
-import java.io.BufferedReader
 import java.io.File
-import java.io.InputStreamReader
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
+/**
+ * Runs the farm daemon (nodejs-mobile) inside the APK. Declared with android:process=":node":
+ * node::Start can run only once per process, so stopping = killing this process.
+ * No state is shared with MainActivity (different process); the UI probes http://127.0.0.1:17899/.
+ */
 class NexoFarmService : Service() {
 
     companion object {
+        private const val TAG = "NexoFarmService"
         private const val FARM_NOTIFICATION_ID = 2002
+        const val NODE_HOST = "127.0.0.1"
+        const val NODE_PORT = 17899
+        private const val PROJECT_DIR = "nodejs-project"
+        private const val MARKER_FILE = ".nexo-assets-version"
+
+        /** True when the glue/runtime native libs were packaged in the APK (no loading, safe in any process). */
+        fun hasPackagedRuntime(context: android.content.Context): Boolean {
+            val libDir = File(context.applicationInfo.nativeLibraryDir)
+            if (!File(libDir, "libnode.so").exists() || !File(libDir, "libnexonode.so").exists()) return false
+            return try {
+                context.assets.list(PROJECT_DIR)?.contains("main.mjs") == true
+            } catch (_: Exception) {
+                false
+            }
+        }
     }
 
-    private val running = AtomicBoolean(false)
+    private val started = AtomicBoolean(false)
     private var wakeLock: PowerManager.WakeLock? = null
-    private var daemonProcess: Process? = null
-    private var workerThread: Thread? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        ensureChannel()
         val notification = buildNotification("Farm autonomo ativo em segundo plano")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
@@ -40,35 +60,33 @@ class NexoFarmService : Service() {
 
         acquireWakeLock()
 
-        if (running.compareAndSet(false, true)) {
-            workerThread = Thread(::runLocalDaemon, "NexoFarmDaemon").apply { start() }
+        // Idempotent: node can only be started once in this process.
+        if (started.compareAndSet(false, true)) {
+            Thread(null, { runNode() }, "NexoNode", 4L * 1024 * 1024).start()
         }
         return START_STICKY
     }
 
     override fun onDestroy() {
-        running.set(false)
-        val proc = daemonProcess
-        daemonProcess = null
-        if (proc != null) {
-            Thread({
-                try {
-                    proc.destroy()
-                    if (!proc.waitFor(1500L, TimeUnit.MILLISECONDS) && proc.isAlive) {
-                        proc.destroyForcibly()
-                    }
-                } catch (_: Exception) {
-                    // Ignore process cleanup error
-                }
-            }, "NexoFarmStop").start()
-        }
-        workerThread?.interrupt()
-        workerThread = null
         releaseWakeLock()
         super.onDestroy()
+        // Fresh process on the next start (node::Start is single-shot).
+        android.os.Process.killProcess(android.os.Process.myPid())
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun ensureChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        manager.createNotificationChannel(
+            NotificationChannel(
+                MainActivity.CHANNEL_FARM_SERVICE,
+                getString(R.string.farm_service_channel_name),
+                NotificationManager.IMPORTANCE_LOW
+            )
+        )
+    }
 
     @Synchronized
     private fun acquireWakeLock() {
@@ -95,57 +113,68 @@ class NexoFarmService : Service() {
         wakeLock = null
     }
 
-    private fun runLocalDaemon() {
-        val runtimeDir = File(filesDir, "runtime")
-        val nodeBin = File(runtimeDir, "node")
-        val daemonScript = File(runtimeDir, "mobile-daemon.mjs")
-
-        if (!nodeBin.exists() || !daemonScript.exists()) {
-            running.set(false)
-            releaseWakeLock()
+    private fun runNode() {
+        try {
+            val projectDir = prepareProject()
+            val dataDir = File(filesDir, "nexo-data").apply { mkdirs() }
+            val tmpDir = File(cacheDir, "node-tmp").apply { mkdirs() }
+            val envVars = arrayOf(
+                "HOME=${filesDir.absolutePath}",
+                "TMPDIR=${tmpDir.absolutePath}",
+                "NEXO_DATA_DIR=${dataDir.absolutePath}",
+                "NEXO_MOBILE_HOST=$NODE_HOST",
+                "NEXO_MOBILE_PORT=$NODE_PORT"
+            )
+            val args = arrayOf("node", File(projectDir, "main.mjs").absolutePath)
+            val code = NodeBridge.startNodeWithArguments(args, null, envVars)
+            Log.i(TAG, "node exited with code $code")
+        } catch (t: Throwable) {
+            Log.e(TAG, "node failed to start", t)
+        } finally {
             stopSelf()
+        }
+    }
+
+    /** Copies assets/nodejs-project into filesDir when absent or when the installed build changed. */
+    private fun prepareProject(): File {
+        val target = File(filesDir, PROJECT_DIR)
+        val marker = File(target, MARKER_FILE)
+        val version = currentBuildStamp()
+        val upToDate = marker.exists() && marker.readText().trim() == version &&
+            File(target, "main.mjs").exists()
+        if (!upToDate) {
+            target.deleteRecursively()
+            target.mkdirs()
+            copyAssetDir(PROJECT_DIR, target)
+            marker.writeText(version)
+        }
+        return target
+    }
+
+    @Suppress("DEPRECATION")
+    private fun currentBuildStamp(): String {
+        return try {
+            val info = packageManager.getPackageInfo(packageName, 0)
+            val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else info.versionCode.toLong()
+            "$code-${info.versionName}-${info.lastUpdateTime}"
+        } catch (_: Exception) {
+            "unknown"
+        }
+    }
+
+    private fun copyAssetDir(assetPath: String, dest: File) {
+        val children = assets.list(assetPath) ?: emptyArray()
+        if (children.isEmpty()) {
+            // plain file
+            dest.parentFile?.mkdirs()
+            assets.open(assetPath).use { input ->
+                dest.outputStream().use { out -> input.copyTo(out) }
+            }
             return
         }
-
-        var drainThread: Thread? = null
-        try {
-            if (!nodeBin.canExecute()) {
-                nodeBin.setExecutable(true)
-            }
-            val process = ProcessBuilder(
-                nodeBin.absolutePath,
-                daemonScript.absolutePath,
-                "--pull-on-boot"
-            )
-                .directory(runtimeDir)
-                .redirectErrorStream(true)
-                .start()
-            daemonProcess = process
-            drainThread = Thread({
-                try {
-                    BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
-                        while (reader.readLine() != null) {
-                            // Drain stdout/stderr to avoid pipe buffer deadlock
-                        }
-                    }
-                } catch (_: Exception) {
-                    // Stream closed on process exit
-                }
-            }, "NexoFarmDrain").apply {
-                isDaemon = true
-                start()
-            }
-            process.waitFor()
-        } catch (_: InterruptedException) {
-            daemonProcess?.destroy()
-        } catch (_: Exception) {
-            // Daemon exited or failed to start
-        } finally {
-            drainThread?.interrupt()
-            daemonProcess = null
-            running.set(false)
-            releaseWakeLock()
-            stopSelf()
+        dest.mkdirs()
+        for (name in children) {
+            copyAssetDir("$assetPath/$name", File(dest, name))
         }
     }
 

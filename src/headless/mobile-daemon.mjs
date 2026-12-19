@@ -2,12 +2,15 @@
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Daemon Mobile (Android/Termux e PWA): roda as 4 contas em 1 processo Node + servidor LAN/PWA.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, unlinkSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { prepareDataRoot } from './data-dir.mjs';
 import { startMultiAccountDaemon } from './multi-daemon.mjs';
 import { createMobileSyncServer, importSyncBundle } from './mobile-sync.mjs';
+import { installWebSocketPolyfill } from './ws-polyfill.mjs';
+
+installWebSocketPolyfill();
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '..', '..');
@@ -134,24 +137,38 @@ function tryOpenTermuxBrowser(url, env = process.env) {
 }
 
 /**
+ * Define a origem de migracao legada (null desativa; evita migrar de pasta somente leitura).
+ * @param {object} options Opcoes do daemon.
+ * @param {object} env Variaveis de ambiente.
+ * @returns {string|null}
+ */
+export function resolveLegacyRoot(options = {}, env = process.env) {
+    if (options.legacyRoot !== undefined) return options.legacyRoot || null;
+    if (String(env?.NEXO_NO_LEGACY_MIGRATE || '') === '1' || options.dataDir) return null;
+    return REPO_ROOT;
+}
+
+/**
  * Sobe o daemon multi-contas headless + servidor HTTP PWA/Sync mobile.
  * @param {object} [options] Configuracoes de inicializacao.
  * @returns {Promise<{ daemon: object, syncServer: object, dataRoot: string, pairing: object, pullResult: object|null, close: () => Promise<void> }>}
  */
 export async function startMobileDaemon(options = {}) {
+    installWebSocketPolyfill();
     if (typeof WebSocket !== 'function') {
-        throw new Error('Este Nexo PokeBot Mobile requer Node.js 22 ou superior (WebSocket nativo).');
+        throw new Error('Este Nexo PokeBot Mobile requer WebSocket (Node.js 22+ ou o polyfill interno).');
     }
 
     const logger = options.log || ((msg) => console.log(msg));
     const env = options.env || process.env;
     const dataEnv = options.dataDir ? { ...env, NEXO_DATA_DIR: options.dataDir } : env;
     const { dataRoot } = prepareDataRoot({
-        legacyRoot: options.legacyRoot || REPO_ROOT,
+        legacyRoot: resolveLegacyRoot(options, env),
         env: dataEnv,
         log: logger,
     });
 
+    const acctPort = options.accountPort ?? (env.NEXO_ACCOUNT_PORT ? Number(env.NEXO_ACCOUNT_PORT) : undefined);
     const daemon = await startMultiAccountDaemon({
         rootDir: dataRoot,
         autoStart: options.autoStart !== false,
@@ -159,7 +176,8 @@ export async function startMobileDaemon(options = {}) {
         enableBrowserProfilePicker: false,
         disableBrowserProfileSync: true,
         autoLoginOnMissingSession: false,
-        port: options.accountPort ?? undefined,
+        basePort: acctPort && acctPort > 0 ? acctPort : undefined,
+        port: acctPort === 0 ? 0 : undefined,
         log: logger,
     });
 
@@ -193,7 +211,23 @@ export async function startMobileDaemon(options = {}) {
     }
 
     let pullResult = null;
-    if (options.pullOnBoot) {
+    const pendingHandoffPath = join(resolve(dataRoot || process.cwd()), '.pokebot-pending-handoff.json');
+    if (existsSync(pendingHandoffPath)) {
+        try {
+            const bundle = JSON.parse(readFileSync(pendingHandoffPath, 'utf8'));
+            pullResult = importSyncBundle(daemon.accounts, bundle, {
+                autoStart: true,
+                overwriteConfig: true,
+                log: logger,
+            });
+            logger(`[Nexo PokeBot Mobile] Handoff local aplicado (${(pullResult?.imported || []).length} conta(s)).`);
+        } catch (err) {
+            logger(`[Nexo PokeBot Mobile] Falha ao aplicar handoff local: ${err?.message || err}`);
+        } finally {
+            try { unlinkSync(pendingHandoffPath); } catch {}
+        }
+    }
+    if (options.pullOnBoot && !pullResult?.ok) {
         pullResult = await pullFromSavedPeerOnBoot({
             controllersMap: daemon.accounts,
             dataRoot,
@@ -215,10 +249,14 @@ export async function startMobileDaemon(options = {}) {
     return { daemon, syncServer, dataRoot, pairing, pullResult, close };
 }
 
-const isCliEntry = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
-
-if (isCliEntry) {
-    const parsed = parseMobileDaemonArgs(process.argv.slice(2), process.env);
+/**
+ * Entrada CLI: sobe o daemon, imprime o banner e registra o shutdown.
+ * @param {string[]} [argv] Argumentos (sem node/script).
+ * @param {object} [env] Variaveis de ambiente.
+ * @returns {Promise<object>} Instancia do daemon.
+ */
+export async function runMobileDaemonCli(argv = process.argv.slice(2), env = process.env) {
+    const parsed = parseMobileDaemonArgs(argv, env);
     const instance = await startMobileDaemon(parsed);
     const { pairing } = instance;
 
@@ -254,4 +292,8 @@ if (isCliEntry) {
     };
     process.on('SIGINT', () => void shutdown());
     process.on('SIGTERM', () => void shutdown());
+    return instance;
 }
+
+const isCliEntry = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+if (isCliEntry) await runMobileDaemonCli();

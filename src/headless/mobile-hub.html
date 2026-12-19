@@ -2410,11 +2410,44 @@
           selectTab('sync');
           selectSubtab('sync', 'modo');
         });
-        $('btnModeAssumeMobile')?.addEventListener('click', () => {
+        $('btnModeAssumeMobile')?.addEventListener('click', async () => {
           const bridge = globalThis.NexoAndroid;
           if (bridge && typeof bridge.hasLocalRuntime === 'function' && bridge.hasLocalRuntime()) {
-            bridge.startLocalFarm();
-            showToast('Iniciando farm autônomo no celular...');
+            try {
+              if (state.role === 'pc' && typeof bridge.saveHandoffForLocalFarm === 'function') {
+                showToast('Transferindo contas do PC para o celular...');
+                const exported = await api('/api/sync/handoff-out', {
+                  method: 'POST',
+                  body: { pauseSource: true, accounts: [1, 2, 3, 4] },
+                });
+                const saved = bridge.saveHandoffForLocalFarm(JSON.stringify({
+                  url: location.origin,
+                  token: state.token || '',
+                  bundle: exported.bundle || exported,
+                }));
+                if (!saved) {
+                  showToast('Não foi possível salvar o pacote local no celular.', 'error');
+                  return;
+                }
+              }
+              bridge.startLocalFarm();
+              showToast('Iniciando motor local no celular...');
+              let ready = false;
+              for (let i = 0; i < 40; i++) {
+                await new Promise((r) => setTimeout(r, 400));
+                if (typeof bridge.isLocalFarmRunning === 'function' && bridge.isLocalFarmRunning()) {
+                  ready = true;
+                  break;
+                }
+              }
+              if (ready && typeof bridge.openLocalHub === 'function') {
+                bridge.openLocalHub();
+              } else {
+                showToast('Motor local demorou para responder. Tente novamente em instantes.', 'warn');
+              }
+            } catch (e) {
+              showToast(e?.message || 'Falha ao assumir o farm no celular.', 'error');
+            }
             return;
           }
           selectTab('sync');
@@ -2425,11 +2458,16 @@
             showToast('Use Sincronizar / Backup Offline para assumir no celular.');
           }
         });
-        $('btnModeReturnPc')?.addEventListener('click', () => {
+        $('btnModeReturnPc')?.addEventListener('click', async () => {
           selectTab('sync');
           selectSubtab('sync', 'sincronizar');
           if (state.role === 'mobile' && state.peer?.configured) {
-            void runPeerTransfer('push-to-pc', true);
+            const ok = await runPeerTransfer('push-to-pc', true);
+            const bridge = globalThis.NexoAndroid;
+            if (ok && bridge && typeof bridge.stopLocalFarm === 'function' && typeof bridge.retryHub === 'function') {
+              bridge.stopLocalFarm();
+              bridge.retryHub();
+            }
           } else {
             showToast('Pareie com o PC na aba Sincronizar primeiro.', 'warn');
           }
@@ -2815,8 +2853,10 @@
           await fetchSnapshotsOnce();
           await refreshPeerStatus();
           renderAll();
+          return Boolean(transfer?.ok);
         } catch (e) {
           showToast(e.message || 'Falha na sincronização com o PC.', 'error');
+          return false;
         }
       }
 
