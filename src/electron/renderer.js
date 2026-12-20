@@ -10191,6 +10191,7 @@ async function init() {
     webviewPreloadUrl = await window.pokeHub.getWebviewPreload();
     wireEvents();
     wireOnboardingWizard();
+    wireRichTooltips();
     wireJornadaPilot();
     if (typeof window.pokeHub.getAwake === 'function') {
         window.pokeHub.getAwake().then(syncAwakeUi).catch(() => {});
@@ -10225,13 +10226,36 @@ function writeObDone() {
     updateOnboardingBanner();
 }
 
+function hasAnyConnectedAccount() {
+    for (let id = 1; id <= 4; id += 1) {
+        const snap = snapshots?.[id];
+        const nick = snap?.trainer?.nick && snap.trainer.nick !== '-' ? snap.trainer.nick : '';
+        if (nick || snap?.status === 'connected' || snap?.status === 'bridge') return true;
+    }
+    return false;
+}
+
+function syncOnboardingQuickMode() {
+    const ecoBtn = $('btnObQuickEco');
+    const visBtn = $('btnObQuickVisual');
+    const isEco = obState.mode === 'eco';
+    if (ecoBtn) {
+        ecoBtn.classList.toggle('active', isEco);
+        ecoBtn.setAttribute('aria-pressed', String(isEco));
+    }
+    if (visBtn) {
+        visBtn.classList.toggle('active', !isEco);
+        visBtn.setAttribute('aria-pressed', String(!isEco));
+    }
+}
+
 function updateOnboardingBanner() {
     const banner = $('onboardingBanner');
     if (!banner) return;
-    const snap1 = snapshots?.[1];
-    const nick = snap1?.trainer?.nick && snap1.trainer.nick !== '-' ? snap1.trainer.nick : '';
-    const hasAcc1 = Boolean(nick || snap1?.status === 'connected' || snap1?.status === 'bridge');
-    banner.classList.toggle('hidden', readObDone() || hasAcc1);
+    const connected = hasAnyConnectedAccount();
+    $('obCheckStep1')?.classList.toggle('done', connected);
+    syncOnboardingQuickMode();
+    banner.classList.toggle('hidden', readObDone() || connected);
 }
 
 function updateOnboardingStatus1() {
@@ -10298,6 +10322,33 @@ function closeOnboardingWizard() {
 
 function wireOnboardingWizard() {
     $('btnStartOnboarding')?.addEventListener('click', () => openOnboardingWizard(1));
+    $('btnObQuickConn')?.addEventListener('click', () => {
+        window.hubUi?.openSettings?.('connections', activeAccount || 1);
+    });
+    $('btnObQuickEco')?.addEventListener('click', () => {
+        obState.mode = 'eco';
+        syncOnboardingQuickMode();
+    });
+    $('btnObQuickVisual')?.addEventListener('click', () => {
+        obState.mode = 'visual';
+        syncOnboardingQuickMode();
+    });
+    $('btnObQuickStart')?.addEventListener('click', () => {
+        const target = activeAccount || 1;
+        if (obState.mode === 'eco') {
+            if (webviews.size === 0) {
+                if (!snapshots[target]?.session || accountConnectionAction(snapshots[target])) {
+                    window.hubUi?.openSettings?.('connections', target);
+                } else {
+                    void runAccountAction(target, 'start');
+                }
+            } else {
+                $('btnAllHeadless')?.click();
+            }
+        } else {
+            void openEmbeddedForAccount(target);
+        }
+    });
     $('btnOpenOnboarding')?.addEventListener('click', () => {
         const dlg = $('automationSettings');
         if (dlg?.open) dlg.close();
@@ -10415,6 +10466,80 @@ function wireOnboardingWizard() {
         }
         showToast({ kind: 'ok', title: 'Guia inicial', text: 'Configuração inicial aplicada na Conta 1!' });
     });
+}
+
+function wireRichTooltips() {
+    let tipPop = null;
+    let tipTarget = null;
+    const hide = () => {
+        if (tipTarget) {
+            tipTarget.removeAttribute('aria-describedby');
+            tipTarget = null;
+        }
+        if (!tipPop) return;
+        try { tipPop.hidePopover?.(); } catch { /* popover unsupported */ }
+        tipPop.hidden = true;
+    };
+    const show = (el) => {
+        const text = el?.dataset?.nexoTip?.trim();
+        if (!text) return;
+        if (tipTarget && !tipTarget.isConnected) hide();
+        const otherPop = $('nexoTipPop');
+        if (otherPop && !otherPop.hidden) {
+            try { otherPop.hidePopover?.(); } catch { /* popover unsupported */ }
+            otherPop.hidden = true;
+        }
+        if (!tipPop) {
+            tipPop = document.createElement('div');
+            tipPop.id = 'nexoRichTipPop';
+            tipPop.className = 'tip-pop nexo-rich-tip';
+            tipPop.setAttribute('role', 'tooltip');
+            tipPop.setAttribute('popover', 'manual');
+            document.body.append(tipPop);
+        }
+        if (tipPop.parentElement !== document.body) document.body.append(tipPop);
+        if (tipTarget && tipTarget !== el) tipTarget.removeAttribute('aria-describedby');
+        tipTarget = el;
+        el.setAttribute('aria-describedby', tipPop.id);
+        tipPop.textContent = text;
+        tipPop.hidden = false;
+        try { tipPop.showPopover?.(); } catch { /* popover unsupported */ }
+        const r = el.getBoundingClientRect();
+        const maxW = Math.min(320, Math.max(180, window.innerWidth - 16));
+        tipPop.style.maxWidth = `${maxW}px`;
+        const pr = tipPop.getBoundingClientRect();
+        const pw = pr.width || maxW;
+        const left = Math.min(Math.max(8, window.innerWidth - pw - 8), Math.max(8, r.left));
+        tipPop.style.left = `${left}px`;
+        const below = r.bottom + 8;
+        tipPop.style.top = `${below}px`;
+        const ph = tipPop.getBoundingClientRect().height;
+        if (below + ph > window.innerHeight - 8) {
+            tipPop.style.top = `${Math.max(8, r.top - ph - 8)}px`;
+        }
+    };
+    document.addEventListener('mouseover', (ev) => {
+        const el = ev.target?.closest?.('[data-nexo-tip]');
+        if (el) show(el);
+    });
+    document.addEventListener('mouseout', (ev) => {
+        if (tipTarget && !tipTarget.isConnected) hide();
+        const el = ev.target?.closest?.('[data-nexo-tip]');
+        if (el && ev.relatedTarget?.closest?.('[data-nexo-tip]') !== el) hide();
+    });
+    document.addEventListener('focusin', (ev) => {
+        const el = ev.target?.closest?.('[data-nexo-tip]');
+        if (el) show(el);
+    });
+    document.addEventListener('focusout', (ev) => {
+        const el = ev.target?.closest?.('[data-nexo-tip]');
+        if (el) hide();
+    });
+    document.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape') hide();
+    });
+    document.addEventListener('scroll', hide, true);
+    window.addEventListener('resize', hide);
 }
 
 init();

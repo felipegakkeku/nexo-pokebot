@@ -114,7 +114,7 @@
 
       <div class="top-actions">
         <button type="button" class="btn sm settings-trigger" id="btnSettings" data-open-settings="automation" data-icon="sliders" aria-haspopup="dialog" aria-controls="automationSettings" aria-label="Configurações" title="Configurações"><span class="btn-txt">Configurações</span></button>
-        <button type="button" class="btn sm eco-btn" id="btnAllHeadless" aria-haspopup="dialog" aria-label="Modo Eco" title="Mover jogos abertos para o modo Eco (segundo plano)" data-icon="leaf"><span class="btn-txt">Modo Eco</span></button>
+        <button type="button" class="btn sm eco-btn" id="btnAllHeadless" aria-haspopup="dialog" aria-label="Modo Eco" title="Mover jogos abertos para o modo Eco (segundo plano)" data-nexo-tip="Modo Eco roda o jogo em segundo plano (~300 MB RAM por conta) sem renderizar a tela. Use Hub Visual quando quiser jogar ou acompanhar a tela ao vivo." data-icon="leaf"><span class="btn-txt">Modo Eco</span></button>
         <button type="button" class="btn sm mobile-sync-btn" id="btnMobileSync" data-icon="phone" aria-label="Celular" title="Rodar no celular Android (Termux + Sincronização Wi-Fi com QR Code)"><span class="btn-txt">Celular</span></button>
         <div class="bell-wrap" id="bellWrap">
           <button type="button" class="top-icon" id="btnBell" aria-expanded="false" aria-controls="bellPopover" aria-label="Notificações" title="Notificações (tecla B)" data-icon="bell"><span class="bell-count hidden" id="bellCount">0</span></button>
@@ -540,10 +540,31 @@
       </div>
     </header>
 
-    <div class="ob-banner hidden" id="onboardingBanner" role="region" aria-label="Guia inicial">
-      <span class="ob-banner-text">Novo no Nexo PokeBot? Configure sua primeira conta em 7 passos rápidos.</span>
+    <div class="ob-banner ob-checklist hidden" id="onboardingBanner" role="region" aria-label="Primeiros passos">
+      <div class="ob-checklist-main">
+        <div class="ob-checklist-head">
+          <span class="ob-banner-text">Primeiros passos</span>
+          <span class="ob-mode-note">Eco (~300 MB RAM em segundo plano) vs Hub Visual (jogo visível na tela).</span>
+        </div>
+        <ol class="ob-steps-inline" aria-label="Checklist inicial">
+          <li class="ob-step-item" id="obCheckStep1" data-ob-check="1">
+            <span class="ob-step-num" aria-hidden="true">1</span>
+            <button type="button" class="ob-step-link" id="btnObQuickConn" data-nexo-tip="Abre Contas e conexões para logar no PokeIdle (e Twitch/Kick opcional).">Conectar conta PokeIdle <small>(Twitch/Kick opcional)</small></button>
+          </li>
+          <li class="ob-step-item" id="obCheckStep2" data-ob-check="2">
+            <span class="ob-step-num" aria-hidden="true">2</span>
+            <span class="ob-step-label">Modo:</span>
+            <button type="button" class="ob-mode-pill" id="btnObQuickEco" data-ob-quick-mode="eco" aria-pressed="false" data-nexo-tip="Eco: ~300 MB RAM por conta em segundo plano, ideal para deixar farmando.">Eco (~300 MB)</button>
+            <button type="button" class="ob-mode-pill active" id="btnObQuickVisual" data-ob-quick-mode="visual" aria-pressed="true" data-nexo-tip="Hub Visual: mantém a janela do jogo aberta para acompanhar e interagir.">Hub Visual</button>
+          </li>
+          <li class="ob-step-item" id="obCheckStep3" data-ob-check="3">
+            <span class="ob-step-num" aria-hidden="true">3</span>
+            <button type="button" class="ob-step-link" id="btnObQuickStart" data-nexo-tip="Abre o jogo da conta ativa ou move para o modo Eco escolhido.">Iniciar o farm</button>
+          </li>
+        </ol>
+      </div>
       <div class="ob-banner-actions">
-        <button type="button" class="btn sm primary" id="btnStartOnboarding">Iniciar Guia (7 passos)</button>
+        <button type="button" class="btn sm primary" id="btnStartOnboarding">Guia completo (7 passos)</button>
         <button type="button" class="btn sm" id="btnDismissOnboarding">Dispensar</button>
       </div>
     </div>
@@ -975,11 +996,14 @@
               </div>
               <div class="hint-text" id="huntGuideHint" data-resumo="hide"></div>
               <div class="hint-text" id="huntGuideControlStatus" aria-live="polite" data-resumo="hide"></div>
-              <details class="cfg-advanced" data-resumo="hide">
-                <summary>Opções avançadas</summary>
+              <section class="cfg-subsection" data-resumo="hide" aria-label="Estratégia do /hunt">
+                <div class="cfg-subsection-head">
+                  <span class="cfg-subsection-eyebrow">Estratégia do /hunt</span>
+                  <span class="cfg-subsection-sub">Origem do cálculo, prioridade e critérios de coleção.</span>
+                </div>
                 <div class="col-focus-row" data-resumo="hide">
                   <label for="cGuideSource">Opções do Guia</label>
-                  <select id="cGuideSource">
+                  <select id="cGuideSource" data-nexo-tip="Define se o bot combina extensão + Hub + histórico, segue só a extensão do jogo ou usa apenas o cálculo do Hub.">
                     <option value="hybrid">Híbrido (Extensão + Hub + Histórico)</option>
                     <option value="extension">Seguir opções da extensão no jogo</option>
                     <option value="hub">Usar só o cálculo do Hub</option>
@@ -988,7 +1012,7 @@
                 <div class="cfg-zone" data-resumo="hide">
                   <div class="col-focus-row">
                     <label for="cGuideMetric">Prioridade do /hunt</label>
-                    <select id="cGuideMetric">
+                    <select id="cGuideMetric" data-nexo-tip="Métrica principal usada para rankear os mapas de hunt recomendados.">
                       <option value="xp">XP/h</option>
                       <option value="ouro">Ouro/h</option>
                       <option value="shiny">Shiny/h</option>
@@ -1033,7 +1057,7 @@
                     </select>
                   </div>
                 </div>
-              </details>
+              </section>
             </div>
 
             <div class="card" id="captureCard" data-card="capture" data-config-group="farm">
@@ -1058,10 +1082,13 @@
                     </select>
                   </div>
                 </div>
-                <details class="cfg-advanced" data-resumo="hide">
-                  <summary>Opções avançadas</summary>
+                <section class="cfg-subsection" data-resumo="hide" aria-label="Limites e poções">
+                  <div class="cfg-subsection-head">
+                    <span class="cfg-subsection-eyebrow">Limites e poções</span>
+                    <span class="cfg-subsection-sub">Teto de gasto por arremesso e poções liberadas no Auto-Heal.</span>
+                  </div>
                   <div class="form-grid cfg-block">
-                    <div class="field"><label for="cBallMaxGoldPerThrow">Teto por arremesso</label><input type="number" id="cBallMaxGoldPerThrow" min="0" max="1000000" value="0" /></div>
+                    <div class="field"><label for="cBallMaxGoldPerThrow">Teto por arremesso</label><input type="number" id="cBallMaxGoldPerThrow" min="0" max="1000000" value="0" data-nexo-tip="Valor máximo em ouro por tentativa de captura (0 = sem limite)." /></div>
                   </div>
                   <div class="chip-section" id="cfgChips">
                     <div class="chip-group">
@@ -1079,7 +1106,7 @@
                       </div>
                     </div>
                   </div>
-                </details>
+                </section>
               </div>
             </div>
 
@@ -1283,8 +1310,11 @@
                     </div>
                   </div>
                 </div>
-                <details class="cfg-advanced" data-resumo="hide">
-                  <summary>Opções avançadas</summary>
+                <section class="cfg-subsection" data-resumo="hide" aria-label="Meta, pacotes e canais de lives">
+                  <div class="cfg-subsection-head">
+                    <span class="cfg-subsection-eyebrow">Meta, pacotes e canais</span>
+                    <span class="cfg-subsection-sub">Duração alvo por buff, tamanho de pacote e canais extras.</span>
+                  </div>
                   <div class="form-grid cfg-block">
                     <div class="field"><label for="cLiveTargetHours">Meta por buff (lives)</label>
                       <select id="cLiveTargetHours">
@@ -1317,7 +1347,7 @@
                     <div class="field"><label for="cLiveCustomTw">Canais extras Twitch</label><input type="text" id="cLiveCustomTw" placeholder="ex: canal1, canal2" /></div>
                     <div class="field"><label for="cLiveCustomKk">Canais extras Kick</label><input type="text" id="cLiveCustomKk" placeholder="ex: canal1, canal2" /></div>
                   </div>
-                </details>
+                </section>
               </div>
             </div>
 
@@ -1542,15 +1572,18 @@
               <div class="toggle-list">
                 <label class="toggle-item with-sub"><input type="checkbox" id="cTrainerEnabled" /><span class="toggle-copy"><span>Ativar treinador automático</span><span class="toggle-sub">Equipa Exp. Share, preenche Casas, rotaciona reservas da Equipe (5% XP) e evolui automaticamente.</span></span></label>
               </div>
-              <details class="cfg-advanced" data-resumo="hide">
-                <summary>Opções avançadas</summary>
+              <section class="cfg-subsection" data-resumo="hide" aria-label="Regras e estratégia do treinador">
+                <div class="cfg-subsection-head">
+                  <span class="cfg-subsection-eyebrow">Regras e estratégia da fila</span>
+                  <span class="cfg-subsection-sub">Fontes de XP, evolução automática e metas por Pokémon.</span>
+                </div>
                 <div class="trainer-flags-row">
                   <label class="pill-chk"><input type="checkbox" id="cTrainerUseExpShare" checked /> Usar Exp. Share</label>
                   <label class="pill-chk"><input type="checkbox" id="cTrainerUseHouses" checked /> Usar Casas</label>
                   <label class="pill-chk"><input type="checkbox" id="cTrainerUseTeamSlots" /> Rotacionar Equipe (5% XP)</label>
                   <label class="pill-chk"><input type="checkbox" id="cTrainerTeamPullCollection" /> Puxar da Coleção</label>
                   <label class="pill-chk"><input type="checkbox" id="cTrainerAutoEvolve" /> Auto-Evoluir</label>
-                  <label class="pill-chk" title="Todo Pokémon que entrar na Coleção é treinado até a meta, depois da fila manual"><input type="checkbox" id="cTrainerAutoCollection" /> Treinar tudo da Coleção</label>
+                  <label class="pill-chk" title="Todo Pokémon que entrar na Coleção é treinado até a meta, depois da fila manual" data-nexo-tip="Todo Pokémon que entrar na Coleção é treinado até a meta, depois da fila manual."><input type="checkbox" id="cTrainerAutoCollection" /> Treinar tudo da Coleção</label>
                 </div>
                 <div class="form-grid u-mt-sm">
                   <div class="field"><label for="cTrainerMode">Estratégia da fila</label>
@@ -1564,7 +1597,7 @@
                   <div class="field"><label for="cTrainerAutoTarget">Meta do treino automático</label><input type="number" id="cTrainerAutoTarget" min="2" max="10000" step="10" value="200" /></div>
                   <div class="field"><label for="cTrainerAutoMinNota">Nota mínima (0 = todos)</label><input type="number" id="cTrainerAutoMinNota" min="0" max="10" step="0.5" value="0" /></div>
                 </div>
-              </details>
+              </section>
               <div class="trainer-add-row" data-resumo="hide">
                 <input type="text" id="trainerPokeSelect" list="trainerPokeOptions" autocomplete="off" spellcheck="false" placeholder="Buscar Pokémon" aria-label="Buscar Pokémon para treinar" />
                 <datalist id="trainerPokeOptions"></datalist>
@@ -2125,11 +2158,11 @@
               <h3><span data-icon="link" aria-hidden="true"></span>Contas vinculadas</h3>
               <div class="field u-mb-sm" data-resumo="hide">
                 <label for="cBrowserProfile">Perfil externo do Chrome, Edge ou Brave (opcional)</label>
-                <select id="cBrowserProfile"></select>
+                <select id="cBrowserProfile" data-nexo-tip="Reaproveita o login de um perfil já autenticado no Chrome, Edge ou Brave desta máquina."></select>
               </div>
               <div class="conn-row">
                 <span class="conn-label" id="pokeLoginState">PokeIdle</span>
-                <button type="button" class="btn primary sm" id="btnLoginPokeIdle">Logar PokeIdle</button>
+                <button type="button" class="btn primary sm" id="btnLoginPokeIdle" data-nexo-tip="Abre o login do PokeIdle para vincular esta conta ao Hub.">Logar PokeIdle</button>
               </div>
               <details class="cfg-advanced connection-advanced" id="pokeReferral" data-resumo="hide" hidden>
                 <summary>Indicação no PokeIdle</summary>
@@ -2141,14 +2174,14 @@
               </details>
               <div class="conn-row">
                 <span class="conn-label" id="twitchLoginState">Twitch</span>
-                <button type="button" class="btn purple sm" id="btnLoginTwitch">Conectar Twitch</button>
+                <button type="button" class="btn purple sm" id="btnLoginTwitch" data-nexo-tip="Conecta a Twitch para coletar drops e buffs de live automaticamente.">Conectar Twitch</button>
               </div>
               <div class="conn-row">
                 <span class="conn-label" id="kickLoginState">Kick</span>
-                <button type="button" class="btn green sm" id="btnLoginKick">Conectar Kick</button>
+                <button type="button" class="btn green sm" id="btnLoginKick" data-nexo-tip="Conecta a Kick para acumular pontos e buffs de live automaticamente.">Conectar Kick</button>
               </div>
               <div class="conn-tools u-mt-xs" data-resumo="hide">
-                <button type="button" class="btn sm" id="btnImportLiveToggle" data-icon="link">Já estou logado no navegador (colar sessão)</button>
+                <button type="button" class="btn sm" id="btnImportLiveToggle" data-icon="link" data-nexo-tip="Abre o campo para colar token, Cookie, cURL ou JSON da Twitch/Kick já logada no navegador.">Já estou logado no navegador (colar sessão)</button>
               </div>
               <div class="inline-dialog hidden" id="importLiveBox" data-resumo="hide">
                 <div class="live-import-row">
@@ -2176,12 +2209,14 @@
                 </div>
               </div>
               <p class="hint-text" id="settingsConnectionStatus" role="status"></p>
-              <details class="cfg-advanced connection-advanced" data-resumo="hide">
-                <summary>Opções avançadas</summary>
+              <section class="cfg-subsection connection-subsection" data-resumo="hide" aria-label="Sessão e recuperação">
+                <div class="cfg-subsection-head">
+                  <span class="cfg-subsection-eyebrow">Sessão e recuperação</span>
+                  <span class="cfg-subsection-sub">Importe uma sessão salva ou recarregue o login da conta ativa.</span>
+                </div>
                 <div class="conn-tools" data-resumo="hide">
-                  <button type="button" class="btn sm" id="btnImportSessToggle">Colar sessão</button>
-                  <button type="button" class="btn sm" id="btnReloadSess">Recarregar sessão</button>
-                  <button type="button" class="btn sm danger" id="btnClearWebview">Limpar cache embutido</button>
+                  <button type="button" class="btn sm" id="btnImportSessToggle" data-nexo-tip="Cola o código de sessão do PokeIdle copiado do navegador ou de outro PC.">Colar sessão</button>
+                  <button type="button" class="btn sm" id="btnReloadSess" data-nexo-tip="Força nova leitura dos cookies e da sessão salva desta conta.">Recarregar sessão</button>
                 </div>
 
                 <div class="inline-dialog hidden" id="importSessBox">
@@ -2195,7 +2230,16 @@
                     </div>
                   </div>
                 </div>
-              </details>
+              </section>
+              <section class="cfg-subsection cfg-subsection-danger" data-resumo="hide" aria-label="Manutenção da sessão">
+                <div class="cfg-subsection-head">
+                  <span class="cfg-subsection-eyebrow">Manutenção</span>
+                  <span class="cfg-subsection-sub">Ação destrutiva: apaga cache e cookies do navegador embutido desta conta.</span>
+                </div>
+                <div class="conn-tools" data-resumo="hide">
+                  <button type="button" class="btn sm danger" id="btnClearWebview" data-nexo-tip="Zera cache e cookies do WebView desta conta. Útil quando a tela trava ou o login expira.">Limpar cache embutido</button>
+                </div>
+              </section>
             </div>
 
           </div>

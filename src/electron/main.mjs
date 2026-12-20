@@ -999,7 +999,21 @@ function buildAllSnapshots({ detailed, liteOnly, now = Date.now() }) {
 }
 
 function showMainWindow(focusAccount = null) {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (!mainWindow || mainWindow.isDestroyed()) {
+        if (isQuitting) return;
+        if (!recreatingMainWindow) {
+            setHubEcoTotal(false);
+            recreatingMainWindow = createMainWindow({ forceShow: true })
+                .then(() => {
+                    if (focusAccount && ACCOUNT_IDS.includes(focusAccount) && mainWindow && !mainWindow.isDestroyed()) {
+                        mainWindow.webContents.send('hub:focus-account', focusAccount);
+                    }
+                })
+                .catch((err) => console.error('[Nexo PokeBot] Falha ao recriar janela principal:', err))
+                .finally(() => { recreatingMainWindow = null; });
+        }
+        return;
+    }
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
     mainWindow.focus();
@@ -1170,6 +1184,7 @@ let hubWindowVisible = true;
 // Eco total: o Hub ficou sem nenhum jogo embutido pelo Modo Eco. Corta o que só serve para a tela
 // (janelas de live, mini-HUD, janelas destacadas) e desenha o Hub a 30 qps. Sai ao abrir um jogo.
 let hubEcoTotal = false;
+let recreatingMainWindow = null;
 function hubFrameRate() {
     if (!hubWindowVisible) return 5;
     return hubEcoTotal ? 30 : 60;
@@ -1178,13 +1193,17 @@ function setHubEcoTotal(on) {
     if (on === hubEcoTotal) return;
     hubEcoTotal = on;
     if (on) {
+        process.env.NEXO_ECO = '1';
         for (const job of liveWatchJobs.values()) {
             try { if (job.win && !job.win.isDestroyed()) job.win.destroy(); } catch { /* ignore */ }
         }
         closeExtraWindows();
         if (mainWindow && !mainWindow.isDestroyed()) {
             void mainWindow.webContents.session.clearCache().catch(() => {});
+            void mainWindow.webContents.session.clearCodeCaches?.({}).catch(() => {});
         }
+    } else {
+        delete process.env.NEXO_ECO;
     }
     try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.setFrameRate?.(hubFrameRate()); } catch { /* ignore */ }
     try { refreshTrayMenu(); } catch { /* ignore */ }
@@ -3715,7 +3734,7 @@ async function loadLocalPlugin() {
     }
 }
 
-async function createMainWindow() {
+async function createMainWindow({ forceShow = false } = {}) {
     const icon = getAppIcon();
     mainWindow = new BrowserWindow({
         width: 1480,
@@ -3739,10 +3758,12 @@ async function createMainWindow() {
         },
     });
 
-    const startHidden = shouldStartHidden(process.argv, { hasTray: Boolean(tray) });
+    const startHidden = !forceShow && shouldStartHidden(process.argv, { hasTray: Boolean(tray) });
     if (startHidden) {
         hubWindowVisible = false;
         syncWebviewThrottling();
+    } else {
+        hubWindowVisible = true;
     }
 
     mainWindow.once('ready-to-show', () => {

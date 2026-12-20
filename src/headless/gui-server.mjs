@@ -396,6 +396,11 @@ function appendShinyHistoryRecord(cwd, record) {
         for (const [k, v] of recentShinyHistoryMap) {
             if (ts - v.ts > 60_000) recentShinyHistoryMap.delete(k);
         }
+        while (recentShinyHistoryMap.size > 240) {
+            const oldestKey = recentShinyHistoryMap.keys().next().value;
+            if (oldestKey === undefined) break;
+            recentShinyHistoryMap.delete(oldestKey);
+        }
     }
     const brt = new Date(ts - 3 * 3600_000);
     const pad2 = (n) => String(n).padStart(2, '0');
@@ -2462,6 +2467,16 @@ export async function createCdpBrowserBridge(options = {}) {
             if (msg.method === 'Network.webSocketCreated') {
                 if (/pokeidle\.io/i.test(String(msg.params?.url || ''))) {
                     pokeidleRequestIds.add(msg.params.requestId);
+                    if (pokeidleRequestIds.size > 5000) {
+                        const oldest = pokeidleRequestIds.values().next().value;
+                        if (oldest !== undefined) pokeidleRequestIds.delete(oldest);
+                    }
+                }
+                return;
+            }
+            if (msg.method === 'Network.webSocketClosed') {
+                if (msg.params?.requestId) {
+                    pokeidleRequestIds.delete(msg.params.requestId);
                 }
                 return;
             }
@@ -3013,7 +3028,13 @@ const browserProfilesRefreshing = new Set();
 // Indice de especies compartilhado entre as 4 contas no mesmo processo (evita 4x buildSpeciesIndex + leituras do disco a cada 60 s).
 const sharedSpeciesCatalogCache = new Map(); // speciesPath -> { v, em, count, index, itemNames }
 
+const MAX_DERIVED_REFRESH_QUEUE = 128;
 function enqueueDerivedRefresh(job) {
+    if (typeof job !== 'function') return;
+    if (derivedRefreshQueue.includes(job)) return;
+    if (derivedRefreshQueue.length >= MAX_DERIVED_REFRESH_QUEUE) {
+        derivedRefreshQueue.shift();
+    }
     derivedRefreshQueue.push(job);
     scheduleDerivedRefreshPump();
 }
@@ -3432,6 +3453,18 @@ export function createHeadlessController(options = {}) {
     };
     const sweepSniperPending = () => {
         const now = getSyncedNowMs();
+        const localNow = nowFn();
+        const REQUEST_TTL_MS = 120_000;
+        for (const [key, req] of inventoryRequests) {
+            if (req && Number.isFinite(req.at) && localNow - req.at > REQUEST_TTL_MS) {
+                inventoryRequests.delete(key);
+            }
+        }
+        for (const [id, req] of pokemonRequests) {
+            if (req && Number.isFinite(req.at) && localNow - req.at > REQUEST_TTL_MS) {
+                pokemonRequests.delete(id);
+            }
+        }
         for (const entry of sniperPending.values()) {
             if (entry.expired || now < entry.expireAt) continue;
             entry.expired = true;
@@ -6302,6 +6335,10 @@ export function createHeadlessController(options = {}) {
                     const keyStr = String(caughtKey);
                     const weeklyBefore = getEffectiveWeeklyCaughtSet();
                     optimisticPokedexKeys.add(keyStr);
+                    if (optimisticPokedexKeys.size > 5000) {
+                        const oldest = optimisticPokedexKeys.values().next().value;
+                        if (oldest !== undefined) optimisticPokedexKeys.delete(oldest);
+                    }
                     if (weeklyBefore && !weeklyBefore.has(keyStr)) {
                         topCatchState.keys.add(keyStr);
                         topCatchState.count = Math.max(topCatchState.count + 1, topCatchState.keys.size);

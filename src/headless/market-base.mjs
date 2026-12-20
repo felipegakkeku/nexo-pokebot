@@ -12,10 +12,10 @@ export const SPECIES_CACHE_FILE = '.pokebot-species-cache.json';
 /** Arquivo pequeno com a hora da última leitura do mercado: as contas consultam sem abrir a base inteira. */
 export const MARKET_SYNC_FILE = '.pokebot-market-sync.json';
 export const MARKET_WINDOW_DAYS = 30;
-function resolveMaxSales() {
-    const raw = Number(process.env.NEXO_MARKET_MAX_SALES);
+export function resolveMaxSales(env = process.env) {
+    const raw = Number(env?.NEXO_MARKET_MAX_SALES);
     if (Number.isFinite(raw) && raw > 0) return Math.max(1_000, Math.min(50_000, Math.floor(raw)));
-    if (process.env.NEXO_MOBILE_DAEMON === '1' || process.env.NEXO_ECO === '1') return 10_000;
+    if (env?.NEXO_MOBILE_DAEMON === '1' || env?.NEXO_ECO === '1') return 10_000;
     return 50_000;
 }
 const MAX_SALES = resolveMaxSales();

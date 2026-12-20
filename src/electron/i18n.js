@@ -1425,6 +1425,21 @@
         'Reabra o passo a passo guiado para iniciantes a qualquer momento.': 'Reopen the beginner step-by-step guide anytime.',
         'Guia inicial (7 passos)': 'Getting started (7 steps)',
         'Guia Inicial (7 passos)': 'Getting Started (7 steps)',
+        'Eco (~300 MB RAM em segundo plano) vs Hub Visual (jogo visível na tela).': 'Eco (~300 MB RAM in background) vs Visual Hub (game visible on screen).',
+        'Conectar conta PokeIdle': 'Connect PokeIdle account',
+        'Iniciar o farm': 'Start farming',
+        'Guia completo (7 passos)': 'Full guide (7 steps)',
+        'Estratégia do /hunt': '/hunt strategy',
+        'Origem do cálculo, prioridade e critérios de coleção.': 'Calculation source, priority, and collection criteria.',
+        'Duração alvo por buff, tamanho de pacote e canais extras.': 'Target duration per buff, package size, and extra channels.',
+        'Regras e estratégia da fila': 'Queue rules and strategy',
+        'Regras e estratégia do treinador': 'Trainer rules and strategy',
+        'Fontes de XP, evolução automática e metas por Pokémon.': 'XP sources, auto-evolution, and per-Pokemon targets.',
+        'Sessão e recuperação': 'Session and recovery',
+        'Importe uma sessão salva ou recarregue o login da conta ativa.': 'Import a saved session or reload the active account login.',
+        'Manutenção': 'Maintenance',
+        'Manutenção da sessão': 'Session maintenance',
+        'Ação destrutiva: apaga cache e cookies do navegador embutido desta conta.': 'Destructive action: clears cache and cookies of this account embedded browser.',
         'Passo 1 de 7': 'Step 1 of 7',
         '1. Idioma e aparência': '1. Language & appearance',
         'Escolha seu idioma e um tema visual para o Hub.': 'Choose your language and a visual theme for the Hub.',
@@ -2000,6 +2015,23 @@
         'Código da sessão': 'Session code',
         'JSON exportado do celular': 'JSON exported from mobile',
         'Novo preço': 'New price',
+        'Modo Eco roda o jogo em segundo plano (~300 MB RAM por conta) sem renderizar a tela. Use Hub Visual quando quiser jogar ou acompanhar a tela ao vivo.': 'Eco Mode runs the game in the background (~300 MB RAM per account) without rendering the screen. Use Visual Hub whenever you want to play or watch live.',
+        'Abre Contas e conexões para logar no PokeIdle (e Twitch/Kick opcional).': 'Opens Accounts & Connections to sign in to PokeIdle (and optional Twitch/Kick).',
+        'Eco: ~300 MB RAM por conta em segundo plano, ideal para deixar farmando.': 'Eco: ~300 MB RAM per account in the background, ideal for AFK farming.',
+        'Hub Visual: mantém a janela do jogo aberta para acompanhar e interagir.': 'Visual Hub: keeps the game window open so you can watch and interact.',
+        'Abre o jogo da conta ativa ou move para o modo Eco escolhido.': 'Opens the active account game or switches to the selected Eco mode.',
+        'Define se o bot combina extensão + Hub + histórico, segue só a extensão do jogo ou usa apenas o cálculo do Hub.': 'Sets whether the bot combines extension + Hub + history, follows only the game extension, or uses only Hub calculation.',
+        'Métrica principal usada para rankear os mapas de hunt recomendados.': 'Primary metric used to rank recommended hunt maps.',
+        'Valor máximo em ouro por tentativa de captura (0 = sem limite).': 'Maximum gold spent per catch attempt (0 = no limit).',
+        'Todo Pokémon que entrar na Coleção é treinado até a meta, depois da fila manual.': 'Every Pokémon entering the Collection is trained to the goal, after the manual queue.',
+        'Reaproveita o login de um perfil já autenticado no Chrome, Edge ou Brave desta máquina.': 'Reuses the login from an already signed-in Chrome, Edge, or Brave profile on this machine.',
+        'Abre o login do PokeIdle para vincular esta conta ao Hub.': 'Opens PokeIdle login to link this account to the Hub.',
+        'Conecta a Twitch para coletar drops e buffs de live automaticamente.': 'Connects Twitch to collect stream drops and buffs automatically.',
+        'Conecta a Kick para acumular pontos e buffs de live automaticamente.': 'Connects Kick to accumulate stream points and buffs automatically.',
+        'Abre o campo para colar token, Cookie, cURL ou JSON da Twitch/Kick já logada no navegador.': 'Opens the field to paste a token, Cookie, cURL, or JSON from Twitch/Kick already signed in on your browser.',
+        'Cola o código de sessão do PokeIdle copiado do navegador ou de outro PC.': 'Pastes the PokeIdle session code copied from your browser or another PC.',
+        'Força nova leitura dos cookies e da sessão salva desta conta.': 'Forces a fresh read of this account\'s saved cookies and session.',
+        'Zera cache e cookies do WebView desta conta. Útil quando a tela trava ou o login expira.': 'Clears cache and cookies for this account\'s WebView. Useful when the screen freezes or login expires.',
     };
 
     const translateRecursive = (text) => translateLine(String(text || '').trim());
@@ -2214,7 +2246,7 @@
     const origAttrs = new WeakMap();
     const origDataI18n = new WeakMap();
     let origDocTitle = null;
-    const TRACK_ATTRS = ['title', 'placeholder', 'aria-label'];
+    const TRACK_ATTRS = ['title', 'placeholder', 'aria-label', 'data-nexo-tip'];
     const SKIP_CONTENT_TAGS = new Set(['SCRIPT', 'STYLE', 'CODE', 'KBD', 'TEXTAREA', 'WEBVIEW', 'SVG', 'CANVAS']);
     const SKIP_ATTR_TAGS = new Set(['SCRIPT', 'STYLE', 'WEBVIEW']);
     const TELEMETRY_ONLY_SELECTOR = '.spark, svg.spark';

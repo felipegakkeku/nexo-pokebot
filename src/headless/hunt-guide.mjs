@@ -13,7 +13,7 @@ const WORKER_URL = new URL('./hunt-guide-worker.mjs', import.meta.url);
 const NATIVE_ANALYSER_URL = new URL('./native-hunt-analyser.mjs', import.meta.url);
 const EVAL_CACHE_TTL_MS = 5 * 60_000;
 const MAX_EVAL_CACHE = 64;
-const IDLE_WORKER_MS = 90_000;
+const getIdleWorkerMs = () => (process.env.NEXO_ECO === '1' ? 30_000 : 90_000);
 
 let cachedNativeAnalyser = null;
 async function getNativeHuntAnalyser() {
@@ -309,7 +309,7 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
             worker = null;
             sentWelcomes = new WeakMap();
             w.terminate().catch(() => {});
-        }, IDLE_WORKER_MS);
+        }, getIdleWorkerMs());
         idleTimer.unref?.();
     };
 
