@@ -2160,6 +2160,7 @@
         [/^Maior sequência sem morte \((.+)\)$/, 'Longest no-death streak ($1)'],
         [/^(?:Últimas partidas:\s*(.+?)\.\s*)?Saldo:\s*(.+?) PR$/, (_, rec, net) => `${rec ? `Recent matches: ${rec}. ` : ''}Net: ${net} PR`],
         [/^primeira às (.+)$/, 'first at $1'],
+        [/^Erro interno registrado, clique para ver o crash\.log: ([\s\S]+)$/, 'Internal error logged, click to view crash.log: $1'],
         [/^próxima em (.+)$/, 'next in $1'],
         [/^até 18h BRT \((.+)\)$/, 'until 18:00 BRT ($1)'],
         [/^Espécie #(\d+)$/, 'Species #$1'],

@@ -5665,7 +5665,8 @@
                 if (r) {
                     r.read = true;
                     saveBellFeed();
-                    if (ACCOUNTS.includes(r.acc) && ['connections', 'automation'].includes(r.section)) openBellSettings(r.section, r.acc);
+                    if (r.event === 'error' && !ACCOUNTS.includes(r.acc)) { lastBellSig = ''; renderBell(); void window.pokeHub?.showCrashLog?.(); }
+                    else if (ACCOUNTS.includes(r.acc) && ['connections', 'automation'].includes(r.section)) openBellSettings(r.section, r.acc);
                     else if (ACCOUNTS.includes(r.acc)) goAccount(r.acc, 'activity');
                     else { lastBellSig = ''; renderBell(); }
                 }

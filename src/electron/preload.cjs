@@ -39,6 +39,7 @@ contextBridge.exposeInMainWorld('pokeHub', {
     replyHuntResult: (queryId, result) => ipcRenderer.send('hub:webview-hunt-result', { queryId, result }),
     minimizeToTray: () => ipcRenderer.invoke('hub:window-minimize-tray'),
     getAwake: () => ipcRenderer.invoke('hub:awake-get'),
+    showCrashLog: () => ipcRenderer.invoke('hub:crash-log-show'),
     setAwake: (enabled) => ipcRenderer.invoke('hub:awake-set', Boolean(enabled)),
     setMinToTray: (enabled) => ipcRenderer.invoke('hub:mintray-set', Boolean(enabled)),
     setThemePref: (theme) => ipcRenderer.invoke('hub:theme-set', String(theme || '')),

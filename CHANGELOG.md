@@ -4,6 +4,10 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+- Erros soltos no processo principal não abrem mais o diálogo modal: `crash-guard.mjs` grava em `crash.log` (512 KB com rotação, repetições agrupadas por 1 minuto) e avisa no sino. Clicar no aviso abre o Explorer com o `crash.log` selecionado.
+- `npm run bench` mede o custo de `getSnapshot` (hub/lite/default) e dos frames de batalha, campo e estado do motor, com conta sintética de 600 Pokémon.
+- Grade: o rótulo "Mais recente" voltava em coluna larga por uma container query; saiu de vez, fica só o destaque de fundo.
+
 ## 1.0.53
 
 - Auditoria completa (8 frentes + revisão final): reforços de segurança e contenção em `updater.mjs` (exigência de `https://`, bloqueio de downgrade em redirect, validação de offset `Content-Range` em HTTP 206, teto de 1024 bytes na assinatura e escape com aspas simples no PowerShell), `main-sync.mjs` (contenção de `rmSync` em `tmpdir()/nexo-update-*`), `avisos.mjs`, `sign-release.mjs`, `build-friend-zip.mjs` (bloqueio de `*.pem`/`.nexo-signing`), `jornada-link.mjs` (`readJsonWithLimit` de 256 KiB), `main.mjs` (bloqueio de subframes no topo de `trustedSender`), `gui-server.mjs` / `mobile-sync.mjs` (`X-Content-Type-Options: nosniff`, `Referrer-Policy`, `req.destroy()` em payload grande, rate-limit sem corrida e validação de `account`), `cdp-pipe.mjs` (teto de buffer 64 MiB) e `api-auth.mjs`.

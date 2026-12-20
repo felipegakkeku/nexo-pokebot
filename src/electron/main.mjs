@@ -42,9 +42,10 @@ const ROOT = resolve(HERE, '..', '..');
 const { dataRoot: DATA_ROOT } = prepareDataRoot({ legacyRoot: ROOT, log: (msg) => console.log(msg) });
 // Erro solto no motor das contas (roda neste processo) vai para crash.log e para o sino do Hub,
 // em vez do dialogo modal do Electron. O mesmo erro repetido entra uma vez por minuto.
+const CRASH_LOG_PATH = join(DATA_ROOT, '.pokebot-hub-data', 'crash.log');
 installCrashGuard({
-    logFile: join(DATA_ROOT, '.pokebot-hub-data', 'crash.log'),
-    onReport: (rec) => emitBell('error', 0, `Erro interno registrado (crash.log): ${String(rec.message).slice(0, 160)}`),
+    logFile: CRASH_LOG_PATH,
+    onReport: (rec) => emitBell('error', 0, `Erro interno registrado, clique para ver o crash.log: ${String(rec.message).slice(0, 160)}`),
 });
 const GAME_ORIGIN = 'https://pokeidle.io';
 const ACCOUNT_IDS = [1, 2, 3, 4];
@@ -3594,6 +3595,12 @@ function registerIpcHandlers() {
     });
 
     ipcHandle('hub:awake-get', () => awakeId !== null);
+    // Caminho fixo no main: o renderer só pede, nunca escolhe o arquivo.
+    ipcHandle('hub:crash-log-show', () => {
+        if (!existsSync(CRASH_LOG_PATH)) return { ok: false };
+        shell.showItemInFolder(CRASH_LOG_PATH);
+        return { ok: true };
+    });
 
     ipcHandle('hub:awake-set', (_ev, enabled) => setKeepAwake(Boolean(enabled)));
 

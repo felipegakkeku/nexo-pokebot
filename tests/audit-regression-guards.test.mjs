@@ -380,3 +380,11 @@ test('regras de UI: eventos sem rotulo "Mais recente" (o destaque visual basta)'
     assert.doesNotMatch(hub, />Mais recente</);
     assert.doesNotMatch(css, /ev-latest-label/);
 });
+test('crash.log: IPC de exibir usa caminho fixo do main e o sino chama a ponte', () => {
+    const main = readFileSync(new URL('../src/electron/main.mjs', import.meta.url), 'utf8');
+    const preload = readFileSync(new URL('../src/electron/preload.cjs', import.meta.url), 'utf8');
+    const hub = readFileSync(new URL('../src/electron/hub-ui.js', import.meta.url), 'utf8');
+    assert.match(main, /ipcHandle\('hub:crash-log-show', \(\) => \{[\s\S]{0,200}?shell\.showItemInFolder\(CRASH_LOG_PATH\)/);
+    assert.match(preload, /showCrashLog: \(\) => ipcRenderer\.invoke\('hub:crash-log-show'\)/);
+    assert.match(hub, /r\.event === 'error' && !ACCOUNTS\.includes\(r\.acc\)[\s\S]{0,120}showCrashLog/);
+});
