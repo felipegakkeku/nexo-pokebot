@@ -114,7 +114,7 @@
 
       <div class="top-actions">
         <button type="button" class="btn sm settings-trigger" id="btnSettings" data-open-settings="automation" data-icon="sliders" aria-haspopup="dialog" aria-controls="automationSettings" aria-label="Configurações" title="Configurações"><span class="btn-txt">Configurações</span></button>
-        <button type="button" class="btn sm eco-btn" id="btnAllHeadless" aria-haspopup="dialog" aria-label="Modo Eco" title="Mover jogos abertos para o modo Eco (segundo plano)" data-nexo-tip="Modo Eco roda o jogo em segundo plano (~300 MB RAM por conta) sem renderizar a tela. Use Hub Visual quando quiser jogar ou acompanhar a tela ao vivo." data-icon="leaf"><span class="btn-txt">Modo Eco</span></button>
+        <button type="button" class="btn sm eco-btn" id="btnAllHeadless" aria-haspopup="dialog" aria-label="Modo Eco" data-nexo-tip="Modo Eco roda o jogo em segundo plano (~300 MB RAM por conta) sem renderizar a tela. Use Hub Visual quando quiser jogar ou acompanhar a tela ao vivo." data-icon="leaf"><span class="btn-txt">Modo Eco</span></button>
         <button type="button" class="btn sm mobile-sync-btn" id="btnMobileSync" data-icon="phone" aria-label="Celular" title="Rodar no celular Android (Termux + Sincronização Wi-Fi com QR Code)"><span class="btn-txt">Celular</span></button>
         <div class="bell-wrap" id="bellWrap">
           <button type="button" class="top-icon" id="btnBell" aria-expanded="false" aria-controls="bellPopover" aria-label="Notificações" title="Notificações (tecla B)" data-icon="bell"><span class="bell-count hidden" id="bellCount">0</span></button>
@@ -562,6 +562,10 @@
             <button type="button" class="ob-step-link" id="btnObQuickStart" data-nexo-tip="Abre o jogo da conta ativa ou move para o modo Eco escolhido.">Iniciar o farm</button>
           </li>
         </ol>
+        <div class="ob-mode-note ob-beginner-tips">
+          <span>Marcos: Nv 100 torneios amadores · Nv 150 PvP e Ginásios · Nv 300 Bosses (TMs) e torneios principais.</span>
+          <button type="button" class="ob-step-link" id="btnObBeginnerTip" data-nexo-tip="Dicas iniciais: aproveite a tipagem do dia (evite desvantagem em loop), aguarde ~3s fora de combate para ir ao Centro sem perder muita XP e confira o preço de mercado antes de vender itens raros ou Shinies.">Dicas de iniciante</button>
+        </div>
       </div>
       <div class="ob-banner-actions">
         <button type="button" class="btn sm primary" id="btnStartOnboarding">Guia completo (7 passos)</button>

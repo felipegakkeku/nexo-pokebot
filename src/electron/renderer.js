@@ -10424,6 +10424,7 @@ function wireOnboardingWizard() {
         btn.addEventListener('click', () => {
             obState.mode = btn.dataset.obMode || 'visual';
             wiz.querySelectorAll('[data-ob-mode]').forEach((b) => b.classList.toggle('active', b === btn));
+            syncOnboardingQuickMode();
         });
     });
 

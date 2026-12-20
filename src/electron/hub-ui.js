@@ -3019,6 +3019,11 @@
             document.body.append(tipPop);
         }
         if (tipPop.parentElement !== document.body) document.body.append(tipPop);
+        const richTip = document.getElementById('nexoRichTipPop');
+        if (richTip && !richTip.hidden) {
+            richTip.hidden = true;
+            try { richTip.hidePopover?.(); } catch { /* popover unsupported */ }
+        }
         if (tipTarget && tipTarget !== btn) tipTarget.removeAttribute('aria-describedby');
         tipTarget = btn;
         btn.setAttribute('aria-describedby', tipPop.id);
