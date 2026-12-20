@@ -13,6 +13,7 @@ import { createMobileSyncServer, exportSyncBundle, importSyncBundle } from '../h
 import { createRemotePushNotifier, createRemotePushTopic } from '../headless/mobile-push.mjs';
 import { prepareDataRoot } from '../headless/data-dir.mjs';
 import { createPerfSampler } from './perf-meter.mjs';
+import { installCrashGuard } from './crash-guard.mjs';
 import { warmMasterKeyAsync } from '../headless/secret-store.mjs';
 import { shipSnapshots } from './snapshot-delta.mjs';
 import { createJornadaPilot, createJornadaStorage, JORNADA_POLL_MS } from './jornada-link.mjs';
@@ -39,6 +40,12 @@ const ROOT = resolve(HERE, '..', '..');
 // Dados de execução (sessões, cookies, perfis) ficam fora da pasta do app: ela costuma estar no
 // Desktop/OneDrive e o que fica nela sobe para a nuvem. Migra o que já existir na pasta antiga.
 const { dataRoot: DATA_ROOT } = prepareDataRoot({ legacyRoot: ROOT, log: (msg) => console.log(msg) });
+// Erro solto no motor das contas (roda neste processo) vai para crash.log e para o sino do Hub,
+// em vez do dialogo modal do Electron. O mesmo erro repetido entra uma vez por minuto.
+installCrashGuard({
+    logFile: join(DATA_ROOT, '.pokebot-hub-data', 'crash.log'),
+    onReport: (rec) => emitBell('error', 0, `Erro interno registrado (crash.log): ${String(rec.message).slice(0, 160)}`),
+});
 const GAME_ORIGIN = 'https://pokeidle.io';
 const ACCOUNT_IDS = [1, 2, 3, 4];
 
