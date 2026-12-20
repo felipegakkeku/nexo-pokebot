@@ -148,7 +148,7 @@ function writeBootSignal(stage) {
     if (bootSignalStage === 'hub' || bootSignalStage === stage) return;
     bootSignalStage = stage;
     try {
-        writeFileSync(BOOT_SIGNAL_PATH, JSON.stringify({ stage, version: installedVersion, pid: process.pid, at: Date.now() }));
+        writeFileAtomic(BOOT_SIGNAL_PATH, JSON.stringify({ stage, version: installedVersion, pid: process.pid, at: Date.now() }));
     } catch { /* o launcher só espera; sem o arquivo ele decide pelo tempo */ }
 }
 
@@ -313,7 +313,7 @@ async function applyStagedMain({ confirmOnBoot = false } = {}) {
     }
     markMainApplyAttempt(ROOT);
     try {
-        writeFileSync(UPDATE_MARKER_PATH, JSON.stringify({
+        writeFileAtomic(UPDATE_MARKER_PATH, JSON.stringify({
             from: installedVersion,
             to: st.version || installedVersion,
             toCommit: st.sha,
@@ -451,7 +451,7 @@ async function runUpdateInstall() {
         });
         patchUpdateState({ status: 'applying', percent: 100 });
         try {
-            writeFileSync(UPDATE_MARKER_PATH, JSON.stringify({
+            writeFileAtomic(UPDATE_MARKER_PATH, JSON.stringify({
                 from: installedVersion,
                 to: staged.version,
                 toCommit: latestReleaseInfo?.latestCommit || '',
