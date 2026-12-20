@@ -8,6 +8,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { startGuiServer } from '../headless/gui-server.mjs';
+import { writeFileAtomic } from '../headless/atomic-write.mjs';
 import { createFarmAlertMonitor } from '../modules/farm-alerts.mjs';
 import { createMobileSyncServer, exportSyncBundle, importSyncBundle } from '../headless/mobile-sync.mjs';
 import { createRemotePushNotifier, createRemotePushTopic } from '../headless/mobile-push.mjs';
@@ -753,7 +754,7 @@ function writeMobileSyncPrefs(prefs) {
             ? prefs.pushTopic.trim()
             : current.pushTopic;
         mkdirSync(DATA_ROOT, { recursive: true });
-        writeFileSync(MOBILE_PREFS_PATH, JSON.stringify({
+        writeFileAtomic(MOBILE_PREFS_PATH, JSON.stringify({
             enabled: typeof prefs?.enabled === 'boolean' ? prefs.enabled : current.enabled,
             ...(nextTopic ? { pushTopic: nextTopic } : {}),
         }, null, 2), 'utf8');
@@ -2110,7 +2111,7 @@ function loadLiveWatchState() {
 }
 
 function saveLiveWatchState() {
-    try { writeFileSync(LIVE_WATCH_STATE_PATH, JSON.stringify(liveWatchState)); } catch { /* ignore */ }
+    try { writeFileAtomic(LIVE_WATCH_STATE_PATH, JSON.stringify(liveWatchState)); } catch { /* ignore */ }
 }
 
 const WATCH_QUALITY_JS = `(() => {
@@ -2452,7 +2453,7 @@ function loadSoundCfg() {
 function saveSoundCfg() {
     try {
         mkdirSync(SOUND_DIR, { recursive: true });
-        writeFileSync(SOUND_CFG_PATH, JSON.stringify(soundCfg, null, 2), 'utf8');
+        writeFileAtomic(SOUND_CFG_PATH, JSON.stringify(soundCfg, null, 2), 'utf8');
     } catch { /* ignore */ }
 }
 

@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { writeFileAtomic } from '../src/headless/atomic-write.mjs';
+
+const withDir = (fn) => {
+    const dir = mkdtempSync(join(tmpdir(), 'atomic-write-'));
+    try { return fn(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
+};
+const locked = () => Object.assign(new Error('locked'), { code: 'EPERM' });
+
+test('atomic-write: troca o conteudo e nao deixa temporario', () => withDir((dir) => {
+    const file = join(dir, 'a.json');
+    writeFileSync(file, '{"v":1}');
+    writeFileAtomic(file, '{"v":2}', 'utf8');
+    assert.equal(readFileSync(file, 'utf8'), '{"v":2}');
+    assert.deepEqual(readdirSync(dir), ['a.json']);
+}));
+
+test('atomic-write: falha ao escrever o temporario preserva o arquivo antigo inteiro', () => withDir((dir) => {
+    const file = join(dir, 'a.json');
+    writeFileSync(file, '{"v":1}');
+    const fsImpl = { writeFileSync: () => { throw Object.assign(new Error('disco cheio'), { code: 'ENOSPC' }); } };
+    assert.throws(() => writeFileAtomic(file, '{"v":2}', 'utf8', fsImpl), /disco cheio/);
+    assert.equal(readFileSync(file, 'utf8'), '{"v":1}');
+    assert.deepEqual(readdirSync(dir), ['a.json']);
+}));
+
+test('atomic-write: destino travado (EPERM duas vezes) cai na escrita direta e limpa o temporario', () => withDir((dir) => {
+    const file = join(dir, 'a.json');
+    writeFileSync(file, '{"v":1}');
+    let renames = 0;
+    writeFileAtomic(file, '{"v":3}', 'utf8', { renameSync: () => { renames += 1; throw locked(); } });
+    assert.equal(renames, 2);
+    assert.equal(readFileSync(file, 'utf8'), '{"v":3}');
+    assert.deepEqual(readdirSync(dir), ['a.json']);
+}));
+
+test('atomic-write: EPERM so na primeira tentativa resolve no rename seguinte', () => withDir((dir) => {
+    const file = join(dir, 'a.json');
+    let first = true;
+    writeFileAtomic(file, 'ok', 'utf8', { renameSync: (a, b) => { if (first) { first = false; throw locked(); } renameSync(a, b); } });
+    assert.equal(readFileSync(file, 'utf8'), 'ok');
+    assert.equal(existsSync(`${file}.${process.pid}.tmp`), false);
+}));
+
+test('atomic-write: erro de rename que nao e trava sobe e nao deixa temporario', () => withDir((dir) => {
+    const file = join(dir, 'a.json');
+    assert.throws(() => writeFileAtomic(file, 'x', 'utf8', { renameSync: () => { throw Object.assign(new Error('xdev'), { code: 'EXDEV' }); } }), /xdev/);
+    assert.deepEqual(readdirSync(dir), []);
+}));

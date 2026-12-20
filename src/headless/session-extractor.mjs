@@ -7,12 +7,12 @@ import {
     readdirSync,
     readFileSync,
     statSync,
-    writeFileSync,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { homedir, platform } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { decryptText, encryptText, isEncrypted, isSecretStoreAvailable } from './secret-store.mjs';
+import { writeFileAtomic } from './atomic-write.mjs';
 
 const MAX_SNAPPY_UNCOMPRESSED_BYTES = 32 * 1024 * 1024;
 const LEVELDB_FOOTER_SIZE = 48;
@@ -1175,7 +1175,7 @@ export function inspectSessionCache(cachePath, nowMs = Date.now()) {
 function writeSessionFile(target, data) {
     const json = JSON.stringify(data, null, 2) + '\n';
     const sealed = encryptText(json, SESSION_CONTEXT);
-    writeFileSync(target, sealed ? `${sealed}\n` : json, { encoding: 'utf8', mode: 0o600 });
+    writeFileAtomic(target, sealed ? `${sealed}\n` : json, { encoding: 'utf8', mode: 0o600 });
     try {
         chmodSync(target, 0o600);
     } catch {

@@ -7,6 +7,8 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 - Erros soltos no processo principal não abrem mais o diálogo modal: `crash-guard.mjs` grava em `crash.log` (512 KB com rotação, repetições agrupadas por 1 minuto) e avisa no sino. Clicar no aviso abre o Explorer com o `crash.log` selecionado.
 - `npm run bench` mede o custo de `getSnapshot` (hub/lite/default) e dos frames de batalha, campo e estado do motor, com conta sintética de 600 Pokémon.
 - Grade: o rótulo "Mais recente" voltava em coluna larga por uma container query; saiu de vez, fica só o destaque de fundo.
+- Gravação atômica (temporário + rename, com recuo para escrita direta se o antivírus travar o destino) no arquivo de sessão, no par do celular, nas preferências do celular, no estado das lives e na config de som: queda de energia no meio da gravação não deixa mais JSON truncado nem obriga a logar de novo.
+- Teste de fuzz do motor: cerca de 20 mil frames com campos de tipo errado, nenhum pode cair no catch de proteção.
 
 ## 1.0.53
 

@@ -2,7 +2,8 @@
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Camada de sincronizacao LAN/Local, instalacao direta no Android, autenticacao QR/PIN e handoff PC <-> Celular.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { writeFileAtomic } from './atomic-write.mjs';
 import { createServer } from 'node:http';
 import { hostname, networkInterfaces } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -960,7 +961,7 @@ export async function createMobileSyncServer({
 
     const writeSavedPeer = (peer) => {
         mkdirSync(dirname(peerPath), { recursive: true });
-        writeFileSync(peerPath, JSON.stringify(peer, null, 2), 'utf8');
+        writeFileAtomic(peerPath, JSON.stringify(peer, null, 2), 'utf8');
     };
 
     const isAuthenticated = (req) => {
