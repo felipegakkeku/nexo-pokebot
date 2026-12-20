@@ -373,3 +373,10 @@ test('ball-selection: seguro quando ballMaxGoldPerThrow ou ballPrices estao ause
     assert.equal(pickHeadlessBallForCorpse(corpse, balls, { ballMaxGoldPerThrow: 50 }, 1000, {}), 1);
     assert.equal(pickHeadlessBallForCorpse(corpse, balls, { ballMaxGoldPerThrow: 50 }, 1000, undefined), 1);
 });
+
+test('regras de UI: eventos sem rotulo "Mais recente" (o destaque visual basta)', () => {
+    const hub = readFileSync(new URL('../src/electron/hub-ui.js', import.meta.url), 'utf8');
+    const css = readFileSync(new URL('../src/electron/styles.css', import.meta.url), 'utf8');
+    assert.doesNotMatch(hub, />Mais recente</);
+    assert.doesNotMatch(css, /ev-latest-label/);
+});

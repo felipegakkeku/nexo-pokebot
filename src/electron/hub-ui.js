@@ -928,7 +928,7 @@
         const { vKind, cleanText, icon } = classifyLogEntry(entry);
         const line = shorten ? cleanText.replace(/\.\s*Placar da sessão:.*$/i, '') : cleanText;
         const ts = Number(entry.ts) || 0;
-        return `<li class="ev ${esc(vKind)}" data-acc="${acc}" data-acc-color="${esc(color)}" data-event-time="${ts}">${IC(icon)}<span class="ev-latest-label">Mais recente</span><span class="ev-text" title="${esc(cleanText)}">${evTextHtml(line)}</span><time>${ts ? clockOf(ts) : '–'}</time></li>`;
+        return `<li class="ev ${esc(vKind)}" data-acc="${acc}" data-acc-color="${esc(color)}" data-event-time="${ts}">${IC(icon)}<span class="ev-text" title="${esc(cleanText)}">${evTextHtml(line)}</span><time>${ts ? clockOf(ts) : '–'}</time></li>`;
     }
     function closeStageActions(menu, closeSlotMenu = false) {
         if (!menu?.hidePopover) return;
