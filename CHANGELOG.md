@@ -9,6 +9,9 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 - Grade: o rótulo "Mais recente" voltava em coluna larga por uma container query; saiu de vez, fica só o destaque de fundo.
 - Gravação atômica (temporário + rename, com recuo para escrita direta se o antivírus travar o destino) no arquivo de sessão, no par do celular, nas preferências do celular, no estado das lives e na config de som: queda de energia no meio da gravação não deixa mais JSON truncado nem obriga a logar de novo.
 - Config de conta ilegível (JSON quebrado) é recuperada sozinha da última cópia boa (`.bak`, regravada a cada carga bem-sucedida). Sem cópia boa, volta ao padrão. Nos dois casos, o arquivo estragado fica em `.ilegivel` e o log da conta avisa.
+- Sinal de boot e marcador de update também com gravação atômica: o launcher não lê mais o sinal pela metade logo depois de um update. O estado da extensão do hunt idem, então ela não é mais baixada de novo à toa.
+- Temporários órfãos (`arquivo.<pid>.tmp`) que sobram quando o processo morre no meio da gravação são apagados na próxima gravação daquele arquivo.
+- Avisos novos (crash.log, config ilegível e recuperada) com tradução EN coberta por teste.
 - Teste de fuzz do motor: cerca de 20 mil frames com campos de tipo errado, nenhum pode cair no catch de proteção.
 
 ## 1.0.53
