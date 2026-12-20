@@ -51,3 +51,29 @@ test('atomic-write: erro de rename que nao e trava sobe e nao deixa temporario',
     assert.throws(() => writeFileAtomic(file, 'x', 'utf8', { renameSync: () => { throw Object.assign(new Error('xdev'), { code: 'EXDEV' }); } }), /xdev/);
     assert.deepEqual(readdirSync(dir), []);
 }));
+
+test('config ilegivel: motor sobe com padrao, guarda copia .ilegivel e avisa no log', async () => {
+    const { setSecretKeyProvider } = await import('../src/headless/secret-store.mjs');
+    const { createHeadlessController } = await import('../src/headless/gui-server.mjs');
+    setSecretKeyProvider(() => Buffer.alloc(32, 7));
+    await withDirAsync(async (dir) => {
+        const configPath = join(dir, 'headless-config.json');
+        writeFileSync(configPath, '{"autoCapture": true, "trunc');
+        const controller = createHeadlessController({
+            cwd: dir, configPath, disableBrowserProfileSync: true,
+            resolveSession: () => ({ nick: 'C', token: 't', provedor: 'google', dispositivo: 'd', prefs: {}, payload: { nick: 'C', exp: Date.now() + 3_600_000 }, source: 'mock', cachePath: join(dir, 's.json') }),
+        });
+        try {
+            assert.equal(readFileSync(`${configPath}.ilegivel`, 'utf8'), '{"autoCapture": true, "trunc');
+            const logs = controller.getSnapshot({ lite: true }).logs || [];
+            assert.ok(logs.some((l) => /ilegível e voltou ao padrão/.test(String(l.text))), 'aviso no log');
+        } finally {
+            await controller.stop?.();
+        }
+    });
+});
+
+async function withDirAsync(fn) {
+    const dir = mkdtempSync(join(tmpdir(), 'atomic-write-'));
+    try { return await fn(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
+}

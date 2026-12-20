@@ -4,6 +4,7 @@
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { prepareDataRoot } from './data-dir.mjs';
+import { writeFileAtomic } from './atomic-write.mjs';
 import { formatIntBR, formatCompactBR } from './format-br.mjs';
 import { spawnBrowserWithPipe } from './cdp-pipe.mjs';
 import { decryptText, encryptText, isEncrypted, isSecretStoreAvailable } from './secret-store.mjs';
@@ -25,7 +26,7 @@ import { comparePokemonPvpAtLevel, simulatePokemonAtLevel } from './pvp-simulato
 import { sanitizeAutoCollectionRule } from './auto-collection.mjs';
 import { findPokedexEvolutions, planFinalEvolution, resolveShinyStone, stoneTypeFor } from './evolution-plan.mjs';
 import { DROP_DEFAULTS, buildDropOffering, decideDrop, frameForDecision, isDropOfferingCandidate, marketRulesOf, netOfListing, normalizeDropPatch } from './drop-router.mjs';
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { normalizeFarmAlerts } from '../modules/farm-alerts.mjs';
 import { homedir } from 'node:os';
@@ -1105,7 +1106,7 @@ function sealConfigSecrets(source) {
     return out;
 }
 
-function loadSavedConfig(configPath) {
+function loadSavedConfig(configPath, onUnreadable) {
     if (!configPath || !existsSync(configPath)) return {};
     try {
         const parsed = JSON.parse(readFileSync(configPath, 'utf8'));
@@ -1119,10 +1120,14 @@ function loadSavedConfig(configPath) {
         }
         // Arquivo antigo com token em texto puro: regrava criptografado na primeira leitura.
         if (hasPlainSecret && isSecretStoreAvailable()) {
-            try { writeFileSync(configPath, JSON.stringify(sealConfigSecrets(parsed), null, 2) + '\n', 'utf8'); } catch { /* segue */ }
+            try { writeFileAtomic(configPath, JSON.stringify(sealConfigSecrets(parsed), null, 2) + '\n', 'utf8'); } catch { /* segue */ }
         }
         return parsed;
     } catch {
+        // Config ilegivel: o proximo salvamento gravaria os padroes por cima e as configuracoes
+        // sumiriam sem rastro. Guarda uma copia ao lado para dar para recuperar a mao.
+        const backup = `${configPath}.ilegivel`;
+        try { copyFileSync(configPath, backup); onUnreadable?.(backup); } catch { /* sem copia */ }
         return {};
     }
 }
@@ -3145,7 +3150,8 @@ export function createHeadlessController(options = {}) {
         }
         return computeProfiles();
     };
-    const savedConfig = loadSavedConfig(configPath);
+    let configUnreadableBackup = null;
+    const savedConfig = loadSavedConfig(configPath, (backup) => { configUnreadableBackup = backup; });
     let config = buildConfig({}, savedConfig, options.initialConfig, options.isolatedAccount);
     const getExistingProfile = (profileSetting = config.browserProfile) => {
         if (installedBrowsers.length === 0) return null;
@@ -4918,6 +4924,9 @@ export function createHeadlessController(options = {}) {
             logs.splice(0, logs.length - MAX_LOGS);
         }
     };
+    if (configUnreadableBackup) {
+        pushLog('warn', `A configuração salva estava ilegível e voltou ao padrão. Cópia guardada em ${configUnreadableBackup}.`);
+    }
 
     const liveBridge = createLiveRewardsBridge({
         getConfig: () => config,
