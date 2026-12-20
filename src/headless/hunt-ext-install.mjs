@@ -5,6 +5,7 @@
 // Assim ninguém precisa instalar a extensão no navegador para o bot ter o /hunt.
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { writeFileAtomic } from './atomic-write.mjs';
 import { dirname, isAbsolute, join, normalize, resolve, sep } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { HUNT_EXTENSION_ID, isValidHuntExtensionVersionDir } from './hunt-guide.mjs';
@@ -177,13 +178,13 @@ async function ensureHuntExtensionInner(base, { fetchImpl = globalThis.fetch, pr
         const buf = await readResponseWithLimit(res, MAX_DOWNLOAD);
         mkdirSync(base, { recursive: true });
         const got = unpackHuntExtension(buf, base);
-        writeFileSync(statePath, JSON.stringify({ version: got.version, checkedAt: nowFn() }));
+        writeFileAtomic(statePath, JSON.stringify({ version: got.version, checkedAt: nowFn() }));
         // Guarda só a versão em uso.
         if (safePrevVersion && safePrevVersion !== got.version) rmSync(join(base, safePrevVersion), { recursive: true, force: true });
         return { dir: got.dir, version: got.version, updated: got.fresh || got.version !== safePrevVersion };
     } catch (err) {
         if (current) {
-            try { writeFileSync(statePath, JSON.stringify({ ...state, version: safePrevVersion, checkedAt: nowFn() - CHECK_EVERY_MS + 3600_000 })); } catch { /* sem disco */ }
+            try { writeFileAtomic(statePath, JSON.stringify({ ...state, version: safePrevVersion, checkedAt: nowFn() - CHECK_EVERY_MS + 3600_000 })); } catch { /* sem disco */ }
         }
         return { dir: current, version: safePrevVersion ?? undefined, updated: false, error: err?.message || String(err) };
     }
