@@ -101,7 +101,9 @@ export function createAuctionMonitor({ send, account, now = Date.now, log }) {
 
     const arm = ({ id, cap } = {}) => {
         if (!syncOwner() || plan || (pending && now() < pending.until)) return false;
-        const lot = lots.find((entry) => entry.id === integer(id));
+        const lotId = integer(id);
+        if (!lotId) return false;
+        const lot = lots.find((entry) => entry.id === lotId);
         const ceiling = integer(cap);
         if (!lot || lot.endsAt <= now() || ceiling === null || ceiling < MIN_BID) return false;
         pending = null;

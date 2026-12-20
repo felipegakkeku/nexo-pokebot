@@ -32,7 +32,7 @@ const digest = (value) => createHash('sha256').update(String(value)).digest();
 
 /** Comparação em tempo constante (compara os hashes, então o tamanho não vaza). */
 export function tokensMatch(expected, received) {
-    if (!expected || !received) return false;
+    if (typeof expected !== 'string' || typeof received !== 'string' || !expected || !received) return false;
     return timingSafeEqual(digest(expected), digest(received));
 }
 
@@ -63,7 +63,7 @@ export function sessionCookie(token, port) {
 
 /** Link do painel que já entrega o token (a página troca por cookie e limpa a URL). */
 export function panelUrl(baseUrl, token) {
-    return token ? `${baseUrl.replace(/\/+$/, '')}/?${TOKEN_QUERY_PARAM}=${token}` : baseUrl;
+    return token ? `${baseUrl.replace(/\/+$/, '')}/?${TOKEN_QUERY_PARAM}=${encodeURIComponent(token)}` : baseUrl;
 }
 
 export const UNAUTHORIZED_PAGE = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Nexo PokeBot</title>

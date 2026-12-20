@@ -697,7 +697,7 @@ export function adviseItems({ items = {}, medias = {}, names = {}, keepIds = new
     for (const [idStr, qtyRaw] of Object.entries(items || {})) {
         const id = Number(idStr);
         const qty = Math.max(0, Math.floor(Number(qtyRaw) || 0));
-        if (!id || !qty) continue;
+        if (!Number.isInteger(id) || id <= 0 || !qty) continue;
         const m = medias?.[id] || medias?.[idStr];
         const gAvg = Number(m?.gold?.media);
         const gSold = Number(m?.gold?.unidades || 0);

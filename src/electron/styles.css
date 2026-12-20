@@ -2767,7 +2767,11 @@ kbd {
 @keyframes bell-ring { 0%, 86%, 100% { transform: rotate(0); } 89% { transform: rotate(14deg); } 93% { transform: rotate(-12deg); } 96% { transform: rotate(6deg); } }
 .btn.eco-btn { color: var(--ok-text); border-color: color-mix(in srgb, var(--green) 40%, transparent); background: color-mix(in srgb, var(--green) 10%, transparent); }
 .btn.eco-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--green) 20%, transparent); }
-@media (max-width: 1280px) { .btn.eco-btn { font-size: 0; gap: 0; padding: 6px 8px; } .btn.eco-btn .ico { width: 16px; height: 16px; } }
+@media (max-width: 1280px) {
+  .btn.eco-btn { gap: 0; padding: 6px 8px; }
+  .btn.eco-btn .btn-txt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .btn.eco-btn .ico { width: 16px; height: 16px; }
+}
 
 .top-popover {
   position: absolute; top: calc(100% + 8px); right: 0; z-index: var(--z-popover);
@@ -6275,7 +6279,8 @@ button.btn.claim-btn.claim-ready {
   .window-bar .view-mode-select { display: block; }
   .account-tabs .acc-tab { gap: 5px; }
   .account-tabs .acc-avatar { display: none; }
-  .top-actions .eco-btn { font-size: var(--fs-sm); gap: 5px; }
+  .top-actions .eco-btn { gap: 5px; }
+  .top-actions .eco-btn .btn-txt { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; }
 }
 @media (max-width: 760px) {
   header.topbar > .account-tabs { order: 1; flex-basis: 100%; }

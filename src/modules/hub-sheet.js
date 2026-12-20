@@ -22,7 +22,7 @@ export const describeSheetResult = (res, openSite = false) => {
     if (!res) return 'Ficha: bot ocupado, tente de novo';
     if (res.ok) {
         const size = res.text ? ` (${res.text.length} car.)` : '';
-        return openSite ? `Ficha copiada${size} — cole no Hub` : `Ficha copiada${size}!`;
+        return openSite ? `Ficha copiada${size} - cole no Hub` : `Ficha copiada${size}!`;
     }
     return `Ficha: ${res.reason}`;
 };
@@ -46,7 +46,7 @@ export const copyNativeSheet = async (ctx) => {
     const card = dom.$(SEL.ativoCard);
     if (!card) return { ok: false, reason: 'Pokémon ativo não encontrado' };
 
-    const clip = navigator.clipboard;
+    const clip = typeof navigator !== 'undefined' ? navigator.clipboard : null;
     const originalWrite = clip && typeof clip.writeText === 'function' ? clip.writeText.bind(clip) : null;
     const hadOwnWrite = Boolean(clip) && Object.prototype.hasOwnProperty.call(clip, 'writeText');
     let captured = null;
@@ -97,7 +97,9 @@ export const copyActiveSheet = async (ctx, { openSite = false } = {}) => {
     const { state, updateHud, withModalLock, consts } = ctx;
     const res = await withModalLock('Copiando ficha', () => copyNativeSheet(ctx), { force: true });
     state.lastActionNote = describeSheetResult(res, openSite);
-    if (res?.ok && openSite) window.open(consts.HUNT_GUIDE_URL, '_blank', 'noopener,noreferrer');
+    if (res?.ok && openSite && consts?.HUNT_GUIDE_URL && typeof window !== 'undefined' && typeof window.open === 'function') {
+        window.open(consts.HUNT_GUIDE_URL, '_blank', 'noopener,noreferrer');
+    }
     updateHud();
     return res?.text ?? null;
 };

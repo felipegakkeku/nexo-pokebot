@@ -32,6 +32,7 @@ function parseUntil(raw) {
  * @param {{ now?: number, version?: string, seen?: Set<string> }} ctx
  */
 export function pickNewAvisos(json, { now = Date.now(), version = '', seen = new Set() } = {}) {
+    const nowTs = Number.isFinite(Number(now)) ? Number(now) : Date.now();
     const list = Array.isArray(json) ? json : (Array.isArray(json?.avisos) ? json.avisos : []);
     const out = [];
     for (const a of list.slice(0, 50)) {
@@ -41,7 +42,7 @@ export function pickNewAvisos(json, { now = Date.now(), version = '', seen = new
         const text = str(a.texto ?? a.text, 400);
         if (!id || (!title && !text) || seen.has(id)) continue;
         const until = parseUntil(a.ate ?? a.until);
-        if (until && now > until) continue;
+        if (until && nowTs > until) continue;
         const min = str(a.versaoMin ?? a.minVersion, 20);
         const max = str(a.versaoMax ?? a.maxVersion, 20);
         if (version && min && compareSemver(version, min) < 0) continue;
@@ -56,9 +57,11 @@ export function pickNewAvisos(json, { now = Date.now(), version = '', seen = new
 
 /** Confere o envelope { payload, sig } assinado pelo dono e devolve o aviso, ou null. */
 export function verifyAvisoEnvelope(env, key = PUB_KEY) {
-    if (!env || typeof env.payload !== 'string' || typeof env.sig !== 'string' || env.payload.length > 3000) return null;
+    if (!env || typeof env.payload !== 'string' || typeof env.sig !== 'string' || env.payload.length > 3000 || env.sig.length > 128) return null;
     try {
-        if (!verify(null, Buffer.from(env.payload, 'utf8'), key, Buffer.from(env.sig, 'base64'))) return null;
+        const sigBuf = Buffer.from(env.sig.trim(), 'base64');
+        if (sigBuf.length !== 64) return null;
+        if (!verify(null, Buffer.from(env.payload, 'utf8'), key, sigBuf)) return null;
         const a = JSON.parse(env.payload);
         return a && typeof a === 'object' ? a : null;
     } catch {
@@ -88,6 +91,7 @@ export async function fetchAvisosServer({ fetchImpl = fetch, signal } = {}) {
     try {
         const reqSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000);
         const res = await fetchImpl(`${AVISOS_SERVER_URL}?t=${Date.now()}`, { signal: reqSignal, cache: 'no-store' });
+        if (res.url && /^http:/i.test(String(res.url))) return '';
         if (!res.ok) return '';
         const j = await res.json();
         const url = str(j?.servidor, 200).replace(/\/+$/, '');
@@ -98,8 +102,13 @@ export async function fetchAvisosServer({ fetchImpl = fetch, signal } = {}) {
 }
 
 const sleep = (ms, signal) => new Promise((resolve) => {
-    const t = setTimeout(resolve, ms);
-    signal?.addEventListener('abort', () => { clearTimeout(t); resolve(); }, { once: true });
+    if (signal?.aborted) { resolve(); return; }
+    const onAbort = () => { clearTimeout(t); resolve(); };
+    const t = setTimeout(() => {
+        signal?.removeEventListener('abort', onAbort);
+        resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
 });
 
 /** Uma conexão WebSocket; resolve quando ela fecha. Devolve quanto tempo ficou aberta. */

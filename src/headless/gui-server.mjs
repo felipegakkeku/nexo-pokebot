@@ -10927,6 +10927,7 @@ function readJsonBody(req) {
                 settled = true;
                 chunks.length = 0;
                 rejectBody(new Error('Body muito grande'));
+                req.destroy();
                 return;
             }
             chunks.push(chunk);
@@ -10958,6 +10959,7 @@ function sendJson(res, statusCode, data) {
     res.writeHead(statusCode, {
         'Content-Type': 'application/json; charset=utf-8',
         'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
     });
     res.end(payload);
 }
@@ -11022,10 +11024,11 @@ export async function startGuiServer(options = {}) {
         try {
         const urlPath = (req.url || '/').split('?')[0];
         const boundPort = server.address()?.port;
-        const allowedHosts = [`${host}:${boundPort}`];
+        const reqHost = String(req.headers.host || '').toLowerCase();
+        const allowedHosts = [`${host.toLowerCase()}:${boundPort}`];
         if (host === '127.0.0.1') allowedHosts.push(`localhost:${boundPort}`);
-        if (!allowedHosts.includes(req.headers.host) ||
-            (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`)) {
+        if (!allowedHosts.includes(reqHost) ||
+            (req.headers.origin && req.headers.origin.toLowerCase() !== `http://${reqHost}`)) {
             sendJson(res, 403, { ok: false, error: 'O painel aceita apenas requisições locais da própria página.' });
             return;
         }
@@ -11063,6 +11066,9 @@ export async function startGuiServer(options = {}) {
             res.writeHead(200, {
                 'Content-Type': 'text/html; charset=utf-8',
                 'Cache-Control': 'no-store',
+                'X-Content-Type-Options': 'nosniff',
+                'X-Frame-Options': 'SAMEORIGIN',
+                'Referrer-Policy': 'no-referrer',
             });
             res.end(html);
             return;

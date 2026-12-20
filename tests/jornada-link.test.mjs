@@ -188,3 +188,32 @@ test('cursor é isolado por origem e um servidor não consegue ecoar o token no 
     assert.doesNotMatch(JSON.stringify({ state, notices }), /pnxn_/);
     assert.equal(storage.readCursors().length, 2);
 });
+
+test('rejeita resposta JSON gigante por content-length e por stream sem estourar memória', async (t) => {
+    const storage = mockStorage(sandbox(t));
+    let cancelled = false;
+    let mode = 'header';
+    const fetchImpl = async () => {
+        if (mode === 'header') {
+            return new Response('{}', {
+                status: 200,
+                headers: { 'content-type': 'application/json', 'content-length': String(300 * 1024) }
+            });
+        }
+        let sent = 0;
+        const stream = new ReadableStream({
+            pull(controller) {
+                sent++;
+                controller.enqueue(new Uint8Array(100 * 1024));
+                if (sent >= 4) controller.close();
+            },
+            cancel() { cancelled = true; }
+        });
+        return new Response(stream, { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    const pilot = createJornadaPilot({ storage, fetchImpl });
+    assert.equal((await pilot.connect({ origin: ORIGIN, token: TOKEN_A })).status, 'resposta-invalida');
+    mode = 'stream';
+    assert.equal((await pilot.connect({ origin: ORIGIN, token: TOKEN_A })).status, 'resposta-invalida');
+    assert.equal(cancelled, true);
+});

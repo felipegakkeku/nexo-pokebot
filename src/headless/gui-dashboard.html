@@ -1010,7 +1010,7 @@
       }
 
       const fmtDec = (n) => String(Number(n || 0)).replace('.', ',');
-      const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
       const warnHost = document.getElementById('modeWarnBanner');
       if (warnHost) {
         const mw = Array.isArray(data.modeWarnings) ? data.modeWarnings : [];
@@ -1115,7 +1115,7 @@
       chips.push(['Revive', it[205]]);
       if (Number(it[206] || 0) > 0) chips.push(['Max Revive', it[206]]);
       document.getElementById('invGrid').innerHTML = chips
-        .map(([n, q]) => `<div class="inv-chip"><span>${n}</span><b>${fmtNum(q)}</b></div>`)
+        .map(([n, q]) => `<div class="inv-chip"><span>${esc(n)}</span><b>${fmtNum(q)}</b></div>`)
         .join('');
 
       const lv = data.lives || {};
@@ -1235,7 +1235,7 @@
       const logBox = document.getElementById('logBox');
       const atBottom = logBox.scrollHeight - logBox.scrollTop - logBox.clientHeight < 24;
       logBox.innerHTML = (data.logs || [])
-        .map((l) => `<div class="log-line ${l.kind}">[${l.time}] ${l.text.replace(/</g, '&lt;')}</div>`)
+        .map((l) => `<div class="log-line ${esc(l.kind)}">[${esc(l.time)}] ${esc(l.text)}</div>`)
         .join('');
       if (atBottom) logBox.scrollTop = logBox.scrollHeight;
     }

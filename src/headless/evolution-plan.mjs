@@ -44,16 +44,16 @@ export function evolutionTargets(esp, byId) {
         if (!alvo) return;
         out.push({ pokeId: pid, nivel: Number(nivel) || 0, esp: alvo });
     };
-    for (const r of EVOLUCOES_RAMIFICADAS[esp.pokeId] || []) add(r.para, r.nivel);
+    for (const r of (Object.hasOwn(EVOLUCOES_RAMIFICADAS, esp.pokeId) ? EVOLUCOES_RAMIFICADAS[esp.pokeId] : [])) add(r.para, r.nivel);
     add(esp.evolvesToId, esp.evolveLevel);
     return out;
 }
 
 export function stoneTypeFor(base, destino = null) {
     if (!base) return null;
-    const forcado = TIPO_DA_PEDRA_POR_ESPECIE[base.pokeId];
+    const forcado = Object.hasOwn(TIPO_DA_PEDRA_POR_ESPECIE, base.pokeId) ? TIPO_DA_PEDRA_POR_ESPECIE[base.pokeId] : null;
     if (forcado) return forcado;
-    if (destino?.type1 && EVOLUCOES_RAMIFICADAS[base.pokeId]) return destino.type1;
+    if (destino?.type1 && Object.hasOwn(EVOLUCOES_RAMIFICADAS, base.pokeId)) return destino.type1;
     return base.type1 ?? null;
 }
 
@@ -134,7 +134,9 @@ export function megaFormsOf(esp, byId) {
  */
 export function resolveShinyStone(stoneType, normalInfo = null, pedrasShiny = null, itemNames = null) {
     const typeKey = stoneType ? String(stoneType).toUpperCase() : '';
-    const direct = typeKey && pedrasShiny ? (pedrasShiny[typeKey] ?? pedrasShiny[stoneType] ?? null) : null;
+    const direct = typeKey && pedrasShiny && typeof pedrasShiny === 'object'
+        ? (Object.hasOwn(pedrasShiny, typeKey) ? pedrasShiny[typeKey] : (Object.hasOwn(pedrasShiny, stoneType) ? pedrasShiny[stoneType] : null))
+        : null;
     if (direct && (direct.itemId != null || direct.nome)) {
         return {
             itemId: direct.itemId ?? null,
@@ -199,7 +201,7 @@ export function planFinalEvolution(pk, species, { pedras = {}, pedrasShiny = nul
     const finals = rawFinals.map((f) => {
         const nota = notaOf({ ...base, speciesId: f.esp.pokeId }, f.esp, species.ancestorsOf(f.esp.pokeId));
         const stones = f.pedras.map((tipo) => {
-            const p = tipo ? (pedras?.[tipo] ?? null) : null;
+            const p = tipo && pedras && typeof pedras === 'object' && Object.hasOwn(pedras, tipo) ? pedras[tipo] : null;
             if (isShiny) {
                 const sp = resolveShinyStone(tipo, p, pedrasShiny, itemNames);
                 return { tipo, itemId: sp.itemId, nome: sp.nome };
@@ -210,8 +212,9 @@ export function planFinalEvolution(pk, species, { pedras = {}, pedrasShiny = nul
         let stoneCostKnown = true;
         for (const s of stones) {
             const v = s.itemId != null ? stonePrice(s.itemId) : null;
-            if (v == null) stoneCostKnown = false;
-            else stoneCost += v;
+            const vn = v == null || v === '' ? NaN : Number(v);
+            if (!Number.isFinite(vn) || vn < 0) stoneCostKnown = false;
+            else stoneCost += vn;
         }
         return {
             speciesId: f.esp.pokeId,
@@ -347,7 +350,7 @@ export function findPokedexEvolutions(
 
             const requiredLevel = Math.max(0, Number(target.nivel) || 0);
             const stoneType = stoneTypeFor(esp, target.esp);
-            const pedraInfo = stoneType && pedrasMap ? (pedrasMap[stoneType] ?? null) : null;
+            const pedraInfo = stoneType && pedrasMap && typeof pedrasMap === 'object' && Object.hasOwn(pedrasMap, stoneType) ? pedrasMap[stoneType] : null;
             let stoneItemId = pedraInfo?.itemId ?? target.esp?.stoneItemId ?? esp.stoneItemId ?? null;
             let stoneNeeded = pedraInfo?.nome || stoneType || null;
 

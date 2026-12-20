@@ -77,6 +77,7 @@ export class NodeWebSocket extends EventTarget {
         this._closeSent = false;
         this._closeReceived = false;
         this._closeEmitted = false;
+        this._closeTimer = null;
         this._closeInfo = { code: 1006, reason: '' };
         this._connect(parsed, headers, protocols);
     }
@@ -150,6 +151,10 @@ export class NodeWebSocket extends EventTarget {
     _finalize(clean) {
         if (this._closeEmitted) return;
         this._closeEmitted = true;
+        if (this._closeTimer) {
+            clearTimeout(this._closeTimer);
+            this._closeTimer = null;
+        }
         this.readyState = 3;
         this._emit('close', new WsCloseEvent('close', this._closeInfo.code, this._closeInfo.reason, !!clean));
     }
@@ -311,8 +316,9 @@ export class NodeWebSocket extends EventTarget {
         payload.writeUInt16BE(code, 0);
         r.copy(payload, 2);
         this._sendFrame(0x8, payload);
-        const t = setTimeout(() => this._socket?.destroy(), 3000);
-        t.unref?.();
+        if (this._closeTimer) clearTimeout(this._closeTimer);
+        this._closeTimer = setTimeout(() => this._socket?.destroy(), 3000);
+        this._closeTimer.unref?.();
     }
 
     addEventListener(type, listener, options) {

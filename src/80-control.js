@@ -8,9 +8,12 @@
         state.lastActionNote = `Modo: ${normalized}`;
         updateHud();
         if (trocarAgora) {
-            normalized === 'topcatch'
+            const op = normalized === 'topcatch'
                 ? hopNextTopCatchArea(true)
                 : otimizarRegiao({ modo: normalized, force: true });
+            if (op && typeof op.catch === 'function') {
+                op.catch((err) => console.warn('[PokeBot] Erro ao trocar modo:', err));
+            }
         }
         return true;
     };

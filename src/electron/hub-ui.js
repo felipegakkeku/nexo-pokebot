@@ -1711,6 +1711,7 @@
         }
         return rows.map((r) => {
             const meta = BELL_EVENTS[r.event];
+            if (!meta) return '';
             const hasAcc = ACCOUNTS.includes(Number(r.acc));
             const accColor = hasAcc ? (window.nexoIcons?.accountIdentity?.(r.acc) || 'azul') : '';
             const body = bellFeedText(r);
@@ -3823,8 +3824,7 @@
                 const row = hasSummary
                     ? box.querySelector('.wv-sum-events [data-event-time]')
                     : slot.querySelector('.wv-placeholder.has-live .sl-events [data-event-time]');
-                if (row && (!hasSummary || row.checkVisibility?.({ visibilityProperty: true }) !== false)
-                    && Number(row.dataset.eventTime) > Number(newest?.dataset.eventTime || 0)) newest = row;
+                if (row && Number(row.dataset.eventTime) > Number(newest?.dataset.eventTime || 0)) newest = row;
             }
         }
         if (newest === newestMonitorEvent) return;
@@ -4131,15 +4131,77 @@
         if (el && el.title !== txt) el.title = txt;
     }
 
+    function updateSparkSlot(host, list, key, tone, sparkSig) {
+        if (!host) return;
+        const slotKey = `${key}|${tone}|${sparkSig}`;
+        if (host.dataset.sparkSig === slotKey) return;
+        host.dataset.sparkSig = slotKey;
+        const nextHtml = historySpark(list, key, tone);
+        if (host.__lastSparkHtml === nextHtml) return;
+        host.__lastSparkHtml = nextHtml;
+        const curSvg = host.querySelector('.spark');
+        if (curSvg) {
+            curSvg.outerHTML = nextHtml;
+        } else {
+            host.insertAdjacentHTML('beforeend', nextHtml);
+        }
+    }
+
     function updateSummaryInPlace(box, content, d) {
         const {
             st, pk, pct, hpColor, xpPct, uptimeTxt, hpTip, xpTip,
             m, hd, dropsInfo, profitH, killsPerMin, capPctStr, cPace,
             topDropTxt, compactRareTotal, hitDrops, dropsTileVisible,
             showPvp, pvpPr, pvpMon, pvpTip, density, showKpis,
+            list, listSig, showGraphs, graphs, buffs,
         } = d;
         for (const up of box.querySelectorAll('[data-sum-uptime]')) {
             setElText(up, uptimeTxt);
+        }
+        const fastDataSig = [
+            pct, hpColor, xpPct === null ? '' : xpPct.toFixed(1),
+            st.xpGained, m.xpPerHour, st.xpTrainerPerHour,
+            st.netGold, st.goldGained, st.spentGold, profitH,
+            m.captures, m.kills, m.shiniesCaptured, m.shiniesSeen,
+            st.avgKillSec, killsPerMin, cPace, capPctStr,
+            compactRareTotal, topDropTxt,
+            dropsInfo.rareTotal, dropsInfo.rateTxt,
+            pvpPr, pvpMon?.games || 0, pvpMon?.wins || 0, pvpMon?.losses || 0, pvpMon?.netPr || 0,
+            density === 'full' ? buffs : '',
+            listSig,
+        ].join('|');
+        if (box.dataset.lastDataSig === fastDataSig) return;
+        box.dataset.lastDataSig = fastDataSig;
+        if (density === 'full' && buffs) {
+            const buffsEl = content.querySelector('.wv-sum-buffs');
+            if (buffsEl && buffsEl.__lastHtml !== buffs) {
+                buffsEl.__lastHtml = buffs;
+                buffsEl.innerHTML = buffs;
+            }
+        }
+        if (graphs && listSig && box.dataset.sparkSig !== listSig) {
+            box.dataset.sparkSig = listSig;
+            const goldTone = profitH < 0 ? 'neg' : 'gold';
+            if (density === 'full' && showKpis) {
+                updateSparkSlot(content.querySelector('[data-sum-tile="xp"]'), list, 'xpRate', 'xp', listSig);
+                updateSparkSlot(content.querySelector('[data-sum-tile="gold"]'), list, 'goldRate', goldTone, listSig);
+                updateSparkSlot(content.querySelector('[data-sum-tile="catch"] .sum-split'), list, 'capPerKill', 'catch', listSig);
+                updateSparkSlot(content.querySelector('[data-sum-tile="kills"]'), list, 'killRate', 'kills', listSig);
+            } else if (density === 'compact' && showKpis) {
+                updateSparkSlot(content.querySelector('[data-sum-compact-tile="xp"] dd'), list, 'xpRate', 'xp', listSig);
+                updateSparkSlot(content.querySelector('[data-sum-compact-tile="gold"] dd'), list, 'goldRate', goldTone, listSig);
+                updateSparkSlot(content.querySelector('[data-sum-compact-tile="catch"] dd'), list, 'capPerKill', 'catch', listSig);
+            }
+        } else if (showGraphs && !showKpis && listSig && box.dataset.sparkSig !== listSig) {
+            box.dataset.sparkSig = listSig;
+            const chartsEl = content.querySelector('.monitor-charts');
+            if (chartsEl) {
+                const nextCharts = accountChartsHtml(list, profitH);
+                if (chartsEl.__lastHtml !== nextCharts) {
+                    chartsEl.__lastHtml = nextCharts;
+                    chartsEl.innerHTML = nextCharts;
+                }
+            }
         }
         const hpRow = content.querySelector('[data-sum-hp-row]');
         setElTitle(hpRow, hpTip);
@@ -4374,6 +4436,7 @@
                 eventsList.innerHTML = evs.map((e) => monitorEventHtml(acc, accColor, e, true)).join('') || '<li class="ev empty">Nenhum evento dos tipos selecionados.</li>';
             }
 
+            const listSig = `${list.length}:${list[list.length - 1]?.t || 0}`;
             const sig = [
                 acc, curDock, density, showGraphs, showKpis,
                 Boolean(pk), pk?.speciesId, pk?.shiny ? 1 : 0, pk?.name, pk?.level, pk?.spriteDex, xpPct !== null,
@@ -4390,8 +4453,7 @@
                 Boolean(dropsInfo.rateTxt),
                 dropsInfo.fallbackHits.slice(0, 4).map((d) => d.key).join(','),
                 dropsTileVisible ? '' : hitDrops.map((d) => d.key).join(','),
-                list.length, list[list.length - 1]?.t || 0,
-                density === 'full' ? buffs : '',
+                density === 'full' ? Boolean(buffs) : false,
                 hiddenSections.includes('poke'),
                 hd ? [
                     hd.own.map((o) => `${o.speciesId}:${o.name}:${o.spriteDex}:${o.ts}`).join(','),
@@ -4409,17 +4471,20 @@
             const uptimeTxt = fmtSumUptime(st.uptimeSec);
             const hpTip = pk ? `${fmtNum(pk.hp)} / ${fmtNum(pk.maxHp)} HP (${pct}%)` : '';
             const xpTip = xpPct === null ? '' : (xpd.max > 0 ? `${fmtNum(xpd.cur)} / ${fmtNum(xpd.max)} XP (${Math.round(xpPct)}%)` : `XP ${Math.round(xpPct)}%`);
-            // Tempo ativo, HP, XP e contadores de sessao mudam em alta frequencia: atualizados in-place quando a estrutura nao muda.
+            // Tempo ativo, HP, XP, buffs, graficos e contadores de sessao mudam em alta frequencia: atualizados in-place quando a estrutura nao muda.
             if (box.dataset.sig === sig) {
                 updateSummaryInPlace(box, content, {
                     st, pk, pct, hpColor, xpPct, uptimeTxt, hpTip, xpTip,
                     m, hd, dropsInfo, profitH, killsPerMin, capPctStr, cPace,
                     topDropTxt, compactRareTotal, hitDrops, dropsTileVisible,
                     showPvp, pvpPr, pvpMon, pvpTip, density, showKpis,
+                    list, listSig, showGraphs, graphs, buffs,
                 });
                 continue;
             }
             box.dataset.sig = sig;
+            box.dataset.sparkSig = listSig;
+            delete box.dataset.lastDataSig;
 
 
             const buffsSection = buffs
@@ -5534,8 +5599,8 @@
             LS.set(MONITOR_EVENTS_H_KEY, 0);
         });
 
-        $('btnBell')?.addEventListener('click', () => setPopover('bell', $('bellPopover').classList.contains('hidden')));
-        $('btnMore')?.addEventListener('click', () => setPopover('more', $('moreMenu').classList.contains('hidden')));
+        $('btnBell')?.addEventListener('click', () => setPopover('bell', Boolean($('bellPopover')?.classList.contains('hidden'))));
+        $('btnMore')?.addEventListener('click', () => setPopover('more', Boolean($('moreMenu')?.classList.contains('hidden'))));
         setupAutomationSettings();
         $('btnUpdateToggle')?.addEventListener('click', () => { setPopover('bell', false); setPopover('more', false); });
         $('btnPixToggle')?.addEventListener('click', () => { setPopover('bell', false); setPopover('more', false); });
@@ -5611,7 +5676,7 @@
                 const item = bellItems[Number(act.dataset.bell)];
                 const fn = item?.actions?.[Number(act.dataset.bellAct)]?.[1];
                 if (fn) fn();
-                if (item && !/^(mw|err|pause|upd):/.test(item.key)) dismissBell([item.key]);
+                if (item && !/^(session|mw|err|pause|upd):/.test(item.key)) dismissBell([item.key]);
                 return;
             }
             const x = ev.target.closest('[data-bell-dismiss]');

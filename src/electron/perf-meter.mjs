@@ -122,8 +122,8 @@ export function createPerfSampler({ getMetrics = () => [], getHubPid = () => 0, 
 
     /** Tamanho de cada envio à tela: o que foi (blocos repetidos viram marcador) e o que iria sem essa poupança. */
     const recordShipped = (shippedBytes, fullBytes) => {
-        if (Number.isFinite(shippedBytes)) snapKb.push(shippedBytes / 1024);
-        if (Number.isFinite(fullBytes)) snapFullKb.push(fullBytes / 1024);
+        if (Number.isFinite(shippedBytes) && shippedBytes >= 0) snapKb.push(shippedBytes / 1024);
+        if (Number.isFinite(fullBytes) && fullBytes >= 0) snapFullKb.push(fullBytes / 1024);
     };
 
     const read = () => {

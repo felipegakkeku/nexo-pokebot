@@ -321,6 +321,7 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
     const failPendingWorker = (err) => {
         clearIdleTimer();
         for (const [, p] of pending) {
+            if (p.timer) clearTimeout(p.timer);
             p.reject(err);
         }
         pending.clear();
@@ -336,6 +337,7 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
             const p = pending.get(msg?.id);
             if (!p) return;
             pending.delete(msg.id);
+            if (p.timer) clearTimeout(p.timer);
             if (msg.cacheMiss) {
                 p.onCacheMiss?.();
                 return;
@@ -362,7 +364,13 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
         return worker;
     };
 
+    const workerTimeoutMs = Math.max(1000, Number(options.workerTimeoutMs) || 60_000);
+
     const evaluateInWorker = (extDir, { welcome, state, activePk, metric, region }, retried = false) => new Promise((resolvePromise, rejectPromise) => {
+        if (disposed) {
+            resolvePromise(null);
+            return;
+        }
         clearIdleTimer();
         const w = ensureWorker(extDir);
         const id = nextReqId++;
@@ -386,12 +394,25 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
                 bicicletas: welcome.bicicletas,
             };
         }
+        const timer = setTimeout(() => {
+            if (!pending.has(id)) return;
+            pending.delete(id);
+            if (!existingKey) sentWelcomes.delete(welcome);
+            const timeoutErr = new Error(`Worker /hunt timeout (${workerTimeoutMs}ms)`);
+            if (worker === w) {
+                failPendingWorker(timeoutErr);
+                w.terminate().catch(() => {});
+            }
+            rejectPromise(timeoutErr);
+        }, workerTimeoutMs);
+        timer.unref?.();
         pending.set(id, {
+            timer,
             resolve: resolvePromise,
             reject: rejectPromise,
             onCacheMiss: () => {
                 sentWelcomes.delete(welcome);
-                if (retried) {
+                if (retried || disposed) {
                     resolvePromise(null);
                     return;
                 }
@@ -409,6 +430,7 @@ export function createHeadlessHuntGuideEvaluator(options = {}) {
                 region,
             });
         } catch (err) {
+            clearTimeout(timer);
             pending.delete(id);
             if (!existingKey) sentWelcomes.delete(welcome);
             if (pending.size === 0) scheduleIdleTerminate();
@@ -840,7 +862,7 @@ export async function readHuntGuideInPage(metric) {
     const result = guide.engine.analisar(pokemon, calc.contexto(game, pokemon), {
         ...opts, ordem: metric, soLiberadas: true,
     });
-    const eligible = result.linhas.filter((row) => row.liberada && !row.inviavel);
+    const eligible = (result?.linhas || []).filter((row) => row.liberada && !row.inviavel);
     const regional = opts.regiao && eligible.filter((row) => row.regiao === opts.regiao);
     const pool = regional?.length ? regional : eligible;
     const isSafe = (row) => !row.umHit && !(Number(row.mortesH || 0) >= 0.5);
@@ -869,7 +891,7 @@ export async function readHuntGuideInPage(metric) {
         level: best.nivel,
         region: best.regiao,
         value,
-        unsafe: Boolean(best.umHit || best.mortesH >= 0.5),
+        unsafe: Boolean(best.umHit || Number(best.mortesH || 0) >= 0.5),
         extensionOptions: {
             signature: JSON.stringify(Object.entries(opts).sort(([a], [b]) => a.localeCompare(b))),
             selectedRegion: typeof opts.regiao === 'string' ? opts.regiao : '',

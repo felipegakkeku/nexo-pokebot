@@ -4,10 +4,13 @@
     const randomDelay = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
 
     const scheduleIdle = (fn) => {
+        const run = () => {
+            if (state.running) fn();
+        };
         if (typeof window.requestIdleCallback === 'function') {
-            window.requestIdleCallback(() => fn(), { timeout: 1000 });
+            window.requestIdleCallback(run, { timeout: 1000 });
         } else {
-            setTimeout(fn, 0);
+            setTimeout(run, 0);
         }
     };
 
@@ -70,7 +73,7 @@
             .replace(/"/g, '&quot;');
 
     const getDirectText = (el) => {
-        if (!el) return 'Desconhecido';
+        if (!el || !el.childNodes) return 'Desconhecido';
         let text = '';
         for (const node of el.childNodes) {
             if (node.nodeType === Node.TEXT_NODE) text += node.textContent;
@@ -109,7 +112,7 @@
         if (!el || !el.isConnected || isInsideHud(el)) return false;
         if (el.offsetParent === null) {
             const style = window.getComputedStyle(el);
-            if (style.position !== 'fixed' || style.display === 'none' || style.visibility === 'hidden') {
+            if (!style || style.position !== 'fixed' || style.display === 'none' || style.visibility === 'hidden') {
                 return false;
             }
         }
@@ -120,6 +123,7 @@
         if (!isVisible(el)) return false;
         if (el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
         const style = window.getComputedStyle(el);
+        if (!style) return false;
         const opacity = parseFloat(style.opacity);
         return style.pointerEvents !== 'none' && (!Number.isFinite(opacity) || opacity >= 0.45);
     };

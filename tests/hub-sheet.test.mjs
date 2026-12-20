@@ -57,7 +57,7 @@ test('conferência da cópia: com gancho precisa parecer ficha; sem gancho aceit
 test('mensagem do HUD: ocupado, copiada (com/sem tamanho e Hub), falha', () => {
     assert.equal(describeSheetResult(null), 'Ficha: bot ocupado, tente de novo');
     assert.equal(describeSheetResult({ ok: true, text: 'abc' }), 'Ficha copiada (3 car.)!');
-    assert.equal(describeSheetResult({ ok: true, text: 'abc' }, true), 'Ficha copiada (3 car.) — cole no Hub');
+    assert.equal(describeSheetResult({ ok: true, text: 'abc' }, true), 'Ficha copiada (3 car.) - cole no Hub');
     assert.equal(describeSheetResult({ ok: true, text: null }), 'Ficha copiada!');
     assert.equal(describeSheetResult({ ok: false, reason: 'motivo' }), 'Ficha: motivo');
 });
@@ -151,7 +151,7 @@ test('copyActiveSheet: usa o lock "Copiando ficha" (force), escreve a nota e abr
         const b = makeGame();
         const cb = makeCtx({ dom: b.dom });
         assert.equal(await copiarFichaHunt(cb.ctx, true), SHEET);
-        assert.equal(cb.ctx.state.lastActionNote, `Ficha copiada (${SHEET.length} car.) — cole no Hub`);
+        assert.equal(cb.ctx.state.lastActionNote, `Ficha copiada (${SHEET.length} car.) - cole no Hub`);
         assert.deepEqual(opened, [['https://guia.test/#hunt', '_blank', 'noopener,noreferrer']]);
         assert.ok(cb.log.huds >= 1);
     }

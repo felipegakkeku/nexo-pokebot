@@ -91,7 +91,7 @@
         } finally {
             state.modalLockOwner = null;
             setStatus(state.paused ? 'Pausado' : 'Ativo');
-            if (state.observedCaidosNode) {
+            if (state.running && state.observedCaidosNode) {
                 processCaidos(state.observedCaidosNode);
             }
         }

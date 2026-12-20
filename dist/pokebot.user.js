@@ -4,7 +4,7 @@
 // @homepageURL  https://github.com/felipegakkeku/nexo-pokebot
 // @author       Felipe (gake)
 // @license      AGPL-3.0-only
-// @version      1.0.52
+// @version      1.0.53
 // @description  Automação desenvolvida especificamente para o PokeIdle (pokeidle.io): captura, restock, equipe, auto-evoluir, bosses, mapa/hunt, lives e HUD flutuante
 // @match        https://pokeidle.io/app*
 // @run-at       document-idle
@@ -107,7 +107,11 @@
     const add = ({ id, everyMs, run, priority = 0, enabled = () => true, runImmediately = false }) => {
       if (disposed) return false;
       if (tasks.has(id)) throw new Error(`tarefa duplicada: ${id}`);
-      tasks.set(id, { id, everyMs, run, priority, enabled, busy: false, nextAt: now() + (runImmediately ? 0 : everyMs) });
+      const period = Number(everyMs);
+      if (!Number.isFinite(period) || period <= 0) {
+        throw new RangeError(`everyMs inv\xE1lido para tarefa "${id}": ${everyMs}`);
+      }
+      tasks.set(id, { id, everyMs: period, run, priority, enabled, busy: false, nextAt: now() + (runImmediately ? 0 : period) });
       return true;
     };
     const remove = (id) => tasks.delete(id);
@@ -116,7 +120,10 @@
       try {
         await task.run();
       } catch (err) {
-        onError(task.id, err);
+        try {
+          onError(task.id, err);
+        } catch {
+        }
       } finally {
         task.busy = false;
       }
@@ -233,29 +240,29 @@
         const passBtn = dom.findMenuButtonByImg("passe-") || dom.findClickableByText("Passe");
         if (!passBtn) return;
         passBtn.click();
-        const resgatarBtn = await dom.waitFor(() => dom.$(SEL.passResgatar), 3500);
-        if (!resgatarBtn) {
-          await dom.closeActiveModal();
-          return;
-        }
-        await sleep(randomDelay(220, 360));
-        if (!resgatarBtn.disabled && dom.isInteractable(resgatarBtn)) {
-          resgatarBtn.click();
-          state.stats.passClaims++;
-          state.lastActionNote = "Passe Di\xE1rio resgatado!";
-          await sleep(randomDelay(450, 700));
-        }
-        const updatedBtn = dom.$(SEL.passResgatar);
-        const nextTs = parseInt(updatedBtn?.querySelector(SEL.passRelogio)?.getAttribute("data-ps-relogio") || "0", 10);
-        if (nextTs > Date.now()) {
-          storage.set(keys.passNext, String(nextTs + 5e3));
-          if (resgatarBtn.disabled) {
-            state.lastActionNote = `Passe j\xE1 resgatado (${updatedBtn.textContent.trim()})`;
+        try {
+          const resgatarBtn = await dom.waitFor(() => dom.$(SEL.passResgatar), 3500);
+          if (!resgatarBtn) return;
+          await sleep(randomDelay(220, 360));
+          if (!resgatarBtn.disabled && dom.isInteractable(resgatarBtn)) {
+            resgatarBtn.click();
+            state.stats.passClaims++;
+            state.lastActionNote = "Passe Di\xE1rio resgatado!";
+            await sleep(randomDelay(450, 700));
           }
-        } else {
-          storage.set(keys.passNext, String(Date.now() + 36e5));
+          const updatedBtn = dom.$(SEL.passResgatar);
+          const nextTs = parseInt(updatedBtn?.querySelector(SEL.passRelogio)?.getAttribute("data-ps-relogio") || "0", 10);
+          if (nextTs > Date.now()) {
+            storage.set(keys.passNext, String(nextTs + 5e3));
+            if (resgatarBtn.disabled) {
+              state.lastActionNote = `Passe j\xE1 resgatado (${updatedBtn?.textContent?.trim() || ""})`;
+            }
+          } else {
+            storage.set(keys.passNext, String(Date.now() + 36e5));
+          }
+        } finally {
+          await dom.closeActiveModal();
         }
-        await dom.closeActiveModal();
       },
       { force }
     );
@@ -268,18 +275,18 @@
   };
 
   // src/modules/text.js
-  var normalizeText = (str) => (str || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+  var normalizeText = (str) => String(str ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 
   // src/modules/auto-evolve.js
   var evaluateEvolveRequirements = (rows) => {
     const list = Array.isArray(rows) ? rows : [];
     if (list.length === 0) return { ok: false, reason: "requisitos n\xE3o encontrados" };
-    if (list.some((r) => /shiny/.test(normalizeText(r.text)))) {
+    if (list.some((r) => /shiny/.test(normalizeText(r?.text)))) {
       return { ok: false, reason: "exige Shiny Stone (ignorado)" };
     }
-    const missing = list.filter((r) => !r.ok);
+    const missing = list.filter((r) => !r?.ok);
     if (missing.length > 0) {
-      return { ok: false, reason: `falta ${missing.map((r) => r.text).join(" + ")}` };
+      return { ok: false, reason: `falta ${missing.map((r) => r?.text || "?").join(" + ")}` };
     }
     return { ok: true, reason: "" };
   };
@@ -304,7 +311,7 @@
   };
   var tick = async (ctx) => {
     const { CONFIG, state, dom, sleep, randomDelay, withModalLock, updateHud } = ctx;
-    if (!state.running || state.paused || !CONFIG.evolve.enabled) return;
+    if (!state.running || state.paused || !CONFIG.evolve?.enabled) return;
     if (CONFIG.shinyGuard.enabled && state.shinyAlertActive) return;
     if (state.modalLockOwner || dom.getVisibleModal() || dom.isInSpecialArena()) return;
     if (Date.now() < state.evolveNextAt) return;
@@ -334,6 +341,10 @@
         updateHud();
         return;
       }
+      if (!state.running || state.paused) {
+        await dismissDialog(ctx);
+        return;
+      }
       confirmBtn.click();
       await sleep(randomDelay(260, 420));
       state.evolveNextAt = Date.now() + CONFIG.evolve.cooldownMs;
@@ -359,10 +370,10 @@
     parseQueueText: () => parseQueueText,
     parseSignedNumber: () => parseSignedNumber
   });
-  var normalizeText2 = (str) => (str || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  var normalizeText2 = (str) => String(str ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
   var cleanKey = (str) => normalizeText2(str).replace(/[^a-z0-9]/g, "");
   var parseNumber = (text) => {
-    const digits = (text || "").replace(/\D/g, "");
+    const digits = String(text ?? "").replace(/\D/g, "");
     if (!digits) return null;
     const n = parseInt(digits, 10);
     return Number.isNaN(n) ? null : n;
@@ -375,7 +386,7 @@
     return Number.isNaN(n) ? null : n;
   };
   var parseSignedNumber = (text) => {
-    const raw = (text || "").trim();
+    const raw = String(text ?? "").trim();
     const negative = raw.startsWith("-") || raw.startsWith("\u2212");
     const n = parseNumber(raw);
     if (n === null) return null;
@@ -492,24 +503,25 @@
       return;
     }
     const ballTier = dom.getTargetBallTier();
+    if (!ballTier) return;
     const inv = dom.getInventorySnapshot();
     const toBuy = [];
-    const currentTierBalls = inv.balls ? inv.balls[ballTier.chipIndex] : null;
-    if (force || currentTierBalls !== null && currentTierBalls < CONFIG.restock.minBalls) {
+    const currentTierBalls = inv?.balls ? inv.balls[ballTier.chipIndex] : null;
+    if (force || currentTierBalls !== null && currentTierBalls !== void 0 && currentTierBalls < CONFIG.restock.minBalls) {
       toBuy.push({
         itemName: ballTier.itemName,
         categoryName: "Pokebolas",
         targetAmount: CONFIG.restock.targetBalls
       });
     }
-    if (CONFIG.restock.restockSmallPotion && (force || inv.smallPotions !== null && inv.smallPotions < CONFIG.restock.minPotions)) {
+    if (CONFIG.restock.restockSmallPotion && (force || inv?.smallPotions !== null && inv?.smallPotions !== void 0 && inv.smallPotions < CONFIG.restock.minPotions)) {
       toBuy.push({
         itemName: "Small Potion",
         categoryName: "Po\xE7\xF5es",
         targetAmount: CONFIG.restock.targetPotions
       });
     }
-    if (CONFIG.restock.restockRevive && (force || inv.totalRevives !== null && inv.totalRevives < CONFIG.restock.minRevives)) {
+    if (CONFIG.restock.restockRevive && (force || inv?.totalRevives !== null && inv?.totalRevives !== void 0 && inv.totalRevives < CONFIG.restock.minRevives)) {
       toBuy.push({
         itemName: "Revive",
         categoryName: "Revives",
@@ -711,7 +723,7 @@
     if (modalBlocking && !(CONFIG.shinyGuard.enabled && shinyButtons.length > 0)) return;
     if (state.throwPending) return;
     const inv = dom.getInventorySnapshot();
-    if (inv.totalBalls === 0) {
+    if (inv?.totalBalls === 0) {
       smartRestock(ctx, { force: false });
       return;
     }
@@ -722,9 +734,10 @@
       ...normalButtons.filter((b) => !b.classList?.contains?.("acabando"))
     ] : normalButtons;
     const ordered = shinyButtons.length > 0 ? [...shinyButtons, ...orderedNormals] : orderedNormals;
+    const normalRetryMs = Number.isFinite(Number(CONFIG.caidos.retryAfterMs)) ? Number(CONFIG.caidos.retryAfterMs) : 4500;
     const nextBtn = ordered.find((btn) => {
       const lastTry = parseInt(btn.dataset?.pbTriedAt || "0", 10) || 0;
-      const retryMs = isShinyCaidoButton(btn) ? 1400 : CONFIG.caidos.retryAfterMs;
+      const retryMs = isShinyCaidoButton(btn) ? 1400 : normalRetryMs;
       return now - lastTry >= retryMs;
     });
     if (!nextBtn) return;
@@ -741,7 +754,7 @@
         const softLock = state.modalLockOwner === "Otimizando" || state.modalLockOwner === "Montando fila";
         const blocked = typeof dom.getVisibleModal === "function" ? Boolean(dom.getVisibleModal()) : Boolean(state.modalLockOwner) && !softLock;
         if (blocked && !isShinyCaidoButton(nextBtn)) return;
-        if (dom.getInventorySnapshot().totalBalls === 0) {
+        if (dom.getInventorySnapshot()?.totalBalls === 0) {
           smartRestock(ctx, { force: false });
           return;
         }
@@ -829,8 +842,8 @@
   };
   var runDepotManager = async (ctx, { force = false } = {}) => {
     const { CONFIG, state, dom, sleep, randomDelay, withModalLock } = ctx;
-    const mode = CONFIG.depot.mode;
-    if (mode === "off") return;
+    const mode = CONFIG.depot?.mode;
+    if (!mode || mode === "off") return;
     if (!force && Date.now() - state.lastDepotRunAt < CONFIG.depot.intervalMs) return;
     await withModalLock(
       `Depot:${mode}`,
@@ -845,6 +858,7 @@
             if (!await dom.waitFor(() => isMarketOpen(ctx), 3500)) return;
             await ensureMarketTab(ctx, "pokemons");
             await sleep(randomDelay(250, 400));
+            if (!state.running) return;
             const infoTxt = dom.$(SEL_LOCAL3.sellInfo)?.textContent || "";
             const countToSell = parseNumber(infoTxt.split("para vender")[0]);
             const sellAllBtn = dom.$(SEL_LOCAL3.sellAllBtn);
@@ -967,7 +981,7 @@
               chosenBtn.click();
               await dom.confirmModalDialog(["confirmar", "colocar", "incubar", "sim"]);
               state.stats.eggsHandled++;
-              state.lastActionNote = `Ovo incubado: ${chosenBtn.textContent.trim().slice(0, 24)}`;
+              state.lastActionNote = `Ovo incubado: ${(chosenBtn.textContent || "").trim().slice(0, 24)}`;
               hasActiveOrEgg = true;
             }
           }
@@ -1044,7 +1058,7 @@
     const html = (detailEl?.innerHTML || "").toLowerCase();
     const txt = normalizeText2(detailEl?.textContent || "");
     if (priority === "mega") return html.includes("fragmento-mega") || txt.includes("mega");
-    if (priority === "tm") return html.includes("tm_disk") || html.includes("zmove") || txt.includes("tm ");
+    if (priority === "tm") return html.includes("tm_disk") || html.includes("zmove") || /\btm\b/.test(txt);
     if (priority === "tickets") return html.includes("mystic-ticket") || html.includes("safari-ticket") || txt.includes("ticket");
     return true;
   };
@@ -1071,6 +1085,7 @@
             if (!state.running) break;
             item.click();
             await sleep(randomDelay(220, 340));
+            if (!state.running) break;
             const modalBody = dom.$(SEL_LOCAL5.modalBody);
             const challengeBtn = modalBody?.querySelector(SEL_LOCAL5.challengeBtn);
             if (!challengeBtn || challengeBtn.disabled || !dom.isInteractable(challengeBtn)) continue;
@@ -1116,7 +1131,12 @@
     checkbox: 'input[type="checkbox"]',
     checkboxHolder: "label, div"
   };
-  var computeMaxAreaLevel = (trainerLevel, pokeLevel, maxLevelAbovePokemon) => Math.min(trainerLevel ?? pokeLevel, pokeLevel + maxLevelAbovePokemon);
+  var computeMaxAreaLevel = (trainerLevel, pokeLevel, maxLevelAbovePokemon) => {
+    const safePoke = Number.isFinite(pokeLevel) ? pokeLevel : 1;
+    const safeTrainer = Number.isFinite(trainerLevel) ? trainerLevel : safePoke;
+    const safeMargin = Number.isFinite(maxLevelAbovePokemon) ? maxLevelAbovePokemon : 0;
+    return Math.min(safeTrainer, safePoke + safeMargin);
+  };
   var sortCandidates = (candidates, ascending = false) => candidates.sort((a, b) => ascending ? a.areaLevel - b.areaLevel : b.areaLevel - a.areaLevel);
   var isTravelConfirmText = (text) => {
     const t = normalizeText2(text);
@@ -1239,8 +1259,10 @@
     }
   };
   var selectMapRegionTab = async ({ dom, sleep, randomDelay }, modal, regionName) => {
+    const target = normalizeText2(regionName);
+    if (!target) return false;
     const regBtn = Array.from(modal.querySelectorAll(SEL_LOCAL6.regionTabsUnlocked)).find(
-      (b) => normalizeText2(b.textContent).startsWith(normalizeText2(regionName))
+      (b) => normalizeText2(b.textContent).startsWith(target)
     );
     if (!regBtn) return false;
     if (!regBtn.classList.contains("on")) {
@@ -1261,7 +1283,7 @@
     const unlockedRegions = Array.from(modal.querySelectorAll(SEL_LOCAL6.regionTabsUnlocked));
     const candidates = [];
     const pokeLevel = poke?.level ?? 1;
-    const trainerLevel = dom.getTrainerHeaderInfo().level ?? pokeLevel;
+    const trainerLevel = dom.getTrainerHeaderInfo()?.level ?? pokeLevel;
     const maxLevel = computeMaxAreaLevel(trainerLevel, pokeLevel, CONFIG.map.maxLevelAbovePokemon);
     for (const regBtn of unlockedRegions) {
       const regionName = (regBtn.textContent || "").split("\n")[0].trim();
@@ -1295,6 +1317,7 @@
   };
   var travelToMarkerMeta = async (ctx, meta) => {
     const { CONFIG, state, dom, sleep, randomDelay } = ctx;
+    if (!meta) return false;
     if (CONFIG.shinyGuard.enabled && state.shinyAlertActive) return false;
     await waitForAreaSwitchCooldown(ctx);
     if (CONFIG.shinyGuard.enabled && state.shinyAlertActive) return false;
@@ -1362,12 +1385,13 @@
   var SEL_LOCAL7 = {
     manualQueueBox: "#pb-manual-queue"
   };
-  var normalizeQueueList = (list, mode) => list.map(
+  var normalizeQueueList = (list, mode) => (Array.isArray(list) ? list : []).map(
     (entry) => typeof entry === "string" ? parseQueueEntry(entry, mode) : { ...entry, name: String(entry?.name || "").trim() }
   ).filter((x) => x.name.length > 0);
   var findQueueMatch = (entry, candidates) => {
     if (!entry) return null;
     if (entry.markerMeta) return entry.markerMeta;
+    if (!Array.isArray(candidates) || candidates.length === 0) return null;
     const needle = normalizeText2(entry.regionName || entry.name);
     if (!needle) return null;
     const exact = candidates.filter(
@@ -1381,6 +1405,7 @@
     return entry.level && byName.find((c) => c.areaLevel === entry.level) || byName[0] || null;
   };
   var pickSafeFallback = (entry, candidates, poke) => {
+    if (!Array.isArray(candidates) || candidates.length === 0) return null;
     const pokeLevel = poke?.level ?? null;
     const pool = candidates.filter((c) => !c.isCurrent && (pokeLevel === null || c.areaLevel <= pokeLevel));
     if (pool.length === 0) return null;
@@ -1557,17 +1582,18 @@
   var warmupDone = (preWarm, nowSnap) => Boolean(preWarm && nowSnap && nowSnap.abates > preWarm.abates);
   var shouldAbortMeasure = (livePoke, metrics, hpThreshold) => Number.isFinite(livePoke?.hpPercent) && livePoke.hpPercent < hpThreshold || Boolean(metrics && metrics.revivesMin > 0);
   var buildBenchmarkResult = (metrics, { aborted, cand, modo }) => {
-    const isSafe = !aborted && metrics.segura && metrics.abates > 0;
+    const safeMetrics = metrics || { segura: false, abates: 0 };
+    const isSafe = !aborted && Boolean(safeMetrics.segura) && safeMetrics.abates > 0;
     return {
-      ...metrics,
+      ...safeMetrics,
       segura: isSafe,
       markerMeta: cand,
-      score: Math.round(scoreRecord({ ...metrics, segura: isSafe }, modo))
+      score: Math.round(scoreRecord({ ...safeMetrics, segura: isSafe }, modo))
     };
   };
   var rankResults = (results) => [...results].sort((a, b) => b.score - a.score);
   var trainerLevelReached = (trainerLv, lastOptimizedLv, levelStep) => trainerLv != null && lastOptimizedLv != null && trainerLv >= lastOptimizedLv + levelStep;
-  var sessionIsDangerous = (metrics, maxPotionsPerMinSafe) => metrics.abates >= 3 && (metrics.revivesMin > 0 || metrics.pocoesMin > maxPotionsPerMinSafe);
+  var sessionIsDangerous = (metrics, maxPotionsPerMinSafe) => Boolean(metrics && metrics.abates >= 3 && (metrics.revivesMin > 0 || metrics.pocoesMin > maxPotionsPerMinSafe));
   var hopNextTopCatchArea = async (ctx, force = false) => {
     const { state, dom, withModalLock } = ctx;
     return withModalLock(
@@ -1615,7 +1641,7 @@
       async () => {
         state.lastOptimizeAt = Date.now();
         const poke = dom.getActivePokemon();
-        const trainerLv = dom.getTrainerHeaderInfo().level;
+        const trainerLv = dom.getTrainerHeaderInfo()?.level ?? null;
         if (trainerLv !== null) state.lastOptimizedTrainerLevel = trainerLv;
         const dexFilter = modo === "topcatch" ? "Top Catch" : null;
         const modal = await openMapModal(ctx);
@@ -1658,6 +1684,7 @@
           const warmupEnd = Date.now() + CONFIG.map.warmupMaxSec * 1e3;
           while (Date.now() < warmupEnd && state.running) {
             await sleep(450);
+            if (!state.running) break;
             if (CONFIG.shinyGuard.enabled && state.shinyAlertActive) return null;
             const livePoke = dom.getActivePokemon();
             const nowSnap = dom.readNativeSessionPanel();
@@ -1672,6 +1699,7 @@
             const measureEnd = Date.now() + tempoPorRegiaoSeg * 1e3;
             while (Date.now() < measureEnd && state.running) {
               await sleep(1e3);
+              if (!state.running) break;
               if (CONFIG.shinyGuard.enabled && state.shinyAlertActive) return null;
               updateFarmTelemetry(ctx);
               updateHud();
@@ -1716,7 +1744,7 @@
   };
   var changeArea = async (ctx) => {
     ctx.state.lastOptimizeAt = Date.now();
-    const lv = ctx.dom.getTrainerHeaderInfo().level;
+    const lv = ctx.dom.getTrainerHeaderInfo()?.level ?? null;
     if (lv !== null) ctx.state.lastOptimizedTrainerLevel = lv;
     if (ctx.state.huntQueue.length > 0) {
       await irProximaHuntGuia(ctx, false);
@@ -1728,7 +1756,7 @@
     const { CONFIG, state, dom } = ctx;
     if (!state.running || state.paused || !CONFIG.autoRegion.enabled) return;
     if (state.modalLockOwner || dom.isInSpecialArena() || dom.getVisibleModal() || state.shinyAlertActive) return;
-    const { level: trainerLv } = dom.getTrainerHeaderInfo();
+    const trainerLv = dom.getTrainerHeaderInfo()?.level ?? null;
     if (trainerLv !== null && state.lastOptimizedTrainerLevel === null) {
       state.lastOptimizedTrainerLevel = trainerLv;
     }
@@ -1823,6 +1851,7 @@
     return "update";
   };
   var updateSessionReadings = (session, poke, snap, now = Date.now()) => {
+    if (!session) return;
     if (poke) {
       session.pokemonLevel = poke.level;
       if (poke.hpPercent !== null && poke.hpPercent < session.minHpPercent) {
@@ -1845,6 +1874,7 @@
     topCatchHop.enabled && !state.paused && !state.modalLockOwner && !state.shinyAlertActive && now - state.lastHopAt >= topCatchHop.hopCooldownMs
   );
   var parseCombatLogText = (txt) => {
+    if (typeof txt !== "string" || !txt) return null;
     if (txt.includes("derrotado!")) {
       const xpMatch = txt.match(/\+([\d.]+)\s*xp\s*pok[eé]mon/i);
       const goldMatch = txt.match(/\+([\d.]+)\s*ouro/i);
@@ -1857,24 +1887,27 @@
     if (normalizeText2(txt).includes("capturado")) return { kind: "capture" };
     return null;
   };
-  var createSession = (ctx, hunt, pokemon, markerMeta = null) => ({
-    regionKey: hunt ? hunt.key : "Centro / Fora",
-    targetName: hunt ? hunt.targetName : "Nenhum",
-    targetLevel: hunt ? hunt.targetLevel : null,
-    markerMeta,
-    pokemonName: pokemon ? pokemon.name : "Desconhecido",
-    pokemonLevel: pokemon ? pokemon.level : null,
-    pokemonTypes: pokemon ? pokemon.types : [],
-    startedAt: Date.now(),
-    startSnap: ctx.dom.readNativeSessionPanel(),
-    latestSnap: ctx.dom.readNativeSessionPanel(),
-    logKills: 0,
-    logXpPoke: 0,
-    logGold: 0,
-    minHpPercent: pokemon?.hpPercent ?? 100
-  });
+  var createSession = (ctx, hunt, pokemon, markerMeta = null) => {
+    const snap = ctx.dom.readNativeSessionPanel();
+    return {
+      regionKey: hunt ? hunt.key : "Centro / Fora",
+      targetName: hunt ? hunt.targetName : "Nenhum",
+      targetLevel: hunt ? hunt.targetLevel : null,
+      markerMeta,
+      pokemonName: pokemon ? pokemon.name : "Desconhecido",
+      pokemonLevel: pokemon ? pokemon.level : null,
+      pokemonTypes: pokemon ? pokemon.types : [],
+      startedAt: Date.now(),
+      startSnap: snap,
+      latestSnap: snap,
+      logKills: 0,
+      logXpPoke: 0,
+      logGold: 0,
+      minHpPercent: pokemon?.hpPercent ?? 100
+    };
+  };
   var handleCombatLogNode = ({ state }, node) => {
-    if (!state.running || !state.session || node.nodeType !== ELEMENT_NODE) return;
+    if (!state.running || !state.session || !node || node.nodeType !== ELEMENT_NODE) return;
     const parsed = parseCombatLogText(node.textContent || "");
     if (!parsed) return;
     if (parsed.kind === "kill") {
@@ -1894,7 +1927,7 @@
       state.logObserver = null;
       state.observedLogNode = null;
     }
-    if (logNode) {
+    if (logNode && typeof MutationObserver === "function") {
       state.observedLogNode = logNode;
       state.logObserver = new MutationObserver((mutations) => {
         for (const m of mutations) {
@@ -1934,7 +1967,7 @@
     const aviso = dom.$(SEL_LOCAL8.avisoVersao);
     if (aviso && dom.isVisible(aviso) && !state.paused) {
       state.paused = true;
-      setStatus("Atualiza\xE7\xE3o!", "Nova vers\xE3o detectada \u2014 recarregue o jogo");
+      setStatus("Atualiza\xE7\xE3o!", "Nova vers\xE3o detectada - recarregue o jogo");
       playBeep(520, 0.25);
     }
   };
@@ -1949,7 +1982,7 @@
     if (snap) {
       const shiny = trackCounter(state.lastShiniesVistos, snap.shiniesVistos);
       if (shiny.delta > 0) {
-        state.stats.shiniesSpotted++;
+        state.stats.shiniesSpotted += shiny.delta;
         if (CONFIG.shinyGuard.soundAlert) playBeep(1180, 0.25);
         state.lastActionNote = "\u2728 Shiny apareceu na sess\xE3o!";
       }
@@ -1960,7 +1993,9 @@
         state.stats.captures += caps.delta;
         if (shouldTopCatchHop(CONFIG.topCatchHop, state)) {
           state.lastHopAt = Date.now();
-          setTimeout(() => {
+          if (state.topCatchHopTimer) clearTimeout(state.topCatchHopTimer);
+          state.topCatchHopTimer = setTimeout(() => {
+            state.topCatchHopTimer = null;
             if (state.running && !state.paused && !state.shinyAlertActive) void hopNextTopCatchArea(ctx, false).catch(() => {
             });
           }, 1e3);
@@ -1979,6 +2014,10 @@
     persistCurrentSession(ctx, false);
   };
   var dispose = ({ state }) => {
+    if (state.topCatchHopTimer) {
+      clearTimeout(state.topCatchHopTimer);
+      state.topCatchHopTimer = null;
+    }
     if (state.logObserver) {
       state.logObserver.disconnect();
       state.logObserver = null;
@@ -2007,7 +2046,7 @@
     if (!res) return "Ficha: bot ocupado, tente de novo";
     if (res.ok) {
       const size = res.text ? ` (${res.text.length} car.)` : "";
-      return openSite ? `Ficha copiada${size} \u2014 cole no Hub` : `Ficha copiada${size}!`;
+      return openSite ? `Ficha copiada${size} - cole no Hub` : `Ficha copiada${size}!`;
     }
     return `Ficha: ${res.reason}`;
   };
@@ -2025,7 +2064,7 @@
     const { dom, sleep } = ctx;
     const card = dom.$(SEL.ativoCard);
     if (!card) return { ok: false, reason: "Pok\xE9mon ativo n\xE3o encontrado" };
-    const clip = navigator.clipboard;
+    const clip = typeof navigator !== "undefined" ? navigator.clipboard : null;
     const originalWrite = clip && typeof clip.writeText === "function" ? clip.writeText.bind(clip) : null;
     const hadOwnWrite = Boolean(clip) && Object.prototype.hasOwnProperty.call(clip, "writeText");
     let captured = null;
@@ -2069,7 +2108,9 @@
     const { state, updateHud, withModalLock, consts } = ctx;
     const res = await withModalLock("Copiando ficha", () => copyNativeSheet(ctx), { force: true });
     state.lastActionNote = describeSheetResult(res, openSite);
-    if (res?.ok && openSite) window.open(consts.HUNT_GUIDE_URL, "_blank", "noopener,noreferrer");
+    if (res?.ok && openSite && consts?.HUNT_GUIDE_URL && typeof window !== "undefined" && typeof window.open === "function") {
+      window.open(consts.HUNT_GUIDE_URL, "_blank", "noopener,noreferrer");
+    }
     updateHud();
     return res?.text ?? null;
   };
@@ -2121,10 +2162,12 @@
     state.teamSwapPotionSnap = snap ? { pocoes: snap.pocoesUsadas, revives: snap.revivesUsados } : null;
     clickTarget.click();
     state.lastTeamSwapAt = Date.now();
-    setTimeout(() => {
+    if (state.teamSwapTimer) clearTimeout(state.teamSwapTimer);
+    state.teamSwapTimer = setTimeout(() => {
+      state.teamSwapTimer = null;
       if (!state.running) return;
       const currentActiveRow = dom.$(SEL_LOCAL9.activeRow);
-      const swapped = chosen.id && currentActiveRow?.getAttribute("data-id") === chosen.id || dom.getActivePokemon()?.name?.toLowerCase?.() === chosen.name.toLowerCase();
+      const swapped = chosen.id && currentActiveRow?.getAttribute("data-id") === chosen.id || dom.getActivePokemon()?.name?.toLowerCase?.() === (chosen.name || "").toLowerCase();
       if (swapped) {
         state.stats.teamSwaps++;
         state.lastActionNote = noteLabel || `Equipe: ${chosen.name} Nv${chosen.level}`;
@@ -2198,7 +2241,13 @@
   var teamSeason = {
     id: "teamSeason",
     everyMs: (ctx) => ctx.CONFIG.team.checkIntervalMs,
-    tick: tick2
+    tick: tick2,
+    dispose: ({ state }) => {
+      if (state.teamSwapTimer) {
+        clearTimeout(state.teamSwapTimer);
+        state.teamSwapTimer = null;
+      }
+    }
   };
 
   // src/modules/rmt-radar.js
@@ -2234,7 +2283,7 @@
   };
   var parseRmtPriceEl = (priceEl) => {
     if (!priceEl) return null;
-    const isGems = priceEl.classList.contains("orb") || Boolean(priceEl.querySelector(SEL_LOCAL10.gemaImg));
+    const isGems = Boolean(priceEl.classList?.contains?.("orb")) || Boolean(priceEl.querySelector?.(SEL_LOCAL10.gemaImg));
     const value = parseNumber(priceEl.textContent);
     if (!value || value <= 0) return null;
     return { value, currency: isGems ? "gemas" : "coins" };
@@ -2258,7 +2307,8 @@
         if (!rule || typeof rule !== "object") continue;
         if (!nameMatchesRule(normName, rule.nome)) continue;
         if (rule.moeda !== "todas" && rule.moeda !== priceInfo.currency) continue;
-        if (priceInfo.value > rule.maxPreco) continue;
+        const maxPreco = Number(rule.maxPreco);
+        if (!Number.isFinite(maxPreco) || maxPreco <= 0 || priceInfo.value > maxPreco) continue;
         card.style.outline = "2px solid #22c55e";
         card.style.boxShadow = "0 0 12px rgba(34,197,94,0.55)";
         const hitKey = `pk_${normName}_${priceInfo.value}_${priceInfo.currency}`;
@@ -2271,7 +2321,7 @@
         const buyKey = `buy_${hitKey}`;
         if (rule.autoComprar && !state.radarNotifiedKeys.has(buyKey)) {
           const buyBtn = card.querySelector(SEL_LOCAL10.cardComprar);
-          if (buyBtn && dom.isInteractable(buyBtn) && !buyBtn.classList.contains("cm-retido")) {
+          if (buyBtn && dom.isInteractable(buyBtn) && !buyBtn.classList?.contains?.("cm-retido")) {
             state.radarNotifiedKeys.add(buyKey);
             buyBtn.click();
             state.lastActionNote = `Compra RMT: ${nameText}`;
@@ -2293,7 +2343,8 @@
           if (!rule || typeof rule !== "object") continue;
           if (!nameMatchesRule(normName, rule.nome)) continue;
           if (rule.moeda !== "todas" && rule.moeda !== priceInfo.currency) continue;
-          if (priceInfo.value > rule.maxPreco) continue;
+          const maxPreco = Number(rule.maxPreco);
+          if (!Number.isFinite(maxPreco) || maxPreco <= 0 || priceInfo.value > maxPreco) continue;
           row.style.outline = "2px solid #22c55e";
           row.style.boxShadow = "0 0 12px rgba(34,197,94,0.55)";
           const hitKey = `it_${normName}_${priceInfo.value}_${priceInfo.currency}`;
@@ -2315,7 +2366,7 @@
     CONFIG.radar.alerts.push({
       nome: cleanName,
       maxPreco: price,
-      moeda: normalizeText2(moeda),
+      moeda: normalizeText2(moeda) || "coins",
       autoComprar: Boolean(autoComprar)
     });
     storage.persistPrefs();
@@ -2409,8 +2460,13 @@
     input.onchange = async () => {
       const file = input.files?.[0];
       if (!file) return;
-      const text = await file.text();
-      parsePokedexCsv(ctx, text);
+      try {
+        const text = await file.text();
+        parsePokedexCsv(ctx, text);
+      } catch {
+        ctx.state.lastActionNote = "Falha ao ler arquivo CSV da Pokedex";
+        ctx.updateHud?.();
+      }
     };
     input.click();
   };
@@ -2542,30 +2598,32 @@
   };
   var pickBestPreyCell = (cells, { targetName = null, queueNames = [], activeLevel = null } = {}) => {
     if (!Array.isArray(cells) || cells.length === 0) return null;
+    const list = cells.filter(Boolean);
+    if (list.length === 0) return null;
     const getCellText = (cell) => normalizeText2(`${cell.getAttribute?.("title") ?? cell.title ?? ""} ${cell.textContent ?? ""}`);
     const needle = normalizeText2(targetName);
     if (needle) {
-      const directMatch = cells.find((c) => getCellText(c).includes(needle));
+      const directMatch = list.find((c) => getCellText(c).includes(needle));
       if (directMatch) return directMatch;
     }
     if (Array.isArray(queueNames) && queueNames.length > 0) {
       for (const qName of queueNames) {
         const qNeedle = normalizeText2(qName);
         if (!qNeedle) continue;
-        const queueMatch = cells.find((c) => getCellText(c).includes(qNeedle));
+        const queueMatch = list.find((c) => getCellText(c).includes(qNeedle));
         if (queueMatch) return queueMatch;
       }
     }
-    const withLevels = cells.map((cell) => ({
+    const withLevels = list.map((cell) => ({
       cell,
       level: parseLevel(cell.textContent ?? cell.getAttribute?.("title") ?? cell.title ?? "")
     }));
-    if (activeLevel !== null && activeLevel !== void 0) {
+    if (Number.isFinite(activeLevel)) {
       const safe = withLevels.filter((x) => x.level !== null && x.level <= activeLevel).sort((a, b) => b.level - a.level);
       if (safe.length > 0) return safe[0].cell;
     }
     const validLevels = withLevels.filter((x) => x.level !== null).sort((a, b) => a.level - b.level);
-    return validLevels[0]?.cell || cells[0];
+    return validLevels[0]?.cell || list[0];
   };
   var checkPrey = async (ctx, { force = false } = {}) => {
     const { CONFIG, state, dom, storage, keys, sleep, randomDelay, withModalLock } = ctx;
@@ -2609,6 +2667,7 @@
               if (chosen) {
                 chosen.click();
                 await sleep(randomDelay(220, 360));
+                if (!state.running) break;
                 await dom.confirmModalDialog(["escolher", "confirmar", "sim"]);
                 state.lastActionNote = "Prey: Pok\xE9mon escolhido!";
                 await sleep(randomDelay(260, 420));
@@ -3990,6 +4049,7 @@
         flushKickSocketEvents(ctx, conn, false);
       }
     }, 15e3);
+    rt.kickTimer.unref?.();
   };
   var ensureKickViewerSocket = async (ctx, slug, { token, channelId, livestreamId, vodId, force = false }) => {
     const { net } = ctx;
@@ -4013,9 +4073,29 @@
         headers: { ...kickHeaders(token), "X-CLIENT-TOKEN": KICK_CLIENT_TOKEN }
       });
       if (!tokRes.ok) return false;
-      const tokJson = await tokRes.json();
+      let tokJson = null;
+      try {
+        tokJson = await tokRes.json();
+      } catch {
+        return false;
+      }
       const viewerToken = tokJson?.data?.token;
       if (!viewerToken) return false;
+      const existingAfterAwait = rt.kickSockets.get(slug);
+      if (existingAfterAwait?.ws && existingAfterAwait.ws.readyState <= 1 && existingAfterAwait.token === token) {
+        existingAfterAwait.channelId = channelId;
+        existingAfterAwait.livestreamId = livestreamId;
+        existingAfterAwait.vodId = vodId;
+        ensureKickHeartbeatTimer(ctx);
+        return flushKickSocketEvents(ctx, existingAfterAwait, force);
+      }
+      if (existingAfterAwait?.ws) {
+        try {
+          existingAfterAwait.ws.close?.();
+        } catch {
+        }
+        rt.kickSockets.delete(slug);
+      }
       const ws = createWs(`${KICK_WS_URL}?token=${encodeURIComponent(viewerToken)}`);
       conn = { ws, token, createdAt: nowMs, channelId, livestreamId, vodId, lastHandshakeAt: 0, lastPingAt: 0, lastWatchAt: 0 };
       rt.kickSockets.set(slug, conn);
@@ -4052,7 +4132,12 @@
     const ptsRes = await kickFetch(ctx, `${KICK_API_URL}/api/v2/channels/${encodeURIComponent(slug)}/points`, { method: "GET", headers });
     if (ptsRes.status === 429) return { rateLimited: true, points: null, rewards: [] };
     if (!ptsRes.ok) return null;
-    const ptsJson = await ptsRes.json();
+    let ptsJson = null;
+    try {
+      ptsJson = await ptsRes.json();
+    } catch {
+      return null;
+    }
     const points = ptsJson?.data?.points;
     if (typeof points !== "number") return null;
     const rewRes = await fetchKickChannelRewards(ctx, slug, headers, { force });
@@ -4645,7 +4730,7 @@
         // instância antiga já encerrada
     }
 
-    const VERSION = '1.0.52'; // preenchido no build a partir do package.json
+    const VERSION = '1.0.53'; // preenchido no build a partir do package.json
     const HUD_ID = 'pokebot-hud';
     const STYLE_ID = 'pokebot-hud-style';
     // Mantém chaves v60 para preservar Pokédex importada, alertas e preferências
@@ -5101,10 +5186,13 @@
     const randomDelay = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
 
     const scheduleIdle = (fn) => {
+        const run = () => {
+            if (state.running) fn();
+        };
         if (typeof window.requestIdleCallback === 'function') {
-            window.requestIdleCallback(() => fn(), { timeout: 1000 });
+            window.requestIdleCallback(run, { timeout: 1000 });
         } else {
-            setTimeout(fn, 0);
+            setTimeout(run, 0);
         }
     };
 
@@ -5167,7 +5255,7 @@
             .replace(/"/g, '&quot;');
 
     const getDirectText = (el) => {
-        if (!el) return 'Desconhecido';
+        if (!el || !el.childNodes) return 'Desconhecido';
         let text = '';
         for (const node of el.childNodes) {
             if (node.nodeType === Node.TEXT_NODE) text += node.textContent;
@@ -5206,7 +5294,7 @@
         if (!el || !el.isConnected || isInsideHud(el)) return false;
         if (el.offsetParent === null) {
             const style = window.getComputedStyle(el);
-            if (style.position !== 'fixed' || style.display === 'none' || style.visibility === 'hidden') {
+            if (!style || style.position !== 'fixed' || style.display === 'none' || style.visibility === 'hidden') {
                 return false;
             }
         }
@@ -5217,7 +5305,9 @@
         if (!isVisible(el)) return false;
         if (el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
         const style = window.getComputedStyle(el);
-        return style.pointerEvents !== 'none' && parseFloat(style.opacity) >= 0.45;
+        if (!style) return false;
+        const opacity = parseFloat(style.opacity);
+        return style.pointerEvents !== 'none' && (!Number.isFinite(opacity) || opacity >= 0.45);
     };
 
     const findClickableByText = (text, root = document, exact = false) => {
@@ -5431,19 +5521,21 @@
         } finally {
             state.modalLockOwner = null;
             setStatus(state.paused ? 'Pausado' : 'Ativo');
-            if (state.observedCaidosNode) {
+            if (state.running && state.observedCaidosNode) {
                 processCaidos(state.observedCaidosNode);
             }
         }
     };
 
     const getHuntTypeMultiplier = (attackerTypes, defenderTypes) => {
-        if (!attackerTypes?.length || !defenderTypes?.length) return 1;
+        if (!Array.isArray(attackerTypes) || !Array.isArray(defenderTypes) || !attackerTypes.length || !defenderTypes.length) return 1;
         let best = 0;
         for (const atk of attackerTypes) {
+            if (typeof atk !== 'string' || !atk) continue;
             const chart = TYPE_CHART[atk.toUpperCase()] || {};
             let raw = 1;
             for (const def of defenderTypes) {
+                if (typeof def !== 'string' || !def) continue;
                 const factor = chart[def.toUpperCase()];
                 raw *= factor !== undefined ? factor : 1;
             }
@@ -5752,6 +5844,16 @@
     };
 
     const mountHud = () => {
+        if (Array.isArray(state.cleanupListeners) && state.cleanupListeners.length > 0) {
+            state.cleanupListeners.forEach((fn) => {
+                try {
+                    fn();
+                } catch {
+                    // ignora falha ao remover listener anterior
+                }
+            });
+            state.cleanupListeners = [];
+        }
         document.getElementById(HUD_ID)?.remove();
         injectHudStyles();
         state.hudCache = {};
@@ -5972,7 +6074,7 @@
         let offsetY = 0;
 
         const onMouseDown = (e) => {
-            if (e.target.closest('button')) return;
+            if (!e.target || typeof e.target.closest !== 'function' || e.target.closest('button')) return;
             dragging = true;
             const rect = hud.getBoundingClientRect();
             offsetX = e.clientX - rect.left;
@@ -5993,16 +6095,23 @@
             persistPrefs();
         };
 
-        head.addEventListener('mousedown', onMouseDown);
+        head?.addEventListener('mousedown', onMouseDown);
         window.addEventListener('mousemove', onMouseMove);
         window.addEventListener('mouseup', onMouseUp);
         state.cleanupListeners.push(() => {
-            head.removeEventListener('mousedown', onMouseDown);
+            head?.removeEventListener('mousedown', onMouseDown);
             window.removeEventListener('mousemove', onMouseMove);
             window.removeEventListener('mouseup', onMouseUp);
         });
 
+        const runHudAction = (res) => {
+            if (res && typeof res.catch === 'function') {
+                res.catch((err) => console.warn('[PokeBot] Erro na ação do HUD:', err));
+            }
+        };
+
         const onHudClick = (e) => {
+            if (!e.target || typeof e.target.closest !== 'function') return;
             const tabBtn = e.target.closest('[data-pb-tab]');
             if (tabBtn) {
                 CONFIG.hud.tab = tabBtn.getAttribute('data-pb-tab');
@@ -6017,7 +6126,8 @@
             }
             const delBtn = e.target.closest('[data-pb-del]');
             if (delBtn) {
-                removerAlertaRadar(parseInt(delBtn.getAttribute('data-pb-del'), 10));
+                const idx = parseInt(delBtn.getAttribute('data-pb-del'), 10);
+                if (Number.isInteger(idx)) removerAlertaRadar(idx);
                 return;
             }
             const guessBtn = e.target.closest('[data-pb-guess]');
@@ -6082,46 +6192,46 @@
             } else if (act === 'pause') {
                 state.paused ? retomar() : pausar();
             } else if (act === 'syncGuide') {
-                syncHuntGuideQueue(true);
+                runHudAction(syncHuntGuideQueue(true));
             } else if (act === 'nextQueue') {
-                irProximaHuntGuia(true);
+                runHudAction(irProximaHuntGuia(true));
             } else if (act === 'copyActiveSheet') {
-                copyActiveSheet();
+                runHudAction(copyActiveSheet());
             } else if (act === 'copyHub') {
-                copyActiveSheet({ openSite: true });
+                runHudAction(copyActiveSheet({ openSite: true }));
             } else if (act === 'loadManual') {
-                loadManualQueue(false);
+                runHudAction(loadManualQueue(false));
             } else if (act === 'loadManualGo') {
-                loadManualQueue(true);
+                runHudAction(loadManualQueue(true));
             } else if (act === 'clearQueue') {
                 limparFilaHunt();
             } else if (act === 'optimize') {
-                otimizarRegiao({ modo: CONFIG.mode, force: true });
+                runHudAction(otimizarRegiao({ modo: CONFIG.mode, force: true }));
             } else if (act === 'hop') {
-                hopNextTopCatchArea(true);
+                runHudAction(hopNextTopCatchArea(true));
             } else if (act === 'restock') {
-                smartRestock(true);
+                runHudAction(smartRestock(true));
             } else if (act === 'runDepot') {
                 if (CONFIG.depot.mode === 'off') {
                     state.lastActionNote = 'Selecione Venda, Oferenda ou Sacrifício';
                     updateHud();
                 } else {
-                    runDepotManager(true);
+                    runHudAction(runDepotManager(true));
                 }
             } else if (act === 'runPass') {
-                checkDailyPass(true);
+                runHudAction(checkDailyPass(true));
             } else if (act === 'runPrey') {
-                checkPrey(true);
+                runHudAction(checkPrey(true));
             } else if (act === 'runEggs') {
-                checkIncubator(true);
+                runHudAction(checkIncubator(true));
             } else if (act === 'runBoss') {
-                checkBosses(true);
+                runHudAction(checkBosses(true));
             } else if (act === 'runLives') {
-                checkLives(true);
+                runHudAction(checkLives(true));
             } else if (act === 'syncLives') {
-                syncLives(true);
+                runHudAction(syncLives(true));
             } else if (act === 'copyHeadless') {
-                exportarSessaoHeadless(true);
+                runHudAction(exportarSessaoHeadless(true));
             } else if (act === 'importDex') {
                 abrirSeletorCsvPokedex();
             } else if (act === 'addAlert') {
@@ -6129,14 +6239,17 @@
                 const priceEl = hud.querySelector('[data-pb-in="rPrice"]');
                 const curEl = hud.querySelector('[data-pb-in="rCur"]');
                 if (nameEl?.value && priceEl?.value) {
-                    const added = adicionarAlertaRadar({
-                        nome: nameEl.value,
-                        maxPreco: parseInt(priceEl.value, 10),
-                        moeda: curEl?.value || 'coins',
-                    });
-                    if (added) {
-                        nameEl.value = '';
-                        priceEl.value = '';
+                    const maxPreco = parseInt(priceEl.value, 10);
+                    if (Number.isFinite(maxPreco) && maxPreco > 0) {
+                        const added = adicionarAlertaRadar({
+                            nome: nameEl.value,
+                            maxPreco,
+                            moeda: curEl?.value || 'coins',
+                        });
+                        if (added) {
+                            nameEl.value = '';
+                            priceEl.value = '';
+                        }
                     }
                 }
             }
@@ -6146,6 +6259,7 @@
         state.cleanupListeners.push(() => hud.removeEventListener('click', onHudClick));
 
         const onHudChange = (e) => {
+            if (!e.target || typeof e.target.closest !== 'function') return;
             const cfgEl = e.target.closest('[data-pb-cfg]');
             if (!cfgEl) return;
             const key = cfgEl.getAttribute('data-pb-cfg');
@@ -6195,7 +6309,7 @@
 
         // Digitar/colar nos campos do HUD não deve disparar atalhos do jogo
         const stopKeys = (e) => {
-            if (e.target.closest('input, textarea, select')) e.stopPropagation();
+            if (e.target && typeof e.target.closest === 'function' && e.target.closest('input, textarea, select')) e.stopPropagation();
         };
         ['keydown', 'keyup', 'keypress'].forEach((evt) => hud.addEventListener(evt, stopKeys));
         state.cleanupListeners.push(() =>
@@ -6256,11 +6370,11 @@
         setText('regiao', farm ? farm.regiao : '-');
         setText(
             'xpH',
-            native ? `${native.xpPokemonH.toLocaleString('pt-BR')}/h` : `${((farm?.xpPokeMin ?? 0) * 60).toLocaleString('pt-BR')}/h`
+            native ? `${(Number(native.xpPokemonH) || 0).toLocaleString('pt-BR')}/h` : `${((farm?.xpPokeMin ?? 0) * 60).toLocaleString('pt-BR')}/h`
         );
         setText(
             'lucroH',
-            native ? `${native.lucroH.toLocaleString('pt-BR')}/h` : `${((farm?.lucroLiqMin ?? 0) * 60).toLocaleString('pt-BR')}/h`
+            native ? `${(Number(native.lucroH) || 0).toLocaleString('pt-BR')}/h` : `${((farm?.lucroLiqMin ?? 0) * 60).toLocaleString('pt-BR')}/h`
         );
         setText('xpBonus', `${native ? native.xpBonusText : '-'} · ${dayType || '-'}`);
         setText(
@@ -6365,7 +6479,13 @@
     };
 
     const unmountHud = () => {
-        state.cleanupListeners.forEach((fn) => fn());
+        state.cleanupListeners.forEach((fn) => {
+            try {
+                fn();
+            } catch {
+                // ignora falha ao remover listener
+            }
+        });
         state.cleanupListeners = [];
         document.getElementById(HUD_ID)?.remove();
         document.getElementById(STYLE_ID)?.remove();
@@ -6383,9 +6503,12 @@
         state.lastActionNote = `Modo: ${normalized}`;
         updateHud();
         if (trocarAgora) {
-            normalized === 'topcatch'
+            const op = normalized === 'topcatch'
                 ? hopNextTopCatchArea(true)
                 : otimizarRegiao({ modo: normalized, force: true });
+            if (op && typeof op.catch === 'function') {
+                op.catch((err) => console.warn('[PokeBot] Erro ao trocar modo:', err));
+            }
         }
         return true;
     };

@@ -34,7 +34,7 @@ w.eval(`
   var selectAccount=(a)=>{window.__sel=a}; var setSubtab=(t)=>{window.__tab=t}; var setViewMode=()=>{};
   var applyConfigTo=()=>{}; var sendAction=()=>{}; var claimTwitchChest=()=>{};
   var accountConnectionAction=()=>null;
-  var STATUS_LABELS={}; var flashUntil={};
+  var STATUS_LABELS={}; var flashUntil={}; var accountNick=(a)=>'Conta '+a;
 `);
 try { w.eval(iconsSrc); } catch (e) { errors.push('icons: ' + e.message); }
 try { w.eval(hubSrc); } catch (e) { errors.push('hub-ui load: ' + e.stack.split('\n').slice(0, 3).join(' | ')); }

@@ -65,7 +65,7 @@ export const bossMatchesPriority = (detailEl, priority) => {
     const html = (detailEl?.innerHTML || '').toLowerCase();
     const txt = normalizeText(detailEl?.textContent || '');
     if (priority === 'mega') return html.includes('fragmento-mega') || txt.includes('mega');
-    if (priority === 'tm') return html.includes('tm_disk') || html.includes('zmove') || txt.includes('tm ');
+    if (priority === 'tm') return html.includes('tm_disk') || html.includes('zmove') || /\btm\b/.test(txt);
     if (priority === 'tickets') return html.includes('mystic-ticket') || html.includes('safari-ticket') || txt.includes('ticket');
     return true;
 };
@@ -96,6 +96,7 @@ export const checkBosses = async (ctx, { force = false } = {}) => {
                     if (!state.running) break;
                     item.click();
                     await sleep(randomDelay(220, 340));
+                    if (!state.running) break;
 
                     const modalBody = dom.$(SEL_LOCAL.modalBody);
                     const challengeBtn = modalBody?.querySelector(SEL_LOCAL.challengeBtn);

@@ -102,8 +102,8 @@ export function estimatePokemonPvpPower(pk, speciesCatalog = null) {
  * @returns {number} Aliquota decimal (ex.: 0.15, 0.13, 0.10, 0.075).
  */
 export function getMarketFeeRate(price, moeda = 'gold', tipo = 'pokemon', level = 0) {
-    const p = Number(price) || 0;
-    if (moeda === 'orb' && p > 0) {
+    const p = Number(price);
+    if (moeda === 'orb' && Number.isFinite(p) && p > 0) {
         if (tipo === 'pokemon') {
             const lv = Number(level) || 0;
             if (lv <= 500) return 0.13;
@@ -277,7 +277,7 @@ export function evaluateTrainerPlan({
     const houseByPokemonId = new Map();
     for (const casa of houses) {
         const rawRar = String(casa?.rar ?? casa?.raridade ?? casa?.rarity ?? '').trim().toLowerCase();
-        const casaRarity = HOUSE_RARITY_ALIAS[rawRar] || rawRar || 'comum';
+        const casaRarity = Object.hasOwn(HOUSE_RARITY_ALIAS, rawRar) ? HOUSE_RARITY_ALIAS[rawRar] : (rawRar || 'comum');
         const postos = getHouseSlots(casa, state);
         for (let slotIdx = 0; slotIdx < postos.length; slotIdx++) {
             const occupantId = postos[slotIdx];
@@ -1478,9 +1478,8 @@ export function evaluateSniperItemListings({
     const reserve = currency === 'orb'
         ? Math.max(0, Math.floor(Number(config?.sniperMinOrbsReserve || 0) || 0))
         : Math.max(0, Math.floor(Number(config?.sniperMinGoldReserve || 0) || 0));
-    const rawBalance = currency === 'orb'
-        ? Math.floor(Number(state?.orbs ?? 0) || 0)
-        : Math.floor(Number(state?.gold ?? 0) || 0);
+    const rawBalanceVal = Number(currency === 'orb' ? (state?.orbs ?? 0) : (state?.gold ?? 0));
+    const rawBalance = Number.isFinite(rawBalanceVal) ? Math.floor(rawBalanceVal) : 0;
     let availableBalance = Math.max(0, rawBalance - reserve);
 
     const actions = [];
@@ -1883,9 +1882,11 @@ export function evaluateSniperPokemonListings({
 
     const goldReserve = Math.max(0, Math.floor(Number(config?.sniperMinGoldReserve || 0) || 0));
     const orbReserve = Math.max(0, Math.floor(Number(config?.sniperMinOrbsReserve || 0) || 0));
+    const rawGold = Number(state?.gold ?? 0);
+    const rawOrbs = Number(state?.orbs ?? 0);
     const availableByCurrency = {
-        gold: Math.max(0, Math.floor(Number(state?.gold ?? 0) || 0) - goldReserve),
-        orb: Math.max(0, Math.floor(Number(state?.orbs ?? 0) || 0) - orbReserve),
+        gold: Math.max(0, (Number.isFinite(rawGold) ? Math.floor(rawGold) : 0) - goldReserve),
+        orb: Math.max(0, (Number.isFinite(rawOrbs) ? Math.floor(rawOrbs) : 0) - orbReserve),
     };
 
     if (tracker.alertedListings.size > 200) {
@@ -1951,7 +1952,7 @@ export function evaluateSniperPokemonListings({
         let matchedRule = null;
         for (const r of activeRules) {
             if (!pokemonMatchesSniperRule(r, { currency, price, level, speciesId, pokeName, isShiny, nota, power, iv })) continue;
-            const prevStat = matchedRuleStats[r.id];
+            const prevStat = Object.hasOwn(matchedRuleStats, r.id) ? matchedRuleStats[r.id] : undefined;
             if (!prevStat || price < prevStat.minPrice) {
                 matchedRuleStats[r.id] = { minPrice: price, bestLevel: level };
             }
@@ -2104,8 +2105,8 @@ const HOUSE_RARITY_ALIAS = Object.freeze({
 
 function getHouseRankScore(casa) {
     const rawRar = String(casa?.rar ?? casa?.raridade ?? casa?.rarity ?? '').trim().toLowerCase();
-    const rar = HOUSE_RARITY_ALIAS[rawRar] || rawRar;
-    const meta = CASA_XP_SHARE?.[rar];
+    const rar = Object.hasOwn(HOUSE_RARITY_ALIAS, rawRar) ? HOUSE_RARITY_ALIAS[rawRar] : rawRar;
+    const meta = CASA_XP_SHARE && typeof CASA_XP_SHARE === 'object' && Object.hasOwn(CASA_XP_SHARE, rar) ? CASA_XP_SHARE[rar] : undefined;
     if (typeof meta === 'number') return meta;
     if (meta && typeof meta === 'object') {
         const slots = Number(meta.slots ?? meta.postos ?? casa?.slots ?? casa?.postosQtd ?? casa?.postos?.length ?? 1) || 1;
@@ -2113,7 +2114,8 @@ function getHouseRankScore(casa) {
         if (xpPct > 0) return slots * xpPct;
     }
     const order = { lendaria: 5, mitica: 4, epica: 3.5, rara: 3, incomum: 2, comum: 1 };
-    return (order[rar] ?? 0) * 100 + Number(casa?.slots ?? casa?.postosQtd ?? casa?.postos?.length ?? 0);
+    const rank = Object.hasOwn(order, rar) ? order[rar] : 0;
+    return rank * 100 + Number(casa?.slots ?? casa?.postosQtd ?? casa?.postos?.length ?? 0);
 }
 
 /**

@@ -67,3 +67,34 @@ test('download que nunca responde falha com mensagem clara', async () => {
         rmSync(dir, { recursive: true, force: true });
     }
 });
+
+test('download recusa http e reinicia quando Content-Range retorna offset incorreto', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nexo-dl-sec-'));
+    try {
+        await assert.rejects(
+            downloadFileWithProgress('http://x/f', join(dir, 'bad.bin'), { fetchImpl: async () => { throw new Error('nao deveria chamar'); } }),
+            /https/,
+        );
+        let attempt = 0;
+        const fetchImpl = async (url, { headers, signal }) => {
+            attempt++;
+            if (attempt === 1) {
+                return { ok: true, status: 200, headers: new Map([['content-length', String(DATA.length)]]), body: streamOf(DATA, { stallAfter: 500, signal }) };
+            }
+            // Servidor devolve 206 com offset 0 em vez de 500: deve reiniciar do zero sem corromper
+            assert.equal(headers.Range, 'bytes=500-');
+            return {
+                ok: true,
+                status: 206,
+                headers: new Map([['content-length', String(DATA.length)], ['content-range', `bytes 0-${DATA.length - 1}/${DATA.length}`]]),
+                body: streamOf(DATA, { signal }),
+            };
+        };
+        const dest = join(dir, 'range-mismatch.bin');
+        const r = await downloadFileWithProgress('https://x/f', dest, { fetchImpl, stallMs: 50, retries: 2 });
+        assert.equal(r.downloadedBytes, DATA.length);
+        assert.deepEqual(readFileSync(dest), DATA);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});

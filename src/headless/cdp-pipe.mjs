@@ -13,6 +13,7 @@
 import { spawn } from 'node:child_process';
 
 const COMMAND_TIMEOUT_MS = 8_000;
+const MAX_BUFFER_CHARS = 64 * 1024 * 1024;
 
 /**
  * @param {import('node:stream').Writable} writable Para onde vão os comandos (fd 3 do navegador).
@@ -69,6 +70,11 @@ export function createPipeCdpHub(writable, readable, { commandTimeoutMs = COMMAN
     readable.setEncoding?.('utf8');
     readable.on('data', (chunk) => {
         buffer += chunk;
+        if (buffer.length > MAX_BUFFER_CHARS) {
+            buffer = '';
+            shutdown();
+            return;
+        }
         let idx;
         while ((idx = buffer.indexOf('\0')) !== -1) {
             const raw = buffer.slice(0, idx);
@@ -162,7 +168,14 @@ export function createPipeCdpHub(writable, readable, { commandTimeoutMs = COMMAN
         handle,
         isClosed: () => closed,
         destroy: shutdown,
-        onClose: (fn) => { if (closed) fn(); else closeListeners.add(fn); },
+        onClose: (fn) => {
+            if (typeof fn !== 'function') return;
+            if (closed) {
+                try { fn(); } catch { /* ignora erro em listener de fechamento */ }
+            } else {
+                closeListeners.add(fn);
+            }
+        },
     };
 }
 

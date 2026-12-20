@@ -12,7 +12,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { DEFAULT_UPDATE_REPO } from './updater.mjs';
 import { sha256File, signUpdate, verifyUpdateSignature } from './update-signature.mjs';
@@ -27,7 +27,7 @@ function resolveGithubToken() {
     throw new Error('Token GitHub não encontrado. Rode `gh auth login` ou defina GH_TOKEN.');
 }
 
-async function ghFetch(url, token, { method = 'GET', accept = 'application/vnd.github+json', contentType, body, redirect = 'follow' } = {}) {
+async function ghFetch(url, token, { method = 'GET', accept = 'application/vnd.github+json', contentType, body, redirect = 'follow', timeoutMs = 30_000 } = {}) {
     const headers = {
         Authorization: `Bearer ${token}`,
         Accept: accept,
@@ -35,7 +35,7 @@ async function ghFetch(url, token, { method = 'GET', accept = 'application/vnd.g
         'User-Agent': 'nexo-pokebot-signer',
     };
     if (contentType) headers['Content-Type'] = contentType;
-    const res = await fetch(url, { method, headers, body, redirect });
+    const res = await fetch(url, { method, headers, body, redirect, signal: AbortSignal.timeout(timeoutMs) });
     return res;
 }
 
@@ -57,8 +57,8 @@ async function downloadReleaseAsset(assetId, repo, token, destPath) {
     let binRes = res;
     if (res.status >= 300 && res.status < 400) {
         const loc = res.headers.get('location');
-        if (!loc) throw new Error('Redirecionamento sem URL ao baixar asset.');
-        binRes = await fetch(loc, { headers: { 'User-Agent': 'nexo-pokebot-signer' } });
+        if (!loc || !/^https:\/\//i.test(loc)) throw new Error('Redirecionamento invalido ou sem https ao baixar asset.');
+        binRes = await fetch(loc, { headers: { 'User-Agent': 'nexo-pokebot-signer' }, signal: AbortSignal.timeout(300_000) });
     }
     if (!binRes.ok) throw new Error(`Falha ao baixar asset (${binRes.status}).`);
     const buf = Buffer.from(await binRes.arrayBuffer());
@@ -98,7 +98,7 @@ async function main() {
 
     const work = mkdtempSync(join(tmpdir(), 'nexo-sign-'));
     try {
-        const zipPath = join(work, zip.name);
+        const zipPath = join(work, basename(zip.name));
         await downloadReleaseAsset(zip.id, repo, token, zipPath);
         const sha256 = await sha256File(zipPath);
         const commitObj = await ghJson(`https://api.github.com/repos/${repo}/commits/${encodeURIComponent(tag)}`, token);
@@ -111,9 +111,12 @@ async function main() {
 
         if (!flag('--yes')) {
             const rl = createInterface({ input: process.stdin, output: process.stdout });
-            const ans = (await rl.question('Foi você quem gerou essa tag e esse commit é o esperado? Assinar? (s/N) ')).trim().toLowerCase();
-            rl.close();
-            if (ans !== 's' && ans !== 'sim') throw new Error('Cancelado, nada foi assinado.');
+            try {
+                const ans = (await rl.question('Foi você quem gerou essa tag e esse commit é o esperado? Assinar? (s/N) ')).trim().toLowerCase();
+                if (ans !== 's' && ans !== 'sim') throw new Error('Cancelado, nada foi assinado.');
+            } finally {
+                rl.close();
+            }
         }
 
         const signature = signUpdate({ tag, sha256, privateKeyPem });

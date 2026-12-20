@@ -37,16 +37,17 @@ export function pickHeadlessBallForCorpse(corpse, balls = {}, config = {}, playe
     // O ramo shiny fica so como defesa caso o servidor um dia passe a marcar antes.
     if (corpse?.shiny) {
         const shinyBall = config?.shinyBall || 'best';
-        order = SHINY_BALL_ORDERS[shinyBall] || SHINY_BALL_ORDERS.best;
+        order = Object.hasOwn(SHINY_BALL_ORDERS, shinyBall) ? SHINY_BALL_ORDERS[shinyBall] : SHINY_BALL_ORDERS.best;
     } else if (config?.preferredBall === 'beast') {
         order = NORMAL_BALL_ORDERS.beast;
-    } else if (!config?.ballEconomy && (corpse?.level || 0) >= (config?.highLevelUltraThreshold ?? 50)) {
+    } else if (!config?.ballEconomy && (Number(corpse?.level) || 0) >= (config?.highLevelUltraThreshold != null && config.highLevelUltraThreshold !== '' && Number.isFinite(Number(config.highLevelUltraThreshold)) ? Number(config.highLevelUltraThreshold) : 50)) {
         // Padrao: Ultra em todo caido de nivel alto, porque o shiny sai no arremesso e bola forte segura mais.
         order = NORMAL_BALL_ORDERS.ultra;
     } else {
         const pref = config?.preferredBall || 'auto';
-        if (pref === 'auto' || !NORMAL_BALL_ORDERS[pref]) {
-            const gold = Number(playerGold || 0);
+        if (pref === 'auto' || !Object.hasOwn(NORMAL_BALL_ORDERS, pref)) {
+            const goldRaw = Number(playerGold);
+            const gold = Number.isFinite(goldRaw) ? goldRaw : 0;
             if (config?.ballEconomy) order = gold >= 50_000 ? [2, 1, 3, 4] : [1, 2, 3, 4];
             else if (gold >= 2_500_000) order = [4, 3, 2, 1];
             else if (gold >= 300_000) order = [3, 2, 1, 4];
@@ -57,11 +58,13 @@ export function pickHeadlessBallForCorpse(corpse, balls = {}, config = {}, playe
         }
     }
 
-    const maxPrice = Number(config?.ballMaxGoldPerThrow) || 0;
+    const maxPriceRaw = Number(config?.ballMaxGoldPerThrow);
+    const maxPrice = Number.isFinite(maxPriceRaw) && maxPriceRaw > 0 ? maxPriceRaw : 0;
     for (const id of order) {
         const price = Number(ballPrices?.[id] ?? DEFAULT_BALL_PRICES[id]);
         if (!corpse?.shiny && maxPrice > 0 && (!Number.isFinite(price) || price > maxPrice)) continue;
-        if (Number(balls?.[id] ?? balls?.[String(id)] ?? 0) > 0) {
+        const qty = Number(balls?.[id] ?? balls?.[String(id)] ?? 0);
+        if (Number.isFinite(qty) && qty > 0) {
             return id;
         }
     }

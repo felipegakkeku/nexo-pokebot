@@ -160,7 +160,7 @@ export function createHuntHistoryStore({
 
         if (!hadDanger || k >= 15) {
             const prevMap = state.byMap[slugStr] || null;
-            const prevMapSec = prevMap?.sampleSec || 0;
+            const prevMapSec = Math.max(0, finite(prevMap?.sampleSec, 0));
             const wm = prevMap ? Math.min(0.45, sec / (sec + prevMapSec)) : 1;
             state.byMap[slugStr] = {
                 slug: slugStr,

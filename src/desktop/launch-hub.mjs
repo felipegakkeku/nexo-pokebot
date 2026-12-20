@@ -17,6 +17,11 @@ const child = spawn(runtimeExe, [mainScript, ...process.argv.slice(2)], {
     stdio: 'inherit',
 });
 
+child.on('error', (err) => {
+    console.error(`[launch-hub] Falha ao iniciar runtime: ${err?.message || err}`);
+    process.exit(1);
+});
+
 child.on('exit', (code, signal) => {
     if (signal) process.kill(process.pid, signal);
     process.exit(code ?? 0);

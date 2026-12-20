@@ -16,6 +16,7 @@ import { checkForUpdate, selectReleaseZipAsset, verifyDownloadedUpdate } from '.
 import {
     MAIN_SYNC_OPTIN_FILE,
     checkMainAhead,
+    discardStagedMain,
     isMainSyncEnabled,
     setMainSyncEnabled,
     stageMainCommit,
@@ -141,5 +142,20 @@ test('Sincronizar tudo: desligado por padrão, a pessoa liga e desliga, e nada b
         assert.equal(JSON.parse(readFileSync(join(dir, 'build-info.json'), 'utf8')).version, '1.0.0');
     } finally {
         rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('discardStagedMain recusa apagar pasta fora do padrao nexo-update-* em tmpdir', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nexo-sync-guard-'));
+    const victim = mkdtempSync(join(tmpdir(), 'nexo-victim-'));
+    try {
+        writeFileSync(join(victim, 'keep.txt'), 'preservar');
+        writeFileSync(join(dir, '.pokebot-main-sync.json'), JSON.stringify({ sha: 'c'.repeat(40), tempRoot: victim }));
+        discardStagedMain(dir);
+        assert.equal(existsSync(join(dir, '.pokebot-main-sync.json')), false);
+        assert.equal(existsSync(join(victim, 'keep.txt')), true);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+        rmSync(victim, { recursive: true, force: true });
     }
 });

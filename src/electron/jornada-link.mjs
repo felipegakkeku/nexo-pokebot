@@ -7,6 +7,8 @@ import { join } from 'node:path';
 export const JORNADA_POLL_MS = 60_000;
 const ALERT_LIMIT = 256;
 const SCOPE_LIMIT = 16;
+const MAX_RESPONSE_BYTES = 256 * 1024;
+const BODY_TOO_LARGE = 'JORNADA_BODY_TOO_LARGE';
 const TOKEN = /^pnxn_[a-f0-9]{16}_[A-Za-z0-9_-]{43}$/i;
 const HEX = /^[a-f0-9]{64}$/;
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -40,6 +42,48 @@ function safeText(value, token, max) {
     if (typeof value !== 'string') return '';
     return value.replaceAll(token, '').replace(/pnxn_[A-Za-z0-9_-]{16,150}/g, '')
         .replace(/[\r\n\t]/g, ' ').trim().slice(0, max);
+}
+
+function bodyTooLargeError() {
+    const err = new Error('Resposta excede o limite de tamanho.');
+    err.code = BODY_TOO_LARGE;
+    return err;
+}
+
+async function readJsonWithLimit(response, maxBytes = MAX_RESPONSE_BYTES) {
+    const rawLen = response.headers?.get?.('content-length');
+    if (rawLen != null && rawLen !== '') {
+        const contentLength = Number(rawLen);
+        if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+            await response.body?.cancel?.().catch(() => {});
+            throw bodyTooLargeError();
+        }
+    }
+    const body = response.body;
+    if (!body || typeof body.getReader !== 'function') {
+        const text = await response.text();
+        if (Buffer.byteLength(text, 'utf8') > maxBytes) throw bodyTooLargeError();
+        return JSON.parse(text);
+    }
+    const reader = body.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (!value) continue;
+            total += value.byteLength;
+            if (total > maxBytes) {
+                await reader.cancel().catch(() => {});
+                throw bodyTooLargeError();
+            }
+            chunks.push(value);
+        }
+    } finally {
+        reader.releaseLock();
+    }
+    return JSON.parse(Buffer.concat(chunks, total).toString('utf8'));
 }
 
 function normalizeDto(value, token) {
@@ -195,10 +239,13 @@ export function createJornadaPilot({
             if (!response.ok || response.redirected || (response.url && response.url !== url)) {
                 return publish({ status: 'indisponivel' });
             }
-            const dto = normalizeDto(await response.json(), connection.token);
+            const dto = normalizeDto(await readJsonWithLimit(response), connection.token);
             if (current !== connection) return state;
             return dto ? receive(dto, connection) : publish({ status: 'resposta-invalida' });
-        }).catch(() => current === connection ? publish({ status: 'indisponivel' }) : state)
+        }).catch((err) => {
+            if (current !== connection) return state;
+            return publish({ status: err?.code === BODY_TOO_LARGE ? 'resposta-invalida' : 'indisponivel' });
+        })
             .finally(() => { if (pending === request) pending = null; });
         return request.promise;
     }

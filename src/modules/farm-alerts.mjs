@@ -11,7 +11,8 @@ const FLAGS = ['loss', 'lowStock', 'emptyStock', 'connection', 'blocked', 'token
 export function normalizeFarmAlerts(value = {}) {
     value ??= {};
     const limit = (key, fallback, min, max) => {
-        const n = Number(value[key] ?? fallback);
+        const raw = value[key];
+        const n = raw === '' || raw === null || raw === undefined ? fallback : Number(raw);
         return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fallback;
     };
     return {
@@ -25,6 +26,7 @@ export function normalizeFarmAlerts(value = {}) {
 export function createFarmAlertMonitor() {
     const accounts = new Map();
     return (account, snap, now = Date.now()) => {
+        if (!snap) return [];
         const pref = snap.config?.farmAlerts;
         const identity = snap.session?.contaId ?? snap.session?.nick;
         if (!identity || !FLAGS.some((key) => pref?.[key])) {
@@ -61,7 +63,7 @@ export function createFarmAlertMonitor() {
             const ball = BALLS[data.ballId];
             const qty = data.ballQty;
             const newest = samples.at(-1);
-            if (newest && (stats.uptimeSec < newest.uptime || stats.kills < newest.kills || now - newest.at > SAMPLE_MS * 3)) {
+            if (newest && (stats.uptimeSec < newest.uptime || stats.kills < newest.kills || now < newest.at || now - newest.at > SAMPLE_MS * 3)) {
                 samples.length = 0;
             }
             if (!samples.length || now - samples.at(-1).at >= SAMPLE_MS) {
@@ -73,7 +75,7 @@ export function createFarmAlertMonitor() {
             const first = samples[0];
             const middle = samples.find((sample) => sample.at - first.at >= windowMs / 2);
             const use = Number(last.use?.[data.ballId] || 0) - Number(first.use?.[data.ballId] || 0);
-            const estimate = use >= 3 && last.at - first.at >= 60_000
+            const estimate = use >= 3 && Number.isFinite(qty) && qty >= 0 && last.at - first.at >= 60_000
                 ? Math.ceil(qty * (last.at - first.at) / (60_000 * use)) : 0;
             const stockMessage = `${ball} · ${qty}${estimate ? ` · ~${estimate} min` : ''}`;
             signals.lowStock = pref.lowStock && ball && qty > 0 && qty <= pref.lowQty
@@ -82,9 +84,10 @@ export function createFarmAlertMonitor() {
                 ? { title: 'Estoque zerado', text: stockMessage, section: 'automation', stock: data.ballId } : null;
             signals.blocked = pref.blocked && data.restockBlocked
                 ? { title: 'Reposição bloqueada', text: 'A reposição está aguardando saldo acima da reserva.', section: 'automation' } : null;
-            const rate = (a, b) => (b.gold - a.gold) * 3_600_000 / (b.at - a.at);
+            const rate = (a, b) => (b.at > a.at ? (b.gold - a.gold) * 3_600_000 / (b.at - a.at) : 0);
             // Ambas as metades precisam de atividade e perda, para um gasto pontual não disparar.
-            const enough = middle && last.at - first.at >= windowMs && last.uptime - first.uptime >= windowMs * .8 / 1000
+            const enough = middle && middle.at > first.at && last.at > middle.at
+                && last.at - first.at >= windowMs && last.uptime - first.uptime >= windowMs * .8 / 1000
                 && middle.kills - first.kills >= 3 && last.kills - middle.kills >= 3;
             signals.loss = pref.loss && enough && rate(first, middle) <= -pref.lossPerHour && rate(middle, last) <= -pref.lossPerHour
                 ? { title: 'Prejuízo no farm', text: `${Math.round(rate(first, last))} gold/h · ${pref.windowMinutes} min`, section: 'automation' } : null;
@@ -102,6 +105,7 @@ export function createFarmAlertMonitor() {
             alarm.present = Boolean(signal);
             if (!signal) continue;
             alarm.since ??= now;
+            if (alarm.since > now) alarm.since = now;
             if (alarm.active || now - alarm.since < HOLD_MS || now - (alarm.lastAt ?? -Infinity) < COOLDOWN_MS) continue;
             Object.assign(alarm, { active: true, lastAt: now });
             events.push(signal);

@@ -15,12 +15,15 @@ const SEL_LOCAL = {
 export const pickBestPreyCell = (cells, { targetName = null, queueNames = [], activeLevel = null } = {}) => {
     if (!Array.isArray(cells) || cells.length === 0) return null;
 
+    const list = cells.filter(Boolean);
+    if (list.length === 0) return null;
+
     const getCellText = (cell) =>
         normalizeText(`${cell.getAttribute?.('title') ?? cell.title ?? ''} ${cell.textContent ?? ''}`);
 
     const needle = normalizeText(targetName);
     if (needle) {
-        const directMatch = cells.find((c) => getCellText(c).includes(needle));
+        const directMatch = list.find((c) => getCellText(c).includes(needle));
         if (directMatch) return directMatch;
     }
 
@@ -28,17 +31,17 @@ export const pickBestPreyCell = (cells, { targetName = null, queueNames = [], ac
         for (const qName of queueNames) {
             const qNeedle = normalizeText(qName);
             if (!qNeedle) continue;
-            const queueMatch = cells.find((c) => getCellText(c).includes(qNeedle));
+            const queueMatch = list.find((c) => getCellText(c).includes(qNeedle));
             if (queueMatch) return queueMatch;
         }
     }
 
-    const withLevels = cells.map((cell) => ({
+    const withLevels = list.map((cell) => ({
         cell,
         level: parseLevel(cell.textContent ?? cell.getAttribute?.('title') ?? cell.title ?? ''),
     }));
 
-    if (activeLevel !== null && activeLevel !== undefined) {
+    if (Number.isFinite(activeLevel)) {
         const safe = withLevels
             .filter((x) => x.level !== null && x.level <= activeLevel)
             .sort((a, b) => b.level - a.level);
@@ -46,7 +49,7 @@ export const pickBestPreyCell = (cells, { targetName = null, queueNames = [], ac
     }
 
     const validLevels = withLevels.filter((x) => x.level !== null).sort((a, b) => a.level - b.level);
-    return validLevels[0]?.cell || cells[0];
+    return validLevels[0]?.cell || list[0];
 };
 
 export const checkPrey = async (ctx, { force = false } = {}) => {
@@ -98,6 +101,7 @@ export const checkPrey = async (ctx, { force = false } = {}) => {
                         if (chosen) {
                             chosen.click();
                             await sleep(randomDelay(220, 360));
+                            if (!state.running) break;
                             await dom.confirmModalDialog(['escolher', 'confirmar', 'sim']);
                             state.lastActionNote = 'Prey: Pokémon escolhido!';
                             await sleep(randomDelay(260, 420));

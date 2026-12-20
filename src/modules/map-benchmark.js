@@ -18,8 +18,12 @@ const SEL_LOCAL = {
 // --- Funções puras ---
 
 // Nível máximo de área aceito: não passa do treinador nem do Pokémon ativo + margem da CONFIG
-export const computeMaxAreaLevel = (trainerLevel, pokeLevel, maxLevelAbovePokemon) =>
-    Math.min(trainerLevel ?? pokeLevel, pokeLevel + maxLevelAbovePokemon);
+export const computeMaxAreaLevel = (trainerLevel, pokeLevel, maxLevelAbovePokemon) => {
+    const safePoke = Number.isFinite(pokeLevel) ? pokeLevel : 1;
+    const safeTrainer = Number.isFinite(trainerLevel) ? trainerLevel : safePoke;
+    const safeMargin = Number.isFinite(maxLevelAbovePokemon) ? maxLevelAbovePokemon : 0;
+    return Math.min(safeTrainer, safePoke + safeMargin);
+};
 
 // Ordena candidatas por nível da área (decrescente; crescente no modo Top Catch)
 export const sortCandidates = (candidates, ascending = false) =>
@@ -165,8 +169,10 @@ export const applyMapFilters = async (
 };
 
 export const selectMapRegionTab = async ({ dom, sleep, randomDelay }, modal, regionName) => {
+    const target = normalizeText(regionName);
+    if (!target) return false;
     const regBtn = Array.from(modal.querySelectorAll(SEL_LOCAL.regionTabsUnlocked)).find((b) =>
-        normalizeText(b.textContent).startsWith(normalizeText(regionName))
+        normalizeText(b.textContent).startsWith(target)
     );
     if (!regBtn) return false;
     if (!regBtn.classList.contains('on')) {
@@ -190,7 +196,7 @@ export const collectCandidatesFromOpenMap = async (ctx, modal, poke, useTypeAdva
 
     const candidates = [];
     const pokeLevel = poke?.level ?? 1;
-    const trainerLevel = dom.getTrainerHeaderInfo().level ?? pokeLevel;
+    const trainerLevel = dom.getTrainerHeaderInfo()?.level ?? pokeLevel;
     const maxLevel = computeMaxAreaLevel(trainerLevel, pokeLevel, CONFIG.map.maxLevelAbovePokemon);
 
     for (const regBtn of unlockedRegions) {
@@ -229,6 +235,7 @@ export const waitForAreaSwitchCooldown = async ({ CONFIG, state, updateHud, slee
 
 export const travelToMarkerMeta = async (ctx, meta) => {
     const { CONFIG, state, dom, sleep, randomDelay } = ctx;
+    if (!meta) return false;
     if (CONFIG.shinyGuard.enabled && state.shinyAlertActive) return false;
     await waitForAreaSwitchCooldown(ctx);
     if (CONFIG.shinyGuard.enabled && state.shinyAlertActive) return false;

@@ -1686,7 +1686,6 @@ async function runHiddenTwitchChestClaim(acc, channel) {
     };
     try {
         win.setIgnoreMouseEvents(true);
-        const run = (js) => (win.isDestroyed() ? Promise.resolve(null) : win.webContents.executeJavaScript(js, true).catch(() => null));
         win.webContents.setAudioMuted(true);
         win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
         const cleanUa = cleanBrowserUserAgent(win.webContents.getUserAgent());
@@ -2179,7 +2178,6 @@ async function runHiddenTwitchWatch(acc, channel, job, { watchMs, follow, onProg
     };
     try {
         win.setIgnoreMouseEvents(true);
-        const run = (js) => (win.isDestroyed() ? Promise.resolve(null) : win.webContents.executeJavaScript(js, true).catch(() => null));
         win.webContents.setAudioMuted(true);
         win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
         const cleanUa = cleanBrowserUserAgent(win.webContents.getUserAgent());
@@ -3185,10 +3183,10 @@ function registerIpcHandlers() {
     const hubDirUrl = fold(pathToFileURL(HERE).href.replace(/\/?$/, '/'));
     const WEBVIEW_CHANNELS = new Set(['hub:webview-direct-session', 'hub:webview-direct-ws-frame', 'hub:webview-hunt-result']);
     const trustedSender = (channel, event) => {
-        if (WEBVIEW_CHANNELS.has(channel)) return webviewAccByWcId.has(event.sender?.id);
         const frame = event.senderFrame;
         const mainFrame = event.sender?.mainFrame;
         if (mainFrame && frame && frame !== mainFrame) return false;
+        if (WEBVIEW_CHANNELS.has(channel)) return webviewAccByWcId.has(event.sender?.id);
         const url = String(frame?.url || '');
         return fold(url).startsWith(hubDirUrl) && event.sender?.getType?.() !== 'webview';
     };

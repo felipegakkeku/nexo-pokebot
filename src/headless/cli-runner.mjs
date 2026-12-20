@@ -932,6 +932,7 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                 onClose: (event) => {
                     if (ws !== socket) return;
                     clearSocketTimers();
+                    clearCampoDrainTimer();
                     if (shuttingDown) return;
 
                     const code = Number(event?.code ?? 0);

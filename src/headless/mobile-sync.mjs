@@ -577,6 +577,7 @@ function sendJson(res, statusCode, data) {
     res.writeHead(statusCode, {
         'Content-Type': 'application/json; charset=utf-8',
         'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
     });
     res.end(body);
 }
@@ -1222,7 +1223,7 @@ export async function createMobileSyncServer({
         if (req.method === 'GET' && urlPath === '/farm-presets.js') {
             const presets = readStaticFileCached(FARM_PRESETS_PATH);
             if (presets !== null) {
-                res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+                res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
                 res.end(presets);
                 return;
             }
@@ -1233,6 +1234,8 @@ export async function createMobileSyncServer({
             res.writeHead(200, {
                 'Content-Type': 'text/html; charset=utf-8',
                 'Cache-Control': 'no-store',
+                'X-Content-Type-Options': 'nosniff',
+                'Referrer-Policy': 'no-referrer',
             });
             res.end(html);
             return;
@@ -1280,6 +1283,8 @@ export async function createMobileSyncServer({
             res.writeHead(200, {
                 'Content-Type': 'text/html; charset=utf-8',
                 'Cache-Control': 'no-store',
+                'X-Content-Type-Options': 'nosniff',
+                'Referrer-Policy': 'no-referrer',
             });
             res.end(html);
             return;
@@ -1352,6 +1357,7 @@ export async function createMobileSyncServer({
             res.writeHead(200, {
                 'Content-Type': 'application/javascript; charset=utf-8',
                 'Cache-Control': 'no-cache',
+                'X-Content-Type-Options': 'nosniff',
             });
             res.end(SERVICE_WORKER_JS);
             return;
@@ -1366,6 +1372,7 @@ export async function createMobileSyncServer({
             res.writeHead(200, {
                 'Content-Type': 'image/png',
                 'Cache-Control': 'public, max-age=3600',
+                'X-Content-Type-Options': 'nosniff',
             });
             res.end(iconBuf);
             return;
@@ -1441,13 +1448,15 @@ export async function createMobileSyncServer({
             const codeValid = Boolean(offeredCode) && now <= credentials.pairCodeExpiresAt && safeEqual(credentials.pairCode, offeredCode);
 
             if (!pinMatched && !codeValid) {
-                pruneRateLimits(now);
-                entry.failures = entry.failures.filter((ts) => now - ts < RATE_LIMIT_WINDOW_MS);
-                entry.failures.push(now);
-                if (entry.failures.length >= RATE_LIMIT_MAX_ATTEMPTS) {
-                    entry.lockedUntil = now + RATE_LIMIT_LOCK_MS;
+                const failNow = Date.now();
+                pruneRateLimits(failNow);
+                const latestEntry = rateLimits.get(clientIp) || { failures: [], lockedUntil: 0 };
+                latestEntry.failures = latestEntry.failures.filter((ts) => failNow - ts < RATE_LIMIT_WINDOW_MS);
+                latestEntry.failures.push(failNow);
+                if (latestEntry.failures.length >= RATE_LIMIT_MAX_ATTEMPTS) {
+                    latestEntry.lockedUntil = failNow + RATE_LIMIT_LOCK_MS;
                 }
-                rateLimits.set(clientIp, entry);
+                rateLimits.set(clientIp, latestEntry);
                 if (offeredPin && ++pinGlobalFailures >= PIN_GLOBAL_MAX_FAILURES) {
                     credentials.pin = generatePin();
                     pinGlobalFailures = 0;
@@ -1455,7 +1464,7 @@ export async function createMobileSyncServer({
                 }
                 sendJson(res, 401, {
                     ok: false,
-                    error: offeredCode && now > credentials.pairCodeExpiresAt
+                    error: offeredCode && failNow > credentials.pairCodeExpiresAt
                         ? 'Codigo QR expirado. Gere um novo QR Code.'
                         : 'PIN ou codigo QR invalido.',
                 });
@@ -1499,6 +1508,7 @@ export async function createMobileSyncServer({
                 'Content-Disposition': 'attachment; filename="nexo-pokebot-android.tar.gz"',
                 'Content-Length': String(bundle.length),
                 'Cache-Control': 'no-store',
+                'X-Content-Type-Options': 'nosniff',
             });
             res.end(bundle);
             return;
@@ -1540,7 +1550,12 @@ export async function createMobileSyncServer({
         }
 
         if (req.method === 'GET' && urlPath === '/api/hunts') {
-            const accParam = Number(reqUrl.searchParams.get('account') || 1);
+            const rawAcc = reqUrl.searchParams.get('account');
+            const accParam = rawAcc === null || rawAcc === '' ? 1 : Number(rawAcc);
+            if (!Number.isInteger(accParam) || accParam <= 0) {
+                sendJson(res, 400, { ok: false, error: 'Parametro account invalido.' });
+                return;
+            }
             const ctrl = resolveController(resolveMap(), accParam);
             if (!ctrl) {
                 sendJson(res, 404, { ok: false, error: `Conta ${accParam} nao encontrada.` });
@@ -1598,6 +1613,10 @@ export async function createMobileSyncServer({
                 return;
             }
             const acc = Number(body.account ?? 1);
+            if (!Number.isInteger(acc) || acc <= 0) {
+                sendJson(res, 400, { ok: false, error: 'Parametro account invalido.' });
+                return;
+            }
             const ctrl = resolveController(resolveMap(), acc);
             if (!ctrl) {
                 sendJson(res, 404, { ok: false, error: `Conta ${acc} nao encontrada.` });
@@ -1961,6 +1980,7 @@ export async function createMobileSyncServer({
         closed = true;
         await new Promise((resolveClose) => {
             const timer = setTimeout(resolveClose, 300);
+            timer.unref?.();
             server.close(() => {
                 clearTimeout(timer);
                 resolveClose();

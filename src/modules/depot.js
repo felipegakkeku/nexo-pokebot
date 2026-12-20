@@ -38,8 +38,8 @@ export const openBackpackPocket = async ({ dom, sleep, randomDelay }, abaKey) =>
 
 export const runDepotManager = async (ctx, { force = false } = {}) => {
     const { CONFIG, state, dom, sleep, randomDelay, withModalLock } = ctx;
-    const mode = CONFIG.depot.mode;
-    if (mode === 'off') return;
+    const mode = CONFIG.depot?.mode;
+    if (!mode || mode === 'off') return;
     if (!force && Date.now() - state.lastDepotRunAt < CONFIG.depot.intervalMs) return;
 
     await withModalLock(
@@ -56,6 +56,7 @@ export const runDepotManager = async (ctx, { force = false } = {}) => {
 
                     await ensureMarketTab(ctx, 'pokemons');
                     await sleep(randomDelay(250, 400));
+                    if (!state.running) return;
 
                     const infoTxt = dom.$(SEL_LOCAL.sellInfo)?.textContent || '';
                     const countToSell = parseNumber(infoTxt.split('para vender')[0]);

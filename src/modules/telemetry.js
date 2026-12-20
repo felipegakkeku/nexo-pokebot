@@ -100,6 +100,7 @@ export const planSessionStep = (session, hunt, poke) => {
 
 // Atualiza a sessão em andamento com o Pokémon e o painel lidos agora
 export const updateSessionReadings = (session, poke, snap, now = Date.now()) => {
+    if (!session) return;
     if (poke) {
         session.pokemonLevel = poke.level;
         if (poke.hpPercent !== null && poke.hpPercent < session.minHpPercent) {
@@ -132,6 +133,7 @@ export const shouldTopCatchHop = (topCatchHop, state, now = Date.now()) =>
 
 // Linha do log de combate -> ganhos da sessão (usado quando não há painel nativo)
 export const parseCombatLogText = (txt) => {
+    if (typeof txt !== 'string' || !txt) return null;
     if (txt.includes('derrotado!')) {
         const xpMatch = txt.match(/\+([\d.]+)\s*xp\s*pok[eé]mon/i);
         const goldMatch = txt.match(/\+([\d.]+)\s*ouro/i);
@@ -168,7 +170,7 @@ export const createSession = (ctx, hunt, pokemon, markerMeta = null) => {
 };
 
 export const handleCombatLogNode = ({ state }, node) => {
-    if (!state.running || !state.session || node.nodeType !== ELEMENT_NODE) return;
+    if (!state.running || !state.session || !node || node.nodeType !== ELEMENT_NODE) return;
     const parsed = parseCombatLogText(node.textContent || '');
     if (!parsed) return;
     if (parsed.kind === 'kill') {
@@ -190,7 +192,7 @@ export const ensureCombatLogObserver = (ctx) => {
         state.logObserver = null;
         state.observedLogNode = null;
     }
-    if (logNode) {
+    if (logNode && typeof MutationObserver === 'function') {
         state.observedLogNode = logNode;
         state.logObserver = new MutationObserver((mutations) => {
             for (const m of mutations) {
@@ -237,7 +239,7 @@ export const checkVersionAlert = ({ state, dom, setStatus, playBeep }) => {
     const aviso = dom.$(SEL_LOCAL.avisoVersao);
     if (aviso && dom.isVisible(aviso) && !state.paused) {
         state.paused = true;
-        setStatus('Atualização!', 'Nova versão detectada — recarregue o jogo');
+        setStatus('Atualização!', 'Nova versão detectada - recarregue o jogo');
         playBeep(520, 0.25);
     }
 };

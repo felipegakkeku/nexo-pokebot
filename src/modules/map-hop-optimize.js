@@ -29,12 +29,13 @@ export const shouldAbortMeasure = (livePoke, metrics, hpThreshold) =>
 
 // Registro de uma área testada: segura só se não abortou, as métricas dizem seguro e houve abate
 export const buildBenchmarkResult = (metrics, { aborted, cand, modo }) => {
-    const isSafe = !aborted && metrics.segura && metrics.abates > 0;
+    const safeMetrics = metrics || { segura: false, abates: 0 };
+    const isSafe = !aborted && Boolean(safeMetrics.segura) && safeMetrics.abates > 0;
     return {
-        ...metrics,
+        ...safeMetrics,
         segura: isSafe,
         markerMeta: cand,
-        score: Math.round(scoreRecord({ ...metrics, segura: isSafe }, modo)),
+        score: Math.round(scoreRecord({ ...safeMetrics, segura: isSafe }, modo)),
     };
 };
 
@@ -47,7 +48,7 @@ export const trainerLevelReached = (trainerLv, lastOptimizedLv, levelStep) =>
 
 // Farm ruim (revive ou poção demais depois de 3+ abates): hora de trocar de área
 export const sessionIsDangerous = (metrics, maxPotionsPerMinSafe) =>
-    metrics.abates >= 3 && (metrics.revivesMin > 0 || metrics.pocoesMin > maxPotionsPerMinSafe);
+    Boolean(metrics && metrics.abates >= 3 && (metrics.revivesMin > 0 || metrics.pocoesMin > maxPotionsPerMinSafe));
 
 // --- Funções com ctx ---
 
@@ -104,7 +105,7 @@ export const otimizarRegiao = async (ctx, options = {}) => {
         async () => {
             state.lastOptimizeAt = Date.now();
             const poke = dom.getActivePokemon();
-            const trainerLv = dom.getTrainerHeaderInfo().level;
+            const trainerLv = dom.getTrainerHeaderInfo()?.level ?? null;
             if (trainerLv !== null) state.lastOptimizedTrainerLevel = trainerLv;
 
             const dexFilter = modo === 'topcatch' ? 'Top Catch' : null;
@@ -155,6 +156,7 @@ export const otimizarRegiao = async (ctx, options = {}) => {
                 const warmupEnd = Date.now() + CONFIG.map.warmupMaxSec * 1000;
                 while (Date.now() < warmupEnd && state.running) {
                     await sleep(450);
+                    if (!state.running) break;
                     if (CONFIG.shinyGuard.enabled && state.shinyAlertActive) return null;
                     const livePoke = dom.getActivePokemon();
                     const nowSnap = dom.readNativeSessionPanel();
@@ -171,6 +173,7 @@ export const otimizarRegiao = async (ctx, options = {}) => {
                     const measureEnd = Date.now() + tempoPorRegiaoSeg * 1000;
                     while (Date.now() < measureEnd && state.running) {
                         await sleep(1000);
+                        if (!state.running) break;
                         if (CONFIG.shinyGuard.enabled && state.shinyAlertActive) return null;
                         updateFarmTelemetry(ctx);
                         updateHud();
@@ -223,7 +226,7 @@ const changeArea = async (ctx) => {
     // Marca a troca aqui (e não só em otimizarRegiao): sem isso, a fila /hunt trocava de área a cada checagem
     // depois de o treinador subir levelStep níveis, porque lastOptimize* nunca andava.
     ctx.state.lastOptimizeAt = Date.now();
-    const lv = ctx.dom.getTrainerHeaderInfo().level;
+    const lv = ctx.dom.getTrainerHeaderInfo()?.level ?? null;
     if (lv !== null) ctx.state.lastOptimizedTrainerLevel = lv;
     if (ctx.state.huntQueue.length > 0) {
         await irProximaHuntGuia(ctx, false);
@@ -237,7 +240,7 @@ export const checkAutoRegionProgression = async (ctx) => {
     if (!state.running || state.paused || !CONFIG.autoRegion.enabled) return;
     if (state.modalLockOwner || dom.isInSpecialArena() || dom.getVisibleModal() || state.shinyAlertActive) return;
 
-    const { level: trainerLv } = dom.getTrainerHeaderInfo();
+    const trainerLv = dom.getTrainerHeaderInfo()?.level ?? null;
     if (trainerLv !== null && state.lastOptimizedTrainerLevel === null) {
         state.lastOptimizedTrainerLevel = trainerLv;
     }

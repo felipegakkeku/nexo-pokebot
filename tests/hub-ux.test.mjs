@@ -343,6 +343,9 @@ test('o sino guarda avisos importantes e abre as configurações da conta afetad
     await click('#bellList [data-acc="3"] [data-bell-act="0"]');
     assert.equal(element('#automationSettingsAccount').value, '3');
     assert.match(element('#settingsSectionTitle').textContent, /conexões/i);
+    element('#automationSettings').close();
+    await click('#btnBell');
+    assert.match(element('#bellList').textContent, /Sessão precisa de reconexão/);
 });
 
 test('Hunt atual usa a confirmação do jogo quando o destino anterior ficou no perfil', async (t) => {

@@ -55,13 +55,16 @@
     globalThis.nexoFarmPresetPreview = (config) => {
         if (!config || typeof config !== 'object') return [];
         const lines = [];
+        const metricLabels = { xp: 'XP', ouro: 'Ouro por hora', shiny: 'Shiny por hora' };
         const objective = config.farmObjective === 'topcatch' ? 'Top Catch'
-            : ({ xp: 'XP', ouro: 'Ouro por hora', shiny: 'Shiny por hora' })[config.huntGuideMetric];
+            : (Object.hasOwn(metricLabels, config.huntGuideMetric) ? metricLabels[config.huntGuideMetric] : undefined);
         if (objective) lines.push(`Foco do farm · ${objective}`);
         if (config.huntGuideMode === 'off') lines.push('Trocas automáticas de hunt pausadas.');
         if (config.caidosEnabled === false) lines.push('Captura automática do Hub pausada.');
-        else if (config.ballMaxGoldPerThrow > 0) lines.push(`Limite por bola · ${config.ballMaxGoldPerThrow} gold`);
-        if (config.minGoldReserve != null && Number.isFinite(Number(config.minGoldReserve))) {
+        else if (Number.isFinite(Number(config.ballMaxGoldPerThrow)) && Number(config.ballMaxGoldPerThrow) > 0) {
+            lines.push(`Limite por bola · ${config.ballMaxGoldPerThrow} gold`);
+        }
+        if (config.minGoldReserve != null && config.minGoldReserve !== '' && Number.isFinite(Number(config.minGoldReserve))) {
             lines.push(`Reserva para reposição · ${formatIntBR(config.minGoldReserve)} gold`);
         }
         if (config.restockEnabled === true) lines.push('Reposição automática ligada.');

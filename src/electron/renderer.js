@@ -243,20 +243,24 @@ async function checkStuckWebview(acc, wv) {
 
 function renderWebviewStatus(acc) {
     const wv = webviews.get(acc);
-    const overlay = wv?.parentElement?.querySelector('.wv-load-status');
+    if (!wv) return;
+    const overlay = wv.__loadOverlay?.isConnected ? wv.__loadOverlay : (wv.__loadOverlay = wv.parentElement?.querySelector('.wv-load-status') || null);
     if (!overlay) return;
     const reconnect = accountConnectionAction(snapshots[acc])?.reconnect;
     const phase = reconnect ? 'login' : wv.__viewStatus;
     const label = reconnect ? 'A sessão precisa ser reconectada.' : ({
         loading: 'Carregando jogo…', retrying: 'Reconectando o jogo…', failed: 'O jogo não carregou.', login: 'O jogo precisa de login.',
     })[phase];
-    overlay.hidden = !label;
+    const shouldHide = !label;
+    if (overlay.hidden !== shouldHide) overlay.hidden = shouldHide;
     if (!label) return;
     setText(overlay.firstElementChild, label);
     const button = overlay.lastElementChild;
     if (!button) return;
-    button.hidden = phase === 'loading' || phase === 'retrying';
-    button.dataset.recovery = phase === 'login' ? 'login' : 'reload';
+    const btnHide = phase === 'loading' || phase === 'retrying';
+    if (button.hidden !== btnHide) button.hidden = btnHide;
+    const nextRec = phase === 'login' ? 'login' : 'reload';
+    if (button.dataset.recovery !== nextRec) button.dataset.recovery = nextRec;
     setText(button, phase === 'login' ? 'Reconectar no navegador' : 'Tentar novamente');
 }
 setInterval(() => {
@@ -921,12 +925,17 @@ function getEffectiveAccountOrder() {
     });
 }
 
+let lastTabOrderSig = '';
 function applyAccountTabOrder() {
     const order = getEffectiveAccountOrder();
+    const sig = `${accSortMode}|${order.join(',')}`;
+    if (sig === lastTabOrderSig) return;
+    lastTabOrderSig = sig;
     order.forEach((acc, idx) => {
         const tab = document.querySelector(`.acc-tab[data-acc="${acc}"]`);
         const slot = tab?.closest('.acc-tab-wrap') || tab;
-        if (slot) slot.style.order = String(idx);
+        const nextOrder = String(idx);
+        if (slot && slot.style.order !== nextOrder) slot.style.order = nextOrder;
     });
     const selTop = $('accSortSelect');
     if (selTop && selTop.value !== accSortMode) selTop.value = accSortMode;
@@ -3160,11 +3169,14 @@ function getSlotDom(acc) {
     return refs;
 }
 
+const topSlotSigs = new Map();
 function renderTopTabsAndSlots() {
     applyAccountTabOrder();
     if (viewMode === 'grid' && accSortMode !== 'manual' && !$('browserStage')?.classList.contains('dragging')) {
         applyGridLayout();
     }
+    const lang = document.documentElement.lang || 'pt-BR';
+    const scale = window.nexoWvZoom?.getScale?.() || 0;
     for (const acc of ACCOUNTS) {
         const s = snapshots[acc];
         const status = s?.status || 'disconnected';
@@ -3178,6 +3190,17 @@ function renderTopTabsAndSlots() {
         rememberPokemonReading(acc, s);
         renderWebviewStatus(acc);
         const warns = Array.isArray(s?.modeWarnings) ? s.modeWarnings : [];
+        const pvpm = s?.gameIntel?.pvpMeta;
+        const queued = Boolean(pvpm?.monitor?.queued || pvpm?.rankIntel?.inQueue);
+        const pokemon = s?.activePokemon?.name || '';
+        const featured = $(`wv-slot-${acc}`)?.classList.contains('grid-featured') ? 1 : 0;
+        const pending = pendingAccountActions.has(acc) ? 1 : 0;
+        const loginInProgress = s?.loginInProgress ? 1 : 0;
+        const st = s?.stats;
+        const phSig = isEmbedded ? '' : `${s?.huntGuide?.note || ''}|${st?.xpPerHour}|${st?.netGoldPerHour ?? st?.goldPerHour}|${st?.avgKillSec}|${st?.kills}|${st?.captures}|${st?.capturePerKillPct}|${s?.drops?.focusLabel || ''}|${(s?.drops?.featured || []).map((d) => `${d.key}:${d.qty}`).join(',')}`;
+        const slotSig = `${lang}|${viewMode}|${status}|${nick}|${hunt}|${stale ? 1 : 0}|${isEmbedded ? 1 : 0}|${warns.length}|${queued ? 1 : 0}|${pokemon}|${featured}|${pending}|${loginInProgress}|${scale}|${phSig}`;
+        if (topSlotSigs.get(acc) === slotSig) continue;
+        topSlotSigs.set(acc, slotSig);
 
         const slotDom = getSlotDom(acc);
         const tabBtn = slotDom.tabBtn;
@@ -3185,9 +3208,6 @@ function renderTopTabsAndSlots() {
             tabBtn.classList.toggle('has-mode-warn', warns.length > 0);
             const t = (label) => window.nexoI18n?.t(label) || label;
             const account = t(`Conta ${acc}`);
-            const pvpm = s?.gameIntel?.pvpMeta;
-            const queued = Boolean(pvpm?.monitor?.queued || pvpm?.rankIntel?.inQueue);
-            const pokemon = s?.activePokemon?.name;
             const tabTitle = [account, nick === `Conta ${acc}` ? '' : nick, pokemon,
                 t(!stale && queued ? 'Na fila do PvP' : stLabel)].filter(Boolean).join(' · ');
             if (tabBtn.title !== tabTitle) tabBtn.title = tabTitle;
@@ -3210,7 +3230,6 @@ function renderTopTabsAndSlots() {
         const sTitle = $(`slotTitle-${acc}`);
         setText(sTitle, nick === `Conta ${acc}` ? 'Conta' : nick);
         const sHunt = $(`slotHunt-${acc}`);
-        const featured = $(`wv-slot-${acc}`)?.classList.contains('grid-featured');
         // "Embutido" é o estado normal do jogo aberto: não precisa aparecer no cabeçalho.
         setText(sHunt, [featured ? 'Em destaque' : '', hunt, status === 'bridge' && !stale ? '' : stLabel].filter(Boolean).join(' · '));
         const identity = [nick === `Conta ${acc}` ? nick : `Conta ${acc} · ${nick}`, hunt, stLabel].filter(Boolean).join(' · ');
@@ -3764,8 +3783,8 @@ function renderActiveAccountPanel() {
     renderConfigCards();
     renderGameIntel(data);
 
-    if (!$('tab-lives').classList.contains('hidden')) renderLives(data.lives || {});
-    if ($('tab-activity').classList.contains('hidden')) return;
+    if ($('tab-lives') && !$('tab-lives').classList.contains('hidden')) renderLives(data.lives || {});
+    if (!$('tab-activity') || $('tab-activity').classList.contains('hidden')) return;
     renderActivity(data);
 }
 
@@ -8570,7 +8589,7 @@ function wireEvents() {
     $('btnChangeHunt').addEventListener('click', async () => {
         const acc = configAccount();
         const picker = $('huntSelect');
-        if (Number(picker.dataset.account) !== acc) return;
+        if (!picker || Number(picker.dataset.account) !== acc) return;
         const slug = window.nexoSearchPicker.value(picker, true);
         if (!slug || huntChangesPending.has(acc)) return;
         huntChangesPending.add(acc);
@@ -9235,10 +9254,12 @@ function wireEvents() {
         }
     });
 
-    $('cBrowserProfile').addEventListener('change', async () => {
+    $('cBrowserProfile')?.addEventListener('change', async () => {
+        const sel = $('cBrowserProfile');
+        if (!sel) return;
         const acc = configAccount();
-        const result = await runConnectionAction('set-config', { config: { browserProfile: $('cBrowserProfile').value } }, acc);
-        if (!result?.ok && configAccount() === acc) $('cBrowserProfile').value = snapshots[acc]?.browserProfileSetting || '';
+        const result = await runConnectionAction('set-config', { config: { browserProfile: sel.value } }, acc);
+        if (!result?.ok && configAccount() === acc) sel.value = snapshots[acc]?.browserProfileSetting || '';
     });
 
     $('btnLoginPokeIdle').addEventListener('click', () => {
@@ -9299,31 +9320,31 @@ function wireEvents() {
     });
 
     // Inline import live tokens
-    $('btnImportLiveToggle').addEventListener('click', () => {
-        $('importLiveBox').classList.toggle('hidden');
+    $('btnImportLiveToggle')?.addEventListener('click', () => {
+        $('importLiveBox')?.classList.toggle('hidden');
         setText($('importLiveStatus'), '');
     });
-    $('btnImportLiveCancel').addEventListener('click', () => $('importLiveBox').classList.add('hidden'));
+    $('btnImportLiveCancel')?.addEventListener('click', () => $('importLiveBox')?.classList.add('hidden'));
     const submitLiveTokens = async ({ raw = '', twitchToken = '', kickToken = '' } = {}) => {
         const acc = configAccount();
         const res = await runConnectionAction('import-live-tokens', { raw, twitchToken, kickToken }, acc);
         if (configAccount() !== acc) return;
         if (res?.ok) {
             if ($('importLiveUniversal')) $('importLiveUniversal').value = '';
-            $('importTwTok').value = '';
-            $('importKkTok').value = '';
-            $('importLiveBox').classList.add('hidden');
+            if ($('importTwTok')) $('importTwTok').value = '';
+            if ($('importKkTok')) $('importKkTok').value = '';
+            $('importLiveBox')?.classList.add('hidden');
             const connected = [res.twitch ? 'Twitch' : '', res.kick ? 'Kick' : ''].filter(Boolean).join(' e ') || 'Lives';
             showToast({ kind: 'ok', title: connected, text: `${connected} conectada com sucesso.`, account: acc });
         } else {
             setText($('importLiveStatus'), res?.error || 'Tokens inválidos.');
         }
     };
-    $('btnImportLiveSubmit').addEventListener('click', () => {
+    $('btnImportLiveSubmit')?.addEventListener('click', () => {
         void submitLiveTokens({
             raw: $('importLiveUniversal')?.value.trim() || '',
-            twitchToken: $('importTwTok').value.trim(),
-            kickToken: $('importKkTok').value.trim(),
+            twitchToken: $('importTwTok')?.value.trim() || '',
+            kickToken: $('importKkTok')?.value.trim() || '',
         });
     });
     $('btnCopyTwitchCmd')?.addEventListener('click', async () => {
@@ -9349,19 +9370,21 @@ function wireEvents() {
     });
 
     // Inline import session
-    $('btnImportSessToggle').addEventListener('click', () => {
-        $('importSessBox').classList.toggle('hidden');
+    $('btnImportSessToggle')?.addEventListener('click', () => {
+        $('importSessBox')?.classList.toggle('hidden');
         setText($('importSessStatus'), '');
     });
-    $('btnImportSessCancel').addEventListener('click', () => $('importSessBox').classList.add('hidden'));
-    $('btnImportSessSubmit').addEventListener('click', async () => {
-        const raw = $('importSessInput').value.trim();
+    $('btnImportSessCancel')?.addEventListener('click', () => $('importSessBox')?.classList.add('hidden'));
+    $('btnImportSessSubmit')?.addEventListener('click', async () => {
+        const input = $('importSessInput');
+        if (!input) return;
+        const raw = input.value.trim();
         const acc = configAccount();
         const res = await runConnectionAction('import-session', { raw }, acc);
         if (configAccount() !== acc) return;
         if (res?.ok) {
-            $('importSessInput').value = '';
-            $('importSessBox').classList.add('hidden');
+            input.value = '';
+            $('importSessBox')?.classList.add('hidden');
         } else {
             setText($('importSessStatus'), res?.error || 'Sessão inválida.');
         }

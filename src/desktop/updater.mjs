@@ -78,12 +78,17 @@ export function readInstalledBuild(rootDir = DEFAULT_APP_ROOT) {
     }
 }
 
+const REPO_NAME_RE = /^[a-z0-9_.-]+\/[a-z0-9_.-]+$/i;
+function isValidRepo(repo) {
+    return REPO_NAME_RE.test(String(repo || '').trim());
+}
+
 /**
  * Compara dois commits no GitHub. status: ahead (head à frente), behind, identical ou diverged.
  * @returns {Promise<{status:string, aheadBy:number, behindBy:number, headSha:string, lastMessage:string}|null>}
  */
 export async function compareCommits({ repo = DEFAULT_UPDATE_REPO, base, head, fetchImpl = fetch, signal, version = '' } = {}) {
-    if (!base || !head) return null;
+    if (!base || !head || !isValidRepo(repo)) return null;
     try {
         const res = await fetchImpl(`https://api.github.com/repos/${repo}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`, {
             headers: { Accept: 'application/vnd.github+json', 'User-Agent': `Nexo-PokeBot/${version || 'updater'}` },
@@ -147,9 +152,21 @@ export async function checkForUpdate(options = {}) {
     const rootDir = resolve(options.rootDir || DEFAULT_APP_ROOT);
     const repo = String(options.repo || DEFAULT_UPDATE_REPO).trim();
     const fetchImpl = options.fetchImpl || fetch;
-    const timeoutMs = Number(options.timeoutMs || 12_000);
+    const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 12_000;
     const currentVersion = String(options.currentVersion || readInstalledVersion(rootDir));
     const isGitRepo = existsSync(join(rootDir, '.git'));
+    if (!isValidRepo(repo)) {
+        return {
+            ok: false,
+            currentVersion,
+            latestVersion: currentVersion,
+            hasUpdate: false,
+            isGitRepo,
+            asset: null,
+            releaseUrl: `https://github.com/${DEFAULT_UPDATE_REPO}/releases/latest`,
+            error: 'Repositorio de atualizacao invalido.',
+        };
+    }
     const apiUrl = `https://api.github.com/repos/${repo}/releases/latest`;
 
     const ac = new AbortController();
@@ -269,7 +286,7 @@ export function buildWindowsApplyScript({
     mirrorDirs = ['src', 'assets', 'docs', 'dist', 'node_modules\\electron\\dist'],
     copyDirs = [],
 }) {
-    const psList = (arr) => arr.map((d) => `"${String(d).replace(/"/g, '')}"`).join(', ');
+    const psList = (arr) => arr.map((d) => `'${escapePsSingle(String(d))}'`).join(', ');
     const pidList = (Array.isArray(waitPids) ? waitPids : [])
         .map((p) => Number.parseInt(String(p), 10))
         .filter((p) => Number.isFinite(p) && p > 0);
@@ -446,10 +463,13 @@ export function buildWindowsApplyScript({
  * @param {object} [options] Opcoes de download.
  */
 export async function downloadFileWithProgress(url, destPath, options = {}) {
+    if (!/^https:\/\//i.test(String(url || ''))) {
+        throw new Error('Download da atualizacao exige endereco https.');
+    }
     const fetchImpl = options.fetchImpl || fetch;
     const onProgress = typeof options.onProgress === 'function' ? options.onProgress : () => {};
     const stallMs = Number(options.stallMs) > 0 ? Number(options.stallMs) : 30_000;
-    const retries = Number.isInteger(options.retries) ? options.retries : 5;
+    const retries = Number.isInteger(options.retries) && options.retries >= 0 ? options.retries : 5;
     mkdirSync(dirname(destPath), { recursive: true });
     let downloadedBytes = 0;
     let totalBytes = Number(options.expectedSize || 0);
@@ -484,15 +504,25 @@ export async function downloadFileWithProgress(url, destPath, options = {}) {
             const headers = { 'User-Agent': 'Nexo-PokeBot-Updater' };
             if (downloadedBytes > 0) headers.Range = `bytes=${downloadedBytes}-`;
             const res = await fetchImpl(url, { redirect: 'follow', headers, signal: ctrl.signal });
+            if (res.url && /^http:/i.test(String(res.url))) {
+                throw new Error('Redirecionamento inseguro (http) ao baixar atualizacao.');
+            }
             if (!res.ok) throw new Error(`Falha ao baixar atualizacao (HTTP ${res.status}).`);
-            const resumed = downloadedBytes > 0 && res.status === 206;
-            if (downloadedBytes > 0 && !resumed) downloadedBytes = 0; // servidor ignorou o Range: recomeca
+            let resumed = downloadedBytes > 0 && res.status === 206;
             const len = Number(res.headers?.get?.('content-length') || 0);
             if (resumed) {
-                const m = /\/(\d+)\s*$/.exec(res.headers?.get?.('content-range') || '');
-                if (m) totalBytes = Number(m[1]);
-            } else if (len > 0) {
-                totalBytes = len;
+                const cr = String(res.headers?.get?.('content-range') || '');
+                const m = /^bytes\s+(\d+)-(\d+)\/(\d+|\*)\s*$/i.exec(cr);
+                if (!m || Number(m[1]) !== downloadedBytes) {
+                    resumed = false;
+                    downloadedBytes = 0; // servidor retornou Range inesperado: recomeca do zero
+                    if (len > 0) totalBytes = len;
+                } else if (m[3] !== '*') {
+                    totalBytes = Number(m[3]);
+                }
+            } else {
+                if (downloadedBytes > 0) downloadedBytes = 0; // servidor ignorou o Range: recomeca
+                if (len > 0) totalBytes = len;
             }
             out = createWriteStream(destPath, { flags: resumed ? 'a' : 'w' });
             out.on('error', (err) => { outErr = err; });
@@ -565,9 +595,38 @@ export async function downloadFileWithProgress(url, destPath, options = {}) {
 async function fetchSignatureText(url, fetchImpl, signal) {
     if (!/^https:\/\//i.test(String(url || ''))) throw new Error('Assinatura da atualização sem endereço https.');
     const res = await fetchImpl(url, { redirect: 'follow', headers: { 'User-Agent': 'Nexo-PokeBot-Updater' }, signal });
+    if (res?.url && /^http:/i.test(String(res.url))) {
+        throw new Error('Redirecionamento inseguro (http) ao baixar assinatura.');
+    }
     if (!res?.ok) throw new Error(`Falha ao baixar a assinatura da atualização (HTTP ${res?.status}).`);
-    const text = String(await res.text());
-    if (text.length > 1024) throw new Error('Assinatura da atualização inválida (grande demais).');
+    const maxBytes = 1024;
+    const declaredLen = Number(res.headers?.get?.('content-length') || 0);
+    if (declaredLen > maxBytes) throw new Error('Assinatura da atualização inválida (grande demais).');
+    let text;
+    if (res.body && typeof res.body.getReader === 'function') {
+        const reader = res.body.getReader();
+        const chunks = [];
+        let total = 0;
+        try {
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                const buf = Buffer.from(value);
+                total += buf.length;
+                if (total > maxBytes) {
+                    await reader.cancel?.().catch(() => {});
+                    throw new Error('Assinatura da atualização inválida (grande demais).');
+                }
+                chunks.push(buf);
+            }
+        } finally {
+            reader.releaseLock?.();
+        }
+        text = Buffer.concat(chunks).toString('utf8');
+    } else {
+        text = String(await res.text());
+        if (text.length > maxBytes) throw new Error('Assinatura da atualização inválida (grande demais).');
+    }
     return text.trim();
 }
 
@@ -613,7 +672,8 @@ export async function downloadAndStageUpdate(options = {}) {
     const onProgress = typeof options.onProgress === 'function' ? options.onProgress : () => {};
     const stamp = `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
     const tempRoot = join(tmpdir(), `nexo-update-${stamp}`);
-    const safeZipName = basename(String(releaseInfo.asset.name || 'Nexo-PokeBot-update.zip')) || 'Nexo-PokeBot-update.zip';
+    const rawZipName = basename(String(releaseInfo.asset.name || '')).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
+    const safeZipName = (rawZipName && rawZipName !== '.' && rawZipName !== '..') ? rawZipName : 'Nexo-PokeBot-update.zip';
     const zipPath = join(tempRoot, safeZipName);
     const extractDir = join(tempRoot, 'extracted');
     mkdirSync(tempRoot, { recursive: true });
@@ -672,7 +732,11 @@ export async function downloadAndStageUpdate(options = {}) {
  * @returns {string}
  */
 export function buildDetachedLaunchCommand(scriptPath) {
-    const cmdLine = `powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "${resolve(scriptPath)}"`;
+    const resolvedScript = resolve(scriptPath);
+    if (/["\r\n]/.test(resolvedScript)) {
+        throw new Error('Caminho invalido para o script de atualizacao.');
+    }
+    const cmdLine = `powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "${resolvedScript}"`;
     return [
         "$si = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }",
         `$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '${escapePsSingle(cmdLine)}'; ProcessStartupInformation = $si }`,
@@ -709,6 +773,7 @@ export async function launchApplyUpdateScript(scriptPath, options = {}) {
         ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath],
         { detached: true, stdio: 'ignore', windowsHide: true }
     );
+    child.on?.('error', () => {});
     child.unref?.();
     return { pid: Number(child.pid) || 0, method: 'spawn' };
 }

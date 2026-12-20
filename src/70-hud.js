@@ -134,6 +134,16 @@
     };
 
     const mountHud = () => {
+        if (Array.isArray(state.cleanupListeners) && state.cleanupListeners.length > 0) {
+            state.cleanupListeners.forEach((fn) => {
+                try {
+                    fn();
+                } catch {
+                    // ignora falha ao remover listener anterior
+                }
+            });
+            state.cleanupListeners = [];
+        }
         document.getElementById(HUD_ID)?.remove();
         injectHudStyles();
         state.hudCache = {};
@@ -354,7 +364,7 @@
         let offsetY = 0;
 
         const onMouseDown = (e) => {
-            if (e.target.closest('button')) return;
+            if (!e.target || typeof e.target.closest !== 'function' || e.target.closest('button')) return;
             dragging = true;
             const rect = hud.getBoundingClientRect();
             offsetX = e.clientX - rect.left;
@@ -384,7 +394,14 @@
             window.removeEventListener('mouseup', onMouseUp);
         });
 
+        const runHudAction = (res) => {
+            if (res && typeof res.catch === 'function') {
+                res.catch((err) => console.warn('[PokeBot] Erro na ação do HUD:', err));
+            }
+        };
+
         const onHudClick = (e) => {
+            if (!e.target || typeof e.target.closest !== 'function') return;
             const tabBtn = e.target.closest('[data-pb-tab]');
             if (tabBtn) {
                 CONFIG.hud.tab = tabBtn.getAttribute('data-pb-tab');
@@ -465,46 +482,46 @@
             } else if (act === 'pause') {
                 state.paused ? retomar() : pausar();
             } else if (act === 'syncGuide') {
-                syncHuntGuideQueue(true);
+                runHudAction(syncHuntGuideQueue(true));
             } else if (act === 'nextQueue') {
-                irProximaHuntGuia(true);
+                runHudAction(irProximaHuntGuia(true));
             } else if (act === 'copyActiveSheet') {
-                copyActiveSheet();
+                runHudAction(copyActiveSheet());
             } else if (act === 'copyHub') {
-                copyActiveSheet({ openSite: true });
+                runHudAction(copyActiveSheet({ openSite: true }));
             } else if (act === 'loadManual') {
-                loadManualQueue(false);
+                runHudAction(loadManualQueue(false));
             } else if (act === 'loadManualGo') {
-                loadManualQueue(true);
+                runHudAction(loadManualQueue(true));
             } else if (act === 'clearQueue') {
                 limparFilaHunt();
             } else if (act === 'optimize') {
-                otimizarRegiao({ modo: CONFIG.mode, force: true });
+                runHudAction(otimizarRegiao({ modo: CONFIG.mode, force: true }));
             } else if (act === 'hop') {
-                hopNextTopCatchArea(true);
+                runHudAction(hopNextTopCatchArea(true));
             } else if (act === 'restock') {
-                smartRestock(true);
+                runHudAction(smartRestock(true));
             } else if (act === 'runDepot') {
                 if (CONFIG.depot.mode === 'off') {
                     state.lastActionNote = 'Selecione Venda, Oferenda ou Sacrifício';
                     updateHud();
                 } else {
-                    runDepotManager(true);
+                    runHudAction(runDepotManager(true));
                 }
             } else if (act === 'runPass') {
-                checkDailyPass(true);
+                runHudAction(checkDailyPass(true));
             } else if (act === 'runPrey') {
-                checkPrey(true);
+                runHudAction(checkPrey(true));
             } else if (act === 'runEggs') {
-                checkIncubator(true);
+                runHudAction(checkIncubator(true));
             } else if (act === 'runBoss') {
-                checkBosses(true);
+                runHudAction(checkBosses(true));
             } else if (act === 'runLives') {
-                checkLives(true);
+                runHudAction(checkLives(true));
             } else if (act === 'syncLives') {
-                syncLives(true);
+                runHudAction(syncLives(true));
             } else if (act === 'copyHeadless') {
-                exportarSessaoHeadless(true);
+                runHudAction(exportarSessaoHeadless(true));
             } else if (act === 'importDex') {
                 abrirSeletorCsvPokedex();
             } else if (act === 'addAlert') {
@@ -532,6 +549,7 @@
         state.cleanupListeners.push(() => hud.removeEventListener('click', onHudClick));
 
         const onHudChange = (e) => {
+            if (!e.target || typeof e.target.closest !== 'function') return;
             const cfgEl = e.target.closest('[data-pb-cfg]');
             if (!cfgEl) return;
             const key = cfgEl.getAttribute('data-pb-cfg');
@@ -581,7 +599,7 @@
 
         // Digitar/colar nos campos do HUD não deve disparar atalhos do jogo
         const stopKeys = (e) => {
-            if (e.target.closest('input, textarea, select')) e.stopPropagation();
+            if (e.target && typeof e.target.closest === 'function' && e.target.closest('input, textarea, select')) e.stopPropagation();
         };
         ['keydown', 'keyup', 'keypress'].forEach((evt) => hud.addEventListener(evt, stopKeys));
         state.cleanupListeners.push(() =>

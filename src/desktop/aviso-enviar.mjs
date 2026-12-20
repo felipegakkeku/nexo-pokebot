@@ -102,6 +102,7 @@ const res = await fetch(`${publicar}/api/nexo/avisos`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ payload, sig }),
+    signal: AbortSignal.timeout(15_000),
 }).catch((e) => fail(`servidor fora do ar (${e.message}).`));
 const body = await res.json().catch(() => ({}));
 if (!res.ok || !body.ok) fail(body.error || `HTTP ${res.status}`);

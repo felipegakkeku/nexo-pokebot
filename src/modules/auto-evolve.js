@@ -12,12 +12,12 @@ import { normalizeText } from './text.js';
 export const evaluateEvolveRequirements = (rows) => {
     const list = Array.isArray(rows) ? rows : [];
     if (list.length === 0) return { ok: false, reason: 'requisitos não encontrados' };
-    if (list.some((r) => /shiny/.test(normalizeText(r.text)))) {
+    if (list.some((r) => /shiny/.test(normalizeText(r?.text)))) {
         return { ok: false, reason: 'exige Shiny Stone (ignorado)' };
     }
-    const missing = list.filter((r) => !r.ok);
+    const missing = list.filter((r) => !r?.ok);
     if (missing.length > 0) {
-        return { ok: false, reason: `falta ${missing.map((r) => r.text).join(' + ')}` };
+        return { ok: false, reason: `falta ${missing.map((r) => r?.text || '?').join(' + ')}` };
     }
     return { ok: true, reason: '' };
 };
@@ -45,7 +45,7 @@ const dismissDialog = async ({ dom }) => {
 
 const tick = async (ctx) => {
     const { CONFIG, state, dom, sleep, randomDelay, withModalLock, updateHud } = ctx;
-    if (!state.running || state.paused || !CONFIG.evolve.enabled) return;
+    if (!state.running || state.paused || !CONFIG.evolve?.enabled) return;
     if (CONFIG.shinyGuard.enabled && state.shinyAlertActive) return;
     if (state.modalLockOwner || dom.getVisibleModal() || dom.isInSpecialArena()) return;
     if (Date.now() < state.evolveNextAt) return;
@@ -79,6 +79,10 @@ const tick = async (ctx) => {
             await dismissDialog(ctx);
             state.lastActionNote = `Evolução adiada: ${verdict.reason}`;
             updateHud();
+            return;
+        }
+        if (!state.running || state.paused) {
+            await dismissDialog(ctx);
             return;
         }
 

@@ -4,6 +4,13 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.53
+
+- Auditoria completa (8 frentes + revisão final): reforços de segurança e contenção em `updater.mjs` (exigência de `https://`, bloqueio de downgrade em redirect, validação de offset `Content-Range` em HTTP 206, teto de 1024 bytes na assinatura e escape com aspas simples no PowerShell), `main-sync.mjs` (contenção de `rmSync` em `tmpdir()/nexo-update-*`), `avisos.mjs`, `sign-release.mjs`, `build-friend-zip.mjs` (bloqueio de `*.pem`/`.nexo-signing`), `jornada-link.mjs` (`readJsonWithLimit` de 256 KiB), `main.mjs` (bloqueio de subframes no topo de `trustedSender`), `gui-server.mjs` / `mobile-sync.mjs` (`X-Content-Type-Options: nosniff`, `Referrer-Policy`, `req.destroy()` em payload grande, rate-limit sem corrida e validação de `account`), `cdp-pipe.mjs` (teto de buffer 64 MiB) e `api-auth.mjs`.
+- Robustez de runtime e economia: `Object.hasOwn` e `Number.isFinite` em `ball-selection.mjs`, `farm-presets.js`, `drop-router.mjs`, `evolution-plan.mjs`, `trainer-sniper.mjs`, `team-builder.mjs` e `native-hunt-analyser.mjs`; `workerTimeoutMs` (60s) em `hunt-guide.mjs`; guards de `state.running`/`paused` após `sleep` e remoção de em-dash em `hub-sheet.js` e `telemetry.js`; limpeza de listeners no remount do HUD e `.catch` em ações assíncronas.
+- Hub UI, sino e acessibilidade: alerta `session:` mantido no sino até reconectar, null guards em `hub-ui.js`/`renderer.js`, e `.btn.eco-btn` migrado de `font-size: 0` para `clip-path: inset(50%)` no `.btn-txt`.
+- Performance do Hub (4 jogos abertos): atualização in-place de sparklines (`updateSparkSlot`), `.wv-sum-buffs` e contadores (`fastDataSig`) sem rebuild de `innerHTML`, remoção do `checkVisibility()` em `highlightNewestMonitorEvent` e cache `topSlotSigs`/`lastTabOrderSig` em `renderTopTabsAndSlots`. Resultado medido: `renderWvSummaries` 29.9ms → 3.5ms, `abas e telas` 11.6ms → 0.3ms, `Desenhar a tela (p95)` 40.4ms → 14.8ms, mutações DOM/s 189.4 → 47.
+
 ## 1.0.52
 
 - Buff de Shiny & Hunt: corrigidos os falsos-positivos em `pity.expiraEm` e `live.ate` que impediam o retorno automático da hunt ao acabar o buff de Shiny; corrigido rollback completo de `shinyBuffTries`/`shinyBuffHuntAt`/`shinyBuffReturnSlug`, limpeza ao trocar de conta, revalidação antes de enviar `phase === 'buff'`, recursão infinita em `flushPendingHunt`/`schedulePendingHuntFlush`, oscilação de 12 min no Bestiário, ping-pong sazonal vs `evaluateTeamAutoManage`, Safari com `[Infinity, curto]`, `captureBoost` + `lureActive`, `isInTimedActivity` com `pendingTimedEntryUntil` e limpeza em Centro manual/disconnect.

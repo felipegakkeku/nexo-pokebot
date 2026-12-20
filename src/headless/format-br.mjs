@@ -21,7 +21,7 @@ function ensureFormatters() {
 }
 
 function fallbackIntBR(num) {
-    const rounded = Math.round(num);
+    const rounded = Math.round(num) || 0;
     const sign = rounded < 0 ? '-' : '';
     const digits = String(Math.abs(rounded));
     return sign + digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
@@ -33,7 +33,7 @@ export function formatIntBR(value) {
     ensureFormatters();
     if (ptBrIntFormatter) {
         try {
-            return ptBrIntFormatter.format(Math.round(num));
+            return ptBrIntFormatter.format(Math.round(num) || 0);
         } catch {
             // fallback abaixo
         }
@@ -44,18 +44,19 @@ export function formatIntBR(value) {
 export function formatCompactBR(value) {
     const num = Number(value);
     if (!Number.isFinite(num)) return '0';
+    const norm = num === 0 ? 0 : num;
     ensureFormatters();
     if (ptBrCompactFormatter) {
         try {
-            return ptBrCompactFormatter.format(num);
+            return ptBrCompactFormatter.format(norm);
         } catch {
             // fallback abaixo
         }
     }
-    const abs = Math.abs(num);
-    const sign = num < 0 ? '-' : '';
+    const abs = Math.abs(norm);
+    const sign = norm < 0 ? '-' : '';
     if (abs >= 1e9) return `${sign}${(abs / 1e9).toFixed(1).replace('.', ',')} bi`;
     if (abs >= 1e6) return `${sign}${(abs / 1e6).toFixed(1).replace('.', ',')} mi`;
     if (abs >= 1e3) return `${sign}${(abs / 1e3).toFixed(1).replace('.', ',')} mil`;
-    return fallbackIntBR(num);
+    return fallbackIntBR(norm);
 }

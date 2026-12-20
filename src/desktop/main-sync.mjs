@@ -10,7 +10,8 @@
 // o main não é. Cada pessoa liga o "Sincronizar tudo" por conta própria no painel de atualizações do Hub
 // (fica gravado em .pokebot-main-sync-optin.json) ou com NEXO_MAIN_SYNC=1 no ambiente.
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { basename, join, resolve, sep } from 'node:path';
 import {
     DEFAULT_APP_ROOT,
     DEFAULT_UPDATE_REPO,
@@ -78,8 +79,14 @@ export function writeMainSyncState(rootDir, state) {
 /** Descarta um pacote preparado (pasta temporária e marcador). */
 export function discardStagedMain(rootDir = DEFAULT_APP_ROOT) {
     const st = readMainSyncState(rootDir);
-    if (st.tempRoot) {
-        try { rmSync(st.tempRoot, { recursive: true, force: true }); } catch { /* ignore */ }
+    if (st.tempRoot && typeof st.tempRoot === 'string') {
+        try {
+            const tempBase = resolve(tmpdir());
+            const candidate = resolve(st.tempRoot);
+            if (candidate.startsWith(`${tempBase}${sep}`) && basename(candidate).startsWith('nexo-update-')) {
+                rmSync(candidate, { recursive: true, force: true });
+            }
+        } catch { /* ignore */ }
     }
     try { rmSync(join(rootDir, MAIN_SYNC_FILE), { force: true }); } catch { /* ignore */ }
 }
@@ -104,8 +111,9 @@ export async function checkMainAhead({ rootDir = DEFAULT_APP_ROOT, repo = DEFAUL
     if (existsSync(join(root, '.git'))) return { ok: true, ahead: false, reason: 'git' };
     const installedCommit = readInstalledBuild(root).commit;
     if (!installedCommit) return { ok: true, ahead: false, reason: 'sem-commit' };
+    const safeTimeoutMs = Number(timeoutMs) > 0 ? Number(timeoutMs) : 8_000;
     const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), timeoutMs);
+    const timer = setTimeout(() => ac.abort(), safeTimeoutMs);
     try {
         const rel = await compareCommits({ repo, base: installedCommit, head: MAIN_SYNC_BRANCH, fetchImpl, signal: ac.signal, version: readInstalledVersion(root) });
         if (!rel) return { ok: false, ahead: false, reason: 'github' };
@@ -123,6 +131,7 @@ export async function checkMainAhead({ rootDir = DEFAULT_APP_ROOT, repo = DEFAUL
 export async function stageMainCommit({ rootDir = DEFAULT_APP_ROOT, repo = DEFAULT_UPDATE_REPO, sha, aheadBy = 0, lastMessage = '', fetchImpl, signal, waitPids } = {}) {
     const root = resolve(rootDir);
     if (!isMainSyncEnabled(root)) return { ok: false, reason: 'desligado' };
+    if (!/^[a-z0-9_.-]+\/[a-z0-9_.-]+$/i.test(String(repo || '').trim())) return { ok: false, reason: 'repositório inválido' };
     if (!/^[0-9a-f]{40}$/.test(String(sha || ''))) return { ok: false, reason: 'commit inválido' };
     const prev = readMainSyncState(root);
     if (prev.sha === sha && prev.scriptPath && existsSync(prev.scriptPath)) return { ok: true, sha, scriptPath: prev.scriptPath, cached: true };
@@ -174,7 +183,7 @@ export function markMainApplyAttempt(rootDir = DEFAULT_APP_ROOT) {
 /** Monta os textos e botoes da caixa de confirmacao ao aplicar o main no boot. */
 export function buildMainSyncConfirmPrompt(st = {}) {
     const shortSha = String(st?.sha || '').slice(0, 7) || 'desconhecido';
-    const ahead = Number(st?.aheadBy || 0);
+    const ahead = Number.isFinite(Number(st?.aheadBy)) ? Number(st.aheadBy) : 0;
     const summary = String(st?.lastMessage || '').trim() || 'Sem resumo de commit disponível.';
     const aheadTxt = ahead > 0 ? ` (${ahead} commit${ahead === 1 ? '' : 's'} à frente)` : '';
     return {

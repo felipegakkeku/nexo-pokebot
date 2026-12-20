@@ -389,7 +389,9 @@ function effectiveness(atk, def1, def2, typeChart) {
         if (!def) return 1;
         const d = String(def).toUpperCase();
         if (d === a) return DIAGONAL_DE_TIPOS[a] ?? 1;
-        return row[d] ?? row[def] ?? 1;
+        const raw = row[d] ?? row[def];
+        const parsed = Number(raw);
+        return raw !== undefined && raw !== null && Number.isFinite(parsed) ? parsed : 1;
     };
     let mult = step(def1);
     if (def2 && String(def2).toUpperCase() !== String(def1).toUpperCase()) {
@@ -549,7 +551,7 @@ function estimateUnsafe(huntLevel, especiesHunt, activePokemon, typeChart, tipoD
         const multDano = 1.8 * multSaz;
         const wildAtk = (((Number(esp.baseAtk) || 50) + 32) * huntLevel) / 100;
         const wildSpAtk = (((Number(esp.baseSpAtk) || 50) + 32) * huntLevel) / 100;
-        const moves = (esp.attacks ?? []).filter((a) => (a.learnLevel ?? 1) <= huntLevel);
+        const moves = (esp.attacks ?? []).filter((a) => a && (a.learnLevel ?? 1) <= huntLevel);
         for (const m of moves) {
             const special = m.category === 'SPECIAL';
             const power = Math.max(15, Number(m.power) || 15);

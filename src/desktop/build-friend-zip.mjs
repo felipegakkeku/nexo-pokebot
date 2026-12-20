@@ -18,6 +18,8 @@ const FORBIDDEN_PATTERNS = [
     /^\.git$/i,
     /^local state$/i,
     /cookies/i,
+    /\.pem$/i,
+    /^\.nexo-signing$/i,
 ];
 
 function assertNoPrivateFiles(dir) {

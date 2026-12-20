@@ -19,7 +19,7 @@ const SEL_LOCAL = {
 
 // Lista crua (strings do Hub ou objetos) -> entradas da fila, sem nomes vazios
 export const normalizeQueueList = (list, mode) =>
-    list
+    (Array.isArray(list) ? list : [])
         .map((entry) =>
             typeof entry === 'string'
                 ? parseQueueEntry(entry, mode)
@@ -31,6 +31,7 @@ export const normalizeQueueList = (list, mode) =>
 export const findQueueMatch = (entry, candidates) => {
     if (!entry) return null;
     if (entry.markerMeta) return entry.markerMeta;
+    if (!Array.isArray(candidates) || candidates.length === 0) return null;
     const needle = normalizeText(entry.regionName || entry.name);
     if (!needle) return null;
     // Igualdade exata primeiro: "route 10" não pode cair em "route 1" pela busca parcial
@@ -51,6 +52,7 @@ export const findQueueMatch = (entry, candidates) => {
 
 // Fallback seguro: área liberada, diferente da atual e com nível não acima do Pokémon ativo
 export const pickSafeFallback = (entry, candidates, poke) => {
+    if (!Array.isArray(candidates) || candidates.length === 0) return null;
     const pokeLevel = poke?.level ?? null;
     const pool = candidates.filter((c) => !c.isCurrent && (pokeLevel === null || c.areaLevel <= pokeLevel));
     if (pool.length === 0) return null;

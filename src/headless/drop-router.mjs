@@ -153,10 +153,12 @@ export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
     // Regra 2 (independente da nota): valor da forma final.
     // A forma final vende muito mais do que ele vale hoje, mesmo pagando as pedras: guarda para treinar.
     const fm = best?.market;
+    const minConfRank = Object.hasOwn(CONFIANCA, c.dropMinConfidence) ? CONFIANCA[c.dropMinConfidence] : 1;
+    const fmConfRank = Object.hasOwn(CONFIANCA, fm?.confidence) ? CONFIANCA[fm.confidence] : 0;
     const mult = Number.isFinite(Number(c.dropKeepFinalMult)) ? Number(c.dropKeepFinalMult) : 0;
     if (mult > 0 && bestNota >= AUTO_COLLECTION_NOTA_DEFAULT - 1e-9 && fm?.currency === 'gold'
         && Number.isFinite(Number(fm.price)) && Number(fm.price) > 0
-        && (CONFIANCA[fm.confidence] ?? 0) >= (CONFIANCA[c.dropMinConfidence] ?? 1)) {
+        && fmConfRank >= minConfRank) {
         const nowValRaw = Number(row.nowValue);
         const hoje = Math.max(1, (Number.isFinite(nowValRaw) && nowValRaw > 0 ? nowValRaw : depot) || 1);
         const rawStoneCost = best.stoneCost;
@@ -173,9 +175,10 @@ export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
         }
     }
     const est = row.market;
+    const estConfRank = Object.hasOwn(CONFIANCA, est?.confidence) ? CONFIANCA[est.confidence] : 0;
     if (c.dropSellMarket && row.eligible && est?.currency === 'gold'
         && Number.isFinite(Number(est.price)) && Number(est.price) > 0
-        && (CONFIANCA[est.confidence] ?? 0) >= (CONFIANCA[c.dropMinConfidence] ?? 1)) {
+        && estConfRank >= minConfRank) {
         const pricePctRaw = Number(c.dropPricePct);
         const pricePct = Number.isFinite(pricePctRaw) && pricePctRaw > 0 ? pricePctRaw : 100;
         const price = Math.max(r.precoMinGold, Math.round(Number(est.price) * pricePct / 100));
@@ -285,8 +288,9 @@ export function frameForDecision(id, d, extra = {}) {
 
 /** Normaliza o patch de config do destino dos drops (só as chaves presentes). */
 export function normalizeDropPatch(patch, next) {
+    if (!patch || typeof patch !== 'object' || !next || typeof next !== 'object') return next;
     const num = (k, min, max, step = 1) => {
-        if (patch[k] === undefined) return;
+        if (!Object.hasOwn(patch, k) || patch[k] === undefined) return;
         const n = Number(patch[k]);
         if (Number.isFinite(n)) next[k] = Math.max(min, Math.min(max, Math.round(n / step) * step));
     };
@@ -301,7 +305,7 @@ export function normalizeDropPatch(patch, next) {
         next.dropMinConfidence = ['baixa', 'media', 'alta'].includes(patch.dropMinConfidence) ? patch.dropMinConfidence : 'media';
     }
     num('dropKeepNota', AUTO_COLLECTION_NOTA_DEFAULT, 10, 0.1);
-    if (next.dropKeepNota !== undefined) next.dropKeepNota = Math.round(next.dropKeepNota * 10) / 10;
+    if (Number.isFinite(next.dropKeepNota)) next.dropKeepNota = Math.round(next.dropKeepNota * 10) / 10;
     num('dropPricePct', 50, 200);
     num('dropKeepFinalMult', 0, 50, 0.5);
     num('dropListDays', 1, 30);

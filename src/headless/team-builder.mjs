@@ -150,9 +150,10 @@ function computeOwnedScore(pk, esp, ancestors) {
     const qBonus = q >= PVP_CUTOFF.quality ? 25 + (q - PVP_CUTOFF.quality) * 30 : (q - 1) * 20;
     const ivTotal = ivTotalOf(pk);
     const ivBonus = ivTotal != null ? (Math.min(192, Math.max(0, ivTotal)) / 192) * 25 : 0;
-    const spdIvBonus = pk.ivs?.speed != null ? (Math.min(32, Math.max(0, Number(pk.ivs.speed))) / 32) * 8 : 0;
+    const spdIvRaw = Number(pk.ivs?.speed);
+    const spdIvBonus = pk.ivs?.speed != null && Number.isFinite(spdIvRaw) ? (Math.min(32, Math.max(0, spdIvRaw)) / 32) * 8 : 0;
     const shinyBonus = pk.shiny ? 30 : 0;
-    const notaBonus = nota != null ? nota * 4 : 0;
+    const notaBonus = nota != null && Number.isFinite(nota) ? nota * 4 : 0;
     const arenaLv = effectiveArenaLevel(pk.level ?? pk.nivel, 'ginasio');
     const lvBonus = Math.min(15, (arenaLv / 150) * 10);
     return potBonus + qBonus + ivBonus + spdIvBonus + shinyBonus + notaBonus + lvBonus;

@@ -191,7 +191,7 @@ test('aviso de nova versão pausa o bot e apita uma vez', () => {
     const { ctx, log } = makeCtx({ dom: { $: (sel) => (sel === '#aviso-versao' ? {} : null) } });
     checkVersionAlert(ctx);
     assert.equal(ctx.state.paused, true);
-    assert.deepEqual(log.status, [['Atualização!', 'Nova versão detectada — recarregue o jogo']]);
+    assert.deepEqual(log.status, [['Atualização!', 'Nova versão detectada - recarregue o jogo']]);
     assert.deepEqual(log.beeps, [[520, 0.25]]);
     checkVersionAlert(ctx);
     assert.equal(log.beeps.length, 1);

@@ -419,8 +419,9 @@ export function normalizeTowerInfo(rawInfo, nowMs = Date.now()) {
 export function computeTowerElapsedMs(torreState, nowMs = Date.now()) {
     if (!torreState || typeof torreState !== 'object') return 0;
     const base = Math.max(0, Number(torreState.tempoMs) || 0);
-    const desde = Number(torreState.trechoEm);
-    if (torreState.trechoEm != null && Number.isFinite(desde)) {
+    const rawDesde = torreState.trechoEm;
+    const desde = Number(rawDesde);
+    if (rawDesde != null && rawDesde !== '' && typeof rawDesde !== 'boolean' && Number.isFinite(desde)) {
         const now = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
         return base + Math.max(0, now - desde);
     }

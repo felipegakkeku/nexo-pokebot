@@ -43,7 +43,8 @@ export function sanitizeAutoCollectionRule(raw) {
     }
     const ivOn = Boolean(raw.iv?.on) && Object.values(ivMin).some((v) => v > AUTO_COLLECTION_IV_MIN);
 
-    const notaRaw = Number(raw.nota?.min);
+    const notaInput = raw.nota?.min;
+    const notaRaw = notaInput != null && notaInput !== '' ? Number(notaInput) : NaN;
     const notaMin = Number.isFinite(notaRaw) && notaRaw >= 0 && notaRaw <= 10
         ? Math.round(notaRaw * 1000) / 1000
         : AUTO_COLLECTION_NOTA_DEFAULT;
