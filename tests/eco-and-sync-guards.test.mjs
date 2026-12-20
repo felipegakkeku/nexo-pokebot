@@ -198,6 +198,14 @@ async function flushAsync(turns = 10) {
     }
 }
 
+async function waitForButtonEnabled(btn, timeoutMs = 5000) {
+    const deadline = Date.now() + timeoutMs;
+    while (btn.disabled && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 15));
+    }
+    await flushAsync(3);
+}
+
 test('btnModeAssumeMobile: rollback quando saveHandoffForLocalFarm retorna false', async (t) => {
     const { dom, actionCalls } = createAssumeMobileDom({
         handoffResponse: { ok: true, pausedAccounts: [1, 3], bundle: { schema: 'nexo-sync-v1' } },
@@ -224,8 +232,9 @@ test('btnModeAssumeMobile: rollback quando startLocalFarm expira (timeout)', asy
     t.after(() => dom.window.close());
 
     await flushAsync(6);
-    dom.window.document.getElementById('btnModeAssumeMobile').click();
-    await flushAsync(20);
+    const btn = dom.window.document.getElementById('btnModeAssumeMobile');
+    btn.click();
+    await waitForButtonEnabled(btn);
 
     assert.deepEqual(actionCalls, [
         { account: 2, action: 'reconnect', payload: {} },
