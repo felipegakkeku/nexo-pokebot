@@ -6,7 +6,7 @@ import { JSDOM } from 'jsdom';
 
 const i18nSrc = readFileSync(new URL('../src/electron/i18n.js', import.meta.url), 'utf8');
 
-test('i18n: avisos de crash.log e de config ilegivel tem traducao EN', () => {
+test('i18n: avisos de crash.log, config ilegivel e sessao tem traducao EN', () => {
     const dom = new JSDOM(`<!doctype html><html lang="pt-BR"><head><title>x</title></head><body><script>${i18nSrc}</script></body></html>`, { runScripts: 'dangerously', url: 'http://localhost/' });
     const { nexoI18n } = dom.window;
     nexoI18n.setLang('en');
@@ -23,6 +23,12 @@ test('i18n: avisos de crash.log e de config ilegivel tem traducao EN', () => {
             'Account 1 · Gakke. The settings file was unreadable and was restored from the last good copy. Check that the account options are as you left them.'],
         ['Conta 2 · Gakke. O arquivo de configuração estava ilegível e não havia cópia boa. Revise as opções da conta; o arquivo estragado ficou guardado com o final .ilegivel.',
             'Account 2 · Gakke. The settings file was unreadable and there was no good copy. Review the account options; the broken file was kept with the .ilegivel ending.'],
+        ['A sessão de Gakke venceu', "Gakke's session expired"],
+        ['A sessão desta conta existe, mas não abre', "This account's session exists but won't open"],
+        ['Conta 3 · Gakke. O login salvo expirou, então a conta não conecta. Entre de novo no jogo (ou no PokeIdleMulti) e recupere as sessões.',
+            'Account 3 · Gakke. The saved login expired, so the account cannot connect. Log in to the game again (or PokeIdleMulti) and recover the sessions.'],
+        ['Conta 4 · Gakke. Sem sessão a conta fica sem nome e não conecta: o arquivo da sessão está corrompido. Recupere as sessões de outro app (PokeIdleMulti, IdleDeck, PokeGrid) ou entre de novo.',
+            'Account 4 · Gakke. Without a session the account has no name and cannot connect: the session file is corrupted. Recover the sessions from another app (PokeIdleMulti, IdleDeck, PokeGrid) or log in again.'],
     ];
     for (const [pt, en] of cases) assert.equal(nexoI18n.t(pt), en);
     dom.window.close();

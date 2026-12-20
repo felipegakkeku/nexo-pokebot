@@ -7,6 +7,15 @@
     const SUPPORTED = ['pt-BR', 'en'];
     const root = document.documentElement;
 
+    // Motivos de sessao ilegivel (session-extractor inspectSessionCache), para o aviso do sino em EN.
+    const SESSION_REASONS_EN = {
+        'o arquivo da sessão está bloqueado ou sem permissão de leitura': 'the session file is locked or not readable',
+        'o arquivo da sessão está vazio': 'the session file is empty',
+        'a chave de criptografia do Windows (DPAPI) não está disponível neste PC ou usuário': 'the Windows encryption key (DPAPI) is not available on this PC or user',
+        'o arquivo foi criptografado em outro PC ou usuário do Windows e esta chave não o abre': 'the file was encrypted on another PC or Windows user and this key cannot open it',
+        'o arquivo da sessão está corrompido': 'the session file is corrupted',
+        'o arquivo da sessão não tem nick ou token': 'the session file has no nick or token',
+    };
     const EXACT_EN = {
         // Barra superior, menu Mais opcoes, Sino, Updates e Apoio
         'Configurações': 'Settings',
@@ -1614,6 +1623,8 @@
         'Avisos de modo e configuração': 'Mode & settings notices',
         'Conta com erro': 'Account error',
         'Conta pausada': 'Account paused',
+        'A sessão desta conta existe, mas não abre': "This account's session exists but won't open",
+        'O login salvo expirou, então a conta não conecta. Entre de novo no jogo (ou no PokeIdleMulti) e recupere as sessões.': 'The saved login expired, so the account cannot connect. Log in to the game again (or PokeIdleMulti) and recover the sessions.',
         'Configuração recuperada da cópia boa': 'Settings restored from the good copy',
         'Configuração voltou ao padrão': 'Settings went back to defaults',
         'O arquivo de configuração estava ilegível e foi restaurado da última cópia boa. Confira se as opções da conta estão como você deixou.': 'The settings file was unreadable and was restored from the last good copy. Check that the account options are as you left them.',
@@ -2165,6 +2176,8 @@
         [/^(?:Últimas partidas:\s*(.+?)\.\s*)?Saldo:\s*(.+?) PR$/, (_, rec, net) => `${rec ? `Recent matches: ${rec}. ` : ''}Net: ${net} PR`],
         [/^primeira às (.+)$/, 'first at $1'],
         [/^Erro interno registrado, clique para ver o crash\.log: ([\s\S]+)$/, 'Internal error logged, click to view crash.log: $1'],
+        [/^A sessão de (.+) venceu$/, "$1's session expired"],
+        [/^Sem sessão a conta fica sem nome e não conecta: (.+)\. Recupere as sessões de outro app \(PokeIdleMulti, IdleDeck, PokeGrid\) ou entre de novo\.$/, (_, why) => `Without a session the account has no name and cannot connect: ${SESSION_REASONS_EN[why] || why}. Recover the sessions from another app (PokeIdleMulti, IdleDeck, PokeGrid) or log in again.`],
         [/^A configuração salva estava ilegível e voltou ao padrão\. Cópia guardada em (.+)\.$/, 'The saved settings were unreadable and went back to defaults. Copy kept at $1.'],
         [/^A configuração salva estava ilegível e foi recuperada da última cópia boa\. O arquivo estragado ficou em (.+)\.$/, 'The saved settings were unreadable and were restored from the last good copy. The broken file was kept at $1.'],
         [/^próxima em (.+)$/, 'next in $1'],
