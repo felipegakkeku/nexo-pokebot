@@ -1637,6 +1637,7 @@ const ensureKickHeartbeatTimer = (ctx) => {
             flushKickSocketEvents(ctx, conn, false);
         }
     }, 15000);
+    rt.kickTimer.unref?.();
 };
 
 const ensureKickViewerSocket = async (ctx, slug, { token, channelId, livestreamId, vodId, force = false }) => {
@@ -1665,9 +1666,31 @@ const ensureKickViewerSocket = async (ctx, slug, { token, channelId, livestreamI
             headers: { ...kickHeaders(token), 'X-CLIENT-TOKEN': KICK_CLIENT_TOKEN },
         });
         if (!tokRes.ok) return false;
-        const tokJson = await tokRes.json();
+        let tokJson = null;
+        try {
+            tokJson = await tokRes.json();
+        } catch {
+            return false;
+        }
         const viewerToken = tokJson?.data?.token;
         if (!viewerToken) return false;
+
+        const existingAfterAwait = rt.kickSockets.get(slug);
+        if (
+            existingAfterAwait?.ws &&
+            existingAfterAwait.ws.readyState <= 1 &&
+            existingAfterAwait.token === token
+        ) {
+            existingAfterAwait.channelId = channelId;
+            existingAfterAwait.livestreamId = livestreamId;
+            existingAfterAwait.vodId = vodId;
+            ensureKickHeartbeatTimer(ctx);
+            return flushKickSocketEvents(ctx, existingAfterAwait, force);
+        }
+        if (existingAfterAwait?.ws) {
+            try { existingAfterAwait.ws.close?.(); } catch { /* ignore */ }
+            rt.kickSockets.delete(slug);
+        }
 
         const ws = createWs(`${KICK_WS_URL}?token=${encodeURIComponent(viewerToken)}`);
         conn = { ws, token, createdAt: nowMs, channelId, livestreamId, vodId, lastHandshakeAt: 0, lastPingAt: 0, lastWatchAt: 0 };
@@ -1706,7 +1729,12 @@ const readKickPointsAndRewards = async (ctx, slug, headers, { force = false } = 
     const ptsRes = await kickFetch(ctx, `${KICK_API_URL}/api/v2/channels/${encodeURIComponent(slug)}/points`, { method: 'GET', headers });
     if (ptsRes.status === 429) return { rateLimited: true, points: null, rewards: [] };
     if (!ptsRes.ok) return null;
-    const ptsJson = await ptsRes.json();
+    let ptsJson = null;
+    try {
+        ptsJson = await ptsRes.json();
+    } catch {
+        return null;
+    }
     const points = ptsJson?.data?.points;
     if (typeof points !== 'number') return null;
 

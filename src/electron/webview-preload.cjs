@@ -72,11 +72,12 @@ const MAIN_WORLD_HOOK = `(() => {
             sock.addEventListener('message', (ev) => {
                 try {
                     if (typeof ev.data !== 'string' || !ev.data.startsWith('{')) return;
-                    const typeMatch = ev.data.match(/"t"\\s*:\\s*"([^"]+)"/);
+                    const head = ev.data.length > 256 ? ev.data.slice(0, 256) : ev.data;
+                    const typeMatch = head.match(/"t"\\s*:\\s*"([^"]+)"/) || (ev.data.length > 256 ? ev.data.match(/"t"\\s*:\\s*"([^"]+)"/) : null);
                     if (typeMatch && PB_WS_TYPES.has(typeMatch[1])) {
                         window.postMessage({ __pbHub: 'ws-frame', data: ev.data }, '*');
                     }
-                    if (ev.data.includes('mktSorteio') && ev.data.includes('fim')) {
+                    if (ev.data.includes('"mktSorteio"') && ev.data.includes('"fim"')) {
                         try {
                             const parsed = JSON.parse(ev.data);
                             const hasEnd = (o) => o && (o.t === 'mktSorteio' || o.k === 'mktSorteio') && o.fase === 'fim';
@@ -458,6 +459,7 @@ const MAIN_WORLD_HOOK = `(() => {
             lastSessionSig = sig;
             const parsed = JSON.parse(raw);
             if (parsed && parsed.nick && parsed.token) {
+                const targetOrigin = (typeof location !== 'undefined' && location.origin && location.origin !== 'null') ? location.origin : '*';
                 window.postMessage({
                     __pbHub: 'session',
                     session: {
@@ -466,12 +468,14 @@ const MAIN_WORLD_HOOK = `(() => {
                         provedor: parsed.provedor || null,
                         dispositivo: dispositivo || null,
                     },
-                }, '*');
+                }, targetOrigin);
             }
         } catch {}
     };
-    setInterval(checkSession, 2500);
-    setTimeout(checkSession, 800);
+    if (typeof location !== 'undefined' && /pokeidle\\.io/i.test(location.hostname || '')) {
+        setInterval(checkSession, 2500);
+        setTimeout(checkSession, 800);
+    }
 
     const nativeRAF = typeof window.requestAnimationFrame === 'function' ? window.requestAnimationFrame.bind(window) : null;
     const nativeCAF = typeof window.cancelAnimationFrame === 'function' ? window.cancelAnimationFrame.bind(window) : null;

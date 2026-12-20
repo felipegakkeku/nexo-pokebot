@@ -375,11 +375,11 @@
             persistPrefs();
         };
 
-        head.addEventListener('mousedown', onMouseDown);
+        head?.addEventListener('mousedown', onMouseDown);
         window.addEventListener('mousemove', onMouseMove);
         window.addEventListener('mouseup', onMouseUp);
         state.cleanupListeners.push(() => {
-            head.removeEventListener('mousedown', onMouseDown);
+            head?.removeEventListener('mousedown', onMouseDown);
             window.removeEventListener('mousemove', onMouseMove);
             window.removeEventListener('mouseup', onMouseUp);
         });
@@ -399,7 +399,8 @@
             }
             const delBtn = e.target.closest('[data-pb-del]');
             if (delBtn) {
-                removerAlertaRadar(parseInt(delBtn.getAttribute('data-pb-del'), 10));
+                const idx = parseInt(delBtn.getAttribute('data-pb-del'), 10);
+                if (Number.isInteger(idx)) removerAlertaRadar(idx);
                 return;
             }
             const guessBtn = e.target.closest('[data-pb-guess]');
@@ -511,14 +512,17 @@
                 const priceEl = hud.querySelector('[data-pb-in="rPrice"]');
                 const curEl = hud.querySelector('[data-pb-in="rCur"]');
                 if (nameEl?.value && priceEl?.value) {
-                    const added = adicionarAlertaRadar({
-                        nome: nameEl.value,
-                        maxPreco: parseInt(priceEl.value, 10),
-                        moeda: curEl?.value || 'coins',
-                    });
-                    if (added) {
-                        nameEl.value = '';
-                        priceEl.value = '';
+                    const maxPreco = parseInt(priceEl.value, 10);
+                    if (Number.isFinite(maxPreco) && maxPreco > 0) {
+                        const added = adicionarAlertaRadar({
+                            nome: nameEl.value,
+                            maxPreco,
+                            moeda: curEl?.value || 'coins',
+                        });
+                        if (added) {
+                            nameEl.value = '';
+                            priceEl.value = '';
+                        }
                     }
                 }
             }
@@ -638,11 +642,11 @@
         setText('regiao', farm ? farm.regiao : '-');
         setText(
             'xpH',
-            native ? `${native.xpPokemonH.toLocaleString('pt-BR')}/h` : `${((farm?.xpPokeMin ?? 0) * 60).toLocaleString('pt-BR')}/h`
+            native ? `${(Number(native.xpPokemonH) || 0).toLocaleString('pt-BR')}/h` : `${((farm?.xpPokeMin ?? 0) * 60).toLocaleString('pt-BR')}/h`
         );
         setText(
             'lucroH',
-            native ? `${native.lucroH.toLocaleString('pt-BR')}/h` : `${((farm?.lucroLiqMin ?? 0) * 60).toLocaleString('pt-BR')}/h`
+            native ? `${(Number(native.lucroH) || 0).toLocaleString('pt-BR')}/h` : `${((farm?.lucroLiqMin ?? 0) * 60).toLocaleString('pt-BR')}/h`
         );
         setText('xpBonus', `${native ? native.xpBonusText : '-'} · ${dayType || '-'}`);
         setText(
@@ -747,7 +751,13 @@
     };
 
     const unmountHud = () => {
-        state.cleanupListeners.forEach((fn) => fn());
+        state.cleanupListeners.forEach((fn) => {
+            try {
+                fn();
+            } catch {
+                // ignora falha ao remover listener
+            }
+        });
         state.cleanupListeners = [];
         document.getElementById(HUD_ID)?.remove();
         document.getElementById(STYLE_ID)?.remove();

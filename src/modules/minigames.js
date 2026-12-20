@@ -87,8 +87,13 @@ const openCsvPicker = (ctx) => {
     input.onchange = async () => {
         const file = input.files?.[0];
         if (!file) return;
-        const text = await file.text();
-        parsePokedexCsv(ctx, text);
+        try {
+            const text = await file.text();
+            parsePokedexCsv(ctx, text);
+        } catch {
+            ctx.state.lastActionNote = 'Falha ao ler arquivo CSV da Pokedex';
+            ctx.updateHud?.();
+        }
     };
     input.click();
 };

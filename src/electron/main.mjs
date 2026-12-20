@@ -474,6 +474,14 @@ let nextBridgeId = 1;
 const pendingHuntQueries = new Map();
 let nextHuntQueryId = 1;
 
+function clearPendingHuntQueries(acc = null) {
+    for (const [qid, entry] of pendingHuntQueries) {
+        if (acc !== null && entry.acc !== acc) continue;
+        pendingHuntQueries.delete(qid);
+        entry.resolve(null);
+    }
+}
+
 let cachedAppIcon = null;
 
 function getAppIcon() {
@@ -935,6 +943,9 @@ let snapshotsCacheAt = 0;
 let snapshotsCacheScope = '';
 
 function invalidateAccountSnapCache(acc = null) {
+    snapshotsCache = null;
+    snapshotsCacheAt = 0;
+    snapshotsCacheScope = '';
     if (acc == null) {
         accountSnapCache.clear();
         return;
@@ -971,7 +982,7 @@ function buildAllSnapshots({ detailed, liteOnly, now = Date.now() }) {
         if (
             cached
             && !entry.attached
-            && (cached.lite === isLite || (!isLite && !cached.lite))
+            && (cached.lite === isLite || (isLite && !cached.lite))
             && (now - cached.at) < IDLE_ACCOUNT_SNAP_TTL_MS
             && IDLE_SNAP_STATUSES.has(cached.snap.status)
             && !cached.snap.loginInProgress
@@ -1319,11 +1330,12 @@ function registerWebviewSecurity() {
             }
         });
         contents.on('will-redirect', (ev, url) => {
-            try {
-                const parsed = new URL(url);
-                if (parsed.protocol !== 'https:' && parsed.protocol !== 'about:') ev.preventDefault();
-            } catch {
+            if (!isAllowedWebviewNavigation(url)) {
                 ev.preventDefault();
+                try {
+                    const parsed = new URL(url);
+                    if (parsed.protocol === 'https:') shell.openExternal(parsed.toString()).catch(() => {});
+                } catch { /* ignora */ }
             }
         });
         let ownerAcc = 0;
@@ -1354,7 +1366,7 @@ function registerWebviewSecurity() {
             try {
                 const parsed = new URL(url);
                 // Permite popups de autenticacao OAuth (Google/Discord) dentro do proprio fluxo ou abre links externos no perfil da conta
-                if (/^(?:accounts\.google\.com|discord\.com|pokeidle\.io)$/i.test(parsed.hostname)) {
+                if (parsed.protocol === 'https:' && /^(?:accounts\.google\.com|discord\.com|pokeidle\.io)$/i.test(parsed.hostname)) {
                     // Popup de login não herda o preload nem o sandbox desligado do webview
                     return {
                         action: 'allow',
@@ -1674,6 +1686,7 @@ async function runHiddenTwitchChestClaim(acc, channel) {
     };
     try {
         win.setIgnoreMouseEvents(true);
+        const run = (js) => (win.isDestroyed() ? Promise.resolve(null) : win.webContents.executeJavaScript(js, true).catch(() => null));
         win.webContents.setAudioMuted(true);
         win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
         const cleanUa = cleanBrowserUserAgent(win.webContents.getUserAgent());
@@ -1944,11 +1957,11 @@ async function runHiddenKickChestClaim(acc) {
         if (details.webContentsId !== wcId || details.method !== 'POST' || !KICK_CLAIM_URL_RE.test(details.url)) return;
         claimResults.push(details.statusCode);
     };
-    ses.webRequest.onBeforeRequest(onBeforeRequest);
-    ses.webRequest.onCompleted({ urls: ['https://web.kick.com/*'] }, onCompleted);
-    const run = (js) => (win.isDestroyed() ? Promise.resolve(null) : win.webContents.executeJavaScript(js, true).catch(() => null));
     try {
+        ses.webRequest.onBeforeRequest(onBeforeRequest);
+        ses.webRequest.onCompleted({ urls: ['https://web.kick.com/*'] }, onCompleted);
         try { win.webContents.setFrameRate?.(1); } catch { /* ignore */ }
+        const run = (js) => (win.isDestroyed() ? Promise.resolve(null) : win.webContents.executeJavaScript(js, true).catch(() => null));
         win.webContents.setAudioMuted(true);
         win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
         const cleanUa = cleanBrowserUserAgent(win.webContents.getUserAgent());
@@ -2166,6 +2179,7 @@ async function runHiddenTwitchWatch(acc, channel, job, { watchMs, follow, onProg
     };
     try {
         win.setIgnoreMouseEvents(true);
+        const run = (js) => (win.isDestroyed() ? Promise.resolve(null) : win.webContents.executeJavaScript(js, true).catch(() => null));
         win.webContents.setAudioMuted(true);
         win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
         const cleanUa = cleanBrowserUserAgent(win.webContents.getUserAgent());
@@ -2415,7 +2429,10 @@ function loadSoundCfg() {
                 : 1;
             out.events[ev] = merged;
         }
-        out.volume = Math.min(1, Math.max(0, Number(out.volume ?? 0.8)));
+        const rawVol = raw?.volume ?? out.volume ?? 0.8;
+        out.volume = Number.isFinite(Number(rawVol))
+            ? Math.min(1, Math.max(0, Number(rawVol)))
+            : 0.8;
         out.gameVolume = raw?.gameVolume != null && Number.isFinite(Number(raw.gameVolume))
             ? Math.min(1, Math.max(0, Number(raw.gameVolume)))
             : 1;
@@ -2433,12 +2450,18 @@ function saveSoundCfg() {
     } catch { /* ignore */ }
 }
 
+function resolveSoundFilePath(file) {
+    if (typeof file !== 'string' || !file || file.includes('..') || file.includes('/') || file.includes('\\')) return null;
+    return join(SOUND_DIR, file);
+}
+
 function publicSoundCfg() {
     const events = {};
     for (const ev of SOUND_EVENTS) {
         const e = soundCfg.events[ev] || {};
         const preset = DEFAULT_SOUND_PRESETS[ev] || null;
-        const hasCustom = Boolean(e.file && existsSync(join(SOUND_DIR, e.file)));
+        const customPath = resolveSoundFilePath(e.file);
+        const hasCustom = Boolean(customPath && existsSync(customPath));
         events[ev] = {
             enabled: e.enabled !== false,
             toast: e.toast !== false,
@@ -2465,6 +2488,26 @@ async function fetchWithTimeout(url, ms = 12_000) {
 async function readLimited(res) {
     const len = Number(res.headers.get('content-length') || 0);
     if (len > SOUND_MAX_BYTES) throw new Error('arquivo de som grande demais (máx. 5 MB)');
+    if (res.body && typeof res.body.getReader === 'function') {
+        const reader = res.body.getReader();
+        const chunks = [];
+        let total = 0;
+        try {
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                total += value.byteLength;
+                if (total > SOUND_MAX_BYTES) {
+                    void reader.cancel().catch(() => {});
+                    throw new Error('arquivo de som grande demais (máx. 5 MB)');
+                }
+                chunks.push(Buffer.from(value));
+            }
+        } finally {
+            reader.releaseLock();
+        }
+        return Buffer.concat(chunks, total);
+    }
     const buf = Buffer.from(await res.arrayBuffer());
     if (buf.length > SOUND_MAX_BYTES) throw new Error('arquivo de som grande demais (máx. 5 MB)');
     return buf;
@@ -2526,8 +2569,9 @@ async function resolveSoundLink(rawUrl) {
 }
 
 function removeSoundFile(file) {
-    if (!file) return;
-    try { rmSync(join(SOUND_DIR, file), { force: true }); } catch { /* ignore */ }
+    const filePath = resolveSoundFilePath(file);
+    if (!filePath) return;
+    try { rmSync(filePath, { force: true }); } catch { /* ignore */ }
 }
 
 async function setSoundFromLink(event, url) {
@@ -2586,7 +2630,8 @@ async function ensureDefaultPresetFile(event) {
 function warmDefaultSounds() {
     for (const ev of Object.keys(DEFAULT_SOUND_PRESETS)) {
         const e = soundCfg.events[ev];
-        const hasCustom = Boolean(e?.file && existsSync(join(SOUND_DIR, e.file)));
+        const customPath = resolveSoundFilePath(e?.file);
+        const hasCustom = Boolean(customPath && existsSync(customPath));
         if (!hasCustom && !findCachedPresetFile(ev)) {
             void ensureDefaultPresetFile(ev);
         }
@@ -2595,16 +2640,19 @@ function warmDefaultSounds() {
 
 async function soundDataUrl(event) {
     let file = soundCfg.events[event]?.file || null;
-    if (file && !existsSync(join(SOUND_DIR, file))) {
+    let filePath = resolveSoundFilePath(file);
+    if (!filePath || !existsSync(filePath)) {
         file = null;
+        filePath = null;
     }
     if (!file && DEFAULT_SOUND_PRESETS[event]) {
         file = await ensureDefaultPresetFile(event);
+        filePath = resolveSoundFilePath(file);
     }
-    if (!file) return null;
+    if (!file || !filePath) return null;
     try {
         const ext = file.split('.').pop().toLowerCase();
-        return `data:${SOUND_MIME_BY_EXT[ext] || 'audio/mpeg'};base64,${readFileSync(join(SOUND_DIR, file)).toString('base64')}`;
+        return `data:${SOUND_MIME_BY_EXT[ext] || 'audio/mpeg'};base64,${readFileSync(filePath).toString('base64')}`;
     } catch {
         return null;
     }
@@ -3138,7 +3186,10 @@ function registerIpcHandlers() {
     const WEBVIEW_CHANNELS = new Set(['hub:webview-direct-session', 'hub:webview-direct-ws-frame', 'hub:webview-hunt-result']);
     const trustedSender = (channel, event) => {
         if (WEBVIEW_CHANNELS.has(channel)) return webviewAccByWcId.has(event.sender?.id);
-        const url = String(event.senderFrame?.url || '');
+        const frame = event.senderFrame;
+        const mainFrame = event.sender?.mainFrame;
+        if (mainFrame && frame && frame !== mainFrame) return false;
+        const url = String(frame?.url || '');
         return fold(url).startsWith(hubDirUrl) && event.sender?.getType?.() !== 'webview';
     };
     const guardIpc = (channel, fn) => (event, ...args) => {
@@ -3446,6 +3497,7 @@ function registerIpcHandlers() {
             close: () => {
                 if (entry.attached?.bridgeId === bridgeId) {
                     entry.attached = null;
+                    clearPendingHuntQueries(acc);
                 }
             },
         };
@@ -3467,6 +3519,7 @@ function registerIpcHandlers() {
         if (entry.attached) {
             const { onDetach } = entry.attached;
             entry.attached = null;
+            clearPendingHuntQueries(acc);
             onDetach();
         }
         const headlessStarted = startHeadless ? entry.instance.controller.start() !== false : false;
@@ -3668,7 +3721,8 @@ function registerIpcHandlers() {
     });
 
     ipcHandle('hub:mobile-sync-export', async (_ev, { pauseSource = false, accounts = ACCOUNT_IDS } = {}) => {
-        const targetAccounts = Array.isArray(accounts) && accounts.length ? accounts.map(Number) : ACCOUNT_IDS;
+        const filtered = Array.isArray(accounts) ? accounts.map(Number).filter((a) => ACCOUNT_IDS.includes(a)) : [];
+        const targetAccounts = filtered.length ? filtered : ACCOUNT_IDS;
         if (pauseSource) {
             await releaseAccountsForMobileHandoff(targetAccounts, { pauseHeadless: true });
         }
@@ -3865,6 +3919,7 @@ app.on('before-quit', (ev) => {
         try { if (!popup.isDestroyed()) popup.destroy(); } catch { /* ignore */ }
     }
     actionPopups.clear();
+    clearPendingHuntQueries();
     if (updateBootTimer) clearTimeout(updateBootTimer);
     if (updateCheckTimer) clearInterval(updateCheckTimer);
     if (mainSyncTimer) clearInterval(mainSyncTimer);

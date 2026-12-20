@@ -30,7 +30,10 @@
         url.searchParams.set('movel', mobile ? '1' : '0');
         if (url.href !== location.href) history.replaceState(history.state, '', url);
         const { definirPreferenciaMovel } = await import(new URL('/mobile.mjs', url).href);
-        definirPreferenciaMovel(localStorage.getItem('cfg-movel'));
+        if (typeof definirPreferenciaMovel !== 'function') return;
+        let pref = null;
+        try { pref = localStorage.getItem('cfg-movel'); } catch { pref = null; }
+        definirPreferenciaMovel(pref);
     }
-    window.nexoGameMobileScript = (mobile) => `(${setGameMobileLayout})(${mobile})`;
+    window.nexoGameMobileScript = (mobile) => `(${setGameMobileLayout})(${Boolean(mobile)})`;
 })();

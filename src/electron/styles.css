@@ -229,6 +229,7 @@ html, body {
   flex-shrink: 0;
 }
 :root[data-fx="off"] .brand,
+:root[data-fx="lite"] .brand,
 :root[data-theme="contraste"] .brand {
   background: var(--card);
   border-color: var(--border-hi);
@@ -656,8 +657,10 @@ select, input[type="number"], input[type="text"], input[type="password"], textar
   font-family: inherit;
 }
 select:focus, input:focus, textarea:focus {
-  outline: none;
   border-color: var(--blue-hi);
+}
+select:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focus:not(:focus-visible) {
+  outline: none;
 }
 
 .save-bar {
@@ -1609,6 +1612,7 @@ body:has(#activityDock) .toast-stack.pos-top-center {
   border-left: 4px solid var(--acc-c, var(--tc));
   box-shadow: var(--shadow-2), 0 0 0 1px color-mix(in srgb, var(--shadow) 25%, transparent);
   animation: toast-in 0.28s cubic-bezier(0.2, 0.9, 0.25, 1.15);
+  animation-play-state: var(--fx-play, running);
   transition: opacity var(--t-med) ease, transform var(--t-med) ease, border-color var(--t-med) ease;
 }
 .toast-item[data-acc-color] {
@@ -1645,6 +1649,7 @@ body:has(#activityDock) .toast-stack.pos-top-center {
   background: linear-gradient(115deg, transparent 35%, color-mix(in srgb, var(--shiny-text) 13%, transparent) 50%, transparent 65%);
   transform: translateX(-100%);
   animation: toast-shine 2.6s ease-in-out 0.3s 2;
+  animation-play-state: var(--fx-play, running);
   pointer-events: none;
 }
 
@@ -1777,6 +1782,7 @@ body:has(#activityDock) .toast-stack.pos-top-center {
   background: linear-gradient(90deg, var(--tc), color-mix(in srgb, var(--tc) 30%, transparent));
   opacity: 0.75;
   animation: toast-life linear forwards;
+  animation-play-state: var(--fx-play, running);
 }
 .toast-item.paused .toast-progress { animation-play-state: paused; }
 
@@ -2030,6 +2036,7 @@ body:has(#activityDock) .toast-stack.pos-top-center {
     var(--bg-elev);
   border-bottom: 1px solid color-mix(in srgb, var(--accent-hi) 45%, transparent);
   animation: update-banner-in 0.28s ease-out;
+  animation-play-state: var(--fx-play, running);
 }
 .update-banner.hidden { display: none; }
 .update-banner.error {
@@ -7432,13 +7439,13 @@ body.is-popout .monitor-display,
     transform-origin: left;
     animation: fx-header-edge 360ms steps(4, end) both; animation-play-state: var(--fx-play, running);
   }
-  :root[data-fx="on"] .pcard { animation: fx-rise .26s ease-out backwards; }
-  :root[data-fx="on"] .stage-live > * { animation: fx-rise .28s ease-out backwards; }
+  :root[data-fx="on"] .pcard { animation: fx-rise .26s ease-out backwards; animation-play-state: var(--fx-play, running); }
+  :root[data-fx="on"] .stage-live > * { animation: fx-rise .28s ease-out backwards; animation-play-state: var(--fx-play, running); }
   :root[data-fx="on"] .stage-live > :nth-child(2) { animation-delay: 40ms; }
   :root[data-fx="on"] .stage-live > :nth-child(3) { animation-delay: 80ms; }
   :root[data-fx="on"] .stage-live > :nth-child(4) { animation-delay: 120ms; }
-  :root[data-fx="on"] .sl-kpi[data-fl="a"]::after { animation: fx-flash-a .9s ease-out; }
-  :root[data-fx="on"] .sl-kpi[data-fl="b"]::after { animation: fx-flash-b .9s ease-out; }
+  :root[data-fx="on"] .sl-kpi[data-fl="a"]::after { animation: fx-flash-a .9s ease-out; animation-play-state: var(--fx-play, running); }
+  :root[data-fx="on"] .sl-kpi[data-fl="b"]::after { animation: fx-flash-b .9s ease-out; animation-play-state: var(--fx-play, running); }
   :root[data-fx="on"] .wv-sum-pvp .pvp-pill.on { animation: fx-pulse 2s ease-in-out infinite; animation-play-state: var(--fx-play, running); }
   :root[data-fx="on"] :is(.sl-kpi, .sl-cb-btn, .sl-drop, .acc-tab) { transition-property: transform, background-color, border-color, color; transition-duration: .18s; transition-timing-function: ease; }
   :root[data-fx="on"] .sl-cb-btn:active { transform: scale(.97); }
@@ -7756,7 +7763,7 @@ body.is-popout .monitor-display,
     animation: px-shine 440ms steps(8, end) both; animation-play-state: var(--fx-play, running);
   }
   /* entrada de card em 3 degraus */
-  :root[data-fx="on"] .card, :root[data-fx="on"] .pcard { animation: px-enter .24s steps(3, end) backwards; }
+  :root[data-fx="on"] .card, :root[data-fx="on"] .pcard { animation: px-enter .24s steps(3, end) backwards; animation-play-state: var(--fx-play, running); }
 }
 /* ===== Fonte pixel (Pixelify Sans, licença OFL em fonts/OFL.txt): só rótulos e títulos, desligada com data-fx="off" ===== */
 @font-face {

@@ -110,6 +110,28 @@ test('metrics-format: normalizeAccountMetrics aplica fallbacks canonicos consist
     assert.equal(explicitZero.shiniesSeen, 2);
     assert.equal(explicitZero.shiniesMissed, 0);
     assert.equal(explicitZero.secPerKill, 1.5);
+
+    // String vazia e booleano nao devem mascarar fallbacks numericos
+    const blankAndBool = normalizeAccountMetrics({
+        netGoldPerHour: '',
+        goldPerHour: 45_000,
+        capturePerKillPct: '',
+        captures: 10,
+        kills: 40,
+        secPerKill: false,
+        killsPerMin: 20,
+    });
+    assert.equal(blankAndBool.netGoldPerHour, 45_000);
+    assert.equal(blankAndBool.capturePerKillPct, 25);
+    assert.equal(blankAndBool.secPerKill, 3);
+});
+
+test('metrics-format: fmtCompact promove arredondamento de borda sem exibir 1000k/1000,0M/1000,00B', () => {
+    const { fmtCompact } = loadMetricsModule();
+    assert.equal(fmtCompact(999_999), '1,00M');
+    assert.equal(fmtCompact(999_950_000), '1,00B');
+    assert.equal(fmtCompact(999_995_000_000), '1,00T');
+    assert.equal(fmtCompact(-999_999), '-1,00M');
 });
 
 test('icons.js: 100% de paridade entre P e PXI_SRC (66 icones 10x10) e entre PXPAL e HZ (24 horizontes)', () => {

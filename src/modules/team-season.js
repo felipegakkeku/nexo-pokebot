@@ -59,12 +59,14 @@ export const triggerTeamSwap = (ctx, chosen, noteLabel) => {
     clickTarget.click();
     state.lastTeamSwapAt = Date.now();
 
-    setTimeout(() => {
+    if (state.teamSwapTimer) clearTimeout(state.teamSwapTimer);
+    state.teamSwapTimer = setTimeout(() => {
+        state.teamSwapTimer = null;
         if (!state.running) return;
         const currentActiveRow = dom.$(SEL_LOCAL.activeRow);
         const swapped =
             (chosen.id && currentActiveRow?.getAttribute('data-id') === chosen.id) ||
-            dom.getActivePokemon()?.name?.toLowerCase?.() === chosen.name.toLowerCase();
+            dom.getActivePokemon()?.name?.toLowerCase?.() === (chosen.name || '').toLowerCase();
 
         if (swapped) {
             state.stats.teamSwaps++;
@@ -158,4 +160,10 @@ export const teamSeason = {
     id: 'teamSeason',
     everyMs: (ctx) => ctx.CONFIG.team.checkIntervalMs,
     tick,
+    dispose: ({ state }) => {
+        if (state.teamSwapTimer) {
+            clearTimeout(state.teamSwapTimer);
+            state.teamSwapTimer = null;
+        }
+    },
 };

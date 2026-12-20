@@ -98,12 +98,14 @@
     };
 
     const getHuntTypeMultiplier = (attackerTypes, defenderTypes) => {
-        if (!attackerTypes?.length || !defenderTypes?.length) return 1;
+        if (!Array.isArray(attackerTypes) || !Array.isArray(defenderTypes) || !attackerTypes.length || !defenderTypes.length) return 1;
         let best = 0;
         for (const atk of attackerTypes) {
+            if (typeof atk !== 'string' || !atk) continue;
             const chart = TYPE_CHART[atk.toUpperCase()] || {};
             let raw = 1;
             for (const def of defenderTypes) {
+                if (typeof def !== 'string' || !def) continue;
                 const factor = chart[def.toUpperCase()];
                 raw *= factor !== undefined ? factor : 1;
             }

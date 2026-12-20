@@ -69,3 +69,31 @@ test('mini-HUD: a atualização periódica não derruba o foco do teclado', asyn
     assert.ok(window.document.activeElement?.classList.contains('mh-focus-btn'));
     assert.equal(window.document.activeElement?.closest('.mh-row')?.dataset?.acc, '2');
 });
+
+test('mini-HUD: tolera hpPercent NaN, modeWarnings nulos e snapshot vazio sem quebrar', async (t) => {
+    const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'https://nexo.test/minihud.html', pretendToBeVisual: true });
+    t.after(() => dom.window.close());
+    const { window } = dom;
+    window.pokeHub = {
+        getAllSnapshots: async () => ({
+            1: {
+                status: 'connected',
+                session: { nick: 'Ash' },
+                trainer: { nick: 'Ash' },
+                modeWarnings: [null, { severity: 'danger', title: 'Alerta teste' }],
+                activePokemon: { speciesId: 25, hpPercent: 'abc' },
+                stats: { xpPerHour: 100 },
+            },
+        }),
+        showMain: async () => {},
+        action: async () => ({}),
+        closeMiniHud: async () => {},
+    };
+    window.eval(iconsJs);
+    window.eval(hudJs);
+    for (let i = 0; i < 40 && !window.document.querySelector('.mh-row'); i += 1) await setTimeout(25);
+    const row = window.document.querySelector('.mh-row[data-acc="1"]');
+    assert.ok(row, 'linha renderizada mesmo com modeWarnings nulo e hpPercent NaN');
+    assert.ok(row.classList.contains('err'));
+    assert.equal(row.querySelector('.mh-hp i')?.style.width, '0%');
+});

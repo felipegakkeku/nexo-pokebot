@@ -111,11 +111,12 @@ export const smartRestock = async (ctx, { force = false } = {}) => {
     }
 
     const ballTier = dom.getTargetBallTier();
+    if (!ballTier) return;
     const inv = dom.getInventorySnapshot();
     const toBuy = [];
 
-    const currentTierBalls = inv.balls ? inv.balls[ballTier.chipIndex] : null;
-    if (force || (currentTierBalls !== null && currentTierBalls < CONFIG.restock.minBalls)) {
+    const currentTierBalls = inv?.balls ? inv.balls[ballTier.chipIndex] : null;
+    if (force || (currentTierBalls !== null && currentTierBalls !== undefined && currentTierBalls < CONFIG.restock.minBalls)) {
         toBuy.push({
             itemName: ballTier.itemName,
             categoryName: 'Pokebolas',
@@ -125,7 +126,7 @@ export const smartRestock = async (ctx, { force = false } = {}) => {
 
     if (
         CONFIG.restock.restockSmallPotion &&
-        (force || (inv.smallPotions !== null && inv.smallPotions < CONFIG.restock.minPotions))
+        (force || (inv?.smallPotions !== null && inv?.smallPotions !== undefined && inv.smallPotions < CONFIG.restock.minPotions))
     ) {
         toBuy.push({
             itemName: 'Small Potion',
@@ -136,7 +137,7 @@ export const smartRestock = async (ctx, { force = false } = {}) => {
 
     if (
         CONFIG.restock.restockRevive &&
-        (force || (inv.totalRevives !== null && inv.totalRevives < CONFIG.restock.minRevives))
+        (force || (inv?.totalRevives !== null && inv?.totalRevives !== undefined && inv.totalRevives < CONFIG.restock.minRevives))
     ) {
         toBuy.push({
             itemName: 'Revive',

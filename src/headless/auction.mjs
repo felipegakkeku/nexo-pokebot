@@ -38,7 +38,7 @@ function formatLotName(lot, id) {
 
 function currentMinimum(lot) {
     const quote = integer(lot?.minimo);
-    if (quote >= MIN_BID) return quote;
+    if (quote !== null && quote >= MIN_BID) return quote;
     const bid = integer(lot?.lanceAtual);
     if (bid === null || bid === Number.MAX_SAFE_INTEGER) return null;
     return Math.max(MIN_BID, bid + 1);

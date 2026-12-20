@@ -56,7 +56,7 @@ export const checkIncubator = async (ctx, { force = false } = {}) => {
                         chosenBtn.click();
                         await dom.confirmModalDialog(['confirmar', 'colocar', 'incubar', 'sim']);
                         state.stats.eggsHandled++;
-                        state.lastActionNote = `Ovo incubado: ${chosenBtn.textContent.trim().slice(0, 24)}`;
+                        state.lastActionNote = `Ovo incubado: ${(chosenBtn.textContent || '').trim().slice(0, 24)}`;
                         hasActiveOrEgg = true;
                     }
                 }

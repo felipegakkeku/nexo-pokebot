@@ -4,6 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { persistCurrentSession } from '../src/modules/telemetry.js';
 import { liveRewards, stepKickChannel, resetLiveRateLimits } from '../src/modules/live-rewards.js';
+import { normalizeText, parseNumber, parseSignedNumber } from '../src/modules/pure.js';
+import { createScheduler } from '../src/modules/scheduler.js';
+import { frameForDecision } from '../src/headless/drop-router.mjs';
 import { makeConfig, makeState } from './fake-ctx.mjs';
 
 const extractLoadJson = (mockStorage) => {
@@ -150,4 +153,46 @@ test('live-rewards: callbacks onOpen e onClose do Kick WS capturam excecoes sem 
         liveRewards.dispose(ctx);
         resetLiveRateLimits();
     }
+});
+
+test('pure: normalizeText, parseNumber e parseSignedNumber aceitam numeros sem lancar TypeError', () => {
+    assert.equal(normalizeText(123), '123');
+    assert.equal(normalizeText(null), '');
+    assert.equal(parseNumber(42), 42);
+    assert.equal(parseNumber(null), null);
+    assert.equal(parseSignedNumber(-15), -15);
+    assert.equal(parseSignedNumber(99), 99);
+});
+
+test('scheduler: rejeita everyMs invalido e isola excecao em onError', async () => {
+    const scheduler = createScheduler({
+        onError: () => {
+            throw new Error('erro no handler');
+        },
+    });
+    assert.throws(() => scheduler.add({ id: 'bad-nan', everyMs: NaN, run: () => {} }), RangeError);
+    assert.throws(() => scheduler.add({ id: 'bad-zero', everyMs: 0, run: () => {} }), RangeError);
+    assert.throws(() => scheduler.add({ id: 'bad-neg', everyMs: -50, run: () => {} }), RangeError);
+
+    scheduler.add({
+        id: 'throws',
+        everyMs: 1000,
+        runImmediately: true,
+        run: () => {
+            throw new Error('boom');
+        },
+    });
+    await assert.doesNotReject(() => scheduler.tick());
+    scheduler.dispose();
+});
+
+test('drop-router: frameForDecision rejeita pokemonId invalido ou nao positivo', () => {
+    assert.equal(frameForDecision(NaN, { action: 'guardar' }), null);
+    assert.equal(frameForDecision(0, { action: 'vender' }), null);
+    assert.equal(frameForDecision(-5, { action: 'anunciar', price: 100, dias: 1 }), null);
+    assert.equal(frameForDecision([NaN, 0, -1], { action: 'sacrifice' }), null);
+    assert.deepEqual(frameForDecision([NaN, 12, -1], { action: 'sacrifice' }), {
+        t: 'sacrificio.sacrificar',
+        pokemonIds: [12],
+    });
 });

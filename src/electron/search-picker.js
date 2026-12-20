@@ -16,6 +16,7 @@
     }
 
     function showSuggestions(input) {
+        if (!input?.list) return;
         const visible = suggestions(choices.get(input) || [], normalize(input.value));
         input.list.replaceChildren(...visible.map((option) => new Option(option.label, option.label)));
     }
@@ -34,11 +35,13 @@
     }
 
     function select(input, id) {
+        if (!input) return;
         input.value = choices.get(input)?.find((option) => option.id === String(id))?.label || '';
         input.setCustomValidity('');
     }
 
     function update(input, rows, preferred) {
+        if (!input) return;
         const editing = preferred === undefined && document.activeElement === input;
         const previous = match(input)?.id;
         const labels = new Map();
@@ -59,7 +62,10 @@
             input.addEventListener('keydown', (event) => {
                 if (event.key === 'Enter' && !event.isComposing) {
                     const option = match(input);
-                    if (option) input.value = option.label;
+                    if (option) {
+                        input.value = option.label;
+                        input.setCustomValidity('');
+                    }
                 }
             });
         }
@@ -72,7 +78,8 @@
         if (!input) return '';
         const option = match(input);
         if (report) {
-            input.setCustomValidity(option ? '' : 'Escolha uma opção da lista.');
+            const invalidMsg = window.nexoI18n?.t('Escolha uma opção da lista.') || 'Escolha uma opção da lista.';
+            input.setCustomValidity(option ? '' : invalidMsg);
             if (option) input.value = option.label;
             else input.reportValidity();
         }

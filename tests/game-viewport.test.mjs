@@ -57,3 +57,11 @@ test('zoom automático cresce quando há espaço de sobra e nunca derruba o layo
     assert.ok(tallButNarrow.zoom >= 1 && tallButNarrow.zoom <= 1.05);
     assert.equal(tallButNarrow.mobile, false);
 });
+
+test('script de layout móvel coagula parâmetro booleano e checa export do jogo', () => {
+    const scriptTrue = window.nexoGameMobileScript('1);alert(1');//');
+    assert.ok(scriptTrue.endsWith('(true)'));
+    assert.ok(scriptTrue.includes("typeof definirPreferenciaMovel !== 'function'"));
+    const scriptFalse = window.nexoGameMobileScript(0);
+    assert.ok(scriptFalse.endsWith('(false)'));
+});

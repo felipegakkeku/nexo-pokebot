@@ -63,3 +63,22 @@ test('busca digitável aceita nomes sem acento, preserva a escolha por ID e exig
         dom.window.close();
     }
 });
+
+test('search-picker tolera input nulo ou sem datalist e traduz validacao via nexoI18n', () => {
+    const dom = new JSDOM('<input id="orphan">', { runScripts: 'outside-only' });
+    try {
+        const { window } = dom;
+        window.nexoI18n = { t: (s) => (s === 'Escolha uma opção da lista.' ? 'Choose an option from the list.' : s) };
+        window.eval(script);
+        const picker = window.nexoSearchPicker;
+        const input = window.document.querySelector('#orphan');
+        assert.doesNotThrow(() => picker.update(null, []));
+        assert.doesNotThrow(() => picker.select(null, '1'));
+        assert.doesNotThrow(() => picker.update(input, [{ id: '1', name: 'A', label: 'A' }], '1'));
+        input.value = 'invalid';
+        assert.equal(picker.value(input, true), '');
+        assert.equal(input.validationMessage, 'Choose an option from the list.');
+    } finally {
+        dom.window.close();
+    }
+});

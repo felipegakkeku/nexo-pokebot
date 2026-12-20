@@ -254,6 +254,7 @@ function renderWebviewStatus(acc) {
     if (!label) return;
     setText(overlay.firstElementChild, label);
     const button = overlay.lastElementChild;
+    if (!button) return;
     button.hidden = phase === 'loading' || phase === 'retrying';
     button.dataset.recovery = phase === 'login' ? 'login' : 'reload';
     setText(button, phase === 'login' ? 'Reconectar no navegador' : 'Tentar novamente');
@@ -550,6 +551,7 @@ async function openEmbeddedForAccount(acc) {
     body.append(wv, overlay);
     renderWebviewStatus(acc);
     if (typeof ResizeObserver === 'function') {
+        wvZoomObservers.get(acc)?.disconnect();
         const ro = new ResizeObserver(() => applyWebviewZoom(acc));
         ro.observe(body);
         wvZoomObservers.set(acc, ro);
@@ -3704,30 +3706,34 @@ function renderActiveAccountPanel() {
             }
         }
         const gridEl = $('dropsGrid');
-        if (featured.length > 0) {
-            gridEl.innerHTML = featured.map((d) => {
-                const bagTxt = typeof d.bagQty === 'number' ? `bolsa: ${fmtNum(d.bagQty)}` : '';
-                const rateTxt = d.qty > 0 && d.perHour > 0 ? `${fmtDec(d.perHour)}/h` : (d.lastTime || '');
-                const meta = [rateTxt, bagTxt].filter(Boolean).join(' · ') || 'sem drop ainda';
-                const insight = buildDropInsightTitle(d, data);
-                return `<div class="drop-chip${d.qty > 0 ? ' hit' : ''}" title="${escapeHtml(insight)}">` +
-                    `<div class="drop-chip-left"><span class="drop-chip-name">${escapeHtml(d.name)}</span>` +
-                    `<span class="drop-chip-meta">${escapeHtml(meta)}</span></div>` +
-                    `<div class="drop-chip-right"><span class="drop-chip-qty">x${fmtNum(d.qty)}</span>` +
-                    `<button type="button" class="drop-hide-btn" data-hide-drop="${escapeHtml(d.key)}" title="Ocultar este item">×</button></div></div>`;
-            }).join('');
-        } else {
-            gridEl.innerHTML = `<div class="hint-text" style="grid-column:1/-1;">Mapa atual com foco em ${escapeHtml(dr.focusLabel || 'XP / Shiny')}. Qualquer item visível nos filtros aparece aqui automaticamente.</div>`;
+        if (gridEl) {
+            if (featured.length > 0) {
+                gridEl.innerHTML = featured.map((d) => {
+                    const bagTxt = typeof d.bagQty === 'number' ? `bolsa: ${fmtNum(d.bagQty)}` : '';
+                    const rateTxt = d.qty > 0 && d.perHour > 0 ? `${fmtDec(d.perHour)}/h` : (d.lastTime || '');
+                    const meta = [rateTxt, bagTxt].filter(Boolean).join(' · ') || 'sem drop ainda';
+                    const insight = buildDropInsightTitle(d, data);
+                    return `<div class="drop-chip${d.qty > 0 ? ' hit' : ''}" title="${escapeHtml(insight)}">` +
+                        `<div class="drop-chip-left"><span class="drop-chip-name">${escapeHtml(d.name)}</span>` +
+                        `<span class="drop-chip-meta">${escapeHtml(meta)}</span></div>` +
+                        `<div class="drop-chip-right"><span class="drop-chip-qty">x${fmtNum(d.qty)}</span>` +
+                        `<button type="button" class="drop-hide-btn" data-hide-drop="${escapeHtml(d.key)}" title="Ocultar este item">×</button></div></div>`;
+                }).join('');
+            } else {
+                gridEl.innerHTML = `<div class="hint-text" style="grid-column:1/-1;">Mapa atual com foco em ${escapeHtml(dr.focusLabel || 'XP / Shiny')}. Qualquer item visível nos filtros aparece aqui automaticamente.</div>`;
+            }
         }
         const recEl = $('recentDropsList');
-        if (recent.length > 0) {
-            recEl.innerHTML = recent.slice(0, 8).map((r) => (
-                `<div class="recent-drop-line${r.rare ? ' rare' : ''}">` +
-                `<span>[${escapeHtml(r.time)}] <b>${escapeHtml(r.name)}</b> x${fmtNum(r.qty)}</span>` +
-                `<span>${escapeHtml(r.hunt || '')}</span></div>`
-            )).join('');
-        } else {
-            recEl.innerHTML = '';
+        if (recEl) {
+            if (recent.length > 0) {
+                recEl.innerHTML = recent.slice(0, 8).map((r) => (
+                    `<div class="recent-drop-line${r.rare ? ' rare' : ''}">` +
+                    `<span>[${escapeHtml(r.time)}] <b>${escapeHtml(r.name)}</b> x${fmtNum(r.qty)}</span>` +
+                    `<span>${escapeHtml(r.hunt || '')}</span></div>`
+                )).join('');
+            } else {
+                recEl.innerHTML = '';
+            }
         }
     }
 
@@ -3747,9 +3753,12 @@ function renderActiveAccountPanel() {
     const invSig = `${activeAccount}:${chips.map(([k, q]) => `${k}=${q ?? 0}`).join(',')}`;
     if (invSig !== lastInvSig) {
         lastInvSig = invSig;
-        $('invGrid').innerHTML = chips
-            .map(([label, qty]) => `<div class="inv-chip"><span>${label}</span><b>${fmtNum(qty)}</b></div>`)
-            .join('');
+        const invGrid = $('invGrid');
+        if (invGrid) {
+            invGrid.innerHTML = chips
+                .map(([label, qty]) => `<div class="inv-chip"><span>${escapeHtml(label)}</span><b>${fmtNum(qty)}</b></div>`)
+                .join('');
+        }
     }
 
     renderConfigCards();
@@ -4325,8 +4334,9 @@ function renderAdvisorCard(data, acc) {
                     ? `Venda rápida ${fmtNum(pr.quickSell)} · Justo ${fmtNum(pr.fairMedian)} · Máx ${fmtNum(pr.maxProfit)} ${pr.currency === 'orb' ? 'gemas' : 'gold'}`
                     : '';
                 const hotBadge = pr.highDemand ? '<span class="demand-badge hot">Alta procura</span>' : '';
-                const trendBadge = pr.trendPct != null && Math.abs(pr.trendPct) >= 5
-                    ? `<span class="demand-badge ${pr.trendPct > 0 ? 'up' : 'down'}">${pr.trendPct > 0 ? '↑ +' : '↓ '}${pr.trendPct}%</span>`
+                const trendNum = pr.trendPct != null ? Number(pr.trendPct) : NaN;
+                const trendBadge = Number.isFinite(trendNum) && Math.abs(trendNum) >= 5
+                    ? `<span class="demand-badge ${trendNum > 0 ? 'up' : 'down'}">${trendNum > 0 ? '↑ +' : '↓ '}${trendNum}%</span>`
                     : '';
                 const tags = [
                     p.shiny ? '<span class="sniper-tag shiny">SHINY</span>' : '',
@@ -4892,6 +4902,7 @@ function renderActivity(data) {
     if (logSig !== lastLogSig) {
         lastLogSig = logSig;
         const logBox = $('logBox');
+        if (!logBox) return;
         const atBottom = logBox.scrollHeight - logBox.scrollTop - logBox.clientHeight < 28;
         logBox.innerHTML = logs
             .map((l) => `<div class="log-line ${escapeHtml(l.kind)}">[${escapeHtml(l.time)}] ${escapeHtml(l.text)}${l.repeat > 1 ? ` <span class="log-count" title="Repetiu ${Number(l.repeat)} vezes">×${Number(l.repeat)}</span>` : ''}</div>`)
@@ -8071,9 +8082,11 @@ function togglePerfPanel() {
         if (act === 'close') togglePerfPanel();
         if (act === 'copy') {
             const btn = ev.target.closest('button');
+            if (!btn || !navigator.clipboard?.writeText) return;
             navigator.clipboard.writeText(perfPanel?.__text || '').then(() => {
+                if (!btn.isConnected) return;
                 btn.textContent = 'Copiado';
-                setTimeout(() => { btn.textContent = 'Copiar números'; }, 1500);
+                setTimeout(() => { if (btn.isConnected) btn.textContent = 'Copiar números'; }, 1500);
             }).catch(() => {});
         }
     });
@@ -8640,11 +8653,17 @@ function wireEvents() {
     $('btnPreyNow').addEventListener('click', () => sendAction('roll-prey'));
     $('btnLivesNow').addEventListener('click', () => sendAction('run-lives'));
     $('btnOpenLives').addEventListener('click', () => sendAction('open-lives'));
-    $('chatReminder').addEventListener('change', event => {
+    $('chatReminder')?.addEventListener('change', event => {
         clearInterval(chatReminderTimer);
+        chatReminderTimer = null;
         const note = $('chatReminderNote');
         setText(note, event.target.checked ? 'Próximo lembrete em 20 minutos.' : '');
         if (event.target.checked) chatReminderTimer = setInterval(() => {
+            if (!note || !note.isConnected) {
+                clearInterval(chatReminderTimer);
+                chatReminderTimer = null;
+                return;
+            }
             setText(note, 'Hora de visitar o chat. Escolha um canal ao vivo.');
             if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
                 new Notification('Lives do Nexo PokeBot', { body: note.textContent }).onclick = () => { window.focus(); setSubtab('lives'); };

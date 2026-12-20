@@ -120,7 +120,8 @@
         if (!isVisible(el)) return false;
         if (el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
         const style = window.getComputedStyle(el);
-        return style.pointerEvents !== 'none' && parseFloat(style.opacity) >= 0.45;
+        const opacity = parseFloat(style.opacity);
+        return style.pointerEvents !== 'none' && (!Number.isFinite(opacity) || opacity >= 0.45);
     };
 
     const findClickableByText = (text, root = document, exact = false) => {

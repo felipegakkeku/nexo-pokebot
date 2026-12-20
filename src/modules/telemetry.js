@@ -147,22 +147,25 @@ export const parseCombatLogText = (txt) => {
 
 // --- Funções com ctx ---
 
-export const createSession = (ctx, hunt, pokemon, markerMeta = null) => ({
-    regionKey: hunt ? hunt.key : 'Centro / Fora',
-    targetName: hunt ? hunt.targetName : 'Nenhum',
-    targetLevel: hunt ? hunt.targetLevel : null,
-    markerMeta,
-    pokemonName: pokemon ? pokemon.name : 'Desconhecido',
-    pokemonLevel: pokemon ? pokemon.level : null,
-    pokemonTypes: pokemon ? pokemon.types : [],
-    startedAt: Date.now(),
-    startSnap: ctx.dom.readNativeSessionPanel(),
-    latestSnap: ctx.dom.readNativeSessionPanel(),
-    logKills: 0,
-    logXpPoke: 0,
-    logGold: 0,
-    minHpPercent: pokemon?.hpPercent ?? 100,
-});
+export const createSession = (ctx, hunt, pokemon, markerMeta = null) => {
+    const snap = ctx.dom.readNativeSessionPanel();
+    return {
+        regionKey: hunt ? hunt.key : 'Centro / Fora',
+        targetName: hunt ? hunt.targetName : 'Nenhum',
+        targetLevel: hunt ? hunt.targetLevel : null,
+        markerMeta,
+        pokemonName: pokemon ? pokemon.name : 'Desconhecido',
+        pokemonLevel: pokemon ? pokemon.level : null,
+        pokemonTypes: pokemon ? pokemon.types : [],
+        startedAt: Date.now(),
+        startSnap: snap,
+        latestSnap: snap,
+        logKills: 0,
+        logXpPoke: 0,
+        logGold: 0,
+        minHpPercent: pokemon?.hpPercent ?? 100,
+    };
+};
 
 export const handleCombatLogNode = ({ state }, node) => {
     if (!state.running || !state.session || node.nodeType !== ELEMENT_NODE) return;
@@ -253,7 +256,7 @@ export const updateFarmTelemetry = (ctx) => {
     if (snap) {
         const shiny = trackCounter(state.lastShiniesVistos, snap.shiniesVistos);
         if (shiny.delta > 0) {
-            state.stats.shiniesSpotted++;
+            state.stats.shiniesSpotted += shiny.delta;
             if (CONFIG.shinyGuard.soundAlert) playBeep(1180, 0.25);
             state.lastActionNote = '✨ Shiny apareceu na sessão!';
         }
@@ -265,7 +268,9 @@ export const updateFarmTelemetry = (ctx) => {
             state.stats.captures += caps.delta;
             if (shouldTopCatchHop(CONFIG.topCatchHop, state)) {
                 state.lastHopAt = Date.now();
-                setTimeout(() => {
+                if (state.topCatchHopTimer) clearTimeout(state.topCatchHopTimer);
+                state.topCatchHopTimer = setTimeout(() => {
+                    state.topCatchHopTimer = null;
                     if (state.running && !state.paused && !state.shinyAlertActive) void hopNextTopCatchArea(ctx, false).catch(() => {});
                 }, 1000);
             }
@@ -286,6 +291,10 @@ export const updateFarmTelemetry = (ctx) => {
 };
 
 const dispose = ({ state }) => {
+    if (state.topCatchHopTimer) {
+        clearTimeout(state.topCatchHopTimer);
+        state.topCatchHopTimer = null;
+    }
     if (state.logObserver) {
         state.logObserver.disconnect();
         state.logObserver = null;

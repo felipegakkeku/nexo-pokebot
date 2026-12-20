@@ -22,32 +22,31 @@ const claim = async (ctx, { force = false } = {}) => {
             if (!passBtn) return;
 
             passBtn.click();
-            const resgatarBtn = await dom.waitFor(() => dom.$(SEL.passResgatar), 3500);
-            if (!resgatarBtn) {
-                await dom.closeActiveModal();
-                return;
-            }
-            await sleep(randomDelay(220, 360));
+            try {
+                const resgatarBtn = await dom.waitFor(() => dom.$(SEL.passResgatar), 3500);
+                if (!resgatarBtn) return;
+                await sleep(randomDelay(220, 360));
 
-            if (!resgatarBtn.disabled && dom.isInteractable(resgatarBtn)) {
-                resgatarBtn.click();
-                state.stats.passClaims++;
-                state.lastActionNote = 'Passe Diário resgatado!';
-                await sleep(randomDelay(450, 700));
-            }
-
-            const updatedBtn = dom.$(SEL.passResgatar);
-            const nextTs = parseInt(updatedBtn?.querySelector(SEL.passRelogio)?.getAttribute('data-ps-relogio') || '0', 10);
-            if (nextTs > Date.now()) {
-                storage.set(keys.passNext, String(nextTs + 5000));
-                if (resgatarBtn.disabled) {
-                    state.lastActionNote = `Passe já resgatado (${updatedBtn.textContent.trim()})`;
+                if (!resgatarBtn.disabled && dom.isInteractable(resgatarBtn)) {
+                    resgatarBtn.click();
+                    state.stats.passClaims++;
+                    state.lastActionNote = 'Passe Diário resgatado!';
+                    await sleep(randomDelay(450, 700));
                 }
-            } else {
-                storage.set(keys.passNext, String(Date.now() + 3600000));
-            }
 
-            await dom.closeActiveModal();
+                const updatedBtn = dom.$(SEL.passResgatar);
+                const nextTs = parseInt(updatedBtn?.querySelector(SEL.passRelogio)?.getAttribute('data-ps-relogio') || '0', 10);
+                if (nextTs > Date.now()) {
+                    storage.set(keys.passNext, String(nextTs + 5000));
+                    if (resgatarBtn.disabled) {
+                        state.lastActionNote = `Passe já resgatado (${updatedBtn?.textContent?.trim() || ''})`;
+                    }
+                } else {
+                    storage.set(keys.passNext, String(Date.now() + 3600000));
+                }
+            } finally {
+                await dom.closeActiveModal();
+            }
         },
         { force }
     );

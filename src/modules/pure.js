@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Funções puras (sem DOM nem estado): fonte única, usada pelos módulos e, via PokeBotModules.pure, pelo código legado.
 export const normalizeText = (str) =>
-    (str || '')
+    String(str ?? '')
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
         .toLowerCase()
@@ -11,7 +11,7 @@ export const normalizeText = (str) =>
 export const cleanKey = (str) => normalizeText(str).replace(/[^a-z0-9]/g, '');
 
 export const parseNumber = (text) => {
-    const digits = (text || '').replace(/\D/g, '');
+    const digits = String(text ?? '').replace(/\D/g, '');
     if (!digits) return null;
     const n = parseInt(digits, 10);
     return Number.isNaN(n) ? null : n;
@@ -28,7 +28,7 @@ export const parseLevel = (text) => {
 };
 
 export const parseSignedNumber = (text) => {
-    const raw = (text || '').trim();
+    const raw = String(text ?? '').trim();
     const negative = raw.startsWith('-') || raw.startsWith('−');
     const n = parseNumber(raw);
     if (n === null) return null;

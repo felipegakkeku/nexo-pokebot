@@ -165,7 +165,7 @@ export const processCaidos = (ctx, container) => {
     if (state.throwPending) return;
 
     const inv = dom.getInventorySnapshot();
-    if (inv.totalBalls === 0) {
+    if (inv?.totalBalls === 0) {
         smartRestock(ctx, { force: false });
         return;
     }
@@ -180,9 +180,10 @@ export const processCaidos = (ctx, container) => {
               ]
             : normalButtons;
     const ordered = shinyButtons.length > 0 ? [...shinyButtons, ...orderedNormals] : orderedNormals;
+    const normalRetryMs = Number.isFinite(Number(CONFIG.caidos.retryAfterMs)) ? Number(CONFIG.caidos.retryAfterMs) : 4500;
     const nextBtn = ordered.find((btn) => {
         const lastTry = parseInt(btn.dataset?.pbTriedAt || '0', 10) || 0;
-        const retryMs = isShinyCaidoButton(btn) ? 1400 : CONFIG.caidos.retryAfterMs;
+        const retryMs = isShinyCaidoButton(btn) ? 1400 : normalRetryMs;
         return now - lastTry >= retryMs;
     });
 
@@ -213,7 +214,7 @@ export const processCaidos = (ctx, container) => {
                 : Boolean(state.modalLockOwner) && !softLock;
             if (blocked && !isShinyCaidoButton(nextBtn)) return;
 
-            if (dom.getInventorySnapshot().totalBalls === 0) {
+            if (dom.getInventorySnapshot()?.totalBalls === 0) {
                 smartRestock(ctx, { force: false });
                 return;
             }

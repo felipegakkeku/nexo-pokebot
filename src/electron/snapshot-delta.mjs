@@ -95,7 +95,7 @@ export function shipSnapshots(snapshots, have = {}, { cache } = {}) {
                 return value;
             }
             hashes[path] = hash;
-            if (known[path] === hash) {
+            if (Object.hasOwn(known, path) && known[path] === hash) {
                 shippedBytes += STUB_BYTES + path.length;
                 return { __same: 1 };
             }

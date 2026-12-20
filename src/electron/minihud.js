@@ -100,7 +100,7 @@
         const seq = ++tickSeq;
         // maxAgeMs reaproveita o snapshot que o Hub já montou neste intervalo em vez de forçar outro completo
         try { snaps = await window.pokeHub.getAllSnapshots({ maxAgeMs: 2000 }); } catch { return; }
-        if (seq !== tickSeq) return;
+        if (seq !== tickSeq || !snaps || typeof snaps !== 'object') return;
         const rows = [];
         let totalXp = 0;
         let totalGold = 0;
@@ -113,7 +113,7 @@
             if (!hasSession) continue;
             const [baseCls, label] = STATE[s.status] || STATE.disconnected;
             const warns = Array.isArray(s.modeWarnings) ? s.modeWarnings : [];
-            const hasDanger = warns.some((w) => w.severity === 'danger');
+            const hasDanger = warns.some((w) => w?.severity === 'danger');
             const cls = hasDanger ? 'err' : (warns.length > 0 && baseCls === 'ok' ? 'warn' : baseCls);
             const nick = s.trainer?.nick && s.trainer.nick !== '-' ? s.trainer.nick : (s.session?.nick || `Conta ${acc}`);
             const huntName = s.trainer?.huntName && s.trainer.huntName !== '-' ? s.trainer.huntName : '';
@@ -126,7 +126,8 @@
                 totalGold += m.netGoldPerHour;
             }
             const poke = s.activePokemon;
-            const hp = poke ? Math.max(0, Math.min(100, Number(poke.hpPercent || 0))) : 0;
+            const rawHp = Number(poke?.hpPercent);
+            const hp = poke && Number.isFinite(rawHp) ? Math.max(0, Math.min(100, rawHp)) : 0;
             const hpCls = hp > 50 ? 'ok' : hp > 20 ? 'mid' : 'low';
             const gold = m.netGoldPerHour;
             const dex = resolveDex(poke);
@@ -135,7 +136,7 @@
             const modeHint = inTower
                 ? `Torre A${Number(s.gameIntel?.tower?.floor || 1)}`
                 : (s.trainer?.noCentro ? 'No Centro' : '');
-            const warnTitles = warns.map((w) => w.title).filter(Boolean).join('\n');
+            const warnTitles = warns.map((w) => w?.title).filter(Boolean).join('\n');
             const tipParts = [
                 `Conta ${acc} · ${nick}: ${label}`,
                 modeHint,
@@ -154,7 +155,7 @@
             rows.push(`<li class="mh-row ${cls}${running ? '' : ' is-idle'}" data-acc="${acc}" data-acc-color="${esc(accColor)}" title="${esc(tipParts.join('\n'))}">
                 <button type="button" class="mh-focus-btn" data-mh-focus="${acc}" aria-label="Mostrar Conta ${acc} no Hub">
                     <span class="mh-num" data-acc-color="${esc(accColor)}">${acc}</span>
-                    ${poke && spUrl ? `<img class="mh-sprite" alt="" src="${spUrl}" data-sprite-dex="${dex}" data-sprite-shiny="${poke.shiny ? '1' : '0'}" />` : '<span class="mh-sprite"></span>'}
+                    ${poke && spUrl ? `<img class="mh-sprite" alt="" src="${esc(spUrl)}" data-sprite-dex="${dex}" data-sprite-shiny="${poke.shiny ? '1' : '0'}" />` : '<span class="mh-sprite"></span>'}
                     <span class="mh-main"><span class="mh-nick-row"><span class="mh-nick">${esc(nick)}</span>${warns.length > 0 ? `<span class="mh-warn${hasDanger ? ' danger' : ''}" title="${esc(warnTitles || 'Avisos da conta')}">!</span>` : ''}</span>
                       <span class="mh-hp"><i class="${hpCls}" style="width:${hp}%"></i></span></span>
                 </button>
@@ -240,12 +241,13 @@
     $('mhCompact')?.addEventListener('click', () => {
         applyCompactMode(!document.body.classList.contains('mh-compact'));
     });
-    $('mhOpen').addEventListener('click', () => void window.pokeHub.showMain());
-    $('mhClose').addEventListener('click', () => void window.pokeHub.closeMiniHud());
+    $('mhOpen').addEventListener('click', () => void window.pokeHub?.showMain?.());
+    $('mhClose').addEventListener('click', () => void window.pokeHub?.closeMiniHud?.());
     window.addEventListener('nexo:accent-change', () => void tick());
     window.addEventListener('storage', (ev) => {
         if (ev.key === 'nexo.gridState' || ev.key === 'nexo.gridLayout') void tick();
     });
     void tick();
-    setInterval(tick, 2000);
+    const tickTimer = setInterval(tick, 2000);
+    window.addEventListener('beforeunload', () => clearInterval(tickTimer));
 })();

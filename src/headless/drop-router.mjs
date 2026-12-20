@@ -240,12 +240,19 @@ export function frameForDecision(id, d, extra = {}) {
         if (d.pokemon && (d.pokemon.anunciado || d.pokemon.ehTeste || getSpecialBlockReasons(d.pokemon).length > 0)) return null;
     }
     const pokemonId = Array.isArray(id) ? Number(id[0]) : Number(id);
-    if (d.action === 'guardar') return { t: 'colecao.mover', pokemonId, para: 'colecao' };
-    if (d.action === 'vender') return { t: 'shop.sellPokemon', pokemonId };
+    if (d.action === 'guardar') {
+        if (!Number.isInteger(pokemonId) || pokemonId <= 0) return null;
+        return { t: 'colecao.mover', pokemonId, para: 'colecao' };
+    }
+    if (d.action === 'vender') {
+        if (!Number.isInteger(pokemonId) || pokemonId <= 0) return null;
+        return { t: 'shop.sellPokemon', pokemonId };
+    }
     if (d.action === 'sacrifice' || d.action === 'sacrificar') {
-        const ids = Array.isArray(d.pokemonIds)
-            ? d.pokemonIds.map(Number).filter(Number.isFinite)
-            : (Array.isArray(id) ? id.map(Number).filter(Number.isFinite) : [pokemonId]);
+        const rawIds = Array.isArray(d.pokemonIds)
+            ? d.pokemonIds
+            : (Array.isArray(id) ? id : [pokemonId]);
+        const ids = rawIds.map(Number).filter((x) => Number.isInteger(x) && x > 0);
         if (ids.length === 0) return null;
         return { t: 'sacrificio.sacrificar', pokemonIds: ids };
     }
@@ -260,6 +267,7 @@ export function frameForDecision(id, d, extra = {}) {
         return { t: 'oferenda.girar', pokemonIds: distinctIds.slice(0, 5) };
     }
     if (d.action === 'anunciar') {
+        if (!Number.isInteger(pokemonId) || pokemonId <= 0) return null;
         return {
             t: 'market.criar',
             tipo: 'pokemon',

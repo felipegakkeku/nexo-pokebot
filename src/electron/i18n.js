@@ -441,6 +441,7 @@
         'Pokédex & Top Catch': 'Pokédex & Top Catch',
         'Pokédex e Top Catch': 'Pokédex & Top Catch',
         'Sem dados': 'No data',
+        'Escolha uma opção da lista.': 'Choose an option from the list.',
         'Top Catch (semana)': 'Top Catch (weekly)',
         'conecte para sincronizar': 'connect to sync',
         'Ranking Top Catch': 'Top Catch Rank',
@@ -2418,7 +2419,7 @@
         if (!origDataI18n.has(el)) origDataI18n.set(el, el.textContent || '');
         const target = Object.hasOwn(EXACT_EN, key) ? EXACT_EN[key] : translateString(origDataI18n.get(el));
         if (el.textContent !== target) el.textContent = target;
-        touchedDataI18n.add(el);
+        if (el.isConnected) touchedDataI18n.add(el);
         return true;
     }
 
@@ -2445,7 +2446,7 @@
         }
         const target = translateString(origText.get(node));
         if (cur !== target) node.nodeValue = target;
-        touchedTexts.add(node);
+        if (node.isConnected) touchedTexts.add(node);
     }
 
     function applyElementAttrs(el) {
@@ -2476,7 +2477,7 @@
             }
             const next = translateString(map[attr]);
             if (cur !== next) el.setAttribute(attr, next);
-            touchedEls.add(el);
+            if (el.isConnected) touchedEls.add(el);
         }
     }
 
@@ -2502,6 +2503,12 @@
     let rafId = null;
     const pendingNodes = new Set();
 
+    function pruneDisconnectedTracked() {
+        for (const el of touchedDataI18n) if (!el.isConnected) touchedDataI18n.delete(el);
+        for (const node of touchedTexts) if (!node.isConnected) touchedTexts.delete(node);
+        for (const el of touchedEls) if (!el.isConnected) touchedEls.delete(el);
+    }
+
     function flushQueue() {
         queued = false;
         rafId = null;
@@ -2513,6 +2520,9 @@
         pendingNodes.clear();
         for (const n of batch) {
             if (n.isConnected) walkSubtree(n);
+        }
+        if (touchedTexts.size > 512 || touchedEls.size > 512 || touchedDataI18n.size > 128) {
+            pruneDisconnectedTracked();
         }
     }
 

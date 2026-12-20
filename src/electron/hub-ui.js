@@ -47,15 +47,29 @@
 
 
     // ===== utilitários =====
+    const _isNumericVal = (v) => v !== null && v !== undefined && v !== '' && typeof v !== 'boolean' && Number.isFinite(Number(v));
     const _fallbackMetrics = {
         fmtCompact(n) {
             const raw = Number(n);
             if (!Number.isFinite(raw) || raw === 0) return '0';
             const a = Math.abs(raw);
             if (a >= 1e12) return `${(raw / 1e12).toFixed(2).replace('.', ',')}T`;
-            if (a >= 1e9) return `${(raw / 1e9).toFixed(2).replace('.', ',')}B`;
-            if (a >= 1e6) return `${(raw / 1e6).toFixed(a >= 1e7 ? 1 : 2).replace('.', ',')}M`;
-            if (a >= 1e4) return `${Math.round(raw / 1e3)}k`;
+            if (a >= 1e9) {
+                const b = raw / 1e9;
+                if (Math.abs(Number(b.toFixed(2))) >= 1000) return `${(raw / 1e12).toFixed(2).replace('.', ',')}T`;
+                return `${b.toFixed(2).replace('.', ',')}B`;
+            }
+            if (a >= 1e6) {
+                const digits = a >= 1e7 ? 1 : 2;
+                const m = raw / 1e6;
+                if (Math.abs(Number(m.toFixed(digits))) >= 1000) return `${(raw / 1e9).toFixed(2).replace('.', ',')}B`;
+                return `${m.toFixed(digits).replace('.', ',')}M`;
+            }
+            if (a >= 1e4) {
+                const k = Math.round(raw / 1e3);
+                if (Math.abs(k) >= 1000) return `${(raw / 1e6).toFixed(2).replace('.', ',')}M`;
+                return `${k}k`;
+            }
             if (a >= 1e3) return `${(raw / 1e3).toFixed(1).replace('.', ',')}k`;
             const rounded = Math.round(raw);
             return rounded === 0 ? '0' : String(rounded);
@@ -70,21 +84,21 @@
         },
         normalizeAccountMetrics(st) {
             const src = st && typeof st === 'object' ? st : {};
-            const num = (v, fb) => { const x = Number(v); return Number.isFinite(x) ? x : fb; };
+            const num = (v, fb) => (_isNumericVal(v) ? Number(v) : fb);
             const xpPerHour = num(src.xpPerHour, 0);
-            const netGoldPerHour = src.netGoldPerHour != null && Number.isFinite(Number(src.netGoldPerHour))
+            const netGoldPerHour = _isNumericVal(src.netGoldPerHour)
                 ? Number(src.netGoldPerHour)
                 : num(src.goldPerHour, 0);
             const captures = Math.max(0, num(src.captures, 0));
             const kills = Math.max(0, num(src.kills, 0));
-            const capturePerKillPct = src.capturePerKillPct != null && Number.isFinite(Number(src.capturePerKillPct))
+            const capturePerKillPct = _isNumericVal(src.capturePerKillPct)
                 ? Number(src.capturePerKillPct)
                 : (kills > 0 ? (captures / kills) * 100 : 0);
             const shiniesCaptured = Math.max(0, num(src.shiniesCaptured, 0));
             const shiniesSeen = Math.max(shiniesCaptured, num(src.shiniesSeen, shiniesCaptured));
             const shiniesMissed = Math.max(0, shiniesSeen - shiniesCaptured);
             const killsPerMin = Math.max(0, num(src.killsPerMin, 0));
-            const secPerKill = src.secPerKill != null && Number.isFinite(Number(src.secPerKill))
+            const secPerKill = _isNumericVal(src.secPerKill)
                 ? Math.max(0, Number(src.secPerKill))
                 : (killsPerMin > 0 ? 60 / killsPerMin : 0);
             return { xpPerHour, netGoldPerHour, captures, kills, capturePerKillPct, shiniesCaptured, shiniesSeen, shiniesMissed, killsPerMin, secPerKill };
@@ -100,13 +114,19 @@
         return `<span class="sub-ico-wrap" title="Lucro líquido total na sessão"><span data-sum-sub="gold-sign">${sign}</span>${IC('coins', 'sub-ico')}<b data-sum-sub="gold-net">${fmtCompact(Math.abs(net))}</b></span>`;
     }
     function relTime(ts) {
-        const d = Math.max(0, Date.now() - Number(ts || 0));
+        const num = Number(ts);
+        if (!Number.isFinite(num) || num <= 0) return '–';
+        const d = Math.max(0, Date.now() - num);
         if (d < 45_000) return 'agora';
         if (d < 3_600_000) return `há ${Math.round(d / 60_000)} min`;
         if (d < 86_400_000) return `há ${Math.floor(d / 3_600_000)} h`;
         return `há ${Math.floor(d / 86_400_000)} d`;
     }
-    const clockOf = (ts) => new Date(Number(ts || 0)).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const clockOf = (ts) => {
+        const num = Number(ts);
+        if (!Number.isFinite(num) || num <= 0) return '–';
+        return new Date(num).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    };
     function nickOf(acc) {
         const s = snapshots[acc];
         if (s?.trainer?.nick && s.trainer.nick !== '-') return s.trainer.nick;
@@ -1417,13 +1437,21 @@
         const sale = card?.sold && text ? `<span class="toast-sale">${IC('coins')}<span>${escapeHtml(text)}</span></span>` : '';
         item.innerHTML = `${sprite}<span class="st-text"><b>${escapeHtml(headLabel)}</b><span>${body}</span>${sale}</span>${onClick && actionLabel ? `<button type="button" class="st-act">${escapeHtml(actionLabel)}</button>` : ''}`;
         const life = kind === 'shiny' ? 9000 : 6000;
-        const kill = () => { item.classList.add('out'); setTimeout(() => item.remove(), 220); };
+        let killed = false;
+        let autoTimer = null;
+        const kill = () => {
+            if (killed) return;
+            killed = true;
+            if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
+            item.classList.add('out');
+            setTimeout(() => item.remove(), 220);
+        };
         item.addEventListener('click', () => {
             if (typeof onClick === 'function') { try { onClick(); } catch { /* ignore */ } }
             kill();
         });
         stack.append(item);
-        setTimeout(kill, life);
+        autoTimer = setTimeout(kill, life);
     }
 
     // ===== registro de eventos (para "Enquanto você estava fora") =====
@@ -2041,11 +2069,11 @@
         const expanded = new Set([...list.querySelectorAll('details[open]')].map(el => el.dataset.operation));
         const english = document.documentElement.lang?.startsWith('en');
         const hl = (t) => {
-            const safe = escapeHtml(t);
-            if (!q) return evTextHtml(t, true);
-            const i = safe.toLowerCase().indexOf(escapeHtml(q));
-            if (i < 0) return safe;
-            return `${safe.slice(0, i)}<mark>${safe.slice(i, i + escapeHtml(q).length)}</mark>${safe.slice(i + escapeHtml(q).length)}`;
+            const raw = String(t ?? '');
+            if (!q) return evTextHtml(raw, true);
+            const i = raw.toLowerCase().indexOf(q);
+            if (i < 0) return escapeHtml(raw);
+            return `${escapeHtml(raw.slice(0, i))}<mark>${escapeHtml(raw.slice(i, i + q.length))}</mark>${escapeHtml(raw.slice(i + q.length))}`;
         };
         list.innerHTML = shown.length
             ? shown.map((r) => {
@@ -2117,7 +2145,7 @@
         if (!grip || !feed) return;
         grip.addEventListener('pointerdown', (ev) => {
             ev.preventDefault();
-            grip.setPointerCapture(ev.pointerId);
+            try { grip.setPointerCapture?.(ev.pointerId); } catch { /* ignore */ }
             const startY = ev.clientY;
             const startH = feed.getBoundingClientRect().height;
             const sign = dockShiniesTop ? 1 : -1;
@@ -2210,7 +2238,7 @@
         const g = dock.querySelector('.dock-gutter');
         g.addEventListener('pointerdown', (ev) => {
             ev.preventDefault();
-            g.setPointerCapture(ev.pointerId);
+            try { g.setPointerCapture?.(ev.pointerId); } catch { /* ignore */ }
             const startX = ev.clientX;
             const startW = dock.getBoundingClientRect().width;
             document.body.classList.add('is-resizing');
@@ -2349,20 +2377,22 @@
         gut.addEventListener('dblclick', () => { dockWeights = dockCols.map(() => 1); saveDock(); buildDock(); });
         gut.addEventListener('pointerdown', (ev) => {
             ev.preventDefault();
-            gut.setPointerCapture(ev.pointerId);
+            try { gut.setPointerCapture?.(ev.pointerId); } catch { /* ignore */ }
             const cols = [...gut.parentElement.querySelectorAll('.dock-col')];
             const a = cols[idx - 1];
             const b = cols[idx];
+            if (!a || !b) return;
             const wa = a.getBoundingClientRect().width;
             const wb = b.getBoundingClientRect().width;
+            if (wa <= 0 || wb <= 0) return;
             const ga = dockWeights[idx - 1];
             const gb = dockWeights[idx];
             const startX = ev.clientX;
             document.body.classList.add('is-resizing');
             const move = (e) => {
                 const dx = Math.max(-wa + 180, Math.min(wb - 180, e.clientX - startX));
-                dockWeights[idx - 1] = ga * ((wa + dx) / wa);
-                dockWeights[idx] = gb * ((wb - dx) / wb);
+                dockWeights[idx - 1] = Math.max(0.3, ga * ((wa + dx) / wa));
+                dockWeights[idx] = Math.max(0.3, gb * ((wb - dx) / wb));
                 a.style.flexGrow = String(dockWeights[idx - 1]);
                 b.style.flexGrow = String(dockWeights[idx]);
             };
@@ -2444,7 +2474,10 @@
             try { localStorage.setItem('nexo.gridLayout', JSON.stringify(gridState)); } catch { /* ignore */ }
         }
         if (Array.isArray(l.dockCols)) { dockCols = [...l.dockCols]; dockWeights = [...(l.dockWeights || [])]; sanitizeCols(); saveDock(); }
-        if (l.dockWidth) { dockWidth = l.dockWidth; LS.set('nexo.activityDockW', dockWidth); }
+        if (l.dockWidth != null && Number.isFinite(Number(l.dockWidth))) {
+            dockWidth = Math.round(Math.min(640, Math.max(260, Number(l.dockWidth))));
+            LS.set('nexo.activityDockW', dockWidth);
+        }
         if (l.hudPos) setHudPos(l.hudPos);
         if (l.cards) { cardState = l.cards; sanitizeCards(); saveCards(); }
         if (l.paneW != null) { paneW = Number(l.paneW) || 0; saveAccountLayout(); applyPaneWidth(); }
@@ -3166,8 +3199,11 @@
     }
 
     // ===== sobreposições (atalhos e resumo) =====
+    let overlayReturnFocus = null;
     function openOverlay(name, html) {
-        closeOverlay();
+        const prev = overlayReturnFocus || document.activeElement;
+        closeOverlay(false);
+        overlayReturnFocus = prev && prev !== document.body ? prev : null;
         const ov = document.createElement('div');
         ov.className = `overlay ov-${name}`;
         ov.id = 'hubOverlay';
@@ -3178,7 +3214,15 @@
         document.body.append(ov);
         ov.querySelector('.ov-card').focus();
     }
-    function closeOverlay() { $('hubOverlay')?.remove(); }
+    function closeOverlay(restoreFocus = true) {
+        const ov = $('hubOverlay');
+        if (!ov) return;
+        ov.remove();
+        if (restoreFocus && overlayReturnFocus?.isConnected) {
+            try { overlayReturnFocus.focus(); } catch { /* ignore */ }
+        }
+        overlayReturnFocus = null;
+    }
     const SHORTCUTS = [
         ['1 a 4', 'Escolher a conta'],
         ['S', 'Painel + Jogo'], ['G', 'Grade das 4 telas'], ['P', 'Só Painel em colunas'], ['C', 'Painéis das 4 contas'],
@@ -5270,7 +5314,7 @@
         });
         grip.addEventListener('pointerdown', (ev) => {
             ev.preventDefault();
-            grip.setPointerCapture(ev.pointerId);
+            try { grip.setPointerCapture?.(ev.pointerId); } catch { /* ignore */ }
             const startX = ev.clientX;
             const startW = pane.getBoundingClientRect().width;
             const dockRight = $('workspace')?.classList.contains('split-dock-right');
@@ -5299,6 +5343,7 @@
     function clearAccountSessionUi(acc) {
         const num = Number(acc);
         if (Array.isArray(hist[num])) hist[num].length = 0;
+        eventCache.delete(num);
         for (let i = eventLog.length - 1; i >= 0; i--) {
             if (Number(eventLog[i]?.account ?? eventLog[i]?.acc) === num) eventLog.splice(i, 1);
         }
@@ -5677,12 +5722,12 @@
         $('layoutName')?.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') saveNamed(); });
         $('layoutSelect')?.addEventListener('change', (ev) => {
             const layouts = LS.getObj(LAYOUTS_KEY);
-            if (layouts[ev.target.value]) applyLayout(layouts[ev.target.value]);
+            if (Object.hasOwn(layouts, ev.target.value)) applyLayout(layouts[ev.target.value]);
         });
         $('btnLayoutDelete')?.addEventListener('click', async () => {
             const sel = $('layoutSelect');
             const name = sel.value;
-            if (!name || !LS.getObj(LAYOUTS_KEY)[name]) return;
+            if (!name || !Object.hasOwn(LS.getObj(LAYOUTS_KEY), name)) return;
             const accepted = await nexoConfirm({
                 title: 'Excluir layout',
                 message: `Excluir o layout "${name}"? Isso não pode ser desfeito.`,
@@ -5789,7 +5834,7 @@
             if (applyBtn) {
                 const name = applyBtn.dataset.customPreset;
                 const custom = LS.getObj(PRESETS_KEY);
-                if (custom[name]) void applyFarmPreset(name, custom[name]);
+                if (Object.hasOwn(custom, name)) void applyFarmPreset(name, custom[name]);
                 return;
             }
             const delBtn = ev.target.closest('button[data-del-preset]');

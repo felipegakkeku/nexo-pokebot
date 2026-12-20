@@ -19,7 +19,11 @@ export const createScheduler = ({
     const add = ({ id, everyMs, run, priority = 0, enabled = () => true, runImmediately = false }) => {
         if (disposed) return false;
         if (tasks.has(id)) throw new Error(`tarefa duplicada: ${id}`);
-        tasks.set(id, { id, everyMs, run, priority, enabled, busy: false, nextAt: now() + (runImmediately ? 0 : everyMs) });
+        const period = Number(everyMs);
+        if (!Number.isFinite(period) || period <= 0) {
+            throw new RangeError(`everyMs inválido para tarefa "${id}": ${everyMs}`);
+        }
+        tasks.set(id, { id, everyMs: period, run, priority, enabled, busy: false, nextAt: now() + (runImmediately ? 0 : period) });
         return true;
     };
 
@@ -30,7 +34,11 @@ export const createScheduler = ({
         try {
             await task.run();
         } catch (err) {
-            onError(task.id, err);
+            try {
+                onError(task.id, err);
+            } catch {
+                // evita unhandled rejection se onError também falhar
+            }
         } finally {
             task.busy = false;
         }

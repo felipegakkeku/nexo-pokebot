@@ -42,8 +42,8 @@ const formatIntBR = (value) => {
 export const parseRmtPriceEl = (priceEl) => {
     if (!priceEl) return null;
     const isGems =
-        priceEl.classList.contains('orb') ||
-        Boolean(priceEl.querySelector(SEL_LOCAL.gemaImg));
+        Boolean(priceEl.classList?.contains?.('orb')) ||
+        Boolean(priceEl.querySelector?.(SEL_LOCAL.gemaImg));
     const value = parseNumber(priceEl.textContent);
     if (!value || value <= 0) return null;
     return { value, currency: isGems ? 'gemas' : 'coins' };
@@ -74,7 +74,8 @@ const scan = (ctx) => {
             if (!rule || typeof rule !== 'object') continue;
             if (!nameMatchesRule(normName, rule.nome)) continue;
             if (rule.moeda !== 'todas' && rule.moeda !== priceInfo.currency) continue;
-            if (priceInfo.value > rule.maxPreco) continue;
+            const maxPreco = Number(rule.maxPreco);
+            if (!Number.isFinite(maxPreco) || maxPreco <= 0 || priceInfo.value > maxPreco) continue;
 
             card.style.outline = '2px solid #22c55e';
             card.style.boxShadow = '0 0 12px rgba(34,197,94,0.55)';
@@ -93,7 +94,7 @@ const scan = (ctx) => {
             const buyKey = `buy_${hitKey}`;
             if (rule.autoComprar && !state.radarNotifiedKeys.has(buyKey)) {
                 const buyBtn = card.querySelector(SEL_LOCAL.cardComprar);
-                if (buyBtn && dom.isInteractable(buyBtn) && !buyBtn.classList.contains('cm-retido')) {
+                if (buyBtn && dom.isInteractable(buyBtn) && !buyBtn.classList?.contains?.('cm-retido')) {
                     state.radarNotifiedKeys.add(buyKey);
                     buyBtn.click();
                     state.lastActionNote = `Compra RMT: ${nameText}`;
@@ -119,7 +120,8 @@ const scan = (ctx) => {
                 if (!rule || typeof rule !== 'object') continue;
                 if (!nameMatchesRule(normName, rule.nome)) continue;
                 if (rule.moeda !== 'todas' && rule.moeda !== priceInfo.currency) continue;
-                if (priceInfo.value > rule.maxPreco) continue;
+                const maxPreco = Number(rule.maxPreco);
+                if (!Number.isFinite(maxPreco) || maxPreco <= 0 || priceInfo.value > maxPreco) continue;
 
                 row.style.outline = '2px solid #22c55e';
                 row.style.boxShadow = '0 0 12px rgba(34,197,94,0.55)';
@@ -146,7 +148,7 @@ const addAlert = ({ CONFIG, storage, hud }, { nome, maxPreco, moeda = 'coins', a
     CONFIG.radar.alerts.push({
         nome: cleanName,
         maxPreco: price,
-        moeda: normalizeText(moeda),
+        moeda: normalizeText(moeda) || 'coins',
         autoComprar: Boolean(autoComprar),
     });
     storage.persistPrefs();
