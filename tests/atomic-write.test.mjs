@@ -77,3 +77,28 @@ async function withDirAsync(fn) {
     const dir = mkdtempSync(join(tmpdir(), 'atomic-write-'));
     try { return await fn(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
 }
+
+test('config ilegivel com copia boa: recupera do .bak, restaura o principal e avisa', async () => {
+    const { setSecretKeyProvider } = await import('../src/headless/secret-store.mjs');
+    const { createHeadlessController } = await import('../src/headless/gui-server.mjs');
+    setSecretKeyProvider(() => Buffer.alloc(32, 7));
+    const session = (dir) => () => ({ nick: 'C', token: 't', provedor: 'google', dispositivo: 'd', prefs: {}, payload: { nick: 'C', exp: Date.now() + 3_600_000 }, source: 'mock', cachePath: join(dir, 's.json') });
+    await withDirAsync(async (dir) => {
+        const configPath = join(dir, 'headless-config.json');
+        writeFileSync(configPath, JSON.stringify({ economyMode: 'on' }));
+        const first = createHeadlessController({ cwd: dir, configPath, disableBrowserProfileSync: true, resolveSession: session(dir) });
+        await first.stop?.();
+        assert.equal(JSON.parse(readFileSync(`${configPath}.bak`, 'utf8')).economyMode, 'on', 'carga boa grava a copia');
+        writeFileSync(configPath, '{"economyMode": "on", "tru');
+        const second = createHeadlessController({ cwd: dir, configPath, disableBrowserProfileSync: true, resolveSession: session(dir) });
+        try {
+            assert.equal(second.getSnapshot({ lite: true }).config?.economyMode, 'on');
+            assert.equal(JSON.parse(readFileSync(configPath, 'utf8')).economyMode, 'on', 'principal restaurado');
+            assert.equal(readFileSync(`${configPath}.ilegivel`, 'utf8'), '{"economyMode": "on", "tru');
+            const logs = second.getSnapshot({ lite: true }).logs || [];
+            assert.ok(logs.some((l) => /recuperada da última cópia boa/.test(String(l.text))));
+        } finally {
+            await second.stop?.();
+        }
+    });
+});

@@ -1106,29 +1106,49 @@ function sealConfigSecrets(source) {
     return out;
 }
 
+// Le e decifra a config; lanca se o JSON estiver quebrado ou nao for objeto.
+function readConfigFile(path) {
+    const raw = readFileSync(path, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('config nao e objeto');
+    let hasPlainSecret = false;
+    for (const key of SECRET_CONFIG_KEYS) {
+        const value = parsed[key];
+        if (typeof value !== 'string' || !value) continue;
+        if (isEncrypted(value)) parsed[key] = decryptText(value, `config:${key}`) ?? '';
+        else hasPlainSecret = true;
+    }
+    return { raw, parsed, hasPlainSecret };
+}
+
 function loadSavedConfig(configPath, onUnreadable) {
     if (!configPath || !existsSync(configPath)) return {};
+    const goodCopy = `${configPath}.bak`;
     try {
-        const parsed = JSON.parse(readFileSync(configPath, 'utf8'));
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-        let hasPlainSecret = false;
-        for (const key of SECRET_CONFIG_KEYS) {
-            const value = parsed[key];
-            if (typeof value !== 'string' || !value) continue;
-            if (isEncrypted(value)) parsed[key] = decryptText(value, `config:${key}`) ?? '';
-            else hasPlainSecret = true;
-        }
+        const { raw, parsed, hasPlainSecret } = readConfigFile(configPath);
         // Arquivo antigo com token em texto puro: regrava criptografado na primeira leitura.
         if (hasPlainSecret && isSecretStoreAvailable()) {
             try { writeFileAtomic(configPath, JSON.stringify(sealConfigSecrets(parsed), null, 2) + '\n', 'utf8'); } catch { /* segue */ }
         }
+        // Ultima config que abriu bem: e dela que sai a recuperacao se o arquivo principal estragar.
+        if (!hasPlainSecret) {
+            try { writeFileAtomic(goodCopy, raw, { encoding: 'utf8', mode: 0o600 }); } catch { /* sem copia boa */ }
+        }
         return parsed;
     } catch {
-        // Config ilegivel: o proximo salvamento gravaria os padroes por cima e as configuracoes
-        // sumiriam sem rastro. Guarda uma copia ao lado para dar para recuperar a mao.
+        // Config ilegivel: guarda o arquivo estragado ao lado e tenta a ultima copia boa.
+        // Sem copia boa volta ao padrao, e o aviso no log conta o que aconteceu.
         const backup = `${configPath}.ilegivel`;
-        try { copyFileSync(configPath, backup); onUnreadable?.(backup); } catch { /* sem copia */ }
-        return {};
+        try { copyFileSync(configPath, backup); } catch { /* sem copia */ }
+        try {
+            const { raw, parsed } = readConfigFile(goodCopy);
+            try { writeFileAtomic(configPath, raw, { encoding: 'utf8', mode: 0o600 }); } catch { /* fica so em memoria */ }
+            onUnreadable?.(backup, true);
+            return parsed;
+        } catch {
+            onUnreadable?.(backup, false);
+            return {};
+        }
     }
 }
 
@@ -3150,8 +3170,8 @@ export function createHeadlessController(options = {}) {
         }
         return computeProfiles();
     };
-    let configUnreadableBackup = null;
-    const savedConfig = loadSavedConfig(configPath, (backup) => { configUnreadableBackup = backup; });
+    let configUnreadable = null;
+    const savedConfig = loadSavedConfig(configPath, (backup, recovered) => { configUnreadable = { backup, recovered }; });
     let config = buildConfig({}, savedConfig, options.initialConfig, options.isolatedAccount);
     const getExistingProfile = (profileSetting = config.browserProfile) => {
         if (installedBrowsers.length === 0) return null;
@@ -4924,8 +4944,10 @@ export function createHeadlessController(options = {}) {
             logs.splice(0, logs.length - MAX_LOGS);
         }
     };
-    if (configUnreadableBackup) {
-        pushLog('warn', `A configuração salva estava ilegível e voltou ao padrão. Cópia guardada em ${configUnreadableBackup}.`);
+    if (configUnreadable) {
+        pushLog('warn', configUnreadable.recovered
+            ? `A configuração salva estava ilegível e foi recuperada da última cópia boa. O arquivo estragado ficou em ${configUnreadable.backup}.`
+            : `A configuração salva estava ilegível e voltou ao padrão. Cópia guardada em ${configUnreadable.backup}.`);
     }
 
     const liveBridge = createLiveRewardsBridge({

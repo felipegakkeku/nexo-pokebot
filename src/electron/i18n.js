@@ -2162,6 +2162,7 @@
         [/^primeira às (.+)$/, 'first at $1'],
         [/^Erro interno registrado, clique para ver o crash\.log: ([\s\S]+)$/, 'Internal error logged, click to view crash.log: $1'],
         [/^A configuração salva estava ilegível e voltou ao padrão\. Cópia guardada em (.+)\.$/, 'The saved settings were unreadable and went back to defaults. Copy kept at $1.'],
+        [/^A configuração salva estava ilegível e foi recuperada da última cópia boa\. O arquivo estragado ficou em (.+)\.$/, 'The saved settings were unreadable and were restored from the last good copy. The broken file was kept at $1.'],
         [/^próxima em (.+)$/, 'next in $1'],
         [/^até 18h BRT \((.+)\)$/, 'until 18:00 BRT ($1)'],
         [/^Espécie #(\d+)$/, 'Species #$1'],
