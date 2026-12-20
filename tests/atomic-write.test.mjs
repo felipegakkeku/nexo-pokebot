@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { writeFileAtomic } from '../src/headless/atomic-write.mjs';
+import { sweepStaleTemps, writeFileAtomic } from '../src/headless/atomic-write.mjs';
 
 const withDir = (fn) => {
     const dir = mkdtempSync(join(tmpdir(), 'atomic-write-'));
@@ -101,4 +101,25 @@ test('config ilegivel com copia boa: recupera do .bak, restaura o principal e av
             await second.stop?.();
         }
     });
+});
+
+test('writeFileAtomic: apaga temporario orfao de outro pid e preserva o resto', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'aw-sweep-'));
+    try {
+        const target = join(dir, 'estado.json');
+        writeFileSync(`${target}.999999.tmp`, 'lixo');
+        writeFileSync(`${target}.bak`, 'copia');
+        writeFileSync(join(dir, 'outro.json.123.tmp'), 'de outro alvo');
+        writeFileSync(`${target}.abc.tmp`, 'nao e pid');
+        writeFileAtomic(target, '{"ok":1}');
+        assert.equal(existsSync(`${target}.999999.tmp`), false, 'orfao removido');
+        assert.equal(readFileSync(target, 'utf8'), '{"ok":1}');
+        for (const keep of [`${target}.bak`, join(dir, 'outro.json.123.tmp'), `${target}.abc.tmp`]) assert.ok(existsSync(keep), keep);
+        writeFileSync(`${target}.888888.tmp`, 'lixo novo');
+        writeFileAtomic(target, '{"ok":2}');
+        assert.ok(existsSync(`${target}.888888.tmp`), 'varre so na primeira gravacao do alvo');
+        assert.equal(sweepStaleTemps(target), 1);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
 });
