@@ -65,6 +65,7 @@ test('config ilegivel: motor sobe com padrao, guarda copia .ilegivel e avisa no 
         });
         try {
             assert.equal(readFileSync(`${configPath}.ilegivel`, 'utf8'), '{"autoCapture": true, "trunc');
+            assert.ok((controller.getSnapshot({ lite: true }).modeWarnings || []).some((w) => w.code === 'config-reset'), 'aviso no sino');
             const logs = controller.getSnapshot({ lite: true }).logs || [];
             assert.ok(logs.some((l) => /ilegível e voltou ao padrão/.test(String(l.text))), 'aviso no log');
         } finally {
@@ -93,6 +94,7 @@ test('config ilegivel com copia boa: recupera do .bak, restaura o principal e av
         const second = createHeadlessController({ cwd: dir, configPath, disableBrowserProfileSync: true, resolveSession: session(dir) });
         try {
             assert.equal(second.getSnapshot({ lite: true }).config?.economyMode, 'on');
+            assert.ok((second.getSnapshot({ lite: true }).modeWarnings || []).some((w) => w.code === 'config-recovered'), 'aviso no sino');
             assert.equal(JSON.parse(readFileSync(configPath, 'utf8')).economyMode, 'on', 'principal restaurado');
             assert.equal(readFileSync(`${configPath}.ilegivel`, 'utf8'), '{"economyMode": "on", "tru');
             const logs = second.getSnapshot({ lite: true }).logs || [];

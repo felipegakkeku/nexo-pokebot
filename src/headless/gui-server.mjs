@@ -1121,6 +1121,8 @@ function readConfigFile(path) {
     return { raw, parsed, hasPlainSecret };
 }
 
+const CONFIG_UNREADABLE_WARN_MS = 30 * 60_000;
+
 function loadSavedConfig(configPath, onUnreadable) {
     if (!configPath || !existsSync(configPath)) return {};
     const goodCopy = `${configPath}.bak`;
@@ -3171,7 +3173,7 @@ export function createHeadlessController(options = {}) {
         return computeProfiles();
     };
     let configUnreadable = null;
-    const savedConfig = loadSavedConfig(configPath, (backup, recovered) => { configUnreadable = { backup, recovered }; });
+    const savedConfig = loadSavedConfig(configPath, (backup, recovered) => { configUnreadable = { backup, recovered, at: Date.now() }; });
     let config = buildConfig({}, savedConfig, options.initialConfig, options.isolatedAccount);
     const getExistingProfile = (profileSetting = config.browserProfile) => {
         if (installedBrowsers.length === 0) return null;
@@ -9558,6 +9560,12 @@ export function createHeadlessController(options = {}) {
             ? (offeringQueued < 5 ? `Oferenda aguardando ${offeringQueued}/5 Pokémon na fila.` : 'Lote de Oferenda aguardando envio.') : '';
         const sessionWarning = buildSessionWarning();
         if (sessionWarning) modeWarnings.unshift(sessionWarning);
+        // Config ilegivel no boot: aviso no sino por 30 min (o log da conta guarda o caminho de vez).
+        if (configUnreadable && Date.now() - configUnreadable.at < CONFIG_UNREADABLE_WARN_MS) {
+            modeWarnings.push(configUnreadable.recovered
+                ? { code: 'config-recovered', severity: 'warn', title: 'Configuração recuperada da cópia boa', detail: 'O arquivo de configuração estava ilegível e foi restaurado da última cópia boa. Confira se as opções da conta estão como você deixou.' }
+                : { code: 'config-reset', severity: 'danger', title: 'Configuração voltou ao padrão', detail: 'O arquivo de configuração estava ilegível e não havia cópia boa. Revise as opções da conta; o arquivo estragado ficou guardado com o final .ilegivel.' });
+        }
 
         const serverNowSnap = now + serverClockOffsetMs;
         const weeklySetSnap = getEffectiveWeeklyCaughtSet();

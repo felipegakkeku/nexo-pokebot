@@ -1614,6 +1614,10 @@
         'Avisos de modo e configuração': 'Mode & settings notices',
         'Conta com erro': 'Account error',
         'Conta pausada': 'Account paused',
+        'Configuração recuperada da cópia boa': 'Settings restored from the good copy',
+        'Configuração voltou ao padrão': 'Settings went back to defaults',
+        'O arquivo de configuração estava ilegível e foi restaurado da última cópia boa. Confira se as opções da conta estão como você deixou.': 'The settings file was unreadable and was restored from the last good copy. Check that the account options are as you left them.',
+        'O arquivo de configuração estava ilegível e não havia cópia boa. Revise as opções da conta; o arquivo estragado ficou guardado com o final .ilegivel.': 'The settings file was unreadable and there was no good copy. Review the account options; the broken file was kept with the .ilegivel ending.',
         'Recuperar sessões': 'Recover sessions',
         'Abre o assistente que importa as contas do PokeIdleMulti, IdleDeck ou PokeGrid. O Nexo fecha durante a importação.': 'Opens the wizard to import accounts from PokeIdleMulti, IdleDeck or PokeGrid. Nexo closes during import.',
         'Restaurar modo completo': 'Restore full mode',
@@ -2344,6 +2348,12 @@
         const collapsed = seg.replace(/\s+/g, ' ').trim();
         if (!collapsed) return seg;
         if (Object.hasOwn(EXACT_EN, collapsed)) return EXACT_EN[collapsed];
+        // Avisos do sino: "Conta N · nick. <detalhe>". O split por ' · ' deixaria o detalhe colado no nick.
+        const accLead = collapsed.match(/^(Conta \d+ · [^·]+?)\. (.+)$/);
+        if (accLead) {
+            const rest = translateAtom(accLead[2]);
+            if (rest !== accLead[2]) return `${translateLine(accLead[1])}. ${rest}`;
+        }
         if (collapsed.includes(' · ')) {
             const parts = collapsed.split(' · ');
             const mapped = parts.map((p) => translateAtom(p.trim()));
