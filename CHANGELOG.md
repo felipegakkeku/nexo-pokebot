@@ -4,6 +4,14 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.51
+
+- Notificações mais claras: shiny sem nome agora exibe **Shiny visto não capturado** (sem "Pokémon desconhecido" ou "?"), padronização `· Conta X` no sino/alertas, `Drop raro` no filtro do sino e remoção de placeholder `(Nv ?)`.
+- Novo card **Lives assistidas agora** na aba Lives mostrando em tempo real quantas lives estão ativas por conta (`C1..C4`, Twitch + Kick + player de sequência).
+- Organização sem esconder recursos: blocos de Sniper, Regras de anúncio de Drops e IVs da Auto-Coleção (além das subseções anteriores de `/hunt`, Captura, Lives, Treinador e Conexões) agora ficam sempre visíveis em subseções claras.
+- Explicações e tooltips mais robustos: dicas próprias para iniciantes (marcos Nv 100/150/300, tipagem do dia e regra de ~3s fora de combate), tooltips com posicionamento inteligente e tradução EN completa, novas dicas para Torre Eterna, Boss, Safari, Treinador e Drops, e eliminação de textos contraditórios/duplicados.
+- CI & Eco RAM: novo workflow `.github/workflows/ci.yml` em push/PR, `actions/cache@v4` pinado por SHA, `NEXO_ECO=1` propagado no Hub Eco, `hunt-guide-worker` encerrando em 30s ocioso no Eco, tetos/TTL em coleções de `gui-server.mjs` (incluindo limpeza em `Network.webSocketClosed`), `--max-old-space-size=192` no `.bat` Eco e testes de regressão em `tests/eco-and-sync-guards.test.mjs`.
+
 ## 1.0.50
 
 - Correções da auditoria completa (HIGH e MEDIUM) em Electron, Mobile/Android/Segurança, Treinador/Drops/Economia/PvP e Core Headless/CLI.

@@ -1464,7 +1464,7 @@
         friendShiny: { label: 'Shiny de amigo', sev: 'shiny', icon: 'star' },
         capture: { label: 'Capturas', sev: 'info', icon: 'pokeball' },
         collectionCatch: { label: 'Coleção', sev: 'reward', icon: 'star' },
-        rareDrop: { label: 'Drop', sev: 'reward', icon: 'gift' },
+        rareDrop: { label: 'Drop raro', sev: 'reward', icon: 'gift' },
         error: { label: 'Erro na conta', sev: 'danger', icon: 'x' },
         chest: { label: 'Caixinha +50', sev: 'reward', icon: 'gift' },
         vote: { label: 'Voto diário', sev: 'reward', icon: 'thumbs' },
@@ -1617,7 +1617,7 @@
                 if (now - Number(m.ts || 0) > 30 * 60_000) continue;
                 items.push({
                     key: `miss:${acc}:${m.id}:${m.ts}`, sev: 'shiny', icon: 'sparkles', acc, ts: m.ts,
-                    title: `Shiny escapou: ${m.name || '?'}`, text: `${who}${m.level ? `, Nv ${m.level}` : ''}${m.hunt ? `, hunt ${m.hunt}` : ''}${MISS_BALL_LABELS[m.ballId] ? `, escapou da ${MISS_BALL_LABELS[m.ballId]}` : ''}. ${relTime(m.ts)}.`,
+                    title: m.name ? `Shiny escapou: ${m.name}` : 'Shiny visto não capturado', text: `${who}${m.level ? `, Nv ${m.level}` : ''}${m.hunt ? `, hunt ${m.hunt}` : ''}${MISS_BALL_LABELS[m.ballId] ? `, escapou da ${MISS_BALL_LABELS[m.ballId]}` : ''}. ${relTime(m.ts)}.`,
                     actions: [['Ver registro', () => goAccount(acc, 'activity')]],
                 });
             }
@@ -2931,20 +2931,20 @@
         cEconomy: 'Corta o feed de campo no servidor no modo Headless. Economiza banda, mas o bot passa a achar os caídos pelos eventos de batalha e pode perder alguns. No jogo embutido, prefira o Modo Economia visual do jogo.',
         cEconomyPingOnly: 'Com a economia ligada, só mantém a conexão viva e as lives. Pausa captura, restock, passe, prey e /hunt.',
         cStandby: 'Quando o servidor devolve o erro 4001 (sessão em outro lugar), espera em vez de reconectar sem parar.',
-        cBall: 'Bola de todo arremesso. Como o shiny é sorteado no próprio arremesso, é esta bola que tenta segurar o shiny: bola melhor segura mais shinies e custa mais. "auto" escolhe pelo gold que você tem.',
+        cBall: 'Bola de todo arremesso. Como o shiny é sorteado no próprio arremesso, é esta bola que tenta segurar o shiny: bola melhor segura mais shinies e custa mais. "Automática" escolhe pelo gold que você tem.',
         cTargetBalls: 'Quantas bolas manter na mochila. O restock completa até esse número.',
         cTargetPotions: 'Quantas poções manter. 0 desliga a compra de poções.',
         cMinBalls: 'Quando as bolas caírem abaixo deste número, o bot compra até o alvo. Vazio usa 35% do alvo.',
         cMinPotions: 'Quando as poções caírem abaixo deste número, o bot compra até o alvo. Vazio usa 35% do alvo.',
         cMinRevives: 'Quando os revives caírem abaixo deste número, o bot compra até o alvo. Vazio usa 35% do alvo.',
-        cRestockPotion: 'Qual poção comprar no restock. "Mais econômica" calcula o gold por HP que cada poção cura de verdade no Pokémon ativo e compra e usa a que rende mais: em Pokémon de muito HP a Small vira uma por segundo e sai mais cara que uma Hyper ou Ultimate. Automático usa a primeira marcada no Auto-Heal.',
+        cRestockPotion: 'Qual poção comprar no restock. "Mais econômica (calcula gold/HP no Pokémon ativo; usa Golden acima de 3 mil HP)" calcula o gold por HP que cada poção cura de verdade no Pokémon ativo e compra e usa a que rende mais: em Pokémon de muito HP a Small vira uma por segundo e sai mais cara que uma Hyper ou Ultimate. Automático usa a primeira marcada no Auto-Heal.',
         cReserve: 'O restock nunca deixa o gold abaixo deste valor.',
         cTargetRevives: 'Quantos revives manter. 0 desliga a compra.',
-        cBallEconomy: 'Escolhe Poké/Great/Super Ball para poupar ouro em Pokémon comuns; desligue para arremessar sempre a bola máxima e maximizar shinies.',
+        cBallEconomy: 'Escolhe Poké/Great/Super Ball para poupar ouro em Pokémon comuns; desligue para arremessar sempre Ultra Ball e maximizar shinies.',
         cGuideMetric: 'O que o /hunt deve priorizar ao recomendar hunt. "Otimizado" junta o melhor XP/h com a maior captura/h (média das duas, de 0 a 100).',
         colFocusSelect: 'Define qual trajeto do /hunt priorizar ao escolher o próximo mapa da Pokédex ou Top Catch (XP/h, Ouro/h, Shiny/h, Otimizado: XP + captura, ou menor nível).',
         cAutoCraftShinyEgg: 'Fabrica automaticamente um Ovo Shiny sempre que juntar 10 fragmentos.',
-        cAutoSacrificeRedeem: 'Resgata automaticamente a barra de Sacrifício ao atingir >= 50 pontos (sem boost ativo).',
+        cAutoSacrificeRedeem: 'Resgata automaticamente a barra de Sacrifício ao atingir o mínimo escolhido abaixo (sem boost ativo).',
         cAutoOptimizeGear: 'Equipa automaticamente a melhor Bicicleta e otimiza o uso das Casas.',
         cAutoExtendListings: 'Pede um dia extra quando faltam menos de seis horas e o saldo cobre a diária acima da reserva.',
         cAutoRaidEnroll: 'Inscreve a conta na janela da edição informada pelo jogo se houver Boss Token.',
@@ -2952,15 +2952,33 @@
         cAutoShowdownEnroll: 'Inscreve automaticamente a conta no Showdown semanal (quarta 20h).',
         cAutoMisticoEnter: 'Entra automaticamente no Místico quando estiver disponível.',
         cAutoBossEnabled: 'Na rotação diária das 18h BRT, ativa o Auto-Boss na maior região desbloqueada com o prêmio escolhido (Fragmento Mega, TM ou Tickets).',
+        cAutoBossPrize: 'Define a recompensa escolhida ao ativar o Auto-Boss na rotação diária das 18h BRT.',
         cAutoSafariSmart: 'Ajusta o lote de Safari à duração dos bônus Shiny e respeita a reserva de tickets.',
+        cAutoSafariRequireAllBuffs: 'Só inicia o Safari quando os três buffs ativos estiverem ligados ao mesmo tempo.',
+        cAutoSafariReserveTickets: 'Quantidade mínima de Safari Tickets mantida na conta (0 = sem reserva).',
+        cAutoTowerEnabled: 'Entra na Torre Eterna automaticamente 1x por dia após a virada das 18h BRT, respeitando o custo em Boss Tokens e a reserva configurada.',
+        cAutoTowerTarget: 'Andar alvo da Torre Eterna. Cada 10 andares custa 1 Boss Token (até 10 tokens na Torre inteira).',
+        cAutoTowerTeamSwap: 'Reordena a equipe automaticamente na Torre considerando HP restante e vantagem de tipo.',
+        cAutoTowerAvoidNearReset: 'Evita iniciar uma nova entrada quando faltam menos de 30 minutos para a virada das 18h BRT.',
+        cAutoTowerReserveTokens: 'Boss Tokens mínimos preservados para Raid antes de entrar na Torre (0 = sem reserva).',
+        cAutoTowerChoice: 'Escolhe automaticamente as recompensas e melhorias durante a subida da Torre Eterna.',
         cLiveTargetHours: 'Quantas horas guardar de cada buff das lives.',
         cLiveTier: 'Qual pacote de recompensa comprar com os pontos das lives.',
         cTrainerEnabled: 'Equipa Exp. Share, preenche Casas disponíveis, rotaciona reservas da Equipe (5% XP) e evolui automaticamente conforme suas opções.',
         cTrainerUseTeamSlots: 'Usa as 4 vagas reservas da equipe (5 no total, sem mexer no ativo) para dividir XP em 5% por abate. Não remove quem bateu a meta se não houver substituto melhor; mantém os mais fortes upando.',
         cTrainerTeamPullCollection: 'Prioriza Pokémon com nota >= 3,5 e travados na Coleção (nunca puxa do Depósito) para upar na equipe.',
+        cTrainerTeamTarget: 'Nível alvo usado ao puxar Pokémon da Coleção para as vagas reservas da equipe.',
+        cTrainerAutoTarget: 'Nível alvo aplicado à fila automática quando "Treinar tudo da Coleção" está ligado.',
         cTrainerAutoEvolve: 'Evolui automaticamente Pokémon em treino na fila ou Coleção apenas em evoluções lineares seguras (nunca evolui shinies).',
         cAdvisorEnabled: 'Junta as vendas do histórico global do mercado numa base local (compartilhada entre as contas) e compara com depot, sacrifício e evolução. Só sugere: nada é vendido sozinho.',
         cDropRoute: 'Decide o destino dos drops que caírem após ligar, considerando evolução final sem mega até o nível 2.500. Nunca mexe em equipe, coleção, casa, Exp. Share, fila do Treinador ou inicial.',
+        cDropKeepNota: 'Guarda o Pokémon quando a nota da evolução normal atingir este valor.',
+        cDropKeepMult: 'Quantas vezes o valor atual a forma final precisa vender (descontando pedras) para guardar o drop. 0 desliga.',
+        cDropPricePct: 'Percentual sobre a média de venda do mercado usado para calcular o preço do anúncio.',
+        cDropListDays: 'Duração em dias de cada anúncio criado no mercado.',
+        cDropMinProfit: 'Lucro mínimo percentual acima do valor de venda no depot para valer anunciar no mercado.',
+        cDropConfidence: 'Confiança mínima exigida na amostra de vendas do mercado para anunciar automaticamente.',
+        cDropMaxHour: 'Limite de anúncios criados por hora (0 desliga o limite).',
         acAutoVendaDepot: 'Com Auto-Venda ligada, capturas que não atendem às regras da Auto-Coleção podem ser vendidas automaticamente ao entrar no Depot.',
     };
     const GROUP_TIPS = [
@@ -4822,7 +4840,7 @@
         prey: 'Prey e Auto-Coleção', utilities: 'Sacrifício, Refino e Utilidades',
         trainer: 'Treinador (Exp. Share e Casas)', sniper: 'Sniper do Mercado', auction: 'Leilão dos Banidos',
         advisor: 'Consultor de Economia',
-        alerts: 'Alertas', conn: 'Contas vinculadas', liveStats: 'Recompensas da conta',
+        alerts: 'Alertas', conn: 'Contas vinculadas', liveWatching: 'Lives assistidas agora', liveStats: 'Recompensas da conta',
         channels: 'Canais e chat', activityLog: 'Registro de eventos', shinyFeed: 'Shinies do servidor',
     };
     const legacyCards = LS.get('nexo.cards', null);
@@ -4844,7 +4862,7 @@
     }
     const DEFAULT_ORDER = {};
     // Cards com versão resumida: o CSS esconde o que é detalhe em .card.is-resumo.
-    const RESUMO_CARDS = new Set(['poke', 'buffs', 'collection', 'perf', 'events', 'drops', 'inv', 'presets', 'huntControl', 'hunt', 'capture', 'buy', 'daily', 'autoEvents', 'team', 'econ', 'lives', 'prey', 'utilities', 'trainer', 'auction', 'sniper', 'advisor', 'alerts', 'conn', 'liveStats', 'channels', 'activityLog', 'shinyFeed']);
+    const RESUMO_CARDS = new Set(['poke', 'buffs', 'collection', 'perf', 'events', 'drops', 'inv', 'presets', 'huntControl', 'hunt', 'capture', 'buy', 'daily', 'autoEvents', 'team', 'econ', 'lives', 'prey', 'utilities', 'trainer', 'auction', 'sniper', 'advisor', 'alerts', 'conn', 'liveWatching', 'liveStats', 'channels', 'activityLog', 'shinyFeed']);
     const dockCardAnchors = new Map();
     const cardAtAnchor = new Map();
     function panelCards(panel) {

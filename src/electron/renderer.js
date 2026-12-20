@@ -4580,7 +4580,62 @@ function liveSessionExpired(lv, platform) {
     return Object.values(lv[platform] || {}).some((entry) => /sessão.*(?:inválida|expirada|não reconhecida)|\b(?:401|403)\b/i.test(entry?.error || ''));
 }
 
+function renderLiveWatchingSummary() {
+    const grid = $('liveWatchingGrid');
+    const totalEl = $('liveWatchingTotal');
+    if (!grid) return;
+    let totalWatching = 0;
+    const frag = document.createDocumentFragment();
+    for (let acc = 1; acc <= 4; acc += 1) {
+        const snap = snapshots[acc];
+        const lv = snap?.lives || {};
+        const channels = Array.isArray(lv.channels) ? lv.channels : [];
+        const twLive = channels.filter((c) => c?.platform === 'twitch' && c?.live).length;
+        const kkLive = channels.filter((c) => c?.platform === 'kick' && c?.live).length;
+        const twPlayer = channels.filter((c) => c?.platform === 'twitch' && c?.watch?.watching).length;
+        const liveCount = lv.enabled === false ? 0 : (twLive + kkLive);
+        totalWatching += liveCount;
+
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = `live-watch-acc${liveCount > 0 ? ' is-active' : ''}${acc === activeAccount ? ' is-focused' : ''}`;
+        row.addEventListener('click', () => selectAccount(acc));
+
+        const head = document.createElement('div');
+        head.className = 'live-watch-acc-head';
+        const name = document.createElement('span');
+        name.textContent = `C${acc} · ${accountNick(acc)}`;
+        const count = document.createElement('strong');
+        count.textContent = String(liveCount);
+        head.append(name, count);
+
+        const sub = document.createElement('div');
+        sub.className = 'live-watch-acc-sub';
+        if (liveCount > 0) {
+            const parts = [];
+            if (twLive > 0) parts.push(`Twitch ${twLive}`);
+            if (kkLive > 0) parts.push(`Kick ${kkLive}`);
+            if (twPlayer > 0) parts.push(`player ${twPlayer}`);
+            sub.textContent = `${parts.join(' · ')} ao vivo`;
+        } else if (lv.enabled === false) {
+            sub.textContent = 'Coleta desligada';
+        } else if (channels.length > 0) {
+            sub.textContent = `${channels.length} ${channels.length === 1 ? 'canal' : 'canais'} na fila`;
+        } else {
+            sub.textContent = 'Nenhuma live agora';
+        }
+
+        row.append(head, sub);
+        frag.append(row);
+    }
+    grid.replaceChildren(frag);
+    if (totalEl) {
+        totalEl.textContent = `${totalWatching} ${totalWatching === 1 ? 'live' : 'lives'} no total`;
+    }
+}
+
 function renderLives(lv) {
+    renderLiveWatchingSummary();
     const acc = activeAccount;
     const snap = snapshots[acc];
     setText($('liveAccount'), `#${acc} · ${accountNick(acc)}`);

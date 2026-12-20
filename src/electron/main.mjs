@@ -2692,7 +2692,7 @@ function alertTick() {
         const nick = accountNickOf(snap, acc);
         for (const { title, text, section } of monitorFarmAlerts(acc, snap, nowMs)) {
             const body = `${title} · ${text}`;
-            fireAlert('accWarn', acc, `#${acc} · ${nick}`, body, { farmAlert: { section } });
+            fireAlert('accWarn', acc, `Conta ${acc} · ${nick}`, body, { farmAlert: { section } });
         }
         const missed = Array.isArray(snap.missedShinies) ? snap.missedShinies : [];
         const own = Array.isArray(snap.ownShinies) ? snap.ownShinies : [];
@@ -2744,7 +2744,8 @@ function alertTick() {
         if (freshMiss.length) {
             base.missTs = Math.max(...freshMiss.map((e) => Number(e.ts)));
             const m = freshMiss[0];
-            fireAlert('shinyMiss', acc, `Shiny escapou · Conta ${acc}`, `${nick} viu ${m.name || 'um shiny'}${m.level ? ` (Nv ${m.level})` : ''} e não capturou.`, { name: m.name || '', count: freshMiss.length });
+            const missTitle = m.name ? `Shiny escapou · Conta ${acc}` : `Shiny visto não capturado · Conta ${acc}`;
+            fireAlert('shinyMiss', acc, missTitle, `${nick} viu ${m.name || 'um shiny'}${m.level ? ` (Nv ${m.level})` : ''} e não capturou.`, { name: m.name || '', count: freshMiss.length });
         }
         const freshOwn = own.filter((e) => Number(e?.ts) > base.ownTs);
         if (freshOwn.length) {
@@ -2760,7 +2761,7 @@ function alertTick() {
             const nonShinyCol = freshCol.filter((e) => !e.shiny);
             for (const c of nonShinyCol.slice().reverse()) {
                 const rollStr = Array.isArray(c.rollParts) && c.rollParts.length ? ` · ${c.rollParts.join(' · ')}` : '';
-                fireAlert('collectionCatch', acc, `Coleção · Conta ${acc}`, `${nick} pegou ${c.name || 'um Pokémon'} (Nv ${c.level ?? '?'}) para a Coleção${rollStr}.`, { name: c.name || '', count: 1 });
+                fireAlert('collectionCatch', acc, `Coleção · Conta ${acc}`, `${nick} pegou ${c.name || 'um Pokémon'}${c.level != null ? ` (Nv ${c.level})` : ''} para a Coleção${rollStr}.`, { name: c.name || '', count: 1 });
             }
         }
         const freshRare = rareList.filter((d) => dropKeyOf(d) > base.lastRareKey);
@@ -2795,13 +2796,13 @@ function alertTick() {
             const alvo = cap?.depot?.cap === null || Number(cap?.colecao?.pct || 0) > Number(cap?.depot?.pct || 0)
                 ? `Coleção (${colCount}/3000)` : `Depósito (${depCount}/3000)`;
             emitBell('depotCapDanger', acc, `${nick}: ${alvo} em ${Math.round(maxCapPct)}%. Venda, sacrifique ou limpe excedentes.`);
-            notifyWindows('depotCapDanger', acc, `Capacidade crítica: Conta ${acc}`, `${nick}: ${alvo} em ${Math.round(maxCapPct)}%. Venda, sacrifique ou limpe excedentes.`);
+            notifyWindows('depotCapDanger', acc, `Capacidade crítica · Conta ${acc}`, `${nick}: ${alvo} em ${Math.round(maxCapPct)}%. Venda, sacrifique ou limpe excedentes.`);
         }
         base.capBand = capBand;
 
         if ((pityGarantido && !base.pityGarantido) || pityNoticeTs > base.pityNoticeTs || freshPityLog) {
             emitBell('pityShiny', acc, `${nick}: garantia de Lure ativada (50/50 bolas)!`);
-            notifyWindows('pityShiny', acc, `Pity Shiny garantido: Conta ${acc}`, `${nick}: garantia de Lure ativada (50/50 bolas)!`);
+            notifyWindows('pityShiny', acc, `Pity Shiny garantido · Conta ${acc}`, `${nick}: garantia de Lure ativada (50/50 bolas)!`);
         }
         base.pityGarantido = pityGarantido;
         base.pityNoticeTs = Math.max(base.pityNoticeTs || 0, pityNoticeTs);
@@ -2821,8 +2822,8 @@ function alertTick() {
                     }
                     const evLabel = evType === 'raid' ? 'Raid Gigantamax' : 'Showdown';
                     const minLeft = Math.max(1, Math.ceil(remMs / 60_000));
-                    emitBell('eventClosing', acc, `${nick} ainda não está inscrito (${minLeft} min restantes).`);
-                    notifyWindows('eventClosing', acc, `${evLabel} fechando: Conta ${acc}`, `${nick} ainda não está inscrito (${minLeft} min restantes).`);
+                    emitBell('eventClosing', acc, `${evLabel}: ${nick} ainda não está inscrito (${minLeft} min restantes).`);
+                    notifyWindows('eventClosing', acc, `${evLabel} fechando · Conta ${acc}`, `${nick} ainda não está inscrito (${minLeft} min restantes).`);
                 }
             }
         }
@@ -2831,7 +2832,7 @@ function alertTick() {
             base.gymLossId = gymLoss.id;
             const detail = `${nick}: ${gymLoss.detail}`;
             emitBell('gymLost', acc, detail);
-            notifyWindows('gymLost', acc, `Ginásio perdido: Conta ${acc}`, detail);
+            notifyWindows('gymLost', acc, `Ginásio perdido · Conta ${acc}`, detail);
         }
     }
     updateTrayState(snaps);

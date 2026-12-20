@@ -141,7 +141,7 @@
           <div class="update-popover hidden" id="updatePopover" role="dialog" aria-label="Atualização do Nexo PokeBot">
             <div class="update-pop-head">
               <span class="update-pop-title" id="updatePopTitle">Atualizações</span>
-              <span class="update-ver-tag" id="updatePopVer">v1.0.50</span>
+              <span class="update-ver-tag" id="updatePopVer">v1.0.51</span>
             </div>
             <div class="update-pop-desc" id="updatePopDesc">Verificando Releases do GitHub...</div>
             <div class="update-progress hidden" id="updateProgWrap">
@@ -1006,7 +1006,7 @@
                   <span class="cfg-subsection-sub">Origem do cálculo, prioridade e critérios de coleção.</span>
                 </div>
                 <div class="col-focus-row" data-resumo="hide">
-                  <label for="cGuideSource">Opções do Guia</label>
+                  <label for="cGuideSource">Origem do cálculo do /hunt</label>
                   <select id="cGuideSource" data-nexo-tip="Define se o bot combina extensão + Hub + histórico, segue só a extensão do jogo ou usa apenas o cálculo do Hub.">
                     <option value="hybrid">Híbrido (Extensão + Hub + Histórico)</option>
                     <option value="extension">Seguir opções da extensão no jogo</option>
@@ -1016,7 +1016,7 @@
                 <div class="cfg-zone" data-resumo="hide">
                   <div class="col-focus-row">
                     <label for="cGuideMetric">Prioridade do /hunt</label>
-                    <select id="cGuideMetric" data-nexo-tip="Métrica principal usada para rankear os mapas de hunt recomendados.">
+                    <select id="cGuideMetric">
                       <option value="xp">XP/h</option>
                       <option value="ouro">Ouro/h</option>
                       <option value="shiny">Shiny/h</option>
@@ -1124,11 +1124,11 @@
                     <div class="form-grid">
                       <div class="field"><label for="cTargetBalls">Manter bolas até (0 desliga)</label><input type="number" id="cTargetBalls" min="0" step="1" /></div>
                       <div class="field"><label for="cMinBalls">Comprar bolas abaixo de</label><input type="number" id="cMinBalls" min="1" step="10" placeholder="35% do alvo" /></div>
-                      <div class="field"><label for="cTargetPotions">Manter poções até</label><input type="number" id="cTargetPotions" min="0" step="10" /></div>
+                      <div class="field"><label for="cTargetPotions">Manter poções até (0 desliga)</label><input type="number" id="cTargetPotions" min="0" step="10" /></div>
                       <div class="field"><label for="cMinPotions">Comprar poções abaixo de</label><input type="number" id="cMinPotions" min="1" step="10" placeholder="35% do alvo" /></div>
                       <div class="field"><label for="cRestockPotion">Poção para comprar</label>
                         <select id="cRestockPotion">
-                          <option value="opt">Recomendada (Golden acima de 3 mil HP)</option>
+                          <option value="opt">Mais econômica (calcula gold/HP no Pokémon ativo; usa Golden acima de 3 mil HP)</option>
                           <option value="0">Automático (1ª marcada)</option>
                           <option value="200">Small Potion (50g)</option>
                           <option value="201">Great Potion (150g)</option>
@@ -1138,14 +1138,14 @@
                           <option value="70070">Golden Potion</option>
                         </select>
                       </div>
-                      <div class="field"><label for="cTargetRevives">Manter revives até</label><input type="number" id="cTargetRevives" min="0" step="5" /></div>
+                      <div class="field"><label for="cTargetRevives">Manter revives até (0 desliga)</label><input type="number" id="cTargetRevives" min="0" step="5" /></div>
                       <div class="field"><label for="cMinRevives">Comprar revives abaixo de</label><input type="number" id="cMinRevives" min="1" step="5" placeholder="35% do alvo" /></div>
                     </div>
                   </div>
                 </div>
                 <div class="cfg-group-title" data-resumo="hide">Reserva</div>
                 <div class="form-grid" data-resumo="hide">
-                  <div class="field"><label for="cReserve">Reserva mínima de gold</label><input type="number" id="cReserve" min="0" max="100000000" step="5000" /></div>
+                  <div class="field"><label for="cReserve">Reserva mínima (gold)</label><input type="number" id="cReserve" min="0" max="100000000" step="5000" /></div>
                 </div>
               </div>
             </div>
@@ -1215,8 +1215,8 @@
                     <label class="toggle-item"><input type="checkbox" id="cAutoTowerTeamSwap" checked /> Reordenar equipe automaticamente na Torre (HP e matchup)</label>
                     <label class="toggle-item"><input type="checkbox" id="cAutoTowerAvoidNearReset" checked /> Evitar entrar na Torre faltando &lt; 30 min para virar 18h</label>
                     <label class="toggle-item">Reservar Boss Tokens mínimos para Raid <input type="number" id="cAutoTowerReserveTokens" class="u-w-num" min="0" max="999" value="0" aria-label="Reservar Boss Tokens mínimos" /></label>
+                    <label class="toggle-item"><input type="checkbox" id="cAutoTowerChoice" checked /> Escolher recompensas e melhorias automaticamente</label>
                   </div>
-                  <label class="toggle-item"><input type="checkbox" id="cAutoTowerChoice" checked /> Escolher recompensas e melhorias automaticamente</label>
                 </div>
               </div>
             </div>
@@ -1287,8 +1287,8 @@
                 </div>
                 <div class="cfg-group-title" data-resumo="hide">Buffs</div>
                 <div class="toggle-list">
-                  <label class="toggle-item"><input type="checkbox" id="cLiveSmart" /> Balancear buffs das lives até a meta</label>
-                  <label class="toggle-item"><input type="checkbox" id="cLiveSyncPlatforms" /> Sincronizar ordem dos buffs entre Kick e Twitch</label>
+                  <label class="toggle-item"><input type="checkbox" id="cLiveSmart" /> Completar buffs das lives até a meta (XP &gt; Captura &gt; Shiny)</label>
+                  <label class="toggle-item"><input type="checkbox" id="cLiveSyncPlatforms" /> Aguardar a outra plataforma bater a meta do buff atual</label>
                 </div>
                 <div class="chip-section" data-resumo="hide">
                   <div class="chip-group">
@@ -1361,7 +1361,7 @@
                 <div class="toggle-list">
                   <label class="toggle-item with-sub"><input type="checkbox" id="cEconomy" /><span class="toggle-copy"><span>Ativar economia do servidor</span><span class="toggle-sub warn">Limita: corta o feed de campo no Headless e acha os caídos pelo fallback de batalha (pode perder alguns)</span></span></label>
                   <label class="toggle-item with-sub"><input type="checkbox" id="cEconomyPingOnly" /><span class="toggle-copy"><span>Só enviar ping no modo economia</span><span class="toggle-sub warn">Limita: pausa captura, restock, passe, prey e /hunt (mantém só a conexão viva e as lives)</span></span></label>
-                  <label class="toggle-item"><input type="checkbox" id="cStandby" /> Entrar em espera no erro 4001</label>
+                  <label class="toggle-item"><input type="checkbox" id="cStandby" /> Pausar se a conta abrir em outro lugar (erro 4001)</label>
                 </div>
                 <div class="mode-warn-box" id="cfgModeWarnBox"></div>
               </div>
@@ -1417,8 +1417,10 @@
                   </div>
                   <div class="field"><label for="acNotaMin">Nota mín.</label><input type="number" id="acNotaMin" min="0" max="10" step="any" value="0" /></div>
                 </div>
-                <details data-resumo="hide">
-                  <summary>IV mínimo por atributo</summary>
+                <section class="cfg-subsection" data-resumo="hide" aria-label="IV mínimo por atributo">
+                  <div class="cfg-subsection-head">
+                    <span class="cfg-subsection-eyebrow">IV mínimo por atributo</span>
+                  </div>
                   <div class="form-grid">
                     <label>HP <input type="number" data-ac-iv="hp" min="0" max="32" value="0" /></label>
                     <label>Ataque <input type="number" data-ac-iv="atk" min="0" max="32" value="0" /></label>
@@ -1427,7 +1429,7 @@
                     <label>Def. Especial <input type="number" data-ac-iv="spDef" min="0" max="32" value="0" /></label>
                     <label>Velocidade <input type="number" data-ac-iv="speed" min="0" max="32" value="0" /></label>
                   </div>
-                </details>
+                </section>
                 <p class="hint-text" id="autoColecaoResult" role="status" data-resumo="hide"></p>
                 <div class="util-act-row">
                   <button type="button" class="btn sm" id="btnPreviewAutoCol">Prévia da coleção</button>
@@ -1471,7 +1473,7 @@
               </details>
 
               <details class="util-acc" data-resumo="hide">
-                <summary>Refino Cúbico (500 * n^3) &amp; Nível</summary>
+                <summary>Refino de atributos &amp; redução de nível</summary>
                 <div class="util-acc-body">
                   <div class="refine-summary" id="refinePreview">Conecte a conta para calcular o próximo refino ótimo.</div>
                   <div class="form-grid u-mt-xs">
@@ -1587,7 +1589,7 @@
                   <label class="pill-chk"><input type="checkbox" id="cTrainerUseTeamSlots" /> Rotacionar Equipe (5% XP)</label>
                   <label class="pill-chk"><input type="checkbox" id="cTrainerTeamPullCollection" /> Puxar da Coleção</label>
                   <label class="pill-chk"><input type="checkbox" id="cTrainerAutoEvolve" /> Auto-Evoluir</label>
-                  <label class="pill-chk" title="Todo Pokémon que entrar na Coleção é treinado até a meta, depois da fila manual" data-nexo-tip="Todo Pokémon que entrar na Coleção é treinado até a meta, depois da fila manual."><input type="checkbox" id="cTrainerAutoCollection" /> Treinar tudo da Coleção</label>
+                  <label class="pill-chk" data-nexo-tip="Todo Pokémon que entrar na Coleção é treinado até a meta, depois da fila manual."><input type="checkbox" id="cTrainerAutoCollection" /> Treinar tudo da Coleção</label>
                 </div>
                 <div class="form-grid u-mt-sm">
                   <div class="field"><label for="cTrainerMode">Estratégia da fila</label>
@@ -1642,17 +1644,20 @@
                   </div>
                 </div>
               </div>
-              <details class="cfg-advanced" data-resumo="hide">
-                <summary>Opções avançadas</summary>
+              <section class="cfg-subsection" data-resumo="hide" aria-label="Intervalo e reservas do Sniper">
+                <div class="cfg-subsection-head">
+                  <span class="cfg-subsection-eyebrow">Intervalo e reservas</span>
+                  <span class="cfg-subsection-sub">Frequência de varredura e saldos protegidos contra compras automáticas.</span>
+                </div>
                 <div class="toggle-list">
                   <label class="toggle-item"><input type="checkbox" id="cSniperHideLotteryPopup" checked /> Ocultar popup de Sorteio no jogo</label>
                 </div>
                 <div class="form-grid u-mt-sm">
                   <div class="field"><label for="cSniperInterval">Varredura (seg)</label><input type="number" id="cSniperInterval" min="10" max="300" step="5" value="30" /></div>
-                  <div class="field"><label for="cSniperMinGold">Reserva Gold</label><input type="number" id="cSniperMinGold" min="0" step="10000" value="0" /></div>
-                  <div class="field"><label for="cSniperMinOrbs">Reserva Gemas</label><input type="number" id="cSniperMinOrbs" min="0" step="10" value="0" /></div>
+                  <div class="field"><label for="cSniperMinGold">Reserva mínima (gold)</label><input type="number" id="cSniperMinGold" min="0" step="10000" value="0" /></div>
+                  <div class="field"><label for="cSniperMinOrbs">Reserva mínima (gemas)</label><input type="number" id="cSniperMinOrbs" min="0" step="10" value="0" /></div>
                 </div>
-              </details>
+              </section>
               <div class="hint-text hidden" id="sniperEditHint" role="status">Editando regra do Sniper</div>
               <div class="sniper-add-row" data-resumo="hide">
                 <select id="sniperTargetKind" aria-label="Tipo de alvo">
@@ -1729,11 +1734,13 @@
               <p class="hint-text adv-intro" data-resumo="hide">Olha só os Pokémon que caírem depois de ligar. Considera a evolução final sem mega e até o nível 2.500. Nunca mexe em equipe, coleção, casa, Exp. Share, fila do Treinador ou inicial.</p>
               <div class="form-grid adv-drop-grid" data-resumo="hide">
                 <div class="field"><label for="cDropKeepNota">Nota mínima para guardar (evolução normal)</label><input type="number" id="cDropKeepNota" min="3.5" max="10" step="0.1" /></div>
-                <div class="field"><label for="cDropKeepMult">Guardar se a final vender ×</label><input type="number" id="cDropKeepMult" min="0" max="50" step="0.5" title="Quantas vezes o valor de hoje a forma final precisa vender (já tirando as pedras). 0 desliga." /></div>
+                <div class="field"><label for="cDropKeepMult">Guardar se a final vender ×</label><input type="number" id="cDropKeepMult" min="0" max="50" step="0.5" /></div>
                 <div class="field"><label for="cDropRest">Destino dos demais Pokémon</label><select id="cDropRest"><option value="deixar">Deixar no depot</option><option value="vender">Vender no depot</option><option value="sacrifice">Sacrificar elegíveis</option><option value="oferenda">Oferenda em lotes de 5</option></select></div>
               </div>
-              <details class="cfg-advanced" data-resumo="hide">
-                <summary>Opções avançadas</summary>
+              <section class="cfg-subsection" data-resumo="hide" aria-label="Regras de anúncio no mercado">
+                <div class="cfg-subsection-head">
+                  <span class="cfg-subsection-eyebrow">Regras de anúncio no mercado</span>
+                </div>
                 <label class="toggle-item adv-sub-toggle"><input type="checkbox" id="cDropSellMarket" /> Anunciar no mercado quando compensa</label>
                 <div class="form-grid adv-drop-grid">
                   <div class="field"><label for="cDropPricePct">Preço (% da média)</label><input type="number" id="cDropPricePct" min="50" max="200" step="1" /></div>
@@ -1742,7 +1749,7 @@
                   <div class="field"><label for="cDropConfidence">Confiança mínima</label><select id="cDropConfidence"><option value="baixa">Baixa</option><option value="media">Média</option><option value="alta">Alta</option></select></div>
                   <div class="field"><label for="cDropMaxHour">Anúncios por hora</label><input type="number" id="cDropMaxHour" min="0" max="60" step="1" /></div>
                 </div>
-              </details>
+              </section>
               <p class="hint-text" id="dropFeeHint" data-resumo="hide"></p>
               <ul class="adv-list" id="dropRecentList" data-resumo="hide"></ul>
 
@@ -2248,6 +2255,10 @@
 
           </div>
           <div id="tab-lives" class="tab-panel hidden">
+            <div class="card live-watching-card" data-card="liveWatching" id="liveWatchingCard">
+              <h3><span>Lives assistidas agora</span> <span class="live-account" id="liveWatchingTotal"></span></h3>
+              <div class="live-watching-grid" id="liveWatchingGrid"></div>
+            </div>
             <div class="card live-overview" data-card="liveStats">
               <h3><span>Recompensas da conta</span> <span class="live-account" id="liveAccount"></span></h3>
               <div class="live-metrics" data-resumo="hide">

@@ -4763,7 +4763,7 @@ export function createHeadlessController(options = {}) {
     const recordMissedShiny = (pending, ts) => {
         const curSlug = merger.getState()?.huntSlug || '';
         const name = shinyMobName(pending.name, pending.speciesId)
-            || (pending.speciesId != null ? `#${pending.speciesId}` : 'Pokémon desconhecido');
+            || (pending.speciesId != null ? `#${pending.speciesId}` : '');
         stats.shiniesMissed = Number(stats.shiniesMissed || 0) + 1;
         missedShinies.unshift({
             id: nextMissedShinyId++,
@@ -4776,7 +4776,10 @@ export function createHeadlessController(options = {}) {
         });
         if (missedShinies.length > 10) missedShinies.pop();
         const ballTxt = pending.ballId ? `, escapou da ${BALL_LABELS[pending.ballId] || `bola #${pending.ballId}`}` : '';
-        pushLog('shiny-miss', `Shiny visto e não capturado: ${name}${pending.level ? ` (Nv ${pending.level})` : ''}${ballTxt}`);
+        const levelTxt = pending.level ? ` (Nv ${pending.level})` : '';
+        pushLog('shiny-miss', name
+            ? `Shiny visto e não capturado: ${name}${levelTxt}${ballTxt}`
+            : `Shiny visto não capturado${levelTxt}${ballTxt}`);
     };
 
     const isNonWildScene = (state, msg = null) => {
@@ -7737,7 +7740,7 @@ export function createHeadlessController(options = {}) {
                         scheduleReconnect(standbySec * 1000, 'Sessão aberta no navegador');
                     } else {
                         status = 'paused';
-                        pushLog('warn', 'Sessao assumida no navegador (4001). Farm pausado.');
+                        pushLog('warn', 'Sessão assumida no navegador (4001). Farm pausado.');
                     }
                     return;
                 }
@@ -7745,7 +7748,7 @@ export function createHeadlessController(options = {}) {
                 reconnectAttempt += 1;
                 status = 'error';
                 const waitMs = computeReconnectDelay({ attempt: reconnectAttempt, code });
-                pushLog('warn', `Conexao fechada (code=${code}). Reconectando em ${Math.round(waitMs / 1000)}s...`);
+                pushLog('warn', `Conexão fechada (código ${code}). Reconectando em ${Math.round(waitMs / 1000)}s...`);
                 if (reconnectAttempt >= 2) {
                     const fetchImpl = options.fetch || globalThis.fetch;
                     if (typeof fetchImpl === 'function') {
@@ -7788,7 +7791,7 @@ export function createHeadlessController(options = {}) {
         closeSocketQuietly(1000, 'paused by user');
         connectionMode = 'headless';
         status = 'paused';
-        pushLog('info', 'Farm pausado pelo usuario (conta livre no navegador; Auto-Lives segue ativo).');
+        pushLog('info', 'Farm pausado pelo usuário (conta livre no navegador; Auto-Lives segue ativo).');
     };
 
     const attachBrowser = (opts = {}) => {
