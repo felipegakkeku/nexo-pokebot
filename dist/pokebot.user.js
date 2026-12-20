@@ -4,7 +4,7 @@
 // @homepageURL  https://github.com/felipegakkeku/nexo-pokebot
 // @author       Felipe (gake)
 // @license      AGPL-3.0-only
-// @version      1.0.51
+// @version      1.0.52
 // @description  Automação desenvolvida especificamente para o PokeIdle (pokeidle.io): captura, restock, equipe, auto-evoluir, bosses, mapa/hunt, lives e HUD flutuante
 // @match        https://pokeidle.io/app*
 // @run-at       document-idle
@@ -1961,7 +1961,8 @@
         if (shouldTopCatchHop(CONFIG.topCatchHop, state)) {
           state.lastHopAt = Date.now();
           setTimeout(() => {
-            if (state.running && !state.paused && !state.shinyAlertActive) hopNextTopCatchArea(ctx, false);
+            if (state.running && !state.paused && !state.shinyAlertActive) void hopNextTopCatchArea(ctx, false).catch(() => {
+            });
           }, 1e3);
         }
       }
@@ -3979,6 +3980,11 @@
     const rt = getRuntimeState(ctx);
     if (rt.kickTimer) return;
     rt.kickTimer = setInterval(() => {
+      if (!rt.kickSockets || rt.kickSockets.size === 0) {
+        clearInterval(rt.kickTimer);
+        rt.kickTimer = null;
+        return;
+      }
       if (!ctx.state?.running || ctx.state?.paused || !ctx.CONFIG?.live?.enabled || !ctx.CONFIG?.live?.watchKick) return;
       for (const [, conn] of rt.kickSockets) {
         flushKickSocketEvents(ctx, conn, false);
@@ -4639,7 +4645,7 @@
         // instância antiga já encerrada
     }
 
-    const VERSION = '1.0.51'; // preenchido no build a partir do package.json
+    const VERSION = '1.0.52'; // preenchido no build a partir do package.json
     const HUD_ID = 'pokebot-hud';
     const STYLE_ID = 'pokebot-hud-style';
     // Mantém chaves v60 para preservar Pokédex importada, alertas e preferências

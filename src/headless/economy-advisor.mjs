@@ -6,10 +6,12 @@
 import {
     isProtectedSpecial,
     motivosEspecial,
-    taxaOrbDaVenda,
     liquidoVenda,
     isMegaSpeciesId,
     ehOuTemMega,
+    LENDARIO_OU_MITICO_DEX,
+    baseDexFromSpeciesId,
+    EVOLUCOES_RAMIFICADAS,
 } from './pvp-meta.mjs';
 import { formatIntBR } from './format-br.mjs';
 
@@ -32,28 +34,25 @@ export function refineTotalOf(pk) {
     }, 0);
 }
 
-function getOrbFeeRate(price, tipo = 'pokemon') {
-    const p = Number(price) || 0;
-    if (p <= 0) return 0.15;
-    if (typeof taxaOrbDaVenda === 'function') {
-        const feeOrbs = Number(taxaOrbDaVenda(p, tipo));
-        if (Number.isFinite(feeOrbs) && feeOrbs >= 0) return feeOrbs / p;
-    }
+function getOrbFeeRate(tipo = 'pokemon', level = 0) {
     if (tipo === 'pokemon') {
-        if (p <= 500) return 0.13;
-        if (p <= 5000) return 0.10;
+        const lv = Math.max(0, Number(level) || 0);
+        if (lv <= 500) return 0.13;
+        if (lv <= 5000) return 0.10;
         return 0.075;
     }
     return 0.15;
 }
 
-export function netOrbSale(price, tipo = 'pokemon') {
-    const p = Math.max(0, Number(price) || 0);
-    if (typeof liquidoVenda === 'function') {
-        const net = Number(liquidoVenda(p, 'orb', tipo));
+export function netOrbSale(total, tipo = 'pokemon', level = 0) {
+    const p = Math.max(0, Number(total) || 0);
+    if (p <= 0) return 0;
+    const lv = Math.max(0, Number(level) || 0);
+    if (typeof liquidoVenda === 'function' && (tipo !== 'pokemon' || lv > 0)) {
+        const net = Number(liquidoVenda(p, 'orb', tipo, lv));
         if (Number.isFinite(net) && net >= 0) return net;
     }
-    return Math.max(0, p - Math.round(p * getOrbFeeRate(p, tipo)));
+    return Math.max(0, p - Math.round(p * getOrbFeeRate(tipo, lv)));
 }
 
 function getSpecialReasons(pk, esp) {
@@ -69,11 +68,16 @@ function getSpecialReasons(pk, esp) {
         out.add('especial');
     }
     if (pk.shiny) out.add('shiny');
+    const heldId = Number(pk.heldItemId);
+    if (heldId === 70050) out.add('xpshare');
+    else if (Number.isFinite(heldId) && heldId > 0) out.add('held');
     if (isLegendary(esp, pk.speciesId ?? pk.pokeId)) out.add('lendario');
     if (pk.mega || esp?.mega || isMegaSpeciesId(pk.speciesId ?? pk.pokeId)) out.add('mega');
     if (Number(pk.level ?? pk.nivel ?? 0) > 100) out.add('nivel > 100');
-    if (Number(pk.potencia) >= 5) out.add('p5');
-    if (pk.zmove || pk.zMove) out.add('zmove');
+    const pot = Number(pk.potencia ?? pk.pot);
+    if (pot >= 5) out.add('p5');
+    else if (pot === 4) out.add('p4');
+    if (pk.zmove || pk.zMove || pk.tmElemental) out.add('zmove');
     if (pk.aoe || pk.tmAoe) out.add('aoe');
     if (pk.refino && typeof pk.refino === 'object' && Object.values(pk.refino).some((v) => Number(v) > 0)) {
         out.add('refino');
@@ -265,9 +269,12 @@ export function sacrificePointsOf(nota) {
     return PONTOS_POR_NOTA[Math.min(d - 35, PONTOS_POR_NOTA.length - 1)];
 }
 
-const LENDARIOS_FIXOS = new Set([144, 145, 146, 150, 243, 244, 245, 249, 250, 151, 251, 494]);
-export const isLegendary = (esp, speciesId) => LENDARIOS_FIXOS.has(Number(speciesId))
-    || esp?.rarity === 'LEGENDARY' || esp?.rarity === 'MYTHIC';
+export const isLegendary = (esp, speciesId) => {
+    const dex = baseDexFromSpeciesId(speciesId ?? esp?.pokeId);
+    return (dex != null && LENDARIO_OU_MITICO_DEX.has(dex))
+        || LENDARIO_OU_MITICO_DEX.has(Number(speciesId))
+        || esp?.rarity === 'LEGENDARY' || esp?.rarity === 'MYTHIC';
+};
 
 // ---------- catálogo de espécies ----------
 /** Monta o mapa de espécies e a linhagem (para o piso de nota de quem evoluiu). */
@@ -278,6 +285,14 @@ export function buildSpeciesIndex(list) {
     for (const c of byId.values()) {
         const to = Number(c.evolvesToId) || 0;
         if (to > 0 && to !== c.pokeId && !parentOf.has(to)) parentOf.set(to, c.pokeId);
+    }
+    for (const [fromRaw, branches] of Object.entries(EVOLUCOES_RAMIFICADAS)) {
+        const fromId = Number(fromRaw);
+        if (!fromId || !Array.isArray(branches)) continue;
+        for (const b of branches) {
+            const to = Number(b?.para) || 0;
+            if (to > 0 && to !== fromId && !parentOf.has(to)) parentOf.set(to, fromId);
+        }
     }
     const ancestorsCache = new Map();
     const ancestorsOf = (id) => {
@@ -323,7 +338,21 @@ export function estimatePokemonPrice(pk, nota, salesBySpecies, { nowMs = Date.no
     const qRaw = Number(pk?.quality ?? pk?.qualidade);
     const q = Number.isFinite(qRaw) && qRaw > 0 ? qRaw : null;
 
-    const pool = sales.filter((s) => s.em >= cut && Boolean(s.sh) === shiny);
+    const spId = Number(pk?.speciesId ?? pk?.pokeId) || 0;
+    const hasZm = Boolean(pk?.zmove || pk?.zMove || pk?.tmElemental);
+    const hasAoe = Boolean(pk?.aoe || pk?.tmAoe);
+    const hasMg = Boolean(pk?.mega || pk?.isMega || pk?.megaDeDex != null || isMegaSpeciesId(spId));
+    const hasRf = refineTotalOf(pk) > 0;
+    const saleHasRf = (s) => Boolean(s?.rf && typeof s.rf === 'object' && Object.values(s.rf).some((v) => Number(v) > 0));
+
+    const pool = sales.filter((s) => {
+        if (s.em < cut || Boolean(s.sh) !== shiny) return false;
+        const sMg = s.mg != null ? Boolean(s.mg) : isMegaSpeciesId(s.sp ?? spId);
+        return Boolean(s.zm) === hasZm
+            && Boolean(s.aoe) === hasAoe
+            && sMg === hasMg
+            && saleHasRf(s) === hasRf;
+    });
     if (!pool.length) return null;
 
     // Isola P5 de P1..P4: P5 dobra os status e nunca pode ser precificado por vendas P1..P4.
@@ -332,14 +361,18 @@ export function estimatePokemonPrice(pk, nota, salesBySpecies, { nowMs = Date.no
         : (pot >= 1 ? pool.filter((s) => Number(s.pot) !== 5) : pool);
     if (!potPool.length) return null;
 
-    const pick = (rows) => {
+    const pick = (rows, minSamples = 2) => {
         const byCur = { gold: [], orb: [] };
         for (const r of rows) {
             const pr = Number(r?.pr);
             if (!Number.isFinite(pr) || pr <= 0) continue;
             (byCur[r.m === 'orb' ? 'orb' : 'gold']).push(pr);
         }
-        const cur = (shiny && byCur.orb.length > 0) || byCur.orb.length > byCur.gold.length ? 'orb' : 'gold';
+        const pref = (shiny && byCur.orb.length > 0) || byCur.orb.length > byCur.gold.length ? 'orb' : 'gold';
+        const alt = pref === 'orb' ? 'gold' : 'orb';
+        const cur = byCur[pref].length >= minSamples
+            ? pref
+            : (byCur[alt].length >= minSamples ? alt : pref);
         return { cur, prices: byCur[cur] };
     };
 
@@ -358,16 +391,16 @@ export function estimatePokemonPrice(pk, nota, salesBySpecies, { nowMs = Date.no
 
     const exact = potPool.filter((s) => okLv(s) && okPot(s) && okNota(s, 0.5) && okIv(s, 25) && okQ(s, 0.2));
     if (exact.length >= 3) {
-        const { cur, prices } = pick(exact);
+        const { cur, prices } = pick(exact, 2);
         if (prices.length >= 2) return { price: median(prices), currency: cur, n: prices.length, confidence: prices.length >= 6 ? 'alta' : 'media' };
     }
     const close = potPool.filter((s) => okLv(s) && okPot(s) && okNota(s, 1.0));
     if (close.length >= 3) {
-        const { cur, prices } = pick(close);
+        const { cur, prices } = pick(close, 2);
         if (prices.length >= 2) return { price: median(prices), currency: cur, n: prices.length, confidence: 'media' };
     }
     if (potPool.length >= 3) {
-        const { cur, prices } = pick(potPool);
+        const { cur, prices } = pick(potPool, 3);
         if (prices.length >= 3) return { price: median(prices), currency: cur, n: prices.length, confidence: 'baixa' };
     }
     return null;
@@ -399,6 +432,7 @@ export function advisePokemons({
     const rows = [];
     for (const pk of pokemons) {
         if (!pk || pk.id == null) continue;
+        if (pk.anunciado || pk.ehTeste) continue;
         const loc = locationOf ? locationOf(pk) : (pk.slot != null ? 'equipe' : 'depot');
         if (loc === 'equipe') continue;
         const spId = Number(pk.speciesId ?? pk.pokeId) || 0;
@@ -408,7 +442,7 @@ export function advisePokemons({
         const iv = ivTotalOf(pk);
         const qRaw = Number(pk.quality ?? pk.qualidade);
         const quality = Number.isFinite(qRaw) && qRaw > 0 ? qRaw : null;
-        const potencia = Math.max(1, Math.min(5, Math.round(Number(pk.potencia) || 1)));
+        const potencia = Math.max(1, Math.min(5, Math.round(Number(pk.potencia ?? pk.pot) || 1)));
         const refineTotal = refineTotalOf(pk);
         const mega = Boolean(pk.mega || esp?.mega || isMegaSpeciesId(spId));
         // O depot paga pela espécie em que foi capturado: evoluir não muda esse valor.
@@ -421,22 +455,60 @@ export function advisePokemons({
         const eligible = Boolean(pk.shiny) || potencia === 5 || legend || mega
             || (level >= MERCADO_POKEMON_MIN.level && nota != null && nota >= MERCADO_POKEMON_MIN.nota - 1e-9);
         const market = eligible ? estimatePokemonPrice({ ...pk, level, potencia }, nota, salesBySpecies, { nowMs }) : null;
+        const plan = planOf ? planOf(pk) : null;
         const evolveTo = esp && Number(esp.evolvesToId) > 0 && Number(esp.evolveLevel) > 0 && level >= Number(esp.evolveLevel)
             ? species.byId.get(Number(esp.evolvesToId)) || null : null;
         // Evoluir só compensa se o evoluído vende mais no mercado, já tirando o preço da pedra.
         let evolveGain = null;
-        if (evolveTo && eligible && !pk.shiny) {
-            const nextPk = { ...pk, level, potencia, speciesId: evolveTo.pokeId };
-            delete nextPk.nota;
-            const nextNota = notaOf(nextPk, evolveTo, species.ancestorsOf(evolveTo.pokeId));
-            const nextMarket = estimatePokemonPrice(nextPk, nextNota, salesBySpecies, { nowMs });
-            const pedra = planOf?.(pk)?.finals?.find((f) => f.path?.[0] === evolveTo.name)?.stones?.[0];
-            const stone = pedra?.itemId != null ? stonePriceOf(pedra.itemId) : null;
-            if (nextMarket?.currency === 'gold') {
-                evolveGain = { name: evolveTo.name, price: nextMarket.price, n: nextMarket.n, stone, stoneName: pedra?.nome || null };
+        if (eligible && !pk.shiny) {
+            const evolveCandidates = [];
+            const seenCand = new Set();
+            const addCand = (espTarget, pedra, hasPlan = false) => {
+                if (!espTarget || seenCand.has(espTarget.pokeId)) return;
+                seenCand.add(espTarget.pokeId);
+                evolveCandidates.push({ espTarget, pedra: pedra || null, hasPlan });
+            };
+            if (evolveTo) {
+                const planFinal = plan?.finals?.find((f) => f.path?.[0] === evolveTo.name) || null;
+                addCand(evolveTo, planFinal?.stones?.[0] || null, Boolean(planFinal));
+            }
+            if (Array.isArray(plan?.finals)) {
+                for (const f of plan.finals) {
+                    if (!f || Number(f.level) > level) continue;
+                    if (Array.isArray(f.path) && f.path.length > 1) continue;
+                    const targetEsp = species?.byId?.get(Number(f.speciesId)) || null;
+                    if (!targetEsp || targetEsp.pokeId === spId) continue;
+                    addCand(targetEsp, f.stones?.[0] || null, true);
+                }
+            }
+            let bestCandNet = -Infinity;
+            for (const { espTarget, pedra, hasPlan } of evolveCandidates) {
+                const nextPk = { ...pk, level, potencia, speciesId: espTarget.pokeId };
+                delete nextPk.nota;
+                const nextNota = notaOf(nextPk, espTarget, species.ancestorsOf(espTarget.pokeId));
+                const nextMarket = estimatePokemonPrice(nextPk, nextNota, salesBySpecies, { nowMs });
+                if (nextMarket?.currency !== 'gold') continue;
+                const stoneRaw = pedra?.itemId != null ? stonePriceOf(pedra.itemId) : null;
+                const stone = pedra?.itemId != null
+                    ? (stoneRaw != null && stoneRaw !== '' && Number.isFinite(Number(stoneRaw)) ? Number(stoneRaw) : null)
+                    : (pedra?.tipo == null && hasPlan ? 0 : null);
+                const cand = {
+                    name: espTarget.name,
+                    price: nextMarket.price,
+                    n: nextMarket.n,
+                    confidence: nextMarket.confidence,
+                    stone,
+                    stoneName: pedra?.nome || null,
+                };
+                const candNet = stone != null && nextMarket.confidence !== 'baixa'
+                    ? netOf(nextMarket.price) - stone
+                    : -Infinity;
+                if (!evolveGain || candNet > bestCandNet) {
+                    evolveGain = cand;
+                    bestCandNet = candNet;
+                }
             }
         }
-        const plan = planOf ? planOf(pk) : null;
         // Quanto a forma final vale no mercado (so estima se a forma final for elegivel no mercado, nota >= 3.5 ou especial).
         let finalMarket = null;
         const bestPlan = plan?.best;
@@ -467,7 +539,7 @@ export function advisePokemons({
     rows.sort((a, b) => (b.pts - a.pts) || (b.depot - a.depot));
     for (const r of rows) {
         const {
-            pk, nota, iv, quality, potencia, refineTotal, mega, canMega,
+            pk, nota, level, iv, quality, potencia, refineTotal, mega, canMega,
             depot, pts, legend, specialReasons, protectedSpecial, eligible, market,
             evolveGain, plan, finalMarket, bestMega, megaMarket,
         } = r;
@@ -475,40 +547,59 @@ export function advisePokemons({
         const best = plan?.best || null;
         const marketNet = market?.currency === 'gold'
             ? netOf(market.price)
-            : (market?.currency === 'orb' ? netOrbSale(market.price) : null);
+            : (market?.currency === 'orb' ? netOrbSale(market.price, 'pokemon', level) : null);
         const marketNetGold = market?.currency === 'gold' ? marketNet : null;
         const marketNetOrb = market?.currency === 'orb' ? marketNet : null;
+        // Mesma moeda (gold) dos dois lados: nao misturar marketNetOrb (gemas) com gold.
         const nowValue = Math.max(depot, marketNetGold || 0);
-        const finalGain = finalMarket?.currency === 'gold' && finalMarket.confidence !== 'baixa'
-            ? netOf(finalMarket.price) - (best?.stoneCostKnown ? best.stoneCost : 0) : null;
+        const finalGain = finalMarket?.currency === 'gold'
+            && finalMarket.confidence !== 'baixa'
+            && best?.stoneCostKnown
+            && Number.isFinite(Number(best.stoneCost))
+            ? netOf(finalMarket.price) - Number(best.stoneCost)
+            : null;
         // Mesma base (líquido) dos dois lados: nowValue já desconta taxa e diária do anúncio
-        const evolveNet = evolveGain ? netOf(evolveGain.price) - (evolveGain.stone || 0) : null;
+        const evolveNet = evolveGain
+            && evolveGain.stone != null
+            && Number.isFinite(Number(evolveGain.stone))
+            && evolveGain.confidence !== 'baixa'
+            ? netOf(evolveGain.price) - Number(evolveGain.stone)
+            : null;
         const maxNota = Math.max(best?.nota ?? -1, nota ?? -1);
         const maxNotaRef = best?.nota != null && best.nota >= (nota ?? -1) ? best : null;
         const reachesMarket = maxNota >= MERCADO_POKEMON_MIN.nota - 1e-9;
         const keepByNota = reachesMarket && maxNota >= keepNota - 1e-9;
-        const keepByValue = reachesMarket && keepFinalMult > 0 && finalGain != null && finalGain >= nowValue * keepFinalMult;
+        const hasReliableOrbMarket = market?.currency === 'orb' && market.confidence !== 'baixa' && marketNetOrb != null;
+        const keepByValue = !hasReliableOrbMarket && reachesMarket && keepFinalMult > 0 && finalGain != null && finalGain >= nowValue * keepFinalMult;
         let action = 'depot';
         let reason = `Depot paga ${fmt(depot)} gold.`;
-        if (protectedSpecial || pk.shiny || legend || potencia === 5 || mega) {
-            action = 'manter';
-            if (pk.shiny && specialReasons.length <= 1) {
-                reason = 'Shiny: separado dos normais, negocie com calma.';
-            } else if (mega && specialReasons.length <= 1) {
-                reason = 'Mega Evolução: não vai para depot nem sacrifício.';
-            } else if (legend && specialReasons.length <= 1) {
-                reason = 'Lendário ou mítico: não vai para depot nem sacrifício.';
-            } else if (potencia === 5 && specialReasons.length <= 1) {
-                reason = 'Potência máxima (P5): vale olhar o mercado com calma.';
+        const onlyP4Special = specialReasons.length === 1 && specialReasons[0] === 'p4';
+        if (protectedSpecial || pk.shiny || legend || potencia >= 4 || mega) {
+            if (r.loc === 'depot' && keepByNota && !pk.shiny && !legend && potencia === 4 && !mega && onlyP4Special) {
+                action = 'guardar';
+                reason = `Potência alta (P4) e nota ${maxNota.toFixed(1)}: vale guardar na coleção.`;
             } else {
-                reason = `Especial protegido (${specialReasons.join(', ')}): não vai para depot, oferenda nem sacrifício.`;
-            }
-            if (market) {
-                const netTxt = market.currency === 'orb' && marketNetOrb != null ? ` (líquido ~${fmt(marketNetOrb)} gemas)` : '';
-                reason += ` Vendas parecidas: ~${fmt(market.price)} ${market.currency === 'orb' ? 'gemas' : 'gold'}${netTxt}.`;
-            }
-            if (bestMega) {
-                reason += ` Pode virar ${bestMega.name}${bestMega.nota != null ? ` (nota ${bestMega.nota.toFixed(1)})` : ''}.`;
+                action = 'manter';
+                if (pk.shiny && specialReasons.length <= 1) {
+                    reason = 'Shiny: separado dos normais, negocie com calma.';
+                } else if (mega && specialReasons.length <= 1) {
+                    reason = 'Mega Evolução: não vai para depot nem sacrifício.';
+                } else if (legend && specialReasons.length <= 1) {
+                    reason = 'Lendário ou mítico: não vai para depot nem sacrifício.';
+                } else if (potencia >= 5 && specialReasons.length <= 1) {
+                    reason = 'Potência máxima (P5): vale olhar o mercado com calma.';
+                } else if (potencia === 4 && specialReasons.length <= 1) {
+                    reason = 'Potência alta (P4): vale olhar o mercado com calma.';
+                } else {
+                    reason = `Especial protegido (${specialReasons.join(', ')}): não vai para depot, oferenda nem sacrifício.`;
+                }
+                if (market) {
+                    const netTxt = market.currency === 'orb' && marketNetOrb != null ? ` (líquido ~${fmt(marketNetOrb)} gemas)` : '';
+                    reason += ` Vendas parecidas: ~${fmt(market.price)} ${market.currency === 'orb' ? 'gemas' : 'gold'}${netTxt}.`;
+                }
+                if (bestMega) {
+                    reason += ` Pode virar ${bestMega.name}${bestMega.nota != null ? ` (nota ${bestMega.nota.toFixed(1)})` : ''}.`;
+                }
             }
         } else if (busy) {
             action = 'manter';
@@ -525,14 +616,14 @@ export function advisePokemons({
             action = 'guardar';
             const pedraTxt = best.stoneCostKnown && best.stoneCost ? ` (já tirando ~${fmt(best.stoneCost)} de pedras)` : '';
             reason = `Evoluído até ${best.name} (Nv ${fmt(best.level)}) vende ~${fmt(finalMarket.price)} gold${pedraTxt}; hoje vale ~${fmt(nowValue)}.`;
-        } else if (evolveGain && evolveNet > nowValue * 1.2) {
+        } else if (!hasReliableOrbMarket && evolveGain && evolveNet != null && evolveNet > nowValue * 1.2) {
             action = 'evoluir';
             const pedraTxt = evolveGain.stone ? ` menos ~${fmt(evolveGain.stone)} da ${evolveGain.stoneName || 'pedra'}` : '';
             reason = `Evoluído para ${evolveGain.name} sai por ~${fmt(evolveGain.price)} gold (${evolveGain.n} vendas)${pedraTxt}. Do jeito que está vale ~${fmt(nowValue)}.`;
-        } else if (eligible && marketNetGold != null && marketNetGold >= depot * 1.5) {
+        } else if (eligible && marketNetGold != null && market?.confidence !== 'baixa' && marketNetGold >= depot * 1.5) {
             action = 'mercado';
             reason = `Vendas parecidas saem por ~${fmt(market.price)} gold (${market.n} vendas, confiança ${market.confidence}); tirando taxa e diária sobra ~${fmt(marketNetGold)}. Depot paga ${fmt(depot)}.`;
-        } else if (eligible && market && market.currency === 'orb') {
+        } else if (eligible && market && market.currency === 'orb' && market.confidence !== 'baixa') {
             action = 'mercado';
             reason = `Vende em gemas: ~${fmt(market.price)} (${market.n} vendas, confiança ${market.confidence}); líquido ~${fmt(marketNetOrb)} após taxa.`;
         } else if (pts > 0 && sacLeft > 0) {
@@ -544,7 +635,7 @@ export function advisePokemons({
         }
         out.push({
             id: pk.id,
-            speciesId: Number(pk.speciesId) || null,
+            speciesId: Number(pk.speciesId ?? pk.pokeId) || null,
             name: pk.apelido || pk.nome || pk.name || r.esp?.name || `#${pk.id}`,
             level: r.level,
             shiny: Boolean(pk.shiny),
@@ -623,6 +714,7 @@ export function adviseItems({ items = {}, medias = {}, names = {}, keepIds = new
         if (keep) { action = 'manter'; reason = 'O bot usa este item no farm.'; }
         else if (liquidity === 'baixa') { action = 'aos-poucos'; reason = `Pouca saída (${fmt(sold)} em 7 dias): venda aos poucos para não derrubar o preço.`; }
         const valueGold = gold ? Math.round(gold.avg * qty) : 0;
+        const netValueGold = gold ? Math.floor(valueGold * 0.85) : 0;
         const valueOrb = orb ? Math.round(orb.avg * qty) : 0;
         const netValueOrb = orb ? netOrbSale(orb.avg * qty, 'item') : 0;
         out.push({
@@ -632,6 +724,7 @@ export function adviseItems({ items = {}, medias = {}, names = {}, keepIds = new
             gold,
             orb,
             valueGold,
+            netValueGold,
             valueOrb,
             netValueOrb,
             liquidity,

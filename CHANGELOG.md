@@ -4,6 +4,13 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.52
+
+- Buff de Shiny & Hunt: corrigidos os falsos-positivos em `pity.expiraEm` e `live.ate` que impediam o retorno automático da hunt ao acabar o buff de Shiny; corrigido rollback completo de `shinyBuffTries`/`shinyBuffHuntAt`/`shinyBuffReturnSlug`, limpeza ao trocar de conta, revalidação antes de enviar `phase === 'buff'`, recursão infinita em `flushPendingHunt`/`schedulePendingHuntFlush`, oscilação de 12 min no Bestiário, ping-pong sazonal vs `evaluateTeamAutoManage`, Safari com `[Infinity, curto]`, `captureBoost` + `lureActive`, `isInTimedActivity` com `pendingTimedEntryUntil` e limpeza em Centro manual/disconnect.
+- Mercado, Economia, Drops, Evolução & PvP: taxa progressiva de Gemas (13%/10%/7,5%) agora usa o **nível** do Pokémon (não o preço), `dailyFeeGold` visível em `drop-router`, proteção P4+ / qualquer `heldItemId > 0` / `anunciado` / `ehTeste`, custo de pedra desconhecido != 0 (distinguindo evolução só por nível), `hasReliableOrbMarket` sem misturar gemas com gold, `baseDexFromSpeciesId`/`dexKeyOf` corrigidos para Megas `14xxx` (`14009 -> 9`), `LENDARIO_OU_MITICO_DEX` + `EVOLUCOES_RAMIFICADAS`, remoção de `?? pedras.NORMAL`, e `market-base` ordenado em O(added) sem travar `s.nota = null`.
+- Treinador, Sniper & Performance: fim do ping-pong Centro <-> Hunt com Coleção cheia (`blockedRemove`), `trainerAutoMinNota` sem bypass de `nota == null`, `needLock` com cooldown de 5s, priorização de `autoBuy` e round-robin no Sniper, eliminação de `O(N*Q)`/`Set` duplicado em `getSnapshot`, cache de assets HTTP e `buildHeadlessTarGz`, poda de `listingExtensionRequests`/`sniperPending`/`dropCounts`, assinatura O(1) do feed Shiny no Hub e log deduplicado em `memoDerived`.
+- Pontos cegos: `tokenExpiry` em `farm-alerts.mjs` aceitando `exp` em ms e s, encaminhamento seguro de `INT`/`TERM` com escalation e `termux-wake-unlock` em `scripts/termux-start.sh`, repasse das 7 prefs de lives e `try/catch` no `connect()` em `cli-runner.mjs`, poda de `pbTrackedGains` (`ref.deref()`) em `webview-preload.cjs`, auto-limpeza de `rt.kickTimer` em `live-rewards.js` e `.catch()` em `telemetry.js`.
+
 ## 1.0.51
 
 - Notificações mais claras: shiny sem nome agora exibe **Shiny visto não capturado** (sem "Pokémon desconhecido" ou "?"), padronização `· Conta X` no sino/alertas, `Drop raro` no filtro do sino e remoção de placeholder `(Nv ?)`.

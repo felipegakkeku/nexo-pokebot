@@ -93,26 +93,28 @@ export function estimatePokemonPvpPower(pk, speciesCatalog = null) {
 }
 
 /**
- * Calcula a taxa efetiva de venda no mercado: progressiva em Orbs para Pokemon (13% / 10% / 7.5%),
+ * Calcula a taxa efetiva de venda no mercado: progressiva em Orbs por nivel para Pokemon (13% / 10% / 7.5%),
  * 15% em Orbs para itens e 15% em gold.
  * @param {number} price Preco unitario/total da venda.
  * @param {'gold'|'orb'} [moeda='gold'] Moeda do anuncio.
  * @param {'pokemon'|'item'} [tipo='pokemon'] Tipo do anuncio.
+ * @param {number} [level=0] Nivel do Pokemon (usado na faixa progressiva em Orbs).
  * @returns {number} Aliquota decimal (ex.: 0.15, 0.13, 0.10, 0.075).
  */
-export function getMarketFeeRate(price, moeda = 'gold', tipo = 'pokemon') {
+export function getMarketFeeRate(price, moeda = 'gold', tipo = 'pokemon', level = 0) {
     const p = Number(price) || 0;
     if (moeda === 'orb' && p > 0) {
+        if (tipo === 'pokemon') {
+            const lv = Number(level) || 0;
+            if (lv <= 500) return 0.13;
+            if (lv <= 5000) return 0.10;
+            return 0.075;
+        }
         if (typeof taxaOrbDaVenda === 'function') {
             const feeOrbs = Number(taxaOrbDaVenda(p, tipo));
             if (Number.isFinite(feeOrbs) && feeOrbs >= 0) {
                 return feeOrbs / p;
             }
-        }
-        if (tipo === 'pokemon') {
-            if (p <= 500) return 0.13;
-            if (p <= 5000) return 0.10;
-            return 0.075;
         }
         return 0.15;
     }
@@ -216,7 +218,7 @@ export function collectAutoCollectionQueue({ pokemons = [], state = null, config
         const level = Math.max(1, Number(pk.level ?? pk.nivel ?? 1) || 1);
         if (level >= targetLevel) continue;
         const nota = resolveTrainerNota(pk, speciesCatalog);
-        if (minNota > 0 && nota != null && nota < minNota) continue;
+        if (minNota > 0 && (nota == null || nota < minNota)) continue;
         out.push({ pokemonId: pk.id, speciesId, targetLevel, auto: true, _nota: nota ?? 0, _level: level });
     }
     out.sort((a, b) => (b._nota - a._nota) || (b._level - a._level) || (Number(a.pokemonId) - Number(b.pokemonId)));
@@ -398,7 +400,7 @@ export function evaluateTrainerPlan({
                             const occActive = occActiveId != null && String(occActiveId) === occStr;
                             const minNota = Math.max(0, Number(config?.trainerAutoMinNota || 0) || 0);
                             const occNota = resolveTrainerNota(occPk, speciesCatalog);
-                            const belowMinNota = minNota > 0 && occNota != null && occNota < minNota;
+                            const belowMinNota = minNota > 0 && (occNota == null || occNota < minNota);
                             const stepGoal = currentStepCeiling != null ? Math.min(targetLevel, currentStepCeiling) : targetLevel;
                             occQueue = {
                                 name: trainerPokemonLabel(occPk, catalog),
@@ -484,7 +486,7 @@ export function evaluateTrainerPlan({
                         const pkActive = pkActiveId != null && String(pkActiveId) === pkStr;
                         const minNota = Math.max(0, Number(config?.trainerAutoMinNota || 0) || 0);
                         const pkNota = resolveTrainerNota(pk, speciesCatalog);
-                        const belowMinNota = minNota > 0 && pkNota != null && pkNota < minNota;
+                        const belowMinNota = minNota > 0 && (pkNota == null || pkNota < minNota);
                         const stepGoal = currentStepCeiling != null ? Math.min(targetLevel, currentStepCeiling) : targetLevel;
                         q = {
                             name: trainerPokemonLabel(pk, catalog),
@@ -691,6 +693,7 @@ export function evaluateTrainerTeamRotation({
         const { nota } = qualOf(pk);
         if (nota == null || nota >= TRAINER_PREFERRED_MIN_NOTA - 1e-9) return false;
         if (Number(pk?.potencia) >= 4) return false;
+        if (Number(pk?.heldItemId) > 0) return false;
         if (motivosEspecial(pk).some((reason) => reason !== 'nivel > 100')) return false;
         const potential = normalEvolutionNota(pk);
         return Number.isFinite(potential) && potential < TRAINER_PREFERRED_MIN_NOTA - 1e-9;
@@ -751,7 +754,7 @@ export function evaluateTrainerTeamRotation({
             if (skipped) continue;
             const autoMinNota = Math.max(0, Number(config?.trainerAutoMinNota || 0) || 0);
             const pkNota = qualOf(pk).nota;
-            if (autoMinNota > 0 && pkNota != null && pkNota < autoMinNota) continue;
+            if (autoMinNota > 0 && (pkNota == null || pkNota < autoMinNota)) continue;
         }
         if (shouldReturnToDepot(pk)) continue;
         if (!inQueue && qualOf(pk).nota != null && !valuable(pk)) continue;
@@ -812,7 +815,10 @@ export function evaluateTrainerTeamRotation({
         }
         if (config.trainerAutoCollection === true && travadosSet.has(Number(pk.id))) {
             const { targetLevel, skipped } = resolveAutoCollectionTarget(pk, config);
-            if (skipped || lv >= targetLevel) {
+            const autoMinNota = Math.max(0, Number(config?.trainerAutoMinNota || 0) || 0);
+            const pkNota = qualOf(pk).nota;
+            const belowMinNota = autoMinNota > 0 && (pkNota == null || pkNota < autoMinNota);
+            if (skipped || belowMinNota || lv >= targetLevel) {
                 finishedManagedReserves.push(pk);
                 continue;
             }
@@ -936,6 +942,7 @@ export function evaluateTrainerTeamRotation({
         return { actions: [], logs: [], pending: false };
     }
 
+    let blockedRemove = false;
     if (toRemove.length > 0) {
         if (nowMs - Number(tracker.lastTeamMoveSentAt || 0) < TEAM_MOVE_COOLDOWN_MS) {
             return { actions: [], logs: [], pending: true };
@@ -957,12 +964,14 @@ export function evaluateTrainerTeamRotation({
                 pending: true,
             };
         }
-        tracker.lastTeamMoveSentAt = nowMs;
         if (config.trainerTeamPullCollection === true) {
             const needLock = toRemove.filter((p) => needsCollectionProtect(p)).slice(0, colFreeSlots);
             if (needLock.length > 0) {
+                const readyLock = needLock.filter((p) => nowMs - (lockAttempts[String(p.id)]?.at ?? -Infinity) >= DEPOT_MOVE_RETRY_MS);
+                if (!readyLock.length) return { actions: [], logs: [], pending: true };
+                tracker.lastTeamMoveSentAt = nowMs;
                 tracker.colecaoLockAttempts ??= {};
-                for (const p of needLock) {
+                for (const p of readyLock) {
                     const k = String(p.id);
                     tracker.colecaoLockAttempts[k] = {
                         count: Number(tracker.colecaoLockAttempts[k]?.count || 0) + 1,
@@ -970,9 +979,9 @@ export function evaluateTrainerTeamRotation({
                         para: 'colecao',
                     };
                 }
-                const lockNames = needLock.map((p) => trainerPokemonLabel(p, catalog)).join(', ');
+                const lockNames = readyLock.map((p) => trainerPokemonLabel(p, catalog)).join(', ');
                 return {
-                    actions: needLock.map((p) => ({ t: 'colecao.mover', pokemonId: p.id, para: 'colecao' })),
+                    actions: readyLock.map((p) => ({ t: 'colecao.mover', pokemonId: p.id, para: 'colecao' })),
                     logs: [{ kind: 'ok', text: `Treinador: envio de ${lockNames} à Coleção solicitado · proteger a reserva antes de abrir vaga na equipe.` }],
                     pending: true,
                 };
@@ -981,19 +990,24 @@ export function evaluateTrainerTeamRotation({
         const readyRemove = config.trainerTeamPullCollection === true
             ? toRemove.filter((p) => !needsCollectionProtect(p))
             : toRemove;
-        if (readyRemove.length === 0) {
-            tracker.trainerTeamSwapPending = null;
+        if (readyRemove.length > 0) {
+            tracker.lastTeamMoveSentAt = nowMs;
+            const names = readyRemove.map((p) => trainerPokemonLabel(p, catalog)).join(', ');
+            return {
+                actions: readyRemove.map((p) => ({ t: 'team.move', pokemonId: p.id, slot: null })),
+                logs: [{ kind: 'ok', text: `Treinador: retirada de ${names} solicitada · ${rotationReason}.` }],
+                pending: true,
+            };
+        }
+        if (!tracker.trainerTeamSwapPending) {
             return { actions: [], logs: [], pending: false };
         }
-        const names = readyRemove.map((p) => trainerPokemonLabel(p, catalog)).join(', ');
-        return {
-            actions: readyRemove.map((p) => ({ t: 'team.move', pokemonId: p.id, slot: null })),
-            logs: [{ kind: 'ok', text: `Treinador: retirada de ${names} solicitada · ${rotationReason}.` }],
-            pending: true,
-        };
+        // Nenhum desbloqueio ou retirada pode avancar (ex.: Colecao cheia ou tentativas esgotadas):
+        // interrompe a troca com cooldown e cai direto em cura + retorno para a hunt.
+        blockedRemove = true;
     }
 
-    if (toAdd.length > 0 && freeSlots.length > 0) {
+    if (!blockedRemove && toAdd.length > 0 && freeSlots.length > 0) {
         if (nowMs - Number(tracker.lastTeamMoveSentAt || 0) < TEAM_MOVE_COOLDOWN_MS) {
             return { actions: [], logs: [], pending: true };
         }
@@ -1024,10 +1038,14 @@ export function evaluateTrainerTeamRotation({
     return {
         actions,
         logs: [{
-            kind: 'ok',
-            text: returnSlug
-                ? 'Treinador: equipe trocada, voltando para a hunt.'
-                : 'Treinador: equipe de treino atualizada no Centro.',
+            kind: blockedRemove ? 'warn' : 'ok',
+            text: blockedRemove
+                ? (returnSlug
+                    ? 'Treinador: troca abortada (Coleção sem vaga ou tentativas esgotadas), voltando para a hunt.'
+                    : 'Treinador: troca abortada no Centro (Coleção sem vaga ou tentativas esgotadas).')
+                : (returnSlug
+                    ? 'Treinador: equipe trocada, voltando para a hunt.'
+                    : 'Treinador: equipe de treino atualizada no Centro.'),
         }],
         pending: false,
     };
@@ -1283,10 +1301,15 @@ export function evaluateTrainerAutoEvolve({
         }
     }
     if (config.trainerUseTeamSlots === true) {
+        const minNota = Math.max(0, Number(config?.trainerAutoMinNota || 0) || 0);
         for (const p of pokemons) {
-            if (p && p.id != null && p.slot != null && String(p.id) !== activeId) {
-                candidateIds.add(String(p.id));
+            if (!p || p.id == null || p.slot == null || String(p.id) === activeId) continue;
+            if (Number(p.heldItemId) > 0) continue;
+            if (minNota > 0) {
+                const nota = resolveTrainerNota(p, speciesIndex);
+                if (nota == null || nota < minNota) continue;
             }
+            candidateIds.add(String(p.id));
         }
     }
     if (candidateIds.size === 0) return { actions: [], logs: [] };
@@ -1320,7 +1343,7 @@ export function evaluateTrainerAutoEvolve({
 
         const stoneType = stoneTypeFor(esp, target.esp);
         if (stoneType) {
-            const pedraInfo = pedrasMap ? (pedrasMap[stoneType] ?? pedrasMap.NORMAL ?? null) : null;
+            const pedraInfo = pedrasMap ? (pedrasMap[stoneType] ?? null) : null;
             const stoneItemId = pedraInfo?.itemId ?? target.esp?.stoneItemId ?? esp.stoneItemId ?? null;
             let hasStone = false;
             if (stoneItemId != null) {
@@ -1372,7 +1395,7 @@ export function evaluateSniperSummary({
         if (!rule || rule.enabled === false || rule.kind === 'pokemon') continue;
         const itemId = Number(rule.itemId);
         if (!Number.isInteger(itemId) || itemId <= 0) continue;
-        const maxQty = Math.max(0, Math.floor(Number(rule.maxQty || 0) || 0));
+        const maxQty = Math.max(0, Math.floor(Number(rule.maxQty ?? rule.qty ?? 0) || 0));
         const boughtQty = Math.max(0, Math.floor(Number(rule.boughtQty || 0) || 0));
         if (maxQty > 0 && boughtQty >= maxQty) continue;
 
@@ -1398,6 +1421,20 @@ export function evaluateSniperSummary({
     }
 
     return commands;
+}
+
+function isOwnMarketListing(listing, state) {
+    if (!listing || typeof listing !== 'object') return false;
+    if (listing.eu === true || listing.meu === true) return true;
+    if (state?.id != null && listing.vendedorId != null && String(listing.vendedorId) === String(state.id)) {
+        return true;
+    }
+    const ownNick = typeof state?.nick === 'string' ? state.nick.trim().toLowerCase() : '';
+    const sellerNick = typeof listing.vendedor === 'string' ? listing.vendedor.trim().toLowerCase() : '';
+    if (ownNick && sellerNick && ownNick === sellerNick) {
+        return true;
+    }
+    return false;
 }
 
 /**
@@ -1428,10 +1465,10 @@ export function evaluateSniperItemListings({
         if (!r || r.enabled === false || r.kind === 'pokemon') return false;
         if (Number(r.itemId) !== cleanId) return false;
         if ((r.currency === 'orb' ? 'orb' : 'gold') !== currency) return false;
-        const maxQty = Math.max(0, Math.floor(Number(r.maxQty || 0) || 0));
+        const maxQty = Math.max(0, Math.floor(Number(r.maxQty ?? r.qty ?? 0) || 0));
         const boughtQty = Math.max(0, Math.floor(Number(r.boughtQty || 0) || 0));
         return maxQty === 0 || boughtQty < maxQty;
-    });
+    }).sort((a, b) => (b.autoBuy ? 1 : 0) - (a.autoBuy ? 1 : 0));
 
     if (activeRules.length === 0 || !Array.isArray(linhas) || linhas.length === 0) {
         return { actions: [], logs: [], hits: [], purchases: [], recheckAtMs: null };
@@ -1490,7 +1527,7 @@ export function evaluateSniperItemListings({
             const price = Number(listing.preco);
             const qtyAvail = Math.max(0, Math.floor(Number(listing.qtd || 0) || 0));
             if (!Number.isFinite(price) || price <= 0 || qtyAvail <= 0) continue;
-            if (listing.vendedorId != null && state?.id != null && Number(listing.vendedorId) === Number(state.id)) continue;
+            if (isOwnMarketListing(listing, state)) continue;
             if (price > ruleMaxPrice) continue;
             if (Number(listing.compravelEm || 0) > syncedNowMs) continue;
             if (tracker.pendingListings?.has(String(listing.id))) continue;
@@ -1535,7 +1572,7 @@ export function evaluateSniperItemListings({
                 itemId: cleanId,
                 moeda: currency,
                 qtd: totalQtd,
-                precoMax: ruleMaxPrice || maxPriceSeen,
+                precoMax: maxPriceSeen,
                 totalMax: totalCost,
             });
             const purchase = {
@@ -1560,7 +1597,7 @@ export function evaluateSniperItemListings({
             logs.push({
                 kind: 'info',
                 operationId: purchase.operationId,
-                text: `Sniper pediu compra em lote: ${itemLabel} x${totalQtd} até ${formatIntBR(ruleMaxPrice || maxPriceSeen)} ${currencyLabel} (total ${formatIntBR(totalCost)}).`,
+                text: `Sniper pediu compra em lote: ${itemLabel} x${totalQtd} até ${formatIntBR(maxPriceSeen)} ${currencyLabel} (total ${formatIntBR(totalCost)}).`,
             });
         }
     }
@@ -1570,14 +1607,14 @@ export function evaluateSniperItemListings({
         const price = Number(listing.preco);
         const qtyAvail = Math.max(0, Math.floor(Number(listing.qtd || 0) || 0));
         if (!Number.isFinite(price) || price <= 0 || qtyAvail <= 0) continue;
-        if (listing.vendedorId != null && state?.id != null && Number(listing.vendedorId) === Number(state.id)) {
+        if (isOwnMarketListing(listing, state)) {
             continue;
         }
 
         const rule = activeRules.find((r) => {
             const ruleMax = Number(r.maxPrice);
             if (!Number.isFinite(ruleMax) || ruleMax <= 0 || price > ruleMax) return false;
-            const maxQty = Math.max(0, Math.floor(Number(r.maxQty || 0) || 0));
+            const maxQty = Math.max(0, Math.floor(Number(r.maxQty ?? r.qty ?? 0) || 0));
             const curBought = simulatedBought.get(r) || 0;
             return maxQty === 0 || curBought < maxQty;
         });
@@ -1629,7 +1666,7 @@ export function evaluateSniperItemListings({
         const prevAttempt = tracker.attemptedListings.get(String(listing.id)) || 0;
         if (syncedNowMs - prevAttempt < 30_000) continue;
 
-        const maxQty = Math.max(0, Math.floor(Number(rule.maxQty || 0) || 0));
+        const maxQty = Math.max(0, Math.floor(Number(rule.maxQty ?? rule.qty ?? 0) || 0));
         const curBought = simulatedBought.get(rule) || 0;
         const remNeed = maxQty > 0 ? Math.max(0, maxQty - curBought) : qtyAvail;
         const maxAfford = Math.floor(availableBalance / price);
@@ -1732,14 +1769,15 @@ export function buildSniperPokemonQueries({
     if (!Array.isArray(rules) || rules.length === 0) return [];
 
     const cooldownMs = Math.max(8_000, Number(intervalMs) || 30_000);
-    const commands = [];
+    const effectiveCooldown = Math.max(1_000, cooldownMs - 500);
+    const candidates = [];
     const seen = new Set();
 
     for (const rule of rules) {
         if (!rule || rule.kind !== 'pokemon' || rule.enabled === false) continue;
         const maxPrice = Number(rule.maxPrice || 0);
         if (!Number.isFinite(maxPrice) || maxPrice <= 0) continue;
-        const maxQty = Math.max(0, Math.floor(Number(rule.maxQty || 0) || 0));
+        const maxQty = Math.max(0, Math.floor(Number(rule.maxQty ?? rule.qty ?? 0) || 0));
         const boughtQty = Math.max(0, Math.floor(Number(rule.boughtQty || 0) || 0));
         if (maxQty > 0 && boughtQty >= maxQty) continue;
 
@@ -1753,12 +1791,17 @@ export function buildSniperPokemonQueries({
         const key = JSON.stringify([currency, speciesId, speciesNameLow, minLevel, maxLevel, maxPrice, onlyShiny, frame.notaMin, frame.potenciaMin]);
         if (seen.has(key)) continue;
 
-        const effectiveCooldown = Math.max(1_000, cooldownMs - 500);
-        if (!force && nowMs - (tracker.pokeQueryAt[key] || 0) < effectiveCooldown) continue;
-        tracker.pokeQueryAt[key] = nowMs;
+        const lastAt = Number(tracker.pokeQueryAt[key] || 0);
+        if (!force && nowMs - lastAt < effectiveCooldown) continue;
         seen.add(key);
-        commands.push(frame);
-        if (commands.length >= 5) break;
+        candidates.push({ key, lastAt, frame });
+    }
+
+    candidates.sort((a, b) => a.lastAt - b.lastAt);
+    const commands = [];
+    for (const item of candidates.slice(0, 5)) {
+        tracker.pokeQueryAt[item.key] = nowMs;
+        commands.push(item.frame);
     }
 
     return commands;
@@ -1817,10 +1860,10 @@ export function evaluateSniperPokemonListings({
 
     const activeRules = (Array.isArray(rules) ? rules : []).filter((r) => {
         if (!r || r.kind !== 'pokemon' || r.enabled === false) return false;
-        const maxQty = Math.max(0, Math.floor(Number(r.maxQty || 0) || 0));
+        const maxQty = Math.max(0, Math.floor(Number(r.maxQty ?? r.qty ?? 0) || 0));
         const boughtQty = Math.max(0, Math.floor(Number(r.boughtQty || 0) || 0));
         return maxQty === 0 || boughtQty < maxQty;
-    });
+    }).sort((a, b) => (b.autoBuy ? 1 : 0) - (a.autoBuy ? 1 : 0));
 
     if (activeRules.length === 0 || !Array.isArray(linhas) || linhas.length === 0) {
         return {
@@ -1876,26 +1919,26 @@ export function evaluateSniperPokemonListings({
     for (const listing of pokeListings) {
         const price = Number(listing.preco || 0);
         if (!Number.isFinite(price) || price <= 0) continue;
-        if (listing.vendedorId != null && state?.id != null && Number(listing.vendedorId) === Number(state.id)) {
+        if (isOwnMarketListing(listing, state)) {
             continue;
         }
 
         const ficha = listing.ficha && typeof listing.ficha === 'object' ? listing.ficha : {};
         const level = Math.max(0, Math.floor(Number(ficha.level ?? ficha.nivel ?? listing.level ?? listing.nivel ?? 0) || 0));
         const speciesId = Math.max(0, Math.floor(Number(ficha.speciesId ?? ficha.pokeId ?? listing.speciesId ?? listing.especieId ?? 0) || 0));
-        const pokeName = String(ficha.nome || listing.nome || (speciesId > 0 ? `#${speciesId}` : 'Pokémon'));
-        const isShiny = Boolean(ficha.shiny ?? listing.shiny);
-        const power = Number(ficha.potencia ?? ficha.power);
-        const ivValues = Object.values(ficha.ivs || {});
-        const iv = Number(ficha.ivTotal ?? ficha.iv ??
-            (ivValues.length === 6 && ivValues.every((value) => Number.isFinite(Number(value)))
-                ? ivValues.reduce((sum, value) => sum + Number(value), 0) : NaN));
-        const suppliedNota = ficha.nota ?? listing.nota;
         const spObj = species instanceof Map
             ? species.get(speciesId)
             : (species?.byId instanceof Map
                 ? species.byId.get(speciesId)
                 : (species && typeof species === 'object' ? (species[speciesId] ?? species[String(speciesId)] ?? null) : null));
+        const pokeName = String(ficha.nome || ficha.name || listing.nome || listing.name || spObj?.name || (speciesId > 0 ? `#${speciesId}` : 'Pokémon'));
+        const isShiny = Boolean(ficha.shiny ?? listing.shiny);
+        const power = Number(ficha.potencia ?? ficha.pot ?? ficha.power ?? listing.potencia ?? listing.power);
+        const ivValues = Object.values(ficha.ivs || {});
+        const iv = Number(ficha.ivTotal ?? ficha.iv ??
+            (ivValues.length === 6 && ivValues.every((value) => Number.isFinite(Number(value)))
+                ? ivValues.reduce((sum, value) => sum + Number(value), 0) : NaN));
+        const suppliedNota = ficha.nota ?? listing.nota;
         const spAncestors = typeof species?.ancestorsOf === 'function' ? species.ancestorsOf(speciesId) : [];
         const nota = suppliedNota != null
             ? Number(suppliedNota)
@@ -1912,7 +1955,7 @@ export function evaluateSniperPokemonListings({
             if (!prevStat || price < prevStat.minPrice) {
                 matchedRuleStats[r.id] = { minPrice: price, bestLevel: level };
             }
-            const maxQty = Math.max(0, Math.floor(Number(r.maxQty || 0) || 0));
+            const maxQty = Math.max(0, Math.floor(Number(r.maxQty ?? r.qty ?? 0) || 0));
             const curBought = simulatedBought.get(r) || 0;
             if (maxQty > 0 && curBought >= maxQty) continue;
             matchedRule = r;

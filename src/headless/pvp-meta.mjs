@@ -386,7 +386,7 @@ export function sugerirProximoRefino(refinoObj) {
 }
 
 // ---------- Protecao de especiais ----------
-const LENDARIO_OU_MITICO_DEX = new Set([
+export const LENDARIO_OU_MITICO_DEX = new Set([
     144, 145, 146, 150, 151,
     243, 244, 245, 249, 250, 251,
     377, 378, 379, 380, 381, 382, 383, 384, 385, 386,
@@ -398,10 +398,70 @@ const LENDARIO_OU_MITICO_DEX = new Set([
     1001, 1002, 1003, 1004, 1007, 1008, 1009, 1010, 1014, 1015, 1016, 1017, 1020, 1021, 1022, 1023, 1024, 1025,
 ]);
 
-function baseDexFromSpeciesId(speciesId) {
+/** Evolucoes com mais de um destino (Eevee, Tyrogue...) e formas especiais. */
+export const EVOLUCOES_RAMIFICADAS = {
+    44: [{ para: 45, nivel: 70 }, { para: 182, nivel: 50 }],
+    61: [{ para: 62, nivel: 80 }, { para: 186, nivel: 70 }],
+    79: [{ para: 80, nivel: 60 }, { para: 199, nivel: 1_000 }],
+    133: [
+        { para: 134, nivel: 80, fixo: true },
+        { para: 135, nivel: 80, fixo: true },
+        { para: 136, nivel: 80, fixo: true },
+        { para: 196, nivel: 80, fixo: true },
+        { para: 197, nivel: 80, fixo: true },
+        { para: 470, nivel: 80, fixo: true },
+        { para: 471, nivel: 80, fixo: true },
+        { para: 700, nivel: 80, fixo: true },
+    ],
+    236: [{ para: 237, nivel: 60 }, { para: 106, nivel: 60 }, { para: 107, nivel: 60 }],
+    265: [{ para: 266, nivel: 650 }, { para: 268, nivel: 500 }],
+    13265: [{ para: 266, nivel: 650 }, { para: 268, nivel: 500 }],
+    281: [{ para: 282, nivel: 100 }, { para: 475, nivel: 1_500 }],
+    13281: [{ para: 282, nivel: 100 }, { para: 475, nivel: 1_500 }],
+    290: [{ para: 291, nivel: 700 }, { para: 292, nivel: 500 }],
+    13290: [{ para: 291, nivel: 700 }, { para: 292, nivel: 500 }],
+    361: [{ para: 362, nivel: 80 }, { para: 478, nivel: 1_250 }],
+    13361: [{ para: 362, nivel: 80 }, { para: 478, nivel: 1_250 }],
+    366: [{ para: 367, nivel: 700 }, { para: 368, nivel: 550 }],
+    13366: [{ para: 367, nivel: 700 }, { para: 368, nivel: 550 }],
+    412: [
+        { para: 413, nivel: 2_000 },
+        { para: 414, nivel: 1_250 },
+        { para: 8413, nivel: 2_000 },
+        { para: 9413, nivel: 2_000 },
+    ],
+    25: [{ para: 26, nivel: 80 }, { para: 4026, nivel: 43_100 }],
+    102: [{ para: 103, nivel: 100 }, { para: 4103, nivel: 34_650 }],
+    104: [{ para: 105, nivel: 50 }, { para: 4105, nivel: 34_650 }],
+    109: [{ para: 110, nivel: 60 }, { para: 5110, nivel: 69_300 }],
+    439: [{ para: 122, nivel: 80 }, { para: 5122, nivel: 64_000 }],
+    156: [{ para: 157, nivel: 80 }, { para: 6157, nivel: 86_150 }],
+    502: [{ para: 503, nivel: 100 }, { para: 6503, nivel: 86_150 }],
+    548: [{ para: 549, nivel: 100 }, { para: 6549, nivel: 69_300 }],
+    627: [{ para: 628, nivel: 100 }, { para: 6628, nivel: 69_300 }],
+    704: [{ para: 705, nivel: 40 }, { para: 6705, nivel: 64_000 }],
+    712: [{ para: 713, nivel: 100 }, { para: 6713, nivel: 69_300 }],
+    723: [{ para: 724, nivel: 100 }, { para: 6724, nivel: 86_150 }],
+    744: [{ para: 745, nivel: 34_650 }, { para: 8745, nivel: 34_650 }, { para: 9745, nivel: 34_650 }],
+    550: [{ para: 902, nivel: 69_300 }, { para: 8902, nivel: 69_300 }],
+    5079: [{ para: 5080, nivel: 69_300 }, { para: 5199, nivel: 69_300 }],
+    123: [{ para: 212, nivel: 80 }, { para: 900, nivel: 27_500 }],
+    790: [{ para: 791, nivel: 7_500 }, { para: 792, nivel: 7_500 }],
+    840: [{ para: 841, nivel: 30_450 }, { para: 842, nivel: 26_150 }, { para: 1011, nivel: 40_000 }],
+    646: [{ para: 8646, nivel: 8_600 }, { para: 9646, nivel: 8_600 }],
+    935: [{ para: 936, nivel: 120_550 }, { para: 937, nivel: 120_550 }],
+    898: [{ para: 8898, nivel: 64_950 }, { para: 9898, nivel: 64_950 }],
+    1017: [{ para: 9017, nivel: 160_300 }, { para: 8017, nivel: 160_300 }, { para: 12017, nivel: 160_300 }],
+    217: [{ para: 901, nivel: 46_150 }, { para: 8901, nivel: 160_300 }],
+    680: [{ para: 681, nivel: 16_000 }, { para: 8681, nivel: 21_200 }],
+    800: [{ para: 8800, nivel: 35_150 }, { para: 9800, nivel: 35_150 }],
+};
+
+export function baseDexFromSpeciesId(speciesId) {
     const id = Number(speciesId);
     if (!Number.isFinite(id) || id <= 0) return null;
     if (id >= 13000 && id < 14000) return id - 13000;
+    if (id >= 14000 && id < 15000) return id % 1000;
     if (id > 9000 && id < 10000) return id - 9000;
     if (id >= 3000 && id < 4000) return id - 3000;
     if (id >= 4000 && id < 13000) return id % 1000;
@@ -418,7 +478,9 @@ export function motivosEspecial(pk) {
     const motivos = [];
     if (pk.shiny) motivos.push('shiny');
     if (pk.starter === true) motivos.push('inicial');
-    if (Number(pk.heldItemId) === 70050) motivos.push('xpshare');
+    const heldId = Number(pk.heldItemId);
+    if (heldId === 70050) motivos.push('xpshare');
+    else if (Number.isFinite(heldId) && heldId > 0) motivos.push('held');
     const spId = Number(pk.speciesId ?? pk.pokeId);
     const dex = baseDexFromSpeciesId(spId);
     const isLend = Boolean(
@@ -435,7 +497,9 @@ export function motivosEspecial(pk) {
     if (isMega) motivos.push('mega');
     const level = Number(pk.level ?? pk.nivel) || 1;
     if (level > 100) motivos.push('nivel > 100');
-    if (Number(pk.potencia) >= 5) motivos.push('p5');
+    const pot = Number(pk.potencia ?? pk.pot);
+    if (pot >= 5) motivos.push('p5');
+    else if (pot === 4) motivos.push('p4');
     if (pk.tmElemental || pk.zmove || pk.zMove) motivos.push('zmove');
     if (pk.tmAoe || pk.aoe) motivos.push('aoe');
     const ref = parseRefinoObj(pk.refino);
@@ -455,17 +519,22 @@ export function isProtectedSpecial(pk) {
 // ---------- Mercado (taxa e liquido) ----------
 /**
  * Calcula a taxa em orbs cobrada na venda no mercado.
- * Itens: 15%. Pokemon: progressiva por faixa (13% ate 500, 10% ate 5000, 7.5% acima).
+ * Itens: 15%. Pokemon: progressiva por nivel (13% ate Nv 500, 10% ate Nv 5000, 7.5% acima).
+ * Quando level <= 0, usa o proprio total como fallback de compatibilidade.
  * @param {number} total Preco bruto em orbs.
  * @param {'item'|'pokemon'|string} [tipo='item'] Tipo do anuncio.
+ * @param {number} [level=0] Nivel do Pokemon (quando tipo === 'pokemon').
  * @returns {number} Taxa cobrada em orbs.
  */
-export function taxaOrbDaVenda(total, tipo = 'item') {
+export function taxaOrbDaVenda(total, tipo = 'item', level = 0) {
     const valor = Math.max(0, Number(total) || 0);
     if (valor <= 0) return 0;
-    const pct = tipo === 'pokemon'
-        ? (valor <= 500 ? 0.13 : (valor <= 5000 ? 0.10 : 0.075))
-        : 0.15;
+    let pct = 0.15;
+    if (tipo === 'pokemon') {
+        const lv = Number(level);
+        const basis = Number.isFinite(lv) && lv > 0 ? lv : valor;
+        pct = basis <= 500 ? 0.13 : (basis <= 5000 ? 0.10 : 0.075);
+    }
     return Math.round(valor * pct);
 }
 
@@ -474,13 +543,14 @@ export function taxaOrbDaVenda(total, tipo = 'item') {
  * @param {number} total Preco bruto.
  * @param {'gold'|'orb'} [moeda='gold'] Moeda do anuncio.
  * @param {'item'|'pokemon'|string} [tipo='item'] Tipo do anuncio.
+ * @param {number} [level=0] Nivel do Pokemon (quando tipo === 'pokemon').
  * @returns {number} Valor liquido estimado.
  */
-export function liquidoVenda(total, moeda = 'gold', tipo = 'item') {
+export function liquidoVenda(total, moeda = 'gold', tipo = 'item', level = 0) {
     const valor = Math.max(0, Number(total) || 0);
     if (valor <= 0) return 0;
     if (moeda === 'orb') {
-        return Math.max(0, valor - taxaOrbDaVenda(valor, tipo));
+        return Math.max(0, valor - taxaOrbDaVenda(valor, tipo, level));
     }
     return Math.floor(valor * 0.85);
 }
@@ -1625,10 +1695,10 @@ export function selectBestRaidTeam(pokemons = [], speciesCatalog = null, maxSlot
         if (seen.has(idKey)) continue;
         seen.add(idKey);
 
-        const spId = Number(pk.speciesId) || 0;
+        const spId = Number(pk.speciesId ?? pk.pokeId) || 0;
         const esp = lookupSpecies(speciesCatalog, spId);
         const level = Math.max(1, Number(pk.level ?? pk.nivel) || 1);
-        const pot = Math.max(1, Math.min(5, Math.round(Number(pk.potencia) || 1)));
+        const pot = Math.max(1, Math.min(5, Math.round(Number(pk.potencia ?? pk.pot) || 1)));
         const potMult = POTENCIA_MULTS[pot - 1] ?? 1;
         const q = Math.max(0.8, Number(pk.quality ?? pk.qualidade) || 1);
         const ivSum = ivTotalOf(pk) ?? 96;
@@ -1707,11 +1777,11 @@ export function buildPvpFormationForMode(state = {}, mode = 'padrao', speciesCat
         if (seen.has(idKey)) continue;
         seen.add(idKey);
 
-        const spId = Number(pk.speciesId) || 0;
+        const spId = Number(pk.speciesId ?? pk.pokeId) || 0;
         const esp = lookupSpecies(speciesCatalog, spId);
         const level = Math.max(1, Number(pk.level ?? pk.nivel) || 1);
         const arenaLevel = effectiveArenaLevel(level, normMode === 'guerra' ? 'guerra' : 'ginasio');
-        const pot = Math.max(1, Math.min(5, Math.round(Number(pk.potencia) || 1)));
+        const pot = Math.max(1, Math.min(5, Math.round(Number(pk.potencia ?? pk.pot) || 1)));
         const potMult = POTENCIA_MULTS[pot - 1] ?? 1;
         const q = Math.max(0.8, Number(pk.quality ?? pk.qualidade) || 1);
         const ivSum = ivTotalOf(pk) ?? 96;
@@ -1862,8 +1932,10 @@ export function analyzeOwnListingsUndercut(ownListings = [], marketFloorFn = nul
             suggestedPrice = Math.max(1, floorPrice >= 100 ? Math.min(floorPrice - 1, pctStep) : floorPrice - 1);
         }
 
-        const currentNet = liquidoVenda(price, currency, kind);
-        const suggestedNet = liquidoVenda(suggestedPrice, currency, kind);
+        const pk = item.pokemon || item.ficha || item;
+        const level = kind === 'pokemon' ? (Number(pk?.level ?? pk?.nivel ?? item.level ?? item.nivel) || 0) : 0;
+        const currentNet = liquidoVenda(price, currency, kind, level);
+        const suggestedNet = liquidoVenda(suggestedPrice, currency, kind, level);
         const entry = {
             id: item.id ?? null,
             price,

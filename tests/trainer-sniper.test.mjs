@@ -1124,10 +1124,10 @@ test('trainer: troca sempre pelo mais fraco do time (mesmo fora de pokemonTravad
         { t: 'colecao.mover', pokemonId: 13, para: 'colecao' },
     ], 'protege reserva nao-travado mais fraco (Snover 13) antes de trocar pelo mais forte da Colecao');
 
-    // 2b) Se o servidor recusar colecao.mover 2 vezes seguidas, para de tentar remover o mesmo reserva (evita loop no Centro)
-    const r2Retry = evaluateTrainerTeamRotation({ state: stUpgrade, config: cfg, tracker: tr2, nowMs: 22_000 });
+    // 2b) Se o servidor recusar colecao.mover 2 vezes seguidas (cooldown DEPOT_MOVE_RETRY_MS = 5s), para de tentar remover o mesmo reserva (evita loop no Centro)
+    const r2Retry = evaluateTrainerTeamRotation({ state: stUpgrade, config: cfg, tracker: tr2, nowMs: 25_000 });
     assert.deepEqual(r2Retry.actions, [{ t: 'colecao.mover', pokemonId: 13, para: 'colecao' }]);
-    const r2Skip = evaluateTrainerTeamRotation({ state: stUpgrade, config: cfg, tracker: tr2, nowMs: 24_000 });
+    const r2Skip = evaluateTrainerTeamRotation({ state: stUpgrade, config: cfg, tracker: tr2, nowMs: 31_000 });
     assert.equal(r2Skip.actions.some((a) => a.pokemonId === 13), false, 'apos 2 falhas nao insiste no mesmo reserva nao-travado');
 
     // 2c) Se a Colecao estiver lotada (3000 travados), nao remove reserva nao-travado para o Depot

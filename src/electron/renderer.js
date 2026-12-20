@@ -4852,6 +4852,13 @@ function renderShinyFeedList(list, feed) {
     if (!feed.length) list.textContent = 'Aguardando o próximo anúncio do servidor. O histórico começa quando a conta se conecta.';
 }
 
+function shinyFeedSignature(feed) {
+    if (!Array.isArray(feed) || !feed.length) return '0';
+    const first = feed[0];
+    const last = feed[feed.length - 1];
+    return `${feed.length}:${first?.pokemonId ?? first?.id ?? first?.ts ?? 0}:${first?.ts ?? 0}:${first?.name ?? ''}:${first?.trainer ?? ''}:${last?.pokemonId ?? last?.id ?? last?.ts ?? 0}:${last?.ts ?? 0}`;
+}
+
 function syncDockShinyFeed() {
     const dockList = $('dockShinyFeed');
     if (!dockList) return;
@@ -4862,7 +4869,7 @@ function syncDockShinyFeed() {
             if (Array.isArray(cand) && cand.length > feed.length) feed = cand;
         }
     }
-    const sig = JSON.stringify(feed);
+    const sig = shinyFeedSignature(feed);
     if (dockList.dataset.sig === sig) return;
     dockList.dataset.sig = sig;
     renderShinyFeedList(dockList, feed);
@@ -4871,7 +4878,7 @@ window.__nexoSyncDockShinyFeed = syncDockShinyFeed;
 
 function renderActivity(data) {
     const feed = data.recentShinies || [];
-    const signature = JSON.stringify(feed);
+    const signature = shinyFeedSignature(feed);
     if (signature !== lastShinySig) {
         lastShinySig = signature;
         renderShinyFeedList($('shinyFeed'), feed);

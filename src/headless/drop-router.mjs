@@ -3,7 +3,7 @@
 // Destino dos drops: para cada Pokémon novo que cai no depot, decide entre guardar na coleção,
 // anunciar no mercado pela média ou seguir o resto (deixar, vender no depot, sacrificar ou oferenda), conforme a config.
 // Taxas e diária do anúncio seguem o jogo (shared/taxa-mercado.mjs e o diálogo de dias do mercado).
-import { isProtectedSpecial, motivosEspecial, taxaOrbDaVenda, liquidoVenda, selectOferendaBatches } from './pvp-meta.mjs';
+import { isProtectedSpecial, motivosEspecial, liquidoVenda, selectOferendaBatches } from './pvp-meta.mjs';
 import { AUTO_COLLECTION_NOTA_DEFAULT } from './auto-collection.mjs';
 import { formatIntBR } from './format-br.mjs';
 
@@ -27,16 +27,11 @@ export const DROP_DEFAULTS = Object.freeze({
     dropMaxListingsHour: 6,
 });
 
-function resolveOrbFeeRate(price, tipo = 'pokemon') {
-    const p = Number(price) || 0;
-    if (p <= 0) return 0.15;
-    if (typeof taxaOrbDaVenda === 'function') {
-        const feeOrbs = Number(taxaOrbDaVenda(p, tipo));
-        if (Number.isFinite(feeOrbs) && feeOrbs >= 0) return feeOrbs / p;
-    }
+function resolveOrbFeeRate(tipo = 'pokemon', level = 0) {
     if (tipo === 'pokemon') {
-        if (p <= 500) return 0.13;
-        if (p <= 5000) return 0.10;
+        const lv = Math.max(0, Number(level) || 0);
+        if (lv <= 500) return 0.13;
+        if (lv <= 5000) return 0.10;
         return 0.075;
     }
     return 0.15;
@@ -50,7 +45,10 @@ export function marketRulesOf(welcome) {
     const diasMaxRaw = Number.isFinite(reg.diasMax) && reg.diasMax >= 1 ? reg.diasMax : 30;
     return {
         taxaGold: (Number.isFinite(pct) && pct >= 0 && pct < 100) ? pct / 100 : TAXA_GOLD_PADRAO,
-        taxaOrb: resolveOrbFeeRate,
+        taxaOrb: (price, tipo = 'pokemon', level = 0) => {
+            void price;
+            return resolveOrbFeeRate(tipo, level);
+        },
         diaria: (Number.isFinite(reg.taxaDiaria) && reg.taxaDiaria >= 0) ? reg.taxaDiaria : DIARIA_PADRAO,
         diasMin,
         diasMax: Math.max(diasMin, diasMaxRaw),
@@ -59,18 +57,20 @@ export function marketRulesOf(welcome) {
 }
 
 /** Quanto sobra de um anúncio (gold ou orb): preço menos a taxa de venda e a diária (gold). */
-export function netOfListing(price, dias, rules = marketRulesOf(null), moeda = 'gold', tipo = 'pokemon') {
+export function netOfListing(price, dias, rules = marketRulesOf(null), moeda = 'gold', tipo = 'pokemon', level = 0) {
     const r = rules || marketRulesOf(null);
     const p = Math.max(0, Number.isFinite(Number(price)) ? Number(price) : 0);
     const d = Math.max(0, Number.isFinite(Number(dias)) ? Number(dias) : 0);
+    const lv = Math.max(0, Number.isFinite(Number(level)) ? Number(level) : 0);
     if (moeda === 'orb') {
-        if (typeof liquidoVenda === 'function') {
-            const net = Number(liquidoVenda(p, 'orb', tipo));
+        if (typeof liquidoVenda === 'function' && (tipo !== 'pokemon' || lv > 0)) {
+            const net = Number(liquidoVenda(p, 'orb', tipo, lv));
             if (Number.isFinite(net) && net >= 0) return net;
         }
-        return Math.floor(p * (1 - resolveOrbFeeRate(p, tipo)));
+        return Math.max(0, p - Math.round(p * resolveOrbFeeRate(tipo, lv)));
     }
-    return Math.floor(p * (1 - r.taxaGold)) - r.diaria * d;
+    const dailyFeeGold = (Number(r.diaria) || 0) * d;
+    return Math.floor(p * (1 - r.taxaGold)) - dailyFeeGold;
 }
 
 function getSpecialBlockReasons(row) {
@@ -89,11 +89,16 @@ function getSpecialBlockReasons(row) {
         if (out.size === 0) out.add('especial');
     }
     if (row.shiny) out.add('shiny');
+    const heldId = Number(row.heldItemId);
+    if (heldId === 70050) out.add('xpshare');
+    else if (Number.isFinite(heldId) && heldId > 0) out.add('held');
     if (row.legend || row.lendario) out.add('lendario');
-    if (Number(row.potencia) >= 5 || row.p5) out.add('p5');
+    const pot = Number(row.potencia ?? row.pot);
+    if (pot >= 5 || row.p5) out.add('p5');
+    else if (pot === 4) out.add('p4');
     if (row.mega) out.add('mega');
     if (Number(row.level ?? row.nivel ?? 0) > 100) out.add('nivel > 100');
-    if (row.zmove || row.zMove) out.add('zmove');
+    if (row.zmove || row.zMove || row.tmElemental) out.add('zmove');
     if (row.aoe || row.tmAoe) out.add('aoe');
     if (row.refino && typeof row.refino === 'object' && Object.values(row.refino).some((v) => Number(v) > 0)) {
         out.add('refino');
@@ -103,15 +108,18 @@ function getSpecialBlockReasons(row) {
 
 /**
  * Decide o destino de um Pokémon já avaliado pelo consultor (uma linha de advisePokemons).
- * @returns {{action:'guardar'|'anunciar'|'vender'|'sacrifice'|'oferenda'|'deixar', reason:string, price?:number, dias?:number, net?:number, protectedSpecial?:boolean, motivosEspecial?:string[]}}
+ * @returns {{action:'guardar'|'anunciar'|'vender'|'sacrifice'|'oferenda'|'deixar', reason:string, price?:number, dias?:number, net?:number, dailyFeeGold?:number, protectedSpecial?:boolean, motivosEspecial?:string[]}}
  */
 export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
     const c = { ...DROP_DEFAULTS, ...cfg };
     const r = rules || marketRulesOf(null);
     if (!row) return { action: 'deixar', reason: 'Sem dados.' };
+    if (row.anunciado || row.ehTeste) {
+        return { action: 'deixar', protectedSpecial: true, reason: 'Pokémon anunciado ou de teste.' };
+    }
     const specialReasons = getSpecialBlockReasons(row);
-    const pot = Number(row?.potencia ?? row?.pokemon?.potencia);
-    if (specialReasons.some((reason) => ['shiny', 'lendario', 'p5', 'mega'].includes(reason)) || (Number.isFinite(pot) && pot >= 4)) {
+    const pot = Number(row?.potencia ?? row?.pot ?? row?.pokemon?.potencia ?? row?.pokemon?.pot);
+    if (specialReasons.some((reason) => ['shiny', 'lendario', 'p5', 'p4', 'mega'].includes(reason)) || (Number.isFinite(pot) && pot >= 4)) {
         const reasons = Number.isFinite(pot) && pot >= 4 && !specialReasons.includes('p5') && !specialReasons.includes('p4')
             ? [...specialReasons, `p${Math.floor(pot)}`]
             : specialReasons;
@@ -141,6 +149,7 @@ export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
     }
     const daysRaw = Number(c.dropListDays);
     const dias = Math.max(r.diasMin, Math.min(r.diasMax, Math.round(Number.isFinite(daysRaw) && daysRaw > 0 ? daysRaw : 1)));
+    const dailyFeeGold = (Number(r?.diaria) || 0) * Math.max(0, Number(dias) || 0);
     // Regra 2 (independente da nota): valor da forma final.
     // A forma final vende muito mais do que ele vale hoje, mesmo pagando as pedras: guarda para treinar.
     const fm = best?.market;
@@ -153,7 +162,7 @@ export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
         const rawStoneCost = best.stoneCost;
         const stoneCostKnown = rawStoneCost != null && Number.isFinite(Number(rawStoneCost)) && Number(rawStoneCost) >= 0;
         const stoneCost = stoneCostKnown ? Number(rawStoneCost) : null;
-        const netFinal = netOfListing(Number(fm.price), dias, r, 'gold');
+        const netFinal = netOfListing(Number(fm.price), dias, r, 'gold', 'pokemon', best.level ?? row.level ?? row.nivel);
         const ganho = stoneCostKnown ? netFinal - stoneCost : null;
         if (ganho != null && ganho >= hoje * mult) {
             const pedraTxt = stoneCost ? ` (já tirando ~${fmt(stoneCost)} de pedras)` : '';
@@ -170,13 +179,13 @@ export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
         const pricePctRaw = Number(c.dropPricePct);
         const pricePct = Number.isFinite(pricePctRaw) && pricePctRaw > 0 ? pricePctRaw : 100;
         const price = Math.max(r.precoMinGold, Math.round(Number(est.price) * pricePct / 100));
-        const net = netOfListing(price, dias, r, 'gold');
+        const net = netOfListing(price, dias, r, 'gold', 'pokemon', row.level ?? row.nivel);
         const minProfitRaw = Number(c.dropMinProfitPct);
         const minProfitPct = Number.isFinite(minProfitRaw) && minProfitRaw >= 0 ? minProfitRaw : 0;
         const alvo = Math.round(depot * (1 + minProfitPct / 100));
         if (net >= alvo) {
             return {
-                action: 'anunciar', price, dias, net,
+                action: 'anunciar', price, dias, net, dailyFeeGold,
                 reason: `Vendas parecidas saem por ~${fmt(est.price)} gold. Anúncio a ${fmt(price)} por ${dias} dia(s) deixa ~${fmt(net)} limpo; depot paga ${fmt(depot)}.`,
             };
         }
@@ -225,10 +234,10 @@ export function frameForDecision(id, d, extra = {}) {
     if (!d) return null;
     const isDestructive = d.action === 'vender' || d.action === 'sacrifice' || d.action === 'sacrificar' || d.action === 'oferenda';
     if (isDestructive) {
-        if (d.protectedSpecial) return null;
-        if (extra?.pokemon && getSpecialBlockReasons(extra.pokemon).length > 0) return null;
-        if (Array.isArray(extra?.pokemons) && extra.pokemons.some((p) => getSpecialBlockReasons(p).length > 0)) return null;
-        if (d.pokemon && getSpecialBlockReasons(d.pokemon).length > 0) return null;
+        if (d.protectedSpecial || d.anunciado || d.ehTeste) return null;
+        if (extra?.pokemon && (extra.pokemon.anunciado || extra.pokemon.ehTeste || getSpecialBlockReasons(extra.pokemon).length > 0)) return null;
+        if (Array.isArray(extra?.pokemons) && extra.pokemons.some((p) => p?.anunciado || p?.ehTeste || getSpecialBlockReasons(p).length > 0)) return null;
+        if (d.pokemon && (d.pokemon.anunciado || d.pokemon.ehTeste || getSpecialBlockReasons(d.pokemon).length > 0)) return null;
     }
     const pokemonId = Array.isArray(id) ? Number(id[0]) : Number(id);
     if (d.action === 'guardar') return { t: 'colecao.mover', pokemonId, para: 'colecao' };

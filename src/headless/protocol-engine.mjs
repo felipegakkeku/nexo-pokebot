@@ -1141,7 +1141,7 @@ export function selectBestPreySpecies({
             const rep = pool[0];
             const dexKey = chavePokedex(id);
             const missingPokedex = pokedexSet ? !pokedexSet.has(String(dexKey ?? id)) : false;
-            const missingBestiary = bestiary ? Number(bestiary[id] ?? bestiary[String(id)] ?? 0) < 25_000 : false;
+            const missingBestiary = bestiary ? readBestiaryKills(bestiary, { key: String(id), pokeId: id }) < 25_000 : false;
             const matchesOutland = inOutland && matches.some((m) =>
                 String(m.hunt.area || '').toLowerCase() === 'outland' ||
                 String(m.hunt.slug || '').toLowerCase().startsWith('outland')
@@ -1298,6 +1298,7 @@ export function evaluateHeadlessTick({
         }
     }
 
+    let hasFieldCatchPriorityLocal = false;
     if (config.caidosEnabled !== false && field) {
         let corpses = field.getFallenCorpses(nowMs, config.prioritizeExpiring !== false);
         const sceneSlug = field.getScene?.()?.slug || state.huntSlug || '';
@@ -1333,6 +1334,11 @@ export function evaluateHeadlessTick({
         } else if (vipAutoBall) {
             corpses = corpses.filter((c) => c.shiny === true || isDesiredMissing(c));
         }
+        const hasAnyBallStock = [1, 2, 3, 4, 5].some((id) => Number(state.balls?.[id] ?? state.balls?.[String(id)] ?? 0) > 0);
+        hasFieldCatchPriorityLocal = Boolean(
+            field.getMobs?.().some((m) => isWildCampoMob(m) && m.shiny) ||
+            (hasAnyBallStock && corpses.length > 0)
+        );
         if (hasMissingSet && corpses.length > 1) {
             corpses = [...corpses].sort((a, b) => {
                 if (Boolean(a.shiny) !== Boolean(b.shiny)) return a.shiny ? -1 : 1;
@@ -1358,6 +1364,8 @@ export function evaluateHeadlessTick({
                 actions.push({ t: 'ball.throw', ballId, slot: target.slot });
             }
         }
+    } else if (field) {
+        hasFieldCatchPriorityLocal = Boolean(field.getMobs?.().some((m) => isWildCampoMob(m) && m.shiny));
     }
 
     if ((forceRestock || config.restockEnabled !== false) && (forceRestock || nowMs - (tracker.lastRestockAt || 0) >= 10_000)) {
@@ -1637,7 +1645,12 @@ export function evaluateHeadlessTick({
         if (bossRotation) {
             actions.push(...evaluateAutoBossRotation(state, bossRotation, config, tracker, nowMs));
         }
-        if (canEnterTimedEvent(state, tracker, nowMs)) {
+        const hasCatchPriority = hasFieldCatchPriorityLocal || actions.some((a) => a.t === 'ball.throw');
+        const combatLocked = Boolean(
+            state.huntSlug && !state.noCentro && !state.casa?.dentro && !state.boss?.arena &&
+            Number(state.centroLivreEm || 0) > nowMs
+        );
+        if (!combatLocked && !hasCatchPriority && !tracker?.manualCenter && !tracker?.trainerTeamSwapPending && canEnterTimedEvent(state, tracker, nowMs)) {
             const hasMysticBall = MYSTIC_BALL_PRIORITY.some((id) => Number(state.balls?.[id]) > 0);
             if (config.autoMisticoEnter === true && Number(state.items?.[70090]) >= 1 && hasMysticBall) {
                 tracker.pendingTimedEntryUntil = nowMs + 30_000;
@@ -1825,6 +1838,19 @@ export function evaluateSeasonalTeamSwap(state, catalog = {}, config = {}, track
         if (activeTypes.includes(tipoDia)) return [];
     }
 
+    const huntInfo = catalog?.huntsBySlug?.[state.huntSlug];
+    const typeChart = catalog?.typeChart || null;
+    const huntMobTypes = [];
+    if (typeChart && huntInfo && Array.isArray(huntInfo.especies)) {
+        for (const sp of huntInfo.especies) {
+            const esp = lookupCatalogSpecies(catalog, sp?.pokeId ?? sp?.speciesId);
+            const tList = resolvePokemonTypesForSwap(esp || sp, catalog);
+            for (const t of tList) {
+                if (!huntMobTypes.includes(t)) huntMobTypes.push(t);
+            }
+        }
+    }
+
     const trainerLv = Number(state.level || 0);
     const candidates = state.pokemons.filter((p) => {
         if (!p || p.id == null || p.slot == null) return false;
@@ -1832,7 +1858,17 @@ export function evaluateSeasonalTeamSwap(state, catalog = {}, config = {}, track
         if (!isPokemonHealthy(p)) return false;
         const pkLv = Number(p.level ?? p.nivel ?? 1);
         if (trainerLv > 0 && p.starter !== true && pkLv > trainerLv + 5) return false;
-        return resolvePokemonTypesForSwap(p, catalog).includes(tipoDia);
+        const pkTypes = resolvePokemonTypesForSwap(p, catalog);
+        if (!pkTypes.includes(tipoDia)) return false;
+        if (typeChart && huntMobTypes.length > 0 && Number(huntInfo?.nivel) > 0) {
+            const takesSuperEffective = huntMobTypes.some((t) => getTypeEffectiveness(t, pkTypes[0], pkTypes[1], typeChart) >= 2);
+            if (takesSuperEffective) {
+                const overleveledSafe = pokemonHpRatio(p) > 0.65 &&
+                    pkLv >= Number(huntInfo.nivel) * 1.4;
+                if (!overleveledSafe) return false;
+            }
+        }
+        return true;
     });
 
     const seasonalCombatScore = (p) => {
@@ -2124,7 +2160,9 @@ export function evaluateAutoOutlandTier(state, config = {}, tracker = {}, nowMs 
 
 function canEnterTimedEvent(state, tracker, nowMs) {
     return !state.torre && !tracker?.towerPendingEntry && !state.noCentro &&
+        !tracker?.manualCenter && !tracker?.trainerTeamSwapPending &&
         !state.boss?.arena && !state.casa?.dentro && !state.safari?.dentro &&
+        !(state.huntSlug && Number(state.centroLivreEm || 0) > nowMs) &&
         !(Number(state.safari?.ate ?? state.safari?.fim ?? state.safari?.prazo ?? 0) > nowMs) &&
         !(Number(state.mistico?.prazo || 0) > nowMs) &&
         !(Number(tracker?.pendingTimedEntryUntil) > nowMs);
@@ -2133,7 +2171,8 @@ function canEnterTimedEvent(state, tracker, nowMs) {
 function liveShinyWindow(liveBuffs, state, platform, nowMs) {
     const sources = [liveBuffs?.[platform], state[platform]];
     const liveMinutes = Number(liveBuffs?.activeBonuses?.[platform]?.shiny) || 0;
-    const expiresAt = Math.max(0, ...sources.map((p) => Number(p?.bonus?.shiny ?? p?.shinyAte ?? p?.ate) || 0));
+    // Nao usar p?.ate generico (pode ser validade de XP/Captura e prender o retorno da hunt).
+    const expiresAt = Math.max(0, ...sources.map((p) => Number(p?.bonus?.shiny ?? p?.shinyAte) || 0));
     // O snapshot das lives arredonda os minutos para cima.
     if (expiresAt > 0 || liveMinutes > 0) {
         return Math.max(0, expiresAt - nowMs, (liveMinutes - 1) * 60_000);
@@ -2150,9 +2189,10 @@ function liveShinyWindow(liveBuffs, state, platform, nowMs) {
  * @returns {number[]} [lure, twitch, kick].
  */
 export function shinyBuffWindows(state, liveBuffs, nowMs) {
-    const pity = state?.loja?.pityShiny ?? state?.pityShiny;
+    const pity = state?.loja?.pityShiny ?? state?.automation?.pityShiny ?? state?.pityShiny;
+    // pity?.expiraEm e o fim da hora do pity, nao do Lure de Shiny.
     const lureEndsAt = Number(state?.loja?.boosts?.shiny ?? state?.loja?.lureAte ??
-        pity?.lureExpiraEm ?? pity?.lureAte ?? pity?.expiraEm) || 0;
+        pity?.lureExpiraEm ?? pity?.lureAte) || 0;
     const lureWindow = lureEndsAt > 0 ? Math.max(0, lureEndsAt - nowMs) : (state?.loja?.lure ? Infinity : 0);
     return [lureWindow, liveShinyWindow(liveBuffs, state || {}, 'twitch', nowMs), liveShinyWindow(liveBuffs, state || {}, 'kick', nowMs)];
 }
@@ -2236,8 +2276,23 @@ export function evaluateAutoSafariSmart(state, liveBuffs = null, config = {}, tr
     const minBuffs = config.autoSafariRequireAllBuffs === true ? 3 : 1;
     const activeWindows = windows.filter((w) => w > 0);
     if (activeWindows.length < minBuffs) return [];
-    if (activeWindows.every((w) => w === Infinity)) batch = SAFARI_BONUS_A_CADA;
-    const overlap = Math.min(...activeWindows);
+    const finiteWindows = activeWindows.filter((w) => Number.isFinite(w)).sort((a, b) => b - a);
+    let overlap = Infinity;
+    if (finiteWindows.length === 0) {
+        batch = SAFARI_BONUS_A_CADA;
+        overlap = Infinity;
+    } else if (minBuffs === 1) {
+        if (duracaoDoSafariMs(SAFARI_BONUS_A_CADA) <= finiteWindows[0]) {
+            overlap = finiteWindows[0];
+        } else if (activeWindows.includes(Infinity)) {
+            batch = SAFARI_BONUS_A_CADA;
+            overlap = Infinity;
+        } else {
+            overlap = finiteWindows[0];
+        }
+    } else {
+        overlap = [...activeWindows].sort((a, b) => b - a)[Math.min(minBuffs, activeWindows.length) - 1];
+    }
     while (batch >= SAFARI_BONUS_A_CADA && duracaoDoSafariMs(batch) > overlap) {
         batch -= SAFARI_BONUS_A_CADA;
     }

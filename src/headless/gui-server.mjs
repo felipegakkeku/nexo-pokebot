@@ -60,6 +60,7 @@ import {
     resolvePokemonSpriteDex,
     evaluateHeadlessTick,
     evaluateShinyBuffHunt,
+    shinyBuffWindows,
     getSeasonalDayKey,
     evaluatePvpQueue,
     applyPvpMessage,
@@ -3465,11 +3466,22 @@ export function createHeadlessController(options = {}) {
                 pokemonRequests.delete(id);
             }
         }
-        for (const entry of sniperPending.values()) {
-            if (entry.expired || now < entry.expireAt) continue;
-            entry.expired = true;
-            entry.purchase.status = 'sem-resposta';
-            pushLog('warn', `Sniper: aguardando confirmação da compra de ${sniperHitLabel(entry.purchase)}. A quantidade continua reservada na regra.`, entry.purchase.operationId);
+        for (const [id, req] of listingExtensionRequests) {
+            if (req && Number.isFinite(req.at) && localNow - req.at > REQUEST_TTL_MS) {
+                listingExtensionRequests.delete(id);
+            }
+        }
+        const SNIPER_EXPIRED_PRUNE_MS = 600_000;
+        for (const [key, entry] of sniperPending) {
+            if (!entry.expired && now >= entry.expireAt) {
+                entry.expired = true;
+                entry.expiredAt = now;
+                entry.purchase.status = 'sem-resposta';
+                pushLog('warn', `Sniper: aguardando confirmação da compra de ${sniperHitLabel(entry.purchase)}. A quantidade continua reservada na regra.`, entry.purchase.operationId);
+            } else if (entry.expired && now - (entry.expiredAt ?? entry.expireAt) > SNIPER_EXPIRED_PRUNE_MS) {
+                sniperPending.delete(key);
+                for (const id of entry.purchase.listingIds || [key]) sniperTracker.pendingListings.delete(String(id));
+            }
         }
         if (sniperPendingTimer && ![...sniperPending.values()].some((entry) => !entry.expired)) {
             clearInterval(sniperPendingTimer);
@@ -4425,6 +4437,17 @@ export function createHeadlessController(options = {}) {
             prev.qty += qty;
             prev.lastAt = ts;
         } else {
+            if (dropCounts.size >= 500) {
+                let oldestKey = null;
+                let oldestAt = Infinity;
+                for (const [k, v] of dropCounts) {
+                    if (!v.rare && (v.lastAt ?? 0) < oldestAt) {
+                        oldestAt = v.lastAt ?? 0;
+                        oldestKey = k;
+                    }
+                }
+                if (oldestKey !== null) dropCounts.delete(oldestKey);
+            }
             dropCounts.set(key, {
                 key,
                 itemId: meta?.id ?? itemId,
@@ -4960,6 +4983,7 @@ export function createHeadlessController(options = {}) {
         const current = ws;
         ws = null;
         clearSocketTimers();
+        tracker.pendingTimedEntryUntil = 0;
         if (connectionMode !== 'browser-bridge') {
             clearHuntGuideTimer();
         }
@@ -5200,6 +5224,7 @@ export function createHeadlessController(options = {}) {
         clearCampoDrainTimer();
         clearTrainerCenterReturnTimer();
         tracker.towerPendingEntry = null;
+        tracker.pendingTimedEntryUntil = 0;
         trainerTracker.trainerTeamSwapPending = null;
         tracker.trainerTeamSwapPending = null;
     };
@@ -5225,6 +5250,18 @@ export function createHeadlessController(options = {}) {
         return `${formatCompactBR(value)} ${focus === 'ouro' ? 'ouro/h' : 'XP/h'}`;
     };
 
+    const isInTimedActivity = (state, nowMs = getSyncedNowMs()) => Boolean(
+        state?.torre
+        || tracker.towerPendingEntry
+        || trainerTracker.trainerTeamSwapPending
+        || state?.boss?.arena
+        || state?.casa?.dentro
+        || state?.safari?.dentro
+        || Number(state?.safari?.ate ?? state?.safari?.fim ?? state?.safari?.prazo ?? 0) > nowMs
+        || Number(state?.mistico?.prazo || 0) > nowMs
+        || Number(tracker?.pendingTimedEntryUntil || 0) > nowMs,
+    );
+
     const canSendAutomaticHunt = (origin) => !config.economyPingOnly && (origin?.source === 'shinybuff'
         ? config.shinyBuffHuntEnabled === true || Boolean(tracker.shinyBuffReturnSlug)
         : (tracker.shinyBuffReturnSlug
@@ -5237,7 +5274,7 @@ export function createHeadlessController(options = {}) {
         const isOnline = status === 'connected' || status === 'bridge';
         if (!isOnline || !slug || !canSendAutomaticHunt(origin)) return false;
         const state = merger.getState();
-        if (state?.torre || tracker.towerPendingEntry || trainerTracker.trainerTeamSwapPending) return false;
+        if (isInTimedActivity(state)) return false;
         if (state?.noCentro === true && tracker.manualCenter === true) return false;
         if (state?.huntSlug === slug) return false;
         if (pendingHuntSlug === slug) return false;
@@ -5339,10 +5376,7 @@ export function createHeadlessController(options = {}) {
                 targetSlug &&
                 targetSlug !== state.huntSlug &&
                 !(state.noCentro === true && tracker.manualCenter === true) &&
-                !state.torre &&
-                !tracker.towerPendingEntry &&
-                !trainerTracker.trainerTeamSwapPending &&
-                !(Number(state.mistico?.prazo || 0) > nowFn())
+                !isInTimedActivity(state)
             ) {
                 queueObjectiveHuntSwap(targetSlug, 'Montar Time PvP');
             }
@@ -5375,7 +5409,7 @@ export function createHeadlessController(options = {}) {
         for (const [s, until] of objectiveStaleUntilBySlug) {
             if (until <= now) objectiveStaleUntilBySlug.delete(s);
         }
-        if (state.huntSlug && state.huntSlug === objectiveTargetSlug && isOnline && (mode === 'bestiary' || config.caidosEnabled !== false)) {
+        if (state.huntSlug && state.huntSlug === objectiveTargetSlug && isOnline && mode !== 'bestiary' && config.caidosEnabled !== false) {
             if (objectiveStaySlug !== state.huntSlug) {
                 objectiveStaySlug = state.huntSlug;
                 objectiveStaySinceAt = now;
@@ -5460,10 +5494,7 @@ export function createHeadlessController(options = {}) {
             decision.targetSlug &&
             decision.targetSlug !== state.huntSlug &&
             !(state.noCentro === true && tracker.manualCenter === true) &&
-            !state.torre &&
-            !tracker.towerPendingEntry &&
-            !trainerTracker.trainerTeamSwapPending &&
-            !(Number(state.mistico?.prazo || 0) > nowFn())
+            !isInTimedActivity(state)
         ) {
             queueObjectiveHuntSwap(decision.targetSlug, `${modeLabel} (${focusLabel})`);
         }
@@ -5562,7 +5593,7 @@ export function createHeadlessController(options = {}) {
                 };
             };
 
-            if (canUseBridge && (metric !== 'shiny' || !canUseHeadless)) {
+            if (canUseBridge && ((metric !== 'shiny' && metric !== 'frag') || !canUseHeadless)) {
                 // A função que roda dentro da página não enxerga este módulo: pede o ranking de XP e recombina aqui.
                 const baseMetric = metric === OPTIMIZED_METRIC ? 'xp' : metric;
                 const fromPage = await bridge.readHuntGuide(baseMetric).catch(() => null);
@@ -5685,9 +5716,7 @@ export function createHeadlessController(options = {}) {
                 return;
             }
             if (mode !== 'auto' || sameHunt || best.unsafe || !confirmed || blockedInManualCenter ||
-                Boolean(state.torre) || Boolean(tracker.towerPendingEntry) ||
-                Boolean(trainerTracker.trainerTeamSwapPending) ||
-                Number(state.mistico?.prazo || 0) > nowFn() ||
+                isInTimedActivity(state) ||
                 !huntKnown ||
                 (huntGuideSwapAt !== null && nowFn() - huntGuideSwapAt < 30_000)) {
                 if (mode === 'auto') {
@@ -5695,7 +5724,7 @@ export function createHeadlessController(options = {}) {
                         : best.unsafe ? 'Troca automática bloqueada por risco de morte.'
                         : blockedInManualCenter ? 'Aguardando sair do Centro manual.'
                         : !huntKnown ? 'Hunt ainda indisponível.'
-                        : state.torre || tracker.towerPendingEntry || Number(state.mistico?.prazo || 0) > nowFn() ? 'Aguardando atividade atual.'
+                        : isInTimedActivity(state) ? 'Aguardando atividade atual.'
                         : 'Aguardando intervalo entre trocas.';
                 }
                 return;
@@ -5932,13 +5961,26 @@ export function createHeadlessController(options = {}) {
             : null;
         const bossRotation = config.autoBossEnabled === true ? buildBossRotation(state, syncedNow) : null;
         const liveBuffs = getLiveBuffsSnapshot();
-        const shinyHunt = evaluateShinyBuffHunt({ state, liveBuffs, config, tracker, nowMs: syncedNow });
-        if (shinyHunt && !config.economyPingOnly) {
-            queueObjectiveHuntSwap(
-                shinyHunt.slug,
-                shinyHunt.phase === 'buff' ? 'Buff de Shiny ativo' : 'Buff de Shiny acabou',
-                { source: 'shinybuff' },
-            );
+        const shinyBuffBlocked = config.economyPingOnly || (state?.noCentro === true && tracker.manualCenter === true);
+        if (!shinyBuffBlocked) {
+            const prevShinyReturnSlug = tracker.shinyBuffReturnSlug ?? null;
+            const prevShinyBuffTries = tracker.shinyBuffTries ?? 0;
+            const prevShinyBuffHuntAt = tracker.shinyBuffHuntAt ?? 0;
+            const shinyHunt = evaluateShinyBuffHunt({ state, liveBuffs, config, tracker, nowMs: syncedNow });
+            if (shinyHunt) {
+                const queued = queueObjectiveHuntSwap(
+                    shinyHunt.slug,
+                    shinyHunt.phase === 'buff' ? 'Buff de Shiny ativo' : 'Buff de Shiny acabou',
+                    { source: 'shinybuff', phase: shinyHunt.phase },
+                );
+                if (!queued && pendingHuntSlug !== shinyHunt.slug) {
+                    tracker.shinyBuffTries = prevShinyBuffTries;
+                    tracker.shinyBuffHuntAt = prevShinyBuffHuntAt;
+                    if (shinyHunt.phase === 'buff' && prevShinyReturnSlug == null) {
+                        tracker.shinyBuffReturnSlug = null;
+                    }
+                }
+            }
         }
         const budget = automaticBudgetState(state);
         tracker.trainerTeamSwapPending = trainerTracker.trainerTeamSwapPending || null;
@@ -6337,6 +6379,16 @@ export function createHeadlessController(options = {}) {
                 if (caughtKey != null) {
                     const keyStr = String(caughtKey);
                     const weeklyBefore = getEffectiveWeeklyCaughtSet();
+                    const curObjSlug = merger.getState()?.huntSlug || '';
+                    if (curObjSlug && curObjSlug === objectiveStaySlug && curObjSlug === objectiveTargetSlug) {
+                        const isTargetMissing = Array.isArray(objectiveLastDecision?.currentMissing)
+                            && objectiveLastDecision.currentMissing.some((m) => String(m?.key) === keyStr);
+                        const isTargetTeamSp = Array.isArray(objectiveLastDecision?.targetSpeciesIds)
+                            && objectiveLastDecision.targetSpeciesIds.some((id) => String(chavePokedex(id)) === keyStr);
+                        if (isTargetMissing || isTargetTeamSp) {
+                            objectiveStaySinceAt = nowFn();
+                        }
+                    }
                     optimisticPokedexKeys.add(keyStr);
                     if (optimisticPokedexKeys.size > 5000) {
                         const oldest = optimisticPokedexKeys.values().next().value;
@@ -6998,6 +7050,7 @@ export function createHeadlessController(options = {}) {
                 const recentDeath = nowFn() - Number(tracker.lastPlayerDeathAt || 0) <= 15_000;
                 if (!recentDeath && !tracker.towerPendingEntry && !trainerTracker.trainerTeamSwapPending) {
                     tracker.manualCenter = true;
+                    tracker.pendingTimedEntryUntil = 0;
                 }
                 tracker.lastHuntSlug = state?.huntSlug || tracker.lastHuntSlug || null;
             } else {
@@ -7091,6 +7144,7 @@ export function createHeadlessController(options = {}) {
                 const recentDeath = nowFn() - Number(tracker.lastPlayerDeathAt || 0) <= 15_000;
                 if (!recentDeath && !prevInActivity && !tracker.towerPendingEntry && !trainerTracker.trainerTeamSwapPending) {
                     tracker.manualCenter = true;
+                    tracker.pendingTimedEntryUntil = 0;
                 }
             } else if (state?.noCentro === false && state?.huntSlug) {
                 tracker.manualCenter = false;
@@ -7448,7 +7502,7 @@ export function createHeadlessController(options = {}) {
             manualHuntRequest = null;
             resetCollectionState();
             merger = createStateMerger();
-            tracker = { lastHuntSlug: config.targetHuntSlug || null, shinyBuffReturnSlug: tracker.shinyBuffReturnSlug || null };
+            tracker = { lastHuntSlug: config.targetHuntSlug || null, shinyBuffReturnSlug: null };
             // Zera pelo molde: campo-objeto (ballUses) precisa voltar a ser {}, nao 0.
             stats = createFreshStats(null);
         }
@@ -7725,6 +7779,7 @@ export function createHeadlessController(options = {}) {
                 auction.stop();
                 ws = null;
                 clearSocketTimers();
+                tracker.pendingTimedEntryUntil = 0;
                 if (disposed || status === 'paused') return;
 
                 const code = Number(event?.code ?? 0);
@@ -8162,13 +8217,18 @@ export function createHeadlessController(options = {}) {
             return false;
         }
         const state = merger.getState();
+        if (pendingGuideHunt?.source === 'shinybuff' && pendingGuideHunt?.phase === 'buff' &&
+            !shinyBuffWindows(state, getLiveBuffsSnapshot(), getSyncedNowMs()).some((w) => w > 0)) {
+            cancelPendingHunt();
+            return false;
+        }
         if (state?.noCentro === true && tracker.manualCenter === true) {
             pendingHuntSlug = null;
             pendingGuideHunt = null;
             return false;
         }
-        if (trainerTracker.trainerTeamSwapPending || state?.torre || tracker.towerPendingEntry || Number(state?.mistico?.prazo || 0) > nowFn()) {
-            schedulePendingHuntFlush();
+        if (isInTimedActivity(state)) {
+            schedulePendingHuntFlush(true);
             return false;
         }
         if (state?.huntSlug === pendingHuntSlug) {
@@ -8232,13 +8292,14 @@ export function createHeadlessController(options = {}) {
         return false;
     };
 
-    const schedulePendingHuntFlush = () => {
+    const schedulePendingHuntFlush = (defer = false) => {
         clearHuntFlushTimer();
         if (disposed || !pendingHuntSlug) return;
         const stNow = merger.getState();
         const waitMs = Math.max(getCombatLockMs(stNow), getHuntSwapLockMs());
         const fieldBusy = hasFieldCatchPriority(stNow, { nextSlug: pendingHuntSlug });
-        if (waitMs <= 0 && !fieldBusy) {
+        const activityBusy = Boolean(defer) || isInTimedActivity(stNow);
+        if (waitMs <= 0 && !fieldBusy && !activityBusy) {
             flushPendingHunt();
             return;
         }
@@ -8273,6 +8334,7 @@ export function createHeadlessController(options = {}) {
         }
         if (state?.noCentro) {
             tracker.manualCenter = true;
+            tracker.pendingTimedEntryUntil = 0;
             cancelPendingHunt();
             if (sendFrame({ t: 'centro.curar' })) {
                 pushLog('ok', 'Equipe curada no Centro Médico.');
@@ -8291,6 +8353,7 @@ export function createHeadlessController(options = {}) {
         }
         if (sendFrame({ t: 'centro.ir' })) {
             tracker.manualCenter = true;
+            tracker.pendingTimedEntryUntil = 0;
             cancelPendingHunt();
             pushLog('ok', 'Indo para o Centro Médico.');
             return true;
@@ -9251,6 +9314,7 @@ export function createHeadlessController(options = {}) {
     const DERIVED_MEMO_TTL_MS = 60_000;
     const derivedMemo = new Map();
     const derivedPending = new Set();
+    const derivedErrorSeen = new Set();
     const allowColdBackground = !process.env.NODE_TEST_CONTEXT && options.syncDerived !== true;
     // `background`: sugestões caras (time PvP, formações, raid, ginásio) que mudam devagar.
     // Quando há valor anterior ou fallback seguro (fora dos testes), o snapshot devolve na hora
@@ -9269,7 +9333,15 @@ export function createHeadlessController(options = {}) {
                     }
                     try {
                         derivedMemo.set(name, { sig, at: nowFn(), value: compute() });
-                    } catch { /* mantém o valor anterior; a próxima chamada tenta de novo */ } finally {
+                    } catch (err) {
+                        const errMsg = err?.message || String(err);
+                        const errKey = `${name}:${errMsg}`;
+                        if (!derivedErrorSeen.has(errKey)) {
+                            if (derivedErrorSeen.size >= 100) derivedErrorSeen.clear();
+                            derivedErrorSeen.add(errKey);
+                            pushLog('warn', `Recálculo em segundo plano (${name}) falhou: ${errMsg}`);
+                        }
+                    } finally {
                         derivedPending.delete(name);
                     }
                 });
@@ -9414,11 +9486,10 @@ export function createHeadlessController(options = {}) {
             ? ''
             : (config.browserProfile && activeExistingProfile?.id ? activeExistingProfile.id : (config.browserProfile || ''));
 
-        const travadosSet = new Set((Array.isArray(state?.automation?.pokemonTravado) ? state.automation.pokemonTravado : []).map(String));
         const capStatus = memoDerived(
             'capStatus',
-            `${(state?.pokemons || []).length}|${travadosSet.size}|${state?.activeId ?? ''}|${Number(state?.level || 0)}`,
-            () => computeCapStatus(state?.pokemons || [], travadosSet),
+            `${(state?.pokemons || []).length}|${travadosSetSnap.size}|${state?.activeId ?? ''}|${Number(state?.level || 0)}`,
+            () => computeCapStatus(state?.pokemons || [], travadosSetSnap),
         );
         const capIntel = {
             ...capStatus,
@@ -9535,35 +9606,42 @@ export function createHeadlessController(options = {}) {
             : memoDerived(
                 'availablePokemons',
                 `${allPokemons.length}|${state?.activeId ?? ''}|${advisorSpecies?.size || 0}|${xpTrainerPlan.summary.queue.map((q) => `${q.pokemonId}:${q.inHouse ? 1 : 0}`).join(',')}|${Object.keys(catalog.pokemonNames || {}).length}`,
-                () => allPokemons
-                    .filter((p) => p && p.id != null)
-                    .map((p) => {
-                        const spId = Number(p.speciesId || 0) || null;
-                        const nm = p.apelido || p.nome || p.name || (spId != null ? catalog.pokemonNames?.[spId] : '') || `#${p.id}`;
-                        const loc = getPokemonLocation(p, state);
-                        const esp = spId != null ? advisorSpecies?.byId?.get(spId) || null : null;
-                        const nota = notaOf(p, esp, spId != null ? (advisorSpecies?.ancestorsOf?.(spId) || []) : []);
-                        return {
-                            id: p.id,
-                            speciesId: spId,
-                            spriteDex: resolvePokemonSpriteDex(spId, nm, catalog.pokemonDexByName) || null,
-                            name: nm,
-                            level: Number(p.level ?? p.nivel ?? 1) || 1,
-                            nota,
-                            shiny: Boolean(p.shiny),
-                            location: loc,
-                            hasExpShare: Number(p.heldItemId) === XP_SHARE_HELD_ID,
-                            inHouse: xpTrainerPlan.summary.queue.some((q) => String(q.pokemonId) === String(p.id) && q.inHouse),
-                            isActive: state?.activeId != null && String(state.activeId) === String(p.id),
-                        };
-                    })
-                    .sort((a, b) =>
-                        (locRank[a.location] - locRank[b.location])
-                        || ((b.nota != null && b.nota >= 3.5 ? 1 : 0) - (a.nota != null && a.nota >= 3.5 ? 1 : 0))
-                        || ((b.nota ?? -1) - (a.nota ?? -1))
-                        || (b.level - a.level)
-                        || a.name.localeCompare(b.name))
-                    .slice(0, 150),
+                () => {
+                    const inHouseQueueIds = new Set(
+                        xpTrainerPlan.summary.queue
+                            .filter((q) => q && q.inHouse)
+                            .map((q) => String(q.pokemonId)),
+                    );
+                    return allPokemons
+                        .filter((p) => p && p.id != null)
+                        .map((p) => {
+                            const spId = Number(p.speciesId || 0) || null;
+                            const nm = p.apelido || p.nome || p.name || (spId != null ? catalog.pokemonNames?.[spId] : '') || `#${p.id}`;
+                            const loc = getPokemonLocation(p, state);
+                            const esp = spId != null ? advisorSpecies?.byId?.get(spId) || null : null;
+                            const nota = notaOf(p, esp, spId != null ? (advisorSpecies?.ancestorsOf?.(spId) || []) : []);
+                            return {
+                                id: p.id,
+                                speciesId: spId,
+                                spriteDex: resolvePokemonSpriteDex(spId, nm, catalog.pokemonDexByName) || null,
+                                name: nm,
+                                level: Number(p.level ?? p.nivel ?? 1) || 1,
+                                nota,
+                                shiny: Boolean(p.shiny),
+                                location: loc,
+                                hasExpShare: Number(p.heldItemId) === XP_SHARE_HELD_ID,
+                                inHouse: inHouseQueueIds.has(String(p.id)),
+                                isActive: state?.activeId != null && String(state.activeId) === String(p.id),
+                            };
+                        })
+                        .sort((a, b) =>
+                            (locRank[a.location] - locRank[b.location])
+                            || ((b.nota != null && b.nota >= 3.5 ? 1 : 0) - (a.nota != null && a.nota >= 3.5 ? 1 : 0))
+                            || ((b.nota ?? -1) - (a.nota ?? -1))
+                            || (b.level - a.level)
+                            || a.name.localeCompare(b.name))
+                        .slice(0, 150);
+                },
                 { background: true, fallback: [] },
             );
 
@@ -9832,8 +9910,8 @@ export function createHeadlessController(options = {}) {
                 killsPerHour: hours > 0 ? Math.round(stats.kills / hours) : 0,
                 huntLevel,
                 isOutland: inOutland,
-                captureBoost: Boolean(state?.loja?.captureBoost),
-                lureActive: Boolean(state?.loja?.lure || pityIntel?.ativo),
+                captureBoost: Boolean(state?.loja?.captureBoost) || Number(state?.loja?.boosts?.captura ?? state?.loja?.boosts?.capture ?? 0) > serverNowSnap,
+                lureActive: Boolean(state?.loja?.lure || Number(state?.loja?.boosts?.shiny ?? state?.loja?.lureAte ?? pityRaw?.lureExpiraEm ?? pityRaw?.lureAte ?? 0) > serverNowSnap),
                 twitchShiny: Boolean(liveSnap?.twitch?.shiny || (Number(liveSnap?.activeBonuses?.twitch?.shiny || 0) > 0) || state?.twitch?.shiny),
                 kickShiny: Boolean(liveSnap?.kick?.shiny || (Number(liveSnap?.activeBonuses?.kick?.shiny || 0) > 0) || state?.kick?.shiny),
             });
@@ -10899,9 +10977,22 @@ export async function startGuiServer(options = {}) {
     const apiToken = normalizeProvidedToken(options.apiToken ?? process.env.NEXO_API_TOKEN) || generateApiToken();
 
     const controller = options.controller || createHeadlessController(options);
-    const cachedHtml = existsSync(dashboardPath)
-        ? readFileSync(dashboardPath, 'utf8')
-        : '<!doctype html><html><body><h1>PokeBot GUI</h1></body></html>';
+    const staticAssetCache = new Map();
+    const readCachedAsset = (filePath, encoding = null, fallback = null) => {
+        try {
+            const { mtimeMs } = statSync(filePath);
+            const hit = staticAssetCache.get(filePath);
+            if (hit && hit.mtimeMs === mtimeMs && hit.encoding === encoding) return hit.content;
+            const content = encoding ? readFileSync(filePath, encoding) : readFileSync(filePath);
+            staticAssetCache.set(filePath, { mtimeMs, encoding, content });
+            return content;
+        } catch {
+            staticAssetCache.delete(filePath);
+            return fallback;
+        }
+    };
+    const fallbackHtml = '<!doctype html><html><body><h1>PokeBot GUI</h1></body></html>';
+    const cachedHtml = readCachedAsset(dashboardPath, 'utf8', fallbackHtml);
 
     let closePromise = null;
     let server;
@@ -10968,7 +11059,7 @@ export async function startGuiServer(options = {}) {
                 res.end(UNAUTHORIZED_PAGE);
                 return;
             }
-            const html = existsSync(dashboardPath) ? readFileSync(dashboardPath, 'utf8') : cachedHtml;
+            const html = readCachedAsset(dashboardPath, 'utf8', cachedHtml);
             res.writeHead(200, {
                 'Content-Type': 'text/html; charset=utf-8',
                 'Cache-Control': 'no-store',
@@ -10977,22 +11068,31 @@ export async function startGuiServer(options = {}) {
             return;
         }
 
-        if (req.method === 'GET' && urlPath === '/assets/search-picker.js' && existsSync(SEARCH_PICKER_ASSET_PATH)) {
-            res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
-            res.end(readFileSync(SEARCH_PICKER_ASSET_PATH));
-            return;
+        if (req.method === 'GET' && urlPath === '/assets/search-picker.js') {
+            const content = readCachedAsset(SEARCH_PICKER_ASSET_PATH);
+            if (content) {
+                res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
+                res.end(content);
+                return;
+            }
         }
 
-        if (req.method === 'GET' && urlPath === '/assets/nexo-pokebot-icon.png' && existsSync(DEFAULT_ICON_PNG_PATH)) {
-            res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=3600' });
-            res.end(readFileSync(DEFAULT_ICON_PNG_PATH));
-            return;
+        if (req.method === 'GET' && urlPath === '/assets/nexo-pokebot-icon.png') {
+            const content = readCachedAsset(DEFAULT_ICON_PNG_PATH);
+            if (content) {
+                res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=3600' });
+                res.end(content);
+                return;
+            }
         }
 
-        if (req.method === 'GET' && urlPath === '/favicon.ico' && existsSync(DEFAULT_ICON_ICO_PATH)) {
-            res.writeHead(200, { 'Content-Type': 'image/x-icon', 'Cache-Control': 'public, max-age=3600' });
-            res.end(readFileSync(DEFAULT_ICON_ICO_PATH));
-            return;
+        if (req.method === 'GET' && urlPath === '/favicon.ico') {
+            const content = readCachedAsset(DEFAULT_ICON_ICO_PATH);
+            if (content) {
+                res.writeHead(200, { 'Content-Type': 'image/x-icon', 'Cache-Control': 'public, max-age=3600' });
+                res.end(content);
+                return;
+            }
         }
 
         if (urlPath.startsWith('/api/') && !isAuthorized(req, { token: apiToken, port: boundPort })) {

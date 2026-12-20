@@ -431,7 +431,7 @@ test('Safari limita o lote à janela de buffs conhecida e à reserva de tickets'
         twitch: { bonus: { shiny: now + hours(10) } },
         kick: { bonus: { shiny: now + hours(7) } },
     };
-    const config = { autoSafariSmart: true };
+    const config = { autoSafariSmart: true, autoSafariRequireAllBuffs: true };
     assert.deepEqual(evaluateAutoSafariSmart(state, null, config, {}, now), [{ t: 'safari.entrar', tickets: 12 }]);
     assert.deepEqual(evaluateAutoSafariSmart(state, null, { ...config, autoSafariReserveTickets: 13 }, {}, now),
         [{ t: 'safari.entrar', tickets: 6 }]);

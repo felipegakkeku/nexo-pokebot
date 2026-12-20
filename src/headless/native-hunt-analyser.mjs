@@ -788,7 +788,7 @@ export function analyzeNativeHunts({
             capChance = resolveCaptureChance(null, speciesById, parentOf, ballId, captureMultiplier);
         }
 
-        const rawOutlandTier = trainer?.outland?.tier ?? trainer?.outlandTier;
+        const rawOutlandTier = trainer?.outland?.tier ?? trainer?.outlandTier ?? trainer?.automation?.outlandTier;
         const normOutlandTier = (rawOutlandTier >= 1 && rawOutlandTier <= 40) ? 100 + Number(rawOutlandTier) : rawOutlandTier;
         const outlandMult = isOutland ? (outlandTier(normOutlandTier)?.mult || 1) : 1;
         xpKill *= outlandMult;

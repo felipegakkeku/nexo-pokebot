@@ -653,8 +653,14 @@ export function evaluateAutoTowerEntry(
 
     if (config?.autoTowerEnabled !== true) return [];
     if (!towerInfo?.ligada || towerInfo.ativa || towerInfo.usadaHoje) return [];
-    if (Number(tracker.pendingTimedEntryUntil) > nowMs || tracker.trainerTeamSwapPending) return [];
-    if (state.boss?.arena || state.safari?.dentro || state.casa?.dentro || Number(state.mistico?.prazo || 0) > nowMs) {
+    if (Number(tracker.pendingTimedEntryUntil) > nowMs || tracker.trainerTeamSwapPending || tracker?.manualCenter === true) return [];
+    if (
+        state.boss?.arena
+        || state.safari?.dentro
+        || Number(state.safari?.ate ?? state.safari?.fim ?? state.safari?.prazo ?? 0) > nowMs
+        || state.casa?.dentro
+        || Number(state.mistico?.prazo || 0) > nowMs
+    ) {
         return [];
     }
     if (config.autoTowerAvoidNearReset !== false && torrePedeConfirmacao(nowMs)) return [];

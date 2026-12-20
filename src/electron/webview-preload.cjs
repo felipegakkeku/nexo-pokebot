@@ -243,6 +243,11 @@ const MAIN_WORLD_HOOK = `(() => {
                         g.gain.value = window.__pbGameVolume;
                         origConnect.call(g, ctx.destination);
                         ctx.__pbMasterGain = g;
+                        if (pbTrackedGains.size > 64) {
+                            for (const ref of pbTrackedGains) {
+                                if (!ref.deref()) pbTrackedGains.delete(ref);
+                            }
+                        }
                         pbTrackedGains.add(wrapRef(g));
                     }
                     const nextArgs = Array.prototype.slice.call(arguments);

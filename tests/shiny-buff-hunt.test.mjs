@@ -56,3 +56,15 @@ test('buff de shiny: desligar no meio do buff devolve a hunt original e desiste 
     assert.equal(last, null);
     assert.equal(tracker.shinyBuffReturnSlug, null);
 });
+
+test('buff de shiny: nao confunde pity.expiraEm nem live.ate generico com buff de shiny ativo', () => {
+    const pityOnly = stateAt('cave-shiny', { loja: { pityShiny: { expiraEm: NOW + 3_600_000 } } });
+    assert.deepEqual(shinyBuffWindows(pityOnly, null, NOW), [0, 0, 0]);
+    const genericLiveAte = stateAt('cave-shiny', { twitch: { ate: NOW + 3_600_000 }, kick: { ate: NOW + 3_600_000 } });
+    assert.deepEqual(shinyBuffWindows(genericLiveAte, null, NOW), [0, 0, 0]);
+    const tracker = { shinyBuffReturnSlug: 'normal' };
+    assert.deepEqual(
+        evaluateShinyBuffHunt({ state: pityOnly, config, tracker, nowMs: NOW }),
+        { slug: 'normal', phase: 'return' },
+    );
+});

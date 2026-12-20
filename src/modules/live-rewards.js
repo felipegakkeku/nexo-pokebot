@@ -1627,6 +1627,11 @@ const ensureKickHeartbeatTimer = (ctx) => {
     const rt = getRuntimeState(ctx);
     if (rt.kickTimer) return;
     rt.kickTimer = setInterval(() => {
+        if (!rt.kickSockets || rt.kickSockets.size === 0) {
+            clearInterval(rt.kickTimer);
+            rt.kickTimer = null;
+            return;
+        }
         if (!ctx.state?.running || ctx.state?.paused || !ctx.CONFIG?.live?.enabled || !ctx.CONFIG?.live?.watchKick) return;
         for (const [, conn] of rt.kickSockets) {
             flushKickSocketEvents(ctx, conn, false);

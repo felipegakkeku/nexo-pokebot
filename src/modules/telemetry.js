@@ -266,7 +266,7 @@ export const updateFarmTelemetry = (ctx) => {
             if (shouldTopCatchHop(CONFIG.topCatchHop, state)) {
                 state.lastHopAt = Date.now();
                 setTimeout(() => {
-                    if (state.running && !state.paused && !state.shinyAlertActive) hopNextTopCatchArea(ctx, false);
+                    if (state.running && !state.paused && !state.shinyAlertActive) void hopNextTopCatchArea(ctx, false).catch(() => {});
                 }, 1000);
             }
         }

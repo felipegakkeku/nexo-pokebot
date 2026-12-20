@@ -147,6 +147,9 @@ function buildEvalCacheKey(welcome, state, activePk, metric, region, captureConf
     const twBonus = state?.twitch?.bonus || {};
     const kkBonus = state?.kick?.bonus || {};
     const boosts = state?.loja?.boosts || {};
+    const bonusXpPartesFlags = Array.isArray(state?.bonusXp?.partes)
+        ? state.bonusXp.partes.map((p) => (!(Number(p?.ate) > 0) || Number(p.ate) > now) ? 1 : 0).join('')
+        : '';
     const activeFlags = [
         Number(twBonus.xp) > now ? 1 : 0,
         Number(twBonus.captura) > now ? 1 : 0,
@@ -163,6 +166,8 @@ function buildEvalCacheKey(welcome, state, activePk, metric, region, captureConf
         Number(state?.guild?.boostAte) > now ? 1 : 0,
         Number(state?.automation?.sacrificio?.ate ?? state?.sacrificio?.boostAte ?? 0) > now ? 1 : 0,
         Number(state?.automation?.sacrificioShiny?.ate ?? 0) > now ? 1 : 0,
+        Number(state?.evento?.terminaEm) > now ? 1 : 0,
+        bonusXpPartesFlags,
     ].join('');
     const spSource = speciesById ?? welcome?.especies ?? welcome?.speciesById ?? null;
     const spCount = spSource instanceof Map

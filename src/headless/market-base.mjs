@@ -92,12 +92,12 @@ const ivSum = (f) => {
 export function compactSale(l) {
     if (!l || (l.tipo !== 'pokemon' && l.tipo !== 'item')) return null;
     const em = Number(l.em);
-    const pr = Number(l.bruto ?? l.preco ?? l.valor);
+    const pr = Number(l.bruto ?? l.preco ?? l.price ?? l.valor);
     if (!Number.isFinite(em) || em <= 0 || !Number.isFinite(pr) || pr <= 0) return null;
     const m = l.moeda === 'orb' ? 'orb' : 'gold';
     if (l.tipo === 'pokemon') {
         const f = l.ficha || {};
-        const sp = Number(f.speciesId ?? l.speciesId) || 0;
+        const sp = Number(f.speciesId ?? f.pokeId ?? l.speciesId ?? l.pokeId) || 0;
         if (!sp) return null;
         const isShiny = Boolean(f.shiny || l.shiny);
         const isMega = Boolean(isMegaSpeciesId(sp) || f.mega || l.mega);
@@ -105,8 +105,8 @@ export function compactSale(l) {
         const hasAoe = Boolean(f.aoe || f.tmAoe);
         return {
             k: `p|${em}|${l.pokemonId ?? f.id ?? sp}|${pr}|${l.vendedor ?? ''}`,
-            t: 'p', em, sp, lv: Number(f.level) || 1, sh: isShiny ? 1 : 0,
-            iv: ivSum(f), q: Number(f.quality ?? f.qualidade) || null, pot: Number(f.potencia) || null,
+            t: 'p', em, sp, lv: Number(f.level ?? f.nivel) || 1, sh: isShiny ? 1 : 0,
+            iv: ivSum(f), q: Number(f.quality ?? f.qualidade) || null, pot: Number(f.potencia ?? f.pot ?? f.power) || null,
             ...(isMega ? { mg: 1 } : {}),
             ...(hasZmove ? { zm: 1 } : {}),
             ...(hasAoe ? { aoe: 1 } : {}),
@@ -142,6 +142,9 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
     };
 
     const prune = () => {
+        if (!isSortedByEm(data.sales)) {
+            data.sales.sort((a, b) => (a.em || 0) - (b.em || 0));
+        }
         const cut = nowFn() - MARKET_WINDOW_DAYS * 86_400_000;
         const n = data.sales.length;
         if (n > 0 && n <= MAX_SALES && data.sales[0]?.em >= cut && keys.size === n) return;
@@ -244,15 +247,21 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
     /** @returns {number} quantas vendas novas entraram */
     const ingestHistory = (linhas) => {
         let added = 0;
+        let prevTailEm = data.sales.length ? (data.sales[data.sales.length - 1]?.em || 0) : -Infinity;
+        let needsSort = false;
         for (const l of linhas || []) {
             const s = compactSale(l);
             if (!s || keys.has(s.k)) continue;
+            const em = s.em || 0;
+            if (em < prevTailEm) needsSort = true;
+            prevTailEm = em;
             data.sales.push(s);
             keys.add(s.k);
             added++;
         }
         if (added) {
             if (data.sales.length > MAX_SALES + 2_000) prune();
+            else if (needsSort) data.sales.sort((a, b) => (a.em || 0) - (b.em || 0));
             dirty = true;
             version++;
             invalidateCaches();
@@ -355,6 +364,10 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
             for (const s of data.sales) {
                 if (s.t !== 'p' || s.nota !== undefined) continue;
                 const n = notaFn(s);
+                if (n === undefined) continue;
+                // Quando IV existe mas notaFn devolve null (ex.: especie ausente no catalogo),
+                // mantem undefined para tentar novamente quando o catalogo completo carregar.
+                if (n === null && s.iv != null && Number.isFinite(Number(s.iv))) continue;
                 s.nota = n == null ? null : n;
                 changed++;
             }

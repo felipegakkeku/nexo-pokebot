@@ -324,12 +324,15 @@ function collectRuntimeFiles(dirPath, rootDir, out) {
     }
 }
 
+const headlessTarCache = new Map();
+
 /**
  * Empacota em .tar.gz apenas os arquivos leves do runtime Android (zero dados pessoais ou Electron).
  * @param {string} [rootDir=REPO_ROOT] Raiz do repositorio.
  * @returns {Buffer} Arquivo .tar.gz pronto para download via LAN e extracao no Termux.
  */
 export function buildHeadlessTarGz(rootDir = REPO_ROOT) {
+    const cacheKey = resolve(rootDir);
     const files = [];
     for (const fixedRel of ['package.json', 'assets/nexo-pokebot-icon.png', 'scripts/termux-start.sh']) {
         const full = join(rootDir, fixedRel);
@@ -340,15 +343,28 @@ export function buildHeadlessTarGz(rootDir = REPO_ROOT) {
     collectRuntimeFiles(join(rootDir, 'src', 'headless'), rootDir, files);
     collectRuntimeFiles(join(rootDir, 'src', 'modules'), rootDir, files);
 
-    const chunks = [];
+    let maxMtimeMs = 0;
+    const statsByFile = [];
     for (const item of files) {
+        const st = statSync(item.full);
+        if (st.mtimeMs > maxMtimeMs) maxMtimeMs = st.mtimeMs;
+        statsByFile.push(st.mtimeMs);
+    }
+    const cacheSig = `${files.length}:${maxMtimeMs}`;
+    const cached = headlessTarCache.get(cacheKey);
+    if (cached && cached.sig === cacheSig) {
+        return cached.buffer;
+    }
+
+    const chunks = [];
+    for (let i = 0; i < files.length; i++) {
+        const item = files[i];
         let data = readFileSync(item.full);
         const isShell = item.rel.endsWith('.sh');
         if (isShell) {
             data = Buffer.from(data.toString('utf8').replace(/\r\n/g, '\n'), 'utf8');
         }
-        const st = statSync(item.full);
-        chunks.push(createTarHeader(`nexo-pokebot/${item.rel}`, data.length, st.mtimeMs, isShell));
+        chunks.push(createTarHeader(`nexo-pokebot/${item.rel}`, data.length, statsByFile[i], isShell));
         chunks.push(data);
         const rem = data.length % 512;
         if (rem !== 0) {
@@ -356,7 +372,9 @@ export function buildHeadlessTarGz(rootDir = REPO_ROOT) {
         }
     }
     chunks.push(Buffer.alloc(1024, 0));
-    return gzipSync(Buffer.concat(chunks), { level: 6 });
+    const buffer = gzipSync(Buffer.concat(chunks), { level: 6 });
+    headlessTarCache.set(cacheKey, { sig: cacheSig, buffer });
+    return buffer;
 }
 
 function escapeLandingHtml(str) {
@@ -1340,7 +1358,8 @@ export async function createMobileSyncServer({
         }
 
         if (req.method === 'GET' && urlPath === '/icon.png') {
-            if (!existsSync(ICON_PNG_PATH)) {
+            const iconBuf = readStaticFileCached(ICON_PNG_PATH);
+            if (!iconBuf) {
                 sendJson(res, 404, { ok: false, error: 'Icone nao encontrado.' });
                 return;
             }
@@ -1348,7 +1367,7 @@ export async function createMobileSyncServer({
                 'Content-Type': 'image/png',
                 'Cache-Control': 'public, max-age=3600',
             });
-            res.end(readFileSync(ICON_PNG_PATH));
+            res.end(iconBuf);
             return;
         }
 

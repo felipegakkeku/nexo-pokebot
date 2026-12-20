@@ -4,66 +4,9 @@
 // o nível pedido e as pedras gastas no caminho. Tabela de ramificações e pedra por tipo seguem o jogo
 // (shared/evolucoes-ramificadas.mjs do pokeidle.io).
 import { notaOf } from './economy-advisor.mjs';
-import { MEGA_SEGUNDA_POKE_IDS, isMegaSpeciesId } from './pvp-meta.mjs';
+import { EVOLUCOES_RAMIFICADAS, MEGA_SEGUNDA_POKE_IDS, isMegaSpeciesId } from './pvp-meta.mjs';
 
-/** Evoluções com mais de um destino (Eevee, Tyrogue...) e formas especiais. */
-export const EVOLUCOES_RAMIFICADAS = {
-    44: [{ para: 45, nivel: 70 }, { para: 182, nivel: 50 }],
-    61: [{ para: 62, nivel: 80 }, { para: 186, nivel: 70 }],
-    79: [{ para: 80, nivel: 60 }, { para: 199, nivel: 1_000 }],
-    133: [
-        { para: 134, nivel: 80, fixo: true },
-        { para: 135, nivel: 80, fixo: true },
-        { para: 136, nivel: 80, fixo: true },
-        { para: 196, nivel: 80, fixo: true },
-        { para: 197, nivel: 80, fixo: true },
-        { para: 470, nivel: 80, fixo: true },
-        { para: 471, nivel: 80, fixo: true },
-        { para: 700, nivel: 80, fixo: true },
-    ],
-    236: [{ para: 237, nivel: 60 }, { para: 106, nivel: 60 }, { para: 107, nivel: 60 }],
-    265: [{ para: 266, nivel: 650 }, { para: 268, nivel: 500 }],
-    13265: [{ para: 266, nivel: 650 }, { para: 268, nivel: 500 }],
-    281: [{ para: 282, nivel: 100 }, { para: 475, nivel: 1_500 }],
-    13281: [{ para: 282, nivel: 100 }, { para: 475, nivel: 1_500 }],
-    290: [{ para: 291, nivel: 700 }, { para: 292, nivel: 500 }],
-    13290: [{ para: 291, nivel: 700 }, { para: 292, nivel: 500 }],
-    361: [{ para: 362, nivel: 80 }, { para: 478, nivel: 1_250 }],
-    13361: [{ para: 362, nivel: 80 }, { para: 478, nivel: 1_250 }],
-    366: [{ para: 367, nivel: 700 }, { para: 368, nivel: 550 }],
-    13366: [{ para: 367, nivel: 700 }, { para: 368, nivel: 550 }],
-    412: [
-        { para: 413, nivel: 2_000 },
-        { para: 414, nivel: 1_250 },
-        { para: 8413, nivel: 2_000 },
-        { para: 9413, nivel: 2_000 },
-    ],
-    25: [{ para: 26, nivel: 80 }, { para: 4026, nivel: 43_100 }],
-    102: [{ para: 103, nivel: 100 }, { para: 4103, nivel: 34_650 }],
-    104: [{ para: 105, nivel: 50 }, { para: 4105, nivel: 34_650 }],
-    109: [{ para: 110, nivel: 60 }, { para: 5110, nivel: 69_300 }],
-    439: [{ para: 122, nivel: 80 }, { para: 5122, nivel: 64_000 }],
-    156: [{ para: 157, nivel: 80 }, { para: 6157, nivel: 86_150 }],
-    502: [{ para: 503, nivel: 100 }, { para: 6503, nivel: 86_150 }],
-    548: [{ para: 549, nivel: 100 }, { para: 6549, nivel: 69_300 }],
-    627: [{ para: 628, nivel: 100 }, { para: 6628, nivel: 69_300 }],
-    704: [{ para: 705, nivel: 40 }, { para: 6705, nivel: 64_000 }],
-    712: [{ para: 713, nivel: 100 }, { para: 6713, nivel: 69_300 }],
-    723: [{ para: 724, nivel: 100 }, { para: 6724, nivel: 86_150 }],
-    744: [{ para: 745, nivel: 34_650 }, { para: 8745, nivel: 34_650 }, { para: 9745, nivel: 34_650 }],
-    550: [{ para: 902, nivel: 69_300 }, { para: 8902, nivel: 69_300 }],
-    5079: [{ para: 5080, nivel: 69_300 }, { para: 5199, nivel: 69_300 }],
-    123: [{ para: 212, nivel: 80 }, { para: 900, nivel: 27_500 }],
-    790: [{ para: 791, nivel: 7_500 }, { para: 792, nivel: 7_500 }],
-    840: [{ para: 841, nivel: 30_450 }, { para: 842, nivel: 26_150 }, { para: 1011, nivel: 40_000 }],
-    646: [{ para: 8646, nivel: 8_600 }, { para: 9646, nivel: 8_600 }],
-    935: [{ para: 936, nivel: 120_550 }, { para: 937, nivel: 120_550 }],
-    898: [{ para: 8898, nivel: 64_950 }, { para: 9898, nivel: 64_950 }],
-    1017: [{ para: 9017, nivel: 160_300 }, { para: 8017, nivel: 160_300 }, { para: 12017, nivel: 160_300 }],
-    217: [{ para: 901, nivel: 46_150 }, { para: 8901, nivel: 160_300 }],
-    680: [{ para: 681, nivel: 16_000 }, { para: 8681, nivel: 21_200 }],
-    800: [{ para: 8800, nivel: 35_150 }, { para: 9800, nivel: 35_150 }],
-};
+export { EVOLUCOES_RAMIFICADAS };
 
 /** Espécies cuja pedra não segue o tipo principal. */
 export const TIPO_DA_PEDRA_POR_ESPECIE = {
@@ -256,7 +199,7 @@ export function planFinalEvolution(pk, species, { pedras = {}, pedrasShiny = nul
     const finals = rawFinals.map((f) => {
         const nota = notaOf({ ...base, speciesId: f.esp.pokeId }, f.esp, species.ancestorsOf(f.esp.pokeId));
         const stones = f.pedras.map((tipo) => {
-            const p = pedras?.[tipo] ?? pedras?.NORMAL ?? null;
+            const p = tipo ? (pedras?.[tipo] ?? null) : null;
             if (isShiny) {
                 const sp = resolveShinyStone(tipo, p, pedrasShiny, itemNames);
                 return { tipo, itemId: sp.itemId, nome: sp.nome };
@@ -320,7 +263,8 @@ function dexKeyOf(pokeId) {
     if (!Number.isFinite(id) || id < 1) return null;
     if (id >= 10501 && id <= 10548) return id - 8500;
     if (id >= 2001 && id < 2059) return id;
-    if (id >= 13000) return id % 1000;
+    if (id >= 13000 && id < 14000) return id - 13000;
+    if (id >= 14000 && id < 15000) return id % 1000;
     return id;
 }
 
@@ -386,6 +330,7 @@ export function findPokedexEvolutions(
 
     for (const pk of pokemons) {
         if (!pk || pk.id == null) continue;
+        if (pk.anunciado || pk.ehTeste) continue;
         const spId = Number(pk.speciesId ?? pk.pokeId) || 0;
         if (spId >= OUTLAND_POKE_MIN && spId <= OUTLAND_POKE_MAX) continue;
         const esp = byId.get(spId);
@@ -402,7 +347,7 @@ export function findPokedexEvolutions(
 
             const requiredLevel = Math.max(0, Number(target.nivel) || 0);
             const stoneType = stoneTypeFor(esp, target.esp);
-            const pedraInfo = stoneType && pedrasMap ? (pedrasMap[stoneType] ?? pedrasMap.NORMAL ?? null) : null;
+            const pedraInfo = stoneType && pedrasMap ? (pedrasMap[stoneType] ?? null) : null;
             let stoneItemId = pedraInfo?.itemId ?? target.esp?.stoneItemId ?? esp.stoneItemId ?? null;
             let stoneNeeded = pedraInfo?.nome || stoneType || null;
 

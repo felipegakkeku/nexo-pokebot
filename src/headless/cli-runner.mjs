@@ -201,6 +201,15 @@ function buildHeadlessConfig(prefs, targetHunt) {
         liveAutoClaimChest: p.liveAutoClaimChest ?? true,
         liveAutoRedeem: p.liveAutoRedeem ?? true,
         liveRewardType: ['xp', 'captura', 'shiny'].includes(p.liveRewardType) ? p.liveRewardType : 'xp',
+        liveTwitchRewards: Array.isArray(p.liveTwitchRewards) ? p.liveTwitchRewards : undefined,
+        liveKickRewards: Array.isArray(p.liveKickRewards) ? p.liveKickRewards : undefined,
+        liveRewardTier: typeof p.liveRewardTier === 'string' ? p.liveRewardTier : undefined,
+        liveSmartBalance: typeof p.liveSmartBalance === 'boolean' ? p.liveSmartBalance : undefined,
+        liveSyncPlatforms: typeof p.liveSyncPlatforms === 'boolean' ? p.liveSyncPlatforms : undefined,
+        liveTargetHours: typeof p.liveTargetHours === 'number' && Number.isFinite(p.liveTargetHours) ? p.liveTargetHours : undefined,
+        liveChannelRewards: p.liveChannelRewards && typeof p.liveChannelRewards === 'object' && !Array.isArray(p.liveChannelRewards)
+            ? p.liveChannelRewards
+            : undefined,
         liveGuardThresholdMin: typeof p.liveGuardThresholdMin === 'number' ? p.liveGuardThresholdMin : 30,
         liveMaxSlots: typeof p.liveMaxSlots === 'number' ? p.liveMaxSlots : 4,
         liveMaxTwitchSlots: typeof p.liveMaxTwitchSlots === 'number'
@@ -841,13 +850,20 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                 if (shuttingDown) return;
                 try {
                     const refreshed = await resolveHeadlessSession(sessionOpts);
+                    if (shuttingDown) return;
                     if (refreshed?.token && refreshed?.nick) {
                         session = refreshed;
                     }
                 } catch {
                     // mantem sessao em memoria se cache/Chrome estiver indisponivel
                 }
-                connect();
+                try {
+                    connect();
+                } catch (err) {
+                    console.warn(`[Headless] Erro ao reconectar: ${err?.message || err}`);
+                    reconnectAttempt += 1;
+                    scheduleReconnect(computeReconnectDelay({ attempt: reconnectAttempt }));
+                }
             }, safeDelayMs);
         };
 
