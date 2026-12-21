@@ -654,3 +654,88 @@ export function compareCandidatePokemon({
         reasons,
     };
 }
+
+const ITEM_LOT_RE = /^\s*(\d+)\s*[×x]\s*(.+?)\s*$/i;
+
+/**
+ * Le a descricao de um lote de item ("44× Venom Stone") e devolve nome e quantidade por lote.
+ * @param {string} desc Descricao gravada na venda.
+ * @returns {{ name: string, perLot: number }}
+ */
+export function parseItemLot(desc) {
+    const text = String(desc || '').trim();
+    const m = text.match(ITEM_LOT_RE);
+    if (m) return { name: m[2], perLot: Math.max(1, Number(m[1]) || 1) };
+    return { name: text, perLot: 1 };
+}
+
+/**
+ * Mercado de itens: mais vendidos na janela, com mediana do preco por unidade, faixa P25-P75,
+ * volume e tendencia da mediana contra a janela anterior de mesmo tamanho.
+ * Ouro e gemas ficam em linhas separadas (o mesmo item pode ser vendido nas duas moedas).
+ * @param {(fn: (sale: object) => void) => void} eachSale Percorre as vendas da base local.
+ * @param {object} [options] `nowMs`, `days` (1 a 30), `limit`, `names` (id -> nome).
+ * @returns {{ days: number, sales: number, rows: Array<object> }}
+ */
+export function computeItemMarket(eachSale, { nowMs = Date.now(), days = 7, limit = 30, names = {} } = {}) {
+    const d = clamp(Math.floor(Number(days)) || 7, 1, 30);
+    const cut = nowMs - d * DAY_MS;
+    const prevCut = cut - d * DAY_MS;
+    const buckets = new Map();
+    let total = 0;
+    if (typeof eachSale !== 'function') return { days: d, sales: 0, rows: [] };
+    eachSale((s) => {
+        if (!s || s.t !== 'i') return;
+        const em = Number(s.em);
+        const pr = Number(s.pr);
+        if (!Number.isFinite(em) || em < prevCut || em > nowMs || !Number.isFinite(pr) || pr <= 0) return;
+        const lot = parseItemLot(s.d);
+        const id = Number(s.id) || 0;
+        const name = (id && names[id]) || lot.name || (id ? `#${id}` : '');
+        if (!name) return;
+        const units = Math.max(1, Number(s.qt) || 1) * lot.perLot;
+        const currency = s.m === 'orb' ? 'orb' : 'gold';
+        const key = `${id || name.toLowerCase()}|${currency}`;
+        let b = buckets.get(key);
+        if (!b) {
+            b = { id: id || null, name, currency, sales: 0, units: 0, volume: 0, prices: [], prevPrices: [] };
+            buckets.set(key, b);
+        }
+        const unit = pr / units;
+        if (em < cut) {
+            b.prevPrices.push(unit);
+            return;
+        }
+        total++;
+        b.sales++;
+        b.units += units;
+        b.volume += pr;
+        b.prices.push(unit);
+    });
+    const rows = [];
+    for (const b of buckets.values()) {
+        if (!b.sales) continue;
+        const prices = b.prices.sort((a, c) => a - c);
+        const median = percentile(prices, 0.5);
+        let trendPct = null;
+        if (prices.length >= 3 && b.prevPrices.length >= 3) {
+            const prev = percentile(b.prevPrices.sort((a, c) => a - c), 0.5);
+            if (prev > 0) trendPct = Math.round(((median - prev) / prev) * 100);
+        }
+        rows.push({
+            id: b.id,
+            name: b.name,
+            currency: b.currency,
+            sales: b.sales,
+            units: b.units,
+            median,
+            p25: percentile(prices, 0.25),
+            p75: percentile(prices, 0.75),
+            volume: Math.round(b.volume),
+            trendPct,
+        });
+    }
+    rows.sort((a, c) => (c.sales - a.sales) || (c.volume - a.volume));
+    const safeLimit = clamp(Math.floor(Number(limit)) || 30, 1, 200);
+    return { days: d, sales: total, rows: rows.slice(0, safeLimit) };
+}

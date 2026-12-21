@@ -1754,13 +1754,14 @@
               <ul class="adv-list" id="dropRecentList" data-resumo="hide"></ul>
 
               <details class="guide-tools-acc" id="guideToolsAcc" data-resumo="hide">
-                <summary>Ferramentas de Mercado &amp; PvP: Precificador · Vale a pena? · Simulador PvP · Radar</summary>
+                <summary>Ferramentas de Mercado &amp; PvP: Precificador · Vale a pena? · Simulador PvP · Radar · Itens</summary>
                 <div class="guide-tools-body">
                   <div class="guide-tools-tabs" id="gtTabs" role="tablist" aria-label="Ferramentas de Mercado e PvP">
                     <button type="button" class="btn sm active" data-gt-tab="price" role="tab" aria-selected="true">Precificador</button>
                     <button type="button" class="btn sm" data-gt-tab="compare" role="tab" aria-selected="false">Vale a pena?</button>
                     <button type="button" class="btn sm" data-gt-tab="pvp" role="tab" aria-selected="false">Simulador PvP</button>
                     <button type="button" class="btn sm" data-gt-tab="radar" role="tab" aria-selected="false">Radar &amp; WishList</button>
+                    <button type="button" class="btn sm" data-gt-tab="items" role="tab" aria-selected="false">Itens</button>
                   </div>
 
                   <div class="gt-pane" id="gtPanePrice">
@@ -1833,6 +1834,15 @@
                     </div>
                     <div class="gt-wishlist-bar" id="gtWishlistBar"></div>
                     <ul class="adv-list" id="gtRadarList"></ul>
+                  </div>
+
+                  <div class="gt-pane hidden" id="gtPaneItems">
+                    <div class="sniper-top-row gt-act-row">
+                      <span class="hint-text">Itens mais vendidos: mediana do preço por unidade e faixa P25 a P75.</span>
+                      <select id="gtItemsDays" aria-label="Janela de vendas"><option value="1">1 dia</option><option value="7" selected>7 dias</option><option value="30">30 dias</option></select>
+                      <button type="button" class="btn sm" id="btnGtItemsRefresh">Atualizar</button>
+                    </div>
+                    <ul class="adv-list" id="gtItemsList"></ul>
                   </div>
                 </div>
               </details>

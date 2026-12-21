@@ -41,3 +41,22 @@ test('i18n: avisos de crash.log, config ilegivel e sessao tem traducao EN', () =
     for (const [pt, en] of cases) assert.equal(nexoI18n.t(pt), en);
     dom.window.close();
 });
+
+test('i18n: aba Itens do mercado (valores curtos e rotulos) tem traducao EN', () => {
+    const dom = new JSDOM(`<!doctype html><html lang="pt-BR"><head><title>x</title></head><body><script>${i18nSrc}</script></body></html>`, { runScripts: 'dangerously', url: 'http://localhost/' });
+    const { nexoI18n } = dom.window;
+    nexoI18n.setLang('en');
+    const cases = [
+        ['47,7 mi', '47.7M'],
+        ['81,6 mil', '81.6k'],
+        ['2 tri', '2T'],
+        ['30 mil – 48,5 mil', '30k – 48.5k'],
+        ['Itens', 'Items'],
+        ['7 dias', '7 days'],
+        ['gemas', 'gems'],
+        ['ouro', 'gold'],
+        ['un.', 'units'],
+    ];
+    for (const [pt, en] of cases) assert.equal(nexoI18n.t(pt), en);
+    dom.window.close();
+});

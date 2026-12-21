@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('pokeHub', {
     comparePokemon: (account, candidate) => ipcRenderer.invoke('hub:compare-pokemon', { account, candidate }),
     simulatePvpLevel: (account, query) => ipcRenderer.invoke('hub:guide-pvp-sim', { account, query }),
     getDemandRadar: (account) => ipcRenderer.invoke('hub:get-demand-radar', { account }),
+    getItemMarket: (account, days) => ipcRenderer.invoke('hub:get-item-market', { account, days }),
     inspectShiny: (account, entry) => ipcRenderer.invoke('hub:inspect-shiny', { account, entry }),
     getHunts: (account) => ipcRenderer.invoke('hub:get-hunts', { account }),
     getSniperCatalogs: (account) => ipcRenderer.invoke('hub:get-sniper-catalogs', { account }),

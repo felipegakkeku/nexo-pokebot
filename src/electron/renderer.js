@@ -4274,6 +4274,49 @@ function renderDemandRadarList(radar) {
     }).join(''));
 }
 
+/** Valor curto para a lista de itens: 47,7 mi, 81,6 mil. */
+function fmtShortValue(n) {
+    const v = Number(n) || 0;
+    const abs = Math.abs(v);
+    const unit = (div, suf) => `${(v / div).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} ${suf}`;
+    if (abs >= 1e12) return unit(1e12, 'tri');
+    if (abs >= 1e9) return unit(1e9, 'bi');
+    if (abs >= 1e6) return unit(1e6, 'mi');
+    if (abs >= 1e4) return unit(1e3, 'mil');
+    return v.toLocaleString('pt-BR', { maximumFractionDigits: v < 10 ? 2 : 0 });
+}
+
+function renderItemMarketList(market) {
+    if (market) lastItemMarket = market;
+    const listEl = $('gtItemsList');
+    if (!listEl) return;
+    const rows = lastItemMarket?.rows || [];
+    if (!rows.length) {
+        setHtml(listEl, '<li class="hint-text">Sem vendas de itens na janela. Clique em Atualizar após sincronizar o histórico.</li>');
+        return;
+    }
+    setHtml(listEl, rows.map((it) => {
+        const unit = it.currency === 'orb' ? 'gemas' : 'ouro';
+        const tr = it.trendPct != null && Math.abs(it.trendPct) >= 5
+            ? ` <span class="${it.trendPct > 0 ? 'trend-up' : 'trend-down'}">${it.trendPct > 0 ? '↑ +' : '↓ '}${it.trendPct}%</span>`
+            : '';
+        return `<li class="adv-row">` +
+            `<span class="adv-act market">${fmtNum(it.sales)}</span>` +
+            `<div class="adv-main"><div class="adv-name"><b>${escapeHtml(it.name)}</b>` +
+            `<small><span>${fmtShortValue(it.median)}</span> <span>${unit}</span>${tr}</small></div>` +
+            `<div class="adv-reason"><span>P25–P75</span> <span>${fmtShortValue(it.p25)} – ${fmtShortValue(it.p75)}</span> · ` +
+            `<span>${fmtNum(it.units)}</span> <span>un.</span> · <span>${fmtShortValue(it.volume)}</span> <span>${unit}</span></div></div></li>`;
+    }).join(''));
+}
+
+async function refreshItemMarket() {
+    if (!window.pokeHub?.getItemMarket) return;
+    const acc = configAccount();
+    const days = Number($('gtItemsDays')?.value || 7);
+    const r = await window.pokeHub.getItemMarket(acc, days).catch(() => null);
+    if (acc === configAccount()) renderItemMarketList(r || { rows: [] });
+}
+
 function renderAdvisorCard(data, acc) {
     const lite = data?.advisor;
     const cfg = data?.config || {};
@@ -6785,6 +6828,7 @@ function renderHuntIntelControls(data, acc) {
 const xpGoalTargetByAcc = {};
 const WISHLIST_KEY = 'nexo.shinyWishlist';
 let lastDemandRadar = null;
+let lastItemMarket = null;
 
 function readWishlist() {
     try {
@@ -8819,7 +8863,7 @@ function wireEvents() {
     });
 
     const setGuideToolsTab = (tabName) => {
-        const map = { price: 'gtPanePrice', compare: 'gtPaneCompare', pvp: 'gtPanePvp', radar: 'gtPaneRadar' };
+        const map = { price: 'gtPanePrice', compare: 'gtPaneCompare', pvp: 'gtPanePvp', radar: 'gtPaneRadar', items: 'gtPaneItems' };
         for (const [k, paneId] of Object.entries(map)) {
             $(paneId)?.classList.toggle('hidden', k !== tabName);
         }
@@ -8828,6 +8872,7 @@ function wireEvents() {
             b.classList.toggle('active', on);
             b.setAttribute('aria-selected', on ? 'true' : 'false');
         });
+        if (tabName === 'items' && !lastItemMarket) void refreshItemMarket();
         if (tabName === 'radar' && !lastDemandRadar && window.pokeHub?.getDemandRadar) {
             const acc = configAccount();
             void window.pokeHub.getDemandRadar(acc).then((r) => {
@@ -9050,6 +9095,8 @@ function wireEvents() {
             if (acc === configAccount()) renderPvpSimResult(null);
         }
     });
+    $('btnGtItemsRefresh')?.addEventListener('click', () => void refreshItemMarket());
+    $('gtItemsDays')?.addEventListener('change', () => void refreshItemMarket());
     $('btnGtRadarRefresh')?.addEventListener('click', async () => {
         if (!window.pokeHub?.getDemandRadar) return;
         const acc = configAccount();

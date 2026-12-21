@@ -21,7 +21,7 @@ import {
 import { fetchSpeciesCatalog, getSharedMarketBase, SPECIES_CACHE_VERSION } from './market-base.mjs';
 import { createAuctionMonitor } from './auction.mjs';
 import { adviseItems, advisePokemons, buildSpeciesIndex, capturedRollParts, estimatePokemonPrice, isLegendary, MERCADO_POKEMON_MIN, notaOf } from './economy-advisor.mjs';
-import { compareCandidatePokemon, computeDemandRadar, computeXpGoalProjection, pricePokemonDetailed } from './guide-tools.mjs';
+import { compareCandidatePokemon, computeDemandRadar, computeItemMarket, computeXpGoalProjection, pricePokemonDetailed } from './guide-tools.mjs';
 import { comparePokemonPvpAtLevel, simulatePokemonAtLevel } from './pvp-simulator.mjs';
 import { sanitizeAutoCollectionRule } from './auto-collection.mjs';
 import { findPokedexEvolutions, planFinalEvolution, resolveShinyStone, stoneTypeFor } from './evolution-plan.mjs';
@@ -10857,6 +10857,12 @@ export function createHeadlessController(options = {}) {
             }
             ensureMarketBase();
             return computeDemandRadar(marketBase.salesBySpecies(), advisorSpecies, { nowMs: getSyncedNowMs(), limit: 20 });
+        },
+        getItemMarket: ({ days = 7 } = {}) => {
+            ensureMarketBase();
+            const names = { ...advisorItemNames, ...(catalog.itemNames || {}) };
+            for (const it of catalog.marketItems || []) if (it?.id && it.name) names[it.id] = it.name;
+            return { ...computeItemMarket(marketBase.eachSale, { nowMs: getSyncedNowMs(), days, limit: 30, names }), base: marketBase.stats() };
         },
         simulatePvpLevel: (query = {}) => {
             if (!advisorSpecies) {

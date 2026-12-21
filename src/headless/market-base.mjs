@@ -352,6 +352,8 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
         syncedRecently,
         salesBySpecies,
         stats,
+        /** Percorre as vendas sem copiar a lista (poupa memoria no processo principal). */
+        eachSale: (fn) => { for (const s of data.sales) fn(s); },
         hasKey: (k) => keys.has(k),
         getMedias: () => data.medias,
         get version() { return version; },
