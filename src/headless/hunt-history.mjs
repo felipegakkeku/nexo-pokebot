@@ -24,7 +24,7 @@ export function createHuntHistoryStore({
     filePath = null,
     persist = true,
     maxEntries = 300,
-    debounceMs = 3000,
+    debounceMs = 15_000,
 } = {}) {
     let state = { version: 1, byMap: {}, byPair: {} };
     let writeTimer = null;
@@ -64,7 +64,9 @@ export function createHuntHistoryStore({
     const scheduleWrite = () => {
         if (!persist || !filePath) return;
         dirty = true;
-        if (writeTimer) clearTimeout(writeTimer);
+        // Janela fixa, sem reiniciar: com 4 contas mandando amostra a cada poucos segundos, um debounce
+        // que reinicia adiava a gravacao para sempre. Assim grava no maximo 1x por janela; o flush cobre a saida.
+        if (writeTimer) return;
         writeTimer = setTimeout(() => {
             writeTimer = null;
             writeNow();

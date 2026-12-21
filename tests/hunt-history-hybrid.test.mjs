@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -185,6 +185,20 @@ test('hunt-history: persiste e recarrega em pasta temporaria e respeita maxEntri
     const m3Reloaded = storeB.getMeasuredFor({ slug: 'm3', speciesId: 6, pokemonLevel: 50 });
     assert.equal(m3Reloaded.fromMapOnly, false);
     assert.equal(m3Reloaded.kills, 70);
+});
+
+test('hunt-history: amostras seguidas nao adiam a gravacao para sempre', async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'nexo-hunt-hist-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const filePath = join(dir, 'hunt-history.json');
+    const store = createHuntHistoryStore({ filePath, persist: true, debounceMs: 60 });
+    for (let i = 0; i < 6; i++) {
+        store.recordSample({ slug: `m${i}`, speciesId: 6, pokemonLevel: 50, sampleSec: 300, kills: 50, xpEarned: 50_000, nowMs: 1000 + i });
+        await new Promise((r) => setTimeout(r, 25));
+    }
+    // 6 amostras a cada 25 ms (150 ms no total) com janela de 60 ms: ja gravou sem flush.
+    assert.ok(existsSync(filePath), 'gravou dentro da janela mesmo com amostras seguidas');
+    store.flush();
 });
 
 test('blendHuntRowWithMeasured: mantem teorico com confianca baixa, faz blend alto, recalcula fragH e marca unsafe', () => {
