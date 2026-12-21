@@ -4,6 +4,8 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.54
+
 - Erros soltos no processo principal não abrem mais o diálogo modal: `crash-guard.mjs` grava em `crash.log` (512 KB com rotação, repetições agrupadas por 1 minuto) e avisa no sino. Clicar no aviso abre o Explorer com o `crash.log` selecionado.
 - `npm run bench` mede o custo de `getSnapshot` (hub/lite/default) e dos frames de batalha, campo e estado do motor, com conta sintética de 600 Pokémon.
 - Grade: o rótulo "Mais recente" voltava em coluna larga por uma container query; saiu de vez, fica só o destaque de fundo.
@@ -13,7 +15,7 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 - Config ilegível também aparece no sino por 30 minutos depois de abrir o app (recuperada da cópia boa, ou voltou ao padrão), além do log da conta. Avisos do sino no formato "Conta N · nick. detalhe" agora traduzem o detalhe em EN.
 - Avisos de sessão vencida ou ilegível no sino agora em EN (título, detalhe e os seis motivos de sessão ilegível).
 - Registro da conta 100% em EN quando o app está em inglês: 122 textos do motor (Centro Médico, Torre, Sniper, sessão, Oferenda, PvP, lives e outros) ganharam tradução. Um teste extrai todo texto novo de log e aviso do motor e falha se ele não tiver EN.
-- Alarme de desempenho no `npm run check`: o bench do motor roda com 600 Pokémon e falha se o snapshot ou os frames ficarem cerca de 10x mais lentos que a linha de base.
+- Alarme de desempenho no `npm run check`: o bench do motor roda com 600 Pokémon e falha se o snapshot ou os frames ficarem cerca de 10x mais lentos que a linha de base. Roda numa etapa própria depois da suíte (`npm run test:perf`), para a CPU do bench não atrasar os testes de tempo.
 - Config de som, preferências do celular e estado das lives também têm cópia boa (`.bak`, gravada na primeira leitura válida): arquivo ilegível é restaurado dela em vez de voltar ao padrão, e o estragado fica em `.ilegivel`.
 - Temporários órfãos (`arquivo.<pid>.tmp`) que sobram quando o processo morre no meio da gravação são apagados na próxima gravação daquele arquivo.
 - Avisos novos (crash.log, config ilegível e recuperada) com tradução EN coberta por teste.

@@ -1,6 +1,6 @@
 {
   "name": "nexo-pokebot",
-  "version": "1.0.53",
+  "version": "1.0.54",
   "license": "AGPL-3.0-only",
   "author": {
     "name": "Felipe (gake)",
@@ -35,7 +35,8 @@
   "scripts": {
     "build": "node build.mjs",
     "test": "node --test tests/*.test.mjs",
-    "check": "npm run lint && node build.mjs && node --test tests/*.test.mjs",
+    "check": "npm run lint && node build.mjs && node --test tests/*.test.mjs && npm run test:perf",
+    "test:perf": "node --test tests/perf/*.test.mjs",
     "check-tag": "node build.mjs --check-tag",
     "bench": "node scripts/bench-gui.mjs",
     "lint": "eslint src/modules src/headless src/desktop src/electron headless-farm.mjs",
