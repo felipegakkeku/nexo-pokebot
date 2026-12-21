@@ -20,3 +20,19 @@ test('orderBestiaryForHunt: sem hunt devolve a lista como veio', () => {
     assert.equal(orderBestiaryForHunt(all, null), all);
     assert.deepEqual(orderBestiaryForHunt(null, null), []);
 });
+
+test('chanceCapturaDaEspecie: base de linha de 3 e mais facil que a final, e bola melhor ajuda', async () => {
+    const { chanceCapturaDaEspecie } = await import('../src/headless/native-hunt-analyser.mjs');
+    const byId = new Map([
+        [1, { pokeId: 1, evolvesToId: 2 }],
+        [2, { pokeId: 2, evolvesToId: 3 }],
+        [3, { pokeId: 3 }],
+    ]);
+    const base = chanceCapturaDaEspecie(1, byId, 1);
+    const final = chanceCapturaDaEspecie(3, byId, 1);
+    assert.ok(base > final, `${base} > ${final}`);
+    assert.ok(chanceCapturaDaEspecie(3, byId, 4) > final);
+    assert.ok(chanceCapturaDaEspecie(3, byId, 1, 2) > final);
+    assert.equal(chanceCapturaDaEspecie(3, byId, null), 0);
+    assert.equal(chanceCapturaDaEspecie(3, null, 1), 0);
+});

@@ -60,3 +60,17 @@ test('i18n: aba Itens do mercado (valores curtos e rotulos) tem traducao EN', ()
     for (const [pt, en] of cases) assert.equal(nexoI18n.t(pt), en);
     dom.window.close();
 });
+
+test('i18n: Bestiario da Hunt (titulo, degrau, abates por captura) tem traducao EN', () => {
+    const dom = new JSDOM(`<!doctype html><html lang="pt-BR"><head><title>x</title></head><body><script>${i18nSrc}</script></body></html>`, { runScripts: 'dangerously', url: 'http://localhost/' });
+    const { nexoI18n } = dom.window;
+    nexoI18n.setLang('en');
+    const cases = [
+        ['Bestiário da Hunt', 'Hunt Bestiary'],
+        ['(degrau 2)', '(tier 2)'],
+        ['Próximo ganho total: +1.25%', 'Next total gain: +1.25%'],
+        ['1.234 / 5.000 · +0.5% · ~12m · ~273 abates/captura', '1.234 / 5.000 · +0.5% · ~12m · ~273 kills/capture'],
+    ];
+    for (const [pt, en] of cases) assert.equal(nexoI18n.t(pt), en);
+    dom.window.close();
+});

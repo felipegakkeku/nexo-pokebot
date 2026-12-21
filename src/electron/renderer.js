@@ -6812,9 +6812,10 @@ function renderHuntIntelControls(data, acc) {
                 const etaMinNum = sp.etaMin != null && Number.isFinite(Number(sp.etaMin)) ? Math.round(Number(sp.etaMin)) : null;
                 const etaTxt = etaMinNum != null && etaMinNum > 0 ? ` · ~${fmtNum(etaMinNum)}m` : '';
                 const spLabel = sp.name || sp.key || (sp.speciesId ? `#${sp.speciesId}` : '?');
+                const capTxt = Number(sp.killsPerCapture) > 0 ? ` · ~${fmtNum(sp.killsPerCapture)} abates/captura` : '';
                 return `<div class="bestiary-row">` +
                     `<div class="bestiary-head"><span><b>${escapeHtml(spLabel)}</b> (degrau ${tierVal})</span>` +
-                    `<small>${fmtNum(kills)}${nextTarget > 0 ? ` / ${fmtNum(nextTarget)}` : ''} · +${nextPctVal}%${etaTxt}</small></div>` +
+                    `<small>${fmtNum(kills)}${nextTarget > 0 ? ` / ${fmtNum(nextTarget)}` : ''} · +${nextPctVal}%${etaTxt}${capTxt}</small></div>` +
                     `<div class="bestiary-bar"><span style="width:${pct}%"></span></div></div>`;
             }).join('');
             const totalBadge = best.nextPctTotal != null && Number.isFinite(Number(best.nextPctTotal))

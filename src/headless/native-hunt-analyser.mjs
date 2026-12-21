@@ -847,3 +847,25 @@ export function analyzeNativeHunts({
         },
     };
 }
+
+const parentOfCache = new WeakMap();
+
+/**
+ * Chance de captura de uma especie com a bola informada (mesma regra do ranking de hunts).
+ * @param {number} pokeId Especie.
+ * @param {Map<number, object>} speciesById Indice de especies (pokeId -> especie com evolvesToId).
+ * @param {number} ballId Bola (1 Poke, 2 Great, 3 Super, 4 Ultra, 5 Beast).
+ * @param {number} [boost] Multiplicador de captura (loja, lives).
+ * @returns {number} Chance por arremesso, de 0 a 0,1 (0 quando nao ha bola).
+ */
+export function chanceCapturaDaEspecie(pokeId, speciesById, ballId, boost = 1) {
+    if (!(speciesById instanceof Map)) return 0;
+    let parentOf = parentOfCache.get(speciesById);
+    if (!parentOf) {
+        parentOf = buildPreEvolutionSet(speciesById).parentOf;
+        parentOfCache.set(speciesById, parentOf);
+    }
+    const esp = getSpecies(speciesById, pokeId) || { pokeId: Number(pokeId) };
+    const b = Number(boost);
+    return resolveCaptureChance(esp, speciesById, parentOf, ballId, Number.isFinite(b) && b > 0 ? b : 1);
+}

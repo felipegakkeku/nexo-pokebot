@@ -90,6 +90,7 @@ import {
     tierOutlandValido,
     potencialDoSpeed,
     descontoDoSpeedPct,
+    chanceCapturaDaEspecie,
 } from './native-hunt-analyser.mjs';
 import {
     PASSIVAS_DESDE_MS,
@@ -9779,6 +9780,21 @@ export function createHeadlessController(options = {}) {
             { background: true, fallback: { bestiarySpecies: [], bestiaryPctTotal: 0 } },
         );
 
+        // Abates em media ate capturar cada especie da hunt atual, com a bola que o bot jogaria ali.
+        const withCaptureOdds = (list) => {
+            if (lite || !advisorSpecies?.byId || !currentHuntInfo || currentHuntInfo.area === 'outland') return list;
+            const ballId = pickHeadlessBallForCorpse({ level: currentHuntInfo.nivel }, state?.balls, config, state?.gold, catalog.ballPrices);
+            if (ballId == null) return list;
+            const nowB = Date.now();
+            const live = ['twitch', 'kick'].reduce((m, ch) => m * (Number(state?.[ch]?.bonus?.captura) > nowB ? 1.15 : 1), 1);
+            const boost = (Number(state?.loja?.boosts?.captura ?? state?.loja?.boosts?.capture) > nowB ? 2 : 1) * live;
+            return list.map((sp) => {
+                if (!sp.inHunt || sp.speciesId == null) return sp;
+                const ch = chanceCapturaDaEspecie(sp.speciesId, advisorSpecies.byId, ballId, boost);
+                return ch > 0 ? { ...sp, killsPerCapture: Math.round(1 / ch), captureBallId: ballId } : sp;
+            });
+        };
+
         const bossRotation = lite ? null : buildBossRotation(state, serverNowSnap);
 
         const raidRaw = eventStatus.raid || state?.raid || null;
@@ -10286,7 +10302,7 @@ export function createHeadlessController(options = {}) {
                     inOutland,
                 },
                 bestiary: {
-                    species: orderBestiaryForHunt(bestiarySpecies, currentHuntInfo?.especies, killsPerMinSnap).slice(0, 50),
+                    species: withCaptureOdds(orderBestiaryForHunt(bestiarySpecies, currentHuntInfo?.especies, killsPerMinSnap).slice(0, 50)),
                     nextPctTotal: Math.round(bestiaryPctTotal * 100) / 100,
                 },
                 bossRotation: { ...bossRotation, hubEnabled: config.autoBossEnabled, activeKey: state?.boss?.auto ? state.boss.key ?? state.boss.autoKey : state?.automation?.bossAuto },

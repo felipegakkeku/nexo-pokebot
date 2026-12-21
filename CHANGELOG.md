@@ -4,6 +4,7 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+- Bestiário da Hunt: cada espécie do mapa atual mostra quantos abates, em média, faltam para uma captura com a bola que o bot jogaria ali (já com Capture Boost e bônus de live). Em inglês, o título, o degrau e o ganho total do quadro agora aparecem traduzidos.
 - Bestiário da Hunt: o quadro agora mostra primeiro as espécies do mapa atual (inclusive as que ainda não têm abate), com quanto falta para o próximo degrau. Antes listava as espécies mais perto do degrau entre todas, mesmo de outros mapas.
 - Níveis ganhos na sessão: o bloco XP/h de cada conta mostra quantos níveis o time e o treinador subiram desde o início da sessão ("Pokémon +4 nív. · Treinador +2 nív."). Zerar a sessão zera a contagem. Em inglês, "Sessão" e "gasto" nos blocos XP/h e Lucro/h passaram a ser traduzidos.
 - Ferramentas de Mercado: nova aba Itens com os itens mais vendidos (pedras, Boss Token, fragmentos) em 1, 7 ou 30 dias, a partir da base local de vendas. Mostra a mediana do preço por unidade, a faixa P25 a P75, as unidades, o volume e a tendência contra a janela anterior. Ouro e gemas aparecem em linhas separadas, e os lotes ("44× Venom Stone") viram preço por unidade.
