@@ -3725,7 +3725,8 @@ export function createHeadlessController(options = {}) {
         if (m.aba === 'medias') {
             ensureMarketBase();
             marketBase.setMedias(m.medias || {}, m.dias);
-            marketBase.save();
+            // Durante a sincronizacao, o save do fim leva as medias junto (uma regravacao da base em vez de duas).
+            if (!advisorSync) marketBase.save();
             return true;
         }
         if (m.aba !== 'historicoGlobal') return false;
