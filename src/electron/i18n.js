@@ -2380,6 +2380,7 @@
         [/^Guerra: ([\d.]+ × .+)$/, 'War: $1'],
         [/ \(\+([\d.]+)% para (.+)\)$/, ' (+$1% for $2)'],
         [/ \(empate\)$/, ' (tie)'],
+        [/^([\d.]+)\/([\d.]+) completos no mapa$/, '$1/$2 complete on this map'],
         [/^Comparação no Nv ([\d.,]+)$/, 'Comparison at Lv $1'],
         [/^Poder no PvE \((.+)\)$/, 'PvE Power ($1)'],
         [/^Poder no PvP \((.+)\)$/, 'PvP Power ($1)'],

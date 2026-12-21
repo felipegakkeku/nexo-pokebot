@@ -75,6 +75,7 @@ test('i18n: Bestiario da Hunt (titulo, degrau, abates por captura) tem traducao 
         ['Nv Ginásio: 120 × 110 (+9% para Charizard)', 'Gym Lv: 120 × 110 (+9% for Charizard)'],
         ['Nv Guerra: 100 × 100 (empate)', 'War Lv: 100 × 100 (tie)'],
         ['Com passiva', 'With passive'],
+        ['2/5 completos no mapa', '2/5 complete on this map'],
         ['Passiva Recover', 'Passive Recover'],
         ['PvP Mensal: fora das 2.000 vagas premiadas', 'Monthly PvP: outside the 2.000 rewarded spots'],
     ];

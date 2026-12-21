@@ -6853,7 +6853,12 @@ function renderHuntIntelControls(data, acc) {
             const totalBadge = best.nextPctTotal != null && Number.isFinite(Number(best.nextPctTotal))
                 ? `<span class="hint-text">Próximo ganho total: +${best.nextPctTotal}%</span>`
                 : '';
-            setHtml(bestBox, `<div class="bestiary-title"><b>Bestiário da Hunt</b>${totalBadge}</div>${rows}`);
+            const huntList = list.filter((sp) => sp.inHunt);
+            const huntDone = huntList.filter((sp) => sp.next == null && Number(sp.tier) > 0).length;
+            const huntBadge = huntList.length > 0
+                ? `<span class="hint-text">${fmtNum(huntDone)}/${fmtNum(huntList.length)} completos no mapa</span>`
+                : '';
+            setHtml(bestBox, `<div class="bestiary-title"><b>Bestiário da Hunt</b>${huntBadge}${totalBadge}</div>${rows}`);
         }
     }
 
