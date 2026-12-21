@@ -1994,3 +1994,38 @@ export function orderBestiaryForHunt(species, huntSpecies, killsPerMin = 0) {
     });
     return [...first, ...list.filter((sp) => !used.has(Number(sp?.speciesId)))];
 }
+
+/**
+ * Resume a resposta `pvpMensal` do servidor (Top PvP Mensal): vaga do jogador, premio em gemas
+ * da faixa dele, partidas validas que faltam e a faixa logo acima.
+ * @param {object} m Mensagem `pvpMensal` do servidor.
+ * @param {number} [receivedAt] Quando chegou.
+ * @returns {object|null}
+ */
+export function summarizePvpMonthly(m, receivedAt = Date.now()) {
+    if (!m || typeof m !== 'object' || m.erro) return null;
+    const eu = m.eu && typeof m.eu === 'object' ? m.eu : {};
+    const faixas = (Array.isArray(m.faixas) ? m.faixas : [])
+        .map((f) => ({ de: Number(f?.de) || 0, ate: Number(f?.ate) || 0, porPosicao: Number(f?.porPosicao) || 0 }))
+        .filter((f) => f.de > 0 && f.ate >= f.de)
+        .sort((a, b) => a.de - b.de);
+    const vaga = Number(eu.vaga) || 0;
+    const idx = vaga > 0 ? faixas.findIndex((f) => vaga >= f.de && vaga <= f.ate) : -1;
+    const partidasMin = Number(m.partidasMin) || 0;
+    const validas = Number(eu.validas) || 0;
+    const acima = idx > 0 ? faixas[idx - 1] : null;
+    return {
+        mes: m.mes ?? null,
+        vaga: vaga || null,
+        pontos: Number(eu.pontos) || 0,
+        validas,
+        partidasMin,
+        faltamPartidas: partidasMin > 0 ? Math.max(0, partidasMin - validas) : 0,
+        motivo: eu.motivo ? String(eu.motivo) : null,
+        premio: idx >= 0 ? faixas[idx].porPosicao : 0,
+        premiados: faixas.length ? faixas[faixas.length - 1].ate : 0,
+        faixaAcima: acima ? { ate: acima.ate, premio: acima.porPosicao } : null,
+        arrecadado: Number(m.arrecadado) || 0,
+        receivedAt,
+    };
+}

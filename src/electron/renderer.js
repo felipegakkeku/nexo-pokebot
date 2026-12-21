@@ -7236,10 +7236,23 @@ function renderEventsMetaCard(data) {
                 ? 'Decaimento 24h: Ativo!'
                 : (ri.decayRemainingMs != null ? `Decaimento 24h: ${fmtEventCountdown(ri.decayRemainingMs)}` : 'Decaimento 24h: Sem dados');
             const prTxt = String(ri.prWindowLabel || '+-25').replace('+-', '±');
+            const pvpMo = pvp.monthly || null;
+            let monthlyTxt = '';
+            if (pvpMo) {
+                if (pvpMo.vaga && pvpMo.premio > 0) {
+                    monthlyTxt = `PvP Mensal: vaga ${fmtNum(pvpMo.vaga)} · ${fmtNum(pvpMo.premio)} gemas`;
+                    if (pvpMo.faixaAcima) monthlyTxt += ` · até a vaga ${fmtNum(pvpMo.faixaAcima.ate)}: ${fmtNum(pvpMo.faixaAcima.premio)} gemas`;
+                } else if (pvpMo.faltamPartidas > 0) {
+                    monthlyTxt = `PvP Mensal: faltam ${fmtNum(pvpMo.faltamPartidas)} partidas válidas`;
+                } else if (pvpMo.pontos > 0 && pvpMo.premiados > 0) {
+                    monthlyTxt = `PvP Mensal: fora das ${fmtNum(pvpMo.premiados)} vagas premiadas`;
+                }
+            }
             rankBadgesHtml = `<div class="pvp-rank-badges">` +
                 `<span class="pvp-rank-badge${ri.decayWarning ? ' warn' : ''}">${escapeHtml(decTxt)}</span>` +
                 `<span class="pvp-rank-badge${ri.tierShieldActive ? ' ok' : ''}">Escudo de Tier: ${ri.tierShieldActive ? `Ativo (${fmtNum(ri.escudo)})` : 'Inativo'}</span>` +
                 `<span class="pvp-rank-badge">Janela PR: ${escapeHtml(prTxt)}</span>` +
+                (monthlyTxt ? `<span class="pvp-rank-badge${pvpMo.premio > 0 ? ' ok' : ''}">${escapeHtml(monthlyTxt)}</span>` : '') +
                 `</div>`;
         }
 

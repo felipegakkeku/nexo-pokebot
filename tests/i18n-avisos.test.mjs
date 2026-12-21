@@ -70,6 +70,9 @@ test('i18n: Bestiario da Hunt (titulo, degrau, abates por captura) tem traducao 
         ['(degrau 2)', '(tier 2)'],
         ['Próximo ganho total: +1.25%', 'Next total gain: +1.25%'],
         ['1.234 / 5.000 · +0.5% · ~12m · ~273 abates/captura', '1.234 / 5.000 · +0.5% · ~12m · ~273 kills/capture'],
+        ['PvP Mensal: vaga 123 · 2.500 gemas · até a vaga 100: 4.000 gemas', 'Monthly PvP: spot 123 · 2.500 gems · up to spot 100: 4.000 gems'],
+        ['PvP Mensal: faltam 3 partidas válidas', 'Monthly PvP: 3 valid matches left'],
+        ['PvP Mensal: fora das 2.000 vagas premiadas', 'Monthly PvP: outside the 2.000 rewarded spots'],
     ];
     for (const [pt, en] of cases) assert.equal(nexoI18n.t(pt), en);
     dom.window.close();

@@ -101,6 +101,7 @@ import {
     resumoPityShiny,
     bestiaryProgress,
     orderBestiaryForHunt,
+    summarizePvpMonthly,
     REGIOES_BOSS,
     premioDoBossNoInstante,
     chancesBossPorPar,
@@ -5175,6 +5176,19 @@ export function createHeadlessController(options = {}) {
         return new Set(topCatchState.keys);
     };
 
+    // Top PvP Mensal: vaga e premio em gemas. Pede a cada 15 min, so para quem joga PvP.
+    let pvpMonthly = null;
+    let lastPvpMonthlyReqAt = 0;
+    const requestPvpMonthly = (state) => {
+        const isOnline = status === 'connected' || status === 'bridge';
+        if (!isOnline || config.economyPingOnly) return false;
+        if (!(Number(state?.pvp?.pr ?? state?.pvp?.pontos ?? 0) > 0)) return false;
+        const now = nowFn();
+        if (now - lastPvpMonthlyReqAt < 15 * 60_000) return false;
+        lastPvpMonthlyReqAt = now;
+        return sendFrame({ t: 'pvp.mensal', pagina: 0 });
+    };
+
     const requestTowerSync = ({ force = false, includeRanking = false } = {}) => {
         const isOnline = status === 'connected' || status === 'bridge';
         if (!isOnline || config.economyPingOnly) return false;
@@ -6089,6 +6103,7 @@ export function createHeadlessController(options = {}) {
         const sentActions = forceRestock ? [] : null;
         sendActions(actions, sentActions);
         tracker.postRevivePotionDecision = null;
+        requestPvpMonthly(state);
         if (towerLigada && !towerInfo && nowFn() - lastTowerInfoReqAt >= 15_000) {
             requestTowerSync();
         }
@@ -6993,6 +7008,12 @@ export function createHeadlessController(options = {}) {
             if (config.farmObjective === 'topcatch') {
                 evaluateFarmObjective({ triggerSwap: true });
             }
+            return;
+        }
+
+        if (m.t === 'pvpMensal') {
+            const sum = summarizePvpMonthly(m, nowFn());
+            if (sum) pvpMonthly = sum;
             return;
         }
 
@@ -10251,6 +10272,7 @@ export function createHeadlessController(options = {}) {
                 pvpMeta: {
                     monitor: pvpMonitorIntel,
                     rankIntel: pvpRankIntel,
+                    monthly: pvpMonthly,
                     autoTeamStatus: config.pvpAutoTeam && !config.economyPingOnly
                         ? tracker.pvp?.autoTeamStatus ?? { phase: 'loading', members: [] } : null,
                 },
@@ -10352,6 +10374,7 @@ export function createHeadlessController(options = {}) {
                         ? tracker.pvp?.autoTeamStatus ?? { phase: 'loading', members: [] } : null,
                     casas: tracker.pvp?.casas ?? state?.pvp?.casas ?? state?.pvpFormacao?.casas ?? {},
                     rankIntel: pvpRankIntel,
+                    monthly: pvpMonthly,
                     monitor: pvpMonitorIntel,
                     modeFormations: {
                         ginasio: memoDerived('pvpGinasio', derivedSig, () => buildPvpFormationForMode(state, 'ginasio', advisorSpecies?.byId), { background: true, fallback: null }),
