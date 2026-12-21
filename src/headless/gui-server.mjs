@@ -379,6 +379,31 @@ const EDITABLE_CONFIG_KEYS = new Set([
 ]);
 
 const recentShinyHistoryMap = new Map(); // key -> { ts, own }
+const SHINY_HISTORY_MAX_BYTES = 4 * 1024 * 1024;
+const SHINY_HISTORY_KEEP_BYTES = 2 * 1024 * 1024;
+let shinyHistoryAppendsSinceCheck = 0;
+
+/**
+ * Teto de tamanho para um .jsonl que so recebe linhas: passou de maxBytes, fica so o fim (keepBytes),
+ * cortado numa quebra de linha. Nada le o historico de shinies no app, mas ele crescia ~30 MB/ano.
+ * @returns {boolean} true se cortou.
+ */
+export function trimJsonlTail(filePath, maxBytes = SHINY_HISTORY_MAX_BYTES, keepBytes = SHINY_HISTORY_KEEP_BYTES) {
+    try {
+        const size = statSync(filePath).size;
+        if (size <= maxBytes) return false;
+        const buf = readFileSync(filePath);
+        let start = Math.max(0, buf.length - keepBytes);
+        const nlAt = buf.indexOf(0x0a, start);
+        start = nlAt < 0 ? buf.length : nlAt + 1;
+        const tmp = `${filePath}.${process.pid}.tmp`;
+        writeFileSync(tmp, buf.subarray(start));
+        renameSync(tmp, filePath);
+        return true;
+    } catch {
+        return false;
+    }
+}
 function resolveSharedShinyHistoryPath(cwd) {
     const abs = resolve(cwd || process.cwd());
     const parent = dirname(abs);
@@ -435,6 +460,10 @@ function appendShinyHistoryRecord(cwd, record) {
         const filePath = resolveSharedShinyHistoryPath(cwd);
         mkdirSync(dirname(filePath), { recursive: true });
         appendFileSync(filePath, `${JSON.stringify(row)}\n`, 'utf8');
+        if (++shinyHistoryAppendsSinceCheck >= 50) {
+            shinyHistoryAppendsSinceCheck = 0;
+            trimJsonlTail(filePath);
+        }
         return true;
     } catch {
         return false;

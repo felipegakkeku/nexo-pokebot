@@ -4,6 +4,7 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+- Disco: o registro de shinies do servidor (.pokebot-shiny-history.jsonl) ganhou teto de 4 MB; passando disso, ficam as ~3 semanas mais recentes. Antes crescia ~30 MB por ano sem limite.
 - Inglês: avisos "Conta pausada" ("X is not farming."), "Versão X disponível" e a categoria "Shiny de amigo" do sino ganharam tradução. O teste de varredura passou a cobrir todos os scripts do Hub.
 - Interface: os 15 estilos inline fixos que restavam no Hub (Torre, Treino de Batalha, utilidades, mercado) viraram classes; um teste impede que voltem.
 - Desempenho: cada sincronização do consultor grava a base de mercado uma vez, no fim, em vez de duas (as médias vão junto).
