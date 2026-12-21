@@ -24,6 +24,7 @@ import { createJornadaPilot, createJornadaStorage, JORNADA_POLL_MS } from './jor
 import { ensureHuntExtension } from '../headless/hunt-ext-install.mjs';
 import { createHeadlessHuntGuideEvaluator, findHuntExtensionDir } from '../headless/hunt-guide.mjs';
 import { createHuntHistoryStore } from '../headless/hunt-history.mjs';
+import { trimPartitionCodeCaches } from './code-cache-trim.mjs';
 import { loadAppIconBuffer } from '../desktop/build-exe.mjs';
 import { pickNewAvisos, readSeenAvisos, runAvisosStream, saveSeenAvisos } from '../desktop/avisos.mjs';
 import { buildAutoStartLoginSettings, isBundledAsarApp, readStartupPrefs, shouldStartHidden, writeStartupPrefs } from '../desktop/autostart.mjs';
@@ -68,6 +69,8 @@ if (!singleLock) {
     app.quit();
     process.exit(0);
 }
+// Só a instância principal mexe nos caches (a segunda já saiu acima). Antes de qualquer sessão abrir.
+try { trimPartitionCodeCaches(app.getPath('userData')); } catch { /* ignore */ }
 
 let mainWindow = null;
 let jornadaPilot = null;
