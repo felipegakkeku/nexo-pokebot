@@ -4,7 +4,7 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
-- Modo Eco mais leve: sem jogo embutido e com o Hub escondido na bandeja por 90 s, a janela do Hub é liberada (cerca de 160 a 200 MB a menos). Os motores seguem farmando; o ícone da bandeja abre o Hub de novo e os alertas sonoros tocam por um player do Windows sem janela. Medido numa instância limpa: de 522 MB para 367 MB de working set (137 MB privados, a coluna do Gerenciador de Tarefas). Mini-HUD ou janela destacada aberta mantêm o Hub.
+- Modo Eco mais leve: sem jogo embutido e com o Hub escondido na bandeja por 90 s, a janela do Hub é liberada (cerca de 160 a 200 MB a menos). Os motores seguem farmando; o ícone da bandeja abre o Hub de novo e os alertas sonoros tocam por um player do Windows sem janela. Medido numa instância limpa: de 522 MB para 367 MB de working set (137 MB privados, a coluna do Gerenciador de Tarefas). Mini-HUD ou janela destacada aberta mantêm o Hub. Ao liberar, entra no eco total: janelas de live (200 a 300 MB cada) também fecham.
 - Atualização: download que caía logo depois de receber dados retomava de uma posição além do que estava gravado, e o pacote saía corrompido (a assinatura recusava e a atualização falhava). A retomada agora grava a fila antes de fechar e parte do tamanho real do arquivo.
 ## 1.0.54
 

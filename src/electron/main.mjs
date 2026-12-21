@@ -1254,6 +1254,7 @@ function scheduleEcoHubRelease() {
     ecoReleaseTimer = setTimeout(() => {
         ecoReleaseTimer = null;
         if (!canReleaseHub()) return;
+        setHubEcoTotal(true); // fecha as janelas de live (cada uma custa 200-300 MB) e limpa caches
         const win = mainWindow;
         hubReleasedByEco = true;
         mainWindow = null;
