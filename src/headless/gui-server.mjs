@@ -146,6 +146,7 @@ import {
     evaluateSniperPokemonListings,
     evaluateOwnListingsExtension,
     evaluateGearOptimization,
+    summarizeHouseXpShare,
 } from './trainer-sniper.mjs';
 import {
     liveRewards,
@@ -10362,6 +10363,7 @@ export function createHeadlessController(options = {}) {
                     craftableSets,
                     bikeRates: BICICLETA_VELOCIDADE,
                     houseRates: CASA_XP_SHARE,
+                    houseXp: lite ? [] : summarizeHouseXpShare(state),
                 },
                 evolutionDexReady,
                 pvpMeta: {

@@ -77,6 +77,7 @@ test('i18n: Bestiario da Hunt (titulo, degrau, abates por captura) tem traducao 
         ['Com passiva', 'With passive'],
         ['2/5 completos no mapa', '2/5 complete on this map'],
         ['Faixa 150 a 580 gemas', 'Range 150 to 580 gems'],
+        ['Casas: 3/5 (total 4, craft: 0) · XP por casa: lendaria 100% ~1,2M XP/h x2', 'Houses: 3/5 (total 4, craft: 0) · XP per house: legendary 100% ~1,2M XP/h x2'],
         ['08/12 Nv 75 P2: 370 gemas', '08/12 Lv 75 P2: 370 gems'],
         ['Passiva Recover', 'Passive Recover'],
         ['PvP Mensal: fora das 2.000 vagas premiadas', 'Monthly PvP: outside the 2.000 rewarded spots'],

@@ -7613,7 +7613,12 @@ function renderAutomationExtras(data, acc = configAccount()) {
             const bestTxt = bh.bestBikeUpgrade !== null && (bh.bestBikeName || bestInner?.nome || bestInner?.name || bestId != null)
                 ? (bh.bestBikeName ?? bestInner?.nome ?? bestInner?.name ?? `#${bestId}`)
                 : 'nenhum upgrade';
-            setText(bhEl, `Bike equipada: ${bh.equippedBikeId || '-'} · Melhor upgrade: ${bestTxt} · Bikes: ${bh.bikesCount || 0} (craft: ${bh.craftableBikes || 0}) · Casas: ${bh.housesUsed || 0}/${bh.maxHouses || 5} (total ${bh.housesTotal || 0}, craft: ${bh.craftableHouses || 0})`);
+            const xpH = Number(data?.stats?.xpPerHour) || 0;
+            const houseXpTxt = (Array.isArray(bh.houseXp) ? bh.houseXp : [])
+                .filter((h) => h.xpPct > 0 && h.occupied > 0)
+                .map((h) => `${h.name} ${h.xpPct}%${xpH > 0 ? ` ~${getMetricsApi().fmtCompact(Math.round(xpH * h.xpPct / 100))} XP/h` : ''}${h.occupied > 1 ? ` x${h.occupied}` : ''}`)
+                .join(' · ');
+            setText(bhEl, `Bike equipada: ${bh.equippedBikeId || '-'} · Melhor upgrade: ${bestTxt} · Bikes: ${bh.bikesCount || 0} (craft: ${bh.craftableBikes || 0}) · Casas: ${bh.housesUsed || 0}/${bh.maxHouses || 5} (total ${bh.housesTotal || 0}, craft: ${bh.craftableHouses || 0})${houseXpTxt ? ` · XP por casa: ${houseXpTxt}` : ''}`);
         } else {
             setText(bhEl, 'Conecte a conta para ver bicicletas e casas.');
         }

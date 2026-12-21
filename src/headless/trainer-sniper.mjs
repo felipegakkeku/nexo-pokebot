@@ -2103,6 +2103,28 @@ const HOUSE_RARITY_ALIAS = Object.freeze({
     mythic: 'mitica',
 });
 
+/**
+ * Quanto da XP da batalha cada casa ativa repassa, por raridade, e quantos postos estao ocupados.
+ * A XP/h de cada casa sai disso vezes a XP/h medida do ativo.
+ * @returns {Array<{id:*, name:string, rarity:string, xpPct:number, slots:number, occupied:number}>}
+ */
+export function summarizeHouseXpShare(state) {
+    return getActiveHouses(state).map((casa) => {
+        const rawRar = String(casa?.rar ?? casa?.raridade ?? casa?.rarity ?? '').trim().toLowerCase();
+        const rarity = Object.hasOwn(HOUSE_RARITY_ALIAS, rawRar) ? HOUSE_RARITY_ALIAS[rawRar] : rawRar;
+        const meta = Object.hasOwn(CASA_XP_SHARE, rarity) ? CASA_XP_SHARE[rarity] : null;
+        const slotIds = getHouseSlots(casa, state);
+        return {
+            id: casa?.id ?? null,
+            name: String(casa?.nome || casa?.name || rarity || `Casa #${casa?.id ?? '?'}`),
+            rarity,
+            xpPct: Number(meta?.xpPct) || 0,
+            slots: Math.max(slotIds.length, Number(meta?.slots) || 1),
+            occupied: slotIds.filter((id) => id != null).length,
+        };
+    });
+}
+
 function getHouseRankScore(casa) {
     const rawRar = String(casa?.rar ?? casa?.raridade ?? casa?.rarity ?? '').trim().toLowerCase();
     const rar = Object.hasOwn(HOUSE_RARITY_ALIAS, rawRar) ? HOUSE_RARITY_ALIAS[rawRar] : rawRar;
