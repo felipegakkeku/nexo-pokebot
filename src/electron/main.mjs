@@ -8,7 +8,8 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { startGuiServer } from '../headless/gui-server.mjs';
-import { writeFileAtomic } from '../headless/atomic-write.mjs';
+import { readJsonRecovering, writeFileAtomic } from '../headless/atomic-write.mjs';
+const warnStateRecovered = (file) => console.warn(`[estado] ${file} estava ilegível; restaurado da última cópia boa (.bak).`);
 import { createFarmAlertMonitor } from '../modules/farm-alerts.mjs';
 import { createMobileSyncServer, exportSyncBundle, importSyncBundle } from '../headless/mobile-sync.mjs';
 import { createRemotePushNotifier, createRemotePushTopic } from '../headless/mobile-push.mjs';
@@ -737,7 +738,7 @@ function restoreStartupRuntimePrefs() {
 function readMobileSyncPrefs() {
     try {
         if (!existsSync(MOBILE_PREFS_PATH)) return { enabled: false, pushTopic: '' };
-        const parsed = JSON.parse(readFileSync(MOBILE_PREFS_PATH, 'utf8'));
+        const parsed = readJsonRecovering(MOBILE_PREFS_PATH, { onRecovered: warnStateRecovered });
         return {
             enabled: Boolean(parsed?.enabled),
             pushTopic: typeof parsed?.pushTopic === 'string' ? parsed.pushTopic.trim() : '',
@@ -2097,7 +2098,7 @@ let liveWatchState = loadLiveWatchState();
 
 function loadLiveWatchState() {
     try {
-        const raw = JSON.parse(readFileSync(LIVE_WATCH_STATE_PATH, 'utf8'));
+        const raw = readJsonRecovering(LIVE_WATCH_STATE_PATH, { onRecovered: warnStateRecovered });
         const cutoff = Date.now() - 7 * 86_400_000;
         const watched = {};
         for (const [k, v] of Object.entries(raw?.watched || {})) {
@@ -2426,7 +2427,7 @@ function defaultSoundCfg() {
 function loadSoundCfg() {
     const base = defaultSoundCfg();
     try {
-        const raw = JSON.parse(readFileSync(SOUND_CFG_PATH, 'utf8'));
+        const raw = readJsonRecovering(SOUND_CFG_PATH, { onRecovered: warnStateRecovered });
         const out = { ...base, ...raw, events: { ...base.events } };
         for (const ev of SOUND_EVENTS) {
             const merged = { ...base.events[ev], ...(raw?.events?.[ev] || {}) };

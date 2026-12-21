@@ -3,7 +3,7 @@
 // processo morto no meio da escrita deixa o arquivo antigo inteiro, nunca um JSON truncado.
 // No Windows, antivirus ou indexador podem segurar o destino (EPERM/EBUSY/EACCES): tenta de novo
 // e, se ainda assim falhar, cai na escrita direta, que e o comportamento de antes.
-import { chmodSync, existsSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 const LOCKED = new Set(['EPERM', 'EBUSY', 'EACCES']);
@@ -55,5 +55,36 @@ export function writeFileAtomic(target, content, options = {}, fsImpl = {}) {
     } catch (error) {
         try { unlink(temporaryPath); } catch { /* preserva o erro original */ }
         throw error;
+    }
+}
+
+// Leitura de JSON com copia boa: a primeira leitura valida do processo grava `alvo.bak`; se o alvo
+// estiver ilegivel, guarda o estragado em `alvo.ilegivel`, restaura do `.bak` e devolve o conteudo.
+// Sem copia boa, lanca como JSON.parse(readFileSync(...)) lancaria (quem chama cai no padrao).
+const backedUp = new Set();
+
+export function readJsonRecovering(target, { onRecovered } = {}) {
+    const raw = readFileSync(target, 'utf8');
+    try {
+        const value = JSON.parse(raw);
+        if (!backedUp.has(target) && value && typeof value === 'object') {
+            backedUp.add(target);
+            try { writeFileAtomic(`${target}.bak`, raw, { mode: 0o600 }); } catch { /* sem disco: segue sem copia */ }
+        }
+        return value;
+    } catch (parseErr) {
+        let value;
+        let bakRaw;
+        try {
+            bakRaw = readFileSync(`${target}.bak`, 'utf8');
+            value = JSON.parse(bakRaw);
+        } catch {
+            throw parseErr;
+        }
+        if (!value || typeof value !== 'object') throw parseErr;
+        try { copyFileSync(target, `${target}.ilegivel`); } catch { /* segue */ }
+        try { writeFileAtomic(target, bakRaw, { mode: 0o600 }); } catch { /* le do .bak de novo na proxima */ }
+        try { onRecovered?.(target); } catch { /* aviso e opcional */ }
+        return value;
     }
 }

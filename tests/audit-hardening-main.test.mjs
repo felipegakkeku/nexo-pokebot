@@ -95,6 +95,8 @@ test('loadLiveWatchState rejeita followed quando for array ou nao-objeto', () =>
         const ctx = {
             LIVE_WATCH_STATE_PATH: '/tmp/live-watch.json',
             readFileSync: () => JSON.stringify(rawJson),
+            readJsonRecovering: () => JSON.parse(JSON.stringify(rawJson)),
+            warnStateRecovered: () => {},
         };
         return runInNewContext(`${fnSrc}; loadLiveWatchState();`, ctx);
     };

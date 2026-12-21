@@ -14,6 +14,7 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 - Avisos de sessão vencida ou ilegível no sino agora em EN (título, detalhe e os seis motivos de sessão ilegível).
 - Registro da conta 100% em EN quando o app está em inglês: 122 textos do motor (Centro Médico, Torre, Sniper, sessão, Oferenda, PvP, lives e outros) ganharam tradução. Um teste extrai todo texto novo de log e aviso do motor e falha se ele não tiver EN.
 - Alarme de desempenho no `npm run check`: o bench do motor roda com 600 Pokémon e falha se o snapshot ou os frames ficarem cerca de 10x mais lentos que a linha de base.
+- Config de som, preferências do celular e estado das lives também têm cópia boa (`.bak`, gravada na primeira leitura válida): arquivo ilegível é restaurado dela em vez de voltar ao padrão, e o estragado fica em `.ilegivel`.
 - Temporários órfãos (`arquivo.<pid>.tmp`) que sobram quando o processo morre no meio da gravação são apagados na próxima gravação daquele arquivo.
 - Avisos novos (crash.log, config ilegível e recuperada) com tradução EN coberta por teste.
 - Teste de fuzz do motor: cerca de 20 mil frames com campos de tipo errado, nenhum pode cair no catch de proteção.

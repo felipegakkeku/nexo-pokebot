@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { sweepStaleTemps, writeFileAtomic } from '../src/headless/atomic-write.mjs';
+import { readJsonRecovering, sweepStaleTemps, writeFileAtomic } from '../src/headless/atomic-write.mjs';
 
 const withDir = (fn) => {
     const dir = mkdtempSync(join(tmpdir(), 'atomic-write-'));
@@ -121,6 +121,28 @@ test('writeFileAtomic: apaga temporario orfao de outro pid e preserva o resto', 
         writeFileAtomic(target, '{"ok":2}');
         assert.ok(existsSync(`${target}.888888.tmp`), 'varre so na primeira gravacao do alvo');
         assert.equal(sweepStaleTemps(target), 1);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('readJsonRecovering: grava .bak na leitura boa e restaura dele quando o alvo quebra', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'aw-rec-'));
+    try {
+        const target = join(dir, 'som.json');
+        writeFileSync(target, '{"volume":0.4}');
+        assert.deepEqual(readJsonRecovering(target), { volume: 0.4 });
+        assert.equal(readFileSync(`${target}.bak`, 'utf8'), '{"volume":0.4}');
+        writeFileSync(target, '{"volume":0.');
+        const seen = [];
+        assert.deepEqual(readJsonRecovering(target, { onRecovered: (f) => seen.push(f) }), { volume: 0.4 });
+        assert.deepEqual(seen, [target]);
+        assert.equal(readFileSync(target, 'utf8'), '{"volume":0.4}', 'alvo restaurado');
+        assert.equal(readFileSync(`${target}.ilegivel`, 'utf8'), '{"volume":0.');
+        const other = join(dir, 'lives.json');
+        writeFileSync(other, 'quebrado');
+        assert.throws(() => readJsonRecovering(other), SyntaxError, 'sem .bak lanca como antes');
+        assert.throws(() => readJsonRecovering(join(dir, 'nao-existe.json')), /ENOENT/);
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }
