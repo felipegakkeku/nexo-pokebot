@@ -266,6 +266,7 @@ export function pricePokemonDetailed(pk, salesBySpecies, speciesIndex = null, op
     }
 
     const stats = resolveCurrencyStats(comparable, { nowMs, netOf: options.netOf, preferOrb: shiny });
+    const similarSales = stats ? closestSales(comparable, stats.currency, { level, iv, quality, nota }) : [];
     let vsDepotPct = null;
     if (stats && stats.currency === 'gold' && depotValue > 0) {
         vsDepotPct = Math.round(((stats.netMedian - depotValue) / depotValue) * 100);
@@ -332,7 +333,36 @@ export function pricePokemonDetailed(pk, salesBySpecies, speciesIndex = null, op
         finalForm,
         megaForm,
         market: stats,
+        similarSales,
     };
+}
+
+/**
+ * As vendas mais parecidas com o Pokemon avaliado, na moeda do preco: a prova de
+ * onde o numero saiu. Distancia por nivel (relativo), qualidade, IV e nota.
+ * @returns {Array<{em:number, lv:number, pot:number|null, pr:number, m:string}>}
+ */
+export function closestSales(sales, currency, { level = 1, iv = null, quality = null, nota = null } = {}, limit = 3) {
+    const lv = Math.max(1, Number(level) || 1);
+    const dist = (s) => {
+        let d = Math.abs((Number(s.lv) || 1) - lv) / lv;
+        if (quality != null && s.q != null) d += Math.abs(Number(s.q) - quality) * 2;
+        if (iv != null && s.iv != null) d += Math.abs(Number(s.iv) - iv) / 50;
+        if (nota != null && s.nota != null) d += Math.abs(Number(s.nota) - nota) / 2;
+        return d;
+    };
+    return (sales || [])
+        .filter((s) => (currency === 'orb' ? s.m === 'orb' : s.m !== 'orb'))
+        .map((s) => ({ s, d: dist(s) }))
+        .sort((a, b) => a.d - b.d || Number(b.s.em) - Number(a.s.em))
+        .slice(0, limit)
+        .map(({ s }) => ({
+            em: Number(s.em),
+            lv: Number(s.lv) || 1,
+            pot: s.pot != null ? Number(s.pot) : null,
+            pr: Number(s.pr),
+            m: s.m === 'orb' ? 'orb' : 'gold',
+        }));
 }
 
 /**

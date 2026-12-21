@@ -4,6 +4,7 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+- Precificar Pokémon: abaixo das faixas de preço aparecem a menor e a maior venda usadas e as 3 vendas mais parecidas (data, nível, potência e preço), para conferir de onde saiu o número.
 - Bestiário da Hunt: o título mostra quantas espécies do mapa atual já estão no degrau máximo (ex.: "2/5 completos no mapa").
 - PvP, Simulador de Treino: abaixo dos dois seletores aparece a comparação lado a lado (nível de Ginásio, nível de Guerra e BST), com quanto um passa o outro. Atualiza na hora em que você troca o Pokémon.
 - Consultor de Economia: novo filtro "Com passiva" e etiqueta com o nome da passiva PvP (espécies com BST até 500), para não vender nem sacrificar sem querer um Pokémon bom para montar time de PvP.

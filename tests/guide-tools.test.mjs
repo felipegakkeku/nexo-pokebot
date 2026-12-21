@@ -8,6 +8,7 @@ import {
     computeDemandRadar,
     computeXpGoalProjection,
     pricePokemonDetailed,
+    closestSales,
     xpForLevel,
     xpRemainingToLevel,
 } from '../src/headless/guide-tools.mjs';
@@ -312,4 +313,18 @@ test('advisePokemons: marca a passiva PvP (BST ate 500) para o filtro "Com passi
     });
     assert.ok(rows.find((r) => r.id === 'a').passive, 'Charmander (BST 309) tem passiva');
     assert.equal(rows.find((r) => r.id === 'b').passive, null, 'Charizard (BST 534) passa do teto');
+});
+
+test('closestSales: devolve as vendas mais parecidas na moeda do preco', () => {
+    const now = Date.now();
+    const sales = [
+        { em: now - 1, lv: 75, pot: 2, q: 1.2, pr: 370, m: 'orb' },
+        { em: now - 2, lv: 75, pot: 2, q: 1.2, pr: 150_000_000, m: 'gold' },
+        { em: now - 3, lv: 65, pot: 2, q: 1.21, pr: 580_000_000, m: 'gold' },
+        { em: now - 4, lv: 300, pot: 2, q: 1.6, pr: 900_000_000, m: 'gold' },
+    ];
+    const got = closestSales(sales, 'gold', { level: 80, quality: 1.2 }, 2);
+    assert.deepEqual(got.map((s) => s.pr), [150_000_000, 580_000_000]);
+    assert.ok(got.every((s) => s.m === 'gold'));
+    assert.deepEqual(closestSales(sales, 'orb', { level: 80 }).map((s) => s.pr), [370]);
 });

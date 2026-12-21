@@ -8954,6 +8954,17 @@ function wireEvents() {
         return hit ? Number(hit.id) : 0;
     };
 
+    const priceEvidenceHtml = (mk, similar, unit) => {
+        const parts = [];
+        if (Number(mk?.minPrice) > 0 && Number(mk?.maxPrice) > 0) parts.push(`Faixa ${fmtNum(mk.minPrice)} a ${fmtNum(mk.maxPrice)} ${unit}`);
+        for (const v of Array.isArray(similar) ? similar : []) {
+            const d = new Date(v.em);
+            const dia = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+            parts.push(`${dia} Nv ${fmtNum(v.lv)}${v.pot ? ` P${v.pot}` : ''}: ${fmtNum(v.pr)} ${v.m === 'orb' ? 'gemas' : 'gold'}`);
+        }
+        return parts.length ? `<div><small>${escapeHtml(parts.join(' · '))}</small></div>` : '';
+    };
+
     const renderPriceResult = (res) => {
         const out = $('gtPriceResult');
         if (!out) return;
@@ -8989,7 +9000,8 @@ function wireEvents() {
             `<div class="price-tier"><small>Venda rápida (líq. ${fmtNum(mk.netQuickSell)})</small><b>${fmtNum(mk.quickSell)} ${unit}</b></div>` +
             `<div class="price-tier"><small>Preço justo (líq. ${fmtNum(mk.netMedian)})</small><b>${fmtNum(mk.fairMedian)} ${unit}</b></div>` +
             `<div class="price-tier"><small>Lucro máx. (líq. ${fmtNum(mk.netMaxProfit)})</small><b>${fmtNum(mk.maxProfit)} ${unit}</b></div>` +
-            `<div class="price-tier"><small>Tendência 7d · Liquidez ${liqTxt}</small><b>${escapeHtml(trTxt)} (${res.sales7d}/7d)</b></div></div>`);
+            `<div class="price-tier"><small>Tendência 7d · Liquidez ${liqTxt}</small><b>${escapeHtml(trTxt)} (${res.sales7d}/7d)</b></div></div>` +
+            priceEvidenceHtml(mk, res.similarSales, unit));
     };
 
     const renderCompareResult = (res) => {

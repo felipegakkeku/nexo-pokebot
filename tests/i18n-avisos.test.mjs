@@ -76,6 +76,8 @@ test('i18n: Bestiario da Hunt (titulo, degrau, abates por captura) tem traducao 
         ['Nv Guerra: 100 × 100 (empate)', 'War Lv: 100 × 100 (tie)'],
         ['Com passiva', 'With passive'],
         ['2/5 completos no mapa', '2/5 complete on this map'],
+        ['Faixa 150 a 580 gemas', 'Range 150 to 580 gems'],
+        ['08/12 Nv 75 P2: 370 gemas', '08/12 Lv 75 P2: 370 gems'],
         ['Passiva Recover', 'Passive Recover'],
         ['PvP Mensal: fora das 2.000 vagas premiadas', 'Monthly PvP: outside the 2.000 rewarded spots'],
     ];
