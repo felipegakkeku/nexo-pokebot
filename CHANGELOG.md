@@ -12,6 +12,7 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 - Sinal de boot e marcador de update também com gravação atômica: o launcher não lê mais o sinal pela metade logo depois de um update. O estado da extensão do hunt idem, então ela não é mais baixada de novo à toa.
 - Config ilegível também aparece no sino por 30 minutos depois de abrir o app (recuperada da cópia boa, ou voltou ao padrão), além do log da conta. Avisos do sino no formato "Conta N · nick. detalhe" agora traduzem o detalhe em EN.
 - Avisos de sessão vencida ou ilegível no sino agora em EN (título, detalhe e os seis motivos de sessão ilegível).
+- Registro da conta 100% em EN quando o app está em inglês: 122 textos do motor (Centro Médico, Torre, Sniper, sessão, Oferenda, PvP, lives e outros) ganharam tradução. Um teste extrai todo texto novo de log e aviso do motor e falha se ele não tiver EN.
 - Temporários órfãos (`arquivo.<pid>.tmp`) que sobram quando o processo morre no meio da gravação são apagados na próxima gravação daquele arquivo.
 - Avisos novos (crash.log, config ilegível e recuperada) com tradução EN coberta por teste.
 - Teste de fuzz do motor: cerca de 20 mil frames com campos de tipo errado, nenhum pode cair no catch de proteção.

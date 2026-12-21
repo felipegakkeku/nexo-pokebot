@@ -18,7 +18,8 @@ function engineTexts() {
     const out = new Set();
     for (const f of SOURCES) {
         for (const m of read(f).matchAll(LITERAL)) {
-            const lit = m[2].slice(1, -1);
+            // Template aninhado (`${x ? `...` : ''}`) corta o literal no `${` que ficou aberto.
+            const lit = m[2].slice(1, -1).replace(/\$\{[^}]*$/, '').trimEnd();
             if (/[a-zà-ú]{3}/i.test(lit) && LOOKS_PT.test(lit)) out.add(lit);
         }
     }

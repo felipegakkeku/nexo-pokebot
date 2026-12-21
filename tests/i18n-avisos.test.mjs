@@ -29,6 +29,14 @@ test('i18n: avisos de crash.log, config ilegivel e sessao tem traducao EN', () =
             'Account 3 · Gakke. The saved login expired, so the account cannot connect. Log in to the game again (or PokeIdleMulti) and recover the sessions.'],
         ['Conta 4 · Gakke. Sem sessão a conta fica sem nome e não conecta: o arquivo da sessão está corrompido. Recupere as sessões de outro app (PokeIdleMulti, IdleDeck, PokeGrid) ou entre de novo.',
             'Account 4 · Gakke. Without a session the account has no name and cannot connect: the session file is corrupted. Recover the sessions from another app (PokeIdleMulti, IdleDeck, PokeGrid) or log in again.'],
+        ['Sessao assumida no navegador (4001). Standby de 90s (2ª vez seguida, espera maior para não derrubar sua sessão)...',
+            'Session taken over in the browser (4001). Standby for 90s (2 times in a row, longer wait so your session is not dropped)...'],
+        ['Sessao assumida no navegador (4001). Standby de 30s...', 'Session taken over in the browser (4001). Standby for 30s...'],
+        ['Sniper não conseguiu comprar Mewtwo: sem ouro.', 'Sniper could not buy Mewtwo: sem ouro.'],
+        ['Sniper não conseguiu comprar Mewtwo.', 'Sniper could not buy Mewtwo.'],
+        ['Outland: subindo para Elite (3x).', 'Outland: moving up to Elite (3x).'],
+        ['Destino dos drops: lote enviado para Oferenda · 5 Pokémon elegíveis com nota abaixo de 1.200. Lotes de um só tipo têm prioridade.',
+            'Drop routing: batch sent to Offering · 5 eligible Pokémon rated below 1.200. Single-type batches have priority.'],
     ];
     for (const [pt, en] of cases) assert.equal(nexoI18n.t(pt), en);
     dom.window.close();
