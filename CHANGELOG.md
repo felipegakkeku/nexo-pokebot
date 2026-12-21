@@ -4,6 +4,7 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+- Interface: os 15 estilos inline fixos que restavam no Hub (Torre, Treino de Batalha, utilidades, mercado) viraram classes; um teste impede que voltem.
 - Desempenho: cada sincronização do consultor grava a base de mercado uma vez, no fim, em vez de duas (as médias vão junto).
 - Desempenho: iniciar a sincronização do consultor não regrava mais a base de mercado inteira (8,5 MB) só para guardar o horário. Cada regravação evitada poupa ~60 ms de travada e ~9 MB de pico de memória.
 - Desempenho: o histórico real das hunts grava no máximo uma vez a cada 15 s (antes regravava o arquivo a cada amostra e, com várias contas, podia adiar a gravação indefinidamente). Ao fechar o app, continua gravando tudo.

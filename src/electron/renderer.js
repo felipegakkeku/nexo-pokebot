@@ -7199,14 +7199,14 @@ function renderEventsMetaCard(data) {
               <b>Safari</b>
               <div class="hint-text">Tickets: <b>${fmtNum(tickets)}</b> · Lote ótimo: <b>${fmtNum(batch)}</b> (múltiplo de 6)</div>
               <div class="hint-text">Bônus grátis: <b>+${fmtNum(bonusAddedMin)}m</b> (${fmtNum(totalDurMin)}m total) · Shiny: <b>${multTxt}x</b>${sfActive ? ` · ativo (${sfActive})` : ''}</div>
-              <div class="util-btn-row" style="margin-top:6px;">
+              <div class="util-btn-row u-mt-6">
                 <button type="button" class="btn sm primary" data-safari-enter="${batch}" ${tickets < 6 ? 'disabled' : ''}>Entrar Safari (${batch})</button>
               </div>
             </div>
             <div class="safari-card">
               <b>Místico</b>
               <div class="hint-text">Entrada rápida para farm especial e eventos do Místico.</div>
-              <div class="util-btn-row" style="margin-top:6px;">
+              <div class="util-btn-row u-mt-6">
                 <button type="button" class="btn sm teal" data-intel-act="mistico-enter">Entrar no Místico</button>
               </div>
             </div>
@@ -7245,7 +7245,7 @@ function renderEventsMetaCard(data) {
           </div>
           ${recHtml}
           ${podHtml}
-          <div class="util-act-row" style="margin-top:6px;">
+          <div class="util-act-row u-mt-6">
             <select id="gymChallengeTypeSel" aria-label="Tipo do ginásio para desafiar">
               ${['normal', 'fire', 'water', 'grass', 'electric', 'ice', 'fighting', 'poison', 'ground', 'flying', 'psychic', 'bug', 'rock', 'ghost', 'dragon', 'dark', 'steel', 'fairy']
                 .map((t) => `<option value="${t}"${gyms.recommendedType && String(gyms.recommendedType).toLowerCase() === t ? ' selected' : ''}>Ginásio: ${t}</option>`).join('')}
@@ -7382,13 +7382,13 @@ function renderEventsMetaCard(data) {
             tbHtml = `<div class="pvp-tb-box">` +
                 `<div class="intel-pane-sub">` +
                 `<span><b>Montar Time PvP (${tb.readyCount || 0}/5)</b></span>` +
-                `<div style="display:flex;gap:5px;flex-wrap:wrap;">` +
+                `<div class="u-row u-wrap u-gap-xs">` +
                 (curObj !== 'team-pvp'
                     ? '<button type="button" class="btn sm teal" data-intel-act="start-team-pvp">Farmar pendentes</button>'
                     : '<span class="pvp-tb-badge ready">Modo ativo</span>') +
                 `<button type="button" class="btn sm primary" data-intel-act="apply-pvp-team" ${canApply ? '' : 'disabled'}>Aplicar time no PvP</button>` +
                 `</div></div>` +
-                `<div class="hint-text" style="margin-bottom:5px;">${escapeHtml(tb.summaryText || '')}</div>` +
+                `<div class="hint-text u-mb-xs">${escapeHtml(tb.summaryText || '')}</div>` +
                 slotsHtml +
                 `</div>`;
         }
@@ -7482,23 +7482,23 @@ function renderEventsMetaCard(data) {
             <span>${statusBadge} · Boss Tokens: <b>${fmtNum(tokens)}</b>${resetLeft ? ` · vira 18h em ${escapeHtml(resetLeft)}` : ''}</span>
             <button type="button" class="btn sm" id="btnTowerRefresh">Atualizar</button>
           </div>
-          ${tower.nearReset ? '<div class="hint-text" style="color:var(--warn-text,#f59e0b);margin-bottom:6px;">Atenção: faltam menos de 30 min para a virada das 18h BRT.</div>' : ''}
+          ${tower.nearReset ? '<div class="hint-text hint-warn u-mb-6">Atenção: faltam menos de 30 min para a virada das 18h BRT.</div>' : ''}
           <div class="tower-targets">${targetBtns}</div>
-          <div class="util-btn-row" style="margin:6px 0 8px;">
+          <div class="util-btn-row u-mt-6 u-mb-sm">
             <button type="button" class="btn sm primary" id="btnTowerEnter" data-tower-enter="${pickedTarget}" ${canEnter ? '' : 'disabled'}>Entrar (Andar ${pickedTarget} · ${pickedCost} token${pickedCost === 1 ? '' : 's'})</button>
             ${(inTower || pending) ? '<button type="button" class="btn sm danger" id="btnTowerLeave">Sair da Torre</button>' : ''}
           </div>
-          <div class="hint-text" style="margin-bottom:6px;">* Alvo recomendado · ${recHtml} · ${marcosHtml}</div>
-          <div class="hint-text" style="margin-bottom:8px;">Drops: ${dropsHtml}</div>
-          <div class="intel-pane-sub" style="margin-bottom:4px;">
+          <div class="hint-text u-mb-6">* Alvo recomendado · ${recHtml} · ${marcosHtml}</div>
+          <div class="hint-text u-mb-sm">Drops: ${dropsHtml}</div>
+          <div class="intel-pane-sub u-mb-xs">
             <span><b>Chefes (${towerShowTomorrow ? 'Amanhã' : 'Hoje'}: ${escapeHtml(rotObj?.nome || '-')})</b></span>
-            <div style="display:flex;gap:4px;">
+            <div class="u-row u-gap-xs">
               <button type="button" class="btn sm${!towerShowTomorrow ? ' primary' : ''}" data-tower-day="today">Hoje</button>
               <button type="button" class="btn sm${towerShowTomorrow ? ' primary' : ''}" data-tower-day="tomorrow">Amanhã</button>
             </div>
           </div>
           <div class="tower-boss-grid">${bossesHtml}</div>
-          <div class="tower-rank-list"><b style="font-size:var(--fs-xs);">Top Semanal Torre</b>${rkHtml}</div>`;
+          <div class="tower-rank-list"><b class="u-fs-xs">Top Semanal Torre</b>${rkHtml}</div>`;
         setHtml(trPane, trHtml);
     }
 }
@@ -7714,7 +7714,7 @@ function renderProbGuideModal(data = snapshots[activeAccount]) {
 
       <div class="pg-sec">
         <h4>Tabelas Oficiais de Probabilidade</h4>
-        <div class="pg-grid" style="margin-bottom:8px;">
+        <div class="pg-grid u-mb-sm">
           <div class="pg-stat"><span>Qualidade 1.80 / 1.70+ / 1.50+</span><b>1/${qTbl.q180?.oneIn || 347} · 1/${qTbl.q170Plus?.oneIn || 104} · 1/${qTbl.q150Plus?.oneIn || 17}</b></div>
           <div class="pg-stat"><span>Prey 5 Estrelas</span><b>1/${tables.prey?.oneIn || 200} (${fmtP(tables.prey?.star5Pct ?? 0.5, 1)}) · cat. ${tables.prey?.categoryPct ?? 25}%</b></div>
           <div class="pg-stat"><span>Bike / Casa Lendária</span><b>1/${fmtNum(tables.craft?.legendaryOneIn || 20000)} (${fmtP(tables.craft?.legendaryPct ?? 0.005, 3)}) · Mítico ${fmtP(tables.craft?.mythicPct ?? 0.5, 1)}</b></div>
