@@ -3730,7 +3730,7 @@ function renderActiveAccountPanel() {
         const gridEl = $('dropsGrid');
         if (gridEl) {
             if (featured.length > 0) {
-                gridEl.innerHTML = featured.map((d) => {
+                setHtml(gridEl, featured.map((d) => {
                     const bagTxt = typeof d.bagQty === 'number' ? `bolsa: ${fmtNum(d.bagQty)}` : '';
                     const rateTxt = d.qty > 0 && d.perHour > 0 ? `${fmtDec(d.perHour)}/h` : (d.lastTime || '');
                     const meta = [rateTxt, bagTxt].filter(Boolean).join(' · ') || 'sem drop ainda';
@@ -3740,21 +3740,21 @@ function renderActiveAccountPanel() {
                         `<span class="drop-chip-meta">${escapeHtml(meta)}</span></div>` +
                         `<div class="drop-chip-right"><span class="drop-chip-qty">x${fmtNum(d.qty)}</span>` +
                         `<button type="button" class="drop-hide-btn" data-hide-drop="${escapeHtml(d.key)}" title="Ocultar este item">×</button></div></div>`;
-                }).join('');
+                }).join(''));
             } else {
-                gridEl.innerHTML = `<div class="hint-text" style="grid-column:1/-1;">Mapa atual com foco em ${escapeHtml(dr.focusLabel || 'XP / Shiny')}. Qualquer item visível nos filtros aparece aqui automaticamente.</div>`;
+                setHtml(gridEl, `<div class="hint-text drops-grid-hint">Mapa atual com foco em ${escapeHtml(dr.focusLabel || 'XP / Shiny')}. Qualquer item visível nos filtros aparece aqui automaticamente.</div>`);
             }
         }
         const recEl = $('recentDropsList');
         if (recEl) {
             if (recent.length > 0) {
-                recEl.innerHTML = recent.slice(0, 8).map((r) => (
+                setHtml(recEl, recent.slice(0, 8).map((r) => (
                     `<div class="recent-drop-line${r.rare ? ' rare' : ''}">` +
                     `<span>[${escapeHtml(r.time)}] <b>${escapeHtml(r.name)}</b> x${fmtNum(r.qty)}</span>` +
                     `<span>${escapeHtml(r.hunt || '')}</span></div>`
-                )).join('');
+                )).join(''));
             } else {
-                recEl.innerHTML = '';
+                setHtml(recEl, '');
             }
         }
     }
@@ -4101,7 +4101,7 @@ function renderSniperCard(data, acc = configAccount()) {
         }
         const hList = $('sniperHitsList');
         if (hList) {
-            hList.innerHTML = hits.slice(0, 6).map((h) => {
+            setHtml(hList, hits.slice(0, 6).map((h) => {
                 const tm = h.ts ? new Date(h.ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
                 const moedaTxt = h.currency === 'orb' ? 'gemas' : 'gold';
                 const labelTxt = h.kind === 'pokemon'
@@ -4122,7 +4122,7 @@ function renderSniperCard(data, acc = configAccount()) {
                 return `<li class="sniper-hit-line${stInfo[0] ? ` ${stInfo[0]}` : ''}">` +
                     `<span><b>${stInfo[1]}</b> ${labelTxt}</span>` +
                     `<span>${fmtNum(h.price)} ${moedaTxt} · ${tm}${cmpBtn}</span></li>`;
-            }).join('');
+            }).join(''));
         }
     }
 }
@@ -4354,7 +4354,7 @@ function renderAdvisorCard(data, acc) {
         if (badge) badge.textContent = 'Desligado';
         if (pList) pList.innerHTML = '<li class="hint-text">Consultor desligado nesta conta.</li>';
         if (iList) iList.innerHTML = '';
-        if (filt) filt.innerHTML = '';
+        if (filt) setHtml(filt, '');
         more?.classList.add('hidden');
         return;
     }
@@ -4377,7 +4377,7 @@ function renderAdvisorCard(data, acc) {
         const keys = ['todos', 'shiny', 'mega', 'passiva', 'mercado', 'evoluir', 'guardar', 'sacrificar', 'depot', 'manter'].filter((k) => k === 'todos' || counts[k]);
         if (!keys.includes(advisorFilter)) advisorFilter = 'todos';
         const filterLabel = (k) => (k === 'todos' ? 'Todos' : (k === 'shiny' ? 'Shinies' : (k === 'mega' ? 'Megas' : (k === 'passiva' ? 'Com passiva' : ADVISOR_ACTIONS[k][0]))));
-        filt.innerHTML = keys.map((k) => `<button type="button" class="adv-chip${k === advisorFilter ? ' active' : ''}" data-adv-filter="${k}">${filterLabel(k)} <span>${fmtNum(counts[k] || 0)}</span></button>`).join('');
+        setHtml(filt, keys.map((k) => `<button type="button" class="adv-chip${k === advisorFilter ? ' active' : ''}" data-adv-filter="${k}">${filterLabel(k)} <span>${fmtNum(counts[k] || 0)}</span></button>`).join(''));
     }
     if (pList) {
         const shown = pokes.filter((p) => {
