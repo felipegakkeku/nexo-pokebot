@@ -3873,7 +3873,9 @@ function renderTrainerCard(data, acc = configAccount()) {
     }
 
     const qList = Array.isArray(tr.queue) ? tr.queue : [];
-    const trSig = `${acc}|${tr.mode}|${tr.stepLevels}|${tr.currentStepCeiling}|${qList.map((q) => `${q.idStr}:${q.location}:${q.xpSharePct}:${q.level}:${q.targetLevel}:${q.hasExpShare}:${q.inHouse}:${q.isActive}:${q.done}:${q.auto ? 1 : 0}`).join(';')}`;
+    // XP/h arredondada a 2 algarismos: a estimativa de tempo acompanha o ritmo sem redesenhar a lista a cada tick.
+    const xpHBucket = Number(data?.stats?.xpPerHour) > 0 ? Number(Number(data.stats.xpPerHour).toPrecision(2)) : 0;
+    const trSig = `${acc}|${xpHBucket}|${cfg.trainerUseExpShare !== false}|${tr.mode}|${tr.stepLevels}|${tr.currentStepCeiling}|${qList.map((q) => `${q.idStr}:${q.location}:${q.xpSharePct}:${q.level}:${q.targetLevel}:${q.hasExpShare}:${q.inHouse}:${q.isActive}:${q.done}:${q.auto ? 1 : 0}`).join(';')}`;
     if (trSig !== lastTrainerSig) {
         lastTrainerSig = trSig;
         const ul = $('trainerQueueList');
