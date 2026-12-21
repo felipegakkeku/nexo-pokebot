@@ -4,6 +4,7 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+- Inglês: 16 textos que ficavam em português ganharam tradução (atualização do Hub, reconexão, Pokédex, sequência de live, conexão Twitch/Kick, importação do celular, formação PvP, Simulador de Treino e abrir caixa). Achados por uma varredura automática dos textos do Hub.
 - Bikes e Casas: o resumo mostra quanto cada casa ocupada repassa (porcentagem da raridade) e a XP/h estimada a partir da XP/h medida do ativo. O resumo inteiro agora tem tradução para inglês.
 - Desempenho: a base de vendas do mercado guarda a chave de cada venda como número em vez de texto. Com 50 mil vendas, o heap da base caiu de 15,8 MB para 13,5 MB. Bases antigas são convertidas na leitura, sem perder nem duplicar vendas.
 - Precificar Pokémon: abaixo das faixas de preço aparecem a menor e a maior venda usadas e as 3 vendas mais parecidas (data, nível, potência e preço), para conferir de onde saiu o número.
