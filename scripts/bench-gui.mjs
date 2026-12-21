@@ -35,12 +35,15 @@ await controller.start?.();
 await new Promise((r) => setTimeout(r, 300));
 if (!fakeWs) { console.log('sem ws; metodos:', Object.keys(controller)); process.exit(1); }
 
+const results = {};
+const quiet = process.env.BENCH_JSON === '1';
 const time = (label, n, fn) => {
     for (let i = 0; i < Math.min(50, n); i++) fn(i);
     const t0 = process.hrtime.bigint();
     for (let i = 0; i < n; i++) fn(i);
     const us = Number(process.hrtime.bigint() - t0) / 1e3 / n;
-    console.log(`${label.padEnd(44)} ${us.toFixed(1).padStart(9)} us/op`);
+    results[label] = us;
+    if (!quiet) console.log(`${label.padEnd(44)} ${us.toFixed(1).padStart(9)} us/op`);
     return us;
 };
 const snapOpts = { includeHunts: false, advisorLists: false, includeCatalogs: false };
@@ -48,13 +51,15 @@ time('getSnapshot(hub, completo)', 300, () => controller.getSnapshot(snapOpts));
 time('getSnapshot(hub, lite)', 300, () => controller.getSnapshot({ ...snapOpts, lite: true }));
 time('getSnapshot() default', 100, () => controller.getSnapshot());
 const s = controller.getSnapshot(snapOpts);
-console.log('tamanho JSON snapshot hub:', (JSON.stringify(s).length / 1024).toFixed(1), 'KB');
+results.snapshotKB = JSON.stringify(s).length / 1024;
+if (!quiet) console.log('tamanho JSON snapshot hub:', (JSON.stringify(s).length / 1024).toFixed(1), 'KB');
 const big = Object.entries(s).map(([k, v]) => [k, JSON.stringify(v ?? null).length]).sort((a, b) => b[1] - a[1]).slice(0, 10);
-console.log('maiores chaves:', big.map(([k, n]) => `${k}=${(n / 1024).toFixed(1)}KB`).join(', '));
+if (!quiet) console.log('maiores chaves:', big.map(([k, n]) => `${k}=${(n / 1024).toFixed(1)}KB`).join(', '));
 let seq = 0;
 const killFrame = () => JSON.stringify({ t: 'batalha', ev: [{ k: 'ataque' }, { k: 'morte', quem: 'selvagem', xpPokemon: 500, ouro: 40, drops: [{ itemId: 200, qtd: 1 }] }] });
 time('frame batalha (ataque+morte+drop)', 5000, () => fakeWs.onmessage({ data: killFrame() }));
 time('frame campo', 5000, () => fakeWs.onmessage({ data: JSON.stringify({ t: 'campo', mobs: [{ slot: 1, p: 16, hp: 100, maxHp: 100, nivel: 10 + (seq++ % 5) }] }) }));
 time('frame estado (parcial)', 3000, (i) => fakeWs.onmessage({ data: JSON.stringify({ t: 'estado', gold: 9e6 + i, balls: { 1: 500 - (i % 10) } }) }));
 await controller.stop?.();
+if (quiet) console.log(JSON.stringify(results));
 process.exit(0);
