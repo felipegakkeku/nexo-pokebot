@@ -4,6 +4,7 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+- PvP, Simulador de Treino: abaixo dos dois seletores aparece a comparação lado a lado (nível de Ginásio, nível de Guerra e BST), com quanto um passa o outro. Atualiza na hora em que você troca o Pokémon.
 - Consultor de Economia: novo filtro "Com passiva" e etiqueta com o nome da passiva PvP (espécies com BST até 500), para não vender nem sacrificar sem querer um Pokémon bom para montar time de PvP.
 - PvP: o quadro de ranking ganhou o selo "PvP Mensal", com a sua vaga no Top Mensal, as gemas que ela paga e quanto paga a faixa de cima. Se ainda faltam partidas válidas, ou se você está fora das vagas premiadas, o selo avisa. O Hub pede esse dado ao jogo a cada 15 minutos, só para quem tem PR.
 - Bestiário da Hunt: cada espécie do mapa atual mostra quantos abates, em média, faltam para uma captura com a bola que o bot jogaria ali (já com Capture Boost e bônus de live). Em inglês, o título, o degrau e o ganho total do quadro agora aparecem traduzidos.

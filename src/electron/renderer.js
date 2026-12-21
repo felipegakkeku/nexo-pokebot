@@ -6440,6 +6440,31 @@ function renderSessionRollsStrip(data) {
     setHtml(strip, `<span class="hl-label">Destaques:</span>${parts.join('')}`);
 }
 
+let lastTreinoChoices = [];
+
+/** Poder de Ginasio e Guerra dos dois Pokemon escolhidos no Treino, lado a lado. */
+function treinoCompareHtml(choices, idA, idB) {
+    const a = choices.find((p) => String(p.id) === String(idA));
+    const b = choices.find((p) => String(p.id) === String(idB));
+    if (!a || !b || String(a.id) === String(b.id)) return '';
+    const cell = (va, vb) => {
+        if (va == null || vb == null) return '';
+        const hi = Math.max(va, vb);
+        const lo = Math.min(va, vb);
+        const diff = lo > 0 ? Math.round(((hi - lo) / lo) * 100) : 0;
+        const tag = diff === 0 ? 'empate' : `+${fmtNum(diff)}% para ${va > vb ? a.name : b.name}`;
+        return `${fmtNum(va)} × ${fmtNum(vb)} (${tag})`;
+    };
+    const gym = cell(a.gym, b.gym);
+    const war = cell(a.war, b.war);
+    const lvl = a.gymIsPower && b.gymIsPower ? '' : 'Nv ';
+    const parts = [];
+    if (gym) parts.push(`${lvl}Ginásio: ${gym}`);
+    if (war) parts.push(`${lvl}Guerra: ${war}`);
+    if (a.bst && b.bst) parts.push(`BST: ${fmtNum(a.bst)} × ${fmtNum(b.bst)}`);
+    return parts.length ? parts.map((t) => `<span>${escapeHtml(t)}</span>`).join('') : '';
+}
+
 function getTeamChoices(data) {
     const giTeam = Array.isArray(data?.gameIntel?.pvpMeta?.team) ? data.gameIntel.pvpMeta.team : [];
     if (giTeam.length > 0) {
@@ -6448,6 +6473,10 @@ function getTeamChoices(data) {
             name: p.name || `#${p.id}`,
             level: p.level || 0,
             refino: p.refino || {},
+            bst: Number(p.bst) || 0,
+            gym: Number(p.powerGym ?? p.arenaLevel) || null,
+            war: Number(p.powerWar ?? p.warLevel) || null,
+            gymIsPower: p.powerGym != null,
         }));
     }
     const avail = Array.isArray(data?.xpTrainer?.availablePokemons) ? data.xpTrainer.availablePokemons : [];
@@ -7302,6 +7331,7 @@ function renderEventsMetaCard(data) {
           </div>`;
 
         const allChoices = getTeamChoices(data);
+        lastTreinoChoices = allChoices;
         const choiceIds = new Set(allChoices.map((p) => String(p.id)));
         if ((!treinoPickA || !choiceIds.has(treinoPickA)) && allChoices[0]) treinoPickA = String(allChoices[0].id);
         if ((!treinoPickB || !choiceIds.has(treinoPickB)) && (allChoices[1] || allChoices[0])) treinoPickB = String((allChoices[1] || allChoices[0]).id);
@@ -7320,6 +7350,7 @@ function renderEventsMetaCard(data) {
               <select id="treinoPokeB" aria-label="Pokémon B para treino">${mkTeamOpts(treinoPickB)}</select>
               <button type="button" class="btn sm primary" id="btnTreinoLutar" ${allChoices.length < 2 ? 'disabled' : ''}>Simular Treino</button>
             </div>
+            <div class="pvp-row-sub" id="treinoCompare">${treinoCompareHtml(allChoices, treinoPickA, treinoPickB)}</div>
             ${trResHtml}
           </div>`;
 
@@ -9836,8 +9867,13 @@ function wireEvents() {
         const t = ev.target;
         if (t?.id === 'pvpModeSel') { pvpSelectedMode = t.value || 'padrao'; return; }
         if (t?.id === 'pvpSlotSel') { pvpSelectedSlot = Number(t.value) || 1; return; }
-        if (t?.id === 'treinoPokeA') { treinoPickA = t.value || ''; return; }
-        if (t?.id === 'treinoPokeB') { treinoPickB = t.value || ''; return; }
+        if (t?.id === 'treinoPokeA' || t?.id === 'treinoPokeB') {
+            if (t.id === 'treinoPokeA') treinoPickA = t.value || '';
+            else treinoPickB = t.value || '';
+            const cmp = $('treinoCompare');
+            if (cmp) setHtml(cmp, treinoCompareHtml(lastTreinoChoices, treinoPickA, treinoPickB));
+            return;
+        }
         const chk = t?.closest?.('input[data-boss-auto]');
         if (!chk) return;
         void runGameAction('boss-auto', { ativo: chk.checked, key: chk.dataset.bossAuto }, 'Boss Auto');
