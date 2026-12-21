@@ -12,6 +12,7 @@ import {
     LENDARIO_OU_MITICO_DEX,
     baseDexFromSpeciesId,
     EVOLUCOES_RAMIFICADAS,
+    passivaParaEspecie,
 } from './pvp-meta.mjs';
 import { formatIntBR } from './format-br.mjs';
 
@@ -653,6 +654,7 @@ export function advisePokemons({
             potencia,
             mega,
             canMega,
+            passive: passivaParaEspecie(r.esp)?.nome || null,
             zmove: Boolean(pk.zmove || pk.zMove),
             aoe: Boolean(pk.aoe || pk.tmAoe),
             refino: pk.refino || null,

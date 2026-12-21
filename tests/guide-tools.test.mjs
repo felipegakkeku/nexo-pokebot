@@ -294,3 +294,22 @@ test('economy-advisor: separa Shiny de Normal, isola P5, considera IV/Qualidade 
     assert.equal(depotHighRow.potencia, 4);
     assert.ok(depotHighRow.megaPotential, 'Charizard no depot recebe megaPotential');
 });
+
+test('advisePokemons: marca a passiva PvP (BST ate 500) para o filtro "Com passiva"', () => {
+    const idx = buildSpeciesIndex([
+        { pokeId: 4, name: 'Charmander', type1: 'FIRE', bst: 309 },
+        { pokeId: 6, name: 'Charizard', type1: 'FIRE', bst: 534 },
+    ]);
+    const rows = advisePokemons({
+        pokemons: [
+            { id: 'a', speciesId: 4, level: 10, iv: 50, quality: 1, potencia: 1 },
+            { id: 'b', speciesId: 6, level: 10, iv: 50, quality: 1, potencia: 1 },
+        ],
+        locationOf: () => 'depot',
+        species: idx,
+        salesBySpecies: new Map(),
+        nowMs: Date.now(),
+    });
+    assert.ok(rows.find((r) => r.id === 'a').passive, 'Charmander (BST 309) tem passiva');
+    assert.equal(rows.find((r) => r.id === 'b').passive, null, 'Charizard (BST 534) passa do teto');
+});

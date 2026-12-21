@@ -4366,16 +4366,17 @@ function renderAdvisorCard(data, acc) {
     const sac = $('advisorSacHint');
     if (sac) sac.textContent = adv.sacrificePts > 0 ? `Barra de sacrifício: ${fmtNum(adv.sacrificePts)}/1000` : '';
 
-    const counts = { todos: pokes.length, shiny: 0, mega: 0 };
+    const counts = { todos: pokes.length, shiny: 0, mega: 0, passiva: 0 };
     for (const p of pokes) {
         counts[p.action] = (counts[p.action] || 0) + 1;
         if (p.shiny) counts.shiny++;
         if (p.mega || p.canMega || p.megaPotential) counts.mega++;
+        if (p.passive) counts.passiva++;
     }
     if (filt) {
-        const keys = ['todos', 'shiny', 'mega', 'mercado', 'evoluir', 'guardar', 'sacrificar', 'depot', 'manter'].filter((k) => k === 'todos' || counts[k]);
+        const keys = ['todos', 'shiny', 'mega', 'passiva', 'mercado', 'evoluir', 'guardar', 'sacrificar', 'depot', 'manter'].filter((k) => k === 'todos' || counts[k]);
         if (!keys.includes(advisorFilter)) advisorFilter = 'todos';
-        const filterLabel = (k) => (k === 'todos' ? 'Todos' : (k === 'shiny' ? 'Shinies' : (k === 'mega' ? 'Megas' : ADVISOR_ACTIONS[k][0])));
+        const filterLabel = (k) => (k === 'todos' ? 'Todos' : (k === 'shiny' ? 'Shinies' : (k === 'mega' ? 'Megas' : (k === 'passiva' ? 'Com passiva' : ADVISOR_ACTIONS[k][0]))));
         filt.innerHTML = keys.map((k) => `<button type="button" class="adv-chip${k === advisorFilter ? ' active' : ''}" data-adv-filter="${k}">${filterLabel(k)} <span>${fmtNum(counts[k] || 0)}</span></button>`).join('');
     }
     if (pList) {
@@ -4383,6 +4384,7 @@ function renderAdvisorCard(data, acc) {
             if (advisorFilter === 'todos') return true;
             if (advisorFilter === 'shiny') return Boolean(p.shiny);
             if (advisorFilter === 'mega') return Boolean(p.mega || p.canMega || p.megaPotential);
+            if (advisorFilter === 'passiva') return Boolean(p.passive);
             return p.action === advisorFilter;
         });
         const page = advisorShowAll ? shown : shown.slice(0, ADVISOR_PAGE);
@@ -4408,6 +4410,7 @@ function renderAdvisorCard(data, acc) {
                     p.mega ? '<span class="sniper-tag">MEGA</span>' : '',
                     Number(p.potencia) >= 4 ? `<span class="sniper-tag">P${Math.round(Number(p.potencia))}</span>` : '',
                     p.zmove ? '<span class="sniper-tag">Z-Move</span>' : '',
+                    p.passive ? `<span class="sniper-tag">Passiva ${escapeHtml(p.passive)}</span>` : '',
                     p.aoe ? '<span class="sniper-tag">AoE</span>' : '',
                 ].filter(Boolean).join(' ');
                 const meta = [
