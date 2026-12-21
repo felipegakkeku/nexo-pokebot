@@ -1775,9 +1775,12 @@ function renderPanelsGrid() {
             : '-';
         const xpSess = metricsApi.fmtCompact(st.xpGained || 0);
         const xpTrH = metricsApi.fmtCompact(st.xpTrainerPerHour || 0);
+        const lvUp = Number(st.levelsGained?.pokemon || 0);
+        const lvTr = Number(st.levelsGained?.trainer || 0);
+        const lvSub = `${lvUp > 0 ? ` · Pokémon +${fmtNum(lvUp)} nív.` : ''}${lvTr > 0 ? ` · Treinador +${fmtNum(lvTr)} nív.` : ''}`;
         const goldSess = metricsApi.signedCompact(Number(st.netGold ?? st.goldGained ?? 0));
         const tiles = [
-            ['XP/h', metricsApi.fmtCompact(m.xpPerHour), 'rate-xp', `Treinador ${xpTrH}/h · Sessão ${xpSess}`, 'xpRate'],
+            ['XP/h', metricsApi.fmtCompact(m.xpPerHour), 'rate-xp', `Treinador ${xpTrH}/h · Sessão ${xpSess}${lvSub}`, 'xpRate'],
             ['Lucro/h', metricsApi.signedCompact(m.netGoldPerHour), m.netGoldPerHour < 0 ? 'rate-profit neg' : 'rate-profit', `Sessão ${goldSess} · gasto ${metricsApi.fmtCompact(st.spentGold || 0)}`, 'goldRate'],
             ['Capturas por abate', capPctVal, '', '', 'capPerKill'],
             ['Abates', fmtNum(m.kills), '', '', ''],

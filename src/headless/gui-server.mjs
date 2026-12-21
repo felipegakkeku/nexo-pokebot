@@ -4428,6 +4428,28 @@ export function createHeadlessController(options = {}) {
         pongs: 0,
     });
     let stats = createFreshStats(null);
+    // Niveis ganhos na sessao: a base fica presa ao objeto stats, entao zerar a sessao zera a base junto.
+    const levelBaseByStats = new WeakMap();
+    const trackLevelsGained = (state) => {
+        const trainerLevel = Number(state?.level || 0);
+        if (!stats.startedAt || !(trainerLevel > 0)) return { trainer: 0, pokemon: 0 };
+        let base = levelBaseByStats.get(stats);
+        if (!base) {
+            base = { trainer: trainerLevel, pokes: new Map() };
+            levelBaseByStats.set(stats, base);
+        }
+        let pokemon = 0;
+        for (const pk of state.pokemons || []) {
+            if (!pk || pk.id == null || pk.slot == null) continue; // so o time ganha XP
+            const lv = Number(pk.level || 0);
+            if (!(lv > 0)) continue;
+            const key = String(pk.id);
+            const was = base.pokes.get(key);
+            if (was === undefined) base.pokes.set(key, lv);
+            else if (lv > was) pokemon += lv - was;
+        }
+        return { trainer: Math.max(0, trainerLevel - base.trainer), pokemon };
+    };
     const dropCounts = new Map();
     const recentDrops = [];
     const recentRareDrops = [];
@@ -10526,6 +10548,7 @@ export function createHeadlessController(options = {}) {
                 uptimeSec,
                 xpPerHour: hours > 0 ? Math.round(stats.xpGained / hours) : 0,
                 xpTrainerPerHour: hours > 0 ? Math.round(stats.xpTrainerGained / hours) : 0,
+                levelsGained: trackLevelsGained(state),
                 goldPerHour: hours > 0 ? Math.round(stats.goldGained / hours) : 0,
                 netGold,
                 netGoldPerHour: hours > 0 ? Math.round(netGold / hours) : 0,

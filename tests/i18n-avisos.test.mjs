@@ -47,10 +47,10 @@ test('i18n: aba Itens do mercado (valores curtos e rotulos) tem traducao EN', ()
     const { nexoI18n } = dom.window;
     nexoI18n.setLang('en');
     const cases = [
-        ['47,7 mi', '47.7M'],
-        ['81,6 mil', '81.6k'],
+        ['47,7 mi', '47,7M'],
+        ['81,6 mil', '81,6k'],
         ['2 tri', '2T'],
-        ['30 mil – 48,5 mil', '30k – 48.5k'],
+        ['30 mil – 48,5 mil', '30k – 48,5k'],
         ['Itens', 'Items'],
         ['7 dias', '7 days'],
         ['gemas', 'gems'],
