@@ -4,6 +4,7 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+- Desempenho: a base de vendas do mercado guarda a chave de cada venda como número em vez de texto. Com 50 mil vendas, o heap da base caiu de 15,8 MB para 13,5 MB. Bases antigas são convertidas na leitura, sem perder nem duplicar vendas.
 - Precificar Pokémon: abaixo das faixas de preço aparecem a menor e a maior venda usadas e as 3 vendas mais parecidas (data, nível, potência e preço), para conferir de onde saiu o número.
 - Bestiário da Hunt: o título mostra quantas espécies do mapa atual já estão no degrau máximo (ex.: "2/5 completos no mapa").
 - PvP, Simulador de Treino: abaixo dos dois seletores aparece a comparação lado a lado (nível de Ginásio, nível de Guerra e BST), com quanto um passa o outro. Atualiza na hora em que você troca o Pokémon.

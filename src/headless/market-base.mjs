@@ -88,6 +88,35 @@ const ivSum = (f) => {
     return iv == null || !Number.isFinite(Number(iv)) ? null : Math.round(Number(iv));
 };
 
+/**
+ * Chave de venda em numero (hash de 53 bits: FNV-1a de 32 + djb2 de 21) no lugar do texto.
+ * Com 50 mil vendas a chave em texto custava ~11 MB de heap; o numero cabe no proprio objeto.
+ * Chance de colisao com 50 mil vendas: perto de 1 em 7 milhoes, e o pior caso e perder uma venda.
+ * @param {string|number} key
+ * @returns {number}
+ */
+export function saleKey(key) {
+    if (typeof key === 'number') return key;
+    const str = String(key ?? '');
+    let h = 2166136261;
+    let g = 5381;
+    for (let i = 0; i < str.length; i++) {
+        const c = str.charCodeAt(i);
+        h = Math.imul(h ^ c, 16777619);
+        g = Math.imul(g, 33) ^ c;
+    }
+    return (h >>> 0) * 2097152 + ((g >>> 0) & 2097151);
+}
+
+/** Bases gravadas antes do hash trazem `k` em texto: converte no lugar ao ler do disco. */
+function normalizeSaleKeys(sales) {
+    for (let i = 0; i < sales.length; i++) {
+        const s = sales[i];
+        if (s && typeof s.k === 'string') s.k = saleKey(s.k);
+    }
+    return sales;
+}
+
 /** Converte uma linha do histórico global do jogo numa venda compacta. Depósito e saque ficam de fora. */
 export function compactSale(l) {
     if (!l || (l.tipo !== 'pokemon' && l.tipo !== 'item')) return null;
@@ -104,7 +133,7 @@ export function compactSale(l) {
         const hasZmove = Boolean(f.zmove || f.zMove || f.tmElemental);
         const hasAoe = Boolean(f.aoe || f.tmAoe);
         return {
-            k: `p|${em}|${l.pokemonId ?? f.id ?? sp}|${pr}|${l.vendedor ?? ''}`,
+            k: saleKey(`p|${em}|${l.pokemonId ?? f.id ?? sp}|${pr}|${l.vendedor ?? ''}`),
             t: 'p', em, sp, lv: Number(f.level ?? f.nivel) || 1, sh: isShiny ? 1 : 0,
             iv: ivSum(f), q: Number(f.quality ?? f.qualidade) || null, pot: Number(f.potencia ?? f.pot ?? f.power) || null,
             ...(isMega ? { mg: 1 } : {}),
@@ -118,7 +147,7 @@ export function compactSale(l) {
     const qtRaw = Number(l.qtd);
     const qt = Math.max(1, Number.isFinite(qtRaw) ? qtRaw : 1);
     return {
-        k: `i|${em}|${id || l.descricao || ''}|${pr}|${qt}|${l.vendedor ?? ''}`,
+        k: saleKey(`i|${em}|${id || l.descricao || ''}|${pr}|${qt}|${l.vendedor ?? ''}`),
         t: 'i', em, id: id || null, d: id ? undefined : String(l.descricao || '').slice(0, 60),
         qt, pr, m,
     };
@@ -164,7 +193,7 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
         loaded = true;
         diskMtime = mt;
         if (disk && Array.isArray(disk.sales)) {
-            const validDiskSales = disk.sales.filter((s) => s && s.k && Number.isFinite(Number(s.em)));
+            const validDiskSales = normalizeSaleKeys(disk.sales.filter((s) => s && s.k && Number.isFinite(Number(s.em))));
             let nextSales;
             if (data.sales.length === 0) {
                 nextSales = isSortedByEm(validDiskSales) ? validDiskSales : [...validDiskSales].sort((a, b) => (a.em || 0) - (b.em || 0));
@@ -224,7 +253,7 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
             const mt = mtimeOf(basePath);
             const disk = mt && mt !== diskMtime ? readJson(basePath) : null;
             if (disk && Array.isArray(disk.sales)) {
-                for (const s of disk.sales) {
+                for (const s of normalizeSaleKeys(disk.sales)) {
                     if (s && s.k && Number.isFinite(Number(s.em)) && !keys.has(s.k)) {
                         data.sales.push(s);
                         keys.add(s.k);
@@ -354,7 +383,7 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
         stats,
         /** Percorre as vendas sem copiar a lista (poupa memoria no processo principal). */
         eachSale: (fn) => { for (const s of data.sales) fn(s); },
-        hasKey: (k) => keys.has(k),
+        hasKey: (k) => keys.has(saleKey(k)),
         getMedias: () => data.medias,
         get version() { return version; },
         readSpeciesCache,
