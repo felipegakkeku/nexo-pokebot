@@ -82,6 +82,8 @@ test('i18n: Bestiario da Hunt (titulo, degrau, abates por captura) tem traducao 
         ['Reconexão em 30s', 'Reconnecting in 30s'],
         ['Pokédex: 412 espécies registradas', 'Pokédex: 412 species registered'],
         ['Simulador de Treino', 'Training Simulator'],
+        ['50.000 vendas · atualizada há 3 min', '50.000 sales · updated 3 min ago'],
+        ['1 venda · aguardando a 1ª leitura', '1 sale · waiting for 1st scan'],
         ['Casas: 3/5 (total 4, craft: 0) · XP por casa: lendaria 100% ~1,2M XP/h x2', 'Houses: 3/5 (total 4, craft: 0) · XP per house: legendary 100% ~1,2M XP/h x2'],
         ['08/12 Nv 75 P2: 370 gemas', '08/12 Lv 75 P2: 370 gems'],
         ['Passiva Recover', 'Passive Recover'],

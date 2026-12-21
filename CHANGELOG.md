@@ -4,6 +4,7 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+- Consultor: o selo "N vendas · atualizada há X" agora anda com o tempo (antes parava no "agora" até chegar venda nova) e ganhou tradução para o inglês.
 - Fila de treino: o tempo estimado até o nível alvo agora acompanha a XP/h da sessão (antes ficava congelado até o Pokémon subir de nível).
 - Desempenho: drops, drops recentes, ofertas do sniper e filtros do consultor só redesenham quando o conteúdo muda (antes refaziam o HTML a cada atualização, o que também fechava a dica aberta e piscava o hover).
 - Inglês: 16 textos que ficavam em português ganharam tradução (atualização do Hub, reconexão, Pokédex, sequência de live, conexão Twitch/Kick, importação do celular, formação PvP, Simulador de Treino e abrir caixa). Achados por uma varredura automática dos textos do Hub.

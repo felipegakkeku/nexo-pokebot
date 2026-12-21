@@ -4344,10 +4344,17 @@ function renderAdvisorCard(data, acc) {
     const b = adv.base || {};
     const sig = `${acc}|${adv.enabled}|${adv.syncing}|${adv.speciesReady}|${b.total}|${b.lastSyncAt}|${b.mediasAt}|${adv.sacrificePts}|${advisorFilter}|${advisorShowAll}|` +
         pokes.map((p) => `${p.id}:${p.action}:${p.level}:${p.market?.price || 0}`).join(',') + '|' + items.map((i) => `${i.id}:${i.qty}:${i.valueGold}`).join(',');
+    // Selo fora da assinatura: o "atualizada há X" precisa andar mesmo sem venda nova (setText só mexe no DOM se mudar).
+    const badge = $('advisorBaseBadge');
+    if (badge && adv.enabled) {
+        const syncTxt = adv.syncing ? 'atualizando' : (b.lastSyncAt ? `atualizada ${fmtAgo(b.lastSyncAt)}` : 'aguardando a 1ª leitura');
+        setText(badge, `${fmtNum(b.total || 0)} vendas · ${syncTxt}`);
+        const tip = `${fmtNum(b.pokemon || 0)} vendas de Pokémon e ${fmtNum(b.item || 0)} de itens, últimos 30 dias.`;
+        if (badge.title !== tip) badge.title = tip;
+    }
     if (sig === lastAdvisorSig) return;
     lastAdvisorSig = sig;
 
-    const badge = $('advisorBaseBadge');
     const pList = $('advisorPokeList');
     const iList = $('advisorItemList');
     const more = $('btnAdvisorMore');
@@ -4359,11 +4366,6 @@ function renderAdvisorCard(data, acc) {
         if (filt) setHtml(filt, '');
         more?.classList.add('hidden');
         return;
-    }
-    if (badge) {
-        const syncTxt = adv.syncing ? 'atualizando' : (b.lastSyncAt ? `atualizada ${fmtAgo(b.lastSyncAt)}` : 'aguardando a 1ª leitura');
-        setText(badge, `${fmtNum(b.total || 0)} vendas · ${syncTxt}`);
-        badge.title = `${fmtNum(b.pokemon || 0)} vendas de Pokémon e ${fmtNum(b.item || 0)} de itens, últimos 30 dias.`;
     }
     const sac = $('advisorSacHint');
     if (sac) sac.textContent = adv.sacrificePts > 0 ? `Barra de sacrifício: ${fmtNum(adv.sacrificePts)}/1000` : '';
