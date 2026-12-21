@@ -26,7 +26,7 @@ export function createHuntHistoryStore({
     maxEntries = 300,
     debounceMs = 15_000,
 } = {}) {
-    let state = { version: 1, byMap: {}, byPair: {} };
+    let state = { version: 1, byMap: {}, byPair: {}, byDrop: {} };
     let writeTimer = null;
     let dirty = false;
 
@@ -38,6 +38,7 @@ export function createHuntHistoryStore({
                     version: 1,
                     byMap: parsed.byMap && typeof parsed.byMap === 'object' ? { ...parsed.byMap } : {},
                     byPair: parsed.byPair && typeof parsed.byPair === 'object' ? { ...parsed.byPair } : {},
+                    byDrop: parsed.byDrop && typeof parsed.byDrop === 'object' ? { ...parsed.byDrop } : {},
                 };
             }
         } catch {
@@ -277,6 +278,49 @@ export function createHuntHistoryStore({
             .slice(0, maxItems);
     };
 
+    /**
+     * Soma um drop (pedra, fragmento) na hunt em que caiu. Guarda tambem os abates da hunt no
+     * primeiro registro, para a taxa por 1000 abates contar so o periodo medido.
+     * Teto: 80 itens x 40 hunts (sai a hunt com menos drops).
+     */
+    const recordDrop = ({ slug, key, qty = 1 } = {}) => {
+        if (!slug || !key) return false;
+        const q = Math.max(1, Math.floor(Number(qty) || 1));
+        const k = String(key);
+        let byHunt = state.byDrop[k];
+        if (!byHunt) {
+            if (Object.keys(state.byDrop).length >= 80) return false;
+            byHunt = state.byDrop[k] = {};
+        }
+        const s = String(slug);
+        const cur = byHunt[s];
+        if (cur) cur.q += q;
+        else {
+            const slugs = Object.keys(byHunt);
+            if (slugs.length >= 40) {
+                let minSlug = slugs[0];
+                for (const x of slugs) if (byHunt[x].q < byHunt[minSlug].q) minSlug = x;
+                delete byHunt[minSlug];
+            }
+            byHunt[s] = { q, k0: Math.max(0, Number(state.byMap[s]?.kills) || 0) };
+        }
+        scheduleWrite();
+        return true;
+    };
+
+    /**
+     * Hunts onde o drop mais caiu. per1k so quando ha >= 300 abates medidos desde o primeiro drop.
+     * @returns {{ slug: string, qty: number, per1k: number|null }[]}
+     */
+    const getDropLeaders = (key, max = 3) => {
+        const byHunt = state.byDrop[String(key)];
+        if (!byHunt) return [];
+        return Object.entries(byHunt).map(([slug, v]) => {
+            const kills = Math.max(0, (Number(state.byMap[slug]?.kills) || 0) - (Number(v.k0) || 0));
+            return { slug, qty: v.q, per1k: kills >= 300 ? Number(((v.q / kills) * 1000).toFixed(2)) : null };
+        }).sort((a, b) => ((b.per1k ?? -1) - (a.per1k ?? -1)) || (b.qty - a.qty)).slice(0, max);
+    };
+
     const getSnapshot = () => ({
         byMapCount: Object.keys(state.byMap).length,
         byPairCount: Object.keys(state.byPair).length,
@@ -288,6 +332,8 @@ export function createHuntHistoryStore({
         recordSample,
         getMeasuredFor,
         getBestMeasured,
+        recordDrop,
+        getDropLeaders,
         flush,
         getSnapshot,
     };

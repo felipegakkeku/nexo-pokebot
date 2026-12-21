@@ -4552,6 +4552,7 @@ export function createHeadlessController(options = {}) {
         if (isRare) stats.rareDropsCount += qty;
         const curSlug = merger.getState()?.huntSlug || tracker.lastHuntSlug || '';
         const huntLabel = curSlug ? (catalog.huntNames?.[curSlug] || curSlug) : '';
+        if (curSlug && (category === 'stone' || isRare)) huntHistoryStore.recordDrop?.({ slug: curSlug, key, qty });
         const dropEntry = {
             id: nextDropId++,
             ts,
@@ -9590,6 +9591,13 @@ export function createHeadlessController(options = {}) {
             if (isDropVisible(entry)) featuredDrops.push(entry);
         }
         featuredDrops.sort((a, b) => (b.qty - a.qty) || Number(b.rare) - Number(a.rare) || a.name.localeCompare(b.name));
+        for (const d of featuredDrops) {
+            if (d.category !== 'stone' && !d.rare) continue;
+            const leaders = huntHistoryStore.getDropLeaders?.(d.key, 3) || [];
+            if (leaders.length) {
+                d.where = leaders.map((l) => ({ hunt: catalog.huntNames?.[l.slug] || l.slug, qty: l.qty, per1k: l.per1k }));
+            }
+        }
         const visibleRecent = recentDrops.filter((r) => isDropVisible(r)).slice(0, 15);
         const visibleTotal = featuredDrops.reduce((sum, d) => sum + d.qty, 0);
 

@@ -416,3 +416,18 @@ test('hunt-history-hybrid: arquivos criados/editados nao contem em-dash (U+2014)
         assert.equal(content.includes('\u2014'), false, `${rel} contem em-dash U+2014`);
     }
 });
+
+test('recordDrop/getDropLeaders: soma por hunt e taxa so com abates suficientes', () => {
+    const store = createHuntHistoryStore({ persist: false });
+    store.recordSample({ slug: 'a', sampleSec: 600, kills: 100 });
+    store.recordDrop({ slug: 'a', key: 'fire', qty: 1 });
+    store.recordDrop({ slug: 'b', key: 'fire', qty: 2 });
+    store.recordSample({ slug: 'a', sampleSec: 3600, kills: 900 });
+    store.recordDrop({ slug: 'a', key: 'fire', qty: 1 });
+    const top = store.getDropLeaders('fire');
+    assert.equal(top[0].slug, 'a');
+    assert.equal(top[0].qty, 2);
+    assert.ok(Math.abs(top[0].per1k - 2.22) < 0.01, `per1k=${top[0].per1k}`);
+    assert.deepEqual(top[1], { slug: 'b', qty: 2, per1k: null });
+    assert.deepEqual(store.getDropLeaders('nada'), []);
+});

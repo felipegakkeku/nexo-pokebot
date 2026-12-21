@@ -4,6 +4,7 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+- Drops: pedras de evolução e drops raros passam a ser somados por hunt no histórico. Ao parar o mouse num item da grade de drops, aparece "Onde mais caiu" com as 3 melhores hunts e a taxa por 1000 abates (quando há abates medidos suficientes).
 - Disco: o Chrome que o app abre para lives e login ganhou teto de 64 MB no cache HTTP, e o cache de código do perfil é apagado ao abrir quando passa de ~1000 arquivos (só com o Chrome fechado). Na conta 2 esse perfil tinha 1,8 GB.
 - Disco: o cache de código do jogo de cada conta (chegou a ~740 MB por conta, 2,9 GB no total) é apagado ao abrir o app quando passa de ~1000 arquivos (~180 MB). O jogo recompila na primeira carga. A checagem custa ~6 ms.
 - Disco: o registro de shinies do servidor (.pokebot-shiny-history.jsonl) ganhou teto de 4 MB; passando disso, ficam as ~3 semanas mais recentes. Antes crescia ~30 MB por ano sem limite.

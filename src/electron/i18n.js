@@ -2387,6 +2387,7 @@
         [/ \(\+([\d.]+)% para (.+)\)$/, ' (+$1% for $2)'],
         [/ \(empate\)$/, ' (tie)'],
         [/^Bike equipada: (.+)$/, 'Equipped bike: $1'],
+        [/^Onde mais caiu: (.+)$/, (_, list) => `Most drops at: ${list.replace(/\/1000 abates/g, '/1000 kills')}`],
         [/^(.+) não está farmando\.$/, '$1 is not farming.'],
         [/^Versão (\S+) disponível$/, 'Version $1 available'],
         [/^([\d.,]+) vendas?$/, (m, n) => `${n} sale${n === '1' ? '' : 's'}`],

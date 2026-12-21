@@ -6208,6 +6208,9 @@ function buildDropInsightTitle(d, data = snapshots[activeAccount]) {
     parts.push(`Origem: ${origin}`);
     parts.push(`Chance: ${chance}`);
     if (avgTxt) parts.push(`Preço médio: ${avgTxt}`);
+    if (Array.isArray(d.where) && d.where.length) {
+        parts.push(`Onde mais caiu: ${d.where.map((w) => `${w.hunt} (${fmtNum(w.qty)}${w.per1k != null ? ` · ${String(w.per1k).replace('.', ',')}/1000 abates` : ''})`).join(', ')}`);
+    }
     return parts.join('\n');
 }
 window.nexoDropInsight = buildDropInsightTitle;
