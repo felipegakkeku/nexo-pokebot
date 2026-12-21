@@ -98,3 +98,38 @@ test('download recusa http e reinicia quando Content-Range retorna offset incorr
         rmSync(dir, { recursive: true, force: true });
     }
 });
+
+test('queda logo depois dos primeiros bytes: retomada parte do que esta no disco e o arquivo sai inteiro', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nexo-dl-race-'));
+    const calls = [];
+    // Cada parte chega em varios pedacos e a conexao cai no mesmo tick do ultimo: a fila de escrita
+    // ainda nao foi para o disco quando o download falha.
+    const burstThenDrop = (buf, drop) => {
+        let i = 0;
+        return { getReader: () => ({
+            read: async () => {
+                if (i < buf.length) { const c = buf.subarray(i, i + 50); i += 50; return { done: false, value: c }; }
+                if (drop) throw new Error('terminated');
+                return { done: true };
+            },
+            cancel: async () => {},
+        }) };
+    };
+    const fetchImpl = async (url, { headers }) => {
+        calls.push(headers.Range || null);
+        if (!headers.Range) return { ok: true, status: 200, headers: new Map([['content-length', String(DATA.length)]]), body: burstThenDrop(DATA.subarray(0, 500), true) };
+        const start = Number(/bytes=(\d+)-/.exec(headers.Range)[1]);
+        return { ok: true, status: 206, headers: new Map([['content-length', String(DATA.length - start)], ['content-range', `bytes ${start}-${DATA.length - 1}/${DATA.length}`]]), body: burstThenDrop(DATA.subarray(start), false) };
+    };
+    try {
+        const dest = join(dir, 'f.bin');
+        for (let round = 0; round < 5; round++) {
+            calls.length = 0;
+            const r = await downloadFileWithProgress('https://x/f', dest, { fetchImpl, stallMs: 5000, retries: 2 });
+            assert.equal(r.downloadedBytes, DATA.length);
+            assert.deepEqual(readFileSync(dest), DATA, `rodada ${round}: arquivo final igual ao original`);
+        }
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});

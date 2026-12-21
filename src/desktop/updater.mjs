@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Auto-updater de Releases do GitHub para o Nexo PokeBot (preserva 100% das sessoes .pokebot-*).
-import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { execFile, spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve, basename } from 'node:path';
@@ -568,6 +568,8 @@ export async function downloadFileWithProgress(url, destPath, options = {}) {
                 await reader.cancel?.().catch(() => {});
             }
             if (out && !out.closed && !out.destroyed) {
+                // end() grava o que ainda está na fila antes de fechar; destroy() descartaria esses bytes
+                // e a retomada pediria um Range além do que existe no disco (arquivo final corrompido).
                 await new Promise((r) => {
                     const done = () => {
                         out.off?.('error', done);
@@ -576,8 +578,12 @@ export async function downloadFileWithProgress(url, destPath, options = {}) {
                     };
                     out.once('error', done);
                     out.once('close', done);
-                    out.destroy();
+                    if (outErr) out.destroy(); else out.end();
                 });
+            }
+            // Retoma do que está de fato no disco, não do que foi contado.
+            if (downloadedBytes > 0) {
+                try { downloadedBytes = statSync(destPath).size; } catch { downloadedBytes = 0; }
             }
             if (options.signal?.aborted) throw new Error('Download cancelado.');
             const retryable = stalled || /incompleto|terminated|fetch failed|aborted|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket/i.test(`${err?.message} ${err?.cause?.code || ''}`);
