@@ -4,6 +4,7 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+- Inglês: avisos "Conta pausada" ("X is not farming."), "Versão X disponível" e a categoria "Shiny de amigo" do sino ganharam tradução. O teste de varredura passou a cobrir todos os scripts do Hub.
 - Interface: os 15 estilos inline fixos que restavam no Hub (Torre, Treino de Batalha, utilidades, mercado) viraram classes; um teste impede que voltem.
 - Desempenho: cada sincronização do consultor grava a base de mercado uma vez, no fim, em vez de duas (as médias vão junto).
 - Desempenho: iniciar a sincronização do consultor não regrava mais a base de mercado inteira (8,5 MB) só para guardar o horário. Cada regravação evitada poupa ~60 ms de travada e ~9 MB de pico de memória.

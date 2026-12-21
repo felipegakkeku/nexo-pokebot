@@ -15,8 +15,9 @@ test('i18n: textos fixos do renderer tem traducao para o ingles', () => {
     const dom = new JSDOM(`<!doctype html><html><body><script>${src}</script></body></html>`, { runScripts: 'dangerously', url: 'http://localhost/' });
     const i18n = dom.window.nexoI18n;
     i18n.setLang('en');
-    const renderer = readFileSync(new URL('../src/electron/renderer.js', import.meta.url), 'utf8');
-    const re = /(?:setText\([^,]+,\s*|title:\s*|text:\s*|label:\s*)(['`])((?:(?!\1).){4,140})\1/g;
+    const renderer = ['renderer.js', 'hub-ui.js', 'minihud.js', 'game-viewport.js', 'search-picker.js']
+        .map((f) => readFileSync(new URL(`../src/electron/${f}`, import.meta.url), 'utf8')).join('\n');
+    const re = /(?:setText\([^,]+,\s*|textContent\s*=\s*|title:\s*|text:\s*|label:\s*)(['`])((?:(?!\1).){4,140})\1/g;
     const found = new Set();
     let m;
     while ((m = re.exec(renderer))) {
