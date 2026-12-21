@@ -3713,7 +3713,7 @@ function renderActiveAccountPanel() {
     const hiddenCats = Array.isArray(dr.hiddenCategories) ? dr.hiddenCategories : ['stone'];
     const hiddenItems = Array.isArray(dr.hiddenItems) ? dr.hiddenItems : [];
 
-    const dropsSig = `${activeAccount}|${focusKey}|${dr.total || 0}|${hiddenCats.join(',')}|${hiddenItems.join(',')}|${featured.map((d) => `${d.key}:${d.qty}:${d.bagQty ?? ''}`).join(';')}|${recent[0]?.time || ''}:${recent[0]?.name || ''}:${recent.length}`;
+    const dropsSig = `${activeAccount}|${focusKey}|${dr.total || 0}|${hiddenCats.join(',')}|${hiddenItems.join(',')}|${featured.map((d) => `${d.key}:${d.qty}:${d.bagQty ?? ''}:${Array.isArray(d.where) ? d.where.map((w) => `${w.qty}/${w.per1k ?? ''}`).join(',') : ''}`).join(';')}|${recent[0]?.time || ''}:${recent[0]?.name || ''}:${recent.length}`;
     if (dropsSig !== lastDropsSig) {
         lastDropsSig = dropsSig;
         const hiddenCatSet = new Set(hiddenCats);
