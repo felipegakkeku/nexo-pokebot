@@ -9,6 +9,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { startGuiServer } from '../headless/gui-server.mjs';
 import { readJsonRecovering, writeFileAtomic } from '../headless/atomic-write.mjs';
+import { spawn as spawnChild } from 'node:child_process';
+import { createDetachedSoundPlayer, detachedSoundVolume } from './detached-sound.mjs';
 const warnStateRecovered = (file) => console.warn(`[estado] ${file} estava ilegível; restaurado da última cópia boa (.bak).`);
 import { createFarmAlertMonitor } from '../modules/farm-alerts.mjs';
 import { createMobileSyncServer, exportSyncBundle, importSyncBundle } from '../headless/mobile-sync.mjs';
@@ -1023,6 +1025,7 @@ function showMainWindow(focusAccount = null) {
     if (!mainWindow || mainWindow.isDestroyed()) {
         if (isQuitting) return;
         if (!recreatingMainWindow) {
+            hubReleasedByEco = false;
             setHubEcoTotal(false);
             recreatingMainWindow = createMainWindow({ forceShow: true })
                 .then(() => {
@@ -1230,6 +1233,38 @@ function setHubEcoTotal(on) {
     try { refreshTrayMenu(); } catch { /* ignore */ }
 }
 
+// Eco de RAM: sem jogo embutido e com o Hub escondido na bandeja, a janela do Hub (o renderer, cerca
+// de 200 MB) é liberada depois de um tempo. Os motores seguem no processo principal; o ícone da bandeja
+// recria a janela (showMainWindow) e os alertas sonoros tocam pelo player sem janela.
+const ECO_RELEASE_HUB_MS = Math.max(5_000, Number(process.env.NEXO_ECO_RELEASE_MS) || 90_000);
+let ecoReleaseTimer = null;
+let hubReleasedByEco = false;
+function hasEmbeddedGame() {
+    for (const wc of webviewContentsByAcc.values()) if (wc && !wc.isDestroyed()) return true;
+    return false;
+}
+function canReleaseHub() {
+    if (popoutWindows.size || (miniHudWindow && !miniHudWindow.isDestroyed())) return false;
+    return Boolean(tray) && !isQuitting && !hasEmbeddedGame()
+        && mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible();
+}
+function scheduleEcoHubRelease() {
+    if (ecoReleaseTimer) { clearTimeout(ecoReleaseTimer); ecoReleaseTimer = null; }
+    if (!canReleaseHub()) return;
+    ecoReleaseTimer = setTimeout(() => {
+        ecoReleaseTimer = null;
+        if (!canReleaseHub()) return;
+        const win = mainWindow;
+        hubReleasedByEco = true;
+        mainWindow = null;
+        try { win.destroy(); } catch { /* ignore */ }
+        console.log('[eco] Hub na bandeja sem jogo embutido: janela liberada para poupar memória.');
+        try { refreshTrayMenu(); } catch { /* ignore */ }
+    }, ECO_RELEASE_HUB_MS);
+    ecoReleaseTimer.unref?.();
+}
+const playDetachedSound = createDetachedSoundPlayer({ spawnImpl: spawnChild });
+
 function syncWebviewThrottling() {
     for (const [acc, wc] of webviewContentsByAcc) {
         if (!wc || wc.isDestroyed()) continue;
@@ -1366,6 +1401,7 @@ function registerWebviewSecurity() {
             });
             contents.once('destroyed', () => {
                 if (webviewContentsByAcc.get(ownerAcc) === contents) webviewContentsByAcc.delete(ownerAcc);
+                scheduleEcoHubRelease();
                 webviewAccByWcId.delete(contents.id);
                 webviewThrottleState.delete(ownerAcc);
             });
@@ -2666,9 +2702,21 @@ async function soundDataUrl(event) {
     }
 }
 
+async function playSoundWithoutHub(event) {
+    let filePath = resolveSoundFilePath(soundCfg.events[event]?.file);
+    if (!filePath || !existsSync(filePath)) {
+        const preset = DEFAULT_SOUND_PRESETS[event] ? await ensureDefaultPresetFile(event).catch(() => null) : null;
+        filePath = preset ? resolveSoundFilePath(preset) : null;
+    }
+    if (filePath && existsSync(filePath)) playDetachedSound(filePath, detachedSoundVolume(soundCfg, event));
+}
+
 function emitSound(event, info = {}) {
     if (!soundCfg.enabled || soundCfg.events[event]?.enabled === false) return;
-    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (!mainWindow || mainWindow.isDestroyed()) {
+        if (hubReleasedByEco) void playSoundWithoutHub(event);
+        return;
+    }
     mainWindow.webContents.send('hub:play-sound', { event, ...info });
 }
 
@@ -3854,6 +3902,7 @@ async function createMainWindow({ forceShow = false } = {}) {
         hubWindowVisible = onScreen;
         try { mainWindow.webContents.setFrameRate?.(hubFrameRate()); } catch { /* ignore */ }
         syncWebviewThrottling();
+        scheduleEcoHubRelease();
         mainWindow.webContents.send('hub:visibility', onScreen);
     };
     for (const ev of ['minimize', 'restore', 'hide', 'show']) mainWindow.on(ev, sendHubVisibility);
