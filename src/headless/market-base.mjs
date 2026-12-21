@@ -221,6 +221,12 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
             version++;
             invalidateCaches();
         }
+        // O horario da ultima sincronizacao mora no arquivo pequeno (a base nao e regravada so por ele).
+        const side = readJson(syncPath);
+        if (Number(side?.lastSyncAt) > (data.lastSyncAt || 0)) {
+            data.lastSyncAt = Number(side.lastSyncAt);
+            data.syncBy = side.syncBy ?? data.syncBy ?? null;
+        }
         return data;
     };
 
@@ -310,7 +316,8 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
     const markSynced = (who) => {
         data.lastSyncAt = nowFn();
         data.syncBy = who ?? null;
-        dirty = true;
+        // Nao marca a base como suja: o horario vai no arquivo pequeno. Regravar 8+ MB so pelo
+        // horario travava o processo principal e criava um pico de memoria a cada sincronizacao.
         try {
             writeJsonAtomic(syncPath, { lastSyncAt: data.lastSyncAt, syncBy: data.syncBy });
         } catch {

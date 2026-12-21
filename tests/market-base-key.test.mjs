@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createMarketBase, saleKey, MARKET_BASE_FILE } from '../src/headless/market-base.mjs';
@@ -36,6 +36,27 @@ test('market-base: chave numerica, sem duplicar e base antiga com chave em texto
         const keys = [];
         base.eachSale((s) => keys.push(s.k));
         assert.ok(keys.every((k) => typeof k === 'number'));
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('market-base: marcar a sincronizacao nao regrava a base grande', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nexo-mb-sync-'));
+    try {
+        let now = 1_700_000_000_000;
+        writeFileSync(join(dir, MARKET_BASE_FILE), JSON.stringify({ v: 1, lastSyncAt: 0, syncBy: null, medias: null, sales: [] }));
+        const base = createMarketBase({ cwd: dir, nowFn: () => now });
+        base.load({ force: true });
+        const before = statSync(join(dir, MARKET_BASE_FILE)).mtimeMs;
+        base.markSynced('conta-1');
+        assert.equal(base.save(), false, 'nada a gravar na base so pelo horario');
+        assert.equal(statSync(join(dir, MARKET_BASE_FILE)).mtimeMs, before);
+        assert.ok(base.syncedRecently(60_000));
+        now += 1000;
+        const other = createMarketBase({ cwd: dir, nowFn: () => now });
+        other.load({ force: true });
+        assert.equal(other.stats().lastSyncAt, now - 1000, 'outra instancia le o horario do arquivo pequeno');
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }

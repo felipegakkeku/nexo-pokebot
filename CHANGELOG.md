@@ -4,6 +4,7 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+- Desempenho: iniciar a sincronização do consultor não regrava mais a base de mercado inteira (8,5 MB) só para guardar o horário. Cada regravação evitada poupa ~60 ms de travada e ~9 MB de pico de memória.
 - Desempenho: o histórico real das hunts grava no máximo uma vez a cada 15 s (antes regravava o arquivo a cada amostra e, com várias contas, podia adiar a gravação indefinidamente). Ao fechar o app, continua gravando tudo.
 - Consultor: o selo "N vendas · atualizada há X" agora anda com o tempo (antes parava no "agora" até chegar venda nova) e ganhou tradução para o inglês.
 - Fila de treino: o tempo estimado até o nível alvo agora acompanha a XP/h da sessão (antes ficava congelado até o Pokémon subir de nível).
