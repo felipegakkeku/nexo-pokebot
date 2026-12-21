@@ -1961,3 +1961,36 @@ export function analyzeOwnListingsUndercut(ownListings = [], marketFloorFn = nul
         undercutListings,
     };
 }
+
+/**
+ * Poe primeiro as especies da hunt atual (com as que ainda nao tem abate, em progresso zero),
+ * depois as demais na ordem recebida. Cada especie da hunt sai marcada com `inHunt: true`.
+ * @param {Array<object>} species Progresso do bestiario (saida de bestiaryProgress com speciesId e name).
+ * @param {Array<{ pokeId: number, nome?: string }>} huntSpecies Especies da hunt atual.
+ * @param {number} [killsPerMin] Ritmo para a previsao de quem ainda nao tem abate.
+ * @returns {Array<object>}
+ */
+export function orderBestiaryForHunt(species, huntSpecies, killsPerMin = 0) {
+    const list = Array.isArray(species) ? species : [];
+    const hunt = Array.isArray(huntSpecies) ? huntSpecies : [];
+    if (!hunt.length) return list;
+    const byId = new Map();
+    for (const sp of list) if (sp?.speciesId != null) byId.set(Number(sp.speciesId), sp);
+    const first = [];
+    const used = new Set();
+    for (const h of hunt) {
+        const id = Number(h?.pokeId ?? h?.speciesId);
+        if (!Number.isFinite(id) || used.has(id)) continue;
+        used.add(id);
+        const known = byId.get(id);
+        first.push(known
+            ? { ...known, inHunt: true }
+            : { speciesId: id, name: String(h?.nome || `#${id}`), ...bestiaryProgress(0, killsPerMin), inHunt: true });
+    }
+    first.sort((a, b) => {
+        const aRem = a.next ? a.killsRemaining : Infinity;
+        const bRem = b.next ? b.killsRemaining : Infinity;
+        return aRem - bRem;
+    });
+    return [...first, ...list.filter((sp) => !used.has(Number(sp?.speciesId)))];
+}

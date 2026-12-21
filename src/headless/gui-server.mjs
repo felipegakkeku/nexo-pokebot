@@ -99,6 +99,7 @@ import {
     isProtectedSpecial,
     resumoPityShiny,
     bestiaryProgress,
+    orderBestiaryForHunt,
     REGIOES_BOSS,
     premioDoBossNoInstante,
     chancesBossPorPar,
@@ -10285,7 +10286,7 @@ export function createHeadlessController(options = {}) {
                     inOutland,
                 },
                 bestiary: {
-                    species: bestiarySpecies.slice(0, 50),
+                    species: orderBestiaryForHunt(bestiarySpecies, currentHuntInfo?.especies, killsPerMinSnap).slice(0, 50),
                     nextPctTotal: Math.round(bestiaryPctTotal * 100) / 100,
                 },
                 bossRotation: { ...bossRotation, hubEnabled: config.autoBossEnabled, activeKey: state?.boss?.auto ? state.boss.key ?? state.boss.autoKey : state?.automation?.bossAuto },
