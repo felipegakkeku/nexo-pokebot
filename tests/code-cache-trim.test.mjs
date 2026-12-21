@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { trimPartitionCodeCaches } from '../src/electron/code-cache-trim.mjs';
+import { trimChromeProfileCaches, trimPartitionCodeCaches } from '../src/headless/code-cache-trim.mjs';
 
 test('trimPartitionCodeCaches: apaga so o Code Cache que passou do teto', () => {
     const ud = mkdtempSync(join(tmpdir(), 'nexo-ud-'));
@@ -23,5 +23,22 @@ test('trimPartitionCodeCaches: apaga so o Code Cache que passou do teto', () => 
         assert.deepEqual(trimPartitionCodeCaches(join(ud, 'nao-existe')), []);
     } finally {
         rmSync(ud, { recursive: true, force: true });
+    }
+});
+
+test('trimChromeProfileCaches: limpa o Code Cache do perfil fechado e respeita o lockfile', () => {
+    const p = mkdtempSync(join(tmpdir(), 'nexo-prof-'));
+    try {
+        const cc = join(p, 'Default', 'Code Cache', 'js');
+        mkdirSync(cc, { recursive: true });
+        for (const n of ['a', 'b', 'c']) writeFileSync(join(cc, n), 'x');
+        writeFileSync(join(p, 'lockfile'), '');
+        assert.equal(trimChromeProfileCaches(p, 1), 0, 'Chrome aberto: nao mexe');
+        assert.ok(existsSync(cc));
+        rmSync(join(p, 'lockfile'));
+        assert.equal(trimChromeProfileCaches(p, 1), 1);
+        assert.equal(existsSync(join(p, 'Default', 'Code Cache')), false);
+    } finally {
+        rmSync(p, { recursive: true, force: true });
     }
 });

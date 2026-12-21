@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { prepareDataRoot } from './data-dir.mjs';
 import { writeFileAtomic } from './atomic-write.mjs';
+import { CHROME_CACHE_ARGS, trimChromeProfileCaches } from './code-cache-trim.mjs';
 import { formatIntBR, formatCompactBR } from './format-br.mjs';
 import { spawnBrowserWithPipe } from './cdp-pipe.mjs';
 import { decryptText, encryptText, isEncrypted, isSecretStoreAvailable } from './secret-store.mjs';
@@ -1488,9 +1489,10 @@ async function launchOwnedBrowser(exe, profileDir, urls) {
         }
         return { exitedQuickly: false };
     }
+    trimChromeProfileCaches(profileDir);
     const { child, hub } = await spawnBrowserWithPipe(exe, [
         `--user-data-dir=${profileDir}`,
-        '--no-first-run', '--no-default-browser-check',
+        '--no-first-run', '--no-default-browser-check', ...CHROME_CACHE_ARGS,
         '--new-window', ...urls,
     ]);
     const key = ownedBrowserKey(profileDir);
@@ -1511,7 +1513,8 @@ async function launchBrowserWindow(exe, profileDir, urls, existingProfile, { ena
             ...(existingProfile.root ? [`--user-data-dir=${existingProfile.root}`] : []),
             `--profile-directory=${existingProfile.name}`,
         ]
-        : [`--user-data-dir=${profileDir}`];
+        : [`--user-data-dir=${profileDir}`, ...CHROME_CACHE_ARGS];
+    if (!existingProfile) trimChromeProfileCaches(profileDir);
     const child = spawn(exe, [
         ...profileArgs,
         '--no-first-run', '--no-default-browser-check',
@@ -2194,10 +2197,12 @@ export async function openInteractiveLogin(provider, options = {}) {
     const cwd = options.cwd || process.cwd();
     const profileDir = options.profileDir || resolve(cwd, DEFAULT_BROWSER_PROFILE_DIR);
     mkdirSync(profileDir, { recursive: true });
+    trimChromeProfileCaches(profileDir);
 
     const timeoutMs = options.timeoutMs ?? (headless ? 10_000 : 300_000);
     const args = [
         `--user-data-dir=${profileDir}`,
+        ...CHROME_CACHE_ARGS,
         '--no-first-run',
         '--no-default-browser-check',
         ...(headless ? ['--headless=new', 'about:blank'] : ['--new-window', targetUrl]),

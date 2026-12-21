@@ -1,4 +1,4 @@
-import { readdirSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 /**
@@ -48,3 +48,27 @@ export function trimPartitionCodeCaches(userData, maxFiles = 1000) {
     }
     return out;
 }
+
+/**
+ * Mesmo teto para um perfil de Chrome que o app abre (lives, login): Default/Code Cache cresce sem
+ * limite. So mexe com o perfil fechado (sem o "lockfile" que o Chrome deixa enquanto roda).
+ * @returns {number} Pastas apagadas.
+ */
+export function trimChromeProfileCaches(profileDir, maxFiles = 1000) {
+    if (!profileDir || existsSync(join(profileDir, 'lockfile'))) return 0;
+    let n = 0;
+    for (const sub of ['Code Cache', 'GrShaderCache', 'GraphiteDawnCache']) {
+        const dir = sub === 'Code Cache' ? join(profileDir, 'Default', sub) : join(profileDir, sub);
+        if (countFiles(dir) <= maxFiles) continue;
+        try {
+            rmSync(dir, { recursive: true, force: true });
+            n++;
+        } catch {
+            // em uso: tenta na proxima
+        }
+    }
+    return n;
+}
+
+/** Teto do cache HTTP do Chrome que o app abre (o do Hub usa o mesmo valor). */
+export const CHROME_CACHE_ARGS = Object.freeze([`--disk-cache-size=${64 * 1024 * 1024}`]);
