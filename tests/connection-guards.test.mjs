@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -76,4 +76,26 @@ test('token renovado de outra conta aberta no navegador nao entra na sessao salv
     assert.equal(env.controller.getRawSession().token, renewed, 'mesma conta, mesmo com nick trocado, continua renovando');
     env.emit({ t: 'sessao.renovada', token: 'formato-novo' });
     assert.equal(env.controller.getRawSession().token, 'formato-novo', 'sem dono legivel vale o comportamento de sempre');
+});
+
+test('disco recusando a config nao interrompe a troca de hunt em andamento', async (t) => {
+    const env = setup(t);
+    await env.controller.start();
+    env.sockets[0].onopen();
+    env.emit({ ...welcome, hunts: [{ slug: 'forest', nome: 'Forest' }, { slug: 'cave', nome: 'Cave' }] });
+    env.controller.updateConfig({ targetHuntSlug: 'forest' });
+    const configFile = join(env.dir, '.pokebot-headless-config.json');
+    rmSync(configFile);
+    mkdirSync(configFile); // uma pasta no lugar do arquivo faz toda gravação falhar
+
+    const confirm = (slug) => {
+        env.emit({ t: 'estado', estado: { huntSlug: slug, noCentro: false } });
+        assert.equal(env.snap().config.targetHuntSlug, slug);
+    };
+    assert.equal(env.controller.setHunt('cave'), true);
+    confirm('cave');
+    assert.equal(env.controller.setHunt('forest'), true);
+    confirm('forest');
+    const warns = env.snap().logs.filter((l) => /Não foi possível salvar a configuração/.test(l.text));
+    assert.equal(warns.length, 1, 'um aviso só, sem repetir a cada troca');
 });

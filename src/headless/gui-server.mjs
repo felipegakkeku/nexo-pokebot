@@ -3413,6 +3413,19 @@ export function createHeadlessController(options = {}) {
         persistConfig(configPath, config);
         boughtCountUnsaved = false;
     };
+    let configSaveWarnedAt = 0;
+    // Mudança feita pelo próprio motor (troca de hunt): o disco recusar não pode interromper o frame nem o
+    // relógio em andamento. O valor segue valendo na memória.
+    const saveConfigQuietly = () => {
+        try {
+            saveConfig();
+        } catch {
+            const now = nowFn();
+            if (configSaveWarnedAt && now - configSaveWarnedAt < 10 * 60_000) return;
+            configSaveWarnedAt = now;
+            pushLog('warn', 'Não foi possível salvar a configuração.');
+        }
+    };
     /**
      * Com a contagem fora do disco, a reserva fica no arquivo: depois de reiniciar ela ainda segura a regra.
      * Enquanto o disco recusar, devolve false e nenhuma compra nova sai.
@@ -6015,7 +6028,7 @@ export function createHeadlessController(options = {}) {
                 huntGuideTarget = best.slug;
                 if (config.targetHuntSlug && config.targetHuntSlug !== best.slug) {
                     config = normalizeConfigPatch(config, { targetHuntSlug: best.slug });
-                    persistConfig(configPath, config);
+                    saveConfigQuietly();
                 }
                 pushLog('info', `/hunt pediu a troca para ${best.name}.`);
             }
@@ -7553,7 +7566,7 @@ export function createHeadlessController(options = {}) {
             if (manualHuntRequest && lastMsgAt < manualHuntRequest.expiresAt
                 && m.estado?.huntSlug === manualHuntRequest.slug && !state?.noCentro) {
                 config = normalizeConfigPatch(config, { targetHuntSlug: manualHuntRequest.slug });
-                persistConfig(configPath, config);
+                saveConfigQuietly();
                 manualHuntRequest = null;
             }
             if (pendingHuntSlug && state?.huntSlug === pendingHuntSlug) {
@@ -8694,7 +8707,7 @@ export function createHeadlessController(options = {}) {
                 huntGuideTarget = slug;
                 if (config.targetHuntSlug && config.targetHuntSlug !== slug) {
                     config = normalizeConfigPatch(config, { targetHuntSlug: slug });
-                    persistConfig(configPath, config);
+                    saveConfigQuietly();
                 }
             }
             pushLog('ok', `Troca de hunt enviada: ${huntLabel}`);
@@ -8939,7 +8952,7 @@ export function createHeadlessController(options = {}) {
                     const curState = merger.getState();
                     if (config.targetHuntSlug && curState?.huntSlug && !curState?.noCentro && config.targetHuntSlug !== curState.huntSlug) {
                         config = normalizeConfigPatch(config, { targetHuntSlug: curState.huntSlug });
-                        persistConfig(configPath, config);
+                        saveConfigQuietly();
                     }
                 }
             }
