@@ -140,7 +140,7 @@ function verifyPendingUpdateMarker() {
     } else {
         updateState.failedTarget = target;
         updateState.status = 'error';
-        updateState.error = `A atualização para v${target} não foi aplicada. Tente de novo; se repetir, baixe o ZIP da Release e extraia por cima da pasta.`;
+        updateState.error = `A atualização para v${target} não foi aplicada. Tente de novo; se repetir, baixe o ZIP da versão nova no GitHub e extraia por cima da pasta.`;
     }
 }
 verifyPendingUpdateMarker();

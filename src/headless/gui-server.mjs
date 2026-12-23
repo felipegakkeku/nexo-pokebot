@@ -5355,7 +5355,7 @@ export function createHeadlessController(options = {}) {
         if (!Number.isFinite(value) || value <= 0) return '';
         if (focus === OPTIMIZED_METRIC) return `${Math.round(value)} pts (XP + captura)`;
         if (focus === 'shiny') return `1 shiny / ${formatCompactBR(1 / value)} h`;
-        return `${formatCompactBR(value)} ${focus === 'ouro' ? 'ouro/h' : 'XP/h'}`;
+        return `${formatCompactBR(value)} ${focus === 'ouro' ? 'gold/h' : 'XP/h'}`;
     };
 
     const isInTimedActivity = (state, nowMs = getSyncedNowMs()) => Boolean(
@@ -5552,7 +5552,7 @@ export function createHeadlessController(options = {}) {
             unlockedSlugs: state?.huntsLiberadas || null,
         });
         const modeLabel = mode === 'pokedex' ? 'Pokédex' : (mode === 'bestiary' ? 'Bestiário' : 'Top Catch');
-        const focusLabel = { xp: 'XP/h', ouro: 'Ouro/h', shiny: 'Shiny/h', otimizado: 'Otimizado', fast: 'Mais rápido' }[focus] || 'XP/h';
+        const focusLabel = { xp: 'XP/h', ouro: 'Gold/h', shiny: 'Shiny/h', otimizado: 'Otimizado', fast: 'Mais rápido' }[focus] || 'XP/h';
 
         if (decision.completed) {
             if (objectiveTargetSlug && pendingHuntSlug === objectiveTargetSlug) cancelPendingHunt();
@@ -9643,7 +9643,7 @@ export function createHeadlessController(options = {}) {
         const restockWait = isOnlineSnap && !config.economyPingOnly && config.restockEnabled && restock?.blockedByGold
             && getSyncedNowMs() - Number(restock.at || 0) < 30_000
             && restock.reserveGold === reserve && Number(state?.gold || 0) <= Number(restock.currentGold || 0)
-            ? `Reposição aguardando ouro acima da reserva de ${fmtBR(reserve)} gold.` : '';
+            ? `Reposição parada: esperando gold acima da reserva de ${fmtBR(reserve)} gold.` : '';
         const offeringQueued = dropQueue.filter(({ d }) => d.action === 'oferenda').length;
         const offeringWait = isOnlineSnap && dropOn() && config.dropRouteMode === 'auto' && config.dropRest === 'oferenda'
             ? (offeringQueued < 5 ? `Oferenda aguardando ${offeringQueued}/5 Pokémon na fila.` : 'Lote de Oferenda aguardando envio.') : '';

@@ -4313,7 +4313,7 @@ function renderItemMarketList(market) {
         return;
     }
     setHtml(listEl, rows.map((it) => {
-        const unit = it.currency === 'orb' ? 'gemas' : 'ouro';
+        const unit = it.currency === 'orb' ? 'gemas' : 'gold';
         const tr = it.trendPct != null && Math.abs(it.trendPct) >= 5
             ? ` <span class="${it.trendPct > 0 ? 'trend-up' : 'trend-down'}">${it.trendPct > 0 ? '↑ +' : '↓ '}${it.trendPct}%</span>`
             : '';
@@ -7798,25 +7798,6 @@ function renderMobileSyncModal(state = mobileSyncState) {
     setText($('mobilePinVal'), running ? (state?.pin || '------') : '------');
     setText($('mobilePairUrlVal'), running ? (state?.setupUrl || state?.pairUrl || '') : '');
     setText($('mobileLanUrlVal'), running ? (state?.lanUrl || state?.lanUrls?.[0] || state?.localUrl || '') : '');
-    const termuxCmdEl = $('termuxInstallCmd');
-    const termuxLeadEl = $('termuxGuideLead');
-    if (termuxCmdEl) {
-        setText(
-            termuxCmdEl,
-            running && state?.setupCommand
-                ? state.setupCommand
-                : 'pkg update -y && pkg install -y nodejs-lts git && curl -fsSL https://raw.githubusercontent.com/felipegakkeku/nexo-pokebot/main/scripts/termux-install.sh | bash'
-        );
-    }
-    if (termuxLeadEl) {
-        setText(
-            termuxLeadEl,
-            running && state?.setupCommand
-                ? 'Instale o Termux (F-Droid), cole este comando curto (baixa direto do seu PC, ja pareia e puxa as 4 sessoes):'
-                : 'Ligue o servidor acima para liberar a instalacao direta pela rede Wi-Fi (ou use o comando via GitHub):'
-        );
-    }
-
     const summaryEl = $('mobileAccSummary');
     if (summaryEl) {
         const list = Array.isArray(state?.accountsSummary) && state.accountsSummary.length
@@ -7961,7 +7942,7 @@ function renderUpdateBanner(st) {
             : `Nova versão disponível: v${shortVer(st.latestVersion)}`);
         const size = st.assetSize ? ` · ${formatBytesMb(st.assetSize)}` : '';
         sub.textContent = st.isGitRepo
-            ? 'Pasta de desenvolvimento: atualize com git pull.'
+            ? 'Esta pasta é a de desenvolvimento e não se atualiza sozinha.'
             : `Você está na v${shortVer(st.currentVersion)}${size}. Atualiza em 1 clique sem perder as contas.`;
     } else if (st.mainReady && !st.isGitRepo && readUpdateSnooze() !== `main:${st.mainReady.sha}`) {
         mode = 'main';
@@ -7972,7 +7953,7 @@ function renderUpdateBanner(st) {
         mode = 'done';
         if (st.justUpdatedChannel === 'main') {
             setText(title, 'Hub sincronizado com as últimas mudanças');
-            setText(sub, `v${shortVer(st.currentVersion)} com os commits mais novos do GitHub.`);
+            setText(sub, `v${shortVer(st.currentVersion)} com as mudanças mais novas do GitHub.`);
         } else {
             setText(title, `Atualizado para v${shortVer(st.currentVersion)}`);
             setText(sub, `Antes: v${shortVer(st.justUpdatedFrom)}. Veja o que mudou em Novidades.`);
@@ -8040,37 +8021,37 @@ function renderUpdateUi(st) {
 
     if (st.status === 'checking') {
         setText(title, 'Verificando atualizações');
-        setText(desc, 'Consultando Releases e mudanças novas no GitHub...');
+        setText(desc, 'Procurando versão nova no GitHub...');
         progWrap.classList.add('hidden');
         btnInstall.classList.add('hidden');
     } else if (st.status === 'downloading') {
         setText(title, `Baixando v${st.latestVersion}`);
         const mbDone = formatBytesMb(st.downloadedBytes);
         const mbTot = formatBytesMb(st.totalBytes || st.assetSize);
-        setText(desc, mbTot ? `${mbDone} / ${mbTot}` : 'Baixando pacote Windows...');
+        setText(desc, mbTot ? `${mbDone} / ${mbTot}` : 'Baixando a versão nova...');
         progWrap.classList.remove('hidden');
         progFill.style.width = `${Math.max(0, Math.min(100, Number(st.percent || 0)))}%`;
         setText(progTxt, `${st.percent || 0}%`);
         btnInstall.classList.add('hidden');
     } else if (st.status === 'extracting') {
-        setText(title, `Extraindo v${st.latestVersion}`);
-        setText(desc, 'Validando pacote antes de aplicar...');
+        setText(title, `Preparando v${st.latestVersion}`);
+        setText(desc, 'Conferindo os arquivos antes de instalar...');
         progWrap.classList.remove('hidden');
         progFill.style.width = '100%';
-        setText(progTxt, 'Extraindo...');
+        setText(progTxt, 'Preparando...');
         btnInstall.classList.add('hidden');
     } else if (st.status === 'applying') {
-        setText(title, 'Aplicando atualização');
-        setText(desc, 'Fechando para atualizar e reabrir automaticamente...');
+        setText(title, 'Instalando atualização');
+        setText(desc, 'O Hub vai fechar e abrir de novo sozinho.');
         progWrap.classList.remove('hidden');
         progFill.style.width = '100%';
         setText(progTxt, 'Reiniciando...');
         btnInstall.classList.add('hidden');
     } else if (hasUpd) {
-        setText(title, st.rebuild ? `Correção da v${st.latestVersion}` : `Nova Release: v${st.latestVersion}`);
+        setText(title, st.rebuild ? `Correção da v${st.latestVersion}` : `Nova versão: v${st.latestVersion}`);
         const sizeLabel = st.assetSize ? ` (${formatBytesMb(st.assetSize)})` : '';
         desc.textContent = st.isGitRepo
-            ? 'Ambiente Git (.git) detectado. Use git pull ou abra a Release no GitHub.'
+            ? 'Esta pasta é a de desenvolvimento e não se atualiza sozinha. Baixe a versão nova pelo GitHub.'
             : `Versão v${st.latestVersion} pronta para instalar${sizeLabel}.`;
         progWrap.classList.add('hidden');
         setText(btnInstall, 'Baixar e atualizar');
@@ -8086,8 +8067,8 @@ function renderUpdateUi(st) {
             });
         }
     } else if (st.status === 'error') {
-        setText(title, 'Erro na atualização');
-        setText(desc, st.error || 'Não foi possível consultar o GitHub agora.');
+        setText(title, 'A atualização não terminou');
+        setText(desc, st.error || 'Não foi possível falar com o GitHub agora. Tente de novo em alguns minutos.');
         progWrap.classList.add('hidden');
         btnInstall.classList.add('hidden');
     } else if (st.mainReady && !st.isGitRepo) {
@@ -8102,7 +8083,7 @@ function renderUpdateUi(st) {
         setText(title, 'Tudo atualizado');
         desc.textContent = st.checkedAt
             ? (curVer ? `Você está na v${curVer} com as últimas mudanças.` : 'Você está com as últimas mudanças.')
-            : 'Clique em Verificar para buscar Releases e mudanças novas no GitHub.';
+            : 'Clique em Verificar para procurar uma versão nova.';
         progWrap.classList.add('hidden');
         btnInstall.classList.add('hidden');
     }
@@ -9446,9 +9427,9 @@ function wireEvents() {
     $('btnClearWebview').addEventListener('click', async () => {
         const acc = configAccount();
         const accepted = await nexoConfirm({
-            title: `Limpar cache embutido da Conta ${acc}?`,
-            message: 'O jogo embutido será fechado e o login e os dados salvos dele serão apagados. Você precisará entrar no PokeIdle de novo.',
-            confirmLabel: 'Limpar cache',
+            title: `Apagar os dados do jogo da Conta ${acc}?`,
+            message: 'O jogo fecha, e o login salvo nele é apagado. Você vai precisar entrar no PokeIdle de novo. As configurações do bot ficam.',
+            confirmLabel: 'Apagar dados',
             danger: true,
         });
         if (!accepted) return;
@@ -9675,9 +9656,6 @@ function wireEvents() {
     });
     $('btnCopyLanUrl')?.addEventListener('click', () => {
         void copyMobileText($('mobileLanUrlVal')?.textContent, 'Endereço copiado.');
-    });
-    $('btnCopyTermuxCmd')?.addEventListener('click', () => {
-        void copyMobileText($('termuxInstallCmd')?.textContent, 'Comando Termux copiado!');
     });
     $('btnMobileExportPause')?.addEventListener('click', async () => {
         try {

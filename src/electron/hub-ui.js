@@ -3227,9 +3227,9 @@
     }
     const SHORTCUTS = [
         ['1 a 4', 'Escolher a conta'],
-        ['S', 'Painel + Jogo'], ['G', 'Grade das 4 telas'], ['P', 'Só Painel em colunas'], ['C', 'Painéis das 4 contas'],
+        ['S', 'Painel + Jogo'], ['G', 'Grade com as telas dos jogos'], ['P', 'Painel da conta'], ['C', 'Resumo das contas'],
         ['[  ]', 'Aba anterior / próxima'],
-        ['A', 'Fixar ou soltar a Atividade ao lado'], ['B', 'Abrir "Precisa de você"'], ['H', 'Mini-HUD sempre visível'],
+        ['A', 'Fixar ou soltar a Atividade ao lado'], ['B', 'Abrir as notificações'], ['H', 'Mini-HUD sempre visível'],
         ['M', 'Mutar ou ligar o som do jogo da conta'], ['?', 'Esta lista'], ['Esc', 'Fechar menus e janelas'],
     ];
     function showShortcuts() {
