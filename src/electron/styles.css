@@ -371,7 +371,7 @@ button.btn:disabled { opacity: 0.45; cursor: not-allowed; }
    grafite, OLED, índigo etc. sem hex fixo. Texto branco fica acima de 4,5:1 em todas. */
 button.btn.primary, button.btn.btn-primary { background: var(--accent); border-color: var(--accent-hi); color: var(--on-accent); }
 button.btn.primary:hover:not(:disabled), button.btn.btn-primary:hover:not(:disabled) { background: var(--accent-deep); }
-button.btn.teal { background: color-mix(in srgb, var(--teal) 52%, var(--bg)); border-color: var(--teal); color: var(--on-accent); }
+button.btn.teal { background: color-mix(in srgb, var(--teal) 48%, var(--bg)); border-color: var(--teal); color: var(--on-accent); }
 button.btn.teal:hover:not(:disabled) { background: color-mix(in srgb, var(--teal) 40%, var(--bg)); }
 button.btn.purple { background: color-mix(in srgb, var(--purple) 55%, var(--bg)); border-color: var(--purple); color: var(--on-accent); }
 button.btn.purple:hover:not(:disabled) { background: color-mix(in srgb, var(--purple) 42%, var(--bg)); }
@@ -1116,7 +1116,7 @@ select:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
   font-size: var(--fs-xs);
   font-weight: 600;
   cursor: pointer;
-  opacity: 0.65;
+  opacity: 0.8;
   text-decoration: line-through;
 }
 .filter-pill.active {
@@ -3562,7 +3562,7 @@ body.mh-compact .mh-status-pill { grid-column: 3 / 5; }
   padding: 4px 7px;
   font-size: var(--fs-sm);
 }
-.col-focus-row.is-dim { opacity: 0.65; }
+.col-focus-row.is-dim { opacity: 0.8; }
 .tc-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -4254,7 +4254,7 @@ body.dragging-card :is(.tab-panel, .dock-extra-cards) > .card:not(.card-dragging
   padding: 3px 9px; border-radius: var(--r-pill); background: var(--tile); color: var(--muted);
   border: 1px solid var(--border);
 }
-.adv-chip span { opacity: .7; margin-left: 2px; }
+.adv-chip span { opacity: .85; margin-left: 2px; }
 .adv-chip:hover { border-color: var(--border-hover); color: var(--text); }
 .adv-chip.active { background: color-mix(in srgb, var(--accent) 20%, var(--tile)); color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
 .adv-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 5px; max-height: 420px; overflow-y: auto; }
