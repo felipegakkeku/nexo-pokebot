@@ -71,6 +71,13 @@ test('prefs de interface: tema inválido volta ao padrão e a escrita persiste',
         assert.equal(writeUiPrefs(file, { ecoOnTray: 'sim' }).ecoOnTray, false);
         assert.equal(writeUiPrefs(file, { ecoOnTray: true }).theme, 'cobre');
         assert.equal(writeUiPrefs(file, { gameFps: 30 }).ecoOnTray, true);
+        // Fechar com conta farmando: pergunta por padrão, só aceita escolhas conhecidas e dá para desfazer
+        assert.equal(readUiPrefs(file).closeAction, 'ask');
+        assert.equal(writeUiPrefs(file, { closeAction: 'explodir' }).closeAction, 'ask');
+        assert.equal(writeUiPrefs(file, { closeAction: 'tray' }).ecoOnTray, true);
+        assert.equal(writeUiPrefs(file, { theme: 'oled' }).closeAction, 'tray');
+        assert.equal(readUiPrefs(file).closeAction, 'tray');
+        assert.equal(writeUiPrefs(file, { closeAction: 'ask' }).closeAction, 'ask');
         assert.equal(themeBackground('oled'), '#000000');
     } finally {
         rmSync(dir, { recursive: true, force: true });
