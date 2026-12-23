@@ -88,3 +88,14 @@ test('o Hub consulta o proxy do Windows antes das contas e a cada queda', () => 
     assert.match(main, /Promise\.race\(\[syncSystemProxy\(\)[\s\S]{0,200}startAccountServer\(acc\)/);
     assert.match(main, /onConnectionLost: \(\) => \{ void syncSystemProxy\(\); \}/);
 });
+
+test('todo motivo de falha tem tradução para o inglês', () => {
+    const i18n = readFileSync(new URL('../src/electron/i18n.js', import.meta.url), 'utf8');
+    const literal = (text) => text.replace(/[()]/g, '\\$&');
+    for (const code of ['CERT_X', 'ENOTFOUND', 'ETIMEDOUT', 'ECONNREFUSED', 'ECONNRESET', 'ENETUNREACH']) {
+        const reason = describeFailure({ code });
+        assert.notEqual(reason, code);
+        assert.ok(i18n.includes(`[/^Erro de conexão com o jogo: ${literal(reason)}$/`), reason);
+        assert.ok(i18n.includes(`[/^${literal(reason)}$/`), reason);
+    }
+});

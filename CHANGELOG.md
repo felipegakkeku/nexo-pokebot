@@ -4,7 +4,15 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+- Modo Eco: corrigida uma causa do erro de WebSocket, em PC com antivírus que inspeciona a conexão ou rede com proxy. O Eco agora segue os certificados e o proxy do Windows, e o erro diz o motivo.
 - Primeiro login mais simples, com um único botão "Entrar".
+- Botões rápidos (Repor, Passe, Prey, Lives, Sniper e Centro) mostram o motivo quando a ação é recusada.
+- Avisos aparecem por cima das Configurações e do guia inicial.
+- Reconexão mais calma quando o servidor aceita e derruba em seguida.
+- Sniper não faz compra nova enquanto a contagem anterior não estiver salva no disco.
+- O app abre mesmo quando o Windows reserva a porta que ele usa.
+- Os arquivos .bat de recuperação pedem ao app para salvar e fechar antes de encerrar.
+- Mais de 200 textos traduzidos para o inglês, e "gold" com o mesmo nome em todas as telas.
 
 ## 1.0.56
 
