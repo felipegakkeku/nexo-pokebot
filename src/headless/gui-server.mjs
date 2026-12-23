@@ -1658,7 +1658,7 @@ export function parseImportedSessionInput(input) {
     }
 
     if (!obj || typeof obj.token !== 'string' || !obj.token.trim()) {
-        throw new Error('Cole o JSON da sessão (botão "Copiar Sessão Headless" ou localStorage.sessao) contendo nick e token.');
+        throw new Error('Cole o JSON da sessão (botão "Copiar Sessão") contendo nick e token.');
     }
 
     const token = obj.token.trim();
@@ -2191,7 +2191,7 @@ export async function openInteractiveLogin(provider, options = {}) {
 
     const exe = options.executablePath || findChromiumExecutable();
     if (!exe || !existsSync(exe)) {
-        throw new Error('Chrome/Edge nao encontrado para abrir a janela de login.');
+        throw new Error('Não achei o Chrome nem o Edge para abrir o login.');
     }
 
     const cwd = options.cwd || process.cwd();
@@ -2437,7 +2437,7 @@ export async function createCdpBrowserBridge(options = {}) {
         await new Promise((r) => setTimeout(r, 250));
     }
     if (!active) {
-        throw new Error('Navegador do jogo nao encontrado para acoplar (o bot nao o abriu neste processo e nao ha depuracao ativa no perfil).');
+        throw new Error('Não achei a janela do jogo aberta por este app');
     }
 
     const { cdp } = active;
@@ -2508,7 +2508,7 @@ export async function createCdpBrowserBridge(options = {}) {
 
         targetId ||= chosen?.targetId;
         if (!targetId) {
-            throw new Error('Aba do PokeIdle nao encontrada na tela vinculada.');
+            throw new Error('Não achei a aba do PokeIdle na janela do jogo.');
         }
 
         await cdp.send('Target.setDiscoverTargets', { discover: true }).catch(() => {});
@@ -5965,17 +5965,17 @@ export function createHeadlessController(options = {}) {
                         : 'estoque abaixo da meta de reposição';
                     pushLog('shop', `Poções · Reposição de ${describeShopBuy(a)} x${a.qty} solicitada · ${reason}.`);
                 } else {
-                    pushLog('shop', `Restock enviado: ${describeShopBuy(a)} x${a.qty}`);
+                    pushLog('shop', `Reposição enviada: ${describeShopBuy(a)} x${a.qty}`);
                 }
             } else if (a?.t === 'item.use' && tracker.postRevivePotionDecision?.id === a.itemId) {
                 pushLog('info', `Poções · Uso de ${POTION_NAMES[a.itemId]} solicitado após Revive · HP abaixo de 40% e ${tracker.postRevivePotionDecision.reason}.`);
             } else if (a?.t === 'passe.resgatar') {
-                pushLog('reward', 'Resgate automatico do Passe Diario enviado.');
+                pushLog('reward', 'Passe Diário: resgate automático pedido.');
             } else if (a?.t === 'chocadeira.colocar') {
                 const eggLabel = ({ shiny: 'Ovo Shiny', p4: 'Mystery Egg P4', p3: 'Mystery Egg P3', p2: 'Mystery Egg P2' })[a.ovo] || a.ovo;
                 pushLog('reward', `Chocadeira: colocando ${eggLabel} no slot ${Number(a.slot) + 1}.`);
             } else if (a?.t === 'mistico.bola') {
-                pushLog('catch', `Arena Mistica: lancando bola #${a.ballId}`);
+                pushLog('catch', `Arena Mística: jogando a bola #${a.ballId}`);
             } else if (a?.t === 'prey.escolher') {
                 const pkName = catalog.pokemonNames?.[a.pk] || `especie #${a.pk}`;
                 const reason = tracker.lastPreyDecision?.pk === a.pk && tracker.lastPreyDecision?.cartela === a.cartela
@@ -5985,7 +5985,7 @@ export function createHeadlessController(options = {}) {
             } else if (a?.t === 'torre.entrar') {
                 pushLog('ok', `Torre Eterna: entrando rumo ao Andar ${a.alvo}...`);
             } else if (a?.t === 'torre.sair') {
-                pushLog('warn', 'Torre Eterna: solicitando saida da subida.');
+                pushLog('warn', 'Torre Eterna: pedindo para sair da subida.');
             } else if (a?.t === 'outland.tier') {
                 const info = outlandTier(a.tier);
                 pushLog('ok', `Outland: subindo para ${info ? `${info.rotulo} (${info.mult}x)` : `tier ${a.tier}`}.`);
@@ -6653,7 +6653,7 @@ export function createHeadlessController(options = {}) {
                 const spId = e.speciesId ?? e.pokeId ?? null;
                 const spName = e.nome || (spId != null ? catalog.pokemonNames?.[spId] : '') || (spId != null ? `#${spId}` : 'Especie');
                 const degrau = e.degrau ?? e.abates ?? e.marco ?? '';
-                pushLog('reward', `Bestiario: ${spName} atingiu degrau${degrau ? ` ${degrau}` : ''}!`);
+                pushLog('reward', `Bestiário: ${spName} chegou ao marco${degrau ? ` ${degrau}` : ''}!`);
             } else if (kind === 'torreEntrou') {
                 if (!e.retomada) {
                     towerSession = { active: true, startedAt: ts, bossesDefeated: 0, drops: [], lastSummary: towerSession.lastSummary };
@@ -6740,7 +6740,7 @@ export function createHeadlessController(options = {}) {
                     lastCampoHealAt = ts;
                     if (sendFrame({ t: 'cliente.economia', ativo: false })) {
                         economyActive = false;
-                        pushLog('warn', 'Feed de campo ausente em combate: reativando o feed leve para não perder caídos.');
+                        pushLog('warn', 'O jogo parou de mostrar os Pokémon caídos no combate. Pedindo de novo para não perder capturas.');
                     }
                 }
                 if (battleKillsWithoutCampo >= 3) {
@@ -6761,7 +6761,7 @@ export function createHeadlessController(options = {}) {
         try {
             return handleParsedMessage(m);
         } catch (err) {
-            pushLog('warn', `Frame ignorado por erro ao processar: ${err?.message || 'erro desconhecido'}`);
+            pushLog('warn', `Mensagem do jogo ignorada por erro de leitura: ${err?.message || 'erro desconhecido'}`);
         }
     };
 
@@ -6796,7 +6796,7 @@ export function createHeadlessController(options = {}) {
             const spId = m.speciesId ?? m.pokeId ?? null;
             const spName = m.nome || (spId != null ? catalog.pokemonNames?.[spId] : '') || (spId != null ? `#${spId}` : 'Especie');
             const degrau = m.degrau ?? m.abates ?? m.marco ?? '';
-            pushLog('reward', `Bestiario: ${spName} atingiu degrau${degrau ? ` ${degrau}` : ''}!`);
+            pushLog('reward', `Bestiário: ${spName} chegou ao marco${degrau ? ` ${degrau}` : ''}!`);
             return;
         }
 
@@ -6882,7 +6882,7 @@ export function createHeadlessController(options = {}) {
                 content,
                 receivedAt: lastMsgAt,
             };
-            pushLog('reward', `Exportacao CSV pronta: ${filename} (${content.length} bytes).`);
+            pushLog('reward', `Arquivo CSV pronto: ${filename}.`);
             return;
         }
 
@@ -7098,9 +7098,9 @@ export function createHeadlessController(options = {}) {
                         provedor: session.provedor,
                         dispositivo: session.dispositivo,
                     });
-                    pushLog('info', 'Token de sessao renovado e salvo no cache.');
+                    pushLog('info', 'Sessão renovada e salva.');
                 } catch (err) {
-                    pushLog('warn', `Aviso ao salvar cache de sessao: ${err?.message || err}`);
+                    pushLog('warn', `Não foi possível salvar a sessão neste PC: ${err?.message || err}`);
                 }
             }
             return;
@@ -7140,7 +7140,7 @@ export function createHeadlessController(options = {}) {
                 ? new Set(state.automation.pokemonTravado.map(String))
                 : null;
             if (accountTermsVersion !== undefined && accountTermsVersion !== TERMOS_VERSAO_ATUAL) {
-                pushLog('warn', 'Termos de Uso pendentes: abra a conta no navegador do jogo para ler e aceitar a nova versao.');
+                pushLog('warn', 'Termos de Uso pendentes: abra a conta no navegador do jogo para ler e aceitar a nova versão.');
             }
             towerLigada = Boolean(m.torre?.ligada || state?.torre || towerLigada);
             if (m.diaSazonal || state?.diaSazonal) {
@@ -7568,14 +7568,14 @@ export function createHeadlessController(options = {}) {
         const liveProfileDir = getLiveProfileDir();
         const exe = resolveIsolatedExeForDir(liveProfileDir);
         if (!exe || (!options.browserLauncher && !existsSync(exe))) {
-            throw new Error('Chrome/Edge nao encontrado para abrir a janela de login.');
+            throw new Error('Não achei o Chrome nem o Edge para abrir o login.');
         }
         if (!interactive && existsSync(liveProfileDir)) {
             const existing = await readCookiesFromLocalProfile(liveProfileDir, signal, exe).catch(() => null);
             const existingTok = provider === 'twitch' ? existing?.twitchToken : existing?.kickToken;
             if (existingTok && existingTok !== previousToken) return existing;
         }
-        pushLog('info', `Abrindo ${provider} no navegador limpo (sem depuração). Faça login e feche a janela ao concluir.`);
+        pushLog('info', `Abrindo ${provider} em uma janela limpa do navegador. Faça login e feche a janela ao concluir.`);
         const launchRes = await browserLauncher(exe, liveProfileDir, [LOGIN_URLS[provider]], null, {
             enableRemoteDebugging: false,
             waitForExit: true,
@@ -7643,7 +7643,7 @@ export function createHeadlessController(options = {}) {
             ? (targetExistingProfile.exe || desktopBrowser || findChromiumExecutable())
             : resolveIsolatedExeForDir(profileDir);
         if (!exe || (!options.browserLauncher && !existsSync(exe))) {
-            throw new Error('Chrome/Edge nao encontrado para abrir a janela de login.');
+            throw new Error('Não achei o Chrome nem o Edge para abrir o login.');
         }
         const levelDbDir = targetExistingProfile
             ? targetExistingProfile.levelDb
@@ -7750,7 +7750,7 @@ export function createHeadlessController(options = {}) {
                         openConnection();
                     }
                 } else if (!activeExistingProfile) {
-                    pushLog('warn', `Login (${clean}) finalizado sem capturar credenciais.`);
+                    pushLog('warn', `Login (${clean}) terminou sem conectar a conta. Tente de novo.`);
                 }
             })
             .catch((err) => {
@@ -7821,7 +7821,7 @@ export function createHeadlessController(options = {}) {
             loadSession(Boolean(activeExistingProfile) && session?.source !== 'import');
         } catch (err) {
             status = 'error';
-            lastError = err?.message || 'Sessao nao encontrada';
+            lastError = err?.message || 'Nenhuma sessão encontrada. Entre no PokeIdle por esta conta.';
             pushLog('error', lastError);
             if (autoLoginOnMissingSession && !autoLoginTriggered && !loginInProgress) {
                 autoLoginTriggered = true;
@@ -7866,7 +7866,7 @@ export function createHeadlessController(options = {}) {
                 }, pingIntervalMs);
                 watchdogTimer = setInterval(() => {
                     if (nowFn() - (lastSimAt || lastMsgAt) > watchdogTimeoutMs) {
-                        pushLog('warn', 'Watchdog do simulador sem resposta (>35s). Reiniciando socket...');
+                        pushLog('warn', 'O jogo ficou mais de 35s sem responder. Refazendo a conexão...');
                         try {
                             socket.close(4000, 'watchdog timeout');
                         } catch {
@@ -7887,7 +7887,7 @@ export function createHeadlessController(options = {}) {
                 if (ws !== socket || disposed) return;
                 const msg = err?.message || err?.error?.message || 'falha no WebSocket';
                 lastError = msg;
-                pushLog('error', `WebSocket: ${msg}`);
+                pushLog('error', `Erro de conexão com o jogo: ${msg}`);
             },
             onClose: (event) => {
                 if (ws !== socket) return;
@@ -7976,7 +7976,7 @@ export function createHeadlessController(options = {}) {
         lastError = null;
         if (!stats.startedAt) stats.startedAt = nowFn();
         runSilentCookieRecoveryIfNeeded();
-        pushLog('info', 'Acoplando bot a tela vinculada do PokeIdle (Auto-Catch, Restock, Passe e Prey ativos)...');
+        pushLog('info', 'Ligando o bot à janela do jogo...');
 
         const ctrl = new AbortController();
         bridgeAbortCtrl = ctrl;
@@ -8015,7 +8015,7 @@ export function createHeadlessController(options = {}) {
                 closeBridgeQuietly();
                 if (status === 'bridge' || status === 'connecting') {
                     status = 'paused';
-                    pushLog('info', 'Janela do jogo fechada. Clique em Iniciar para retomar o farm em segundo plano.');
+                    pushLog('info', 'Janela do jogo fechada. Clique em Iniciar para farmar no Modo Eco.');
                 }
             },
         }))
@@ -8043,7 +8043,7 @@ export function createHeadlessController(options = {}) {
                 if (disposed || ctrl.signal.aborted || connectionMode !== 'browser-bridge') return;
                 status = 'paused';
                 lastError = err?.message || 'Falha ao acoplar no navegador';
-                pushLog('warn', `Nao foi possivel acoplar via CDP (${lastError}); farm headless pausado.`);
+                pushLog('warn', `Não foi possível ligar o bot à janela do jogo (${lastError}). Farm pausado.`);
             });
 
         return true;
@@ -8064,7 +8064,7 @@ export function createHeadlessController(options = {}) {
                 await browserLauncher(activeExistingProfile.exe || desktopBrowser || exe, null, [LOGIN_URLS.pokeidle], activeExistingProfile, {
                     enableRemoteDebugging: false,
                 });
-                pushLog('info', 'Jogo aberto no seu perfil. Feche a aba e clique em Iniciar para voltar ao farm em segundo plano.');
+                pushLog('info', 'Jogo aberto no seu perfil. Feche a aba e clique em Iniciar para farmar no Modo Eco.');
                 return true;
             }
             if (linked) {
@@ -8190,7 +8190,7 @@ export function createHeadlessController(options = {}) {
                     notifiedAvailableKey: available ? availKey : '',
                 };
                 if (shouldNotify) {
-                    pushLog('reward', 'Voto diario disponivel no IdleHub.io! Clique em Votar para ganhar diamantes.');
+                    pushLog('reward', 'Voto diário disponível no IdleHub.io! Clique em Votar para ganhar diamantes.');
                 }
                 return voteState;
             } catch (err) {
@@ -8229,13 +8229,13 @@ export function createHeadlessController(options = {}) {
         const targetUrl = voteState.url;
         if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) {
             pushLog('warn', voteState.ativo === false && voteState.checkedAt
-                ? 'Vote & Ganhe ainda nao esta ativo no servidor.'
-                : 'Link de voto do IdleHub.io ainda nao disponivel. Conecte a conta primeiro.');
+                ? 'O Vote & Ganhe ainda não está ativo no jogo.'
+                : 'O link de voto do IdleHub.io aparece depois que a conta conecta.');
             return false;
         }
         const opened = await openExternalUrl(targetUrl, { forLives: false });
         if (opened) {
-            pushLog('info', `Pagina de voto (IdleHub.io) aberta no perfil configurado (${voteState.identificador || session?.nick || 'conta'}).`);
+            pushLog('info', `Página de voto (IdleHub.io) aberta no navegador da conta (${voteState.identificador || session?.nick || 'conta'}).`);
             if (voteRecheckTimer) clearTimeout(voteRecheckTimer);
             voteRecheckTimer = setTimeout(() => {
                 voteRecheckTimer = null;
@@ -8507,7 +8507,7 @@ export function createHeadlessController(options = {}) {
         }
         config = normalizeConfigPatch(config, { targetHuntSlug: cleanSlug });
         persistConfig(configPath, config);
-        pushLog('info', `Hunt padrao atualizada para: ${huntLabel}`);
+        pushLog('info', `Hunt escolhida para esta conta: ${huntLabel}`);
         return true;
     };
 
@@ -8706,12 +8706,12 @@ export function createHeadlessController(options = {}) {
             }
         }
         if (config.economyPingOnly && !prevPingOnly) {
-            pushLog('warn', 'Aviso de limitação: Modo Somente Ping pausa captura, Shiny, restock, passe, prey e /hunt.');
+            pushLog('warn', 'Modo Somente Ping ligado: captura, reposição, Passe, Prey e troca de hunt ficam pausados.');
         } else if (config.economyMode === 'on' && prevEcoMode !== 'on' && !config.economyPingOnly) {
-            pushLog('warn', 'Aviso de limitação: Economia do servidor corta o feed de campo e o bot passa a achar os caídos pelos eventos de batalha.');
+            pushLog('warn', 'Economia do servidor ligada: a captura pode perder alguns Pokémon caídos.');
         }
         if (config.caidosEnabled === false && prevCaidosEnabled !== false) {
-            pushLog('warn', 'Aviso de limitação: Captura automática desligada (o bot não vai jogar Pokébolas em caídos nem em Shinies).');
+            pushLog('warn', 'Captura automática desligada: o bot não joga Pokébolas, nem em Shiny.');
         }
         if (config.liveEnabled !== prevLiveEnabled) {
             if (config.liveEnabled) {
@@ -8750,7 +8750,7 @@ export function createHeadlessController(options = {}) {
         }
         if (name === 'restock') {
             if (!state || !isOnline) {
-                pushLog('warn', 'Restock manual requer o farm conectado ou acoplado.');
+                pushLog('warn', 'Para repor itens, a conta precisa estar conectada.');
                 return false;
             }
             tracker.lastRestockAt = 0;
@@ -8763,27 +8763,27 @@ export function createHeadlessController(options = {}) {
                     const reserveFmt = formatIntBR(report.reserveGold);
                     pushLog(
                         'warn',
-                        `Restock manual sem gold disponível (${goldFmt} / reserva ${reserveFmt}). Reduza "Reserva mínima gold" em Automação.`
+                        `Sem gold para repor itens (${goldFmt} / reserva ${reserveFmt}). Reduza "Reserva mínima gold" em Automação.`
                     );
                 } else if ([...inventoryRequests.values()].some((request) => request.type === 'shop.buy')) {
-                    pushLog('info', 'Restock manual: aguardando confirmação das compras enviadas.');
+                    pushLog('info', 'Reposição: esperando o jogo confirmar as compras.');
                 } else {
-                    pushLog('info', 'Restock manual: estoque ja atingiu o alvo configurado.');
+                    pushLog('info', 'Reposição: o estoque já está no alvo.');
                 }
             }
             return true;
         }
         if (name === 'pass') {
             if (sendFrame({ t: 'passe.resgatar' })) {
-                pushLog('reward', 'Resgate manual do Passe Diario enviado.');
+                pushLog('reward', 'Passe Diário: resgate pedido.');
                 return true;
             }
-            pushLog('warn', 'Resgate do Passe requer o farm headless conectado.');
+            pushLog('warn', 'Para resgatar o Passe, a conta precisa estar conectada.');
             return false;
         }
         if (name === 'prey') {
             if (!state || !isOnline) {
-                pushLog('warn', 'Prey manual requer o farm headless conectado.');
+                pushLog('warn', 'Para usar a Prey, a conta precisa estar conectada.');
                 return false;
             }
             tracker.lastPreyActionAt = 0;
@@ -8795,7 +8795,7 @@ export function createHeadlessController(options = {}) {
                 pushLog('info', 'Comando de cura no Centro enviado.');
                 return true;
             }
-            pushLog('warn', 'Cura no Centro requer o farm headless conectado.');
+            pushLog('warn', 'Para curar no Centro, a conta precisa estar conectada.');
             return false;
         }
         if (name === 'go-center') {
@@ -8826,10 +8826,10 @@ export function createHeadlessController(options = {}) {
                     throw new Error(`Nenhuma sessão válida no perfil ${activeExistingProfile.name}. Entre no Pokeidle nesse perfil e tente novamente.`);
                 }
                 loadSession(true);
-                pushLog('ok', `Sessao recarregada: ${session.nick} (${session.source}).`);
+                pushLog('ok', `Sessão recarregada: ${session.nick}.`);
                 return true;
             } catch (err) {
-                lastError = err?.message || 'Erro ao recarregar sessao';
+                lastError = err?.message || 'Não foi possível recarregar a sessão.';
                 pushLog('error', lastError);
                 return false;
             }
@@ -8992,7 +8992,7 @@ export function createHeadlessController(options = {}) {
                 return false;
             }
             if (sendPokemonDisposition({ t: 'sacrificio.sacrificar', pokemonIds }, state)) {
-                pushLog('info', `Sacrifício enviado com ${pokemonIds.length} Pokémon(s) do Depot.`);
+                pushLog('info', `Sacrifício enviado com ${pokemonIds.length} Pokémon do Depósito.`);
                 return true;
             }
             return false;
@@ -9025,12 +9025,12 @@ export function createHeadlessController(options = {}) {
                 const uniqueIds = [...new Set(safeIds)];
                 const batchSize = Math.min(50, Math.floor(uniqueIds.length / 5) * 5);
                 if (batchSize < 5) {
-                    pushLog('warn', 'Oferenda exige múltiplos exatos de 5 Pokémons não protegidos.');
+                    pushLog('warn', 'A Oferenda usa grupos de 5 Pokémon sem proteção. Faltam Pokémon na seleção.');
                     return false;
                 }
                 const chosenIds = uniqueIds.slice(0, batchSize);
                 if (sendPokemonDisposition({ t: 'oferenda.girar', pokemonIds: chosenIds }, state)) {
-                    pushLog('info', `Oferenda enviada com ${chosenIds.length} Pokémon(s).`);
+                    pushLog('info', `Oferenda enviada com ${chosenIds.length} Pokémon.`);
                     return true;
                 }
                 return false;
@@ -9042,7 +9042,7 @@ export function createHeadlessController(options = {}) {
             const batches = selectOferendaBatches(depotPokes, protectedSet, { monoTypeOnly: payload?.monoTypeOnly !== false })
                 .filter((b) => Array.isArray(b.pokemonIds) && b.pokemonIds.length === 5 && b.pokemonIds.every((id) => isSafeForOferenda(pkById.get(String(id)))));
             if (batches.length === 0) {
-                pushLog('warn', 'Oferenda: nenhum lote de 5 Pokémons elegíveis no Depot.');
+                pushLog('warn', 'Oferenda: não há 5 Pokémon do Depósito que atendam às regras.');
                 return false;
             }
             const toSend = payload?.allBatches ? batches.slice(0, 10) : [batches[0]];
@@ -9051,7 +9051,7 @@ export function createHeadlessController(options = {}) {
                 if (sendPokemonDisposition({ t: 'oferenda.girar', pokemonIds: batch.pokemonIds }, state)) sentCount += 1;
             }
             if (sentCount > 0) {
-                pushLog('info', `Oferenda enviada: ${sentCount} lote(s) de 5 (${sentCount * 5} Pokémons).`);
+                pushLog('info', `Oferenda enviada: ${sentCount * 5} Pokémon em grupos de 5.`);
                 return true;
             }
             return false;
@@ -9110,7 +9110,7 @@ export function createHeadlessController(options = {}) {
         }
         if (name === 'tower-enter') {
             if (state?.torre) {
-                pushLog('warn', 'Voce ja esta dentro da Torre Eterna.');
+                pushLog('warn', 'Você já está dentro da Torre Eterna.');
                 return false;
             }
             if (towerInfo && !towerInfo.ligada) {
@@ -9118,7 +9118,7 @@ export function createHeadlessController(options = {}) {
                 return false;
             }
             if (towerInfo?.usadaHoje && !towerInfo?.ativa) {
-                pushLog('warn', 'Entrada diaria da Torre Eterna ja utilizada hoje (renova as 18h BRT).');
+                pushLog('warn', 'A entrada de hoje na Torre Eterna já foi usada. Renova às 18h.');
                 return false;
             }
             const tokensAvail = Math.max(0, Math.floor(Number(state?.items?.[TORRE_TOKEN_ID] ?? towerInfo?.tokens ?? 0)));
@@ -9126,7 +9126,7 @@ export function createHeadlessController(options = {}) {
                 ? suggestSafeTowerTarget(state, tokensAvail)
                 : Number(payload.alvo);
             if (!alvoTorreValido(alvo)) {
-                pushLog('warn', 'Alvo da Torre invalido.');
+                pushLog('warn', 'Andar da Torre inválido.');
                 return false;
             }
             const custo = custoDaTorre(alvo);
@@ -9146,7 +9146,7 @@ export function createHeadlessController(options = {}) {
             if (getCombatLockMs(state) === 0 && !hasFieldCatchPriority(state)) {
                 tracker.lastTowerCenterAt = nowMs;
                 if (sendFrame({ t: 'centro.ir' })) {
-                    pushLog('info', `Torre Eterna: indo ao Centro Pokemon para entrar no Andar ${alvo}...`);
+                    pushLog('info', `Torre Eterna: indo ao Centro Pokémon para entrar no Andar ${alvo}...`);
                     return true;
                 }
             }
@@ -9266,7 +9266,7 @@ export function createHeadlessController(options = {}) {
             const plan = computeTeamBuilderPlan(state);
             const form = plan?.suggestedFormation;
             if (!form || !Array.isArray(form.pokemonIds) || form.pokemonIds.length === 0) {
-                pushLog('warn', 'Montar Time PvP: nenhum Pokemon pronto para salvar formacao.');
+                pushLog('warn', 'Montar Time PvP: nenhum Pokémon pronto para montar o time.');
                 return false;
             }
             if (savePvpTeam({ t: 'pvp.time.salvar', pokemonIds: form.pokemonIds, casas: form.casas || {} })) {
@@ -9280,7 +9280,7 @@ export function createHeadlessController(options = {}) {
         }
         if (name === 'incubator-run') {
             if (!isOnline || !state) {
-                pushLog('warn', 'Chocadeira requer o farm conectado ou acoplado.');
+                pushLog('warn', 'Para usar a Chocadeira, a conta precisa estar conectada.');
                 return false;
             }
             const inc = computeIncubatorStatus(state, getSyncedNowMs());
@@ -9292,7 +9292,7 @@ export function createHeadlessController(options = {}) {
             const bestEgg = (config.incubatorFirst && INCUBATOR_EGGS.find((e) => e.id === config.incubatorFirst && Number(inc.eggsInBag?.[e.id] || 0) > 0))
                 || INCUBATOR_EGGS.find((e) => Number(inc.eggsInBag?.[e.id] || 0) > 0);
             if (!bestEgg) {
-                pushLog('warn', 'Chocadeira: nenhum ovo disponivel na mochila.');
+                pushLog('warn', 'Chocadeira: nenhum ovo na mochila.');
                 return false;
             }
             if (sendFrame({ t: 'chocadeira.colocar', slot: freeSlot.slot, ovo: bestEgg.id })) {
@@ -9314,11 +9314,11 @@ export function createHeadlessController(options = {}) {
             if (!isOnline || !state) return false;
             const best = selectBestRaidTeam(state.pokemons || [], advisorSpecies?.byId, 5, config.raidPinnedIds);
             if (!best.pokemonIds.length) {
-                pushLog('warn', 'Raid: nenhum Pokemon disponivel para escalar.');
+                pushLog('warn', 'Raid: nenhum Pokémon disponível para escalar.');
                 return false;
             }
             if (sendFrame({ t: 'raid.equipe', pokemonIds: best.pokemonIds })) {
-                pushLog('ok', `Raid: time automatico escalado (${best.pokemonIds.length} Pokemons).`);
+                pushLog('ok', `Raid: time automático escalado (${best.pokemonIds.length} Pokémon).`);
                 return true;
             }
             return false;
@@ -10083,8 +10083,8 @@ export function createHeadlessController(options = {}) {
             probAlerts.push({
                 id: 'lure-pity',
                 level: 'good',
-                title: 'Garantia Shiny Boost quase pronta',
-                detail: '+50 Beast Balls ao fechar esta hora sem Shiny',
+                title: 'Garantia do Shiny Boost quase pronta',
+                detail: 'Se esta hora fechar sem Shiny, você ganha 50 Beast Balls.',
             });
         }
         const lureRisk = evaluateLureFractionRisk(pityRaw, serverNowSnap);
@@ -10092,7 +10092,7 @@ export function createHeadlessController(options = {}) {
             probAlerts.push({
                 id: 'lure-fraction-risk',
                 level: 'warn',
-                title: 'Risco de perda de fração do Shiny Boost',
+                title: 'Você pode perder parte do Shiny Boost',
                 detail: lureRisk.message,
             });
         }
@@ -10100,24 +10100,24 @@ export function createHeadlessController(options = {}) {
             probAlerts.push({
                 id: 'egg-step',
                 level: 'info',
-                title: 'Próximo degrau de Ovo Shiny perto',
-                detail: `Faltam ${nextEggInfo.deltaLevel} níveis para aumentar o drop de fragmentos`,
+                title: 'Ovo Shiny: próximo nível de chance perto',
+                detail: `Faltam ${nextEggInfo.deltaLevel} níveis de hunt para cair mais fragmentos.`,
             });
         }
         if (safariTickets >= 6) {
             probAlerts.push({
                 id: 'safari-6x',
                 level: 'good',
-                title: 'Combo 6x Safari disponível',
-                detail: 'Usar múltiplos de 6 tickets rende +30m bônus e 3,04x Shiny',
+                title: 'Safari: você tem 6 tickets ou mais',
+                detail: 'Usar 6 tickets de uma vez dá 30 min de bônus e 3,04x de Shiny.',
             });
         }
         if (tipoDia && activeHasBuff) {
             probAlerts.push({
                 id: 'seasonal-match',
                 level: 'good',
-                title: 'Dia Sazonal ativo no seu Pokémon',
-                detail: '2x dano e 1/4 de dano recebido nas hunts do Mapa',
+                title: 'O dia favorece o seu Pokémon',
+                detail: 'Ele causa 2x de dano e recebe 1/4 nas hunts do Mapa.',
             });
         }
         const bossTurnMs = bossRotation ? (Number(bossRotation.nextAt || 0) - serverNowSnap) : 0;
@@ -10126,8 +10126,8 @@ export function createHeadlessController(options = {}) {
             probAlerts.push({
                 id: 'boss-rotation',
                 level: 'info',
-                title: 'Rotação de Boss vira em breve',
-                detail: `Faltam ${minsLeft} min para a virada diária das 18h BRT.`,
+                title: 'Os Bosses do dia trocam em breve',
+                detail: `Faltam ${minsLeft} min para a troca das 18h.`,
             });
         }
         if (gymRec?.cooldownReady && gymRec.recommendedType && (gymState != null || state?.ginasioCooldownAte != null || state?.ginasiosPodio != null || state?.ginasios != null)) {
@@ -10142,7 +10142,7 @@ export function createHeadlessController(options = {}) {
             probAlerts.push({
                 id: 'gym-lost',
                 level: 'warn',
-                title: 'Pódio de Ginásio perdido',
+                title: 'Você saiu do pódio do Ginásio',
                 detail: gymLastLoss.detail,
             });
         }
@@ -10159,17 +10159,17 @@ export function createHeadlessController(options = {}) {
             probAlerts.push({
                 id: 'pvp-decay',
                 level: pvpRankIntel.decayActive ? 'danger' : 'warn',
-                title: pvpRankIntel.decayActive ? 'Decaimento de PR PvP ativo' : 'Decaimento de PR PvP próximo',
+                title: pvpRankIntel.decayActive ? 'Seu PR de PvP está caindo' : 'Seu PR de PvP vai começar a cair',
                 detail: pvpRankIntel.decayActive
-                    ? 'Mais de 24h sem partida ranqueada.'
-                    : `Faltam ${Math.ceil((pvpRankIntel.decayRemainingMs || 0) / 60_000)} min para o decaimento de 24h.`,
+                    ? 'Faz mais de 24h sem partida ranqueada. Jogue uma para parar a queda.'
+                    : `Faltam ${Math.ceil((pvpRankIntel.decayRemainingMs || 0) / 60_000)} min para completar 24h sem partida ranqueada.`,
             });
         }
         if (lootLeverage.active) {
             probAlerts.push({
                 id: 'loot-leverage-25k',
                 level: 'info',
-                title: 'Alavancagem de Loot acima do Nv 25.000',
+                title: 'Hunts acima do Nv 25.000 rendem mais itens',
                 detail: lootLeverage.summary,
             });
         }
@@ -11096,7 +11096,7 @@ function readJsonBody(req) {
             try {
                 resolveBody(JSON.parse(raw));
             } catch {
-                rejectBody(new Error('JSON invalido'));
+                rejectBody(new Error('O pedido enviado ao painel não é válido.'));
             }
         });
         req.on('error', (err) => {
@@ -11269,11 +11269,11 @@ export async function startGuiServer(options = {}) {
             try {
                 body = await readJsonBody(req);
             } catch (err) {
-                sendJson(res, 400, { ok: false, error: err?.message || 'Requisicao invalida' });
+                sendJson(res, 400, { ok: false, error: err?.message || 'Pedido inválido' });
                 return;
             }
             if (!body || typeof body !== 'object' || Array.isArray(body)) {
-                sendJson(res, 400, { ok: false, error: 'Body JSON deve ser um objeto' });
+                sendJson(res, 400, { ok: false, error: 'O pedido enviado ao painel não é válido.' });
                 return;
             }
 
@@ -11365,7 +11365,7 @@ export async function startGuiServer(options = {}) {
             } else if (controller.triggerAction(action, body?.payload || body)) {
                 ok = true;
             } else {
-                sendJson(res, 400, { ok: false, error: `Acao desconhecida: ${action}` });
+                sendJson(res, 400, { ok: false, error: `Ação desconhecida: ${action}` });
                 return;
             }
 
@@ -11373,7 +11373,7 @@ export async function startGuiServer(options = {}) {
             return;
         }
 
-        sendJson(res, 404, { ok: false, error: 'Rota nao encontrada' });
+        sendJson(res, 404, { ok: false, error: 'Endereço não encontrado' });
         } catch (err) {
             if (!res.headersSent && !res.writableEnded) {
                 sendJson(res, 400, { ok: false, error: err?.message || 'Erro ao processar requisicao' });

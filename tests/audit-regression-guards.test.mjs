@@ -340,7 +340,7 @@ test('mobile-sync: normalizePeerUrl rejeita 169.254.169.254 e /celular?code=wron
         assert.equal(ssrfRes.status, 400);
         const ssrfJson = await ssrfRes.json();
         assert.equal(ssrfJson.ok, false);
-        assert.match(ssrfJson.error, /metadados/i);
+        assert.match(ssrfJson.error, /endereço do PC no seu Wi-Fi/i);
 
         for (let i = 0; i < 5; i++) {
             const bad = await fetch(`${base}/celular?code=wrong`);

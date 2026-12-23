@@ -1301,7 +1301,7 @@ export function resolveHeadlessSession(options = {}) {
 
     if (!cachedValid && !dbBest) {
         throw new Error(
-            'Nenhuma sessao valida do Pokeidle encontrada. Abra https://pokeidle.io/app e faca login no navegador, ou informe --nick e --token.'
+            'Nenhuma sessão válida do PokeIdle encontrada. Entre em https://pokeidle.io/app no navegador e tente de novo.'
         );
     }
 

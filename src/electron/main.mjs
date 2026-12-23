@@ -241,7 +241,7 @@ async function runUpdateCheck() {
             return patchUpdateState({
                 status: 'error',
                 checkedAt: Date.now(),
-                error: res.error || 'Falha ao verificar atualizacao.',
+                error: res.error || 'Não foi possível verificar se há versão nova.',
             });
         }
         latestReleaseInfo = res;
@@ -412,28 +412,28 @@ async function runManualUpdateCheck() {
 }
 
 async function runUpdateInstall() {
-    if (updateBusy) return { ok: false, error: 'Atualizacao ja esta em andamento.' };
+    if (updateBusy) return { ok: false, error: 'A atualização já está em andamento.' };
     // Sem Release nova, mas com o main baixado: reinicia aplicando.
     if (!latestReleaseInfo?.hasUpdate && stagedMainReady(ROOT)) {
         // Clique duplo disparava dois scripts de aplicação disputando a mesma cópia
         updateBusy = true;
         let ok = false;
         try { ok = await applyStagedMain(); } finally { if (!ok) updateBusy = false; }
-        return ok ? { ok: true, version: installedVersion } : { ok: false, error: 'Não consegui aplicar as últimas mudanças.' };
+        return ok ? { ok: true, version: installedVersion } : { ok: false, error: 'Não foi possível instalar as últimas mudanças. Tente de novo.' };
     }
     if (!latestReleaseInfo?.hasUpdate || !latestReleaseInfo?.asset?.downloadUrl) {
         await runUpdateCheck();
     }
     if (!latestReleaseInfo?.hasUpdate) {
-        return { ok: false, error: 'Voce ja esta na versao mais recente.' };
+        return { ok: false, error: 'Você já está na versão mais recente.' };
     }
     if (!latestReleaseInfo?.asset?.downloadUrl) {
-        return { ok: false, error: 'A Release nao possui pacote ZIP para Windows.' };
+        return { ok: false, error: 'A versão nova não tem arquivo para Windows.' };
     }
     if (latestReleaseInfo.isGitRepo) {
         return {
             ok: false,
-            error: 'Pasta de desenvolvimento (.git) detectada. Atualize via git pull ou baixe a Release manualmente.',
+            error: 'Esta pasta é a de desenvolvimento e não se atualiza sozinha. Baixe a versão nova pelo GitHub.',
         };
     }
     updateBusy = true;
@@ -1102,7 +1102,7 @@ function refreshTrayMenu(snapsArg = null) {
         const hunt = s?.trainer?.huntName && s.trainer.huntName !== '-' ? ` · ${s.trainer.huntName}` : '';
         const running = s?.status === 'connected' || s?.status === 'bridge';
         const rates = running
-            ? `   ${fmtTrayNum(s?.stats?.xpPerHour)} XP/h · ${Number(s?.stats?.netGoldPerHour || 0) >= 0 ? '+' : ''}${fmtTrayNum(s?.stats?.netGoldPerHour)} ouro/h · ${Number(s?.stats?.shiniesCaptured || 0)} shiny`
+            ? `   ${fmtTrayNum(s?.stats?.xpPerHour)} XP/h · ${Number(s?.stats?.netGoldPerHour || 0) >= 0 ? '+' : ''}${fmtTrayNum(s?.stats?.netGoldPerHour)} gold/h · ${Number(s?.stats?.shiniesCaptured || 0)} shiny`
             : '';
         sigParts.push(`${acc}:${nick}:${st}:${hunt}:${rates}`);
         if (running) {
@@ -1127,14 +1127,14 @@ function refreshTrayMenu(snapsArg = null) {
 
     const updateTrayItem = updateState.hasUpdate
         ? {
-            label: `Atualizar para v${updateState.latestVersion} (nova Release)`,
+            label: `Atualizar para v${updateState.latestVersion}`,
             click: () => {
                 showMainWindow();
                 if (!updateState.isGitRepo) void runUpdateInstall();
             },
         }
         : {
-            label: `Verificar atualizacoes (v${installedVersion})`,
+            label: `Verificar atualizações (v${installedVersion})`,
             click: () => {
                 showMainWindow();
                 void runManualUpdateCheck();
@@ -1166,7 +1166,7 @@ function refreshTrayMenu(snapsArg = null) {
             click: () => setEcoOnTray(!ecoOnTray),
         },
         {
-            label: 'Modo Eco (fechar embutidos -> Headless)',
+            label: 'Passar todas para o Modo Eco',
             click: () => {
                 if (mainWindow && !mainWindow.isDestroyed()) {
                     mainWindow.webContents.send('hub:eco-all-headless');
@@ -1174,7 +1174,7 @@ function refreshTrayMenu(snapsArg = null) {
             },
         },
         {
-            label: 'Iniciar todas logadas (Headless)',
+            label: 'Iniciar contas conectadas no Modo Eco',
             click: () => {
                 for (const acc of ACCOUNT_IDS) {
                     const entry = servers.get(acc);
@@ -1834,9 +1834,9 @@ async function runHiddenTwitchChestClaim(acc, channel) {
 
 async function claimTwitchChestFromHud(acc, rawChannel, { fallbackPopup = true } = {}) {
     const entry = servers.get(acc);
-    if (!entry) return { ok: false, error: `Conta ${acc} nao inicializada.` };
+    if (!entry) return { ok: false, error: `Conta ${acc} ainda não está pronta. Tente de novo em instantes.` };
     const channel = String(rawChannel || '').trim().toLowerCase();
-    if (!/^[a-z0-9_]{1,40}$/.test(channel)) return { ok: false, error: 'Canal invalido.' };
+    if (!/^[a-z0-9_]{1,40}$/.test(channel)) return { ok: false, error: 'Canal inválido.' };
     const { controller } = entry.instance;
     const creds = controller.getLiveCredentials?.() || {};
     if (!creds.twitchToken) {
@@ -1861,15 +1861,15 @@ async function claimTwitchChestFromHud(acc, rawChannel, { fallbackPopup = true }
 
     if (res.ok) return { ok: true, message: `Caixinha +50 resgatada em ${channel}.` };
     if (res.reason === 'no-chest') {
-        return { ok: false, error: `Nenhuma caixinha disponivel em ${channel} agora (ja resgatada ou expirou).` };
+        return { ok: false, error: `Nenhuma caixinha em ${channel} agora: já foi resgatada ou venceu.` };
     }
-    if (!fallbackPopup) return { ok: false, reason: res.reason, error: `Resgate automatico falhou em ${channel} (${res.reason}).` };
+    if (!fallbackPopup) return { ok: false, reason: res.reason, error: `Não foi possível resgatar a caixinha em ${channel}.` };
     // Nao conseguiu sozinho: abre o chat leve visivel como plano B
     await openEmbeddedTwitchChestPopup(acc, channel);
     return {
         ok: false,
         fallback: true,
-        error: `Nao deu para resgatar sozinho em ${channel}; abri o chat leve para voce clicar.`,
+        error: `Não foi possível resgatar sozinho em ${channel}. Abri o chat para você clicar.`,
     };
 }
 
@@ -3410,7 +3410,7 @@ function registerIpcHandlers() {
         const payload = rawPayload && typeof rawPayload === 'object' ? rawPayload : {};
         const acc = Number(account);
         const entry = servers.get(acc);
-        if (!entry) return { ok: false, error: `Conta ${acc} nao inicializada.` };
+        if (!entry) return { ok: false, error: `Conta ${acc} ainda não está pronta. Tente de novo em instantes.` };
         const { controller, port, token: apiToken } = entry.instance;
         const snapshotsAfterAction = () => {
             invalidateAccountSnapCache(acc);
@@ -3545,7 +3545,7 @@ function registerIpcHandlers() {
         } else if (DIRECT_CONTROLLER_ACTIONS.has(act)) {
             ok = Boolean(controller.triggerAction(act, payload));
         } else {
-            return { ok: false, error: `Acao desconhecida: ${act}` };
+            return { ok: false, error: `Ação desconhecida: ${act}` };
         }
 
         const snapshots = snapshotsAfterAction();
@@ -3556,7 +3556,7 @@ function registerIpcHandlers() {
         const { account } = (req && typeof req === 'object') ? req : {};
         const acc = Number(account);
         const entry = servers.get(acc);
-        if (!entry) return { ok: false, error: 'Conta invalida.' };
+        if (!entry) return { ok: false, error: 'Conta inválida.' };
 
         if (entry.attached) {
             const prev = entry.attached;
@@ -3625,7 +3625,7 @@ function registerIpcHandlers() {
         const entry = servers.get(acc);
         if (!entry) return { ok: false };
         if (startHeadless && !entry.instance.controller.getRawSession()) {
-            return { ok: false, error: 'Entre no jogo para salvar a sessão antes de ir para o Headless.' };
+            return { ok: false, error: 'Entre no jogo uma vez antes de passar para o Modo Eco.' };
         }
         if (entry.attached) {
             const { onDetach } = entry.attached;
@@ -3839,7 +3839,7 @@ function registerIpcHandlers() {
     });
 
     ipcHandle('hub:mobile-push-test', async () => {
-        if (!mobilePushNotifier) return { ok: false, error: 'Servidor Celular desligado.' };
+        if (!mobilePushNotifier) return { ok: false, error: 'O acesso pelo celular está desligado.' };
         return mobilePushNotifier.sendTestPush();
     });
 
@@ -3865,7 +3865,7 @@ function registerIpcHandlers() {
             if (!trimmed) {
                 return {
                     ok: false,
-                    error: 'Cole o JSON exportado do celular antes de importar.',
+                    error: 'Cole primeiro o texto copiado no app do celular.',
                     snapshots: shipSnapshots(getAllSnapshots(), undefined, { cache: snapshotDeltaCache }).payload,
                 };
             }
@@ -3874,7 +3874,7 @@ function registerIpcHandlers() {
             } catch {
                 return {
                     ok: false,
-                    error: 'JSON invalido. Verifique o texto colado.',
+                    error: 'O texto colado não é uma cópia válida do celular.',
                     snapshots: shipSnapshots(getAllSnapshots(), undefined, { cache: snapshotDeltaCache }).payload,
                 };
             }

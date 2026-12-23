@@ -704,8 +704,8 @@ export function computeModeWarnings({
             code: 'economy-ping-only',
             severity: 'danger',
             title: 'Modo Somente Ping ativo: automações pausadas',
-            detail: 'Captura automática, Restock, Passe, Prey e /hunt estão pausados neste modo (mantém só a conexão viva e as lives).',
-            fixLabel: 'Restaurar captura + Shiny',
+            detail: 'Captura, reposição, Passe, Prey e troca de hunt estão pausados. Só a conexão e as lives continuam.',
+            fixLabel: 'Religar a captura',
             fixConfig: { economyPingOnly: false, economyMode: 'auto', caidosEnabled: true },
         });
         return warnings;
@@ -731,18 +731,18 @@ export function computeModeWarnings({
         warnings.push({
             code: 'server-economy-no-shiny',
             severity: 'warn',
-            title: 'Economia do servidor ativa: captura pelo fallback de batalha',
-            detail: 'O servidor corta o feed de campo neste modo. O bot tenta capturar pelo fallback de batalha e pode perder caídos se o servidor omitir o slot; cada caído perdido é uma chance de shiny a menos. No Modo Eco padrão (desmarcado), o bot já roda com 0% GPU e mantém 100% da captura.',
-            fixLabel: 'Restaurar captura completa',
+            title: 'Economia do servidor ligada: a captura pode falhar',
+            detail: 'Nesta opção o jogo não envia a lista de Pokémon caídos. O bot tenta achar pelos combates e pode perder alguns, inclusive Shiny. O Modo Eco já economiza memória sem precisar dela.',
+            fixLabel: 'Desligar a economia do servidor',
             fixConfig: { economyMode: 'auto', caidosEnabled: true },
         });
     } else if (isOnline && cfg.caidosEnabled !== false && (campoFeedDegraded || (economyActive && mode !== 'browser-bridge'))) {
         warnings.push({
             code: 'campo-feed-missing',
             severity: 'warn',
-            title: 'Feed de campo indisponível: captura limitada',
-            detail: 'O servidor não está enviando o feed de campo nesta hunt. O bot continua tentando lançar Pokébolas pelo fallback de batalha, mas pode perder caídos.',
-            fixLabel: 'Restaurar feed de campo',
+            title: 'O jogo não está mostrando os Pokémon caídos',
+            detail: 'O bot continua capturando pelo que vê nos combates, mas pode perder alguns nesta hunt.',
+            fixLabel: 'Pedir a lista de novo',
             fixConfig: { economyMode: 'auto', economyPingOnly: false, caidosEnabled: true },
         });
     }
@@ -799,14 +799,14 @@ export function computeModeWarnings({
             code: 'depot-cap-danger',
             severity: 'danger',
             title: `${capLabel} quase lotado (${capCount != null ? `${capCount}/${capMax}` : `${Math.round(capPct)}%`})`,
-            detail: 'Capacidade de Pokémon acima de 95% (2850+). Novas capturas podem ser bloqueadas; venda, sacrifique ou limpe excedentes.',
+            detail: 'Mais de 2.850 Pokémon guardados. Novas capturas podem ser bloqueadas: venda ou sacrifique os que sobram.',
         });
     } else if (capWarn || (capPct != null && capPct >= 90) || (capCount != null && capCount >= 2700)) {
         warnings.push({
             code: 'depot-cap-warn',
             severity: 'warn',
             title: `${capLabel} enchendo (${capCount != null ? `${capCount}/${capMax}` : `${Math.round(capPct)}%`})`,
-            detail: 'Capacidade de Pokémon acima de 90% (2700+). Considere limpar o depot antes de atingir o limite.',
+            detail: 'Mais de 2.700 Pokémon guardados. Libere espaço antes de chegar ao limite.',
         });
     }
 
@@ -832,8 +832,8 @@ export function computeModeWarnings({
             code: 'revive-low-hp',
             severity: 'warn',
             title: 'Revive cura só 10% do HP sem poção forte',
-            detail: 'Em nível alto, usar Revive (205) com Small Potion ou sem poção configurada pode gerar loop de morte. Configure Hyper/Ultimate Potion ou ative a otimização de poções.',
-            fixLabel: 'Ativar otimização de poções',
+            detail: 'Em nível alto, sem poção forte o Pokémon revive e cai de novo em seguida. Escolha Hyper ou Ultimate Potion, ou deixe o bot escolher a poção.',
+            fixLabel: 'Deixar o bot escolher a poção',
             fixConfig: { potionOptimize: true },
         });
     }

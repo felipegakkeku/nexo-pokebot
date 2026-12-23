@@ -532,7 +532,7 @@ async function openEmbeddedForAccount(acc) {
             showToast({
                 kind: 'ok',
                 title: `Modo Economia do jogo · Conta ${acc}`,
-                text: 'Jogo roda em segundo plano e mantém o feed de campo para a captura automática.',
+                text: 'O jogo continua aberto com menos animação, e a captura automática segue igual.',
                 account: acc,
             });
         }
@@ -574,7 +574,7 @@ async function closeEmbeddedForAccount(acc, { startHeadless = false } = {}) {
     const res = await window.pokeHub.detachWebview(acc, { startHeadless }, { ...scope, have: snapshotsHave(prev) });
     if (!res?.ok) return res;
     if (startHeadless && res.headlessStarted === false) {
-        showToast({ kind: 'error', title: `Conta ${acc}`, text: 'Falha ao iniciar o Headless. Confira a sessão e reconecte.', account: acc });
+        showToast({ kind: 'error', title: `Conta ${acc}`, text: 'Não foi possível iniciar o farm. Reconecte a conta e tente de novo.', account: acc });
     }
     wvZoomObservers.get(acc)?.disconnect();
     wvZoomObservers.delete(acc);
@@ -8823,21 +8823,21 @@ function wireEvents() {
             showToast({
                 kind: 'warn',
                 title: 'Atenção: Economia do servidor',
-                text: 'Este modo corta o feed de campo no Headless e o bot passa a achar os caídos pelos eventos de batalha, podendo perder alguns.',
+                text: 'Com a economia do servidor, a captura pode perder alguns Pokémon caídos.',
                 account: configAccount(),
             });
         } else if (target.id === 'cEconomyPingOnly' && target.checked) {
             showToast({
                 kind: 'error',
                 title: 'Atenção: Modo Somente Ping',
-                text: 'Pausa captura, restock, passe, prey e /hunt, mantendo só a conexão viva e as lives.',
+                text: 'Captura, reposição, Passe, Prey e troca de hunt ficam pausados. Só a conexão e as lives continuam.',
                 account: configAccount(),
             });
         } else if (target.id === 'cCaidos' && !target.checked) {
             showToast({
                 kind: 'warn',
                 title: 'Captura automática desmarcada',
-                text: 'Com essa opção desmarcada, o bot deixa de jogar Pokébolas em caídos e Shinies.',
+                text: 'O bot não joga mais Pokébolas, nem em Shiny.',
                 account: configAccount(),
             });
         }
