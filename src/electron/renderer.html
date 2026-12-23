@@ -1230,8 +1230,8 @@
               <div class="cfg-zone">
                 <div class="cfg-group-title" data-resumo="hide">Equipe</div>
                 <div class="toggle-list">
-                  <label class="toggle-item"><input type="checkbox" id="cAutoTeamManage" /> Auto-gestão da equipe</label>
-                  <label class="toggle-item"><input type="checkbox" id="cAutoSeasonalSwap" /> Auto-troca para Pokémon do Dia Sazonal (Mapa)</label>
+                  <label class="toggle-item"><input type="checkbox" id="cAutoTeamManage" /> Trocar o Pokémon ativo quando precisar</label>
+                  <label class="toggle-item"><input type="checkbox" id="cAutoSeasonalSwap" /> Usar o Pokémon do Dia Sazonal no Mapa</label>
                 </div>
                 <div class="cfg-group-title" data-resumo="hide">PvP ranqueado</div>
                 <div class="toggle-list">
@@ -1271,7 +1271,7 @@
                     </label>
                   </div>
                   <label class="toggle-item"><input type="checkbox" id="cAutoOptimizeGear" /> Equipar melhor Bicicleta e otimizar Casas</label>
-                  <label class="toggle-item"><input type="checkbox" id="cAutoOutlandTier" /> Subir tier da Outland automaticamente ao atingir o nível</label>
+                  <label class="toggle-item"><input type="checkbox" id="cAutoOutlandTier" /> Subir o nível da Outland quando a conta alcançar</label>
                   <label class="toggle-item"><input type="checkbox" id="cAutoExtendListings" /> Renovar anúncios do mercado antes de expirar</label>
                 </div>
               </div>
@@ -1289,7 +1289,9 @@
                 <div class="cfg-group-title" data-resumo="hide">Buffs</div>
                 <div class="toggle-list">
                   <label class="toggle-item"><input type="checkbox" id="cLiveSmart" /> Completar buffs das lives até a meta (XP &gt; Captura &gt; Shiny)</label>
-                  <label class="toggle-item"><input type="checkbox" id="cLiveSyncPlatforms" /> Aguardar a outra plataforma bater a meta do buff atual</label>
+                  <div class="dep-block">
+                    <label class="toggle-item"><input type="checkbox" id="cLiveSyncPlatforms" /> Esperar a outra plataforma bater a meta</label>
+                  </div>
                 </div>
                 <div class="chip-section" data-resumo="hide">
                   <div class="chip-group">

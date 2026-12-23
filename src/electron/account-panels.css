@@ -2,6 +2,7 @@
 #settingsConnections > :is(.field, .conn-row, .connection-advanced) {
   max-inline-size: 52rem;
 }
+#settingsConnections.settings-mounted > :is(.field, .conn-row, .connection-advanced) { max-inline-size: none; }
 #settingsConnections .conn-row {
   padding: .65rem .75rem;
   gap: 1rem;

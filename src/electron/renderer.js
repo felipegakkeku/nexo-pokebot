@@ -4744,7 +4744,7 @@ function renderLives(lv) {
     for (const [platform, label] of [['twitch', 'Twitch'], ['kick', 'Kick']]) {
         const hasToken = platform === 'twitch' ? lv.hasTwitchToken : lv.hasKickToken;
         if (hasToken === false) {
-            accessNotes.push(`${label} · ${window.nexoI18n?.t('Vínculo necessário') || 'Vínculo necessário'}`);
+            accessNotes.push(`${label}: ${window.nexoI18n?.t('conecte a conta') || 'conecte a conta'}`);
             actionRequired = true;
         }
         const retryAt = Number(lv.retryAt?.[platform]);

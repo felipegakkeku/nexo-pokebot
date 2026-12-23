@@ -2949,21 +2949,21 @@
         cNativeHeal: 'Liga a cura automática e o Revive do próprio jogo, com as poções marcadas mais abaixo.',
         cPvpQueue: 'Mantém a conta na fila do PvP ranqueado: entra, e depois de cada partida (e da espera que o jogo pede entre elas) entra de novo. Funciona sem VIP. O placar da sessão aparece no registro.',
         cPvpMonitor: 'Vitória rende mais PR do que a derrota tira, então perder de vez em quando não dá prejuízo: o equilíbrio fica perto de 41% de vitórias. O monitor estima a taxa de vitória da sessão e para a fila quando as derrotas seguidas passam do que a sorte explica, quando as últimas 10 partidas dão saldo negativo ou quando o PR cai muito do melhor ponto da sessão. A conta continua jogando normalmente fora da fila.',
-        cPvpAutoTeam: 'Monitora o poder de PvP da conta e salva automaticamente os 5 Pokémon mais fortes na escalação do PvP sempre que surgir um time superior.',
+        cPvpAutoTeam: 'Salva na escalação do PvP os 5 Pokémon mais fortes sempre que a conta tiver um time melhor.',
         cRestock: 'Compra bolas, poções e revives no mercado quando ficam abaixo dos alvos, sem passar da reserva mínima de gold.',
-        cPass: 'Resgata a recompensa diária do passe assim que libera.',
-        cPrey: 'Rola o Prey diário automaticamente.',
-        cIncubator: 'Coloca ovos da mochila nos slots livres da chocadeira automaticamente (prioridade: Shiny > P4 > P3 > P2).',
-        cAutoSeasonalSwap: 'Em hunts do Mapa (fora da Outland), troca automaticamente para o Pokémon saudável da equipe do tipo do Dia Sazonal (2x dano e 1/4 recebido), respeitando teto Nv+5.',
+        cPass: 'Pega a recompensa do passe assim que ela libera, uma vez por dia.',
+        cPrey: 'Usa a rolagem diária do Prey e aplica a escolha definida logo abaixo.',
+        cIncubator: 'Enche as vagas livres da chocadeira com ovos da mochila. Começa pelo tipo escolhido abaixo.',
+        cAutoSeasonalSwap: 'Nas hunts do Mapa, coloca em batalha o Pokémon da equipe com o tipo do Dia Sazonal, que causa 2x de dano e recebe 1/4. Não vale na Outland e respeita o teto de nível (Nv+5).',
         cAutoTeamManage: 'Troca o Pokémon ativo quando ele passa do teto de nível (Nv+5, exceto o Starter), fica com 25% de HP ou menos sem poção ou enfrenta um tipo muito forte contra ele.',
-        cRevivePotionCombo: 'Usa uma poção imediatamente após um Revive normal (que devolve só 10% do HP) quando o HP ativo estiver abaixo de 40%.',
-        cAutoPokedexEvolve: 'Evolui automaticamente espécies prontas na equipe/coleção que ainda faltam na Pokédex.',
+        cRevivePotionCombo: 'Usa uma poção logo depois do Revive comum, que devolve só 10% do HP. Vale quando o HP está abaixo de 40%.',
+        cAutoPokedexEvolve: 'Evolui Pokémon prontos da equipe ou da Coleção quando a evolução ainda falta na Pokédex.',
         cTopCatchPreferEasyStage: 'No foco Mais rápido, usa o estágio mais fácil para desempatar hunts do mesmo nível. Nos outros focos, prioriza o estágio mais fácil na rota.',
         cLives: 'Acompanha lives da Twitch e da Kick sem baixar o vídeo (cerca de 40 lives para 4 contas) e resgata as recompensas.',
         cLiveStreak: 'Assiste os primeiros 15 min de cada live no player real da Twitch, invisível, em 160p e sem som, para contar a sequência.',
-        cLiveFollow: 'Segue automaticamente na Twitch e avisa quais canais da Kick ainda faltam seguir para abrir com 1 clique pelo Hub.',
-        cLiveSmart: 'Aplica a meta de forma independente na Kick e na Twitch: cada plataforma completa os próprios buffs na ordem (XP, depois Captura, depois Shiny) sem travar a outra.',
-        cLiveSyncPlatforms: 'Opcional: quando marcado junto com o gestor inteligente, faz uma plataforma aguardar a outra bater a meta do buff atual antes de avançar para o próximo.',
+        cLiveFollow: 'Segue os canais na Twitch por você. Na Kick, mostra quais faltam para você abrir e seguir com 1 clique.',
+        cLiveSmart: 'Compra os buffs que faltam até a meta de horas: primeiro XP, depois Captura e depois Shiny. Twitch e Kick seguem cada uma no seu ritmo.',
+        cLiveSyncPlatforms: 'Uma plataforma só passa para o próximo buff quando a outra também bater a meta do atual.',
         cEconomy: 'Recebe menos dados do jogo no Modo Eco para gastar menos internet, mas pode perder alguns Pokémon caídos. Com o jogo aberto, prefira o Modo Economia do próprio jogo.',
         cEconomyPingOnly: 'Mantém só a conta conectada e as lives: pausa captura, reposição, passe, Prey e /hunt.',
         cStandby: 'Se você entrar no jogo por outro lugar, o bot espera em vez de disputar a sessão.',
@@ -2979,28 +2979,28 @@
         cBallEconomy: 'Escolhe Poké/Great/Super Ball para poupar ouro em Pokémon comuns; desligue para arremessar sempre Ultra Ball e maximizar shinies.',
         cGuideMetric: 'O que o /hunt deve priorizar ao recomendar hunt. "Otimizado" junta o melhor XP/h com a maior captura/h (média das duas, de 0 a 100).',
         colFocusSelect: 'Define qual trajeto do /hunt priorizar ao escolher o próximo mapa da Pokédex ou Top Catch (XP/h, Ouro/h, Shiny/h, Otimizado: XP + captura, ou menor nível).',
-        cAutoCraftShinyEgg: 'Fabrica automaticamente um Ovo Shiny sempre que juntar 10 fragmentos.',
-        cAutoSacrificeRedeem: 'Resgata automaticamente a barra de Sacrifício ao atingir o mínimo escolhido abaixo (sem boost ativo).',
-        cAutoOptimizeGear: 'Equipa automaticamente a melhor Bicicleta e otimiza o uso das Casas.',
+        cAutoCraftShinyEgg: 'Gasta 10 fragmentos para fabricar um Ovo Shiny sempre que houver o bastante.',
+        cAutoSacrificeRedeem: 'Resgata a barra de Sacrifício quando ela chega ao mínimo escolhido abaixo e não há bônus ativo.',
+        cAutoOptimizeGear: 'Troca para a melhor Bicicleta da conta e distribui melhor as vagas das Casas.',
         cAutoExtendListings: 'Pede um dia extra quando faltam menos de seis horas e o saldo cobre a diária acima da reserva.',
-        cAutoRaidEnroll: 'Inscreve a conta na janela da edição informada pelo jogo se houver Boss Token.',
-        cAutoRaidTeam: 'Sugere e envia uma equipe na janela da edição quando ainda não há uma equipe salva.',
-        cAutoShowdownEnroll: 'Inscreve automaticamente a conta no Showdown semanal (quarta 20h).',
-        cAutoMisticoEnter: 'Entra automaticamente no Místico quando estiver disponível.',
-        cAutoBossEnabled: 'Na rotação diária das 18h BRT, ativa o Auto-Boss na maior região desbloqueada com o prêmio escolhido (Fragmento Mega, TM ou Tickets).',
+        cAutoRaidEnroll: 'Inscreve a conta quando o jogo abre as inscrições. Precisa ter Boss Token.',
+        cAutoRaidTeam: 'Monta e envia uma equipe durante a Raid se você ainda não salvou uma.',
+        cAutoShowdownEnroll: 'Inscreve a conta no Showdown toda semana, na quarta às 20h.',
+        cAutoMisticoEnter: 'Entra no Místico assim que o jogo libera a entrada.',
+        cAutoBossEnabled: 'Liga o Auto-Boss todo dia às 18h (horário de Brasília), na maior região liberada e com o prêmio escolhido abaixo.',
         cAutoBossPrize: 'Define a recompensa escolhida ao ativar o Auto-Boss na rotação diária das 18h BRT.',
         cAutoSafariSmart: 'Ajusta o lote de Safari à duração dos bônus Shiny e respeita a reserva de tickets.',
-        cAutoSafariRequireAllBuffs: 'Só inicia o Safari quando os três buffs ativos estiverem ligados ao mesmo tempo.',
+        cAutoSafariRequireAllBuffs: 'Só entra no Safari quando os três buffs estiverem ativos ao mesmo tempo.',
         cAutoSafariReserveTickets: 'Quantidade mínima de Safari Tickets mantida na conta (0 = sem reserva).',
         cAutoTowerEnabled: 'Entra na Torre Eterna automaticamente 1x por dia após a virada das 18h BRT, respeitando o custo em Boss Tokens e a reserva configurada.',
         cAutoTowerTarget: 'Andar alvo da Torre Eterna. Cada 10 andares custa 1 Boss Token (até 10 tokens na Torre inteira).',
         cAutoTowerTeamSwap: 'Reordena a equipe automaticamente na Torre considerando HP restante e vantagem de tipo.',
         cAutoTowerAvoidNearReset: 'Evita iniciar uma nova entrada quando faltam menos de 30 minutos para a virada das 18h BRT.',
         cAutoTowerReserveTokens: 'Boss Tokens mínimos preservados para Raid antes de entrar na Torre (0 = sem reserva).',
-        cAutoTowerChoice: 'Escolhe automaticamente as recompensas e melhorias durante a subida da Torre Eterna.',
+        cAutoTowerChoice: 'Escolhe as recompensas e melhorias por você durante a subida da Torre Eterna.',
         cLiveTargetHours: 'Quantas horas guardar de cada buff das lives.',
         cLiveTier: 'Qual pacote de recompensa comprar com os pontos das lives.',
-        cTrainerEnabled: 'Equipa Exp. Share, preenche Casas disponíveis, rotaciona reservas da Equipe (5% XP) e evolui automaticamente conforme suas opções.',
+        cTrainerEnabled: 'Distribui Exp. Share, ocupa as Casas livres e reveza as reservas da equipe para dividir a XP. As regras ficam logo abaixo.',
         cTrainerUseTeamSlots: 'Usa as 4 vagas reservas da equipe (5 no total, sem mexer no ativo) para dividir XP em 5% por abate. Não remove quem bateu a meta se não houver substituto melhor; mantém os mais fortes upando.',
         cTrainerTeamPullCollection: 'Prioriza Pokémon com nota 3,5 ou maior e travados na Coleção (nunca puxa do Depósito) para upar na equipe.',
         cTrainerTeamTarget: 'Nível alvo usado ao puxar Pokémon da Coleção para as vagas reservas da equipe.',
@@ -3407,25 +3407,26 @@
                 for (const field of node.querySelectorAll('input:not([type="hidden"]):not([type="password"]), select, button:not(.card-tool):not(.tip), label[for]')) {
                     if (field.matches('label') || field.closest('.field.hidden, .inline-dialog')) continue;
                     const dep = field.closest('.dep-block');
-                    if (dep && !dep.previousElementSibling?.querySelector('input:checked')) continue;
+                    const parentToggle = dep?.previousElementSibling?.querySelector('input:not(:checked)');
                     if (section === 'notifications' && field.closest('#notifyPrefsBox')) continue;
                     const fieldLabel = Array.from(field.labels || []).map(settingLabelText).join(' ');
                     const labelText = fieldLabel || field.getAttribute('aria-label') || field.textContent.trim() || field.getAttribute('title');
                     if (!labelText) continue;
                     const context = [label, field.closest('[data-sound-event]')?.querySelector('.alert-ev-name, b')?.textContent?.trim(), field.getAttribute('title'), field.closest('.toggle-item, .field, .col-focus-row')?.textContent, field.closest('.tip-row')?.querySelector('.tip')?.dataset.tip].filter(Boolean).join(' ');
-                    entries.push({ section, label: labelText, context, target: field });
+                    entries.push({ section, label: labelText, context, target: parentToggle || field, needs: parentToggle && settingLabelText(parentToggle.labels[0]) });
                 }
             }
         }
         return entries;
     }
-    function settingsResultPath({ section, target }) {
+    function settingsResultPath({ section, target, needs }) {
         const tr = (text) => window.nexoI18n?.t(text) || text;
         const { label, parent } = SETTINGS_SECTIONS[section];
         const group = section === 'automation' ? target.closest('[data-config-group]')?.dataset.configGroup : '';
         const child = group ? document.querySelector(`[data-settings-group="${group}"]`)?.textContent.trim() : '';
         const card = section === 'automation' ? target.closest('.card')?.querySelector('h3')?.textContent.trim() : '';
-        return [parent && SETTINGS_SECTIONS[parent].label, label, child, card !== child && card].filter(Boolean).map(tr).join(' › ');
+        const path = [parent && SETTINGS_SECTIONS[parent].label, label, child, card !== child && card].filter(Boolean).map(tr).join(' › ');
+        return needs ? `${path} · ${tr('Ligue antes:')} ${tr(needs)}` : path;
     }
     let shownSettingResults = [];
     function searchSettings() {
@@ -3436,10 +3437,15 @@
             return;
         }
         const words = query.split(' ').filter((word) => !['de', 'da', 'do', 'e'].includes(word));
+        // Nome da opção pesa mais que a explicação: frase inteira primeiro, depois quantas palavras aparecem no nome
+        const score = (item) => {
+            const text = normalizeSettingsSearch(item.label);
+            return (text.includes(query) ? words.length : 0) + words.filter((word) => text.includes(word)).length;
+        };
         shownSettingResults = settingsSearchEntries().filter((item) => {
             const text = normalizeSettingsSearch(item.label + ' ' + item.context);
             return words.every((word) => text.includes(word));
-        }).sort((a, b) => Number(normalizeSettingsSearch(b.label).includes(query)) - Number(normalizeSettingsSearch(a.label).includes(query))).slice(0, 24);
+        }).sort((a, b) => score(b) - score(a)).slice(0, 24);
         const buttons = shownSettingResults.map((item, index) => {
             const button = document.createElement('button');
             const title = document.createElement('strong');
