@@ -29,7 +29,7 @@ import { loadAppIconBuffer } from '../desktop/build-exe.mjs';
 import { pickNewAvisos, readSeenAvisos, runAvisosStream, saveSeenAvisos } from '../desktop/avisos.mjs';
 import { buildAutoStartLoginSettings, isBundledAsarApp, readStartupPrefs, shouldStartHidden, writeStartupPrefs } from '../desktop/autostart.mjs';
 import { TRAY_ECO_DELAY_MS, createTrayEco } from '../desktop/tray-eco.mjs';
-import { createCloseFlow, isFarmingStatus } from '../desktop/close-flow.mjs';
+import { createCloseFlow, isFarmingAccount, isFarmingStatus } from '../desktop/close-flow.mjs';
 import { normalizeCloseAction, normalizeGameFps, normalizeTheme, readUiPrefs, themeBackground, writeUiPrefs } from '../desktop/ui-prefs.mjs';
 import { buildMainSyncConfirmPrompt, checkMainAhead, discardStagedMain, isMainSyncEnabled, markMainApplyAttempt, readMainSyncState, resolveBootMainSyncDecision, setMainSyncEnabled, stageMainCommit, stagedMainReady } from '../desktop/main-sync.mjs';
 import {
@@ -1274,11 +1274,12 @@ function setHubEcoTotal(on) {
 }
 
 // Modo Eco automático na bandeja (opcional): fecha os jogos e reabre ao voltar.
-function accountStatus(acc) {
+function accountLiteSnapshot(acc) {
     return servers.get(acc)?.instance?.controller?.getSnapshot?.({
         lite: true, includeHunts: false, advisorLists: false, includeCatalogs: false,
-    })?.status;
+    });
 }
+const accountStatus = (acc) => accountLiteSnapshot(acc)?.status;
 const isPausedAccount = (acc) => accountStatus(acc) === 'paused';
 const trayEco = createTrayEco({
     delayMs: Math.max(1_000, Number(process.env.NEXO_TRAY_ECO_MS) || TRAY_ECO_DELAY_MS),
@@ -1299,7 +1300,7 @@ let sessionQueryAt = 0; // o Windows perguntou se pode desligar; outro programa 
 const closeFlow = createCloseFlow({
     getState: () => ({
         farming: ACCOUNT_IDS.filter((acc) => {
-            try { return isFarmingStatus(accountStatus(acc)); } catch { return false; }
+            try { return isFarmingAccount(accountLiteSnapshot(acc)); } catch { return false; }
         }).length,
         hasTray: hasTrayIcon(),
         closeAction,

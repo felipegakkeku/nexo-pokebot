@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { buildClosePrompt, createCloseFlow, decideClose, isFarmingStatus } from '../src/desktop/close-flow.mjs';
+import { buildClosePrompt, createCloseFlow, decideClose, isFarmingAccount, isFarmingStatus } from '../src/desktop/close-flow.mjs';
 
 const base = { source: 'window', farming: 2, hasTray: true, closeAction: 'ask', ending: false };
 const mainSrc = readFileSync(new URL('../src/electron/main.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
@@ -101,6 +101,16 @@ test('fluxo: lembrar a bandeja, falha do diálogo e saída por outro caminho', a
     assert.deepEqual([upd.kept, upd.quits, upd.remembered.length], [0, 0, 0]);
 });
 
+test('conta caída com nova tentativa marcada ainda conta como farmando', () => {
+    const retry = { serverHealth: { reconnectAt: 123 } };
+    assert.equal(isFarmingAccount({ status: 'error', gameIntel: retry }), true);
+    assert.equal(isFarmingAccount({ status: 'standby' }), true);
+    assert.equal(isFarmingAccount({ status: 'connected' }), true);
+    assert.equal(isFarmingAccount({ status: 'error', gameIntel: { serverHealth: { reconnectAt: null } } }), false);
+    assert.equal(isFarmingAccount({ status: 'paused', gameIntel: retry }), false);
+    assert.equal(isFarmingAccount(undefined), false);
+});
+
 // Executa os trechos reais do main.mjs com uma janela falsa
 function mainHarness({ statuses = {}, tray = true, visible = true, minimized = false } = {}) {
     const s = { calls: [], dialogs: [], handlers: {}, statuses, visible, minimized };
@@ -113,9 +123,9 @@ function mainHarness({ statuses = {}, tray = true, visible = true, minimized = f
         on: (ev, fn) => { s.handlers[ev] = fn; },
     };
     const ctx = {
-        createCloseFlow, isFarmingStatus, Date, Boolean,
+        createCloseFlow, isFarmingAccount, Date, Boolean,
         ACCOUNT_IDS: [1, 2, 3, 4],
-        accountStatus: (acc) => { if (s.statuses[acc] === 'throw') throw new Error('x'); return s.statuses[acc]; },
+        accountLiteSnapshot: (acc) => { if (s.statuses[acc] === 'throw') throw new Error('x'); return { status: s.statuses[acc] }; },
         tray: tray ? { isDestroyed: () => false } : null,
         mainWindow: win,
         updateState: { status: 'idle' },

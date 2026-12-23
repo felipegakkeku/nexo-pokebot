@@ -3,6 +3,9 @@
 
 const FARMING_STATUSES = new Set(['connected', 'connecting', 'bridge']);
 export const isFarmingStatus = (status) => FARMING_STATUSES.has(status);
+/** Farmando, ou caída e com nova tentativa marcada: fechar o app também encerra esse farm. */
+export const isFarmingAccount = (snap) => isFarmingStatus(snap?.status) || snap?.status === 'standby'
+    || (snap?.status !== 'paused' && Boolean(snap?.gameIntel?.serverHealth?.reconnectAt));
 
 /**
  * O que fazer quando pedem para fechar.
