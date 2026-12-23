@@ -126,7 +126,7 @@ body:not(.organizing-cards):not(.is-popout) .card-tools > :not(.card-dense, [dat
   padding-inline: 8px;
 }
 #windowBar .view-mode-select { width: max-content; max-width: 100%; }
-#windowBar #btnGridMuteAll { min-width: 12em; }
+#windowBar #btnGridMuteAll { min-width: 13em; }
 #windowBar #btnGridMuteAll .btn-txt { display: inline; }
 #windowBar :is(.layout-menu, .volume-popover) .grid-tb-btn { min-height: 32px; }
 #windowBar .grid-tb-btn:has(> svg):not(:has(.btn-txt)) { justify-content: center; }
@@ -189,6 +189,12 @@ body:not(.organizing-cards):not(.is-popout) .card-tools > :not(.card-dense, [dat
   flex: 1 0 0;
   min-width: 44px;
   max-width: 196px;
+}
+@media (max-width: 1500px) {
+  .app-shell .brand-title { display: none; }
+}
+@media (min-width: 1800px) {
+  .app-shell .account-tabs > .acc-tab-wrap { max-width: 240px; }
 }
 #hubTopbar[data-compact] .account-tabs > .acc-tab-wrap { flex: 0 0 82px; }
 @media (max-width: 1100px) {
@@ -348,23 +354,23 @@ body:not(.organizing-cards):not(.is-popout) .card-tools > :not(.card-dense, [dat
   justify-content: center;
   padding-inline: 10px;
 }
-.app-shell .wv-bar-actions > :is(.wv-max-toggle, .wv-options-trigger) {
+.app-shell .wv-bar-actions > :is(.wv-max-toggle, .wv-settings-trigger, .wv-options-trigger) {
   flex-basis: 32px;
   width: 32px;
   padding: 0;
 }
-.app-shell .wv-bar-actions > :is(.wv-max-toggle, .wv-options-trigger):not([aria-pressed="true"]):not(:has(+ :popover-open)) {
+.app-shell .wv-bar-actions > :is(.wv-max-toggle, .wv-settings-trigger, .wv-options-trigger):not([aria-pressed="true"]):not(:has(+ :popover-open)) {
   border-color: color-mix(in srgb, var(--border-hi) 62%, var(--border));
   background: var(--tile);
 }
-.app-shell .wv-bar-actions > :is(.wv-max-toggle, .wv-options-trigger):hover:not(:disabled) {
+.app-shell .wv-bar-actions > :is(.wv-max-toggle, .wv-settings-trigger, .wv-options-trigger):hover:not(:disabled) {
   border-color: var(--border-hover);
   background: var(--hover);
 }
 @container wvslot (max-width: 380px) {
   .app-shell .wv-bar-actions { gap: 4px; }
   .app-shell .wv-bar-actions > .btn.sm { min-height: 30px; }
-  .app-shell .wv-bar-actions > :is(.wv-max-toggle, .wv-options-trigger) {
+  .app-shell .wv-bar-actions > :is(.wv-max-toggle, .wv-settings-trigger, .wv-options-trigger) {
     flex-basis: 30px;
     width: 30px;
   }

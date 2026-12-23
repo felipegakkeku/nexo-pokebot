@@ -462,7 +462,7 @@
             for (const warning of s.modeWarnings || []) if (warning.title) lines.push(warning.title);
             const title = lines.join('\n');
             if (tab.title !== title) tab.title = title;
-            const label = lines.slice(0, 2).join(', ');
+            const label = [...lines.slice(0, 2), ...(s.modeWarnings || []).map((w) => w.title).filter(Boolean)].join(', ');
             if (tab.getAttribute('aria-label') !== label) tab.setAttribute('aria-label', label);
         }
     }
@@ -1255,15 +1255,15 @@
             hud.innerHTML = `<span class="hud-grip" title="Arraste para mover a barra (duplo clique volta para cima)" aria-hidden="true"></span><span class="acc-dot"></span><img class="hud-sprite" alt="" hidden /><span class="hud-poke"><b></b><span class="hud-hp"><i></i></span></span>
               <span class="hud-hunt" data-h="hunt" title="Hunt ativa" hidden></span>
               <span class="hud-mode" data-h="mode" hidden></span>
-              <span class="hud-stat" data-h="xp" title="XP por hora">${IC('zap')}<b></b></span>
-              <span class="hud-stat" data-h="gold" title="Lucro por hora">${IC('coins')}<b></b></span>
+              <span class="hud-stat" data-h="xp" title="XP por hora">${IC('zap')}<b></b><i>/h</i></span>
+              <span class="hud-stat" data-h="gold" title="Lucro por hora">${IC('coins')}<b></b><i>/h</i></span>
               <span class="hud-stat" data-h="kills" title="Abates na sessão">${IC('swords')}<b></b></span>
               <span class="hud-stat shiny" data-h="shiny" title="Shinies capturados / vistos">${IC('sparkles')}<b></b></span>
               <button type="button" class="hud-inv" data-hud-act="restock" data-h="inv" title="Bolas / Poções (clique para repor)">${IC('package')}<b></b></button>
               <button type="button" class="hud-warn" data-hud-act="panel" data-h="warn" hidden aria-label="Avisos da conta">${IC('alert')}<b></b></button>
               <button type="button" class="hud-btn" data-hud-act="restock" title="Repor suprimentos agora" aria-label="Repor suprimentos agora">${IC('cart')}</button>
               <button type="button" class="hud-btn" data-hud-act="center" title="Ir ao Centro Pokémon" aria-label="Ir ao Centro Pokémon">${IC('hospital')}</button>
-              <button type="button" class="hud-btn" data-hud-act="eco" title="Mover esta conta para o modo Eco" aria-label="Mover esta conta para o modo Eco">${IC('leaf')}</button>
+              <button type="button" class="hud-btn" data-hud-act="eco" title="Mover esta conta para o Modo Eco" aria-label="Mover esta conta para o Modo Eco">${IC('leaf')}</button>
               <button type="button" class="hud-btn" data-hud-act="panel" title="Ver o painel desta conta" aria-label="Ver o painel desta conta">${IC('panel')}</button>
               <button type="button" class="hud-btn" data-hud-act="hide" title="Esconder a barra (volta no menu ⋯)" aria-label="Esconder a barra sobre o jogo">${IC('eyeoff')}</button>`;
             hud.addEventListener('click', (ev) => {
@@ -4525,7 +4525,7 @@
                 <div class="wv-sum-sprite${pk?.shiny ? ' shiny' : ''}">${url ? `<img src="${esc(url)}" alt="" data-sprite-dex="${pkDex}" data-sprite-shiny="${pk?.shiny ? '1' : '0'}" data-sprite-step="0" data-sprite-fallback-text="?" />` : '?'}</div>
                 <div class="wv-sum-poke-info">
                   <div class="wv-sum-poke-head">
-                    <div class="wv-sum-poke-name">${pk ? `${pk.shiny ? '★ ' : ''}${escapeHtml(pk.name)} Nv ${pk.level}` : 'Aguardando Pokémon'}</div>
+                    <div class="wv-sum-poke-name">${pk ? `<span>${pk.shiny ? '★ ' : ''}${escapeHtml(pk.name)}</span> <span class="wv-sum-lv">Nv ${pk.level}</span>` : '<span>Aguardando Pokémon</span>'}</div>
                     ${pokeHeadPvp}
                     ${density === 'full' ? `<span class="wv-sum-uptime" title="Tempo da sessão">${IC('clock')}<b data-sum-uptime>${uptimeTxt}</b></span>` : ''}
                   </div>

@@ -114,8 +114,8 @@
 
       <div class="top-actions">
         <button type="button" class="btn sm settings-trigger" id="btnSettings" data-open-settings="automation" data-icon="sliders" aria-haspopup="dialog" aria-controls="automationSettings" aria-label="Configurações" title="Configurações"><span class="btn-txt">Configurações</span></button>
-        <button type="button" class="btn sm eco-btn" id="btnAllHeadless" aria-haspopup="dialog" aria-label="Modo Eco" data-nexo-tip="Modo Eco roda o jogo em segundo plano (~300 MB RAM por conta) sem renderizar a tela. Use Hub Visual quando quiser jogar ou acompanhar a tela ao vivo." data-icon="leaf"><span class="btn-txt">Modo Eco</span></button>
-        <button type="button" class="btn sm mobile-sync-btn" id="btnMobileSync" data-icon="phone" aria-label="Celular" title="Rodar no celular Android (Termux + Sincronização Wi-Fi com QR Code)"><span class="btn-txt">Celular</span></button>
+        <button type="button" class="btn sm eco-btn" id="btnAllHeadless" aria-haspopup="dialog" aria-label="Modo Eco" data-nexo-tip="Fecha a tela do jogo e continua farmando, com uns 300 MB de memória por conta. Abra o jogo quando quiser ver ou jogar." data-icon="leaf"><span class="btn-txt">Modo Eco</span></button>
+        <button type="button" class="btn sm mobile-sync-btn" id="btnMobileSync" data-icon="phone" aria-label="Celular" title="Rodar o Nexo no celular Android e passar suas contas por QR Code"><span class="btn-txt">Celular</span></button>
         <div class="bell-wrap" id="bellWrap">
           <button type="button" class="top-icon" id="btnBell" aria-expanded="false" aria-controls="bellPopover" aria-label="Notificações" title="Notificações (tecla B)" data-icon="bell"><span class="bell-count hidden" id="bellCount">0</span></button>
           <div class="top-popover bell-popover hidden" id="bellPopover" role="dialog" aria-label="Notificações">
@@ -129,7 +129,7 @@
             </div>
             <div class="bell-tabs" role="tablist" aria-label="Tipo de aviso">
               <button type="button" role="tab" class="bell-tab" id="bellTabNeed" data-bell-tab="need" aria-selected="true">Precisa de você<b id="bellTabNeedN">0</b></button>
-              <button type="button" role="tab" class="bell-tab" id="bellTabFeed" data-bell-tab="feed" aria-selected="false">Notificações<b id="bellTabFeedN">0</b></button>
+              <button type="button" role="tab" class="bell-tab" id="bellTabFeed" data-bell-tab="feed" aria-selected="false">Histórico<b id="bellTabFeedN">0</b></button>
             </div>
             <div class="bell-accs hidden" id="bellAccs" role="group" aria-label="Filtrar por conta"></div>
             <ul class="bell-list" id="bellList"></ul>
@@ -588,18 +588,23 @@
         <option value="panels-grid">Resumo das contas</option>
       </select>
 
-      <div class="wb-group" data-wb="split" role="group" aria-label="Posição da sidebar">
-        <span class="grid-tb-label">Sidebar</span>
-        <button type="button" class="grid-tb-btn" data-split-dock="left" title="Sidebar à esquerda">Esquerda</button>
-        <button type="button" class="grid-tb-btn" data-split-dock="right" title="Sidebar à direita">Direita</button>
-        <button type="button" class="grid-tb-btn" data-split-dock="hidden" title="Remover sidebar no modo Painel + Jogo">Remover</button>
+      <div class="wb-group" data-wb="split">
+        <button type="button" class="grid-tb-btn layout-trigger" popovertarget="splitLayoutMenu" data-icon="layout" title="Escolher onde ficam o painel e o resumo"><span class="btn-txt">Layout</span></button>
       </div>
-      <div class="wb-group" data-wb="split" role="group" aria-label="Posição do resumo">
-        <span class="grid-tb-label">Resumo</span>
-        <button type="button" class="grid-tb-btn" data-grid-summary="right" title="Resumo à direita do jogo">Direita</button>
-        <button type="button" class="grid-tb-btn" data-grid-summary="left" title="Resumo à esquerda do jogo">Esquerda</button>
-        <button type="button" class="grid-tb-btn" data-grid-summary="bottom" title="Resumo embaixo do jogo">Embaixo</button>
-        <button type="button" class="grid-tb-btn" data-grid-summary="off" title="Ocultar resumo do jogo">Ocultar</button>
+      <div id="splitLayoutMenu" class="layout-menu" popover="auto" role="group" aria-label="Escolher onde ficam o painel e o resumo">
+        <div class="layout-summary layout-dock" role="group" aria-label="Posição do painel">
+          <span class="layout-caption">Posição do painel</span>
+          <button type="button" class="grid-tb-btn" data-split-dock="left" title="Painel à esquerda do jogo">Esquerda</button>
+          <button type="button" class="grid-tb-btn" data-split-dock="right" title="Painel à direita do jogo">Direita</button>
+          <button type="button" class="grid-tb-btn" data-split-dock="hidden" title="Esconde o painel e deixa o jogo ocupar a tela toda">Ocultar</button>
+        </div>
+        <div class="layout-summary" role="group" aria-label="Posição do resumo">
+          <span class="layout-caption">Posição do resumo</span>
+          <button type="button" class="grid-tb-btn" data-grid-summary="left" title="Resumo à esquerda do jogo">Esquerda</button>
+          <button type="button" class="grid-tb-btn" data-grid-summary="right" title="Resumo à direita do jogo">Direita</button>
+          <button type="button" class="grid-tb-btn" data-grid-summary="bottom" title="Resumo embaixo do jogo">Embaixo</button>
+          <button type="button" class="grid-tb-btn" data-grid-summary="off" title="Ocultar resumo do jogo">Ocultar</button>
+        </div>
       </div>
       <div class="wb-group" data-wb="grid">
         <button type="button" class="grid-tb-btn layout-trigger" popovertarget="gridLayoutMenu" data-icon="layout" title="Organizar grade"><span class="btn-txt">Layout <b id="gridLayoutName">2x2</b></span></button>
@@ -658,7 +663,7 @@
       </div>
       <div class="wb-group wb-end">
         <div class="wb-group" data-wb="grid">
-          <button type="button" class="grid-tb-btn" popovertarget="gridVolumePopover" data-icon="volume" aria-label="Volume do jogo" title="Volume do jogo"></button>
+          <button type="button" class="grid-tb-btn" popovertarget="gridVolumePopover" data-icon="volume" aria-label="Volume do jogo" title="Volume do jogo"><span class="btn-txt">Volume</span></button>
           <div class="volume-popover" id="gridVolumePopover" popover="auto">
             <label for="gridGameVolume">Volume do jogo</label>
             <input type="range" id="gridGameVolume" min="0" max="100" step="5" value="100" aria-label="Volume do jogo" />
@@ -700,7 +705,7 @@
     </div>
 
     <main class="workspace mode-split" id="workspace">
-      <button type="button" class="split-pane-reopen hidden" id="btnReopenControlPane" title="Mostrar sidebar de controle">Mostrar Painel</button>
+      <button type="button" class="split-pane-reopen hidden" id="btnReopenControlPane" title="Mostrar de novo o painel da conta">Mostrar painel</button>
       <section class="control-pane" id="controlPane">
         <div class="acc-header">
           <div class="acc-header-top">
@@ -2335,7 +2340,7 @@
                 <button type="button" class="btn sm" data-slot-act="game" data-slot="1" hidden>Abrir jogo</button>
                 <button type="button" class="btn sm" data-slot-act="summary" data-slot="1" title="Mostrar ou ocultar o resumo desta conta">Mostrar resumo</button>
                 <button type="button" class="btn sm slot-audio is-muted" data-slot-act="mute" data-slot="1" id="slotAudio-1" hidden>Ativar som</button>
-                <button type="button" class="btn sm slot-scale" data-slot-act="scale" data-slot="1" title="Alternar a escala da interface do jogo" hidden>Escala: Auto</button>
+                <button type="button" class="btn sm slot-scale" data-slot-act="scale" data-slot="1" title="Muda o tamanho dos menus do jogo em todas as contas" hidden>Zoom do jogo: automático</button>
                 <button type="button" class="btn sm" data-slot-act="reload" data-slot="1" hidden>Recarregar jogo</button>
                 <button type="button" class="btn sm grid-only" data-slot-act="feature" data-slot="1" hidden>Destacar esta conta</button>
                 <button type="button" class="btn sm grid-only" data-slot-act="focus" data-slot="1">Painel + Jogo</button>
@@ -2347,13 +2352,13 @@
             <div class="wv-body" id="wv-body-1">
               <div class="wv-placeholder" id="wv-ph-1">
                 <div class="stage-live" id="stageLive-1"></div>
-                <div class="wv-placeholder-title" id="phTitle-1">Conta 1 · Segundo plano</div>
+                <div class="wv-placeholder-title" id="phTitle-1">Conta 1</div>
                 <div class="wv-placeholder-sub" id="phSub-1">Aguardando dados da conta.</div>
                 <button type="button" class="btn primary wv-open-game" data-slot-act="game" data-slot="1" data-icon="gamepad">Abrir jogo</button>
                 <div class="wv-placeholder-stats" id="phStats-1"></div>
               </div>
             </div>
-            <div class="wv-sum-resizer" data-sum-resize="1" title="Arraste para redimensionar a sidebar · duplo clique volta ao padrão" hidden></div>
+            <div class="wv-sum-resizer" data-sum-resize="1" title="Arraste para redimensionar o resumo · duplo clique volta ao padrão" hidden></div>
             <aside class="wv-summary" id="wv-summary-1" data-slot="1" hidden></aside>
           </div>
         </div>
@@ -2376,7 +2381,7 @@
                 <button type="button" class="btn sm" data-slot-act="game" data-slot="2" hidden>Abrir jogo</button>
                 <button type="button" class="btn sm" data-slot-act="summary" data-slot="2" title="Mostrar ou ocultar o resumo desta conta">Mostrar resumo</button>
                 <button type="button" class="btn sm slot-audio is-muted" data-slot-act="mute" data-slot="2" id="slotAudio-2" hidden>Ativar som</button>
-                <button type="button" class="btn sm slot-scale" data-slot-act="scale" data-slot="2" title="Alternar a escala da interface do jogo" hidden>Escala: Auto</button>
+                <button type="button" class="btn sm slot-scale" data-slot-act="scale" data-slot="2" title="Muda o tamanho dos menus do jogo em todas as contas" hidden>Zoom do jogo: automático</button>
                 <button type="button" class="btn sm" data-slot-act="reload" data-slot="2" hidden>Recarregar jogo</button>
                 <button type="button" class="btn sm grid-only" data-slot-act="feature" data-slot="2" hidden>Destacar esta conta</button>
                 <button type="button" class="btn sm grid-only" data-slot-act="focus" data-slot="2">Painel + Jogo</button>
@@ -2388,13 +2393,13 @@
             <div class="wv-body" id="wv-body-2">
               <div class="wv-placeholder" id="wv-ph-2">
                 <div class="stage-live" id="stageLive-2"></div>
-                <div class="wv-placeholder-title" id="phTitle-2">Conta 2 · Segundo plano</div>
+                <div class="wv-placeholder-title" id="phTitle-2">Conta 2</div>
                 <div class="wv-placeholder-sub" id="phSub-2">Aguardando dados da conta.</div>
                 <button type="button" class="btn primary wv-open-game" data-slot-act="game" data-slot="2" data-icon="gamepad">Abrir jogo</button>
                 <div class="wv-placeholder-stats" id="phStats-2"></div>
               </div>
             </div>
-            <div class="wv-sum-resizer" data-sum-resize="2" title="Arraste para redimensionar a sidebar · duplo clique volta ao padrão" hidden></div>
+            <div class="wv-sum-resizer" data-sum-resize="2" title="Arraste para redimensionar o resumo · duplo clique volta ao padrão" hidden></div>
             <aside class="wv-summary" id="wv-summary-2" data-slot="2" hidden></aside>
           </div>
         </div>
@@ -2417,7 +2422,7 @@
                 <button type="button" class="btn sm" data-slot-act="game" data-slot="3" hidden>Abrir jogo</button>
                 <button type="button" class="btn sm" data-slot-act="summary" data-slot="3" title="Mostrar ou ocultar o resumo desta conta">Mostrar resumo</button>
                 <button type="button" class="btn sm slot-audio is-muted" data-slot-act="mute" data-slot="3" id="slotAudio-3" hidden>Ativar som</button>
-                <button type="button" class="btn sm slot-scale" data-slot-act="scale" data-slot="3" title="Alternar a escala da interface do jogo" hidden>Escala: Auto</button>
+                <button type="button" class="btn sm slot-scale" data-slot-act="scale" data-slot="3" title="Muda o tamanho dos menus do jogo em todas as contas" hidden>Zoom do jogo: automático</button>
                 <button type="button" class="btn sm" data-slot-act="reload" data-slot="3" hidden>Recarregar jogo</button>
                 <button type="button" class="btn sm grid-only" data-slot-act="feature" data-slot="3" hidden>Destacar esta conta</button>
                 <button type="button" class="btn sm grid-only" data-slot-act="focus" data-slot="3">Painel + Jogo</button>
@@ -2435,7 +2440,7 @@
                 <div class="wv-placeholder-stats" id="phStats-3"></div>
               </div>
             </div>
-            <div class="wv-sum-resizer" data-sum-resize="3" title="Arraste para redimensionar a sidebar · duplo clique volta ao padrão" hidden></div>
+            <div class="wv-sum-resizer" data-sum-resize="3" title="Arraste para redimensionar o resumo · duplo clique volta ao padrão" hidden></div>
             <aside class="wv-summary" id="wv-summary-3" data-slot="3" hidden></aside>
           </div>
         </div>
@@ -2458,7 +2463,7 @@
                 <button type="button" class="btn sm" data-slot-act="game" data-slot="4" hidden>Abrir jogo</button>
                 <button type="button" class="btn sm" data-slot-act="summary" data-slot="4" title="Mostrar ou ocultar o resumo desta conta">Mostrar resumo</button>
                 <button type="button" class="btn sm slot-audio is-muted" data-slot-act="mute" data-slot="4" id="slotAudio-4" hidden>Ativar som</button>
-                <button type="button" class="btn sm slot-scale" data-slot-act="scale" data-slot="4" title="Alternar a escala da interface do jogo" hidden>Escala: Auto</button>
+                <button type="button" class="btn sm slot-scale" data-slot-act="scale" data-slot="4" title="Muda o tamanho dos menus do jogo em todas as contas" hidden>Zoom do jogo: automático</button>
                 <button type="button" class="btn sm" data-slot-act="reload" data-slot="4" hidden>Recarregar jogo</button>
                 <button type="button" class="btn sm grid-only" data-slot-act="feature" data-slot="4" hidden>Destacar esta conta</button>
                 <button type="button" class="btn sm grid-only" data-slot-act="focus" data-slot="4">Painel + Jogo</button>
@@ -2476,7 +2481,7 @@
                 <div class="wv-placeholder-stats" id="phStats-4"></div>
               </div>
             </div>
-            <div class="wv-sum-resizer" data-sum-resize="4" title="Arraste para redimensionar a sidebar · duplo clique volta ao padrão" hidden></div>
+            <div class="wv-sum-resizer" data-sum-resize="4" title="Arraste para redimensionar o resumo · duplo clique volta ao padrão" hidden></div>
             <aside class="wv-summary" id="wv-summary-4" data-slot="4" hidden></aside>
           </div>
         </div>
