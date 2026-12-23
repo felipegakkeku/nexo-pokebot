@@ -1518,7 +1518,8 @@
     let bellAccFilter = 0; // 0 = todas as contas
     let bellCfgOpen = false;
     let saveFeedTimer = null;
-    const pendingFarmAlert = (r) => !r.read && !bellNeedOff.includes('farm') && r.event === 'accWarn' && ['connections', 'automation'].includes(r.section);
+    const FARM_ALERT_SECTIONS = ['connections', 'automation', 'overview']; // overview = farm parado: abre a conta
+    const pendingFarmAlert = (r) => !r.read && !bellNeedOff.includes('farm') && r.event === 'accWarn' && FARM_ALERT_SECTIONS.includes(r.section);
     const limitedBellFeed = (max) => {
         const pending = bellFeed.filter(pendingFarmAlert).slice(0, max);
         return [...pending, ...bellFeed.filter((r) => !pendingFarmAlert(r)).slice(0, max - pending.length)]
@@ -1550,9 +1551,9 @@
             }
         }
         const row = { id: ++bellSeq, ts, acc, event, text: String(text).slice(0, 300), count: n, read: false };
-        if (acc && event === 'accWarn' && ['connections', 'automation'].includes(farmAlert?.section)) {
+        if (acc && event === 'accWarn' && FARM_ALERT_SECTIONS.includes(farmAlert?.section)) {
             row.section = farmAlert.section;
-            const repeated = bellFeed.findIndex((r) => pendingFarmAlert(r) && r.acc === acc && r.section === row.section && r.text === row.text);
+            const repeated = bellFeed.findIndex((r) => pendingFarmAlert(r) && r.acc === acc && r.section === row.section && (row.section === 'overview' || r.text === row.text));
             if (repeated >= 0) bellFeed.splice(repeated, 1);
         }
         bellFeed.unshift(row);
@@ -1565,11 +1566,13 @@
         renderBell();
         if (d.farmAlert && soundCfg?.events?.accWarn?.toast !== false) {
             const acc = Number(d.account);
+            const openAccount = d.farmAlert.section === 'overview';
             showToast({
                 kind: 'warn', account: acc, title: 'Aviso da conta', text: d.text,
-                actionLabel: 'Configurações', onClick: () => {
+                actionLabel: openAccount ? 'Ver conta' : 'Configurações', onClick: () => {
                     if (row && pendingFarmAlert(row)) dismissBell([`farm:${row.id}`]);
-                    openSettings(d.farmAlert.section, acc);
+                    if (openAccount) goAccount(acc, 'overview');
+                    else openSettings(d.farmAlert.section, acc);
                 },
             });
         }
@@ -1658,6 +1661,18 @@
             });
         }
         for (const row of bellFeed.filter(pendingFarmAlert)) {
+            if (row.section === 'overview') {
+                // Voltou a abater: a pendência se resolve sozinha.
+                if (Number(snapshots[row.acc]?.stats?.lastKillAt || 0) > row.ts) { row.read = true; saveBellFeed(); continue; }
+                items.push({
+                    key: `farm:${row.id}`, sev: 'danger', icon: 'alert', acc: row.acc, title: 'Aviso importante do farm', text: row.text,
+                    actions: [
+                        ...(returnHuntSlug(row.acc) ? [['Voltar à hunt', () => returnToHunt(row.acc)]] : []),
+                        ['Ver conta', () => goAccount(row.acc, 'overview')],
+                    ],
+                });
+                continue;
+            }
             items.push({
                 key: `farm:${row.id}`, sev: 'danger', icon: 'alert', acc: row.acc, title: 'Aviso importante do farm', text: row.text,
                 actions: [[row.section === 'connections' ? 'Abrir conexões' : 'Abrir automação', () => openBellSettings(row.section, row.acc)]],
@@ -1665,6 +1680,16 @@
         }
         return items.filter((it) => !dismissed[it.key] && !bellNeedOff.includes(String(it.key).split(':')[0]))
             .sort((a, b) => Number(b.sev === 'danger') - Number(a.sev === 'danger'));
+    }
+    // Mesmo pedido do botão de trocar hunt, só com a conta parada fora dela (Torre, Boss e afins zeram farmIdle).
+    function returnHuntSlug(acc) {
+        const s = snapshots[acc];
+        return ['center', 'noHunt'].includes(s?.farmIdle) && s.trainer?.canSwapHunt ? s.trainer.huntSlug || '' : '';
+    }
+    function returnToHunt(acc) {
+        const slug = returnHuntSlug(acc);
+        if (slug) void runGameAction('set-hunt', { slug }, 'Pedido de troca de hunt', acc);
+        else goAccount(acc, 'overview');
     }
     function openBellSettings(section, acc) {
         setPopover('bell', false);

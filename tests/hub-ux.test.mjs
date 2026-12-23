@@ -322,6 +322,30 @@ test('Lives e Conexões indicam que uma sessão expirada precisa ser reconectada
     assert.equal(element('#kickLoginState').dataset.state, 'connected');
 });
 
+test('farm parado no sino: volta à hunt pela última hunt, abre a conta e some quando volta a abater', async (t) => {
+    const accounts = savedAccounts();
+    Object.assign(accounts[2], { status: 'connected', farmIdle: 'center', stats: { kills: 3, lastKillAt: 1 } });
+    Object.assign(accounts[2].trainer, { noCentro: true, huntSlug: 'kanto-1', canSwapHunt: true });
+    const { element, click, calls, snapshots, window, waitFor, emitBell } = await mountHub(t, accounts);
+    const alert = { event: 'accWarn', account: 2, text: 'Farm parado · Parada no Centro · sem abates há 8 min', farmAlert: { section: 'overview' } };
+    emitBell(alert);
+    await click('#btnBell');
+    const labels = () => [...window.document.querySelectorAll('#bellList [data-acc="2"] [data-bell-act]')].map((b) => b.textContent);
+    assert.deepEqual(labels(), ['Voltar à hunt', 'Ver conta']);
+    await click('#bellList [data-acc="2"] [data-bell-act="0"]');
+    await waitFor(() => calls.some(({ action }) => action === 'set-hunt'), 'pedido de volta enviado');
+    const call = calls.find(({ action }) => action === 'set-hunt');
+    assert.deepEqual([call.account, call.payload], [2, { slug: 'kanto-1' }]);
+    assert.doesNotMatch(element('#bellList').textContent, /Farm parado/);
+
+    // Em atividade própria (farmIdle nulo) a volta não é oferecida.
+    snapshots[2].farmIdle = null;
+    emitBell(alert);
+    await waitFor(() => labels().join() === 'Ver conta', 'sem volta durante atividade');
+    snapshots[2].stats.lastKillAt = Date.now() + 1000;
+    await waitFor(() => labels().length === 0, 'pendência resolvida ao voltar a abater');
+});
+
 test('o sino guarda avisos importantes e abre as configurações da conta afetada', async (t) => {
     const accounts = savedAccounts();
     accounts[3].session.exp = Math.floor(Date.now() / 1000) - 60;

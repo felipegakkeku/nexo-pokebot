@@ -47,7 +47,7 @@ export default [
                     'snapshots', 'activeAccount', 'viewMode', 'gridState', 'webviews', 'ACCOUNTS', 'STATUS_LABELS',
                     'dirtyByAcc', 'currentUpdateState', 'BUFF_KINDS', '$', 'fmtNum', 'escapeHtml', 'pokemonSpriteUrl',
                     'resolvePokemonSpriteDex', 'setPokemonSpriteImg', 'activePokemonXp',
-                    'selectAccount', 'setViewMode', 'setSubtab', 'sendAction', 'runAccountAction', 'accountConnectionAction', 'claimTwitchChest', 'isAccountMuted',
+                    'selectAccount', 'setViewMode', 'setSubtab', 'sendAction', 'runGameAction', 'runAccountAction', 'accountConnectionAction', 'claimTwitchChest', 'isAccountMuted',
                     'setAccountMuted', 'renderActiveAccountPanel', 'renderAccountSettings', 'renderAccountSummary', 'renderAll', 'renderConfigCards', 'readConfigForm',
                     'applyConfigTo', 'applyGridLayout', 'renderGridToolbar', 'requestLivesRefresh', 'buffManagerHtml', 'nexoConfirm',
                     'soundCfg', 'showToast',

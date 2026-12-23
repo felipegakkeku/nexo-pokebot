@@ -29,7 +29,7 @@ import { findPokedexEvolutions, planFinalEvolution, resolveShinyStone, stoneType
 import { DROP_DEFAULTS, buildDropOffering, decideDrop, frameForDecision, isDropOfferingCandidate, marketRulesOf, netOfListing, normalizeDropPatch } from './drop-router.mjs';
 import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { normalizeFarmAlerts } from '../modules/farm-alerts.mjs';
+import { farmIdleReason, normalizeFarmAlerts } from '../modules/farm-alerts.mjs';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
@@ -6849,6 +6849,7 @@ export function createHeadlessController(options = {}) {
         }
 
         if (m.t === 'treino' || m.t === 'treino.resultado') {
+            tracker.arenaAt = lastMsgAt;
             const winner = m.vencedor ?? m.winner ?? m.ganhador ?? null;
             const rounds = m.rounds ?? m.turnos ?? m.rodadas ?? null;
             const summary = m.resumo || m.summary || (winner ? `Vencedor: ${winner}${rounds != null ? ` (${rounds} rounds)` : ''}` : 'Resultado de treino recebido.');
@@ -7164,6 +7165,8 @@ export function createHeadlessController(options = {}) {
             if (state?.noCentro === true) {
                 const recentDeath = nowFn() - Number(tracker.lastPlayerDeathAt || 0) <= 15_000;
                 if (!recentDeath && !tracker.towerPendingEntry && !trainerTracker.trainerTeamSwapPending) {
+                    // Conectou já no Centro: fica lá, mas ninguém viu a pessoa ir (o alerta de farm parado conta).
+                    if (tracker.manualCenter !== true) tracker.centerAssumed = true;
                     tracker.manualCenter = true;
                     tracker.pendingTimedEntryUntil = 0;
                 }
@@ -7258,6 +7261,7 @@ export function createHeadlessController(options = {}) {
             if (state?.noCentro === true && !prevNoCentro) {
                 const recentDeath = nowFn() - Number(tracker.lastPlayerDeathAt || 0) <= 15_000;
                 if (!recentDeath && !prevInActivity && !tracker.towerPendingEntry && !trainerTracker.trainerTeamSwapPending) {
+                    tracker.centerAssumed = false;
                     tracker.manualCenter = true;
                     tracker.pendingTimedEntryUntil = 0;
                 }
@@ -7354,6 +7358,7 @@ export function createHeadlessController(options = {}) {
             }
             if (note && config.pvpQueue) pushLog(m.partida ? (m.partida.venci ? 'ok' : 'info') : (m.filaRecusa ? 'warn' : 'info'), note);
             if (m.partida) {
+                tracker.arenaAt = nowFn();
                 const stop = checkPvpMonitor(tracker.pvp, config, nowFn());
                 if (stop) {
                     pushLog('warn', stop.note);
@@ -8448,6 +8453,7 @@ export function createHeadlessController(options = {}) {
             return false;
         }
         if (state?.noCentro) {
+            tracker.centerAssumed = false;
             tracker.manualCenter = true;
             tracker.pendingTimedEntryUntil = 0;
             cancelPendingHunt();
@@ -8467,6 +8473,7 @@ export function createHeadlessController(options = {}) {
             return false;
         }
         if (sendFrame({ t: 'centro.ir' })) {
+            tracker.centerAssumed = false;
             tracker.manualCenter = true;
             tracker.pendingTimedEntryUntil = 0;
             cancelPendingHunt();
@@ -9170,6 +9177,7 @@ export function createHeadlessController(options = {}) {
             return sendFrame({ t: 'ginasio.info' });
         }
         if (name === 'gym-challenge') {
+            tracker.arenaAt = nowFn();
             return sendFrame({ t: 'ginasio.desafiar', tipo: payload?.tipo });
         }
         if (name === 'bike-equip') {
@@ -10503,12 +10511,22 @@ export function createHeadlessController(options = {}) {
                 };
             })() : null;
 
+        const farmIdle = isOnlineSnap && config.farmAlerts?.idle ? farmIdleReason({
+            state,
+            team: teamPokes,
+            inActivity: isInTimedActivity(state),
+            centerChosen: tracker.manualCenter === true && tracker.centerAssumed !== true,
+            arenaAt: tracker.arenaAt,
+            now,
+        }) : null;
+
         return {
             version: APP_VERSION,
             auction: auction.snapshot(),
             status,
             lastGameDataAt: lastMsgAt || null,
             farmAlertData,
+            farmIdle,
             mode: connectionMode,
             lastError,
             modeWarnings,

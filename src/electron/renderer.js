@@ -3364,8 +3364,8 @@ async function runConnectionAction(action, payload = {}, acc = configAccount()) 
     }
 }
 
-const FARM_ALERT_FLAGS = ['loss', 'lowStock', 'emptyStock', 'connection', 'blocked', 'tokenExpiry'];
-const FARM_ALERT_LIMITS = { windowMinutes: 10, lossPerHour: 5000, lowQty: 10 };
+const FARM_ALERT_FLAGS = ['idle', 'loss', 'lowStock', 'emptyStock', 'connection', 'blocked', 'tokenExpiry'];
+const FARM_ALERT_LIMITS = { idleMinutes: 8, windowMinutes: 10, lossPerHour: 5000, lowQty: 10 };
 const farmAlertDrafts = new Map();
 const farmAlertSaves = new Map();
 
@@ -3383,7 +3383,7 @@ function renderFarmAlertForm(acc, config) {
     const sig = JSON.stringify([acc, values, saving, Boolean(config)]);
     if (form.dataset.sig === sig) return;
     form.dataset.sig = sig;
-    for (const key of FARM_ALERT_FLAGS) form.elements[key].checked = values[key] === true;
+    for (const key of FARM_ALERT_FLAGS) form.elements[key].checked = values[key] ?? key === 'idle';
     for (const [key, fallback] of Object.entries(FARM_ALERT_LIMITS)) form.elements[key].value = values[key] ?? fallback;
     for (const field of form.querySelectorAll('input, button')) field.disabled = !config || saving === 'Enviando…';
     setText($('farmAlertStatus'), saving || '');
