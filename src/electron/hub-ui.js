@@ -5066,7 +5066,7 @@
             `<div class="records-grid">` +
             `<span class="rec-pill" title="Maior XP/h (${fmtDate(rec.xpAt)})">XP/h: <b>${fmtCompact(rec.xpH || 0)}</b></span>` +
             `<span class="rec-pill" title="Maior Lucro/h (${fmtDate(rec.profitAt)})">Lucro/h: <b>${signed(rec.profitH || 0)}</b></span>` +
-            `<span class="rec-pill" title="Melhor Capturas/abate com 15 abates ou mais (${fmtDate(rec.capAt)})">Capturas/abate: <b>${String(rec.capPct || 0).replace('.', ',')}%</b></span>` +
+            `<span class="rec-pill" title="Melhor Capturas/abate com 15 abates ou mais${rec.capAt ? ` (${fmtDate(rec.capAt)})` : ''}">Capturas/abate: <b>${String(rec.capPct || 0).replace('.', ',')}%</b></span>` +
             `<span class="rec-pill" title="Maior sequência sem morte (${fmtDate(rec.streakAt)})">Sem morte: <b>${fmtNum(rec.noDeathStreak || 0)}</b></span>` +
             `</div>`;
     }
