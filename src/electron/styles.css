@@ -6884,6 +6884,7 @@ body.is-popout .monitor-display,
   .pcard .pcard-badge { display: none; }
   .pcard .pcard-sprite { width: 52px; height: 52px; }
   .pcard .pcard-extra { gap: 4px; }
+  .pcard:has(.pcard-warn:not([hidden])) .pcard-extra { display: none; }
 }
 @container account-card (max-height: 265px) {
   .pcard .pcard-drops, .pcard .pcard-buffs, .pcard .pcard-events, .pcard .pcard-sec-title { display: none; }
@@ -7983,7 +7984,7 @@ body.is-popout .monitor-display,
 .pcard-xp { grid-template-columns: 16px minmax(0, 1fr) 32px; margin-top: 0; gap: 4px; width: 100%; max-inline-size: 310px; }
 .pcard-xp .wv-sum-xp { height: 3px; margin-top: 0; }
 .pcard-body { display: flex; flex-direction: column; gap: 6px; flex: 1 1 auto; min-height: 0; min-width: 0; }
-@container account-card (min-width: 580px) and (min-height: 270px) {
+@container account-card (min-width: 580px) and (min-height: 390px) {
   .pcard-body > .pcard-overview { grid-template-columns: minmax(0, 1fr); }
   .pcard-body .pcard-sprite { width: 66px; height: 66px; }
   .pcard-body .pcard-badge { display: inline-block; }
