@@ -240,3 +240,14 @@ test('falha de conexão avisa uma vez por queda, mesmo com várias tentativas de
     run(30, 'connected');
     assert.equal(run(30, 'error').length, 1, 'outra queda avisa de novo');
 });
+
+test('sessão rejeitada pelo jogo (snapshot sem sessão) ainda gera o aviso de conexão', () => {
+    const monitor = createFarmAlertMonitor();
+    const pref = { connection: true };
+    monitor(1, snapshot(0, pref), start);
+    const rejected = (at) => ({ ...snapshot(at, pref, { status: 'error' }), session: null, lastError: 'auth.sessaoInvalida' });
+    assert.deepEqual(monitor(1, rejected(2), start + 2000), []);
+    const events = monitor(1, rejected(14), start + 14_000);
+    assert.deepEqual(events.map(({ title, text }) => [title, text]), [['Falha de conexão', 'auth.sessaoInvalida']]);
+    assert.deepEqual(createFarmAlertMonitor()(1, rejected(14), start), [], 'conta sem login não avisa');
+});

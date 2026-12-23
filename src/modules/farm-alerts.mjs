@@ -78,7 +78,8 @@ export function createFarmAlertMonitor() {
     return (account, snap, now = Date.now()) => {
         if (!snap) return [];
         const pref = snap.config?.farmAlerts;
-        const identity = snap.session?.contaId ?? snap.session?.nick;
+        // Sessão rejeitada some do snapshot: continua sendo a mesma conta até outra entrar.
+        const identity = snap.session?.contaId ?? snap.session?.nick ?? accounts.get(account)?.identity;
         if (!identity || !(pref?.idle || FLAGS.some((key) => pref?.[key]))) {
             accounts.delete(account);
             return [];
@@ -102,7 +103,8 @@ export function createFarmAlertMonitor() {
         if (pref.connection && snap.status === 'connecting' && alarms.connection?.present) {
             signals.connection = { waiting: true };
         }
-        const rawExp = Number(snap.session?.exp || 0);
+        if (snap.session) accountState.exp = snap.session.exp;
+        const rawExp = Number(accountState.exp || 0);
         const expMs = rawExp > 0 && rawExp < 1e12 ? rawExp * 1000 : rawExp;
         const tokenLeftMs = expMs - now;
         signals.tokenExpiry = pref.tokenExpiry && expMs > 0 && tokenLeftMs <= TOKEN_WARN_MS
