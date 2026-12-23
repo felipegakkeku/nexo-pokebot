@@ -737,7 +737,7 @@ test('resolveHeadlessSession & cache: prioridade explicit > env > cache/leveldb 
                 env: {},
                 nowMs,
             }),
-            /Nenhuma sessao valida/i
+            /Nenhuma sessão válida/i
         );
 
         // Cria LevelDB sem cache: resolve do leveldb e grava cache .pokebot-session.json
@@ -762,7 +762,7 @@ test('resolveHeadlessSession & cache: prioridade explicit > env > cache/leveldb 
         const otherAccount = join(dir, 'account2');
         const embeddedDb = join(otherAccount, '.pokebot-browser-profile', 'Default', 'Local Storage', 'leveldb');
         const isolatedOptions = { cwd: otherAccount, env: {}, nowMs, onlyEmbeddedProfile: true };
-        assert.throws(() => resolveHeadlessSession(isolatedOptions), /Nenhuma sessao valida/i);
+        assert.throws(() => resolveHeadlessSession(isolatedOptions), /Nenhuma sessão válida/i);
         mkdirSync(embeddedDb, { recursive: true });
         writeFileSync(join(embeddedDb, '000010.log'), buildWalLog([batchDb]));
         assert.equal(resolveHeadlessSession(isolatedOptions).nick, 'DbPlayer');
@@ -1341,7 +1341,7 @@ test('createHeadlessController e startGuiServer: expoe dashboard, /api/status e 
             assert.equal(htmlRes.status, 200);
             const html = await htmlRes.text();
             assert.match(html, /Nexo PokeBot/);
-            assert.match(html, /Auto-Lives/);
+            assert.match(html, /Assistir lives/);
 
             const statusRes = await fetch(`${srv.url}/api/status`);
             assert.equal(statusRes.status, 200);
@@ -2970,7 +2970,7 @@ test('vote: monitora /idlehub/me, abre IdleHub no perfil configurado e reage a v
             assert.equal(snap1.vote.available, true);
             assert.equal(snap1.vote.votos, 7);
             assert.equal(snap1.vote.url, 'https://idlehub.io/vote/pokeidle?nick=VoteNick');
-            assert.ok(snap1.logs.some((l) => l.kind === 'reward' && /Voto diario disponivel/i.test(l.text)));
+            assert.ok(snap1.logs.some((l) => l.kind === 'reward' && /Voto diário disponível/i.test(l.text)));
 
             const opened = await controller.openVote();
             assert.equal(opened, true);
@@ -3253,7 +3253,7 @@ test('garantia de captura e avisos: AoE multi-kill, VIP preserva campo, watchdog
     const wEco = computeModeWarnings({ config: { caidosEnabled: true, economyMode: 'on', economyPingOnly: false }, status: 'connected', mode: 'headless' });
     assert.equal(wEco.length, 1);
     assert.equal(wEco[0].code, 'server-economy-no-shiny');
-    assert.match(wEco[0].title, /captura limitada/i);
+    assert.match(wEco[0].title, /captura pode falhar/i);
     assert.doesNotMatch(wEco[0].detail, /antes de jogar|antes do arremesso/i);
     assert.deepEqual(wEco[0].fixConfig, { economyMode: 'auto', caidosEnabled: true });
 
@@ -3380,7 +3380,7 @@ test('garantia de captura e avisos: AoE multi-kill, VIP preserva campo, watchdog
             controller.updateConfig({ economyMode: 'on' });
             const snapWarn = controller.getSnapshot({ includeHunts: false });
             assert.ok(snapWarn.modeWarnings.some((w) => w.code === 'server-economy-no-shiny'));
-            assert.ok(snapWarn.logs.some((l) => l.kind === 'warn' && /eventos de batalha/i.test(l.text)));
+            assert.ok(snapWarn.logs.some((l) => l.kind === 'warn' && /economia do servidor ligada/i.test(l.text)));
         } finally {
             controller.stop();
         }
@@ -4231,7 +4231,7 @@ test('fase1: watchdog do simulador nao renova lastSimAt com pong/chat e renova c
         await new Promise((r) => setTimeout(r, 40));
 
         assert.equal(sock.closed?.code, 4000);
-        assert.ok(controller.getSnapshot({ includeHunts: false }).logs.some((l) => /Watchdog do simulador sem resposta/i.test(l.text)));
+        assert.ok(controller.getSnapshot({ includeHunts: false }).logs.some((l) => /sem responder/i.test(l.text)));
     } finally {
         controller.stop();
     }

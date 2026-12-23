@@ -37,7 +37,7 @@
             ballMaxGoldPerThrow: 50, minGoldReserve: 15_000,
             targetBalls: 100, targetPotions: 24, targetRevives: 10,
         }),
-        outland: preset('Farm de Ouro', {
+        outland: preset('Farm de Gold', {
             huntGuideMetric: 'ouro', caidosEnabled: false, targetBalls: 0, ballMaxGoldPerThrow: 0,
             minGoldReserve: 25_000, targetPotions: 32, targetRevives: 12,
         }),
@@ -55,7 +55,7 @@
     globalThis.nexoFarmPresetPreview = (config) => {
         if (!config || typeof config !== 'object') return [];
         const lines = [];
-        const metricLabels = { xp: 'XP', ouro: 'Ouro por hora', shiny: 'Shiny por hora' };
+        const metricLabels = { xp: 'XP', ouro: 'Gold por hora', shiny: 'Shiny por hora' };
         const objective = config.farmObjective === 'topcatch' ? 'Top Catch'
             : (Object.hasOwn(metricLabels, config.huntGuideMetric) ? metricLabels[config.huntGuideMetric] : undefined);
         if (objective) lines.push(`Foco do farm · ${objective}`);

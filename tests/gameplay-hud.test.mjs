@@ -569,13 +569,13 @@ test('i18n e apoio internacional: traduz PT-BR <-> English no DOM e restaura tex
       <span id="lblColon">Tempo/abate: <b>1,2s</b></span>
       <button id="cfg" title="Configurações">Configurações</button>
       <button id="tabBtn" title="Conta 1 · Gakke (tecla 1)&#10;Farmando · Cerulean Cave&#10;120 mil XP/h · +1,5 mi ouro/h · 2 shiny">Conta 1</button>
-      <textarea id="impJson" placeholder="Cole aqui o JSON exportado do celular para importar no PC..."></textarea>
+      <textarea id="impJson" placeholder="Para trazer do celular para o PC, cole aqui o texto copiado no app."></textarea>
       <button id="eco">Modo Eco</button>
       <span id="sup">Apoiar</span>
       <span id="lv">Abomasnow · Nv 120</span>
       <time id="tm">há 5 min</time>
-      <span id="multi">Recebe cada mudança do GitHub assim que sai, sem esperar a Release.
-        Essas mudanças não passam pela assinatura do dono; ligue só se acompanha o desenvolvimento.</span>
+      <span id="multi">Recebe cada mudança assim que sai, antes da versão pronta.
+        Essas mudanças não são assinadas pelo autor: ligue só se você acompanha o desenvolvimento.</span>
       <code id="keep" data-no-i18n>Conta 1</code>
       <script>${i18nSrc}</script>
     </body></html>`, { runScripts: 'dangerously', url: 'http://localhost/' });
@@ -601,13 +601,13 @@ test('i18n e apoio internacional: traduz PT-BR <-> English no DOM e restaura tex
     );
     assert.equal(
         document.getElementById('impJson').getAttribute('placeholder'),
-        'Paste JSON exported from mobile here to import to PC...',
+        'To move from the phone to the PC, paste the text copied in the app here.',
     );
     assert.equal(document.getElementById('eco').textContent, 'Eco Mode');
     assert.equal(document.getElementById('sup').textContent, 'Support');
     assert.equal(document.getElementById('lv').textContent, 'Abomasnow · Lv 120');
     assert.equal(document.getElementById('tm').textContent, '5 min ago');
-    assert.ok(document.getElementById('multi').textContent.includes('Receives every GitHub change'));
+    assert.ok(document.getElementById('multi').textContent.includes('Gets every change as soon as it is out'));
     assert.equal(document.getElementById('keep').textContent, 'Conta 1');
 
     // Non-DOM confirm & dynamic event helper translations
@@ -637,7 +637,7 @@ test('i18n e apoio internacional: traduz PT-BR <-> English no DOM e restaura tex
     assert.equal(document.getElementById('tm').textContent, 'há 5 min');
     assert.equal(
         document.getElementById('impJson').getAttribute('placeholder'),
-        'Cole aqui o JSON exportado do celular para importar no PC...',
+        'Para trazer do celular para o PC, cole aqui o texto copiado no app.',
     );
 });
 

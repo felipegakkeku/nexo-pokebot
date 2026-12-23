@@ -532,7 +532,7 @@ async function openEmbeddedForAccount(acc) {
             showToast({
                 kind: 'ok',
                 title: `Modo Economia do jogo · Conta ${acc}`,
-                text: 'Jogo roda em segundo plano e mantém o feed de campo para a captura automática.',
+                text: 'O jogo continua aberto com menos animação, e a captura automática segue igual.',
                 account: acc,
             });
         }
@@ -574,7 +574,7 @@ async function closeEmbeddedForAccount(acc, { startHeadless = false } = {}) {
     const res = await window.pokeHub.detachWebview(acc, { startHeadless }, { ...scope, have: snapshotsHave(prev) });
     if (!res?.ok) return res;
     if (startHeadless && res.headlessStarted === false) {
-        showToast({ kind: 'error', title: `Conta ${acc}`, text: 'Falha ao iniciar o Headless. Confira a sessão e reconecte.', account: acc });
+        showToast({ kind: 'error', title: `Conta ${acc}`, text: 'Não foi possível iniciar o farm. Reconecte a conta e tente de novo.', account: acc });
     }
     wvZoomObservers.get(acc)?.disconnect();
     wvZoomObservers.delete(acc);
@@ -661,8 +661,8 @@ async function closeAllEmbeddedToHeadless(accounts, { fromTray = false } = {}) {
     }
     if (!webviews.size) setEcoTotal(true);
     if (fromTray && !failed.length) return '';
-    const message = failed.length ? `Falha na transição: ${failed.map((acc) => `Conta ${acc}`).join(', ')}.`
-        : 'Jogos embutidos fechados. Veja na barra o estado de cada conta.';
+    const message = failed.length ? `Não foi possível passar para o Modo Eco: ${failed.map((acc) => `Conta ${acc}`).join(', ')}. Tente de novo.`
+        : 'Jogos fechados. As contas conectadas seguem farmando.';
     showToast({ kind: failed.length ? 'error' : 'ok', title: 'Modo Eco', text: message });
     return message;
 }
@@ -1959,7 +1959,7 @@ async function runAccountAction(acc, action, { forceBrowser = false } = {}) {
     try {
         if (action === 'login-pokeidle' && forceBrowser && webviews.has(acc)) {
             const result = await closeEmbeddedForAccount(acc);
-            if (!result?.ok) throw new Error(result?.error || 'Falha ao fechar o jogo embutido.');
+            if (!result?.ok) throw new Error(result?.error || 'Não foi possível fechar o jogo. Tente de novo.');
         }
         if (['game', 'start', 'login-pokeidle'].includes(action) && !webviews.has(acc) && !snapshots[acc]?.session) {
             if (snapshots[acc]?.loginInProgress) return;
@@ -1971,12 +1971,12 @@ async function runAccountAction(acc, action, { forceBrowser = false } = {}) {
         if (action === 'game') return await openEmbeddedForAccount(acc);
         if (action === 'eco') {
             const result = await closeEmbeddedForAccount(acc, { startHeadless: true });
-            if (!result?.ok) throw new Error(result?.error || 'Falha ao ativar o modo Eco.');
+            if (!result?.ok) throw new Error(result?.error || 'Não foi possível ligar o Modo Eco. Tente de novo.');
             return;
         }
         if (action === 'pause' && webviews.has(acc)) {
             const result = await closeEmbeddedForAccount(acc);
-            if (!result?.ok) throw new Error(result?.error || 'Falha ao fechar o jogo embutido.');
+            if (!result?.ok) throw new Error(result?.error || 'Não foi possível fechar o jogo. Tente de novo.');
         }
         const payload = action === 'login-pokeidle' ? { interactive: true } : {};
         if (forceBrowser) payload.forceBrowser = true;
@@ -3144,7 +3144,7 @@ function renderConfigModePreview() {
         if (serverEco) {
             items.push({
                 cls: 'warn',
-                title: 'Economia de internet ligada',
+                title: 'Economia do servidor ligada',
                 detail: 'No Modo Eco o bot recebe menos dados do jogo e pode perder alguns Pokémon caídos. Desligue para capturar o máximo.',
             });
         }
@@ -4329,7 +4329,7 @@ function renderItemMarketList(market) {
         return;
     }
     setHtml(listEl, rows.map((it) => {
-        const unit = it.currency === 'orb' ? 'gemas' : 'ouro';
+        const unit = it.currency === 'orb' ? 'gemas' : 'gold';
         const tr = it.trendPct != null && Math.abs(it.trendPct) >= 5
             ? ` <span class="${it.trendPct > 0 ? 'trend-up' : 'trend-down'}">${it.trendPct > 0 ? '↑ +' : '↓ '}${it.trendPct}%</span>`
             : '';
@@ -5293,7 +5293,7 @@ function openShinyInspectCard(entry, account = activeAccount) {
         const parts = [
             entry.trainer ? `Treinador: ${entry.trainer}` : '',
             entry.egg ? 'Origem: Ovo' : 'Origem: Captura',
-            entry.hunt && entry.hunt !== 'Ovo Shiny' ? `Mapa: ${entry.hunt}` : '',
+            entry.hunt && entry.hunt !== 'Ovo Shiny' ? `Hunt: ${entry.hunt}` : '',
             when,
         ].filter(Boolean);
         setText(metaEl, parts.join(' · '));
@@ -7720,7 +7720,7 @@ function renderProbGuideModal(data = snapshots[activeAccount]) {
 
     const stepTxt = pg.isOutland ? 'Outland (sem Ovo Shiny)' : `${pg.step || 0}/${pg.maxSteps || 32}`;
     const hEggTxt = pg.hoursPerEgg != null ? `${String(pg.hoursPerEgg).replace('.', ',')}h` : '-';
-    const hNextTxt = pg.hoursPerEggNextStep != null ? `${String(pg.hoursPerEggNextStep).replace('.', ',')}h (Degrau ${pg.nextStep} / Nv ${fmtNum(pg.nextLevel)})` : '-';
+    const hNextTxt = pg.hoursPerEggNextStep != null ? `${String(pg.hoursPerEggNextStep).replace('.', ',')}h (hunt Nv ${fmtNum(pg.nextLevel)})` : '-';
     const tables = pg.tables || {};
     const qTbl = tables.quality || { q180: { pct: 0.288, oneIn: 347 }, q170Plus: { pct: 0.962, oneIn: 104 }, q150Plus: { pct: 5.962, oneIn: 17 } };
     const bossRows = Array.isArray(tables.boss) ? tables.boss : [];
@@ -7732,34 +7732,34 @@ function renderProbGuideModal(data = snapshots[activeAccount]) {
 
     const html = `
       <div class="pg-sec">
-        <h4>EV Personalizado (Ovo Shiny &amp; Eventos)</h4>
+        <h4>Suas chances agora</h4>
         <div class="pg-grid">
-          <div class="pg-stat"><span>Degrau Ovo Shiny</span><b>${escapeHtml(stepTxt)}</b></div>
-          <div class="pg-stat"><span>Horas / Ovo Shiny (atual)</span><b>${escapeHtml(hEggTxt)}</b></div>
-          <div class="pg-stat"><span>Próx. Degrau</span><b>${escapeHtml(hNextTxt)}</b></div>
-          <div class="pg-stat"><span>Mult. Shiny ativo</span><b>${Number(pg.shinyMult || 1).toFixed(2).replace('.', ',')}x</b></div>
-          <div class="pg-stat"><span>Arena Mística (Beast)</span><b>${fmtP(pg.mysticBeastPct ?? 0.5, 1)} (base 0,5% / boost 1,0%)</b></div>
-          <div class="pg-stat"><span>Safari máx.</span><b>${Number(tables.safari?.maxMult ?? 3.04).toFixed(2).replace('.', ',')}x Shiny</b></div>
+          <div class="pg-stat"><span>Nível do Ovo Shiny</span><b>${escapeHtml(stepTxt)}</b></div>
+          <div class="pg-stat"><span>Tempo médio por Ovo Shiny</span><b>${escapeHtml(hEggTxt)}</b></div>
+          <div class="pg-stat"><span>No próximo nível do Ovo</span><b>${escapeHtml(hNextTxt)}</b></div>
+          <div class="pg-stat"><span>Bônus de Shiny ativo</span><b>${Number(pg.shinyMult || 1).toFixed(2).replace('.', ',')}x</b></div>
+          <div class="pg-stat"><span>Arena Mística (Beast)</span><b>${fmtP(pg.mysticBeastPct ?? 0.5, 1)} (0,5% sem bônus, 1,0% com)</b></div>
+          <div class="pg-stat"><span>Safari, no máximo</span><b>${Number(tables.safari?.maxMult ?? 3.04).toFixed(2).replace('.', ',')}x Shiny</b></div>
         </div>
       </div>
 
       <div class="pg-sec">
-        <h4>Placar de Rolagens da Sessão (${fmtNum(sr.total || 0)} capturas)</h4>
+        <h4>O que você capturou na sessão (${fmtNum(sr.total || 0)} capturas)</h4>
         <div class="pg-grid">
-          <div class="pg-stat"><span>Potência P4 / P5</span><b>${fmtNum(sr.p4 || 0)} P4 · ${fmtNum(sr.p5 || 0)} P5</b></div>
-          <div class="pg-stat"><span>Q &gt;= 1.50 (esp. 5,962%)</span><b>${fmtNum(sr.q150 || 0)} / ${String(exp.q150 ?? 0).replace('.', ',')} (${fmtP(rp.q150?.real, 2)})</b></div>
-          <div class="pg-stat"><span>Q &gt;= 1.70 (esp. 0,962%)</span><b>${fmtNum(sr.q170 || 0)} / ${String(exp.q170 ?? 0).replace('.', ',')} (${fmtP(rp.q170?.real, 2)})</b></div>
-          <div class="pg-stat"><span>Q &gt;= 1.80 (esp. 0,288%)</span><b>${fmtNum(sr.q180 || 0)} / ${String(exp.q180 ?? 0).replace('.', ',')} (${fmtP(rp.q180?.real, 2)})</b></div>
+          <div class="pg-stat"><span>Capturas de potência 4 e 5</span><b>${fmtNum(sr.p4 || 0)} P4 · ${fmtNum(sr.p5 || 0)} P5</b></div>
+          <div class="pg-stat"><span>Qualidade 1.50 ou mais (média 5,962%)</span><b>${fmtNum(sr.q150 || 0)} de ${String(exp.q150 ?? 0).replace('.', ',')} esperados (${fmtP(rp.q150?.real, 2)})</b></div>
+          <div class="pg-stat"><span>Qualidade 1.70 ou mais (média 0,962%)</span><b>${fmtNum(sr.q170 || 0)} de ${String(exp.q170 ?? 0).replace('.', ',')} esperados (${fmtP(rp.q170?.real, 2)})</b></div>
+          <div class="pg-stat"><span>Qualidade 1.80 (média 0,288%)</span><b>${fmtNum(sr.q180 || 0)} de ${String(exp.q180 ?? 0).replace('.', ',')} esperados (${fmtP(rp.q180?.real, 2)})</b></div>
         </div>
       </div>
 
       <div class="pg-sec">
-        <h4>Tabelas Oficiais de Probabilidade</h4>
+        <h4>Chances do jogo</h4>
         <div class="pg-grid u-mb-sm">
-          <div class="pg-stat"><span>Qualidade 1.80 / 1.70+ / 1.50+</span><b>1/${qTbl.q180?.oneIn || 347} · 1/${qTbl.q170Plus?.oneIn || 104} · 1/${qTbl.q150Plus?.oneIn || 17}</b></div>
-          <div class="pg-stat"><span>Prey 5 Estrelas</span><b>1/${tables.prey?.oneIn || 200} (${fmtP(tables.prey?.star5Pct ?? 0.5, 1)}) · cat. ${tables.prey?.categoryPct ?? 25}%</b></div>
-          <div class="pg-stat"><span>Bike / Casa Lendária</span><b>1/${fmtNum(tables.craft?.legendaryOneIn || 20000)} (${fmtP(tables.craft?.legendaryPct ?? 0.005, 3)}) · Mítico ${fmtP(tables.craft?.mythicPct ?? 0.5, 1)}</b></div>
-          <div class="pg-stat"><span>Drop Pedras (Estágio 0 / 1 / Final)</span><b>${stone.stage0Pct}% / ${stone.stage1Pct}% / ${stone.finalOrOutlandPct}%</b></div>
+          <div class="pg-stat"><span>Qualidade 1.80, 1.70 e 1.50</span><b>1/${qTbl.q180?.oneIn || 347} · 1/${qTbl.q170Plus?.oneIn || 104} · 1/${qTbl.q150Plus?.oneIn || 17}</b></div>
+          <div class="pg-stat"><span>Prey de 5 estrelas</span><b>1/${tables.prey?.oneIn || 200} (${fmtP(tables.prey?.star5Pct ?? 0.5, 1)}) · ${tables.prey?.categoryPct ?? 25}% por tipo</b></div>
+          <div class="pg-stat"><span>Bicicleta ou Casa lendária</span><b>1/${fmtNum(tables.craft?.legendaryOneIn || 20000)} (${fmtP(tables.craft?.legendaryPct ?? 0.005, 3)}) · Mítico ${fmtP(tables.craft?.mythicPct ?? 0.5, 1)}</b></div>
+          <div class="pg-stat"><span>Pedra por estágio (inicial, médio, final)</span><b>${stone.stage0Pct}% / ${stone.stage1Pct}% / ${stone.finalOrOutlandPct}%</b></div>
         </div>
         ${bossRows.length ? `<table class="pg-table"><thead><tr><th>Região</th><th>Par</th><th>TM</th><th>Mega</th><th>Tickets</th></tr></thead><tbody>` +
             bossRows.map((b) => `<tr><td>${escapeHtml(String(b.region || '').toUpperCase())}</td><td>${fmtNum(b.par)}x</td><td>${fmtP((b.tm || 0) * 100, 1)}</td><td>${fmtP((b.mega || 0) * 100, 1)}</td><td>${fmtP((b.tickets || 0) * 100, 1)}</td></tr>`).join('') +
@@ -7789,8 +7789,8 @@ function renderMobileSyncModal(state = mobileSyncState) {
     if (topBtn) {
         topBtn.classList.toggle('active-toggle', running);
         topBtn.title = running
-            ? 'Celular liberado na sua rede Wi-Fi. Clique para ver o QR Code e o PIN'
-            : 'Rodar o Nexo no celular Android e passar suas contas por QR Code';
+            ? 'Acesso pelo celular ligado. Clique para ver o QR Code'
+            : 'Controlar as contas pelo celular';
     }
 
     const modal = $('mobileSyncModal');
@@ -7798,13 +7798,13 @@ function renderMobileSyncModal(state = mobileSyncState) {
 
     const pill = $('mobileSyncStatusPill');
     if (pill) {
-        setText(pill, running ? 'Ativo na rede Wi-Fi' : 'Desligado');
+        setText(pill, running ? 'Ligado no seu Wi-Fi' : 'Desligado');
         pill.classList.toggle('on', running);
     }
 
     const toggleBtn = $('btnMobileSyncToggle');
     if (toggleBtn) {
-        setText(toggleBtn, running ? 'Desligar' : 'Ligar servidor Celular');
+        setText(toggleBtn, running ? 'Desligar' : 'Ligar acesso pelo celular');
         toggleBtn.classList.toggle('danger', running);
         toggleBtn.classList.toggle('primary', !running);
     }
@@ -7824,25 +7824,6 @@ function renderMobileSyncModal(state = mobileSyncState) {
     setText($('mobilePinVal'), running ? (state?.pin || '------') : '------');
     setText($('mobilePairUrlVal'), running ? (state?.setupUrl || state?.pairUrl || '') : '');
     setText($('mobileLanUrlVal'), running ? (state?.lanUrl || state?.lanUrls?.[0] || state?.localUrl || '') : '');
-    const termuxCmdEl = $('termuxInstallCmd');
-    const termuxLeadEl = $('termuxGuideLead');
-    if (termuxCmdEl) {
-        setText(
-            termuxCmdEl,
-            running && state?.setupCommand
-                ? state.setupCommand
-                : 'pkg update -y && pkg install -y nodejs-lts git && curl -fsSL https://raw.githubusercontent.com/felipegakkeku/nexo-pokebot/main/scripts/termux-install.sh | bash'
-        );
-    }
-    if (termuxLeadEl) {
-        setText(
-            termuxLeadEl,
-            running && state?.setupCommand
-                ? 'Instale o Termux (F-Droid), cole este comando curto (baixa direto do seu PC, ja pareia e puxa as 4 sessoes):'
-                : 'Ligue o servidor acima para liberar a instalacao direta pela rede Wi-Fi (ou use o comando via GitHub):'
-        );
-    }
-
     const summaryEl = $('mobileAccSummary');
     if (summaryEl) {
         const list = Array.isArray(state?.accountsSummary) && state.accountsSummary.length
@@ -7859,7 +7840,7 @@ function renderMobileSyncModal(state = mobileSyncState) {
             const acc = Number(item.account);
             const nick = escapeHtml(item.nick || `Conta ${acc}`);
             const stKey = item.status || 'offline';
-            const stLabel = escapeHtml(STATUS_LABELS[stKey] || stKey);
+            const stLabel = escapeHtml(STATUS_LABELS[stKey === 'offline' ? 'disconnected' : stKey] || stKey);
             const pokeCls = item.hasSession ? 'ok' : '';
             const twCls = item.hasTwitch ? 'ok' : '';
             const kkCls = item.hasKick ? 'ok' : '';
@@ -7987,7 +7968,7 @@ function renderUpdateBanner(st) {
             : `Nova versão disponível: v${shortVer(st.latestVersion)}`);
         const size = st.assetSize ? ` · ${formatBytesMb(st.assetSize)}` : '';
         sub.textContent = st.isGitRepo
-            ? 'Pasta de desenvolvimento: atualize com git pull.'
+            ? 'Esta pasta é a de desenvolvimento e não se atualiza sozinha.'
             : `Você está na v${shortVer(st.currentVersion)}${size}. Atualiza em 1 clique sem perder as contas.`;
     } else if (st.mainReady && !st.isGitRepo && readUpdateSnooze() !== `main:${st.mainReady.sha}`) {
         mode = 'main';
@@ -7998,7 +7979,7 @@ function renderUpdateBanner(st) {
         mode = 'done';
         if (st.justUpdatedChannel === 'main') {
             setText(title, 'Hub sincronizado com as últimas mudanças');
-            setText(sub, `v${shortVer(st.currentVersion)} com os commits mais novos do GitHub.`);
+            setText(sub, `v${shortVer(st.currentVersion)} com as mudanças mais novas do GitHub.`);
         } else {
             setText(title, `Atualizado para v${shortVer(st.currentVersion)}`);
             setText(sub, `Antes: v${shortVer(st.justUpdatedFrom)}. Veja o que mudou em Novidades.`);
@@ -8066,37 +8047,37 @@ function renderUpdateUi(st) {
 
     if (st.status === 'checking') {
         setText(title, 'Verificando atualizações');
-        setText(desc, 'Consultando Releases e mudanças novas no GitHub...');
+        setText(desc, 'Procurando versão nova no GitHub...');
         progWrap.classList.add('hidden');
         btnInstall.classList.add('hidden');
     } else if (st.status === 'downloading') {
         setText(title, `Baixando v${st.latestVersion}`);
         const mbDone = formatBytesMb(st.downloadedBytes);
         const mbTot = formatBytesMb(st.totalBytes || st.assetSize);
-        setText(desc, mbTot ? `${mbDone} / ${mbTot}` : 'Baixando pacote Windows...');
+        setText(desc, mbTot ? `${mbDone} / ${mbTot}` : 'Baixando a versão nova...');
         progWrap.classList.remove('hidden');
         progFill.style.width = `${Math.max(0, Math.min(100, Number(st.percent || 0)))}%`;
         setText(progTxt, `${st.percent || 0}%`);
         btnInstall.classList.add('hidden');
     } else if (st.status === 'extracting') {
-        setText(title, `Extraindo v${st.latestVersion}`);
-        setText(desc, 'Validando pacote antes de aplicar...');
+        setText(title, `Preparando v${st.latestVersion}`);
+        setText(desc, 'Conferindo os arquivos antes de instalar...');
         progWrap.classList.remove('hidden');
         progFill.style.width = '100%';
-        setText(progTxt, 'Extraindo...');
+        setText(progTxt, 'Preparando...');
         btnInstall.classList.add('hidden');
     } else if (st.status === 'applying') {
-        setText(title, 'Aplicando atualização');
-        setText(desc, 'Fechando para atualizar e reabrir automaticamente...');
+        setText(title, 'Instalando atualização');
+        setText(desc, 'O Hub vai fechar e abrir de novo sozinho.');
         progWrap.classList.remove('hidden');
         progFill.style.width = '100%';
         setText(progTxt, 'Reiniciando...');
         btnInstall.classList.add('hidden');
     } else if (hasUpd) {
-        setText(title, st.rebuild ? `Correção da v${st.latestVersion}` : `Nova Release: v${st.latestVersion}`);
+        setText(title, st.rebuild ? `Correção da v${st.latestVersion}` : `Nova versão: v${st.latestVersion}`);
         const sizeLabel = st.assetSize ? ` (${formatBytesMb(st.assetSize)})` : '';
         desc.textContent = st.isGitRepo
-            ? 'Ambiente Git (.git) detectado. Use git pull ou abra a Release no GitHub.'
+            ? 'Esta pasta é a de desenvolvimento e não se atualiza sozinha. Baixe a versão nova pelo GitHub.'
             : `Versão v${st.latestVersion} pronta para instalar${sizeLabel}.`;
         progWrap.classList.add('hidden');
         setText(btnInstall, 'Baixar e atualizar');
@@ -8112,8 +8093,8 @@ function renderUpdateUi(st) {
             });
         }
     } else if (st.status === 'error') {
-        setText(title, 'Erro na atualização');
-        setText(desc, st.error || 'Não foi possível consultar o GitHub agora.');
+        setText(title, 'A atualização não terminou');
+        setText(desc, st.error || 'Não foi possível falar com o GitHub agora. Tente de novo em alguns minutos.');
         progWrap.classList.add('hidden');
         btnInstall.classList.add('hidden');
     } else if (st.mainReady && !st.isGitRepo) {
@@ -8128,7 +8109,7 @@ function renderUpdateUi(st) {
         setText(title, 'Tudo atualizado');
         desc.textContent = st.checkedAt
             ? (curVer ? `Você está na v${curVer} com as últimas mudanças.` : 'Você está com as últimas mudanças.')
-            : 'Clique em Verificar para buscar Releases e mudanças novas no GitHub.';
+            : 'Clique em Verificar para procurar uma versão nova.';
         progWrap.classList.add('hidden');
         btnInstall.classList.add('hidden');
     }
@@ -8664,12 +8645,12 @@ function wireEvents() {
         ecoTrigger.addEventListener('click', () => {
             selection = ecoAccounts();
             setText($('ecoConfirmSummary'), selection.length
-                ? 'Veja o que acontece com cada jogo embutido ao confirmar.'
-                : 'Nenhum jogo embutido está aberto.');
+                ? 'O jogo fecha e a conta continua farmando sem ele, com menos memória.'
+                : 'Nenhum jogo está aberto. Para farmar no Modo Eco, use Iniciar na conta.');
             $('ecoConfirmAccounts').replaceChildren(...selection.map(({ acc, startHeadless }) => {
                 const entry = document.createElement('li');
-                const state = startHeadless ? 'passa a farmar em segundo plano'
-                    : snapshots[acc]?.status === 'paused' ? 'permanece pausada' : 'o jogo fecha e a conta precisa ser conectada';
+                const state = startHeadless ? 'continua farmando no Modo Eco'
+                    : snapshots[acc]?.status === 'paused' ? 'continua pausada' : 'precisa conectar de novo para farmar';
                 const nick = accountNick(acc);
                 const label = nick === `Conta ${acc}` ? nick : `Conta ${acc} · ${nick}`;
                 entry.textContent = `${label} · ${state}`;
@@ -8847,22 +8828,22 @@ function wireEvents() {
         if (target.id === 'cEconomy' && target.checked) {
             showToast({
                 kind: 'warn',
-                title: 'Economia de internet ligada',
-                text: 'No Modo Eco o bot recebe menos dados do jogo e pode perder alguns Pokémon caídos.',
+                title: 'Atenção: Economia do servidor',
+                text: 'Com a economia do servidor, a captura pode perder alguns Pokémon caídos.',
                 account: configAccount(),
             });
         } else if (target.id === 'cEconomyPingOnly' && target.checked) {
             showToast({
                 kind: 'error',
-                title: 'Farm pausado: a conta só fica conectada',
-                text: 'Captura, reposição, passe, Prey e /hunt pararam. Só a conexão e as lives continuam.',
+                title: 'Atenção: Modo Somente Ping',
+                text: 'Captura, reposição, Passe, Prey e troca de hunt ficam pausados. Só a conexão e as lives continuam.',
                 account: configAccount(),
             });
         } else if (target.id === 'cCaidos' && !target.checked) {
             showToast({
                 kind: 'warn',
                 title: 'Captura automática desmarcada',
-                text: 'Com essa opção desmarcada, o bot deixa de jogar Pokébolas em caídos e Shinies.',
+                text: 'O bot não joga mais Pokébolas, nem em Shiny.',
                 account: configAccount(),
             });
         }
@@ -9495,9 +9476,9 @@ function wireEvents() {
     $('btnClearWebview').addEventListener('click', async () => {
         const acc = configAccount();
         const accepted = await nexoConfirm({
-            title: `Limpar os dados do jogo da Conta ${acc}?`,
-            message: 'O jogo aberto será fechado e o login e os dados salvos dele serão apagados. Você precisará entrar no PokeIdle de novo.',
-            confirmLabel: 'Limpar dados',
+            title: `Apagar os dados do jogo da Conta ${acc}?`,
+            message: 'O jogo fecha, e o login salvo nele é apagado. Você vai precisar entrar no PokeIdle de novo. As configurações do bot ficam.',
+            confirmLabel: 'Apagar dados',
             danger: true,
         });
         if (!accepted) return;
@@ -9696,16 +9677,16 @@ function wireEvents() {
                 : await window.pokeHub.startMobileSync();
             renderMobileSyncModal(res?.state || await window.pokeHub.getMobileSyncState());
             if (res?.ok === false) {
-                showToast({ kind: 'error', title: 'Celular', text: res.error || 'Falha ao alternar servidor Celular.' });
+                showToast({ kind: 'error', title: 'Celular', text: res.error || 'Não foi possível ligar ou desligar o acesso pelo celular.' });
             } else {
                 showToast({
                     kind: 'ok',
                     title: 'Celular',
-                    text: wasRunning ? 'Servidor Celular desligado.' : 'Servidor Celular ativo na rede Wi-Fi!',
+                    text: wasRunning ? 'Acesso pelo celular desligado.' : 'Acesso pelo celular ligado. Aponte a câmera para o QR Code.',
                 });
             }
         } catch (err) {
-            showToast({ kind: 'error', title: 'Celular', text: err?.message || 'Erro ao alternar servidor Celular.' });
+            showToast({ kind: 'error', title: 'Celular', text: err?.message || 'Não foi possível ligar ou desligar o acesso pelo celular.' });
         } finally {
             if (btn) btn.disabled = false;
         }
@@ -9714,19 +9695,16 @@ function wireEvents() {
         try {
             const res = await window.pokeHub.regenerateMobilePin();
             renderMobileSyncModal(res?.state || await window.pokeHub.getMobileSyncState());
-            showToast({ kind: 'ok', title: 'Celular', text: 'Novo PIN e QR Code gerados.' });
+            showToast({ kind: 'ok', title: 'Celular', text: 'Novo código gerado. O anterior não vale mais.' });
         } catch (err) {
-            showToast({ kind: 'error', title: 'Celular', text: err?.message || 'Falha ao gerar novo PIN.' });
+            showToast({ kind: 'error', title: 'Celular', text: err?.message || 'Não foi possível gerar um novo código.' });
         }
     });
     $('btnCopyMobileUrl')?.addEventListener('click', () => {
-        void copyMobileText($('mobilePairUrlVal')?.textContent, 'Link de pareamento copiado!');
+        void copyMobileText($('mobilePairUrlVal')?.textContent, 'Link copiado.');
     });
     $('btnCopyLanUrl')?.addEventListener('click', () => {
-        void copyMobileText($('mobileLanUrlVal')?.textContent, 'URL na rede Wi-Fi copiada!');
-    });
-    $('btnCopyTermuxCmd')?.addEventListener('click', () => {
-        void copyMobileText($('termuxInstallCmd')?.textContent, 'Comando Termux copiado!');
+        void copyMobileText($('mobileLanUrlVal')?.textContent, 'Endereço copiado.');
     });
     $('btnMobileExportPause')?.addEventListener('click', async () => {
         try {
@@ -9736,32 +9714,32 @@ function wireEvents() {
                 renderAll();
             }
             if (res?.ok && res?.json) {
-                await copyMobileText(res.json, 'Pacote JSON copiado e contas do PC pausadas!');
+                await copyMobileText(res.json, 'Contas copiadas e pausadas no PC. Cole no app do celular.');
                 await refreshMobileSyncState();
             } else {
-                showToast({ kind: 'error', title: 'Celular', text: res?.error || 'Falha ao exportar pacote.' });
+                showToast({ kind: 'error', title: 'Celular', text: res?.error || 'Não foi possível copiar as contas.' });
             }
         } catch (err) {
-            showToast({ kind: 'error', title: 'Celular', text: err?.message || 'Falha ao exportar pacote.' });
+            showToast({ kind: 'error', title: 'Celular', text: err?.message || 'Não foi possível copiar as contas.' });
         }
     });
     $('btnMobileExportKeep')?.addEventListener('click', async () => {
         try {
             const res = await window.pokeHub.exportMobileSyncBundle({ pauseSource: false });
             if (res?.ok && res?.json) {
-                await copyMobileText(res.json, 'Pacote JSON copiado (PC mantido ativo).');
+                await copyMobileText(res.json, 'Contas copiadas. O PC continua farmando: não use as duas ao mesmo tempo.');
             } else {
-                showToast({ kind: 'error', title: 'Celular', text: res?.error || 'Falha ao exportar pacote.' });
+                showToast({ kind: 'error', title: 'Celular', text: res?.error || 'Não foi possível copiar as contas.' });
             }
         } catch (err) {
-            showToast({ kind: 'error', title: 'Celular', text: err?.message || 'Falha ao exportar pacote.' });
+            showToast({ kind: 'error', title: 'Celular', text: err?.message || 'Não foi possível copiar as contas.' });
         }
     });
     $('btnMobileImportJson')?.addEventListener('click', async () => {
         const input = $('mobileJsonInput');
         const json = input?.value?.trim() || '';
         if (!json) {
-            showToast({ kind: 'warn', title: 'Celular', text: 'Cole o JSON exportado do celular primeiro.' });
+            showToast({ kind: 'warn', title: 'Celular', text: 'Cole primeiro o texto copiado no app do celular.' });
             return;
         }
         try {
@@ -9774,12 +9752,12 @@ function wireEvents() {
                 if (input) input.value = '';
                 await refreshMobileSyncState();
                 const count = Array.isArray(res.imported) ? res.imported.length : 0;
-                showToast({ kind: 'ok', title: 'Celular', text: `Importação concluída (${count} conta(s) atualizada(s)).` });
+                showToast({ kind: 'ok', title: 'Celular', text: count === 1 ? '1 conta atualizada no PC.' : `${count} contas atualizadas no PC.` });
             } else {
-                showToast({ kind: 'error', title: 'Celular', text: res?.error || 'JSON inválido ou incompatível.' });
+                showToast({ kind: 'error', title: 'Celular', text: res?.error || 'O texto colado não é uma cópia válida do celular.' });
             }
         } catch (err) {
-            showToast({ kind: 'error', title: 'Celular', text: err?.message || 'Erro ao importar JSON.' });
+            showToast({ kind: 'error', title: 'Celular', text: err?.message || 'Não foi possível trazer as contas do celular.' });
         }
     });
     $('evolutionDexBox')?.addEventListener('click', (ev) => {
@@ -10407,7 +10385,7 @@ function wireJornadaPilot() {
     function render(next) {
         if (!next || next.revision < revision) return;
         if (next.inputInvalid) {
-            status.textContent = 'Informe a origem HTTPS e um token de leitura válido.';
+            status.textContent = 'Informe o endereço do PokeNex, começando com https://, e um token de leitura válido.';
             return;
         }
         revision = next.revision;
@@ -10553,6 +10531,7 @@ async function init() {
 }
 
 const OB_DONE_KEY = 'nexo.onboardingDone';
+const OB_DRAFT_KEY = 'nexo.onboardingDraft';
 const obState = {
     step: 1,
     preset: 'beginner',
@@ -10564,8 +10543,33 @@ function readObDone() {
 }
 
 function writeObDone() {
-    try { localStorage.setItem(OB_DONE_KEY, '1'); } catch { /* ignore */ }
+    try {
+        localStorage.setItem(OB_DONE_KEY, '1');
+        localStorage.removeItem(OB_DRAFT_KEY);
+    } catch { /* ignore */ }
     updateOnboardingBanner();
+}
+
+// Rascunho do primeiro uso: fechar o guia no meio não perde a etapa nem as escolhas.
+function readObDraft() {
+    try {
+        const draft = JSON.parse(localStorage.getItem(OB_DRAFT_KEY) || 'null');
+        return draft && typeof draft === 'object' && !readObDone() ? draft : null;
+    } catch { return null; }
+}
+
+function saveObDraft() {
+    if (readObDone()) return;
+    const draft = {
+        step: obState.step,
+        preset: obState.preset,
+        mode: obState.mode,
+        minGold: $('obMinGold')?.value,
+        caidos: $('obCaidosEnabled')?.checked,
+        ballEconomy: $('obBallEconomy')?.checked,
+        hunt: $('obHuntGuideMode')?.value,
+    };
+    try { localStorage.setItem(OB_DRAFT_KEY, JSON.stringify(draft)); } catch { /* ignore */ }
 }
 
 function hasAnyConnectedAccount() {
@@ -10597,7 +10601,10 @@ function updateOnboardingBanner() {
     const connected = hasAnyConnectedAccount();
     $('obCheckStep1')?.classList.toggle('done', connected);
     syncOnboardingQuickMode();
-    banner.classList.toggle('hidden', readObDone() || connected);
+    const draft = readObDraft();
+    setText($('btnStartOnboarding'), draft ? `Continuar guia (passo ${Number(draft.step) || 1} de 7)` : 'Guia completo (7 passos)');
+    banner.classList.toggle('hidden', readObDone() || (connected && !draft));
+    if ($('onboardingWizard')?.open && obState.step === 2) updateOnboardingStatus1();
 }
 
 function updateOnboardingStatus1() {
@@ -10606,19 +10613,41 @@ function updateOnboardingStatus1() {
     const snap1 = snapshots?.[1];
     const nick = snap1?.trainer?.nick && snap1.trainer.nick !== '-' ? snap1.trainer.nick : '';
     const lv = Number(snap1?.trainer?.level || 0);
-    if (nick || snap1?.status === 'connected' || snap1?.status === 'bridge') {
-        box.textContent = `Conta 1: conectada (${nick || 'Conectada'}${lv > 0 ? ` · Nv ${lv}` : ''})`;
+    const connected = Boolean(nick) || snap1?.status === 'connected' || snap1?.status === 'bridge';
+    if (connected) {
+        setText(box, `Conta 1: conectada (${nick || 'Conectada'}${lv > 0 ? ` · Nv ${lv}` : ''})`);
     } else {
-        box.textContent = 'Conta 1: desconectada';
+        setText(box, snap1?.loginInProgress ? 'Conta 1: esperando você entrar pelo navegador' : 'Conta 1: ainda não conectada');
     }
+    box.classList.toggle('ok', connected);
+    $('btnObOpenGame')?.classList.toggle('hidden', connected);
+}
+
+// "keep" mantém a configuração atual da Conta 1 e só grava o que for mudado na etapa 4
+function onboardingPresetConfig(presetId = obState.preset) {
+    return (presetId === 'keep' ? snapshots?.[1]?.config : globalThis.nexoFarmPresets?.[presetId]?.config) || {};
 }
 
 function syncOnboardingStep4FromPreset(presetId = obState.preset) {
-    const cfg = globalThis.nexoFarmPresets?.[presetId]?.config || {};
+    const cfg = onboardingPresetConfig(presetId);
     if ($('obMinGold')) $('obMinGold').value = String(cfg.minGoldReserve ?? 100000);
     if ($('obCaidosEnabled')) $('obCaidosEnabled').checked = cfg.caidosEnabled !== false;
     if ($('obBallEconomy')) $('obBallEconomy').checked = Boolean(cfg.ballEconomy);
     if ($('obHuntGuideMode')) $('obHuntGuideMode').value = cfg.huntGuideMode || 'notify';
+}
+
+function syncOnboardingChoices() {
+    const lang = window.nexoI18n?.getLang?.() === 'en' ? 'en' : 'pt-BR';
+    const mark = (selector, cls, isOn) => document.querySelectorAll(`#onboardingWizard ${selector}`).forEach((btn) => {
+        btn.classList.toggle(cls, isOn(btn));
+        btn.setAttribute('aria-pressed', String(isOn(btn)));
+    });
+    mark('[data-ob-lang]', 'primary', (b) => b.dataset.obLang === lang);
+    mark('[data-ob-theme]', 'active', (b) => b.dataset.obTheme === (document.documentElement.dataset.theme || 'marinho'));
+    mark('[data-ob-preset]', 'active', (b) => b.dataset.obPreset === obState.preset);
+    mark('[data-ob-mode]', 'active', (b) => b.dataset.obMode === obState.mode);
+    mark('[data-ob-gold]', 'primary', (b) => b.dataset.obGold === $('obMinGold')?.value);
+    syncOnboardingQuickMode();
 }
 
 function renderOnboardingStep(step = obState.step) {
@@ -10635,6 +10664,8 @@ function renderOnboardingStep(step = obState.step) {
     $('btnObPrev')?.classList.toggle('hidden', obState.step <= 1);
     $('btnObNext')?.classList.toggle('hidden', obState.step >= 7);
     $('btnObFinish')?.classList.toggle('hidden', obState.step < 7);
+    setText($('obStatus'), '');
+    syncOnboardingChoices();
     if (obState.step === 2) updateOnboardingStatus1();
     if (obState.step === 6) {
         const sndEl = $('obSoundEnabled');
@@ -10646,13 +10677,23 @@ function renderOnboardingStep(step = obState.step) {
     }
 }
 
-function openOnboardingWizard(step = 1) {
+function openOnboardingWizard(step = 0) {
     const dialog = $('onboardingWizard');
-    if (!dialog) return;
+    if (!dialog || dialog.open) return;
+    const draft = readObDraft();
+    obState.preset = draft?.preset || (readObDone() ? 'keep' : 'beginner');
+    obState.mode = draft?.mode || (readObDone() && !webviews.has(1) && snapshots?.[1]?.status === 'connected' ? 'eco' : obState.mode);
     syncOnboardingStep4FromPreset(obState.preset);
-    renderOnboardingStep(step);
-    if (typeof dialog.showModal === 'function' && !dialog.open) dialog.showModal();
+    if (draft) {
+        if ($('obMinGold')) $('obMinGold').value = String(draft.minGold ?? 100000);
+        if ($('obCaidosEnabled')) $('obCaidosEnabled').checked = draft.caidos !== false;
+        if ($('obBallEconomy')) $('obBallEconomy').checked = Boolean(draft.ballEconomy);
+        if ($('obHuntGuideMode')) $('obHuntGuideMode').value = draft.hunt || 'notify';
+    }
+    renderOnboardingStep(step || draft?.step || 1);
+    if (typeof dialog.showModal === 'function') dialog.showModal();
     else dialog.setAttribute('open', '');
+    $(obState.step < 7 ? 'btnObNext' : 'btnObFinish')?.focus();
 }
 
 function closeOnboardingWizard() {
@@ -10662,8 +10703,38 @@ function closeOnboardingWizard() {
     else dialog.removeAttribute('open');
 }
 
+// Grava na Conta 1 as escolhas das etapas 3 e 4
+async function applyOnboardingChoices() {
+    const minGold = Math.max(0, Math.floor(Number($('obMinGold')?.value || 0) || 0));
+    const patch = {
+        ...(obState.preset === 'keep' ? {} : onboardingPresetConfig()),
+        minGoldReserve: minGold,
+        caidosEnabled: Boolean($('obCaidosEnabled')?.checked ?? true),
+        ballEconomy: Boolean($('obBallEconomy')?.checked ?? false),
+        huntGuideMode: $('obHuntGuideMode')?.value || 'notify',
+    };
+    const result = await sendAction('set-config', { config: patch }, 1).catch((error) => ({ ok: false, error: error.message }));
+    setText($('obStatus'), result?.ok ? '' : `Não foi possível gravar na Conta 1. ${result?.error || 'Tente de novo.'}`);
+    return Boolean(result?.ok);
+}
+
+// Começa a farmar no modo escolhido; conta sem login passa antes pela conexão
+async function startChosenMode(acc) {
+    if (obState.mode === 'visual') {
+        if (!webviews.has(acc)) await runAccountAction(acc, 'game');
+    } else if (webviews.has(acc)) await runAccountAction(acc, 'eco');
+    else if (snapshots[acc]?.status !== 'connected') await runAccountAction(acc, 'start');
+}
+
+async function connectFromOnboarding(action, service) {
+    setText($('obStatus'), `Abrindo o login da ${service}…`);
+    const result = await runConnectionAction(action, { interactive: true }, 1);
+    setText($('obStatus'), result?.ok ? `Conclua o login da ${service} na janela que abriu e volte aqui.`
+        : result?.error || `Não foi possível abrir o login da ${service}.`);
+}
+
 function wireOnboardingWizard() {
-    $('btnStartOnboarding')?.addEventListener('click', () => openOnboardingWizard(1));
+    $('btnStartOnboarding')?.addEventListener('click', () => openOnboardingWizard());
     $('btnObQuickConn')?.addEventListener('click', () => {
         window.hubUi?.openSettings?.('connections', activeAccount || 1);
     });
@@ -10675,26 +10746,11 @@ function wireOnboardingWizard() {
         obState.mode = 'visual';
         syncOnboardingQuickMode();
     });
-    $('btnObQuickStart')?.addEventListener('click', () => {
-        const target = activeAccount || 1;
-        if (obState.mode === 'eco') {
-            if (webviews.size === 0) {
-                if (!snapshots[target]?.session || accountConnectionAction(snapshots[target])) {
-                    window.hubUi?.openSettings?.('connections', target);
-                } else {
-                    void runAccountAction(target, 'start');
-                }
-            } else {
-                $('btnAllHeadless')?.click();
-            }
-        } else {
-            void openEmbeddedForAccount(target);
-        }
-    });
+    $('btnObQuickStart')?.addEventListener('click', () => void startChosenMode(activeAccount || 1));
     $('btnOpenOnboarding')?.addEventListener('click', () => {
         const dlg = $('automationSettings');
         if (dlg?.open) dlg.close();
-        openOnboardingWizard(1);
+        openOnboardingWizard();
     });
     $('btnDismissOnboarding')?.addEventListener('click', () => writeObDone());
     $('btnCloseOnboarding')?.addEventListener('click', () => closeOnboardingWizard());
@@ -10702,17 +10758,32 @@ function wireOnboardingWizard() {
         writeObDone();
         closeOnboardingWizard();
     });
-    $('btnObPrev')?.addEventListener('click', () => renderOnboardingStep(obState.step - 1));
-    $('btnObNext')?.addEventListener('click', () => renderOnboardingStep(obState.step + 1));
+    const goToStep = (step) => {
+        renderOnboardingStep(step);
+        // O botão clicado pode sumir na primeira e na última etapa
+        if (document.activeElement === document.body || document.activeElement?.classList.contains('hidden')) {
+            $(obState.step < 7 ? 'btnObNext' : 'btnObFinish')?.focus();
+        }
+    };
+    $('btnObPrev')?.addEventListener('click', () => goToStep(obState.step - 1));
+    $('btnObNext')?.addEventListener('click', () => goToStep(obState.step + 1));
 
     const wiz = $('onboardingWizard');
     if (!wiz) return;
+    // Roda depois dos cliques das opções: guarda e marca cada escolha na hora
+    const keepChoices = () => {
+        if (!wiz.open) return;
+        saveObDraft();
+        syncOnboardingChoices();
+    };
+    wiz.addEventListener('click', keepChoices);
+    wiz.addEventListener('input', keepChoices);
+    wiz.addEventListener('close', updateOnboardingBanner);
 
     wiz.querySelectorAll('[data-ob-lang]').forEach((btn) => {
         btn.addEventListener('click', () => {
             const lang = btn.dataset.obLang;
             document.querySelector(`[data-lang-pick="${lang}"]`)?.click();
-            wiz.querySelectorAll('[data-ob-lang]').forEach((b) => b.classList.toggle('primary', b === btn));
         });
     });
 
@@ -10720,24 +10791,18 @@ function wireOnboardingWizard() {
         btn.addEventListener('click', () => {
             const theme = btn.dataset.obTheme;
             document.querySelector(`#themeSwatches [data-theme-pick="${theme}"]`)?.click();
-            wiz.querySelectorAll('[data-ob-theme]').forEach((b) => b.classList.toggle('active', b === btn));
         });
     });
 
-    $('btnObOpenGame')?.addEventListener('click', () => {
-        closeOnboardingWizard();
-        void openEmbeddedForAccount(1);
-    });
+    $('btnObOpenGame')?.addEventListener('click', () => void runAccountAction(1, 'start'));
 
     $('btnObOpenConn')?.addEventListener('click', () => {
-        closeOnboardingWizard();
         window.hubUi?.openSettings?.('connections', 1);
     });
 
     wiz.querySelectorAll('[data-ob-preset]').forEach((btn) => {
         btn.addEventListener('click', () => {
             obState.preset = btn.dataset.obPreset || 'beginner';
-            wiz.querySelectorAll('[data-ob-preset]').forEach((b) => b.classList.toggle('active', b === btn));
             syncOnboardingStep4FromPreset(obState.preset);
         });
     });
@@ -10749,65 +10814,50 @@ function wireOnboardingWizard() {
         });
     });
 
-    $('btnObTwitch')?.addEventListener('click', () => {
-        closeOnboardingWizard();
-        void runConnectionAction('login-twitch', { interactive: true }, 1);
-    });
-    $('btnObKick')?.addEventListener('click', () => {
-        closeOnboardingWizard();
-        void runConnectionAction('login-kick', { interactive: true }, 1);
-    });
+    $('btnObTwitch')?.addEventListener('click', () => void connectFromOnboarding('login-twitch', 'Twitch'));
+    $('btnObKick')?.addEventListener('click', () => void connectFromOnboarding('login-kick', 'Kick'));
     $('btnObPasteTokens')?.addEventListener('click', () => {
-        closeOnboardingWizard();
         window.hubUi?.openSettings?.('connections', 1);
     });
 
     wiz.querySelectorAll('[data-ob-mode]').forEach((btn) => {
         btn.addEventListener('click', () => {
             obState.mode = btn.dataset.obMode || 'visual';
-            wiz.querySelectorAll('[data-ob-mode]').forEach((b) => b.classList.toggle('active', b === btn));
-            syncOnboardingQuickMode();
         });
     });
 
-    $('btnObMobile')?.addEventListener('click', () => {
-        closeOnboardingWizard();
-        $('btnMobileSync')?.click();
+    // Som, avisos e início com o Windows valem na hora, como nas Configurações
+    $('obSoundEnabled')?.addEventListener('change', async (ev) => {
+        if (typeof window.pokeHub?.setSoundConfig !== 'function') return;
+        soundCfg = await window.pokeHub.setSoundConfig({ enabled: ev.target.checked }).catch(() => soundCfg);
+        if ($('sndEnabled')) $('sndEnabled').checked = Boolean(soundCfg?.enabled);
     });
-    $('btnObCopyAccounts')?.addEventListener('click', () => {
-        closeOnboardingWizard();
-        $('btnCopyCfg')?.click();
+    $('obToastEnabled')?.addEventListener('change', (ev) => {
+        let pos = 'top-right';
+        try { pos = localStorage.getItem('nexo_toast_pos') || pos; } catch { /* ignore */ }
+        setToastPos(ev.target.checked ? pos : 'off');
+    });
+    $('obAutoStart')?.addEventListener('change', async (ev) => {
+        if (typeof window.pokeHub?.setAutoStart !== 'function') return;
+        const next = await window.pokeHub.setAutoStart({ enabled: ev.target.checked }).catch(() => null);
+        if (next) syncAutoStartUi(next);
     });
 
-    $('btnObFinish')?.addEventListener('click', async () => {
-        const presetCfg = globalThis.nexoFarmPresets?.[obState.preset]?.config || {};
-        const minGold = Math.max(0, Math.floor(Number($('obMinGold')?.value || 0) || 0));
-        const patch = {
-            ...presetCfg,
-            minGoldReserve: minGold,
-            caidosEnabled: Boolean($('obCaidosEnabled')?.checked ?? true),
-            ballEconomy: Boolean($('obBallEconomy')?.checked ?? false),
-            huntGuideMode: $('obHuntGuideMode')?.value || 'notify',
-        };
-        await sendAction('set-config', { config: patch }, 1);
-        const wantSound = Boolean($('obSoundEnabled')?.checked);
-        if (typeof window.pokeHub?.setSoundConfig === 'function') {
-            soundCfg = await window.pokeHub.setSoundConfig({ enabled: wantSound }).catch(() => soundCfg);
-            if ($('sndEnabled')) $('sndEnabled').checked = Boolean(soundCfg?.enabled);
-        }
-        const wantToast = Boolean($('obToastEnabled')?.checked);
-        setToastPos(wantToast ? (toastPos === 'off' ? 'top-right' : toastPos) : 'off');
-        const wantAutoStart = Boolean($('obAutoStart')?.checked);
-        if (typeof window.pokeHub?.setAutoStart === 'function' && wantAutoStart !== Boolean(autoStartState?.enabled)) {
-            const next = await window.pokeHub.setAutoStart({ enabled: wantAutoStart }).catch(() => null);
-            if (next) syncAutoStartUi(next);
-        }
+    $('btnObMobile')?.addEventListener('click', () => $('btnMobileSync')?.click());
+    $('btnObCopyAccounts')?.addEventListener('click', async () => {
+        if (await applyOnboardingChoices()) window.hubUi?.openConfigCopy?.('general', 1);
+    });
+
+    $('btnObFinish')?.addEventListener('click', async (ev) => {
+        const button = ev.currentTarget;
+        button.disabled = true;
+        const saved = await applyOnboardingChoices();
+        button.disabled = false;
+        if (!saved) return;
         writeObDone();
         closeOnboardingWizard();
-        if (obState.mode === 'eco') {
-            $('btnAllHeadless')?.click();
-        }
-        showToast({ kind: 'ok', title: 'Guia inicial', text: 'Configuração inicial aplicada na Conta 1!' });
+        showToast({ kind: 'ok', title: 'Guia inicial', text: 'Escolhas gravadas na Conta 1.' });
+        await startChosenMode(1);
     });
 }
 

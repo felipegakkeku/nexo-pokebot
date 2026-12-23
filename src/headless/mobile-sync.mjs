@@ -190,11 +190,11 @@ export function importSyncBundle(controllersMap, bundle, { accounts = DEFAULT_AC
     if (!bundle || typeof bundle !== 'object' || bundle.schema !== 'nexo-sync-v1' || !bundle.accounts || typeof bundle.accounts !== 'object') {
         return {
             ok: false,
-            error: 'Bundle de sincronizacao invalido (schema esperado: nexo-sync-v1).',
+            error: 'O texto colado não é uma cópia válida das contas.',
             imported: [],
             skipped: [],
             started: [],
-            errors: [{ account: null, error: 'Schema invalido' }],
+            errors: [{ account: null, error: 'Formato inválido' }],
         };
     }
 
@@ -450,43 +450,43 @@ function buildMobileLandingHtml({ valid, origin, pairCode, pushTopic, deviceName
     </div>
     ${valid ? `
     <div class="card" id="androidCard1">
-      <span class="badge">SIGA OS 2 PASSOS ATE O FIM</span>
-      <h2>1. Instalar o App Android (APK)</h2>
-      <p class="hint">Primeiro baixe e instale o aplicativo oficial do Nexo PokeBot no seu celular.</p>
-      <a class="btn btn-pri" href="${safeApkUrl}" target="_blank" rel="noopener">Passo 1: Baixar e instalar App (APK)</a>
-      <div class="warn"><b>Aviso do Google Play Protect:</b> e normal o Android ou Play Protect avisar ou tentar bloquear a instalacao porque este e um aplicativo independente fora da Play Store. Toque em <b>Mais detalhes</b> &gt; <b>Instalar assim mesmo</b> e libere <b>Fontes desconhecidas</b> se pedir.</div>
+      <span class="badge">FAÇA OS 2 PASSOS</span>
+      <h2>1. Instale o app do Android</h2>
+      <p class="hint">Baixe o app do Nexo PokeBot e instale neste celular.</p>
+      <a class="btn btn-pri" href="${safeApkUrl}" target="_blank" rel="noopener">Passo 1: Baixar o app</a>
+      <div class="warn"><b>Aviso do Google Play Protect:</b> o Android pode avisar ou bloquear a instalação porque o app não está na Play Store. Toque em <b>Mais detalhes</b> &gt; <b>Instalar assim mesmo</b> e libere <b>Fontes desconhecidas</b> se pedir.</div>
     </div>
     <div class="card" id="androidCard2">
-      <h2>2. Sincronizar o App com o PC</h2>
-      <p class="hint"><b>Depois</b> de instalar o APK acima, toque no botao verde abaixo para abrir o app ja pareado com este PC:</p>
-      <a class="btn btn-ok" href="${safeAppPairHref}">Passo 2: Sincronizar no App instalado</a>
+      <h2>2. Conecte o app ao PC</h2>
+      <p class="hint"><b>Depois</b> de instalar, toque no botão verde. O app abre já conectado a este PC.</p>
+      <a class="btn btn-ok" href="${safeAppPairHref}">Passo 2: Conectar o app</a>
       <ol class="steps">
-        <li>Confirme o pareamento quando o app abrir.</li>
-        <li>Aceite as permissoes de notificacao e bateria para nao encerrar em segundo plano.</li>
+        <li>Confirme a conexão quando o app abrir.</li>
+        <li>Aceite as permissões de notificação e bateria para o Android não fechar o app.</li>
       </ol>
-      <p class="hint">Conclua ate o fim para funcionar corretamente o <b>controle remoto</b>, os <b>alertas 4G/5G fora de casa</b> e a transferencia para <b>farmar apenas pelo celular</b>.</p>
+      <p class="hint">Só instalar não basta. O passo 2 libera o controle das contas, os avisos fora de casa e o farm sem o PC.</p>
     </div>
     <div class="card" id="iosCard">
       <span class="badge" id="iosBadge">IPHONE / IPAD (IOS)</span>
-      <h2>iPhone / iPad (Safari + Alertas ntfy)</h2>
+      <h2>iPhone ou iPad</h2>
       <p class="hint"><b>Passo 1 (Tela de Início):</b> abra no Safari e toque em <b>Compartilhar</b> &gt; <b>Adicionar à Tela de Início</b> &gt; <b>Adicionar</b>.</p>
-      <a class="btn btn-pri" href="${remoteHref}">Abrir Painel no Safari</a>
-      <p class="hint"><b>Passo 2 (Alertas 4G/5G fora de casa, grátis):</b> instale o app gratuito <b>ntfy</b> na App Store e assine o tópico abaixo.</p>
+      <a class="btn btn-pri" href="${remoteHref}">Abrir painel no Safari</a>
+      <p class="hint"><b>Passo 2 (avisos fora de casa, grátis):</b> instale o app gratuito <b>ntfy</b> na App Store e assine o tópico abaixo.</p>
       <a class="btn btn-sec" href="${safeNtfyStoreUrl}" target="_blank" rel="noopener">Instalar app ntfy (App Store)</a>
-      ${cleanPushTopic ? `<a class="btn btn-ok" href="${safeNtfyHref}">Assinar alertas 4G/5G no ntfy</a>
+      ${cleanPushTopic ? `<a class="btn btn-ok" href="${safeNtfyHref}">Receber avisos no ntfy</a>
       <p class="hint">Ou copie e cole este tópico manualmente no app ntfy:</p>
       <code class="cmd">${safePushTopic}</code>` : ''}
-      <p class="hint">No iOS, o sistema encerra processos em segundo plano; por isso no iPhone/iPad o uso é Controle Remoto do PC + Alertas 4G/5G fora de casa (o farm segue rodando no PC).</p>
+      <p class="hint">O iPhone fecha apps que não estão na tela. Por isso o farm fica no PC, e por aqui você controla as contas e recebe avisos.</p>
     </div>
     <div class="card">
-      <h2>Alternativa rapida: controlar pelo navegador</h2>
-      <p class="hint">Abre o painel direto neste navegador (sem alertas 4G/5G em segundo plano).</p>
-      <a class="btn btn-sec" href="${remoteHref}">Abrir Painel do PC no navegador</a>
+      <h2>Sem instalar nada</h2>
+      <p class="hint">Controle as contas por este navegador. Os avisos só chegam com o painel aberto.</p>
+      <a class="btn btn-sec" href="${remoteHref}">Abrir painel no navegador</a>
     </div>` : `
     <div class="card">
-      <h2>Codigo expirado ou ausente</h2>
-      <p class="hint">No Hub do PC, clique em <b>Celular</b> -&gt; <b>Ligar servidor Celular</b> e aponte a camera para o QR Code novamente, ou entre com o PIN de 6 digitos abaixo.</p>
-      <a class="btn btn-pri" href="/">Ir para tela de PIN</a>
+      <h2>O código venceu</h2>
+      <p class="hint">No Hub do PC, abra <b>Celular</b>, ligue o acesso e leia o QR Code de novo. Você também pode digitar o código de 6 números.</p>
+      <a class="btn btn-pri" href="/">Digitar o código</a>
     </div>`}
   </div>
   <script>
@@ -616,7 +616,7 @@ function readJsonBody(req, maxBytes = 2 * 1024 * 1024) {
             try {
                 parsed = JSON.parse(raw);
             } catch {
-                rejectBody(new Error('JSON invalido no corpo da requisicao.'));
+                rejectBody(new Error('Pedido inválido.'));
                 return;
             }
             // Só objeto: "null", número ou lista quebravam body.pin/body.account e derrubavam o processo
@@ -667,11 +667,11 @@ function normalizePeerUrl(rawUrl) {
         /^(?:0x[0-9a-f]+|\d+)(?:\.(?:0x[0-9a-f]+|\d+)){0,3}$/i.test(rawHost) &&
         !/^(?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){3}$/.test(rawHost)
     ) {
-        throw new Error('Endereco invalido: formato numerico/hexadecimal de IP nao permitido.');
+        throw new Error('Endereço inválido: use o IP no formato 192.168.0.10.');
     }
     const parsed = new URL(clean);
     if (!['http:', 'https:'].includes(parsed.protocol)) {
-        throw new Error('Endereco invalido: use http:// ou https://.');
+        throw new Error('Endereço inválido: use http:// ou https://.');
     }
     const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
     if (
@@ -680,7 +680,7 @@ function normalizePeerUrl(rawUrl) {
         /^::ffff:a9fe:[0-9a-f]{1,4}$/.test(host) ||
         /^(?:0{1,4}:){5}ffff:(?:a9fe:[0-9a-f]{1,4}|169\.254\.)/.test(host)
     ) {
-        throw new Error('Endereco invalido: host link-local/metadados nao permitido.');
+        throw new Error('Endereço inválido: use o endereço do PC no seu Wi-Fi.');
     }
     return parsed.origin;
 }
@@ -822,7 +822,7 @@ async function executeControllerAction(ctrl, action, body = {}) {
             ctrl.updateConfig(body.config || body);
             return { ok: true };
         } catch (error) {
-            return { ok: false, statusCode: 400, error: error?.message || 'Nao foi possivel salvar a configuracao.' };
+            return { ok: false, statusCode: 400, error: error?.message || 'Não foi possível salvar a configuração.' };
         }
     }
     if (action === 'restock-now') {
@@ -863,7 +863,7 @@ async function executeControllerAction(ctrl, action, body = {}) {
     if (action === 'import-session') {
         const res = ctrl.importSession?.(body.session || body);
         if (!res?.ok) {
-            return { ok: false, statusCode: 400, error: res?.error || 'Sessao invalida.' };
+            return { ok: false, statusCode: 400, error: res?.error || 'Sessão inválida.' };
         }
         return { ok: true };
     }
@@ -880,7 +880,7 @@ async function executeControllerAction(ctrl, action, body = {}) {
     if (await ctrl.triggerAction?.(action, body)) {
         return { ok: true };
     }
-    return { ok: false, statusCode: 400, error: `Acao desconhecida: ${action}` };
+    return { ok: false, statusCode: 400, error: `Ação desconhecida: ${action}` };
 }
 
 /**
@@ -1075,7 +1075,7 @@ export async function createMobileSyncServer({
     const executeBulkAccountAction = async (action, accounts = DEFAULT_ACCOUNTS) => {
         const normalized = action === 'start' ? 'start-all' : (action === 'pause' ? 'pause-all' : action);
         if (normalized !== 'start-all' && normalized !== 'pause-all') {
-            return { ok: false, statusCode: 400, error: `Acao em lote desconhecida: ${action}` };
+            return { ok: false, statusCode: 400, error: `Ação desconhecida: ${action}` };
         }
         const map = resolveMap();
         if (normalized === 'pause-all') {
@@ -1215,7 +1215,7 @@ export async function createMobileSyncServer({
         try {
             reqUrl = new URL(req.url || '/', 'http://localhost');
         } catch {
-            sendJson(res, 400, { ok: false, error: 'URL invalida.' });
+            sendJson(res, 400, { ok: false, error: 'Endereço inválido.' });
             return;
         }
         const urlPath = reqUrl.pathname;
@@ -1375,7 +1375,7 @@ export async function createMobileSyncServer({
         if (req.method === 'GET' && urlPath === '/icon.png') {
             const iconBuf = readStaticFileCached(ICON_PNG_PATH);
             if (!iconBuf) {
-                sendJson(res, 404, { ok: false, error: 'Icone nao encontrado.' });
+                sendJson(res, 404, { ok: false, error: 'Ícone não encontrado.' });
                 return;
             }
             res.writeHead(200, {
@@ -1432,7 +1432,7 @@ export async function createMobileSyncServer({
             try {
                 body = await readJsonBody(req);
             } catch (err) {
-                sendJson(res, 400, { ok: false, error: err?.message || 'Requisicao invalida.' });
+                sendJson(res, 400, { ok: false, error: err?.message || 'Pedido inválido.' });
                 return;
             }
 
@@ -1475,7 +1475,7 @@ export async function createMobileSyncServer({
                     ok: false,
                     error: offeredCode && failNow > credentials.pairCodeExpiresAt
                         ? 'Codigo QR expirado. Gere um novo QR Code.'
-                        : 'PIN ou codigo QR invalido.',
+                        : 'Código inválido. Confira os 6 números no PC ou leia o QR Code de novo.',
                 });
                 return;
             }
@@ -1501,7 +1501,7 @@ export async function createMobileSyncServer({
         }
 
         if (urlPath.startsWith('/api/') && !isAuthenticated(req)) {
-            sendJson(res, 401, { ok: false, error: 'Nao autorizado: informe o PIN ou escaneie o QR Code.' });
+            sendJson(res, 401, { ok: false, error: 'Celular não conectado. Digite o código de 6 números ou leia o QR Code.' });
             return;
         }
 
@@ -1562,12 +1562,12 @@ export async function createMobileSyncServer({
             const rawAcc = reqUrl.searchParams.get('account');
             const accParam = rawAcc === null || rawAcc === '' ? 1 : Number(rawAcc);
             if (!Number.isInteger(accParam) || accParam <= 0) {
-                sendJson(res, 400, { ok: false, error: 'Parametro account invalido.' });
+                sendJson(res, 400, { ok: false, error: 'Conta inválida.' });
                 return;
             }
             const ctrl = resolveController(resolveMap(), accParam);
             if (!ctrl) {
-                sendJson(res, 404, { ok: false, error: `Conta ${accParam} nao encontrada.` });
+                sendJson(res, 404, { ok: false, error: `Conta ${accParam} não encontrada.` });
                 return;
             }
             const snap = ctrl.getSnapshot?.({ includeHunts: true, advisorLists: false }) || null;
@@ -1583,7 +1583,7 @@ export async function createMobileSyncServer({
             try {
                 body = await readJsonBody(req);
             } catch (err) {
-                sendJson(res, 400, { ok: false, error: err?.message || 'Requisicao invalida.' });
+                sendJson(res, 400, { ok: false, error: err?.message || 'Pedido inválido.' });
                 return;
             }
             const action = String(body.action || '').trim();
@@ -1606,7 +1606,7 @@ export async function createMobileSyncServer({
             try {
                 body = await readJsonBody(req);
             } catch (err) {
-                sendJson(res, 400, { ok: false, error: err?.message || 'Requisicao invalida.' });
+                sendJson(res, 400, { ok: false, error: err?.message || 'Pedido inválido.' });
                 return;
             }
             const action = String(body.action || '').trim();
@@ -1623,12 +1623,12 @@ export async function createMobileSyncServer({
             }
             const acc = Number(body.account ?? 1);
             if (!Number.isInteger(acc) || acc <= 0) {
-                sendJson(res, 400, { ok: false, error: 'Parametro account invalido.' });
+                sendJson(res, 400, { ok: false, error: 'Conta inválida.' });
                 return;
             }
             const ctrl = resolveController(resolveMap(), acc);
             if (!ctrl) {
-                sendJson(res, 404, { ok: false, error: `Conta ${acc} nao encontrada.` });
+                sendJson(res, 404, { ok: false, error: `Conta ${acc} não encontrada.` });
                 return;
             }
             const payload = body.payload && typeof body.payload === 'object' && !Array.isArray(body.payload) ? body.payload : body;
@@ -1657,7 +1657,7 @@ export async function createMobileSyncServer({
             try {
                 body = await readJsonBody(req);
             } catch (err) {
-                sendJson(res, 400, { ok: false, error: err?.message || 'Requisicao invalida.' });
+                sendJson(res, 400, { ok: false, error: err?.message || 'Pedido inválido.' });
                 return;
             }
             const accounts = parseAccountsParam(body.accounts);
@@ -1677,7 +1677,7 @@ export async function createMobileSyncServer({
             try {
                 body = await readJsonBody(req);
             } catch (err) {
-                sendJson(res, 400, { ok: false, error: err?.message || 'Requisicao invalida.' });
+                sendJson(res, 400, { ok: false, error: err?.message || 'Pedido inválido.' });
                 return;
             }
             const accounts = parseAccountsParam(body.accounts);
@@ -1702,7 +1702,7 @@ export async function createMobileSyncServer({
             try {
                 body = await readJsonBody(req);
             } catch (err) {
-                sendJson(res, 400, { ok: false, error: err?.message || 'Requisicao invalida.' });
+                sendJson(res, 400, { ok: false, error: err?.message || 'Pedido inválido.' });
                 return;
             }
             let normalizedUrl;
@@ -1767,7 +1767,7 @@ export async function createMobileSyncServer({
             } catch (err) {
                 sendJson(res, 502, {
                     ok: false,
-                    error: `Nao foi possivel alcancar ${normalizedUrl}: ${err?.message || err}`,
+                    error: `Não foi possível acessar ${normalizedUrl}: ${err?.message || err}`,
                 });
             }
             return;
@@ -1830,7 +1830,7 @@ export async function createMobileSyncServer({
             try {
                 body = await readJsonBody(req);
             } catch (err) {
-                sendJson(res, 400, { ok: false, error: err?.message || 'Requisicao invalida.' });
+                sendJson(res, 400, { ok: false, error: err?.message || 'Pedido inválido.' });
                 return;
             }
             const handoff = body.handoff !== false;
@@ -1909,7 +1909,7 @@ export async function createMobileSyncServer({
             try {
                 body = await readJsonBody(req);
             } catch (err) {
-                sendJson(res, 400, { ok: false, error: err?.message || 'Requisicao invalida.' });
+                sendJson(res, 400, { ok: false, error: err?.message || 'Pedido inválido.' });
                 return;
             }
             const handoff = body.handoff !== false;
@@ -1969,7 +1969,7 @@ export async function createMobileSyncServer({
             return;
         }
 
-        sendJson(res, 404, { ok: false, error: 'Rota nao encontrada.' });
+        sendJson(res, 404, { ok: false, error: 'Endereço não encontrado.' });
     };
 
     await new Promise((resolveListen, rejectListen) => {

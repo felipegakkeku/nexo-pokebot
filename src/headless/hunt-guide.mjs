@@ -1219,6 +1219,6 @@ export function describeHuntGuide(result, metric) {
     }
     const rate = metric === 'shiny'
         ? (safeVal > 0 ? `1 shiny a cada ${formatCompactBR(1 / safeVal)} h (estimativa)` : '1 shiny a cada ? h (estimativa)')
-        : `${formatCompactBR(safeVal)} ${metric === 'xp' ? 'XP/h' : 'ouro/h'}`;
+        : `${formatCompactBR(safeVal)} ${metric === 'xp' ? 'XP/h' : 'gold/h'}`;
     return `${result.name} · Nv ${result.level} · ${rate}`;
 }

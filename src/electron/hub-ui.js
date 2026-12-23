@@ -2837,11 +2837,10 @@
         submit.disabled = copyBusy || !hasTarget || !hasSection;
         syncCopySelectAllLabel();
     }
-    function openConfigCopy(modeOrEvent = 'general') {
+    function openConfigCopy(modeOrEvent = 'general', sourceAcc = editingAccount()) {
         const dialog = $('copyConfigDialog');
         if (!dialog || dialog.open) return;
         const mode = modeOrEvent === 'sniper' ? 'sniper' : 'general';
-        const sourceAcc = editingAccount();
         const generalConfig = readGeneralConfigFor(sourceAcc);
         const trainerConfig = readTrainerConfigFor(sourceAcc);
         const dropsConfig = readDropsConfigFor(sourceAcc);
@@ -3279,9 +3278,9 @@
     }
     const SHORTCUTS = [
         ['1 a 4', 'Escolher a conta'],
-        ['S', 'Painel + Jogo'], ['G', 'Grade das 4 telas'], ['P', 'Só Painel em colunas'], ['C', 'Painéis das 4 contas'],
+        ['S', 'Painel + Jogo'], ['G', 'Grade com as telas dos jogos'], ['P', 'Painel da conta'], ['C', 'Resumo das contas'],
         ['[  ]', 'Aba anterior / próxima'],
-        ['A', 'Fixar ou soltar a Atividade ao lado'], ['B', 'Abrir "Precisa de você"'], ['H', 'Mini-HUD sempre visível'],
+        ['A', 'Fixar ou soltar a Atividade ao lado'], ['B', 'Abrir as notificações'], ['H', 'Mini-HUD sempre visível'],
         ['M', 'Mutar ou ligar o som do jogo da conta'], ['?', 'Esta lista'], ['Esc', 'Fechar menus e janelas'],
     ];
     function showShortcuts() {
@@ -5527,6 +5526,7 @@
     window.nexoHubUI = { openSettings };
     window.hubUi = {
         openSettings,
+        openConfigCopy,
         afterRender,
         onSubtab,
         clearAccountSessionUi,

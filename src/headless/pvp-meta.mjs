@@ -1439,8 +1439,8 @@ export function computeLootLeverageInfo(huntLevel = 0, bonusLootPct = 0) {
     const multiplier = Number((1 + bonus / 100).toFixed(4));
     const active = level >= NIVEL_TETO_OURO;
     const summary = active
-        ? `Alavancagem de Loot ativa (Nv ${level} >= ${NIVEL_TETO_OURO}): 100% do ganho extra vem do loot x${multiplier.toFixed(2)}.`
-        : `Hunt Nv ${level} abaixo do teto de ouro (${NIVEL_TETO_OURO}); alavancagem total de loot ativa a partir do Nv ${NIVEL_TETO_OURO}.`;
+        ? `Nesta hunt (Nv ${level}) o ganho extra vem dos itens. Seu bônus de Loot multiplica por ${multiplier.toFixed(2)}.`
+        : `Hunt Nv ${level} ainda ganha mais em gold. O bônus de loot passa a render mais a partir do Nv ${NIVEL_TETO_OURO}.`;
 
     return {
         active,
