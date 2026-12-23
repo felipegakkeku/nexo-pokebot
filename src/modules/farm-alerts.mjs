@@ -98,6 +98,10 @@ export function createFarmAlertMonitor() {
             connection: pref.connection && (snap.status === 'error' || (snap.status === 'disconnected' && accountState.online))
                 ? { title: 'Falha de conexão', text: snap.lastError || 'A conta perdeu a conexão com o jogo.', section: 'connections' } : null,
         };
+        // Tentar de novo não é voltar: a mesma queda só se encerra quando a conta conecta ou para.
+        if (pref.connection && snap.status === 'connecting' && alarms.connection?.present) {
+            signals.connection = { waiting: true };
+        }
         const rawExp = Number(snap.session?.exp || 0);
         const expMs = rawExp > 0 && rawExp < 1e12 ? rawExp * 1000 : rawExp;
         const tokenLeftMs = expMs - now;
@@ -160,7 +164,7 @@ export function createFarmAlertMonitor() {
             if (!signal) continue;
             alarm.since ??= now;
             if (alarm.since > now) alarm.since = now;
-            if (alarm.active || now - alarm.since < HOLD_MS || now - (alarm.lastAt ?? -Infinity) < COOLDOWN_MS) continue;
+            if (signal.waiting || alarm.active || now - alarm.since < HOLD_MS || now - (alarm.lastAt ?? -Infinity) < COOLDOWN_MS) continue;
             Object.assign(alarm, { active: true, lastAt: now });
             events.push(signal);
         }

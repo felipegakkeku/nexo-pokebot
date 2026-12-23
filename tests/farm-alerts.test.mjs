@@ -224,3 +224,19 @@ test('i18n: farm parado tem tradução em todos os motivos', (t) => {
     assert.equal(tr('Farm parado · Sem Pokémon vivo na equipe · sem abates há 8 min'), 'Farm stopped · No Pokémon alive in the team · no kills for 8 min');
     assert.equal(tr('Farm parado · Na hunt, mas sem abates · sem abates há 12 min'), 'Farm stopped · In a hunt, but no kills · no kills for 12 min');
 });
+
+test('falha de conexão avisa uma vez por queda, mesmo com várias tentativas de reconectar', () => {
+    const monitor = createFarmAlertMonitor();
+    let at = 0;
+    const run = (seconds, status) => {
+        const events = [];
+        for (let i = 0; i < seconds; i += 2, at += 2) events.push(...monitor(1, snapshot(at, { connection: true }, { status }), start + at * 1000));
+        return events;
+    };
+    run(10, 'connected');
+    const outage = [];
+    for (let i = 0; i < 20; i++) outage.push(...run(26, 'error'), ...run(4, 'connecting'));
+    assert.equal(outage.length, 1);
+    run(30, 'connected');
+    assert.equal(run(30, 'error').length, 1, 'outra queda avisa de novo');
+});
