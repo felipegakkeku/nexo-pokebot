@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHeadlessController } from '../src/headless/gui-server.mjs';
-import { SPEND_LEDGER_FILE, createSpendLedger } from '../src/headless/spend-ledger.mjs';
+import { SPEND_LEDGER_FILE, checkListingRenewal, createSpendLedger } from '../src/headless/spend-ledger.mjs';
 
 const START = Date.UTC(2026, 11, 10, 15, 0, 0);
 const rule = (over = {}) => ({
@@ -200,6 +200,45 @@ test('teto diario: sorteio perdido devolve o valor e cada moeda tem o seu', asyn
     game.emit({ t: 'batalha', ev: [{ k: 'mktSorteio', fase: 'fim', id: 'a1', ok: false, perdeu: true }] });
     game.offer([listing('a3', 500, 1)]);
     assert.equal(game.buys().at(-1).id, 'a3');
+});
+
+test('renovacao: para no teto das diarias, avisa uma vez e nao repete o pedido da mesma validade', async (t) => {
+    const env = await openGame(t, { config: { sniperEnabled: false, autoExtendListings: true, autoExtendMaxFeePct: 25 } });
+    const DAY = 86_400_000;
+    let expiraEm = START + 3_600_000;
+    const show = (game) => game.emit({ t: 'market', aba: 'meus', linhas: [{ id: 7, preco: 1_000_000, qtd: 1, moeda: 'gold', expiraEm }] });
+    const renewals = (game) => game.frames.filter((f) => f.t === 'market.estender').length;
+    show(env.game);
+    assert.equal(renewals(env.game), 1);
+    env.clock.now += 6 * 60_000;
+    sweep(env.game);
+    assert.equal(renewals(env.game), 1, 'sem lista nova o pedido nao se repete');
+
+    const again = await env.restart();
+    for (let i = 0; i < 4; i++) {
+        env.clock.now += DAY;
+        expiraEm += DAY;
+        show(again);
+    }
+    // Diaria de 100 mil: 1 antes do reinicio e mais 1 cabem em 25% de 1 milhao; a terceira passaria.
+    assert.equal(renewals(again), 1);
+    assert.equal(again.logs().filter((m) => /Renovação do anúncio #7 parou/.test(m)).length, 1);
+});
+
+test('renovacao: regras de repeticao, preco ausente e anuncio em gemas', () => {
+    const now = START;
+    const base = { listing: { preco: 1_000_000, qtd: 2 }, expiry: now + 1_000, fee: 100_000, maxPct: 25, now };
+    const first = checkListingRenewal(base).next;
+    assert.deepEqual([first.paid, first.tries], [100_000, 1]);
+    const later = now + 6 * 60_000;
+    assert.deepEqual(checkListingRenewal({ ...base, previous: first, now: later, listAt: now }), {});
+    const retry = checkListingRenewal({ ...base, previous: first, now: later, listAt: later }).next;
+    assert.deepEqual([retry.paid, retry.tries], [100_000, 2], 'repetir nao conta outra diaria');
+    assert.match(checkListingRenewal({ ...base, previous: { ...retry, tries: 3 }, now: later * 2, listAt: later * 2 }).stop, /não confirmou/);
+    assert.match(checkListingRenewal({ ...base, listing: {} }).stop, /preço/);
+    const gem = { ...base, listing: { preco: 5, moeda: 'orb' } };
+    assert.ok(checkListingRenewal(gem).next);
+    assert.match(checkListingRenewal({ ...gem, previous: { ...first, renewals: 7, expiry: now } }).stop, /gemas/);
 });
 
 test('Resgatar tudo respeita o minimo de pontos e o boost ativo do Sacrificio', async (t) => {

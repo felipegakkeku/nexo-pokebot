@@ -2971,6 +2971,7 @@ function readConfigForm() {
         autoTowerAvoidNearReset: Boolean($('cAutoTowerAvoidNearReset')?.checked ?? true),
         autoTowerReserveTokens: Math.max(0, Math.min(999, Math.floor(Number($('cAutoTowerReserveTokens')?.value) || 0))),
         autoExtendListings: Boolean($('cAutoExtendListings')?.checked),
+        autoExtendMaxFeePct: Number($('cAutoExtendMaxFee')?.value) || 25,
         autoOptimizeGear: Boolean($('cAutoOptimizeGear')?.checked),
         autoOutlandTier: Boolean($('cAutoOutlandTier')?.checked),
     };
@@ -3493,6 +3494,7 @@ function renderAccountSettings() {
                 $('cAutoTowerReserveTokens').value = String(values.autoTowerReserveTokens ?? 0);
             }
             if ($('cAutoExtendListings')) $('cAutoExtendListings').checked = Boolean(values.autoExtendListings);
+            if ($('cAutoExtendMaxFee')) $('cAutoExtendMaxFee').value = String(values.autoExtendMaxFeePct ?? 25);
             if ($('cAutoOptimizeGear')) $('cAutoOptimizeGear').checked = Boolean(values.autoOptimizeGear);
             if ($('cAutoOutlandTier')) $('cAutoOutlandTier').checked = Boolean(values.autoOutlandTier);
 

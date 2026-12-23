@@ -54,6 +54,40 @@ function readEntry(raw) {
     };
 }
 
+const RENEWAL_RETRY_MS = 5 * 60_000;
+const RENEWAL_MAX_TRIES = 3;
+const RENEWAL_BLIND_MS = 20 * 3_600_000;
+// A diaria e em gold e nao ha cotacao confiavel de gema: anuncio em gemas para por numero de renovacoes.
+const GEM_LISTING_MAX_RENEWALS = 7;
+
+/**
+ * Decide se o anuncio pode pagar mais uma diaria.
+ * @returns {{ next?: object, stop?: string }} `next` e a linha nova do livro; `stop` e o motivo de parar de vez;
+ * vazio quando o pedido desta validade ja foi feito e ainda nao ha o que repetir.
+ */
+export function checkListingRenewal({ listing, expiry, previous = null, fee, maxPct, now, listAt = 0 }) {
+    const row = previous || { paid: 0, renewals: 0, expiry: null, at: 0, tries: 0 };
+    const until = expiry != null && Number.isFinite(Number(expiry)) ? Number(expiry) : null;
+    if (row.tries > 0) {
+        const renewed = until != null && row.expiry != null ? until > row.expiry : listAt > row.at && now - row.at >= RENEWAL_BLIND_MS;
+        if (!renewed) {
+            // Repete so com uma lista nova do jogo mostrando que a validade nao mudou; a diaria ja esta contada.
+            const unchanged = until != null && row.expiry != null && listAt > row.at && now - row.at >= RENEWAL_RETRY_MS;
+            if (!unchanged) return {};
+            if (row.tries >= RENEWAL_MAX_TRIES) return { stop: `o jogo não confirmou depois de ${RENEWAL_MAX_TRIES} pedidos.` };
+            return { next: { ...row, at: now, tries: row.tries + 1 } };
+        }
+    }
+    const isGem = String(listing?.moeda ?? listing?.currency ?? 'gold').toLowerCase() === 'orb';
+    const value = Number(listing?.preco ?? listing?.price) * Math.max(1, Number(listing?.qtd ?? listing?.qty) || 1);
+    if (!(value > 0)) return { stop: 'o jogo não informou o preço.' };
+    if (isGem && row.renewals >= GEM_LISTING_MAX_RENEWALS) {
+        return { stop: `já foram ${GEM_LISTING_MAX_RENEWALS} renovações, o limite para anúncio em gemas.` };
+    }
+    if (!isGem && row.paid + fee > value * maxPct / 100) return { stop: `as diárias passariam de ${maxPct}% do preço.` };
+    return { next: { paid: row.paid + fee, renewals: row.renewals + 1, expiry: until, at: now, tries: 1, warned: false } };
+}
+
 /**
  * @param {{ filePath?: string|null, onRecovered?: (path: string, recovered: boolean) => void }} [options]
  * filePath nulo deixa tudo so em memoria.

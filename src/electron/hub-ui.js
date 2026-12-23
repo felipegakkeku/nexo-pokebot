@@ -2989,6 +2989,7 @@
         cSniperDailyGold: 'Quando as compras do dia chegam a este valor, o Sniper para até o dia seguinte (horário de Brasília). 0 deixa sem teto. O Leilão não entra nesta conta.',
         cSniperDailyOrbs: 'Quando as compras do dia chegam a este valor, o Sniper para até o dia seguinte (horário de Brasília). 0 deixa sem teto. O Leilão não entra nesta conta.',
         cAutoExtendListings: 'Pede um dia extra quando faltam menos de seis horas e o saldo cobre a diária acima da reserva.',
+        cAutoExtendMaxFee: 'Soma as diárias pagas por anúncio e para de renovar antes de passar desta parte do preço. Anúncio em gemas para depois de 7 renovações.',
         cAutoRaidEnroll: 'Inscreve a conta na janela da edição informada pelo jogo se houver Boss Token.',
         cAutoRaidTeam: 'Sugere e envia uma equipe na janela da edição quando ainda não há uma equipe salva.',
         cAutoShowdownEnroll: 'Inscreve automaticamente a conta no Showdown semanal (quarta 20h).',

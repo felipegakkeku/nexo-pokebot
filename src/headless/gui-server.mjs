@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { prepareDataRoot } from './data-dir.mjs';
 import { writeFileAtomic } from './atomic-write.mjs';
-import { SPEND_LEDGER_FILE, createSpendLedger, purchaseAmount } from './spend-ledger.mjs';
+import { SPEND_LEDGER_FILE, checkListingRenewal, createSpendLedger, purchaseAmount } from './spend-ledger.mjs';
 import { CHROME_CACHE_ARGS, trimChromeProfileCaches } from './code-cache-trim.mjs';
 import { formatIntBR, formatCompactBR } from './format-br.mjs';
 import { spawnBrowserWithPipe } from './cdp-pipe.mjs';
@@ -291,6 +291,7 @@ const EDITABLE_CONFIG_KEYS = new Set([
     'autoShowdownEnroll',
     'autoMisticoEnter',
     'autoExtendListings',
+    'autoExtendMaxFeePct',
     'autoOptimizeGear',
     'autoOutlandTier',
     'autoSeasonalSwap',
@@ -603,6 +604,7 @@ function buildConfig(prefs = {}, saved = {}, overrides = {}, isolatedAccount = f
         autoShowdownEnroll: Boolean(p.autoShowdownEnroll ?? false),
         autoMisticoEnter: Boolean(p.autoMisticoEnter ?? false),
         autoExtendListings: Boolean(p.autoExtendListings ?? false),
+        autoExtendMaxFeePct: Math.max(1, Math.min(100, Math.round(Number(p.autoExtendMaxFeePct ?? 25) || 25))),
         autoOptimizeGear: Boolean(p.autoOptimizeGear ?? false),
         autoOutlandTier: Boolean(p.autoOutlandTier ?? false),
         autoSeasonalSwap: Boolean(p.autoSeasonalSwap ?? false),
@@ -814,6 +816,9 @@ function normalizeConfigPatch(current, rawPatch = {}) {
     if (patch.autoShowdownEnroll !== undefined) next.autoShowdownEnroll = Boolean(patch.autoShowdownEnroll);
     if (patch.autoMisticoEnter !== undefined) next.autoMisticoEnter = Boolean(patch.autoMisticoEnter);
     if (patch.autoExtendListings !== undefined) next.autoExtendListings = Boolean(patch.autoExtendListings);
+    if (Number(patch.autoExtendMaxFeePct) > 0) {
+        next.autoExtendMaxFeePct = Math.max(1, Math.min(100, Math.round(Number(patch.autoExtendMaxFeePct))));
+    }
     if (patch.autoOptimizeGear !== undefined) next.autoOptimizeGear = Boolean(patch.autoOptimizeGear);
     if (patch.autoOutlandTier !== undefined) next.autoOutlandTier = Boolean(patch.autoOutlandTier);
     if (patch.autoSeasonalSwap !== undefined) next.autoSeasonalSwap = Boolean(patch.autoSeasonalSwap);
@@ -6162,10 +6167,35 @@ export function createHeadlessController(options = {}) {
         let available = Number(automaticBudgetState(state)?.gold || 0) - automaticGoldReserve();
         for (const action of evaluateOwnListingsExtension(listings, ts, { autoExtend: true })) {
             const id = String(action.id);
-            if (listingExtensionRequests.has(id) || available < dailyFee) continue;
+            if (listingExtensionRequests.has(id)) continue;
             const listing = byId.get(id);
-            if (!sendFrame(action)) continue;
-            listingExtensionRequests.set(id, { at: nowFn(), cost: dailyFee, expiry: listing.expiraEm ?? listing.terminaEm ?? listing.fimEm ?? listing.vencimento ?? null });
+            const expiry = listing.expiraEm ?? listing.terminaEm ?? listing.fimEm ?? listing.vencimento ?? null;
+            const previous = spendLedger.fees.get(id);
+            const verdict = checkListingRenewal({ listing, expiry, previous, fee: dailyFee, maxPct: config.autoExtendMaxFeePct, now: ts, listAt: ownListingsAt });
+            if (verdict.stop) {
+                if (previous?.warned) continue;
+                spendLedger.fees.set(id, { paid: 0, renewals: 0, expiry: null, at: ts, tries: 0, ...previous, warned: true });
+                spendLedger.save();
+                pushLog('warn', `Renovação do anúncio #${id} parou: ${verdict.stop}`);
+                continue;
+            }
+            if (!verdict.next || available < dailyFee) continue;
+            // Grava antes de pedir: sem o registro, um reinicio pagaria a mesma diaria de novo.
+            const undo = () => {
+                if (previous) spendLedger.fees.set(id, previous);
+                else spendLedger.fees.delete(id);
+            };
+            spendLedger.fees.set(id, verdict.next);
+            if (!spendLedger.save()) {
+                undo();
+                continue;
+            }
+            if (!sendFrame(action)) {
+                undo();
+                spendLedger.save();
+                continue;
+            }
+            listingExtensionRequests.set(id, { at: nowFn(), cost: dailyFee, expiry });
             available -= dailyFee;
             pushLog('info', `Renovação de anúncio #${id} enviada por 1 dia (diária de ${marketMoney(dailyFee, 'gold')}).`);
         }
@@ -6408,11 +6438,8 @@ export function createHeadlessController(options = {}) {
             clearTrainerCenterReturnTimer();
         }
         if (!config.economyPingOnly && config.autoExtendListings === true && syncedNow - (tracker.lastExtendListingsAt || 0) >= 60_000) {
-            const listings = ownListings.length > 0
-                ? ownListings
-                : (Array.isArray(state?.meusAnuncios) ? state.meusAnuncios : []);
             tracker.lastExtendListingsAt = syncedNow;
-            extendExpiringListings(state, listings, syncedNow);
+            extendExpiringListings(state, ownListings, syncedNow);
         }
         if (!config.economyPingOnly && config.autoOptimizeGear === true) {
             const gearActions = evaluateGearOptimization(state, syncedNow, trainerTracker, { autoOptimizeGear: true });
