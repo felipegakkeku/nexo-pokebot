@@ -196,3 +196,9 @@ test('main.mjs: bandeja passa pelo fluxo, oferece desfazer e a saída fecha a pe
     assert.match(slice("app.on('before-quit'", 'stopAutoChestWatcher();'), /closeFlow\.cancel\(\)/);
     assert.match(slice('function canReleaseHub()', 'function scheduleEcoHubRelease()'), /closeFlow\.isAsking\(\)/);
 });
+
+test('main.mjs: desligamento do Windows roda a limpeza do before-quit', () => {
+    const s = mainHarness({ statuses: { 1: 'connected' } });
+    s.handlers['session-end']();
+    assert.deepEqual([s.ctx.isQuitting, s.calls, s.dialogs.length], [true, ['quit'], 0]);
+});

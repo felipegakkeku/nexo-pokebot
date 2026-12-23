@@ -4025,6 +4025,11 @@ async function createMainWindow({ forceShow = false } = {}) {
         void closeFlow.request('window');
     });
     mainWindow.on('query-session-end', () => { sessionQueryAt = Date.now(); });
+    // O Windows encerra sem emitir before-quit: sem isto, a limpeza e as gravações pendentes se perdem
+    mainWindow.on('session-end', () => {
+        isQuitting = true;
+        app.quit();
+    });
 
     mainWindow.webContents.on('did-finish-load', () => {
         if (localPluginApi?.attachWindow && mainWindow && !mainWindow.isDestroyed()) {
