@@ -76,9 +76,33 @@ New-Item -ItemType Directory -Path $dataDir -Force | Out-Null
 Write-Info "Dados (sessoes e perfis): $dataDir"
 Write-Host ''
 
+# Pede ao Nexo aberto que feche sozinho, salvando tudo (mesmo com a pergunta de fechamento na tela).
+# Se ele nao atender em 8 s, o fechamento de sempre, logo abaixo, continua valendo.
+function Request-NexoQuit {
+    try {
+        $mainRe = '([A-Za-z]:[\\/][^"]*?src[\\/]electron[\\/]main\.mjs)'
+        $asked = @()
+        Get-CimInstance Win32_Process -Filter "Name='Nexo PokeBot.exe' OR Name='PokeBot.exe' OR Name='electron.exe'" -ErrorAction SilentlyContinue | ForEach-Object {
+            $cmd = [string]$_.CommandLine
+            if ($_.ExecutablePath -and $cmd -notmatch '--type=' -and $cmd -match $mainRe) {
+                $mainFile = $Matches[1]
+                if ((Test-Path -LiteralPath $mainFile) -and (Select-String -LiteralPath $mainFile -SimpleMatch '--nexo-quit' -Quiet)) {
+                    Start-Process -FilePath $_.ExecutablePath -ArgumentList ('"{0}" --nexo-quit' -f $mainFile)
+                    $asked += [int]$_.ProcessId
+                }
+            }
+        }
+        if ($asked.Count -eq 0) { return }
+        Write-Warn 'Pedindo ao Nexo PokeBot para salvar e fechar...'
+        $limit = (Get-Date).AddSeconds(8)
+        while ((Get-Date) -lt $limit -and (Get-Process -Id $asked -ErrorAction SilentlyContinue)) { Start-Sleep -Milliseconds 200 }
+    } catch {}
+}
+
 # 1. Fecha apps concorrentes para liberar bancos LevelDB e evitar desconexao mutua
 Write-Info '[1/4] Verificando processos abertos...'
 if ($env:NEXO_RECOVERY_NO_KILL -ne '1') {
+    Request-NexoQuit
     foreach ($procName in @('Nexo PokeBot', 'PokeBot', 'PokeIdleMulti', 'PokeGrid', 'IdleDeck')) {
         $running = Get-Process -Name $procName -ErrorAction SilentlyContinue
         if ($running) {

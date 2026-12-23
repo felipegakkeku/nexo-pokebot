@@ -66,8 +66,11 @@ app.commandLine.appendSwitch('media-cache-size', String(16 * 1024 * 1024));
 app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling,MediaRouter');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
+// `--nexo-quit`: os .bat de recuperação pedem à instância aberta que feche salvando tudo (ver second-instance).
+// Sem instância aberta, este processo só sai: nunca abre o app.
+const QUIT_ARG = '--nexo-quit';
 const singleLock = app.requestSingleInstanceLock();
-if (!singleLock) {
+if (!singleLock || process.argv.includes(QUIT_ARG)) {
     app.quit();
     process.exit(0);
 }
@@ -4073,7 +4076,12 @@ async function createMainWindow({ forceShow = false } = {}) {
     }
 }
 
-app.on('second-instance', () => {
+app.on('second-instance', (_ev, argv) => {
+    if (Array.isArray(argv) && argv.includes(QUIT_ARG)) {
+        isQuitting = true;
+        app.quit(); // before-quit cancela a pergunta de fechamento e grava o que falta
+        return;
+    }
     showMainWindow();
 });
 
