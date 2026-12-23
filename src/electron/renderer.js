@@ -3553,7 +3553,7 @@ function renderAccountSettings() {
     });
     setText($('huntGuideHint'), guideMode === 'off' && objectiveNow !== 'off'
         ? 'O objetivo de coleção acima ainda troca de hunt. Escolha "Normal" ou "Desligar" para parar de vez.'
-        : 'A prioridade XP, Ouro, Shiny ou Otimizado é escolhida no Hub. No modo Extensão, o Guia também usa as opções de simulação e a região selecionadas no jogo.');
+        : 'A prioridade XP, Gold, Shiny ou Otimizado é escolhida no Hub. No modo Extensão, o Guia também usa as opções de simulação e a região selecionadas no jogo.');
     setText($('huntGuideControlStatus'), [
         data.trainer?.huntName ? `Hunt ativa: ${data.trainer.huntName}` : '',
         data.trainer?.pendingHuntName ? `Agendada: ${data.trainer.pendingHuntName}` : '',
@@ -6368,7 +6368,7 @@ function buildSnapshotCsv(tipo, data, acc) {
 }
 
 function huntGuideSourceText(guide) {
-    const priority = { xp: 'XP/h', ouro: 'Ouro/h', shiny: 'Shiny/h', frag: 'Fragmentos/h', otimizado: 'XP + captura' }[guide?.metric];
+    const priority = { xp: 'XP/h', ouro: 'Gold/h', shiny: 'Shiny/h', frag: 'Fragmentos/h', otimizado: 'XP + captura' }[guide?.metric];
     const source = guide?.source === 'hybrid' ? 'Híbrido' : (guide?.source === 'hub' ? 'Cálculo do Hub' : (guide?.source === 'extension' ? 'Extensão' : ''));
     if (!source) return '';
     const region = guide.source !== 'extension' ? '' : guide.appliedRegion ? `região ${guide.appliedRegion}`
@@ -6424,7 +6424,7 @@ function renderHuntRanking(data, account) {
         const isCur = curSlug && r.slug === curSlug;
         return `<div class="hunt-rank-row${isCur ? ' is-current' : ''}">` +
             `<div class="hunt-rank-main"><b>#${i + 1} ${escapeHtml(name)}${lv != null ? ` (Nv ${fmtNum(lv)})` : ''}${riskBadge}</b>` +
-            `<small>XP/h ${fmtCompactH(xpH)} · Ouro/h ${fmtCompactH(goldH)} · Shiny/h ${shinyH.toFixed(2).replace('.', ',')}${fragTxt}</small>${tagsHtml}</div>` +
+            `<small>XP/h ${fmtCompactH(xpH)} · Gold/h ${fmtCompactH(goldH)} · Shiny/h ${shinyH.toFixed(2).replace('.', ',')}${fragTxt}</small>${tagsHtml}</div>` +
             `<button type="button" class="btn sm ${isCur ? '' : 'primary'}" data-rank-hunt="${escapeHtml(r.slug)}" ${isCur ? 'disabled' : ''}>${isCur ? 'Atual' : 'Ir'}</button>` +
             `</div>`;
     }).join(''));
@@ -9063,7 +9063,7 @@ function wireEvents() {
         setHtml(out,
             `<div class="roi-head"><b>${res.candidate.shiny ? '★ ' : ''}${escapeHtml(res.candidate.name)} Nv ${fmtNum(res.candidate.level)} vs ${escapeHtml(res.current?.name || 'Ativo')}</b>` +
             `<span class="roi-score-pill ${scoreCls}">ROI ${Number(res.score).toFixed(1)}/10 · ${escapeHtml(res.verdict)}</span></div>` +
-            `<div><small>XP/h: <b>${fmtD(res.deltas?.xpDeltaPct)}</b> · Ouro/h: <b>${fmtD(res.deltas?.goldDeltaPct)}</b> · Shiny/h: <b>${fmtD(res.deltas?.shinyDeltaPct)}</b> · Frag/h: <b>${fmtD(res.deltas?.fragDeltaPct)}</b>${pb}${fairTxt}</small></div>` +
+            `<div><small>XP/h: <b>${fmtD(res.deltas?.xpDeltaPct)}</b> · Gold/h: <b>${fmtD(res.deltas?.goldDeltaPct)}</b> · Shiny/h: <b>${fmtD(res.deltas?.shinyDeltaPct)}</b> · Frag/h: <b>${fmtD(res.deltas?.fragDeltaPct)}</b>${pb}${fairTxt}</small></div>` +
             `${res.candidate.bestHuntName && res.candidate.bestHuntName !== '-' ? `<div><small>Melhor hunt simulada: ${escapeHtml(res.candidate.bestHuntName)} (Nv ${fmtNum(res.candidate.bestHuntLevel)})</small></div>` : ''}`);
     };
 

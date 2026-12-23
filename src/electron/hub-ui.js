@@ -365,7 +365,7 @@
             <div class="hero-main"><span class="hero-val">${xpVal}</span>${showTrXp ? `<span class="hero-sub" title="XP do treinador por hora">${IC('user', 'sub-ico')}${xpTrVal}/h</span>` : ''}</div>
             ${graph('xpRate', 'xp')}
           </div>
-          <div class="hero gold ${gold < 0 ? 'neg' : 'pos'}" title="Ouro ganho menos o gasto em itens, por hora.">
+          <div class="hero gold ${gold < 0 ? 'neg' : 'pos'}" title="Gold ganho menos o gasto em itens, por hora.">
             <div class="hero-top"><span class="hero-lbl">${IC('coins')}Lucro/h</span>${trendHtml(trendOf(acc, 'goldRate'))}<span class="hero-meta">${goldSessHtml(st)}</span></div>
             <div class="hero-main"><span class="hero-val">${rateText(st, gold, signed)}</span>${Number(st.spentGold || 0) > 0 ? `<span class="hero-sub" title="Gasto em itens na sessão">-${IC('coins', 'sub-ico')}${fmtCompact(st.spentGold)}</span>` : ''}</div>
             ${graph('goldRate', gold < 0 ? 'neg' : 'gold')}
@@ -457,7 +457,7 @@
                 `Conta ${acc} · ${nickOf(acc)} (tecla ${acc})`,
                 [STATUS_LABELS[statusOf(acc)] || statusOf(acc), hunt].filter(Boolean).join(' · '),
             ];
-            if (RUNNING.has(statusOf(acc))) lines.push(`${fmtCompact(st.xpPerHour)} XP/h · ${signed(st.netGoldPerHour)} ouro/h · ${Number(st.shiniesCaptured || 0)} shiny`);
+            if (RUNNING.has(statusOf(acc))) lines.push(`${fmtCompact(st.xpPerHour)} XP/h · ${signed(st.netGoldPerHour)} gold/h · ${Number(st.shiniesCaptured || 0)} shiny`);
             if (poke) lines.push(`${poke.name} Nv ${poke.level} · ${poke.hpPercent}% HP`);
             for (const warning of s.modeWarnings || []) if (warning.title) lines.push(warning.title);
             const title = lines.join('\n');
@@ -3004,9 +3004,9 @@
         cRestockPotion: 'Qual poção comprar na reposição. "Mais econômica (calcula gold/HP no Pokémon ativo; usa Golden acima de 3 mil HP)" calcula o gold por HP que cada poção cura de verdade no Pokémon ativo e compra e usa a que rende mais: em Pokémon de muito HP a Small vira uma por segundo e sai mais cara que uma Hyper ou Ultimate. Automático usa a primeira marcada na cura automática.',
         cReserve: 'A reposição nunca deixa o gold abaixo deste valor.',
         cTargetRevives: 'Quantos revives manter. 0 desliga a compra.',
-        cBallEconomy: 'Escolhe Poké/Great/Super Ball para poupar ouro em Pokémon comuns; desligue para arremessar sempre Ultra Ball e maximizar shinies.',
+        cBallEconomy: 'Escolhe Poké/Great/Super Ball para poupar gold em Pokémon comuns; desligue para arremessar sempre Ultra Ball e maximizar shinies.',
         cGuideMetric: 'O que o /hunt deve priorizar ao recomendar hunt. "Otimizado" junta o melhor XP/h com a maior captura/h (média das duas, de 0 a 100).',
-        colFocusSelect: 'Define qual trajeto do /hunt priorizar ao escolher o próximo mapa da Pokédex ou Top Catch (XP/h, Ouro/h, Shiny/h, Otimizado: XP + captura, ou menor nível).',
+        colFocusSelect: 'Define qual trajeto do /hunt priorizar ao escolher o próximo mapa da Pokédex ou Top Catch (XP/h, Gold/h, Shiny/h, Otimizado: XP + captura, ou menor nível).',
         cAutoCraftShinyEgg: 'Gasta 10 fragmentos para fabricar um Ovo Shiny sempre que houver o bastante.',
         cAutoSacrificeRedeem: 'Resgata a barra de Sacrifício quando ela chega ao mínimo escolhido abaixo e não há bônus ativo.',
         cAutoOptimizeGear: 'Troca para a melhor Bicicleta da conta e distribui melhor as vagas das Casas.',
@@ -4055,7 +4055,7 @@
                 + graph('xpRate', 'xp');
         } else if (id === 'gold') {
             tone = `gold ${m.netGoldPerHour < 0 ? 'neg' : 'pos'}`;
-            title = `Ouro ganho menos o gasto em itens, por hora. Bruto: +${fmtCompact(st.goldGained || 0)} · Gasto: ${fmtCompact(st.spentGold || 0)}.`;
+            title = `Gold ganho menos o gasto em itens, por hora. Bruto: +${fmtCompact(st.goldGained || 0)} · Gasto: ${fmtCompact(st.spentGold || 0)}.`;
             body = top('coins', 'Lucro/h', `${trendHtml(trendOf(acc, 'goldRate'))}<span class="hero-meta">${goldSessHtml(st)}</span>`)
                 + `<div class="hero-main"><span class="hero-val" data-sum-val>${rateText(st, m.netGoldPerHour, signed)}</span>${Number(st.spentGold || 0) > 0 ? `<span class="hero-sub" title="Gasto em itens na sessão">-${IC('coins', 'sub-ico')}<span data-sum-sub="spent">${fmtCompact(st.spentGold)}</span></span>` : ''}</div>`
                 + graph('goldRate', m.netGoldPerHour < 0 ? 'neg' : 'gold');
@@ -4359,7 +4359,7 @@
         const goldTile = content.querySelector('[data-sum-tile="gold"]');
         if (goldTile) {
             const net = Number(st?.netGold ?? st?.goldGained ?? 0);
-            setElTitle(goldTile, `Ouro ganho menos o gasto em itens, por hora. Bruto: +${fmtCompact(st.goldGained || 0)} · Gasto: ${fmtCompact(st.spentGold || 0)}.`);
+            setElTitle(goldTile, `Gold ganho menos o gasto em itens, por hora. Bruto: +${fmtCompact(st.goldGained || 0)} · Gasto: ${fmtCompact(st.spentGold || 0)}.`);
             setElText(goldTile.querySelector('[data-sum-sub="gold-sign"]'), net < 0 ? '-' : '+');
             setElText(goldTile.querySelector('[data-sum-sub="gold-net"]'), fmtCompact(Math.abs(net)));
             setElText(goldTile.querySelector('[data-sum-val]'), rateText(st, profitH, signed));

@@ -923,7 +923,7 @@
               <div class="preset-bar" id="presetBar">
                 <button type="button" class="btn sm primary" data-farm-preset="beginner" title="XP, Poké Balls de 5 gold, cura e reposição automática">Primeiros passos</button>
                 <button type="button" class="btn sm" data-farm-preset="topcatch" title="Captura espécies que faltam na semana com limite de 50 gold por bola">Top Catch</button>
-                <button type="button" class="btn sm" data-farm-preset="outland" title="Prioriza ouro por hora e pausa a captura automática do Hub">Farm de Ouro</button>
+                <button type="button" class="btn sm" data-farm-preset="outland" title="Prioriza gold por hora e pausa a captura automática do Hub">Farm de Gold</button>
                 <button type="button" class="btn sm" data-farm-preset="shiny" title="Prioriza shiny capturado por hora e usa Ultra Ball quando disponível">Caça Shiny</button>
                 <button type="button" class="btn sm" data-farm-preset="afk" title="Mantém a hunt, reforça a reposição e reserva 250 mil gold">Madrugada AFK</button>
               </div>
@@ -996,7 +996,7 @@
                 <label for="colFocusSelect">Trajeto (/hunt)</label>
                 <select id="colFocusSelect">
                   <option value="xp">XP/h (/hunt)</option>
-                  <option value="ouro">Ouro/h (/hunt)</option>
+                  <option value="ouro">Gold/h (/hunt)</option>
                   <option value="shiny">Shiny/h (/hunt)</option>
                   <option value="otimizado">Otimizado: XP + captura (/hunt)</option>
                   <option value="fast">Mais rápido (menor nível da hunt)</option>
@@ -1028,7 +1028,7 @@
                     <label for="cGuideMetric">Prioridade do /hunt</label>
                     <select id="cGuideMetric">
                       <option value="xp">XP/h</option>
-                      <option value="ouro">Ouro/h</option>
+                      <option value="ouro">Gold/h</option>
                       <option value="shiny">Shiny/h</option>
                       <option value="frag">Fragmentos/h (Ovo Shiny)</option>
                       <option value="otimizado">Otimizado (XP + captura)</option>
@@ -1064,7 +1064,7 @@
                   <div class="field hidden"><label for="cFarmObjectiveFocus">Trajeto da coleção (/hunt)</label>
                     <select id="cFarmObjectiveFocus">
                       <option value="xp">XP/h (/hunt)</option>
-                      <option value="ouro">Ouro/h (/hunt)</option>
+                      <option value="ouro">Gold/h (/hunt)</option>
                       <option value="shiny">Shiny/h (/hunt)</option>
                       <option value="otimizado">Otimizado: XP + captura (/hunt)</option>
                       <option value="fast">Mais rápido (menor nível da hunt)</option>
@@ -1102,7 +1102,7 @@
                     <span class="cfg-subsection-sub">Gasto máximo por arremesso e poções que a cura automática pode usar.</span>
                   </div>
                   <div class="form-grid cfg-block">
-                    <div class="field"><label for="cBallMaxGoldPerThrow">Gasto máximo por arremesso (gold, 0 = sem limite)</label><input type="number" id="cBallMaxGoldPerThrow" min="0" max="1000000" value="0" data-nexo-tip="Valor máximo em ouro por tentativa de captura (0 = sem limite)." /></div>
+                    <div class="field"><label for="cBallMaxGoldPerThrow">Gasto máximo por arremesso (gold, 0 = sem limite)</label><input type="number" id="cBallMaxGoldPerThrow" min="0" max="1000000" value="0" data-nexo-tip="Valor máximo em gold por tentativa de captura (0 = sem limite)." /></div>
                   </div>
                   <div class="chip-section" id="cfgChips">
                     <div class="chip-group">
@@ -1816,7 +1816,7 @@
                       <label class="toggle-item"><input type="checkbox" id="gtCmpShiny" /> Shiny</label>
                       <button type="button" class="btn sm primary" id="btnGtCompare">Comparar com ativo</button>
                     </div>
-                    <div class="gt-result" id="gtCmpResult"><span class="hint-text">Compare o rendimento de XP/h, Ouro/h e retorno contra seu Pokémon ativo.</span></div>
+                    <div class="gt-result" id="gtCmpResult"><span class="hint-text">Compare o rendimento de XP/h, Gold/h e retorno contra seu Pokémon ativo.</span></div>
                   </div>
 
                   <div class="gt-pane hidden" id="gtPanePvp">
