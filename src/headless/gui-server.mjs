@@ -10826,6 +10826,11 @@ export function createHeadlessController(options = {}) {
     };
 
     const stop = () => {
+        // Amostra da hunt em andamento (até 5 min): sem isto, fechar o app a descartava
+        try {
+            flushHuntSample(nowFn(), null, { clear: true });
+            if (!options.huntHistoryStore) huntHistoryStore.flush?.(); // o compartilhado é gravado por quem o criou
+        } catch { /* ignore */ }
         disposed = true;
         if (loginAbortCtrl) {
             try {

@@ -11,6 +11,7 @@ import {
     levelBucketOf,
     pairKeyOf,
 } from '../src/headless/hunt-history.mjs';
+import { createHeadlessController } from '../src/headless/gui-server.mjs';
 import {
     applyOptimizedRanking,
     computeBestiaryHuntSynergy,
@@ -430,4 +431,33 @@ test('recordDrop/getDropLeaders: soma por hunt e taxa so com abates suficientes'
     assert.ok(Math.abs(top[0].per1k - 2.22) < 0.01, `per1k=${top[0].per1k}`);
     assert.deepEqual(top[1], { slug: 'b', qty: 2, per1k: null });
     assert.deepEqual(store.getDropLeaders('nada'), []);
+});
+
+test('fechar o app guarda a amostra da hunt em andamento, uma vez só', () => {
+    let now = Date.UTC(2026, 11, 23, 12);
+    const samples = [];
+    const controller = createHeadlessController({
+        configPath: null,
+        disableBrowserProfileSync: true,
+        disableHeadlessHuntGuide: true,
+        disableVotePolling: true,
+        disableAdvisor: true,
+        initialConfig: { liveEnabled: false, restockEnabled: false },
+        nowFn: () => now,
+        huntHistoryStore: { ...createHuntHistoryStore({ persist: false }), recordSample: (s) => samples.push(s) },
+    });
+    try {
+        const bridge = controller.attachExternalBridge({ isReady: () => true, send: () => true, close() {} });
+        bridge.onFrame(JSON.stringify({ t: 'welcome', estado: {
+            cheio: true, nick: 'Teste', huntSlug: 'kanto-1', activeId: 7, pokemons: [{ id: 7, speciesId: 6, level: 100 }],
+        } }));
+        now += 130_000;
+        bridge.onFrame(JSON.stringify({ t: 'batalha', ev: Array.from({ length: 20 }, () => ({ k: 'morte', quem: 'selvagem' })) }));
+        assert.equal(samples.length, 0, 'a janela de 5 min ainda não fechou');
+    } finally {
+        controller.stop();
+        controller.stop();
+    }
+    assert.equal(samples.length, 1);
+    assert.deepEqual([samples[0].slug, samples[0].kills, samples[0].sampleSec], ['kanto-1', 20, 130]);
 });
