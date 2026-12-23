@@ -4716,6 +4716,11 @@ export function createHeadlessController(options = {}) {
     let gymState = null;
     let eventStatus = { raid: null, showdown: null, camp: null };
     let ownListings = [];
+    let ownListingsAt = 0;
+    const setOwnListings = (listings) => {
+        ownListings = listings;
+        ownListingsAt = getSyncedNowMs();
+    };
     const listingExtensionRequests = new Map();
     let raidDetailState = null;
     let lastTreinoResult = null;
@@ -5415,6 +5420,7 @@ export function createHeadlessController(options = {}) {
         dropListTimes = [];
         dropBaseline = null;
         ownListings = [];
+        ownListingsAt = 0;
         eventStatus = { raid: null, showdown: null, camp: null };
         latestPityNotice = null;
         seasonalDayState = null;
@@ -7290,7 +7296,7 @@ export function createHeadlessController(options = {}) {
                     seasonalDayState = { ...(seasonalDayState || {}), tipo: ds };
                 }
             }
-            if (Array.isArray(state?.meusAnuncios)) ownListings = state.meusAnuncios;
+            if (Array.isArray(m.estado?.meusAnuncios)) setOwnListings(m.estado.meusAnuncios);
             if (state?.noCentro === true) field.reset();
             syncCombatTimersFromState(m.estado, state);
             syncTopCatchFromState(state);
@@ -7412,7 +7418,7 @@ export function createHeadlessController(options = {}) {
                     seasonalDayState = { ...(seasonalDayState || {}), tipo: ds };
                 }
             }
-            if (Array.isArray(state?.meusAnuncios)) ownListings = state.meusAnuncios;
+            if (Array.isArray(m.estado?.meusAnuncios)) setOwnListings(m.estado.meusAnuncios);
             if (state?.noCentro === true) field.reset();
             syncCombatTimersFromState(m.estado, state);
             syncTopCatchFromState(state);
@@ -7604,7 +7610,7 @@ export function createHeadlessController(options = {}) {
                     }
                 }
             } else if ((m.aba === 'meus' || m.aba === 'meusAnuncios') && Array.isArray(m.linhas)) {
-                ownListings = m.linhas;
+                setOwnListings(m.linhas);
                 extendExpiringListings(merger.getState(), ownListings, getSyncedNowMs());
             }
             return;
@@ -10159,12 +10165,10 @@ export function createHeadlessController(options = {}) {
             : (Number(state?.guildBonusPct || 0) || 0);
         const lootLeverage = computeLootLeverageInfo(huntLevel, Number(state?.bonusLootPct || 0) + guildBoostPct);
 
-        const rawOwnListings = ownListings.length > 0
-            ? ownListings
-            : (Array.isArray(state?.meusAnuncios) ? state.meusAnuncios : []);
+        const rawOwnListings = ownListings;
         const ownListingsIntel = memoDerived(
             'ownListingsIntel',
-            `${rawOwnListings.length}|${rawOwnListings[0]?.id ?? ''}|${rawOwnListings[0]?.preco ?? rawOwnListings[0]?.price ?? ''}|${Object.keys(marketSummary || {}).length}|${Object.keys(catalog.itemNames || {}).length}`,
+            `${ownListingsAt}|${rawOwnListings.length}|${Object.keys(marketSummary || {}).length}|${Object.keys(catalog.itemNames || {}).length}`,
             () => {
                 const marketFloorFn = (listing) => {
                     if (!listing) return null;

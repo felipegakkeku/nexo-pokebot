@@ -217,3 +217,13 @@ test('Resgatar tudo respeita o minimo de pontos e o boost ativo do Sacrificio', 
     game.controller.triggerAction('claim-all');
     assert.equal(redeemed(), 1, 'dois cliques seguidos nao gastam duas vezes');
 });
+
+test('lista antiga de anuncios nao volta por cima da atual', async (t) => {
+    const old = { id: 7, preco: 1_000, qtd: 1, moeda: 'gold', expiraEm: START + 3_600_000 };
+    const { game } = await openGame(t, { estado: { meusAnuncios: [old] } });
+    const total = () => game.controller.getSnapshot({ includeHunts: false }).gameIntel.ownListings.total;
+    assert.equal(total(), 1);
+    game.emit({ t: 'market', aba: 'meus', linhas: [] });
+    sweep(game);
+    assert.equal(total(), 0);
+});
