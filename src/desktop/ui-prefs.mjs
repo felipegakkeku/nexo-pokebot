@@ -35,7 +35,13 @@ export function normalizeGameFps(fps) {
     return Number(fps) === 30 ? 30 : DEFAULT_GAME_FPS;
 }
 
-const defaultPrefs = () => ({ theme: DEFAULT_THEME, gameFps: DEFAULT_GAME_FPS, ecoOnTray: false });
+// Fechar a janela com conta farmando: perguntar, continuar na bandeja ou encerrar (close-flow.mjs).
+export const DEFAULT_CLOSE_ACTION = 'ask';
+export function normalizeCloseAction(action) {
+    return action === 'tray' || action === 'quit' ? action : DEFAULT_CLOSE_ACTION;
+}
+
+const defaultPrefs = () => ({ theme: DEFAULT_THEME, gameFps: DEFAULT_GAME_FPS, ecoOnTray: false, closeAction: DEFAULT_CLOSE_ACTION });
 
 export function readUiPrefs(filePath) {
     if (!filePath) return defaultPrefs();
@@ -45,6 +51,7 @@ export function readUiPrefs(filePath) {
             theme: normalizeTheme(parsed?.theme),
             gameFps: normalizeGameFps(parsed?.gameFps),
             ecoOnTray: parsed?.ecoOnTray === true, // Modo Eco automático na bandeja
+            closeAction: normalizeCloseAction(parsed?.closeAction),
         };
     } catch {
         return defaultPrefs();
@@ -57,6 +64,7 @@ export function writeUiPrefs(filePath, patch = {}) {
         theme: patch?.theme === undefined ? current.theme : normalizeTheme(patch.theme),
         gameFps: patch?.gameFps === undefined ? current.gameFps : normalizeGameFps(patch.gameFps),
         ecoOnTray: patch?.ecoOnTray === undefined ? current.ecoOnTray : patch.ecoOnTray === true,
+        closeAction: patch?.closeAction === undefined ? current.closeAction : normalizeCloseAction(patch.closeAction),
     };
     if (!filePath) return normalized;
     try {

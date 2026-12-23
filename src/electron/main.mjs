@@ -29,7 +29,8 @@ import { loadAppIconBuffer } from '../desktop/build-exe.mjs';
 import { pickNewAvisos, readSeenAvisos, runAvisosStream, saveSeenAvisos } from '../desktop/avisos.mjs';
 import { buildAutoStartLoginSettings, isBundledAsarApp, readStartupPrefs, shouldStartHidden, writeStartupPrefs } from '../desktop/autostart.mjs';
 import { TRAY_ECO_DELAY_MS, createTrayEco } from '../desktop/tray-eco.mjs';
-import { normalizeGameFps, normalizeTheme, readUiPrefs, themeBackground, writeUiPrefs } from '../desktop/ui-prefs.mjs';
+import { createCloseFlow, isFarmingStatus } from '../desktop/close-flow.mjs';
+import { normalizeCloseAction, normalizeGameFps, normalizeTheme, readUiPrefs, themeBackground, writeUiPrefs } from '../desktop/ui-prefs.mjs';
 import { buildMainSyncConfirmPrompt, checkMainAhead, discardStagedMain, isMainSyncEnabled, markMainApplyAttempt, readMainSyncState, resolveBootMainSyncDecision, setMainSyncEnabled, stageMainCommit, stagedMainReady } from '../desktop/main-sync.mjs';
 import {
     checkForUpdate,
@@ -576,7 +577,7 @@ const MOBILE_PREFS_PATH = join(DATA_ROOT, '.pokebot-mobile-prefs.json');
 const STARTUP_PREFS_PATH = join(DATA_ROOT, '.pokebot-startup-prefs.json');
 // Tema salvo pelo renderer (icons.js espelha o localStorage 'nexo.theme' aqui): as janelas abrem já com o fundo certo.
 const UI_PREFS_PATH = join(DATA_ROOT, '.pokebot-ui-prefs.json');
-let { theme: savedTheme, gameFps, ecoOnTray } = readUiPrefs(UI_PREFS_PATH);
+let { theme: savedTheme, gameFps, ecoOnTray, closeAction } = readUiPrefs(UI_PREFS_PATH);
 function setGameFps(fps) {
     gameFps = normalizeGameFps(fps);
     writeUiPrefs(UI_PREFS_PATH, { gameFps });
@@ -588,6 +589,11 @@ function setEcoOnTray(on) {
     ecoOnTray = on === true;
     writeUiPrefs(UI_PREFS_PATH, { ecoOnTray });
     trayEco.refresh();
+    refreshTrayMenu();
+}
+function setCloseAction(action) {
+    closeAction = normalizeCloseAction(action);
+    writeUiPrefs(UI_PREFS_PATH, { closeAction });
     refreshTrayMenu();
 }
 const windowBackground = () => themeBackground(savedTheme);
@@ -1039,8 +1045,8 @@ function buildAllSnapshots({ detailed, liteOnly, now = Date.now() }) {
 }
 
 function showMainWindow(focusAccount = null) {
+    if (isQuitting) return;
     if (!mainWindow || mainWindow.isDestroyed()) {
-        if (isQuitting) return;
         if (!recreatingMainWindow) {
             hubReleasedByEco = false;
             setHubEcoTotal(false);
@@ -1115,7 +1121,7 @@ function refreshTrayMenu(snapsArg = null) {
         if (rates) accountItems.push({ label: rates, enabled: false });
     }
 
-    const updSig = `${updateState.status}:${updateState.latestVersion}:${updateState.hasUpdate}:${miniHudWindow ? 1 : 0}:${gameFps}:${ecoOnTray ? 1 : 0}`;
+    const updSig = `${updateState.status}:${updateState.latestVersion}:${updateState.hasUpdate}:${miniHudWindow ? 1 : 0}:${gameFps}:${ecoOnTray ? 1 : 0}:${closeAction}`;
     const sig = `${sigParts.join('|')}||${updSig}`;
     if (sig === lastTraySignature) return;
     lastTraySignature = sig;
@@ -1166,6 +1172,15 @@ function refreshTrayMenu(snapsArg = null) {
             click: () => setEcoOnTray(!ecoOnTray),
         },
         {
+            label: 'Ao fechar com conta farmando',
+            submenu: [['ask', 'Perguntar'], ['tray', 'Continuar na bandeja'], ['quit', 'Encerrar o farm']].map(([action, label]) => ({
+                label,
+                type: 'radio',
+                checked: closeAction === action,
+                click: () => setCloseAction(action),
+            })),
+        },
+        {
             label: 'Modo Eco (fechar embutidos -> Headless)',
             click: () => {
                 if (mainWindow && !mainWindow.isDestroyed()) {
@@ -1180,7 +1195,7 @@ function refreshTrayMenu(snapsArg = null) {
                     const entry = servers.get(acc);
                     if (!entry || entry.attached) continue;
                     // start() refaz a conexão: em quem já farma, derrubaria a conta e o lance de leilão
-                    if (['connected', 'connecting', 'bridge'].includes(accountStatus(acc))) continue;
+                    if (isFarmingStatus(accountStatus(acc))) continue;
                     if (entry.instance.controller.getRawSession()) {
                         entry.instance.controller.start();
                     }
@@ -1198,10 +1213,7 @@ function refreshTrayMenu(snapsArg = null) {
         { type: 'separator' },
         {
             label: 'Sair do Nexo PokeBot',
-            click: () => {
-                isQuitting = true;
-                app.quit();
-            },
+            click: () => void closeFlow.request('tray'),
         },
     ]);
     tray.setContextMenu(menu);
@@ -1278,6 +1290,40 @@ const trayEco = createTrayEco({
     },
 });
 
+// Fechar com conta farmando: pergunta antes de parar o farm. Atualização, desligamento do Windows e
+// app.quit() não passam por aqui (ou chegam com `ending`) e saem direto.
+const hasTrayIcon = () => Boolean(tray) && !tray.isDestroyed();
+const SESSION_QUERY_GRACE_MS = 60_000;
+let sessionQueryAt = 0; // o Windows perguntou se pode desligar; outro programa ainda pode cancelar
+const closeFlow = createCloseFlow({
+    getState: () => ({
+        farming: ACCOUNT_IDS.filter((acc) => {
+            try { return isFarmingStatus(accountStatus(acc)); } catch { return false; }
+        }).length,
+        hasTray: hasTrayIcon(),
+        closeAction,
+        ending: isQuitting || updateState.status === 'applying' || Date.now() - sessionQueryAt < SESSION_QUERY_GRACE_MS,
+    }),
+    ask: (options) => {
+        // Dona escondida ou minimizada esconderia a pergunta junto
+        const owner = mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized() ? mainWindow : null;
+        return owner ? dialog.showMessageBox(owner, options) : dialog.showMessageBox(options);
+    },
+    remember: setCloseAction,
+    keepFarming: () => {
+        if (!mainWindow || mainWindow.isDestroyed()) return;
+        if (hasTrayIcon()) mainWindow.hide(); // mesmo caminho do minimizar: freio do jogo, eco e liberação do Hub
+        else mainWindow.minimize();
+        scheduleEcoHubRelease(); // já escondida, hide() não avisa, e a liberação espera a pergunta fechar
+    },
+    quit: () => {
+        isQuitting = true;
+        // Some na hora; a saída não depende do renderer, que pode estar travado
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.hide();
+        app.quit();
+    },
+});
+
 // Eco de RAM: sem jogo embutido e com o Hub escondido na bandeja, a janela do Hub (o renderer, cerca
 // de 200 MB) é liberada depois de um tempo. Os motores seguem no processo principal; o ícone da bandeja
 // recria a janela (showMainWindow) e os alertas sonoros tocam pelo player sem janela.
@@ -1289,6 +1335,7 @@ function hasEmbeddedGame() {
     return false;
 }
 function canReleaseHub() {
+    if (closeFlow.isAsking()) return false; // a pergunta pertence à janela
     if (popoutWindows.size || (miniHudWindow && !miniHudWindow.isDestroyed())) return false;
     return Boolean(tray) && !isQuitting && !hasEmbeddedGame()
         && mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible();
@@ -3109,6 +3156,7 @@ function openPopout(panel, account) {
     popoutWindows.set(key, win);
     win.on('closed', () => {
         if (popoutWindows.get(key) === win) popoutWindows.delete(key);
+        scheduleEcoHubRelease(); // ela segurava a liberação do Hub na bandeja
     });
     void win.loadFile(join(HERE, 'renderer.html'), { query: { popout: key, acc: String(acc) } })
         .catch((err) => console.warn('[window] load failed:', err?.message || err));
@@ -3150,6 +3198,7 @@ function toggleMiniHud(force = null) {
     miniHudWindow = win;
     win.on('closed', () => {
         if (miniHudWindow === win) miniHudWindow = null;
+        scheduleEcoHubRelease();
         lastTraySignature = '';
         refreshTrayMenu();
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('hub:minihud-state', false);
@@ -3969,9 +4018,19 @@ async function createMainWindow({ forceShow = false } = {}) {
     };
     for (const ev of ['minimize', 'restore', 'hide', 'show']) mainWindow.on(ev, sendHubVisibility);
 
-    mainWindow.on('close', () => {
+    mainWindow.on('close', (ev) => {
+        if (isQuitting) {
+            closeExtraWindows();
+            return;
+        }
+        ev.preventDefault();
+        void closeFlow.request('window');
+    });
+    mainWindow.on('query-session-end', () => { sessionQueryAt = Date.now(); });
+    // O Windows encerra sem emitir before-quit: sem isto, a limpeza e as gravações pendentes se perdem
+    mainWindow.on('session-end', () => {
         isQuitting = true;
-        closeExtraWindows();
+        app.quit();
     });
 
     mainWindow.webContents.on('did-finish-load', () => {
@@ -3983,7 +4042,7 @@ async function createMainWindow({ forceShow = false } = {}) {
     await mainWindow.loadFile(join(HERE, 'renderer.html'));
     if (startHidden) {
         sendHubVisibility();
-    } else if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
+    } else if (!isQuitting && mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
         mainWindow.show();
     }
 }
@@ -4001,6 +4060,7 @@ app.on('before-quit', (ev) => {
     if (cleanedUp) return;
     ev.preventDefault();
     cleanedUp = true;
+    closeFlow.cancel();
     if (jornadaTimer) clearInterval(jornadaTimer);
     jornadaTimer = null;
     jornadaPilot?.close();

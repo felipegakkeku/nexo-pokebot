@@ -41,6 +41,11 @@ test('eco de RAM: a janela do Hub so e liberada na bandeja, sem jogo, mini-HUD o
     for (const need of ['popoutWindows.size', 'miniHudWindow', 'Boolean(tray)', '!isQuitting', '!hasEmbeddedGame()', '!mainWindow.isVisible()']) {
         assert.ok(body.includes(need), `canReleaseHub sem ${need}`);
     }
+    // Mini-HUD e janela destacada seguram a liberação: ao fechar, a contagem recomeça
+    const closed = src.split("win.on('closed', () => {").slice(1).map((part) => part.slice(0, part.indexOf('});')));
+    for (const release of ['popoutWindows.delete(key);', 'miniHudWindow = null;']) {
+        assert.ok(closed.some((part) => part.includes(release) && part.includes('scheduleEcoHubRelease()')), release);
+    }
     assert.match(src, /if \(hubReleasedByEco\) void playSoundWithoutHub\(event\);/, 'alerta toca sem a janela');
     assert.match(src, /hubReleasedByEco = false;\s*\n\s*setHubEcoTotal\(false\);/, 'recriar a janela zera o estado');
 });
