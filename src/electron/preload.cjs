@@ -44,6 +44,13 @@ contextBridge.exposeInMainWorld('pokeHub', {
     setAwake: (enabled) => ipcRenderer.invoke('hub:awake-set', Boolean(enabled)),
     setMinToTray: (enabled) => ipcRenderer.invoke('hub:mintray-set', Boolean(enabled)),
     setThemePref: (theme) => ipcRenderer.invoke('hub:theme-set', String(theme || '')),
+    getPerformancePrefs: () => ipcRenderer.invoke('hub:performance-get'),
+    setPerformancePrefs: (patch) => ipcRenderer.invoke('hub:performance-set', patch || {}),
+    onPerformancePrefs: (cb) => {
+        const fn = (_ev, data) => cb(data);
+        ipcRenderer.on('hub:performance-prefs', fn);
+        return () => ipcRenderer.removeListener('hub:performance-prefs', fn);
+    },
     getAutoStart: () => ipcRenderer.invoke('hub:autostart-get'),
     setAutoStart: (opts) => ipcRenderer.invoke('hub:autostart-set', opts || {}),
     openExternal: (url, account) => ipcRenderer.invoke('hub:open-external', url, account),

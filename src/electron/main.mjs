@@ -583,12 +583,19 @@ function setGameFps(fps) {
     webviewThrottleState.clear();
     syncWebviewThrottling();
     refreshTrayMenu();
+    announcePerformancePrefs();
 }
 function setEcoOnTray(on) {
     ecoOnTray = on === true;
     writeUiPrefs(UI_PREFS_PATH, { ecoOnTray });
     trayEco.refresh();
     refreshTrayMenu();
+    announcePerformancePrefs();
+}
+// A mesma opção existe na bandeja e em Configurações: quem mudar por um lado atualiza o outro.
+const performancePrefs = () => ({ gameFps, ecoOnTray });
+function announcePerformancePrefs() {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('hub:performance-prefs', performancePrefs());
 }
 const windowBackground = () => themeBackground(savedTheme);
 function setSavedTheme(theme) {
@@ -3721,6 +3728,13 @@ function registerIpcHandlers() {
     });
 
     ipcHandle('hub:theme-set', (_ev, theme) => setSavedTheme(theme));
+
+    ipcHandle('hub:performance-get', () => performancePrefs());
+    ipcHandle('hub:performance-set', (_ev, patch) => {
+        if (patch && Object.hasOwn(patch, 'gameFps')) setGameFps(patch.gameFps);
+        if (patch && Object.hasOwn(patch, 'ecoOnTray')) setEcoOnTray(patch.ecoOnTray);
+        return performancePrefs();
+    });
 
     ipcHandle('hub:autostart-get', () => getAutoStartState());
 
