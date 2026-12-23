@@ -183,7 +183,7 @@
         }
         const total = $('mhTotal');
         const totalText = activeCount > 0
-            ? `${fmt(totalXp)} XP/h · ${fmtSigned(totalGold)} ouro/h${totalShinies > 0 ? ` · ★${totalShinies}` : ''}`
+            ? `${fmt(totalXp)} XP/h · ${fmtSigned(totalGold)} gold/h${totalShinies > 0 ? ` · ★${totalShinies}` : ''}`
             : '';
         if (total.textContent !== totalText) {
             total.textContent = totalText;
