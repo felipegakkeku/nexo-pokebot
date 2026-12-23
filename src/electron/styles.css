@@ -6951,9 +6951,14 @@ body.is-popout .monitor-display,
   .stage-live .sl-kpi { padding: 3px 5px; }
   .stage-live .sl-kpi .hero-main > b { font-size: var(--fs-md); }
   .stage-live .sl-kpi .spark { display: block; height: 15px; }
+  .stage-live .sl-kpis, .stage-live .sl-kpis.sl-kpis-detail { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .stage-live .sl-meta-strip, .stage-live .sl-custom-bar { display: none; }
   .stage-live .sl-bottom .sl-side .sl-buffs.buff-manager { display: none; }
   .stage-live .sl-bottom .sl-side .sl-ev-head:has(+ .buff-manager) { display: none; }
+}
+@container stage-live (max-width: 560px) {
+  .workspace.mode-grid .stage-live .sl-kpis, .workspace.mode-grid .stage-live .sl-kpis.sl-kpis-detail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workspace.mode-grid .stage-live .sl-poke { align-self: flex-start; justify-content: flex-start; }
 }
 @container wvslot (max-height: 230px) {
   .stage-live .sl-kpis-detail { display: none; }

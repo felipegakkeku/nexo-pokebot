@@ -489,7 +489,7 @@
     if (!Array.isArray(stagePrefs.hidden)) stagePrefs.hidden = [];
     const MONITOR_SECTIONS = [
         ['poke', 'Pokémon'],
-        ['kpis', 'KPIs'],
+        ['kpis', 'Números da sessão'],
         ['graphs', 'Gráficos'],
         ['events', 'Eventos'],
         ['buffs', 'Buffs das lives'],

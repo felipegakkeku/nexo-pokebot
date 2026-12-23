@@ -1152,7 +1152,7 @@ function applyGridLayout() {
         hint.textContent = n === 0
             ? 'Todas as telas estão ocultas: clique numa conta em Ocultas para trazer de volta.'
             : gridState.max
-                ? 'Tela maximizada: clique em ⤡ na barra dela para voltar à grade.'
+                ? 'Tela maximizada: use "Voltar à grade" na barra dela para ver as outras contas.'
                 : 'Arraste a barra de uma tela para trocar de lugar · arraste a divisória para redimensionar';
     }
     requestAnimationFrame(() => positionGridGutters(gutters));

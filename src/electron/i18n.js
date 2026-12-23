@@ -358,7 +358,8 @@
         'Nenhum jogo aberto na grade': 'No game open in grid',
         'Mostrar de novo na grade': 'Show again in grid',
         'Todas as telas estão ocultas: clique numa conta em Ocultas para trazer de volta.': 'All screens are hidden: click an account under Hidden to restore.',
-        'Tela maximizada: clique em ⤡ na barra dela para voltar à grade.': 'Screen maximized: click ⤡ in its header to return to grid.',
+        'Tela maximizada: use "Voltar à grade" na barra dela para ver as outras contas.': 'Screen maximized: use "Back to grid" in its header to see the other accounts.',
+        'Números da sessão': 'Session numbers',
         'Selecionar esta conta': 'Select this account',
 
         // Status e acoes das contas
