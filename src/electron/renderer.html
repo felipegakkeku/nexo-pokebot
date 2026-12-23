@@ -703,17 +703,9 @@
       <button type="button" class="split-pane-reopen hidden" id="btnReopenControlPane" title="Mostrar sidebar de controle">Mostrar Painel</button>
       <section class="control-pane" id="controlPane">
         <div class="acc-header">
-          <div class="acc-header-top">
-            <div class="acc-header-title">
-              <h2 id="hdrNick">Conta 1</h2>
-              <span class="status-pill" id="hdrStatus">OFFLINE</span>
-            </div>
-            <div class="acc-header-right">
-              <button type="button" class="btn sm" id="btnOrganizeCards" aria-pressed="false" data-icon="layout">Organizar painel</button>
-              <button type="button" class="btn sm" id="btnResetAccountLayout" data-icon="undo" hidden>Restaurar layout</button>
-              <button type="button" class="btn sm" id="btnProbGuide" title="Guia de probabilidades da conta e placar de rolagens">Probabilidades</button>
-              <button type="button" class="btn sm" id="btnOpenWeb">Painel Web</button>
-            </div>
+          <div class="acc-header-title">
+            <h2 id="hdrNick">Conta 1</h2>
+            <span class="status-pill" id="hdrStatus">OFFLINE</span>
           </div>
           <div class="trainer-line" id="hdrTrainerLine">Carregando conta...</div>
           <div class="acc-intel-bar hidden" id="accIntelBar">
@@ -723,11 +715,17 @@
             <span class="prob-alerts-host hidden" id="probAlertsHost"></span>
           </div>
           <div class="acc-actions">
-            <button type="button" class="btn primary" id="btnStartHeadless">Iniciar em segundo plano</button>
+            <button type="button" class="btn primary" id="btnStartHeadless">Iniciar farm</button>
             <button type="button" class="btn teal" id="btnToggleEmbedded">Abrir jogo</button>
             <button type="button" class="btn" id="btnPause">Pausar</button>
             <button type="button" class="btn sm claim-btn" id="btnClaimAll" title="Resgatar passe, sacrifício e recompensas pendentes">Resgatar tudo</button>
-            <button type="button" class="btn sm" id="btnResetSessionQuick" title="Zerar sessão do Hub e do jogo, capturas do jogo e eventos desta conta">Zerar sessão</button>
+            <button type="button" class="btn sm" id="btnResetSessionQuick" title="Zera os contadores, drops, eventos e capturas da sessão desta conta. Pede confirmação antes.">Zerar sessão</button>
+          </div>
+          <div class="acc-header-right">
+            <button type="button" class="btn sm" id="btnOrganizeCards" aria-pressed="false" data-icon="layout" title="Mover, fechar e trocar a ordem dos cards. Clique de novo para terminar.">Organizar painel</button>
+            <button type="button" class="btn sm" id="btnResetAccountLayout" data-icon="undo" hidden>Restaurar layout</button>
+            <button type="button" class="btn sm" id="btnProbGuide" title="Guia de probabilidades da conta e placar de rolagens">Probabilidades</button>
+            <button type="button" class="btn sm" id="btnOpenWeb" title="Abre o painel desta conta no navegador">Painel Web</button>
           </div>
         </div>
 
@@ -774,8 +772,7 @@
 
             <div class="card" data-card="perf">
               <div class="card-head-row">
-                <h3><span data-icon="activity" aria-hidden="true"></span>Desempenho e eficiência</h3>
-                <button type="button" class="btn sm" id="btnResetStats" title="Zerar sessão do Hub e do jogo, capturas do jogo e eventos desta conta">Zerar sessão</button>
+                <h3><span data-icon="activity" aria-hidden="true"></span>Desempenho</h3>
               </div>
               <div class="hero-kpis" id="heroKpis"></div>
               <div class="eff-grid" id="effGrid" data-resumo="hide">
@@ -790,7 +787,7 @@
             <div class="card" id="dropsCard" data-card="drops">
               <div class="card-head-row">
                 <h3>Drops da sessão</h3>
-                <span class="focus-badge" id="dropsFocusBadge">XP / Gold / Shiny</span>
+                <span class="focus-badge" id="dropsFocusBadge" title="Objetivo do farm e total de itens recebidos na sessão">XP / Gold / Shiny</span>
               </div>
               <div class="drop-filter-bar" id="dropFilterBar" data-resumo="hide">
                 <button type="button" class="filter-pill active" data-drop-cat="outland">Outland</button>
@@ -2315,7 +2312,7 @@
             <div class="card" data-card="activityLog">
               <div class="activity-head">
                 <h3><span data-icon="activity" aria-hidden="true"></span>Registro de eventos</h3>
-                <button type="button" class="link-btn" data-open-settings="notifications" aria-haspopup="dialog">Configurar notificações</button>
+                <button type="button" class="link-btn" data-open-settings="notifications" aria-haspopup="dialog" title="Escolher quais avisos e sons você recebe">Notificações</button>
               </div>
               <div class="log-view" id="logViewMain" data-log-view="main"></div>
               <div class="log-box hidden" id="logBox"></div>

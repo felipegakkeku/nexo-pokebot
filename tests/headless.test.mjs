@@ -3253,7 +3253,7 @@ test('garantia de captura e avisos: AoE multi-kill, VIP preserva campo, watchdog
     const wEco = computeModeWarnings({ config: { caidosEnabled: true, economyMode: 'on', economyPingOnly: false }, status: 'connected', mode: 'headless' });
     assert.equal(wEco.length, 1);
     assert.equal(wEco[0].code, 'server-economy-no-shiny');
-    assert.match(wEco[0].title, /fallback de batalha/i);
+    assert.match(wEco[0].title, /captura limitada/i);
     assert.doesNotMatch(wEco[0].detail, /antes de jogar|antes do arremesso/i);
     assert.deepEqual(wEco[0].fixConfig, { economyMode: 'auto', caidosEnabled: true });
 

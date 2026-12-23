@@ -3814,7 +3814,9 @@
                     spark.innerHTML = historySpark(list, key, tone);
                 }
             }
-            const buffs = hiddenSections.includes('buffs') ? '' : flatBuffsHtml(acc, { mini: true });
+            const buffRows = hiddenSections.includes('buffs') ? '' : flatBuffsHtml(acc, { mini: true });
+            const anyBuff = BUFF_KINDS.some(([k]) => Number(s.lives?.activeBonuses?.twitch?.[k] || 0) > 0 || Number(s.lives?.activeBonuses?.kick?.[k] || 0) > 0);
+            const buffs = buffRows && `<span class="pcard-buffs-lbl">${anyBuff ? 'Buffs das lives' : 'Sem buff das lives'}</span>${anyBuff ? buffRows : ''}`;
             const bbox = card.querySelector('.pcard-buffs');
             if (bbox) {
                 if (bbox.hidden === Boolean(buffs)) bbox.hidden = !buffs;
@@ -4924,7 +4926,7 @@
             `<div class="records-grid">` +
             `<span class="rec-pill" title="Maior XP/h (${fmtDate(rec.xpAt)})">XP/h: <b>${fmtCompact(rec.xpH || 0)}</b></span>` +
             `<span class="rec-pill" title="Maior Lucro/h (${fmtDate(rec.profitAt)})">Lucro/h: <b>${signed(rec.profitH || 0)}</b></span>` +
-            `<span class="rec-pill" title="Melhor Capturas/abate com >=15 abates (${fmtDate(rec.capAt)})">Cap/abate: <b>${String(rec.capPct || 0).replace('.', ',')}%</b></span>` +
+            `<span class="rec-pill" title="Melhor Capturas/abate com 15 abates ou mais (${fmtDate(rec.capAt)})">Capturas/abate: <b>${String(rec.capPct || 0).replace('.', ',')}%</b></span>` +
             `<span class="rec-pill" title="Maior sequência sem morte (${fmtDate(rec.streakAt)})">Sem morte: <b>${fmtNum(rec.noDeathStreak || 0)}</b></span>` +
             `</div>`;
     }

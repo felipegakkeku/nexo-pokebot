@@ -1498,7 +1498,7 @@ test('Sniper: Auto sem quantidade máxima pede confirmação e regra sem respost
 
 test('ações destrutivas pedem confirmação: Cancelar e Esc não enviam nada, Confirmar executa', async (t) => {
     const { window, element, click, change, confirmDialog, waitFor, calls } = await mountHub(t);
-    await click('#btnResetStats');
+    await click('#btnResetSessionQuick');
     const dialog = element('dialog[aria-labelledby="nxConfirmTitle"]');
     assert.ok(dialog.open);
     assert.equal(window.document.activeElement, element('dialog.nx-confirm [data-nx-confirm="cancel"]'), 'foco no botão seguro');
@@ -1506,11 +1506,11 @@ test('ações destrutivas pedem confirmação: Cancelar e Esc não enviam nada, 
     assert.match(element('#nxConfirmTitle').textContent, /Zerar sessão/);
     await click('dialog.nx-confirm [data-nx-confirm="cancel"]');
     assert.ok(!dialog.open);
-    await click('#btnResetStats');
+    await click('#btnResetSessionQuick');
     dialog.close(); // Esc: o navegador fecha o diálogo sem valor de retorno
     await setImmediate();
     assert.equal(calls.length, 0);
-    await click('#btnResetStats');
+    await click('#btnResetSessionQuick');
     await confirmDialog();
     await waitFor(() => calls.some(({ action }) => action === 'reset-stats'), 'sessão zerada após confirmar');
     assert.equal(window.document.querySelectorAll('dialog[aria-labelledby="nxConfirmTitle"]').length, 1, 'um único diálogo reaproveitado');

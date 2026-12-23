@@ -265,7 +265,7 @@ test('minihud: respeita ordem salva, usa nexoMetrics e renderiza .mh-status-pill
     assert.ok(row4.classList.contains('err'), 'linha em erro mantem classe .err');
     assert.equal(row4.querySelector('.mh-status-pill')?.textContent, 'Erro');
 
-    assert.equal(window.document.getElementById('mhTotal').textContent, '1c · 12,4M XP/h · -2,50M ouro/h · ★2');
+    assert.equal(window.document.getElementById('mhTotal').textContent, '12,4M XP/h · -2,50M ouro/h · ★2');
 
     window.close();
 });
