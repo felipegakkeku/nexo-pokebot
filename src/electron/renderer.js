@@ -4047,6 +4047,11 @@ function renderSniperCard(data, acc = configAccount()) {
     setFieldIfIdle($('cSniperInterval'), String(cfg.sniperIntervalSec ?? 30), acc);
     setFieldIfIdle($('cSniperMinGold'), String(cfg.sniperMinGoldReserve ?? 0), acc);
     setFieldIfIdle($('cSniperMinOrbs'), String(cfg.sniperMinOrbsReserve ?? 0), acc);
+    setFieldIfIdle($('cSniperDailyGold'), String(cfg.sniperDailyMaxGold ?? 0), acc);
+    setFieldIfIdle($('cSniperDailyOrbs'), String(cfg.sniperDailyMaxOrbs ?? 0), acc);
+    if ($('sniperSpentToday')) {
+        setText($('sniperSpentToday'), `Compras de hoje: ${fmtNum(sn.spentToday?.gold || 0)} gold e ${fmtNum(sn.spentToday?.orb || 0)} gemas`);
+    }
 
     if (!Array.isArray(sn.marketItems) && sn.catalogVersion) {
         void ensureSniperCatalogs(acc, sn.catalogVersion);
@@ -9234,6 +9239,16 @@ function wireEvents() {
     $('cSniperInterval')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { sniperIntervalSec: Number(ev.target.value) || 30 } }));
     $('cSniperMinGold')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { sniperMinGoldReserve: Math.max(0, Number(ev.target.value) || 0) } }));
     $('cSniperMinOrbs')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { sniperMinOrbsReserve: Math.max(0, Number(ev.target.value) || 0) } }));
+    for (const [id, key] of [['cSniperDailyGold', 'sniperDailyMaxGold'], ['cSniperDailyOrbs', 'sniperDailyMaxOrbs']]) {
+        $(id)?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { [key]: Math.max(0, Number(ev.target.value) || 0) } }));
+    }
+    const confirmUnlimitedAuto = () => nexoConfirm({
+        title: 'Comprar sem limite de quantidade?',
+        message: ['Esta regra não tem quantidade máxima. O Sniper vai comprar todo anúncio dentro do preço enquanto houver saldo acima da reserva e o teto diário permitir.',
+            'Para limitar, edite a regra e informe a quantidade máxima.'],
+        confirmLabel: 'Comprar sem limite',
+        danger: true,
+    });
     const syncSniperModeInputs = () => {
         const isPoke = $('sniperTargetKind')?.value === 'pokemon';
         $('sniperItemInput')?.classList.toggle('hidden', isPoke);
@@ -9261,6 +9276,9 @@ function wireEvents() {
         const autoBuy = Boolean($('sniperAutoBuy')?.checked);
         const saveRule = async (target, newId) => {
             const changes = { ...target, kind, currency, maxPrice, maxQty, autoBuy };
+            if (autoBuy && maxQty === 0 && !(editing?.autoBuy && !editing.maxQty)) {
+                if (!await confirmUnlimitedAuto() || acc !== configAccount() || sniperRuleEdit !== editing) return;
+            }
             const config = editing
                 ? { sniperRuleEdit: { ...changes, id: editing.id } }
                 : { sniperRuleAdd: { ...changes, id: newId, enabled: true } };
@@ -9372,6 +9390,7 @@ function wireEvents() {
             config = { sniperRuleRemove: id };
             if (sniperRuleEdit?.id === id) setSniperRuleEditor();
         } else if (act === 'toggle-auto') {
+            if (!rule.autoBuy && !(rule.maxQty > 0) && !await confirmUnlimitedAuto()) return;
             config = { sniperRuleEdit: { id, autoBuy: !rule.autoBuy } };
         } else if (act === 'toggle-on') {
             config = { sniperRuleEdit: { id, enabled: rule.enabled === false } };

@@ -2777,6 +2777,8 @@
         const intEl = fromDom ? $('cSniperInterval') : null;
         const goldEl = fromDom ? $('cSniperMinGold') : null;
         const orbsEl = fromDom ? $('cSniperMinOrbs') : null;
+        const dailyGoldRaw = Number((fromDom ? $('cSniperDailyGold')?.value : undefined) ?? cfg.sniperDailyMaxGold ?? 0);
+        const dailyOrbsRaw = Number((fromDom ? $('cSniperDailyOrbs')?.value : undefined) ?? cfg.sniperDailyMaxOrbs ?? 0);
         const intervalRaw = intEl ? Number(intEl.value) : Number(cfg.sniperIntervalSec ?? 30);
         const minGoldRaw = goldEl ? Number(goldEl.value) : Number(cfg.sniperMinGoldReserve ?? 0);
         const minOrbsRaw = orbsEl ? Number(orbsEl.value) : Number(cfg.sniperMinOrbsReserve ?? 0);
@@ -2786,6 +2788,8 @@
             sniperIntervalSec: Math.max(10, Math.min(300, Math.round(Number.isFinite(intervalRaw) ? intervalRaw : 30))),
             sniperMinGoldReserve: Math.max(0, Math.round(Number.isFinite(minGoldRaw) ? minGoldRaw : 0)),
             sniperMinOrbsReserve: Math.max(0, Math.round(Number.isFinite(minOrbsRaw) ? minOrbsRaw : 0)),
+            sniperDailyMaxGold: Math.max(0, Math.round(dailyGoldRaw || 0)),
+            sniperDailyMaxOrbs: Math.max(0, Math.round(dailyOrbsRaw || 0)),
             sniperRules,
         };
     }
@@ -2982,6 +2986,8 @@
         cAutoCraftShinyEgg: 'Fabrica automaticamente um Ovo Shiny sempre que juntar 10 fragmentos.',
         cAutoSacrificeRedeem: 'Resgata automaticamente a barra de Sacrifício ao atingir o mínimo escolhido abaixo (sem boost ativo).',
         cAutoOptimizeGear: 'Equipa automaticamente a melhor Bicicleta e otimiza o uso das Casas.',
+        cSniperDailyGold: 'Quando as compras do dia chegam a este valor, o Sniper para até o dia seguinte (horário de Brasília). 0 deixa sem teto. O Leilão não entra nesta conta.',
+        cSniperDailyOrbs: 'Quando as compras do dia chegam a este valor, o Sniper para até o dia seguinte (horário de Brasília). 0 deixa sem teto. O Leilão não entra nesta conta.',
         cAutoExtendListings: 'Pede um dia extra quando faltam menos de seis horas e o saldo cobre a diária acima da reserva.',
         cAutoRaidEnroll: 'Inscreve a conta na janela da edição informada pelo jogo se houver Boss Token.',
         cAutoRaidTeam: 'Sugere e envia uma equipe na janela da edição quando ainda não há uma equipe salva.',

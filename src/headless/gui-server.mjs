@@ -374,6 +374,8 @@ const EDITABLE_CONFIG_KEYS = new Set([
     'sniperIntervalSec',
     'sniperMinGoldReserve',
     'sniperMinOrbsReserve',
+    'sniperDailyMaxGold',
+    'sniperDailyMaxOrbs',
     'sniperRules',
     'advisorEnabled',
     ...Object.keys(DROP_DEFAULTS),
@@ -689,6 +691,8 @@ function buildConfig(prefs = {}, saved = {}, overrides = {}, isolatedAccount = f
         sniperIntervalSec: Math.max(10, Math.min(300, Math.floor(Number(p.sniperIntervalSec || 30) || 30))),
         sniperMinGoldReserve: Math.max(0, Math.floor(Number(p.sniperMinGoldReserve ?? 0) || 0)),
         sniperMinOrbsReserve: Math.max(0, Math.floor(Number(p.sniperMinOrbsReserve ?? 0) || 0)),
+        sniperDailyMaxGold: Math.max(0, Math.floor(Number(p.sniperDailyMaxGold ?? 0) || 0)),
+        sniperDailyMaxOrbs: Math.max(0, Math.floor(Number(p.sniperDailyMaxOrbs ?? 0) || 0)),
         sniperRules: Array.isArray(p.sniperRules) ? p.sniperRules : [],
         advisorEnabled: p.advisorEnabled ?? true,
         ...normalizeDropPatch(p, { ...DROP_DEFAULTS }),
@@ -1055,6 +1059,10 @@ function normalizeConfigPatch(current, rawPatch = {}) {
     if (patch.sniperMinOrbsReserve !== undefined) {
         const n = Number(patch.sniperMinOrbsReserve);
         if (Number.isFinite(n)) next.sniperMinOrbsReserve = Math.max(0, Math.round(n));
+    }
+    for (const key of ['sniperDailyMaxGold', 'sniperDailyMaxOrbs']) {
+        const n = Number(patch[key]);
+        if (patch[key] !== undefined && Number.isFinite(n)) next[key] = Math.max(0, Math.round(n));
     }
     if (Array.isArray(patch.sniperRules)) {
         const cleanedRules = [];
@@ -3682,17 +3690,36 @@ export function createHeadlessController(options = {}) {
         }
         if (e.fase === 'fim') settleSniperPending(key, e.ok ? 'won' : (e.perdeu ? 'lost' : 'failed'), e);
     };
+    // Quanto ainda cabe hoje (dia de Brasilia) no teto diario de cada moeda; sem teto, nao limita.
+    const sniperDailyLeft = () => {
+        const spent = spendLedger.spentOn(getSyncedNowMs());
+        const left = (max, used) => (Number(max) > 0 ? Math.max(0, Number(max) - used) : Infinity);
+        return { gold: left(config.sniperDailyMaxGold, spent.gold), orb: left(config.sniperDailyMaxOrbs, spent.orb) };
+    };
+    const dailyCapWarned = {};
+    const warnDailyCap = (currency) => {
+        const { day } = spendLedger.spentOn(getSyncedNowMs());
+        const max = currency === 'orb' ? config.sniperDailyMaxOrbs : config.sniperDailyMaxGold;
+        if (!currency || dailyCapWarned[currency] === `${day}|${max}`) return;
+        dailyCapWarned[currency] = `${day}|${max}`;
+        pushLog('warn', `Sniper: o teto diário de ${marketMoney(max, currency)} não cobre mais esta compra. As compras nesta moeda voltam amanhã ou quando você aumentar o teto.`);
+    };
     let sniperDiskWarnAt = 0;
     /** Unico ponto por onde sai uma compra do Sniper. @returns {Set<string>} operacoes que nao foram enviadas */
-    const sendSniperActions = ({ actions, purchases }) => {
+    const sendSniperActions = ({ actions, purchases, dailyCapHit }) => {
         const unsent = new Set();
+        warnDailyCap(dailyCapHit);
         for (let index = 0; index < actions.length; index++) {
             const action = actions[index];
             const purchase = purchases[index];
-            const registered = registerSniperPending(purchase);
+            const currency = purchase.currency === 'orb' ? 'orb' : 'gold';
+            const overCap = purchaseAmount(purchase) > sniperDailyLeft()[currency];
+            const registered = !overCap && registerSniperPending(purchase);
             if (registered && sendFrame(action.t === 'market.comprar' ? { ...action, sorteioUi: 1 } : action)) continue;
             if (registered) {
                 dropSniperRequest(purchase);
+            } else if (overCap) {
+                warnDailyCap(currency);
             } else if (nowFn() - sniperDiskWarnAt >= 600_000) {
                 sniperDiskWarnAt = nowFn();
                 pushLog('warn', 'Sniper: compra não enviada porque não foi possível gravar a reserva no disco.');
@@ -7514,6 +7541,7 @@ export function createHeadlessController(options = {}) {
                         config: { ...config, sniperMinGoldReserve: automaticGoldReserve() },
                         tracker: sniperTracker,
                         syncedNowMs: getSyncedNowMs(),
+                        dailyLeft: sniperDailyLeft(),
                     });
                     const unsent = sendSniperActions(evalRes);
                     for (const lg of evalRes.logs) if (!unsent.has(lg.operationId)) pushLog(lg.kind || 'reward', lg.text, lg.operationId);
@@ -7546,6 +7574,7 @@ export function createHeadlessController(options = {}) {
                         config: { ...config, sniperMinGoldReserve: automaticGoldReserve() },
                         tracker: sniperTracker,
                         syncedNowMs: getSyncedNowMs(),
+                        dailyLeft: sniperDailyLeft(),
                         species: advisorSpecies,
                     });
                     for (const [rId, st] of Object.entries(evalRes.matchedRuleStats || {})) {
@@ -10661,6 +10690,7 @@ export function createHeadlessController(options = {}) {
                 intervalSec: Number(config.sniperIntervalSec || 30),
                 minGoldReserve: Number(config.sniperMinGoldReserve || 0),
                 minOrbsReserve: Number(config.sniperMinOrbsReserve || 0),
+                spentToday: spendLedger.spentOn(getSyncedNowMs()),
                 gold: Number(state?.gold || 0),
                 orbs: Number(state?.orbs || 0),
                 rules: enrichedSniperRules,

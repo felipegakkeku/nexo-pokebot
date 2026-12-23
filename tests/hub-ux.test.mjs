@@ -1429,6 +1429,49 @@ test('adicionar regra do Sniper grava na conta escolhida e a edição não atrav
     assert.equal(element('#sniperItemInput').value, '');
 });
 
+test('Sniper: Auto sem quantidade máxima pede confirmação e regra sem resposta pode ser liberada', async (t) => {
+    const fixture = savedAccounts();
+    const base = { kind: 'item', currency: 'gold', maxPrice: 100, autoBuy: false, enabled: true, boughtQty: 0 };
+    const rules = [
+        { ...base, id: 'livre', itemId: 201, itemName: 'Item 1', maxQty: 0 },
+        { ...base, id: 'limitada', itemId: 202, itemName: 'Item 2', maxQty: 5 },
+        { ...base, id: 'presa', itemId: 203, itemName: 'Item 3', maxQty: 5, autoBuy: true },
+    ];
+    fixture[1].config.sniperRules = rules;
+    fixture[1].config.sniperDailyMaxGold = 9000;
+    fixture[1].sniper = { rules: rules.map((r) => (r.id === 'presa' ? { ...r, held: true, pendingQty: 2 } : r)), spentToday: { gold: 700, orb: 3 } };
+    const { element, click, change, confirmDialog, calls } = await mountHub(t, fixture);
+    await click('[data-subtab="automation"]');
+    assert.equal(element('#cSniperDailyGold').value, '9000');
+    assert.match(element('#sniperSpentToday').textContent, /700 gold e 3 gemas/);
+
+    await click('[data-sn-act="toggle-auto"][data-sn-id="livre"]');
+    assert.match(element('#nxConfirmTitle').textContent, /sem limite/);
+    await confirmDialog('cancel');
+    assert.equal(calls.length, 0);
+    await click('[data-sn-act="toggle-auto"][data-sn-id="limitada"]');
+    assert.deepEqual(calls.at(-1).payload.config, { sniperRuleEdit: { id: 'limitada', autoBuy: true } });
+    await click('[data-sn-act="toggle-auto"][data-sn-id="livre"]');
+    await confirmDialog();
+    assert.deepEqual(calls.at(-1).payload.config, { sniperRuleEdit: { id: 'livre', autoBuy: true } });
+
+    const before = calls.length;
+    await change('#sniperItemInput', '#300');
+    await change('#sniperMaxPrice', '50');
+    await change('#sniperAutoBuy', true);
+    await click('#btnSniperAdd');
+    await confirmDialog('cancel');
+    assert.equal(calls.length, before);
+
+    assert.match(element('#sniperRulesList').textContent, /2 sem resposta, compra automática pausada/);
+    await click('[data-sn-act="release"]');
+    await confirmDialog();
+    assert.deepEqual(calls.at(-1), { action: 'sniper-rule-release', account: 1, payload: { ruleId: 'presa' } });
+
+    await change('#cSniperDailyOrbs', '40');
+    assert.deepEqual(calls.at(-1).payload.config, { sniperDailyMaxOrbs: 40 });
+});
+
 test('ações destrutivas pedem confirmação: Cancelar e Esc não enviam nada, Confirmar executa', async (t) => {
     const { window, element, click, change, confirmDialog, waitFor, calls } = await mountHub(t);
     await click('#btnResetStats');

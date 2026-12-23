@@ -1760,6 +1760,12 @@
             <div><label for="cfgSniperReserveOrbs">Reserva de orbes do Sniper</label>
               <input type="number" class="input" id="cfgSniperReserveOrbs" data-auto-number="sniperMinOrbsReserve" min="0" />
             </div>
+            <div><label for="cfgSniperDailyGold">Teto diário de gold do Sniper (0 sem teto)</label>
+              <input type="number" class="input" id="cfgSniperDailyGold" data-auto-number="sniperDailyMaxGold" min="0" />
+            </div>
+            <div><label for="cfgSniperDailyOrbs">Teto diário de orbes do Sniper (0 sem teto)</label>
+              <input type="number" class="input" id="cfgSniperDailyOrbs" data-auto-number="sniperDailyMaxOrbs" min="0" />
+            </div>
             <ul id="mobileSniperRules"></ul>
             <form id="mobileSniperRuleEdit" class="hidden">
               <p id="mobileSniperRuleName"></p>
@@ -3037,6 +3043,8 @@
           $('mobileSniperRuleName').textContent = rule.speciesName || rule.itemName || `Regra ${rule.id}`;
           $('mobileSniperRulePrice').value = rule.maxPrice;
           $('mobileSniperRuleQty').value = rule.maxQty ?? 0;
+          $('mobileSniperRuleSubmit').dataset.armed = '';
+          $('mobileSniperRuleSubmit').textContent = 'Salvar limites';
           ruleEditor.classList.remove('hidden');
           $('mobileSniperRulePrice').focus();
         });
@@ -3045,11 +3053,20 @@
           ev.preventDefault();
           const { account, ruleId } = ruleEditor.dataset;
           if (account !== state.activeAccount || !ruleEditor.reportValidity()) return;
-          const id = getActiveSnapshot()?.sniper?.rules?.find((rule) => String(rule.id) === ruleId)?.id;
-          if (id == null) return;
+          const rule = getActiveSnapshot()?.sniper?.rules?.find((entry) => String(entry.id) === ruleId);
+          if (!rule) return;
+          const { id } = rule;
           const maxPrice = Number($('mobileSniperRulePrice').value);
           const maxQty = Number($('mobileSniperRuleQty').value);
           const submit = $('mobileSniperRuleSubmit');
+          // Tirar o limite de uma regra que compra sozinha pede um segundo toque.
+          if (maxQty === 0 && rule.autoBuy && rule.maxQty > 0 && submit.dataset.armed !== '1') {
+            submit.dataset.armed = '1';
+            submit.textContent = 'Confirmar compra sem limite';
+            return;
+          }
+          submit.dataset.armed = '';
+          submit.textContent = 'Salvar limites';
           submit.disabled = true;
           const result = await sendAction('set-config', { config: { sniperRuleEdit: { id, maxPrice, maxQty } } }, 'Limites da regra salvos', account);
           submit.disabled = false;

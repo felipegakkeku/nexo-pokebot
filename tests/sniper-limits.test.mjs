@@ -169,3 +169,35 @@ test('livro de gastos ilegivel comeca vazio e avisa', () => {
         rmSync(dir, { recursive: true, force: true });
     }
 });
+
+test('teto diario: para no limite, avisa uma vez, sobrevive ao reinicio e zera no dia seguinte', async (t) => {
+    const env = await openGame(t, { config: { sniperDailyMaxGold: 1_000, sniperRules: [rule({ maxQty: 0 })] } });
+    env.game.offer([listing('a1', 300, 9)]);
+    assert.equal(env.game.buys()[0].qtd, 3);
+    env.game.offer([listing('a2', 300, 1)]);
+    env.game.offer([listing('a3', 300, 1)]);
+    assert.equal(env.game.buys().length, 1);
+    assert.equal(env.game.logs().filter((m) => /teto diário de 1\.000 gold/.test(m)).length, 1);
+    env.game.bought('a1', 3);
+
+    const again = await env.restart();
+    again.offer([listing('a4', 300, 1)]);
+    assert.equal(again.buys().length, 0);
+    assert.equal(again.controller.getSnapshot({ includeHunts: false }).sniper.spentToday.gold, 900);
+    env.clock.now += 86_400_000;
+    again.offer([listing('a5', 300, 1)]);
+    assert.equal(again.buys().length, 1);
+});
+
+test('teto diario: sorteio perdido devolve o valor e cada moeda tem o seu', async (t) => {
+    const { game } = await openGame(t, {
+        config: { sniperDailyMaxGold: 500, sniperRules: [rule(), rule({ id: 'r2', currency: 'orb', maxPrice: 10, maxQty: 0 })] },
+    });
+    game.offer([listing('a1', 500, 1)]);
+    game.offer([listing('a2', 500, 1)]);
+    game.offer([listing('b1', 10, 50)], 'orb');
+    assert.deepEqual(game.buys().map((f) => f.id), ['a1', 'b1']);
+    game.emit({ t: 'batalha', ev: [{ k: 'mktSorteio', fase: 'fim', id: 'a1', ok: false, perdeu: true }] });
+    game.offer([listing('a3', 500, 1)]);
+    assert.equal(game.buys().at(-1).id, 'a3');
+});
