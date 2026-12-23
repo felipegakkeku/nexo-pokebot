@@ -7093,7 +7093,7 @@ body.is-popout .monitor-display,
   font-size: var(--fs-2xs);
 }
 .xp-goal-custom-lbl input {
-  width: 74px;
+  width: 92px;
   padding: 2px 6px;
   font-size: var(--fs-2xs);
 }
@@ -8400,6 +8400,12 @@ body.is-popout .monitor-display,
 .tip-row:not(:has(input:checked)) + .dep-block { display: none; }
 /* Em Configurações a primeira frase da dica aparece escrita; o ⓘ só fica quando há mais a dizer */
 .tip-note { display: none; font-size: var(--fs-sm); line-height: 1.4; color: var(--muted); }
+/* Campo que só vale com outra opção ligada (data-needs) */
+#trainerCard:not(:has(#cTrainerTeamPullCollection:checked)) [data-needs="cTrainerTeamPullCollection"],
+#trainerCard:not(:has(#cTrainerAutoCollection:checked)) [data-needs="cTrainerAutoCollection"],
+#advisorCard:not(:has(#cDropRoute:checked)) [data-needs="cDropRoute"],
+#advisorCard:not(:has(#cDropSellMarket:checked)) [data-needs="cDropSellMarket"] { display: none; }
+#preyRegionsGrid .filter-pill { text-decoration: none; }
 .settings-mounted .tip-note { display: block; }
 .settings-mounted .tip-same { display: none; }
 .settings-mounted .tip-row:has(> .tip-note) { display: grid; grid-template-columns: minmax(0, 1fr) auto; }

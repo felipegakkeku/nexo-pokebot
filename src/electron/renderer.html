@@ -1184,7 +1184,7 @@
                 <div class="cfg-group-title" data-resumo="hide">Místico, Boss e Safari</div>
                 <div class="toggle-list">
                   <label class="toggle-item"><input type="checkbox" id="cAutoMisticoEnter" /> Entrar no Místico automaticamente quando disponível</label>
-                  <label class="toggle-item"><input type="checkbox" id="cAutoBossEnabled" /> Auto-Boss na rotação das 18h BRT</label>
+                  <label class="toggle-item"><input type="checkbox" id="cAutoBossEnabled" /> Ligar o Auto-Boss todo dia às 18h</label>
                   <div class="dep-block">
                     <label class="toggle-item">Prêmio do Auto-Boss
                       <select id="cAutoBossPrize" aria-label="Prêmio do Auto-Boss">
@@ -1202,7 +1202,7 @@
                 </div>
                 <div class="cfg-group-title" data-resumo="hide">Torre Eterna</div>
                 <div class="toggle-list">
-                  <label class="toggle-item"><input type="checkbox" id="cAutoTowerEnabled" /> Auto-Torre Eterna diária (1x/dia, 18h BRT)</label>
+                  <label class="toggle-item"><input type="checkbox" id="cAutoTowerEnabled" /> Subir a Torre Eterna uma vez por dia, após as 18h</label>
                   <div class="dep-block">
                     <label class="toggle-item">Alvo da Torre
                       <select id="cAutoTowerTarget" aria-label="Alvo da Auto-Torre Eterna">
@@ -1217,7 +1217,7 @@
                       </select>
                     </label>
                     <label class="toggle-item"><input type="checkbox" id="cAutoTowerTeamSwap" checked /> Reordenar equipe automaticamente na Torre (HP e matchup)</label>
-                    <label class="toggle-item"><input type="checkbox" id="cAutoTowerAvoidNearReset" checked /> Evitar entrar na Torre faltando &lt; 30 min para virar 18h</label>
+                    <label class="toggle-item"><input type="checkbox" id="cAutoTowerAvoidNearReset" checked /> Não entrar na Torre faltando menos de 30 min para as 18h</label>
                     <label class="toggle-item">Reservar Boss Tokens mínimos para Raid <input type="number" id="cAutoTowerReserveTokens" class="u-w-num" min="0" max="999" value="0" aria-label="Reservar Boss Tokens mínimos" /></label>
                     <label class="toggle-item"><input type="checkbox" id="cAutoTowerChoice" checked /> Escolher recompensas e melhorias automaticamente</label>
                   </div>
@@ -1603,9 +1603,9 @@
                     </select>
                   </div>
                   <div class="field"><label for="cTrainerStep">Degrau (níveis por rodada)</label><input type="number" id="cTrainerStep" min="5" max="1000" step="5" value="50" /></div>
-                  <div class="field"><label for="cTrainerTeamTarget">Alvo da Coleção</label><input type="number" id="cTrainerTeamTarget" min="2" max="10000" step="10" value="200" /></div>
-                  <div class="field"><label for="cTrainerAutoTarget">Meta do treino automático</label><input type="number" id="cTrainerAutoTarget" min="2" max="10000" step="10" value="200" /></div>
-                  <div class="field"><label for="cTrainerAutoMinNota">Nota mínima (0 = todos)</label><input type="number" id="cTrainerAutoMinNota" min="0" max="10" step="0.5" value="0" /></div>
+                  <div class="field" data-needs="cTrainerTeamPullCollection"><label for="cTrainerTeamTarget">Nível alvo de quem vem da Coleção</label><input type="number" id="cTrainerTeamTarget" min="2" max="10000" step="10" value="200" /></div>
+                  <div class="field" data-needs="cTrainerAutoCollection"><label for="cTrainerAutoTarget">Nível alvo ao treinar toda a Coleção</label><input type="number" id="cTrainerAutoTarget" min="2" max="10000" step="10" value="200" /></div>
+                  <div class="field" data-needs="cTrainerAutoCollection"><label for="cTrainerAutoMinNota">Nota mínima (0 = todos)</label><input type="number" id="cTrainerAutoMinNota" min="0" max="10" step="0.5" value="0" /></div>
                 </div>
               </section>
               <div class="trainer-add-row" data-resumo="hide">
@@ -1737,16 +1737,16 @@
               <p class="hint-text adv-warn hidden" id="dropWarn">A venda automática do depot do jogo está ligada: ela vende na captura, antes do Hub decidir. Só passa por aqui o que a autocoleção do jogo segurar.</p>
               <p class="hint-text adv-intro" data-resumo="hide">Olha só os Pokémon que caírem depois de ligar. Considera a evolução final sem mega e até o nível 2.500. Nunca mexe em equipe, coleção, casa, Exp. Share, fila do Treinador ou inicial.</p>
               <div class="form-grid adv-drop-grid" data-resumo="hide">
-                <div class="field"><label for="cDropKeepNota">Nota mínima para guardar (evolução normal)</label><input type="number" id="cDropKeepNota" min="3.5" max="10" step="0.1" /></div>
-                <div class="field"><label for="cDropKeepMult">Guardar se a final vender ×</label><input type="number" id="cDropKeepMult" min="0" max="50" step="0.5" /></div>
-                <div class="field"><label for="cDropRest">Destino dos demais Pokémon</label><select id="cDropRest"><option value="deixar">Deixar no depot</option><option value="vender">Vender no depot</option><option value="sacrifice">Sacrificar elegíveis</option><option value="oferenda">Oferenda em lotes de 5</option></select></div>
+                <div class="field" data-needs="cDropRoute"><label for="cDropKeepNota">Nota mínima para guardar (evolução normal)</label><input type="number" id="cDropKeepNota" min="3.5" max="10" step="0.1" /></div>
+                <div class="field" data-needs="cDropRoute"><label for="cDropKeepMult">Guardar se a evolução final valer (vezes, 0 desliga)</label><input type="number" id="cDropKeepMult" min="0" max="50" step="0.5" /></div>
+                <div class="field" data-needs="cDropRoute"><label for="cDropRest">Destino dos demais Pokémon</label><select id="cDropRest"><option value="deixar">Deixar no depot</option><option value="vender">Vender no depot</option><option value="sacrifice">Sacrificar elegíveis</option><option value="oferenda">Oferenda em lotes de 5</option></select></div>
               </div>
-              <section class="cfg-subsection" data-resumo="hide" aria-label="Regras de anúncio no mercado">
+              <section class="cfg-subsection" data-needs="cDropRoute" data-resumo="hide" aria-label="Regras de anúncio no mercado">
                 <div class="cfg-subsection-head">
                   <span class="cfg-subsection-eyebrow">Regras de anúncio no mercado</span>
                 </div>
                 <label class="toggle-item adv-sub-toggle"><input type="checkbox" id="cDropSellMarket" /> Anunciar no mercado quando compensa</label>
-                <div class="form-grid adv-drop-grid">
+                <div class="form-grid adv-drop-grid" data-needs="cDropSellMarket">
                   <div class="field"><label for="cDropPricePct">Preço (% da média)</label><input type="number" id="cDropPricePct" min="50" max="200" step="1" /></div>
                   <div class="field"><label for="cDropListDays">Dias de anúncio</label><input type="number" id="cDropListDays" min="1" max="30" step="1" /></div>
                   <div class="field"><label for="cDropMinProfit">Lucro mín. sobre o depot (%)</label><input type="number" id="cDropMinProfit" min="0" max="1000" step="5" /></div>

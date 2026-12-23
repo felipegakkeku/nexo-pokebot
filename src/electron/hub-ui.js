@@ -2947,7 +2947,7 @@
     const TIPS = {
         cCaidos: 'Joga a Pokébola em Pokémon caídos. O jogo só sorteia o shiny na hora do arremesso, então não dá para saber antes: toda bola jogada é uma chance, e um shiny que escapa vai embora com o corpo. Funciona também no Modo Economia do jogo, com 0% de GPU.',
         cNativeHeal: 'Liga a cura automática e o Revive do próprio jogo, com as poções marcadas mais abaixo.',
-        cPvpQueue: 'Mantém a conta na fila do PvP ranqueado: entra, e depois de cada partida (e da espera que o jogo pede entre elas) entra de novo. Funciona sem VIP. O placar da sessão aparece no registro.',
+        cPvpQueue: 'Entra na fila do PvP ranqueado e volta para ela depois de cada partida. Funciona sem VIP. O placar da sessão aparece no registro.',
         cPvpMonitor: 'Vitória rende mais PR do que a derrota tira, então perder de vez em quando não dá prejuízo: o equilíbrio fica perto de 41% de vitórias. O monitor estima a taxa de vitória da sessão e para a fila quando as derrotas seguidas passam do que a sorte explica, quando as últimas 10 partidas dão saldo negativo ou quando o PR cai muito do melhor ponto da sessão. A conta continua jogando normalmente fora da fila.',
         cPvpAutoTeam: 'Salva na escalação do PvP os 5 Pokémon mais fortes sempre que a conta tiver um time melhor.',
         cRestock: 'Compra bolas, poções e revives no mercado quando ficam abaixo dos alvos, sem passar da reserva mínima de gold.',
@@ -2961,7 +2961,7 @@
         cTopCatchPreferEasyStage: 'No foco Mais rápido, usa o estágio mais fácil para desempatar hunts do mesmo nível. Nos outros focos, prioriza o estágio mais fácil na rota.',
         cLives: 'Acompanha lives da Twitch e da Kick sem baixar o vídeo (cerca de 40 lives para 4 contas) e resgata as recompensas.',
         cLiveStreak: 'Assiste os primeiros 15 min de cada live no player real da Twitch, invisível, em 160p e sem som, para contar a sequência.',
-        cLiveFollow: 'Segue os canais na Twitch por você. Na Kick, mostra quais faltam para você abrir e seguir com 1 clique.',
+        cLiveFollow: 'Segue os canais na Twitch por você e mostra os da Kick que faltam, para seguir com 1 clique.',
         cLiveSmart: 'Compra os buffs que faltam até a meta de horas: primeiro XP, depois Captura e depois Shiny. Twitch e Kick seguem cada uma no seu ritmo.',
         cLiveSyncPlatforms: 'Uma plataforma só passa para o próximo buff quando a outra também bater a meta do atual.',
         cEconomy: 'Recebe menos dados do jogo no Modo Eco para gastar menos internet, mas pode perder alguns Pokémon caídos. Com o jogo aberto, prefira o Modo Economia do próprio jogo.',
@@ -2983,19 +2983,19 @@
         cAutoSacrificeRedeem: 'Resgata a barra de Sacrifício quando ela chega ao mínimo escolhido abaixo e não há bônus ativo.',
         cAutoOptimizeGear: 'Troca para a melhor Bicicleta da conta e distribui melhor as vagas das Casas.',
         cAutoExtendListings: 'Pede um dia extra quando faltam menos de seis horas e o saldo cobre a diária acima da reserva.',
-        cAutoRaidEnroll: 'Inscreve a conta quando o jogo abre as inscrições. Precisa ter Boss Token.',
+        cAutoRaidEnroll: 'Inscreve a conta quando o jogo abre as inscrições, se houver Boss Token.',
         cAutoRaidTeam: 'Monta e envia uma equipe durante a Raid se você ainda não salvou uma.',
         cAutoShowdownEnroll: 'Inscreve a conta no Showdown toda semana, na quarta às 20h.',
         cAutoMisticoEnter: 'Entra no Místico assim que o jogo libera a entrada.',
         cAutoBossEnabled: 'Liga o Auto-Boss todo dia às 18h (horário de Brasília), na maior região liberada e com o prêmio escolhido abaixo.',
-        cAutoBossPrize: 'Define a recompensa escolhida ao ativar o Auto-Boss na rotação diária das 18h BRT.',
+        cAutoBossPrize: 'Prêmio pedido quando o Auto-Boss liga às 18h.',
         cAutoSafariSmart: 'Ajusta o lote de Safari à duração dos bônus Shiny e respeita a reserva de tickets.',
         cAutoSafariRequireAllBuffs: 'Só entra no Safari quando os três buffs estiverem ativos ao mesmo tempo.',
         cAutoSafariReserveTickets: 'Quantidade mínima de Safari Tickets mantida na conta (0 = sem reserva).',
-        cAutoTowerEnabled: 'Entra na Torre Eterna automaticamente 1x por dia após a virada das 18h BRT, respeitando o custo em Boss Tokens e a reserva configurada.',
+        cAutoTowerEnabled: 'Gasta Boss Tokens para subir a Torre depois das 18h (horário de Brasília), sem passar da reserva definida abaixo.',
         cAutoTowerTarget: 'Andar alvo da Torre Eterna. Cada 10 andares custa 1 Boss Token (até 10 tokens na Torre inteira).',
         cAutoTowerTeamSwap: 'Reordena a equipe automaticamente na Torre considerando HP restante e vantagem de tipo.',
-        cAutoTowerAvoidNearReset: 'Evita iniciar uma nova entrada quando faltam menos de 30 minutos para a virada das 18h BRT.',
+        cAutoTowerAvoidNearReset: 'Espera a virada das 18h (horário de Brasília) quando faltam menos de 30 minutos.',
         cAutoTowerReserveTokens: 'Boss Tokens mínimos preservados para Raid antes de entrar na Torre (0 = sem reserva).',
         cAutoTowerChoice: 'Escolhe as recompensas e melhorias por você durante a subida da Torre Eterna.',
         cLiveTargetHours: 'Quantas horas guardar de cada buff das lives.',
@@ -3007,7 +3007,7 @@
         cTrainerAutoTarget: 'Nível alvo aplicado à fila automática quando "Treinar tudo da Coleção" está ligado.',
         cTrainerAutoEvolve: 'Evolui automaticamente Pokémon em treino na fila ou Coleção apenas em evoluções lineares seguras (nunca evolui shinies).',
         cAdvisorEnabled: 'Junta as vendas do histórico global do mercado numa base local (compartilhada entre as contas) e compara com depot, sacrifício e evolução. Só sugere: nada é vendido sozinho.',
-        cDropRoute: 'Decide o destino dos drops que caírem após ligar, considerando evolução final sem mega até o nível 2.500. Nunca mexe em equipe, coleção, casa, Exp. Share, fila do Treinador ou inicial.',
+        cDropRoute: 'Escolhe o que fazer com cada Pokémon que cair daqui em diante: guardar, vender, anunciar ou sacrificar. Considera a evolução final sem mega até o nível 2.500. Nunca mexe em equipe, coleção, casa, Exp. Share, fila do Treinador ou inicial.',
         cDropKeepNota: 'Guarda o Pokémon quando a nota da evolução normal atingir este valor.',
         cDropKeepMult: 'Quantas vezes o valor atual a forma final precisa vender (descontando pedras) para guardar o drop. 0 desliga.',
         cDropPricePct: 'Percentual sobre a média de venda do mercado usado para calcular o preço do anúncio.',
@@ -3407,7 +3407,8 @@
                 for (const field of node.querySelectorAll('input:not([type="hidden"]):not([type="password"]), select, button:not(.card-tool):not(.tip), label[for]')) {
                     if (field.matches('label') || field.closest('.field.hidden, .inline-dialog')) continue;
                     const dep = field.closest('.dep-block');
-                    const parentToggle = dep?.previousElementSibling?.querySelector('input:not(:checked)');
+                    const needed = $(field.closest('[data-needs]')?.dataset.needs || '');
+                    const parentToggle = dep?.previousElementSibling?.querySelector('input:not(:checked)') || (needed && !needed.checked ? needed : null);
                     if (section === 'notifications' && field.closest('#notifyPrefsBox')) continue;
                     const fieldLabel = Array.from(field.labels || []).map(settingLabelText).join(' ');
                     const labelText = fieldLabel || field.getAttribute('aria-label') || field.textContent.trim() || field.getAttribute('title');
