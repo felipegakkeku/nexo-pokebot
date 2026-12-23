@@ -6565,7 +6565,8 @@ export function createHeadlessController(options = {}) {
     };
 
     // 4001 repetido: quem esta jogando no navegador nao deve ser derrubado a cada standby.
-    const STANDBY_4001_RESET_MS = 30 * 60_000;
+    const CSV_EXPORT_KEEP_MS = 120_000;
+const STANDBY_4001_RESET_MS = 30 * 60_000;
     let consecutive4001 = 0;
     let last4001At = 0;
 
@@ -7158,6 +7159,7 @@ export function createHeadlessController(options = {}) {
                 tipo: m.tipo || 'export',
                 filename,
                 content,
+                at: lastMsgAt,
                 receivedAt: lastMsgAt,
             };
             pushLog('reward', `Arquivo CSV pronto: ${filename}.`);
@@ -9839,6 +9841,10 @@ export function createHeadlessController(options = {}) {
 
     const getSnapshot = ({ includeHunts = true, advisorLists = true, includeCatalogs = true, lite = false } = {}) => {
         const now = nowFn();
+        // A janela baixa o arquivo na primeira atualização: depois disso o texto só ocuparia memória e snapshot.
+        if (lastCsvExport?.content && now - lastCsvExport.at >= CSV_EXPORT_KEEP_MS) {
+            lastCsvExport = { ...lastCsvExport, content: '' };
+        }
         const state = merger.getState();
         const currentSlug = state?.huntSlug || tracker.lastHuntSlug || null;
         const allPokemons = Array.isArray(state?.pokemons) ? state.pokemons : [];
