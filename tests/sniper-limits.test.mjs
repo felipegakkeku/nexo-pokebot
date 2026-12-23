@@ -1,0 +1,156 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createHeadlessController } from '../src/headless/gui-server.mjs';
+import { SPEND_LEDGER_FILE, createSpendLedger } from '../src/headless/spend-ledger.mjs';
+
+const START = Date.UTC(2026, 11, 10, 15, 0, 0);
+const rule = (over = {}) => ({
+    id: 'r1', kind: 'item', itemId: 70011, itemName: 'Frag. Chave', currency: 'gold',
+    maxPrice: 1_000, maxQty: 5, boughtQty: 0, autoBuy: true, enabled: true, ...over,
+});
+
+/** Controlador ligado a um servidor falso; `restart` abre outro na mesma pasta, como um reinicio do app. */
+async function openGame(t, { config = {}, estado = {} } = {}) {
+    const dir = mkdtempSync(join(tmpdir(), 'nexo-sniper-'));
+    const clock = { now: START };
+    let current = null;
+    const open = async (initialConfig) => {
+        const frames = [];
+        let ws = null;
+        const controller = createHeadlessController({
+            cwd: dir,
+            autoLoginOnMissingSession: false,
+            disableBrowserProfileSync: true,
+            liveRunner: async () => {},
+            liveDisposer: () => {},
+            nowFn: () => clock.now,
+            resolveSession: () => ({
+                nick: 'Gake', token: 'tok-secreto', provedor: 'google', dispositivo: 'uuid-1',
+                payload: { nick: 'Gake', contaId: 1, provedor: 'google', exp: START + 90 * 86_400_000 },
+                source: 'cache', cachePath: join(dir, 'sess.json'),
+            }),
+            wsFactory: () => {
+                ws = {
+                    readyState: 1,
+                    send(raw) { frames.push(JSON.parse(raw)); },
+                    close() { this.readyState = 3; this.onclose?.({ code: 1000 }); },
+                };
+                queueMicrotask(() => {
+                    ws.onopen?.();
+                    ws.onmessage?.({ data: JSON.stringify({
+                        t: 'welcome',
+                        mercado: { catalogo: [{ id: 70011, nome: 'Frag. Chave', categoria: 'outland' }] },
+                        estado: {
+                            cheio: true, id: 1, nick: 'Gake', level: 50, gold: 10_000_000, orbs: 1_000, activeId: 10,
+                            items: {}, pokemons: [{ id: 10, nome: 'Charizard', level: 200, slot: 0 }], ...estado,
+                        },
+                    }) });
+                });
+                return ws;
+            },
+        });
+        if (initialConfig) controller.updateConfig(initialConfig);
+        await controller.start();
+        await new Promise((r) => setTimeout(r, 30));
+        current = {
+            controller, frames, setReady: (ready) => { ws.readyState = ready ? 1 : 2; },
+            emit: (message) => ws.onmessage?.({ data: JSON.stringify(message) }),
+            offer: (linhas, moeda = 'gold') => ws.onmessage?.({ data: JSON.stringify({ t: 'market', aba: 'item', itemId: 70011, moeda, linhas }) }),
+            buys: () => frames.filter((f) => f.t === 'market.comprar' || f.t === 'market.comprarLote'),
+            bought: (id, qtd) => ws.onmessage?.({ data: JSON.stringify({ t: 'batalha', ev: [{ k: 'marketComprado', id, qtd }] }) }),
+            rule: (id = 'r1') => controller.getSnapshot({ includeHunts: false }).sniper.rules.find((r) => r.id === id),
+            logs: () => controller.getSnapshot({ includeHunts: false }).logs.map((l) => l.message ?? l.text ?? l.msg),
+        };
+        return current;
+    };
+    t.after(async () => {
+        await current?.controller.stop();
+        rmSync(dir, { recursive: true, force: true });
+    });
+    const game = await open({ sniperEnabled: true, sniperRules: [rule()], ...config });
+    return {
+        dir, clock, game,
+        restart: async () => { await current.controller.stop(); return open(null); },
+    };
+}
+const listing = (id, preco, qtd = 1) => ({ id, vendedorId: 99, vendedor: 'Loja', preco, qtd });
+const sweep = (game) => game.emit({ t: 'estado', estado: { level: 50 } });
+
+test('compra sem resposta sobrevive ao reinicio, pausa so a regra dela e a confirmacao tardia conta uma vez', async (t) => {
+    const env = await openGame(t, { config: { sniperRules: [rule(), rule({ id: 'r2', currency: 'orb', maxPrice: 10 })] } });
+    env.game.offer([listing('a1', 100, 2)]);
+    assert.equal(env.game.buys().length, 1);
+    const file = join(env.dir, SPEND_LEDGER_FILE);
+    assert.ok(existsSync(file));
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /tok-secreto|token/i);
+
+    const again = await env.restart();
+    assert.equal(again.rule().pendingQty, 2);
+    env.clock.now += 11 * 60_000;
+    sweep(again);
+    assert.equal(again.rule().held, true);
+    assert.equal(again.rule().pendingQty, 2, 'passados 10 min a reserva continua');
+    assert.equal(again.logs().filter((m) => /sem resposta da compra/.test(m)).length, 1);
+
+    again.offer([listing('a2', 100, 1)]);
+    assert.equal(again.buys().length, 0);
+    again.offer([listing('b1', 5, 1)], 'orb');
+    assert.equal(again.buys().length, 1, 'a outra regra segue comprando');
+
+    again.bought('a1', 2);
+    again.bought('a1', 2);
+    assert.equal(again.rule().boughtQty, 2);
+    assert.equal(again.rule().held, false);
+    again.offer([listing('a3', 100, 9)]);
+    assert.equal(again.buys().at(-1).qtd, 3, 'so o que falta para o maximo');
+});
+
+test('liberar a regra devolve a reserva e ainda reconhece a confirmacao tardia', async (t) => {
+    const env = await openGame(t);
+    env.game.offer([listing('a1', 100, 2)]);
+    assert.equal(env.game.controller.triggerAction('sniper-rule-release', { ruleId: 'r1' }), false, 'antes de vencer nao libera');
+    env.clock.now += 2 * 60_000;
+    sweep(env.game);
+    assert.equal(env.game.rule().held, true);
+    assert.equal(env.game.controller.triggerAction('sniper-rule-release', { ruleId: 'r1' }), true);
+    assert.deepEqual([env.game.rule().held, env.game.rule().pendingQty], [false, 0]);
+    const again = await env.restart();
+    again.bought('a1', 2);
+    assert.equal(again.rule().boughtQty, 2);
+});
+
+test('lote: a resposta de um anuncio nao solta a reserva dos outros', async (t) => {
+    const env = await openGame(t);
+    env.game.offer([listing('a1', 100, 2), listing('a2', 110, 3)]);
+    assert.equal(env.game.buys()[0].t, 'market.comprarLote');
+    env.game.bought('a2', 3);
+    assert.deepEqual([env.game.rule().boughtQty, env.game.rule().pendingQty], [3, 2]);
+    env.game.bought('a1', 2);
+    assert.deepEqual([env.game.rule().boughtQty, env.game.rule().pendingQty], [5, 0]);
+});
+
+test('pedido que nao saiu nao reserva nem aparece como enviado', async (t) => {
+    const env = await openGame(t);
+    env.game.setReady(false);
+    env.game.offer([listing('a1', 100, 2)]);
+    env.game.setReady(true);
+    assert.equal(env.game.rule().pendingQty, 0);
+    assert.ok(!env.game.logs().some((m) => /pediu a compra/.test(m)));
+});
+
+test('livro de gastos ilegivel comeca vazio e avisa', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nexo-ledger-'));
+    try {
+        const filePath = join(dir, SPEND_LEDGER_FILE);
+        writeFileSync(filePath, '{quebrado');
+        const seen = [];
+        const ledger = createSpendLedger({ filePath, onRecovered: (_path, recovered) => seen.push(recovered) });
+        assert.equal(ledger.pending.size, 0);
+        assert.deepEqual(seen, [false]);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});

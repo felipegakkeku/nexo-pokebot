@@ -1579,6 +1579,7 @@ export function evaluateSniperItemListings({
                 ruleId: rule.id,
                 listingId: used[0].listing.id,
                 listingIds: used.map(({ listing }) => listing.id),
+                listingQty: Object.fromEntries(used.map(({ listing, take }) => [String(listing.id), take])),
                 itemId: cleanId,
                 itemName: itemLabel,
                 qty: totalQtd,

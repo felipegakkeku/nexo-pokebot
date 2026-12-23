@@ -4081,7 +4081,8 @@ function renderSniperCard(data, acc = configAccount()) {
                     const moedaTxt = r.currency === 'orb' ? 'gemas' : 'gold';
                     const minTxt = typeof r.currentMinPrice === 'number' ? ` · menor atual ${fmtNum(r.currentMinPrice)}` : '';
                     const avgTxt = typeof r.avgPrice === 'number' ? ` · média ${fmtNum(r.avgPrice)}` : '';
-                    const pendTxt = r.pendingQty > 0 ? ` · ${fmtNum(r.pendingQty)} aguardando sorteio` : '';
+                    const pendTxt = r.held ? ` · ${fmtNum(r.pendingQty)} sem resposta, compra automática pausada`
+                        : (r.pendingQty > 0 ? ` · ${fmtNum(r.pendingQty)} aguardando sorteio` : '');
                     const qtyTxt = (r.maxQty > 0 ? ` · ${r.boughtQty || 0}/${r.maxQty} comprados` : (r.boughtQty > 0 ? ` · ${r.boughtQty} comprados` : '')) + pendTxt;
                     const isPoke = r.kind === 'pokemon';
                     const titleTxt = isPoke
@@ -4102,9 +4103,10 @@ function renderSniperCard(data, acc = configAccount()) {
                         `${isPoke ? '<span class="sniper-tag poke">POKÉ</span>' : ''}` +
                         `${isPoke && r.onlyShiny ? '<span class="sniper-tag shiny">SHINY</span>' : ''}` +
                         `<span class="sniper-tag${r.currency === 'orb' ? ' orb' : ''}">${moedaTxt.toUpperCase()}</span>` +
-                        `${r.autoBuy ? '<span class="sniper-tag auto">AUTO</span>' : '<span class="sniper-tag">AVISO</span>'}</div>` +
+                        `${r.held ? '<span class="sniper-tag hold">CONFERIR</span>' : (r.autoBuy ? '<span class="sniper-tag auto">AUTO</span>' : '<span class="sniper-tag">AVISO</span>')}</div>` +
                         `<div class="sniper-rule-sub">${filters.join(' · ')}${minTxt}${avgTxt}${qtyTxt}</div></div>` +
                         `<div class="sniper-rule-acts">` +
+                        (r.held ? `<button type="button" class="btn sm primary" data-sn-act="release" data-sn-id="${escapeHtml(r.id)}" title="Devolver a quantidade reservada e continuar comprando">Liberar</button>` : '') +
                         `<button type="button" class="btn sm" data-sn-act="edit" data-sn-id="${escapeHtml(r.id)}">Editar</button>` +
                         `<button type="button" class="btn sm" data-sn-act="toggle-auto" data-sn-id="${escapeHtml(r.id)}" title="Alternar compra automática / só avisar">${r.autoBuy ? 'Auto' : 'Aviso'}</button>` +
                         `<button type="button" class="btn sm" data-sn-act="toggle-on" data-sn-id="${escapeHtml(r.id)}" title="Ativar/pausar regra">${r.enabled !== false ? 'Ativa' : 'Pausada'}</button>` +
@@ -9355,6 +9357,15 @@ function wireEvents() {
         if (act === 'edit') {
             const rule = curRules.find((r) => r.id === id);
             if (rule) setSniperRuleEditor(rule);
+            return;
+        } else if (act === 'release') {
+            const accepted = await nexoConfirm({
+                title: 'Liberar esta regra do Sniper?',
+                message: ['O jogo não respondeu se a última compra deu certo. Confira no jogo antes de liberar.',
+                    'Ao liberar, a quantidade reservada volta para a regra e ela pode comprar de novo. Se a compra já chegou, ajuste antes a quantidade máxima.'],
+                confirmLabel: 'Liberar',
+            });
+            if (accepted) await sendAction('sniper-rule-release', { ruleId: id }, acc);
             return;
         } else if (act === 'del') {
             curRules = curRules.filter((r) => r.id !== id);

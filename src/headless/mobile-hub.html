@@ -4011,8 +4011,8 @@
           sniperBadge.textContent = cfg.sniperEnabled ? `ON · ${activeRules}` : `OFF · ${rules.length}`;
         }
         const list = $('mobileSniperRules');
-        const sig = JSON.stringify([state.activeAccount, rules.map(({ id, itemName, speciesName, currency, enabled, maxPrice, maxQty, boughtQty }) =>
-          [id, itemName, speciesName, currency, enabled, maxPrice, maxQty, boughtQty])]);
+        const sig = JSON.stringify([state.activeAccount, rules.map(({ id, itemName, speciesName, currency, enabled, maxPrice, maxQty, boughtQty, held }) =>
+          [id, itemName, speciesName, currency, enabled, maxPrice, maxQty, boughtQty, held])]);
         if (sig !== list.dataset.sig) {
           list.dataset.sig = sig;
           list.replaceChildren(...rules.map((rule) => {
@@ -4023,7 +4023,7 @@
             btn.className = 'btn';
             btn.dataset.sniperRule = rule.id;
             btn.textContent = 'Editar limites';
-            li.append(`${rule.itemName || rule.speciesName || `Regra ${rule.id}`} · ${rule.enabled === false ? 'pausada' : 'ativa'} · até ${fmtNum(rule.maxPrice)} ${currency} · ${fmtNum(rule.boughtQty)}/${rule.maxQty || '∞'} `, btn);
+            li.append(`${rule.itemName || rule.speciesName || `Regra ${rule.id}`} · ${rule.enabled === false ? 'pausada' : (rule.held ? 'compra sem resposta, libere no Hub do PC' : 'ativa')} · até ${fmtNum(rule.maxPrice)} ${currency} · ${fmtNum(rule.boughtQty)}/${rule.maxQty || '∞'} `, btn);
             return li;
           }));
           if (!rules.length) {
