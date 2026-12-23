@@ -772,6 +772,7 @@ const CONTROLLER_TRIGGER_ACTIONS = new Set([
     'tower-leave',
     'tower-ranking',
     'sniper-scan-now',
+    'sniper-rule-release',
     'trainer-step-now',
     'oferenda-run',
     'sacrifice-run',

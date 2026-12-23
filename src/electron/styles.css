@@ -4228,6 +4228,7 @@ body.dragging-card :is(.tab-panel, .dock-extra-cards) > .card:not(.card-dragging
 .sniper-tag.orb { background: color-mix(in srgb, var(--sky) 18%, transparent); color: var(--sky-text); border-color: color-mix(in srgb, var(--sky) 40%, transparent); }
 .sniper-tag.auto { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--ok-text); border-color: color-mix(in srgb, var(--green) 40%, transparent); }
 .sniper-tag.poke { background: color-mix(in srgb, var(--purple) 18%, transparent); color: var(--purple-soft); border-color: color-mix(in srgb, var(--purple) 40%, transparent); }
+.sniper-tag.hold,
 .sniper-tag.shiny { background: color-mix(in srgb, var(--amber) 20%, transparent); color: var(--shiny-text); border-color: color-mix(in srgb, var(--amber) 45%, transparent); }
 .trainer-row-acts, .sniper-rule-acts { display: flex; align-items: center; gap: 4px; }
 .sniper-hit-line {

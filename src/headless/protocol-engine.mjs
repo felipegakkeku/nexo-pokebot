@@ -1189,6 +1189,20 @@ export function selectBestPreySpecies({
 const AUTO_BALL_RESTORE_MAX_TRIES = 5;
 
 /**
+ * O que impede gastar os pontos da barra de Sacrificio agora (minimo escolhido, boost ativo com mais de 60 s ou resgate recente).
+ * Vale para o resgate automatico e para o "Resgatar tudo".
+ * @returns {'pontos'|'boost'|null} null quando pode resgatar
+ */
+export function sacrificeRedeemBlock(state, config, tracker, nowMs) {
+    const chosen = Number(config?.autoSacrificeMinPts);
+    const minPts = [50, 125, 250, 500, 1000].includes(chosen) ? chosen : 50;
+    if (Number(state?.automation?.sacrificio?.pts || 0) < minPts) return 'pontos';
+    const boostAte = Number(state?.automation?.sacrificio?.ate ?? state?.sacrificio?.boostAte ?? 0);
+    if (boostAte > nowMs + 60_000 || nowMs - (tracker?.lastSacrificeRedeemAt || 0) < 60_000) return 'boost';
+    return null;
+}
+
+/**
  * Avalia um tick headless e retorna as acoes WebSocket a enviar sem mutar o state.
  * @param {object} params Contexto contendo state, field, catalog, config, tracker, nowMs e forceRestock.
  * @returns {Array<object>} Lista ordenada de payloads WS a enviar.
@@ -1581,16 +1595,7 @@ export function evaluateHeadlessTick({
     }
 
     // Resgate opt-in de boost de sacrificio (minPts configuravel e sem boost ativo com folga > 60s)
-    const validSacMinPts = [50, 125, 250, 500, 1000];
-    const rawSacMinPts = Number(config.autoSacrificeMinPts);
-    const sacMinPts = validSacMinPts.includes(rawSacMinPts) ? rawSacMinPts : 50;
-    const sacBoostAte = Number(state.automation?.sacrificio?.ate ?? state.sacrificio?.boostAte ?? 0);
-    if (
-        config.autoSacrificeRedeem === true &&
-        Number(state.automation?.sacrificio?.pts || 0) >= sacMinPts &&
-        !(sacBoostAte > nowMs + 60_000) &&
-        nowMs - (tracker.lastSacrificeRedeemAt || 0) >= 60_000
-    ) {
+    if (config.autoSacrificeRedeem === true && sacrificeRedeemBlock(state, config, tracker, nowMs) === null) {
         tracker.lastSacrificeRedeemAt = nowMs;
         actions.push({ t: 'sacrificio.resgatar' });
     }

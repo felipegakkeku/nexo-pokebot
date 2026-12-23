@@ -3287,6 +3287,7 @@ const DIRECT_CONTROLLER_ACTIONS = new Set([
     'resume-pvp',
     'csv-export',
     'sniper-scan-now',
+    'sniper-rule-release',
     'trainer-step-now',
     'incubator-run',
     'pokemon-mega',

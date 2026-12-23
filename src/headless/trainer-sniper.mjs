@@ -1452,6 +1452,7 @@ export function evaluateSniperItemListings({
     config = {},
     tracker = {},
     syncedNowMs = Date.now(),
+    dailyLeft = {},
 } = {}) {
     tracker.alertedListings ??= new Map();
     tracker.attemptedListings ??= new Map();
@@ -1480,7 +1481,11 @@ export function evaluateSniperItemListings({
         : Math.max(0, Math.floor(Number(config?.sniperMinGoldReserve || 0) || 0));
     const rawBalanceVal = Number(currency === 'orb' ? (state?.orbs ?? 0) : (state?.gold ?? 0));
     const rawBalance = Number.isFinite(rawBalanceVal) ? Math.floor(rawBalanceVal) : 0;
-    let availableBalance = Math.max(0, rawBalance - reserve);
+    const freeBalance = Math.max(0, rawBalance - reserve);
+    let availableBalance = Math.min(freeBalance, dailyLeft[currency] ?? Infinity);
+    // Saldo que so o teto diario segura: serve para avisar quando e ele que impede a compra.
+    const heldByDailyCap = freeBalance - availableBalance;
+    let dailyCapHit = null;
 
     const actions = [];
     const logs = [];
@@ -1579,6 +1584,7 @@ export function evaluateSniperItemListings({
                 ruleId: rule.id,
                 listingId: used[0].listing.id,
                 listingIds: used.map(({ listing }) => listing.id),
+                listingQty: Object.fromEntries(used.map(({ listing, take }) => [String(listing.id), take])),
                 itemId: cleanId,
                 itemName: itemLabel,
                 qty: totalQtd,
@@ -1670,6 +1676,7 @@ export function evaluateSniperItemListings({
         const remNeed = maxQty > 0 ? Math.max(0, maxQty - curBought) : qtyAvail;
         const maxAfford = Math.floor(availableBalance / price);
         const buyQty = Math.min(qtyAvail, remNeed, maxAfford);
+        if (remNeed > 0 && maxAfford < 1 && availableBalance + heldByDailyCap >= price) dailyCapHit = currency;
 
         if (buyQty >= 1) {
             availableBalance -= buyQty * price;
@@ -1709,7 +1716,7 @@ export function evaluateSniperItemListings({
         }
     }
 
-    return { actions, logs, hits, purchases, recheckAtMs };
+    return { actions, logs, hits, purchases, recheckAtMs, dailyCapHit };
 }
 
 /**
@@ -1852,6 +1859,7 @@ export function evaluateSniperPokemonListings({
     tracker = {},
     syncedNowMs = Date.now(),
     species = null,
+    dailyLeft = {},
 } = {}) {
     tracker.alertedListings ??= new Map();
     tracker.attemptedListings ??= new Map();
@@ -1884,10 +1892,15 @@ export function evaluateSniperPokemonListings({
     const orbReserve = Math.max(0, Math.floor(Number(config?.sniperMinOrbsReserve || 0) || 0));
     const rawGold = Number(state?.gold ?? 0);
     const rawOrbs = Number(state?.orbs ?? 0);
-    const availableByCurrency = {
+    const freeByCurrency = {
         gold: Math.max(0, (Number.isFinite(rawGold) ? Math.floor(rawGold) : 0) - goldReserve),
         orb: Math.max(0, (Number.isFinite(rawOrbs) ? Math.floor(rawOrbs) : 0) - orbReserve),
     };
+    const availableByCurrency = {
+        gold: Math.min(freeByCurrency.gold, dailyLeft.gold ?? Infinity),
+        orb: Math.min(freeByCurrency.orb, dailyLeft.orb ?? Infinity),
+    };
+    let dailyCapHit = null;
 
     if (tracker.alertedListings.size > 200) {
         for (const [k, ts] of tracker.alertedListings) {
@@ -2014,9 +2027,13 @@ export function evaluateSniperPokemonListings({
         if (tracker.pendingListings?.has(String(listing.id))) continue;
         const prevAttempt = tracker.attemptedListings.get(String(listing.id)) || 0;
         if (syncedNowMs - prevAttempt < 30_000) continue;
-        if (availableByCurrency[currency] < price) continue;
+        if (availableByCurrency[currency] < price) {
+            if (freeByCurrency[currency] >= price) dailyCapHit = currency;
+            continue;
+        }
 
         availableByCurrency[currency] -= price;
+        freeByCurrency[currency] -= price;
         const curBought = simulatedBought.get(matchedRule) || 0;
         simulatedBought.set(matchedRule, curBought + 1);
         tracker.attemptedListings.set(String(listing.id), syncedNowMs);
@@ -2056,7 +2073,7 @@ export function evaluateSniperPokemonListings({
         });
     }
 
-    return { actions, logs, hits, purchases, recheckAtMs, recheckRule, matchedRuleStats };
+    return { actions, logs, hits, purchases, recheckAtMs, recheckRule, matchedRuleStats, dailyCapHit };
 }
 
 /**

@@ -1,0 +1,268 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createHeadlessController } from '../src/headless/gui-server.mjs';
+import { SPEND_LEDGER_FILE, checkListingRenewal, createSpendLedger } from '../src/headless/spend-ledger.mjs';
+
+const START = Date.UTC(2026, 11, 10, 15, 0, 0);
+const rule = (over = {}) => ({
+    id: 'r1', kind: 'item', itemId: 70011, itemName: 'Frag. Chave', currency: 'gold',
+    maxPrice: 1_000, maxQty: 5, boughtQty: 0, autoBuy: true, enabled: true, ...over,
+});
+
+/** Controlador ligado a um servidor falso; `restart` abre outro na mesma pasta, como um reinicio do app. */
+async function openGame(t, { config = {}, estado = {} } = {}) {
+    const dir = mkdtempSync(join(tmpdir(), 'nexo-sniper-'));
+    const clock = { now: START };
+    let current = null;
+    const open = async (initialConfig) => {
+        const frames = [];
+        let ws = null;
+        const controller = createHeadlessController({
+            cwd: dir,
+            autoLoginOnMissingSession: false,
+            disableBrowserProfileSync: true,
+            liveRunner: async () => {},
+            liveDisposer: () => {},
+            nowFn: () => clock.now,
+            resolveSession: () => ({
+                nick: 'Gake', token: 'tok-secreto', provedor: 'google', dispositivo: 'uuid-1',
+                payload: { nick: 'Gake', contaId: 1, provedor: 'google', exp: START + 90 * 86_400_000 },
+                source: 'cache', cachePath: join(dir, 'sess.json'),
+            }),
+            wsFactory: () => {
+                ws = {
+                    readyState: 1,
+                    send(raw) { frames.push(JSON.parse(raw)); },
+                    close() { this.readyState = 3; this.onclose?.({ code: 1000 }); },
+                };
+                queueMicrotask(() => {
+                    ws.onopen?.();
+                    ws.onmessage?.({ data: JSON.stringify({
+                        t: 'welcome',
+                        mercado: { catalogo: [{ id: 70011, nome: 'Frag. Chave', categoria: 'outland' }] },
+                        estado: {
+                            cheio: true, id: 1, nick: 'Gake', level: 50, gold: 10_000_000, orbs: 1_000, activeId: 10,
+                            items: {}, pokemons: [{ id: 10, nome: 'Charizard', level: 200, slot: 0 }], ...estado,
+                        },
+                    }) });
+                });
+                return ws;
+            },
+        });
+        if (initialConfig) controller.updateConfig(initialConfig);
+        await controller.start();
+        await new Promise((r) => setTimeout(r, 30));
+        current = {
+            controller, frames, setReady: (ready) => { ws.readyState = ready ? 1 : 2; },
+            emit: (message) => ws.onmessage?.({ data: JSON.stringify(message) }),
+            offer: (linhas, moeda = 'gold') => ws.onmessage?.({ data: JSON.stringify({ t: 'market', aba: 'item', itemId: 70011, moeda, linhas }) }),
+            buys: () => frames.filter((f) => f.t === 'market.comprar' || f.t === 'market.comprarLote'),
+            bought: (id, qtd) => ws.onmessage?.({ data: JSON.stringify({ t: 'batalha', ev: [{ k: 'marketComprado', id, qtd }] }) }),
+            rule: (id = 'r1') => controller.getSnapshot({ includeHunts: false }).sniper.rules.find((r) => r.id === id),
+            logs: () => controller.getSnapshot({ includeHunts: false }).logs.map((l) => l.message ?? l.text ?? l.msg),
+        };
+        return current;
+    };
+    t.after(async () => {
+        await current?.controller.stop();
+        rmSync(dir, { recursive: true, force: true });
+    });
+    const game = await open({ sniperEnabled: true, sniperRules: [rule()], ...config });
+    return {
+        dir, clock, game,
+        restart: async () => { await current.controller.stop(); return open(null); },
+    };
+}
+const listing = (id, preco, qtd = 1) => ({ id, vendedorId: 99, vendedor: 'Loja', preco, qtd });
+const sweep = (game) => game.emit({ t: 'estado', estado: { level: 50 } });
+
+test('compra sem resposta sobrevive ao reinicio, pausa so a regra dela e a confirmacao tardia conta uma vez', async (t) => {
+    const env = await openGame(t, { config: { sniperRules: [rule(), rule({ id: 'r2', currency: 'orb', maxPrice: 10 })] } });
+    env.game.offer([listing('a1', 100, 2)]);
+    assert.equal(env.game.buys().length, 1);
+    const file = join(env.dir, SPEND_LEDGER_FILE);
+    assert.ok(existsSync(file));
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /tok-secreto|token/i);
+
+    const again = await env.restart();
+    assert.equal(again.rule().pendingQty, 2);
+    env.clock.now += 11 * 60_000;
+    sweep(again);
+    assert.equal(again.rule().held, true);
+    assert.equal(again.rule().pendingQty, 2, 'passados 10 min a reserva continua');
+    assert.equal(again.logs().filter((m) => /sem resposta da compra/.test(m)).length, 1);
+
+    again.offer([listing('a2', 100, 1)]);
+    assert.equal(again.buys().length, 0);
+    again.offer([listing('b1', 5, 1)], 'orb');
+    assert.equal(again.buys().length, 1, 'a outra regra segue comprando');
+
+    again.bought('a1', 2);
+    again.bought('a1', 2);
+    assert.equal(again.rule().boughtQty, 2);
+    assert.equal(again.rule().held, false);
+    again.offer([listing('a3', 100, 9)]);
+    assert.equal(again.buys().at(-1).qtd, 3, 'so o que falta para o maximo');
+});
+
+test('liberar a regra devolve a reserva e ainda reconhece a confirmacao tardia', async (t) => {
+    const env = await openGame(t);
+    env.game.offer([listing('a1', 100, 2)]);
+    assert.equal(env.game.controller.triggerAction('sniper-rule-release', { ruleId: 'r1' }), false, 'antes de vencer nao libera');
+    env.clock.now += 2 * 60_000;
+    sweep(env.game);
+    assert.equal(env.game.rule().held, true);
+    assert.equal(env.game.controller.triggerAction('sniper-rule-release', { ruleId: 'r1' }), true);
+    assert.deepEqual([env.game.rule().held, env.game.rule().pendingQty], [false, 0]);
+    const again = await env.restart();
+    again.bought('a1', 2);
+    assert.equal(again.rule().boughtQty, 2);
+});
+
+test('lote: a resposta de um anuncio nao solta a reserva dos outros', async (t) => {
+    const env = await openGame(t);
+    env.game.offer([listing('a1', 100, 2), listing('a2', 110, 3)]);
+    assert.equal(env.game.buys()[0].t, 'market.comprarLote');
+    env.game.bought('a2', 3);
+    assert.deepEqual([env.game.rule().boughtQty, env.game.rule().pendingQty], [3, 2]);
+    env.game.bought('a1', 2);
+    assert.deepEqual([env.game.rule().boughtQty, env.game.rule().pendingQty], [5, 0]);
+});
+
+test('pedido que nao saiu nao reserva nem aparece como enviado', async (t) => {
+    const env = await openGame(t);
+    env.game.setReady(false);
+    env.game.offer([listing('a1', 100, 2)]);
+    env.game.setReady(true);
+    assert.equal(env.game.rule().pendingQty, 0);
+    assert.ok(!env.game.logs().some((m) => /pediu a compra/.test(m)));
+});
+
+test('ligar, pausar, criar e apagar regra nao desfaz uma compra ja contada', async (t) => {
+    const { game } = await openGame(t);
+    game.offer([listing('a1', 100, 2)]);
+    game.bought('a1', 2);
+    const { controller } = game;
+    controller.updateConfig({ sniperRuleEdit: { id: 'r1', autoBuy: false, boughtQty: 0 } });
+    controller.updateConfig({ sniperRuleEdit: { id: 'r1', enabled: false } });
+    controller.updateConfig({ sniperRuleAdd: rule({ id: 'r2', boughtQty: 4 }) });
+    assert.deepEqual([game.rule().boughtQty, game.rule().autoBuy, game.rule().enabled], [2, false, false]);
+    assert.equal(game.rule('r2').boughtQty, 0);
+    controller.updateConfig({ sniperRuleRemove: 'r2' });
+    assert.equal(game.rule('r2'), undefined);
+    assert.equal(game.rule().boughtQty, 2);
+});
+
+test('livro de gastos ilegivel comeca vazio e avisa', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nexo-ledger-'));
+    try {
+        const filePath = join(dir, SPEND_LEDGER_FILE);
+        writeFileSync(filePath, '{quebrado');
+        const seen = [];
+        const ledger = createSpendLedger({ filePath, onRecovered: (_path, recovered) => seen.push(recovered) });
+        assert.equal(ledger.pending.size, 0);
+        assert.deepEqual(seen, [false]);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('teto diario: para no limite, avisa uma vez, sobrevive ao reinicio e zera no dia seguinte', async (t) => {
+    const env = await openGame(t, { config: { sniperDailyMaxGold: 1_000, sniperRules: [rule({ maxQty: 0 })] } });
+    env.game.offer([listing('a1', 300, 9)]);
+    assert.equal(env.game.buys()[0].qtd, 3);
+    env.game.offer([listing('a2', 300, 1)]);
+    env.game.offer([listing('a3', 300, 1)]);
+    assert.equal(env.game.buys().length, 1);
+    assert.equal(env.game.logs().filter((m) => /teto diário de 1\.000 gold/.test(m)).length, 1);
+    env.game.bought('a1', 3);
+
+    const again = await env.restart();
+    again.offer([listing('a4', 300, 1)]);
+    assert.equal(again.buys().length, 0);
+    assert.equal(again.controller.getSnapshot({ includeHunts: false }).sniper.spentToday.gold, 900);
+    env.clock.now += 86_400_000;
+    again.offer([listing('a5', 300, 1)]);
+    assert.equal(again.buys().length, 1);
+});
+
+test('teto diario: sorteio perdido devolve o valor e cada moeda tem o seu', async (t) => {
+    const { game } = await openGame(t, {
+        config: { sniperDailyMaxGold: 500, sniperRules: [rule(), rule({ id: 'r2', currency: 'orb', maxPrice: 10, maxQty: 0 })] },
+    });
+    game.offer([listing('a1', 500, 1)]);
+    game.offer([listing('a2', 500, 1)]);
+    game.offer([listing('b1', 10, 50)], 'orb');
+    assert.deepEqual(game.buys().map((f) => f.id), ['a1', 'b1']);
+    game.emit({ t: 'batalha', ev: [{ k: 'mktSorteio', fase: 'fim', id: 'a1', ok: false, perdeu: true }] });
+    game.offer([listing('a3', 500, 1)]);
+    assert.equal(game.buys().at(-1).id, 'a3');
+});
+
+test('renovacao: para no teto das diarias, avisa uma vez e nao repete o pedido da mesma validade', async (t) => {
+    const env = await openGame(t, { config: { sniperEnabled: false, autoExtendListings: true, autoExtendMaxFeePct: 25 } });
+    const DAY = 86_400_000;
+    let expiraEm = START + 3_600_000;
+    const show = (game) => game.emit({ t: 'market', aba: 'meus', linhas: [{ id: 7, preco: 1_000_000, qtd: 1, moeda: 'gold', expiraEm }] });
+    const renewals = (game) => game.frames.filter((f) => f.t === 'market.estender').length;
+    show(env.game);
+    assert.equal(renewals(env.game), 1);
+    env.clock.now += 6 * 60_000;
+    sweep(env.game);
+    assert.equal(renewals(env.game), 1, 'sem lista nova o pedido nao se repete');
+
+    const again = await env.restart();
+    for (let i = 0; i < 4; i++) {
+        env.clock.now += DAY;
+        expiraEm += DAY;
+        show(again);
+    }
+    // Diaria de 100 mil: 1 antes do reinicio e mais 1 cabem em 25% de 1 milhao; a terceira passaria.
+    assert.equal(renewals(again), 1);
+    assert.equal(again.logs().filter((m) => /Renovação do anúncio #7 parou/.test(m)).length, 1);
+});
+
+test('renovacao: regras de repeticao, preco ausente e anuncio em gemas', () => {
+    const now = START;
+    const base = { listing: { preco: 1_000_000, qtd: 2 }, expiry: now + 1_000, fee: 100_000, maxPct: 25, now };
+    const first = checkListingRenewal(base).next;
+    assert.deepEqual([first.paid, first.tries], [100_000, 1]);
+    const later = now + 6 * 60_000;
+    assert.deepEqual(checkListingRenewal({ ...base, previous: first, now: later, listAt: now }), {});
+    const retry = checkListingRenewal({ ...base, previous: first, now: later, listAt: later }).next;
+    assert.deepEqual([retry.paid, retry.tries], [100_000, 2], 'repetir nao conta outra diaria');
+    assert.match(checkListingRenewal({ ...base, previous: { ...retry, tries: 3 }, now: later * 2, listAt: later * 2 }).stop, /não confirmou/);
+    assert.match(checkListingRenewal({ ...base, listing: {} }).stop, /preço/);
+    const gem = { ...base, listing: { preco: 5, moeda: 'orb' } };
+    assert.ok(checkListingRenewal(gem).next);
+    assert.match(checkListingRenewal({ ...gem, previous: { ...first, renewals: 7, expiry: now } }).stop, /gemas/);
+});
+
+test('Resgatar tudo respeita o minimo de pontos e o boost ativo do Sacrificio', async (t) => {
+    const env = await openGame(t, { config: { autoSacrificeMinPts: 250 }, estado: { automation: { sacrificio: { pts: 200 } } } });
+    const { game } = env;
+    const redeemed = () => game.frames.filter((f) => f.t === 'sacrificio.resgatar').length;
+    game.controller.triggerAction('claim-all');
+    assert.equal(redeemed(), 0);
+    game.controller.updateConfig({ autoSacrificeMinPts: 125 });
+    game.emit({ t: 'estado', estado: { automation: { sacrificio: { pts: 200, ate: env.clock.now + 3_600_000 } } } });
+    game.controller.triggerAction('claim-all');
+    assert.equal(redeemed(), 0);
+    game.emit({ t: 'estado', estado: { automation: { sacrificio: { pts: 200, ate: 0 } } } });
+    game.controller.triggerAction('claim-all');
+    game.controller.triggerAction('claim-all');
+    assert.equal(redeemed(), 1, 'dois cliques seguidos nao gastam duas vezes');
+});
+
+test('lista antiga de anuncios nao volta por cima da atual', async (t) => {
+    const old = { id: 7, preco: 1_000, qtd: 1, moeda: 'gold', expiraEm: START + 3_600_000 };
+    const { game } = await openGame(t, { estado: { meusAnuncios: [old] } });
+    const total = () => game.controller.getSnapshot({ includeHunts: false }).gameIntel.ownListings.total;
+    assert.equal(total(), 1);
+    game.emit({ t: 'market', aba: 'meus', linhas: [] });
+    sweep(game);
+    assert.equal(total(), 0);
+});

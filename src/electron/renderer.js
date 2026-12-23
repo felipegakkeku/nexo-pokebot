@@ -2971,6 +2971,7 @@ function readConfigForm() {
         autoTowerAvoidNearReset: Boolean($('cAutoTowerAvoidNearReset')?.checked ?? true),
         autoTowerReserveTokens: Math.max(0, Math.min(999, Math.floor(Number($('cAutoTowerReserveTokens')?.value) || 0))),
         autoExtendListings: Boolean($('cAutoExtendListings')?.checked),
+        autoExtendMaxFeePct: Number($('cAutoExtendMaxFee')?.value) || 25,
         autoOptimizeGear: Boolean($('cAutoOptimizeGear')?.checked),
         autoOutlandTier: Boolean($('cAutoOutlandTier')?.checked),
     };
@@ -3493,6 +3494,7 @@ function renderAccountSettings() {
                 $('cAutoTowerReserveTokens').value = String(values.autoTowerReserveTokens ?? 0);
             }
             if ($('cAutoExtendListings')) $('cAutoExtendListings').checked = Boolean(values.autoExtendListings);
+            if ($('cAutoExtendMaxFee')) $('cAutoExtendMaxFee').value = String(values.autoExtendMaxFeePct ?? 25);
             if ($('cAutoOptimizeGear')) $('cAutoOptimizeGear').checked = Boolean(values.autoOptimizeGear);
             if ($('cAutoOutlandTier')) $('cAutoOutlandTier').checked = Boolean(values.autoOutlandTier);
 
@@ -4047,6 +4049,11 @@ function renderSniperCard(data, acc = configAccount()) {
     setFieldIfIdle($('cSniperInterval'), String(cfg.sniperIntervalSec ?? 30), acc);
     setFieldIfIdle($('cSniperMinGold'), String(cfg.sniperMinGoldReserve ?? 0), acc);
     setFieldIfIdle($('cSniperMinOrbs'), String(cfg.sniperMinOrbsReserve ?? 0), acc);
+    setFieldIfIdle($('cSniperDailyGold'), String(cfg.sniperDailyMaxGold ?? 0), acc);
+    setFieldIfIdle($('cSniperDailyOrbs'), String(cfg.sniperDailyMaxOrbs ?? 0), acc);
+    if ($('sniperSpentToday')) {
+        setText($('sniperSpentToday'), `Compras de hoje: ${fmtNum(sn.spentToday?.gold || 0)} gold e ${fmtNum(sn.spentToday?.orb || 0)} gemas`);
+    }
 
     if (!Array.isArray(sn.marketItems) && sn.catalogVersion) {
         void ensureSniperCatalogs(acc, sn.catalogVersion);
@@ -4081,7 +4088,8 @@ function renderSniperCard(data, acc = configAccount()) {
                     const moedaTxt = r.currency === 'orb' ? 'gemas' : 'gold';
                     const minTxt = typeof r.currentMinPrice === 'number' ? ` · menor atual ${fmtNum(r.currentMinPrice)}` : '';
                     const avgTxt = typeof r.avgPrice === 'number' ? ` · média ${fmtNum(r.avgPrice)}` : '';
-                    const pendTxt = r.pendingQty > 0 ? ` · ${fmtNum(r.pendingQty)} aguardando sorteio` : '';
+                    const pendTxt = r.held ? ` · ${fmtNum(r.pendingQty)} sem resposta, compra automática pausada`
+                        : (r.pendingQty > 0 ? ` · ${fmtNum(r.pendingQty)} aguardando sorteio` : '');
                     const qtyTxt = (r.maxQty > 0 ? ` · ${r.boughtQty || 0}/${r.maxQty} comprados` : (r.boughtQty > 0 ? ` · ${r.boughtQty} comprados` : '')) + pendTxt;
                     const isPoke = r.kind === 'pokemon';
                     const titleTxt = isPoke
@@ -4102,9 +4110,10 @@ function renderSniperCard(data, acc = configAccount()) {
                         `${isPoke ? '<span class="sniper-tag poke">POKÉ</span>' : ''}` +
                         `${isPoke && r.onlyShiny ? '<span class="sniper-tag shiny">SHINY</span>' : ''}` +
                         `<span class="sniper-tag${r.currency === 'orb' ? ' orb' : ''}">${moedaTxt.toUpperCase()}</span>` +
-                        `${r.autoBuy ? '<span class="sniper-tag auto">AUTO</span>' : '<span class="sniper-tag">AVISO</span>'}</div>` +
+                        `${r.held ? '<span class="sniper-tag hold">CONFERIR</span>' : (r.autoBuy ? '<span class="sniper-tag auto">AUTO</span>' : '<span class="sniper-tag">AVISO</span>')}</div>` +
                         `<div class="sniper-rule-sub">${filters.join(' · ')}${minTxt}${avgTxt}${qtyTxt}</div></div>` +
                         `<div class="sniper-rule-acts">` +
+                        (r.held ? `<button type="button" class="btn sm primary" data-sn-act="release" data-sn-id="${escapeHtml(r.id)}" title="Devolver a quantidade reservada e continuar comprando">Liberar</button>` : '') +
                         `<button type="button" class="btn sm" data-sn-act="edit" data-sn-id="${escapeHtml(r.id)}">Editar</button>` +
                         `<button type="button" class="btn sm" data-sn-act="toggle-auto" data-sn-id="${escapeHtml(r.id)}" title="Alternar compra automática / só avisar">${r.autoBuy ? 'Auto' : 'Aviso'}</button>` +
                         `<button type="button" class="btn sm" data-sn-act="toggle-on" data-sn-id="${escapeHtml(r.id)}" title="Ativar/pausar regra">${r.enabled !== false ? 'Ativa' : 'Pausada'}</button>` +
@@ -9232,6 +9241,16 @@ function wireEvents() {
     $('cSniperInterval')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { sniperIntervalSec: Number(ev.target.value) || 30 } }));
     $('cSniperMinGold')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { sniperMinGoldReserve: Math.max(0, Number(ev.target.value) || 0) } }));
     $('cSniperMinOrbs')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { sniperMinOrbsReserve: Math.max(0, Number(ev.target.value) || 0) } }));
+    for (const [id, key] of [['cSniperDailyGold', 'sniperDailyMaxGold'], ['cSniperDailyOrbs', 'sniperDailyMaxOrbs']]) {
+        $(id)?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { [key]: Math.max(0, Number(ev.target.value) || 0) } }));
+    }
+    const confirmUnlimitedAuto = () => nexoConfirm({
+        title: 'Comprar sem limite de quantidade?',
+        message: ['Esta regra não tem quantidade máxima. O Sniper vai comprar todo anúncio dentro do preço enquanto houver saldo acima da reserva e o teto diário permitir.',
+            'Para limitar, edite a regra e informe a quantidade máxima.'],
+        confirmLabel: 'Comprar sem limite',
+        danger: true,
+    });
     const syncSniperModeInputs = () => {
         const isPoke = $('sniperTargetKind')?.value === 'pokemon';
         $('sniperItemInput')?.classList.toggle('hidden', isPoke);
@@ -9259,10 +9278,12 @@ function wireEvents() {
         const autoBuy = Boolean($('sniperAutoBuy')?.checked);
         const saveRule = async (target, newId) => {
             const changes = { ...target, kind, currency, maxPrice, maxQty, autoBuy };
-            const curRules = snapshots[acc]?.config?.sniperRules || [];
+            if (autoBuy && maxQty === 0 && !(editing?.autoBuy && !editing.maxQty)) {
+                if (!await confirmUnlimitedAuto() || acc !== configAccount() || sniperRuleEdit !== editing) return;
+            }
             const config = editing
                 ? { sniperRuleEdit: { ...changes, id: editing.id } }
-                : { sniperRules: [...curRules, { ...changes, id: newId, boughtQty: 0, enabled: true }] };
+                : { sniperRuleAdd: { ...changes, id: newId, enabled: true } };
             sniperRuleSaves.add(acc);
             updateSniperSaveControls();
             try {
@@ -9351,24 +9372,36 @@ function wireEvents() {
         if (!btn || sniperRuleSaves.has(acc)) return;
         const act = btn.dataset.snAct;
         const id = btn.dataset.snId;
-        let curRules = [...(snapshots[acc]?.config?.sniperRules || [])];
+        const rule = (snapshots[acc]?.config?.sniperRules || []).find((r) => r.id === id);
+        if (!rule) return;
+        // So a mudanca vai para o servidor: a lista inteira daqui poderia desfazer uma compra ja contada.
+        let config;
         if (act === 'edit') {
-            const rule = curRules.find((r) => r.id === id);
-            if (rule) setSniperRuleEditor(rule);
+            setSniperRuleEditor(rule);
+            return;
+        } else if (act === 'release') {
+            const accepted = await nexoConfirm({
+                title: 'Liberar esta regra do Sniper?',
+                message: ['O jogo não respondeu se a última compra deu certo. Confira no jogo antes de liberar.',
+                    'Ao liberar, a quantidade reservada volta para a regra e ela pode comprar de novo. Se a compra já chegou, ajuste antes a quantidade máxima.'],
+                confirmLabel: 'Liberar',
+            });
+            if (accepted) await sendAction('sniper-rule-release', { ruleId: id }, acc);
             return;
         } else if (act === 'del') {
-            curRules = curRules.filter((r) => r.id !== id);
+            config = { sniperRuleRemove: id };
             if (sniperRuleEdit?.id === id) setSniperRuleEditor();
         } else if (act === 'toggle-auto') {
-            curRules = curRules.map((r) => (r.id === id ? { ...r, autoBuy: !r.autoBuy } : r));
+            if (!rule.autoBuy && !(rule.maxQty > 0) && !await confirmUnlimitedAuto()) return;
+            config = { sniperRuleEdit: { id, autoBuy: !rule.autoBuy } };
         } else if (act === 'toggle-on') {
-            curRules = curRules.map((r) => (r.id === id ? { ...r, enabled: r.enabled === false } : r));
+            config = { sniperRuleEdit: { id, enabled: rule.enabled === false } };
         } else {
             return;
         }
         sniperRuleSaves.add(acc);
         try {
-            await sendAction('set-config', { config: { sniperRules: curRules } }, acc);
+            await sendAction('set-config', { config }, acc);
         } finally {
             sniperRuleSaves.delete(acc);
         }
