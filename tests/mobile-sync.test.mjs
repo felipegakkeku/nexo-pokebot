@@ -934,3 +934,39 @@ test('mobile-sync acoes avancadas, bulk start-all/pause-all e accountsSummary co
         rmSync(dir, { recursive: true, force: true });
     }
 });
+
+test('pause-all tambem segura conta em espera ou com reconexao marcada', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nexo-sync-pause-'));
+    const reconnecting = { gameIntel: { serverHealth: { reconnectAt: Date.now() + 30_000 } } };
+    const map = {
+        1: createMockController(1, { nick: 'Red', token: 'a', status: 'standby', snapshotExtras: reconnecting }),
+        2: createMockController(2, { nick: 'Blue', token: 'b', status: 'error', snapshotExtras: reconnecting }),
+        3: createMockController(3, { nick: 'Leaf', token: 'c', status: 'error' }),
+    };
+    const reasons = {};
+    for (const [acc, ctrl] of Object.entries(map)) {
+        const { pause } = ctrl;
+        ctrl.pause = (opts) => { reasons[acc] = opts; pause(); };
+    }
+    const srv = await createMobileSyncServer({
+        getControllers: () => new Map(Object.entries(map).map(([acc, ctrl]) => [Number(acc), ctrl])),
+        role: 'mobile',
+        host: '127.0.0.1',
+        port: 0,
+        dataRoot: dir,
+    });
+    try {
+        const { token } = await fetch(`${srv.url}/api/local-token`).then((r) => r.json());
+        const res = await fetch(`${srv.url}/api/actions/bulk`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ action: 'pause-all' }),
+        }).then((r) => r.json());
+        assert.deepEqual(res.paused, [1, 2]);
+        assert.deepEqual(res.alreadyPaused, [3]);
+        assert.deepEqual(reasons, { 1: { byUser: true }, 2: { byUser: true } });
+    } finally {
+        await srv.close();
+        rmSync(dir, { recursive: true, force: true });
+    }
+});

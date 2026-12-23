@@ -1186,6 +1186,8 @@ export function selectBestPreySpecies({
     return { pk: fallbackId, reason: 'fallback' };
 }
 
+const AUTO_BALL_RESTORE_MAX_TRIES = 5;
+
 /**
  * Avalia um tick headless e retorna as acoes WebSocket a enviar sem mutar o state.
  * @param {object} params Contexto contendo state, field, catalog, config, tracker, nowMs e forceRestock.
@@ -1244,12 +1246,22 @@ export function evaluateHeadlessTick({
     );
     const managesCollection = collectionMode && config.caidosEnabled !== false;
     const savedAutoBall = tracker.savedAutoBall;
-    if (managesCollection && tracker.autoBallRestoreSent) tracker.autoBallRestoreSent = false;
+    if (managesCollection) {
+        tracker.autoBallRestoreSent = false;
+        tracker.autoBallRestoreTries = 0;
+    }
     if (!managesCollection && savedAutoBall && tracker.autoBallRestoreSent && state.automation &&
         savedAutoBall.autoBallAteCapturar === Boolean(state.automation.autoBallAteCapturar) &&
         savedAutoBall.autoBallSemParar === Boolean(state.automation.autoBallSemParar)) {
         tracker.savedAutoBall = null;
         tracker.autoBallRestoreSent = false;
+    }
+    // O jogo pode recusar o valor antigo (VIP vencido): desiste em vez de reenviar para sempre.
+    if (!managesCollection && tracker.savedAutoBall && Number(tracker.autoBallRestoreTries || 0) >= AUTO_BALL_RESTORE_MAX_TRIES &&
+        nowMs - (tracker.lastAutoSetAt || 0) >= 5_000) {
+        tracker.savedAutoBall = null;
+        tracker.autoBallRestoreSent = false;
+        tracker.autoBallRestoreTries = 0;
     }
     const needsCollectionControl = managesCollection &&
         Boolean(state.automation?.autoBallSemParar || state.automation?.autoBallAteCapturar);
@@ -1283,6 +1295,7 @@ export function evaluateHeadlessTick({
             autoPayload.autoBallAteCapturar = tracker.savedAutoBall.autoBallAteCapturar;
             autoPayload.autoBallSemParar = tracker.savedAutoBall.autoBallSemParar;
             tracker.autoBallRestoreSent = true;
+            tracker.autoBallRestoreTries = Number(tracker.autoBallRestoreTries || 0) + 1;
         }
         tracker.lastAutoSetAt = nowMs;
         actions.push(autoPayload);
@@ -2200,6 +2213,13 @@ export function shinyBuffWindows(state, liveBuffs, nowMs) {
 const SHINY_BUFF_HUNT_RETRY_MS = 20_000;
 const SHINY_BUFF_HUNT_MAX_TRIES = 3;
 
+function clearShinyBuffReturn(tracker) {
+    tracker.shinyBuffReturnSlug = null;
+    tracker.shinyBuffReached = null;
+    tracker.shinyBuffHoldUntil = 0;
+    tracker.shinyBuffTries = 0;
+}
+
 /**
  * Decide a troca de hunt guiada pelo buff de Shiny: com o buff ativo vai para a hunt escolhida;
  * quando o buff acaba volta para a hunt em que estava. Guarda o estado em `tracker`.
@@ -2207,7 +2227,8 @@ const SHINY_BUFF_HUNT_MAX_TRIES = 3;
  * @param {object} params.state Estado do jogador.
  * @param {object|null} [params.liveBuffs] Buffs de Twitch/Kick.
  * @param {object} [params.config] Config (shinyBuffHuntEnabled, shinyBuffHuntSlug).
- * @param {object} [params.tracker] Rastreador mutavel (shinyBuffReturnSlug, tentativas).
+ * @param {object} [params.tracker] Rastreador mutavel (shinyBuffReturnSlug, tentativas). shinyBuffReached e a hunt
+ * de shiny em que a conta entrou; shinyBuffHoldUntil segura a volta logo depois de reabrir o app.
  * @param {number} [params.nowMs] Timestamp atual em ms.
  * @returns {{slug: string, phase: 'buff'|'return'}|null} Hunt a selecionar, ou null.
  */
@@ -2217,13 +2238,20 @@ export function evaluateShinyBuffHunt({ state = null, liveBuffs = null, config =
     const enabled = config?.shinyBuffHuntEnabled === true && Boolean(target);
     const current = state.huntSlug || null;
     const buffActive = enabled && shinyBuffWindows(state, liveBuffs, nowMs).some((w) => w > 0);
-    const returnSlug = tracker.shinyBuffReturnSlug || null;
+    let returnSlug = tracker.shinyBuffReturnSlug || null;
 
     if (!buffActive && !returnSlug) {
         tracker.shinyBuffTries = 0;
         return null;
     }
     if (!canEnterTimedEvent(state, tracker, nowMs)) return null;
+    if (returnSlug && target && current === target) tracker.shinyBuffReached = target;
+    // Nem a hunt de antes nem a de shiny: o usuario trocou de hunt no meio, e a escolha dele vale.
+    if (returnSlug && current && current !== returnSlug && current !== target && current !== tracker.shinyBuffReached) {
+        clearShinyBuffReturn(tracker);
+        if (!buffActive) return null;
+        returnSlug = null;
+    }
     if (nowMs - Number(tracker.shinyBuffHuntAt || 0) < SHINY_BUFF_HUNT_RETRY_MS) return null;
 
     if (buffActive) {
@@ -2241,13 +2269,13 @@ export function evaluateShinyBuffHunt({ state = null, liveBuffs = null, config =
 
     // buff acabou (ou a funcao foi desligada): volta para a hunt de antes
     if (!current || current === returnSlug) {
-        tracker.shinyBuffReturnSlug = null;
-        tracker.shinyBuffTries = 0;
+        clearShinyBuffReturn(tracker);
         return null;
     }
+    // Reabriu agora: os bonus das lives ainda estao carregando, "sem buff" pode ser so falta de dado.
+    if (enabled && nowMs < Number(tracker.shinyBuffHoldUntil || 0)) return null;
     if (Number(tracker.shinyBuffTries || 0) >= SHINY_BUFF_HUNT_MAX_TRIES + 3) {
-        tracker.shinyBuffReturnSlug = null;
-        tracker.shinyBuffTries = 0;
+        clearShinyBuffReturn(tracker);
         return null;
     }
     tracker.shinyBuffTries = Number(tracker.shinyBuffTries || 0) + 1;

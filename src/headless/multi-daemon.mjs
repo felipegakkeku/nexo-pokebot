@@ -69,13 +69,13 @@ export async function startMultiAccountDaemon(options = {}) {
 
         const rawSess = instance.controller.getRawSession();
         const hasSession = Boolean(rawSess?.token && rawSess?.nick);
-        if (autoStart && hasSession) {
-            instance.controller.start();
-        }
+        // Conta pausada pelo usuário continua pausada ao reabrir
+        if (autoStart && hasSession) instance.controller.startOnBoot();
+        const paused = instance.controller.getSnapshot({ lite: true, includeHunts: false, advisorLists: false, includeCatalogs: false }).status === 'paused';
         accounts.set(acc, { account: acc, instance, port: instance.port, hasSession, nick: rawSess?.nick || null });
         logger(
             `[Nexo PokeBot Eco] Conta ${acc} (${rawSess?.nick || 'sem sessao'}): ` +
-            `${hasSession && autoStart ? 'FARMANDO' : 'STANDBY'} · ${instance.panelUrl}`
+            `${paused ? 'PAUSADA' : (hasSession && autoStart ? 'FARMANDO' : 'STANDBY')} · ${instance.panelUrl}`
         );
     }
 

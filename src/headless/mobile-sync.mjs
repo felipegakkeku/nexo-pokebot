@@ -120,6 +120,11 @@ function isRunningStatus(status) {
     return status === 'connected' || status === 'connecting' || status === 'bridge';
 }
 
+// Em espera ou com reconexão marcada também precisa de pausa, senão volta sozinha depois do pedido.
+function willRunSoon(snap) {
+    return isRunningStatus(snap?.status) || snap?.status === 'standby' || Boolean(snap?.gameIntel?.serverHealth?.reconnectAt);
+}
+
 /**
  * Exporta um pacote portavel (sessoes PokeIdle, tokens Twitch/Kick e configuracoes seguras) das contas.
  * @param {Map|object} controllersMap Mapa de controladores das contas 1..4.
@@ -793,7 +798,7 @@ async function executeControllerAction(ctrl, action, body = {}) {
         return { ok: Boolean(res) };
     }
     if (action === 'pause') {
-        await ctrl.pause?.();
+        await ctrl.pause?.({ byUser: true });
         return { ok: true };
     }
     if (action === 'set-hunt') {
@@ -1058,7 +1063,7 @@ export async function createMobileSyncServer({
             const ctrl = resolveController(map, acc);
             if (!ctrl) continue;
             const snap = ctrl.getSnapshot?.({ includeHunts: false, advisorLists: false, includeCatalogs: false }) || null;
-            if (isRunningStatus(snap?.status)) {
+            if (willRunSoon(snap)) {
                 await ctrl.pause?.();
                 paused.push(acc);
             }
@@ -1079,10 +1084,12 @@ export async function createMobileSyncServer({
                 const ctrl = resolveController(map, acc);
                 if (!ctrl) continue;
                 const snap = ctrl.getSnapshot?.({ includeHunts: false, advisorLists: false, includeCatalogs: false }) || null;
-                if (isRunningStatus(snap?.status)) {
-                    await ctrl.pause?.();
+                if (willRunSoon(snap)) {
+                    await ctrl.pause?.({ byUser: true });
                     paused.push(acc);
                 } else {
+                    // Já parada por handoff ou login: agora a pausa é do usuário e vale na próxima abertura
+                    if (snap?.status === 'paused') await ctrl.pause?.({ byUser: true });
                     alreadyPaused.push(acc);
                 }
             }
