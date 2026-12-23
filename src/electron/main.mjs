@@ -3156,6 +3156,7 @@ function openPopout(panel, account) {
     popoutWindows.set(key, win);
     win.on('closed', () => {
         if (popoutWindows.get(key) === win) popoutWindows.delete(key);
+        scheduleEcoHubRelease(); // ela segurava a liberação do Hub na bandeja
     });
     void win.loadFile(join(HERE, 'renderer.html'), { query: { popout: key, acc: String(acc) } })
         .catch((err) => console.warn('[window] load failed:', err?.message || err));
@@ -3197,6 +3198,7 @@ function toggleMiniHud(force = null) {
     miniHudWindow = win;
     win.on('closed', () => {
         if (miniHudWindow === win) miniHudWindow = null;
+        scheduleEcoHubRelease();
         lastTraySignature = '';
         refreshTrayMenu();
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('hub:minihud-state', false);
