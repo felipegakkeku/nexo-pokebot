@@ -3407,6 +3407,22 @@ export function createHeadlessController(options = {}) {
     // Compra no Mercado da Comunidade entra num sorteio: só conta como comprada quando o resultado chega.
     // Mora no livro de gastos (em disco): a reserva sobrevive ao reinicio.
     const sniperPending = spendLedger.pending;
+    // Compra confirmada cuja contagem (boughtQty, na config) ainda não chegou ao disco.
+    let boughtCountUnsaved = false;
+    const saveConfig = () => {
+        persistConfig(configPath, config);
+        boughtCountUnsaved = false;
+    };
+    /**
+     * Com a contagem fora do disco, a reserva fica no arquivo: depois de reiniciar ela ainda segura a regra.
+     * Enquanto o disco recusar, devolve false e nenhuma compra nova sai.
+     */
+    const saveSpendLedger = () => {
+        if (boughtCountUnsaved) {
+            try { saveConfig(); } catch { return false; }
+        }
+        return spendLedger.save();
+    };
     const inventoryRequests = new Map();
     const pokemonRequests = new Map();
     let pendingEvolution = null;
@@ -3494,7 +3510,7 @@ export function createHeadlessController(options = {}) {
             const refreshed = full && Array.isArray(patch.pokemons) && (!needsStone || freshItems) && nowFn() - at >= 30_000;
             if (reconciled || refreshed) pendingEvolution = null;
         }
-        if (sniperPending.size) sweepSniperPending();
+        if (sniperPending.size || boughtCountUnsaved) sweepSniperPending();
         const hasGold = Object.hasOwn(patch, 'gold');
         const hasOrbs = Object.hasOwn(patch, 'orbs');
         if (hasGold) confirmedMarketSpend.gold = 0;
@@ -3557,7 +3573,6 @@ export function createHeadlessController(options = {}) {
         const doneAmount = doneQty < reservedQty ? Math.min(reservedAmount, Math.ceil(p.price * doneQty)) : reservedAmount;
         const label = sniperHitLabel({ ...p, qty: doneQty });
 
-        let configSaved = true;
         if (won) {
             if (!entry.balanceRefreshed) confirmedMarketSpend[currency === 'orb' ? 'orbs' : 'gold'] += doneAmount;
             p.wonQty = Number(p.wonQty || 0) + doneQty;
@@ -3566,7 +3581,7 @@ export function createHeadlessController(options = {}) {
                     r.id === p.ruleId ? { ...r, boughtQty: Number(r.boughtQty || 0) + doneQty } : r
                 )),
             });
-            try { persistConfig(configPath, config); } catch { configSaved = false; }
+            boughtCountUnsaved = true;
         }
         if (partial) {
             p.listingIds = p.listingIds.filter((id) => String(id) !== listingKey);
@@ -3582,8 +3597,7 @@ export function createHeadlessController(options = {}) {
             if (p.bought) p.qty = p.wonQty;
             p.status = p.bought ? 'comprado' : (outcome === 'lost' ? 'perdeu' : 'falhou');
         }
-        // Com a contagem fora do disco, a reserva fica no arquivo: depois de reiniciar ela ainda segura a regra.
-        if (configSaved) spendLedger.save();
+        saveSpendLedger();
 
         if (won) {
             pushLog('reward', `Sniper comprou: ${label} por ${sniperPriceLabel(p)} (${p.seller}).`, p.operationId);
@@ -3627,7 +3641,7 @@ export function createHeadlessController(options = {}) {
             if (entry.expired && !entry.released && !ruleIds.has(purchase.ruleId)) releaseSniperEntry(entry, now);
         }
         spendLedger.prune(now);
-        spendLedger.save();
+        saveSpendLedger();
         if (sniperPendingTimer && ![...sniperPending.values()].some((entry) => !entry.expired)) {
             clearInterval(sniperPendingTimer);
             sniperPendingTimer = null;
@@ -3648,7 +3662,7 @@ export function createHeadlessController(options = {}) {
             released += 1;
         }
         if (!released) return false;
-        spendLedger.save();
+        saveSpendLedger();
         pushLog('ok', 'Sniper: regra liberada. A quantidade reservada voltou a ficar disponível e a compra automática continua.');
         return true;
     };
@@ -3663,7 +3677,7 @@ export function createHeadlessController(options = {}) {
         const entry = sniperPending.get(key);
         forgetSniperPending(key);
         spendLedger.refund(entry?.day, purchase.currency === 'orb' ? 'orb' : 'gold', purchaseAmount(purchase));
-        spendLedger.save();
+        saveSpendLedger();
     };
     /** Reserva e grava antes de pedir. @returns {boolean} false quando o disco recusou (nada e comprado) */
     const registerSniperPending = (purchase) => {
@@ -3672,7 +3686,7 @@ export function createHeadlessController(options = {}) {
         const day = spendLedger.charge(now, purchase.currency === 'orb' ? 'orb' : 'gold', purchaseAmount(purchase));
         sniperPending.set(key, { purchase, expireAt: now + SNIPER_PENDING_MS, expired: false, released: false, announced: false, owner: accountOwner(), day });
         for (const id of purchase.listingIds || [key]) sniperTracker.pendingListings.add(String(id));
-        if (!spendLedger.save()) {
+        if (!saveSpendLedger()) {
             dropSniperRequest(purchase);
             return false;
         }
@@ -6186,7 +6200,7 @@ export function createHeadlessController(options = {}) {
             if (verdict.stop) {
                 if (previous?.warned) continue;
                 spendLedger.fees.set(id, { paid: 0, renewals: 0, expiry: null, at: ts, tries: 0, ...previous, warned: true });
-                spendLedger.save();
+                saveSpendLedger();
                 pushLog('warn', `Renovação do anúncio #${id} parou: ${verdict.stop}`);
                 continue;
             }
@@ -6197,13 +6211,13 @@ export function createHeadlessController(options = {}) {
                 else spendLedger.fees.delete(id);
             };
             spendLedger.fees.set(id, verdict.next);
-            if (!spendLedger.save()) {
+            if (!saveSpendLedger()) {
                 undo();
                 continue;
             }
             if (!sendFrame(action)) {
                 undo();
-                spendLedger.save();
+                saveSpendLedger();
                 continue;
             }
             listingExtensionRequests.set(id, { at: nowFn(), cost: dailyFee, expiry });
@@ -6558,7 +6572,18 @@ export function createHeadlessController(options = {}) {
             } : {}),
         });
         session = resolved;
+        if (boughtCountUnsaved) saveSpendLedger();
+        const countedRules = boughtCountUnsaved ? config.sniperRules || [] : [];
         config = buildConfig(resolved.prefs, loadSavedConfig(configPath), options.initialConfig, options.isolatedAccount);
+        if (countedRules.length) {
+            // O disco ainda recusa a gravação: a releitura não pode devolver a contagem antiga.
+            const counted = new Map(countedRules.map((r) => [r.id, Number(r.boughtQty || 0)]));
+            config = normalizeConfigPatch(config, {
+                sniperRules: (config.sniperRules || []).map((r) => (
+                    counted.get(r.id) > Number(r.boughtQty || 0) ? { ...r, boughtQty: counted.get(r.id) } : r
+                )),
+            });
+        }
         lastError = null;
         return session;
     };
@@ -8823,6 +8848,7 @@ export function createHeadlessController(options = {}) {
         const nextConfig = normalizeConfigPatch(config, patch);
         persistConfig(configPath, nextConfig);
         config = nextConfig;
+        boughtCountUnsaved = false;
         if (prevSniperEnabled !== Boolean(config.sniperEnabled) || prevSniperInterval !== Number(config.sniperIntervalSec || 30) || patch.sniperRules !== undefined) {
             if (config.sniperEnabled && (status === 'connected' || status === 'bridge')) {
                 scheduleSniperTimer();

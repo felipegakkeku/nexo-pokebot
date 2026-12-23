@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHeadlessController } from '../src/headless/gui-server.mjs';
@@ -265,4 +265,33 @@ test('lista antiga de anuncios nao volta por cima da atual', async (t) => {
     game.emit({ t: 'market', aba: 'meus', linhas: [] });
     sweep(game);
     assert.equal(total(), 0);
+});
+
+test('compra confirmada com o disco recusando a config nao libera outra compra nem perde a contagem', async (t) => {
+    const { dir, game } = await openGame(t);
+    const configFile = join(dir, '.pokebot-headless-config.json');
+    assert.ok(existsSync(configFile));
+    game.offer([listing('a1', 100, 2)]);
+    assert.equal(game.buys().length, 1);
+
+    // Uma pasta no lugar do arquivo faz toda gravacao da config falhar.
+    rmSync(configFile);
+    mkdirSync(configFile);
+    game.bought('a1', 2);
+    assert.equal(game.rule().boughtQty, 2);
+
+    game.offer([listing('a2', 100, 1)]);
+    assert.equal(game.buys().length, 1, 'sem a contagem no disco nada novo e comprado');
+    game.controller.triggerAction('reload-session');
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(game.rule().boughtQty, 2, 'reler a config nao devolve a contagem antiga');
+    const ledger = JSON.parse(readFileSync(join(dir, SPEND_LEDGER_FILE), 'utf8'));
+    assert.equal(ledger.pending.length, 1, 'a reserva continua no arquivo para um reinicio');
+
+    rmSync(configFile, { recursive: true });
+    sweep(game);
+    assert.equal(JSON.parse(readFileSync(configFile, 'utf8')).sniperRules[0].boughtQty, 2);
+    assert.equal(JSON.parse(readFileSync(join(dir, SPEND_LEDGER_FILE), 'utf8')).pending.length, 0);
+    game.offer([listing('a3', 100, 1)]);
+    assert.equal(game.buys().length, 2, 'com o disco de volta a compra automatica continua');
 });
