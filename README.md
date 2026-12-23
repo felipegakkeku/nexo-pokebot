@@ -304,6 +304,8 @@ O **Nexo PokeBot** foi criado para a comunidade do **[PokeIdle (`pokeidle.io`)](
 
 O Nexo PokeBot é 100% gratuito, sem anúncios e mantido de jogador para jogador. Se ele economiza sua RAM e melhora seu farm diário, você pode apoiar o desenvolvimento contínuo:
 
+<sub>O Nexo é gratuito. Ao conectar, contas elegíveis do PokeIdle apoiam o projeto com o nosso código de indicação.</sub>
+
 <table>
   <tr>
     <td width="50%" valign="top" align="center">

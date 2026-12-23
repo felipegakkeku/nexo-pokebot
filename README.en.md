@@ -274,6 +274,8 @@ Built for the **[PokeIdle (`pokeidle.io`)](https://pokeidle.io/app)** community,
 
 Nexo PokeBot is 100% free, ad-free and open source (AGPL-3.0). If it saves your RAM and levels up your daily farm, consider supporting ongoing development:
 
+<sub>Nexo is free. When they connect, eligible PokeIdle accounts support the project with our referral code.</sub>
+
 <table>
   <tr>
     <td width="50%" valign="top">
