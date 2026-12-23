@@ -1152,7 +1152,7 @@ function applyGridLayout() {
         hint.textContent = n === 0
             ? 'Todas as telas estão ocultas: clique numa conta em Ocultas para trazer de volta.'
             : gridState.max
-                ? 'Tela maximizada: clique em ⤡ na barra dela para voltar à grade.'
+                ? 'Tela maximizada: use "Voltar à grade" na barra dela para ver as outras contas.'
                 : 'Arraste a barra de uma tela para trocar de lugar · arraste a divisória para redimensionar';
     }
     requestAnimationFrame(() => positionGridGutters(gutters));
@@ -1573,8 +1573,8 @@ function renderGridToolbar() {
         const embedded = [...webviews.keys()];
         const anyOn = embedded.some((acc) => !isAccountMuted(acc));
         setDisabled(muteBtn, embedded.length === 0);
-        setHtml(muteBtn, `${anyOn ? ICON_SOUND_OFF : ICON_SOUND_ON}<span class="btn-txt">${anyOn ? 'Silenciar todas' : 'Som em todas'}</span>`);
-        muteBtn.title = embedded.length === 0 ? 'Nenhum jogo aberto na grade' : '';
+        setHtml(muteBtn, `${anyOn ? ICON_SOUND_OFF : ICON_SOUND_ON}<span class="btn-txt">${anyOn ? 'Silenciar todas' : 'Ligar som de todas'}</span>`);
+        muteBtn.title = embedded.length === 0 ? 'Nenhum jogo aberto na grade' : 'Silencia ou liga o som de todas as telas de jogo';
     }
     for (const acc of ACCOUNTS) {
         const feature = document.querySelector(`[data-slot-act="feature"][data-slot="${acc}"]`);
@@ -2552,6 +2552,7 @@ function initGridControls() {
             saveSlotSidebarState();
             applySummaryLayout();
             $('gridLayoutMenu')?.hidePopover?.();
+            $('splitLayoutMenu')?.hidePopover?.();
             return;
         } else if (ev.target.closest('#btnGridSummaryDensity')) {
             const bucket = getSlotSidebarBucket();
@@ -2612,6 +2613,7 @@ function initGridControls() {
             splitDockMode = m;
             saveSplitDockMode();
             applySplitDock();
+            $('splitLayoutMenu')?.hidePopover?.();
         });
     });
     $('btnReopenControlPane')?.addEventListener('click', () => {
@@ -3240,8 +3242,8 @@ function renderTopTabsAndSlots() {
         if (tabName) setText(tabName, nick);
         const tabSub = $(`tabSub-${acc}`);
         if (tabSub) {
-            const baseSub = status === 'bridge' ? (hunt || 'Jogo aberto') : (hunt ? `${stLabel} · ${hunt}` : stLabel);
-            setText(tabSub, warns.length > 0 ? `⚠ ${baseSub}` : baseSub);
+            // Só o sinal: o nome da conta tem prioridade na aba e o motivo do aviso fica na dica e no painel.
+            setText(tabSub, warns.length > 0 ? '⚠' : '');
         }
 
         // Browser slot header & placeholder
@@ -3264,11 +3266,11 @@ function renderTopTabsAndSlots() {
         if (primary) {
             if (primary.dataset.accountAction !== action) primary.dataset.accountAction = action;
             setDisabled(primary, Boolean(connection && s?.loginInProgress) || pendingAccountActions.has(acc));
-            const label = isEmbedded ? 'Segundo plano' : connection && s?.loginInProgress ? 'Conectando…'
+            const label = isEmbedded ? 'Modo Eco' : connection && s?.loginInProgress ? 'Conectando…'
                 : connection?.label || (running ? 'Abrir jogo' : status === 'paused' ? 'Retomar farm' : 'Iniciar farm');
             setText(primary, label);
             const tip = isEmbedded
-                ? `Fecha o jogo desta conta e segue farmando em segundo plano, sem a tela e usando menos memória · Conta ${acc}`
+                ? 'Fecha a tela do jogo e continua farmando, usando menos memória'
                 : `${label} · Conta ${acc}`;
             if (primary.title !== tip) primary.title = tip;
         }
@@ -3280,7 +3282,7 @@ function renderTopTabsAndSlots() {
         if (scaleBtn) {
             if (scaleBtn.hidden !== !isEmbedded) scaleBtn.hidden = !isEmbedded;
             const sc = window.nexoWvZoom.getScale();
-            const lbl = sc > 0 ? `Escala: ${sc}%` : 'Escala: Auto';
+            const lbl = sc > 0 ? `Zoom do jogo: ${sc}%` : 'Zoom do jogo: automático';
             if (scaleBtn.textContent !== lbl) scaleBtn.textContent = lbl;
         }
 
@@ -3297,14 +3299,14 @@ function renderTopTabsAndSlots() {
             const phStats = $(`phStats-${acc}`);
             if (phTitle) {
                 setText(phTitle, status === 'connected'
-                    ? `${nick} · Farmando em segundo plano`
-                    : `Conta ${acc} (${nick}) · ${stLabel}`);
+                    ? `${nick} · Modo Eco`
+                    : [`Conta ${acc}`, nick === `Conta ${acc}` ? '' : nick, stLabel].filter(Boolean).join(' · '));
             }
             if (phSub) {
                 const guideNote = s?.huntGuide?.note ? ` /hunt: ${s.huntGuide.note}` : '';
                 setText(phSub, status === 'connected'
-                    ? `Rodando em segundo plano.${guideNote}`
-                    : connection ? 'Conecte o PokeIdle para carregar esta conta.' : 'O jogo está fechado.');
+                    ? `Continua farmando sem a tela do jogo.${guideNote}`
+                    : connection ? 'Conecte o PokeIdle para carregar esta conta.' : 'O jogo está fechado. Abra para ver e jogar aqui.');
             }
             if (phStats && !(viewMode === 'grid' && $(`wv-ph-${acc}`)?.classList.contains('has-live'))) {
                 if (status === 'connected' || status === 'paused') {
@@ -7777,8 +7779,8 @@ function renderMobileSyncModal(state = mobileSyncState) {
     if (topBtn) {
         topBtn.classList.toggle('active-toggle', running);
         topBtn.title = running
-            ? 'Servidor Celular ativo na rede Wi-Fi (clique para ver QR Code e PIN)'
-            : 'Conectar celular Android (App APK + Sincronização Wi-Fi com QR Code)';
+            ? 'Celular liberado na sua rede Wi-Fi. Clique para ver o QR Code e o PIN'
+            : 'Rodar o Nexo no celular Android e passar suas contas por QR Code';
     }
 
     const modal = $('mobileSyncModal');

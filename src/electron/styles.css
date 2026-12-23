@@ -838,7 +838,7 @@ select:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
 }
 .wv-body.wv-scroll-game { overflow-x: auto; }
 .wv-load-status {
-  position: absolute; z-index: 3; inset: 12px auto auto 12px;
+  position: absolute; z-index: 3; inset: 48px auto auto 12px;
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
   max-width: calc(100% - 24px); padding: 8px; color: var(--text-strong);
   background: var(--card); border: 1px solid var(--border-hi); border-radius: var(--r-md);
@@ -3136,7 +3136,8 @@ body.hud-dragging { cursor: grabbing; user-select: none; }
 .wv-hud:hover { opacity: 0.38; }
 .wv-hud:hover:has(.hud-btn:hover, .hud-grip:hover, .hud-warn:hover, .hud-inv:hover) { opacity: 1; }
 .hud-sprite { width: 28px; height: 28px; margin: -6px -4px; image-rendering: pixelated; }
-.hud-poke { display: inline-flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wv-hud > * { flex-shrink: 0; }
+.wv-hud .hud-poke { display: inline-flex; flex: 0 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
 .hud-poke b { font-size: var(--fs-sm); color: var(--text); overflow: hidden; text-overflow: ellipsis; max-width: 120px; }
 .hud-hunt { font-size: var(--fs-xs); color: var(--muted); max-width: 110px; overflow: hidden; text-overflow: ellipsis; padding: 1px 6px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--bg-elev) 75%, transparent); border: 1px solid var(--border); }
 .hud-hunt[hidden] { display: none; }
@@ -3150,6 +3151,7 @@ body.hud-dragging { cursor: grabbing; user-select: none; }
 .hud-hp i.low { background: var(--red); }
 .hud-stat { display: inline-flex; align-items: center; gap: 4px; }
 .hud-stat .ico { width: 13px; height: 13px; color: var(--dim); }
+.hud-stat i { margin-left: -3px; color: var(--muted); font-style: normal; }
 .hud-stat b { color: var(--text-strong); font-variant-numeric: tabular-nums; }
 .hud-stat.neg b { color: var(--err-text); }
 .hud-stat.shiny .ico { color: var(--shiny); }
@@ -3167,9 +3169,14 @@ body.hud-dragging { cursor: grabbing; user-select: none; }
 .hud-btn { width: 24px; height: 24px; border: 0; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--muted); cursor: pointer; }
 .hud-btn:hover { background: var(--hover); color: var(--text); }
 .hud-btn .ico { width: 14px; height: 14px; }
-@container wv-body (max-width: 720px) { .wv-hud .hud-inv { display: none; } }
-@container wv-body (max-width: 640px) { .wv-hud .hud-hunt { display: none; } }
-@container wv-body (max-width: 520px) { .wv-hud [data-h="kills"], .wv-hud .hud-poke { display: none; } }
+/* Sai primeiro o que já aparece no cabeçalho ou no resumo; o botão de esconder nunca pode sair da tela */
+@container wv-body (max-width: 880px) { .wv-hud .hud-inv { display: none; } }
+@container wv-body (max-width: 740px) { .wv-hud .hud-hunt { display: none; } }
+@container wv-body (max-width: 640px) { .wv-hud .hud-btn:is([data-hud-act="eco"], [data-hud-act="panel"]) { display: none; } }
+@container wv-body (max-width: 600px) { .wv-hud [data-h="kills"] { display: none; } }
+@container wv-body (max-width: 520px) { .wv-hud { gap: 7px; } .wv-hud .hud-stat.shiny { display: none; } }
+@container wv-body (max-width: 430px) { .wv-hud { gap: 5px; } .wv-hud :is(.hud-poke, .hud-btn[data-hud-act="center"]) { display: none; } }
+@container wv-body (max-width: 340px) { .wv-hud :is(.acc-dot, .hud-sprite, .hud-mode, .hud-stat i, .hud-warn b, .hud-btn[data-hud-act="restock"]) { display: none; } .wv-hud .hud-stat { flex-shrink: 1; min-width: 0; overflow: hidden; } }
 .wv-body { container: wv-body / inline-size; }
 
 /* ===== S10: avisos dentro da tela da conta ===== */
@@ -4944,11 +4951,20 @@ button.btn.claim-btn.claim-ready {
   min-width: 0;
 }
 .wv-sum-poke .wv-sum-poke-head .wv-sum-poke-name {
-  flex: 0 0 auto;
-  max-width: 44%;
+  display: flex;
+  align-items: baseline;
+  gap: .3em;
+  flex: 0 1 auto;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
+}
+.wv-sum-poke-head:has(.wv-sum-pvp) .wv-sum-poke-name { max-width: 50%; }
+.wv-sum-poke-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wv-sum-poke-name > .wv-sum-lv { flex: none; }
+@container wvsum (max-width: 340px) {
+  :root .wv-slot .wv-summary[data-sum-density="full"] .wv-sum-poke .wv-sum-poke-head .wv-sum-poke-name { font-size: var(--fs-md); }
+  .wv-sum-poke-head .wv-sum-uptime .ico { display: none; }
 }
 .wv-sum-poke .wv-sum-poke-head .wv-sum-pvp {
   flex: 0 1 auto;
@@ -6329,7 +6345,8 @@ button.btn.claim-btn.claim-ready {
 }
 .grid-tb-btn.active-toggle { background: var(--blue); border-color: var(--blue-hi); color: var(--text-strong); }
 /* a linha reservada da grade fica sem altura: os controles agora moram na barra de janelas */
-.workspace.mode-grid .grid-toolbar { padding: 0; min-height: 0; height: 0; margin-bottom: -8px; overflow: hidden; }
+.workspace.mode-grid .grid-toolbar { padding: 0; min-height: 0; height: 0; overflow: hidden; }
+.workspace.mode-grid .browser-stage { padding-top: 0; }
 @media (max-width: 1180px) {
   .window-bar .wb-group .grid-tb-label { display: none; }
   .window-bar { gap: 6px 10px; }
@@ -6794,13 +6811,25 @@ body.is-popout .monitor-display,
 .compact-up { font-size: var(--fs-2xs); color: var(--dim); font-variant-numeric: tabular-nums; font-weight: 600; }
 .compact-shiny { display: inline-flex; align-items: center; gap: 2px; color: var(--shiny); font-size: var(--fs-xs); font-weight: 700; white-space: nowrap; }
 .compact-shiny .ico { width: 10px; height: 10px; }
+@container wvsum (max-width: 240px) or ((min-width: 340px) and (max-width: 850px)) { .compact-up { display: none; } }
+@container wvsum (max-width: 190px) { .compact-shiny { display: none; } }
+/* Sem altura para o 5º quadro inteiro, ele daria meia caixa cortada: os eventos ficam com o espaço */
+@container wvsum (max-width: 339px) and (max-height: 260px) {
+  .monitor-summary .wv-sum-kpis > div:nth-child(n+5) { display: none; }
+}
+@container wvsum (max-width: 339px) and (max-height: 210px) {
+  .wv-slot:not([data-monitor-hidden~="kpis"]) .monitor-summary-frame > :is(.monitor-events, .monitor-events-resizer) { display: none; }
+}
+@container wvsum (max-width: 339px) {
+  .monitor-summary .wv-sum-kpis > div:nth-child(5):last-child { grid-column: 1 / -1; }
+}
 @container wvsum (min-width: 340px) {
   .wv-slot .wv-summary .monitor-summary .wv-sum-kpis { grid-template-columns: repeat(var(--sum-compact-count, 4), minmax(0, 1fr)); }
 }
 @container wvsum (max-height: 135px) and (max-width: 329px) {
   .monitor-summary { grid-template-columns: minmax(80px, 1fr) minmax(0, 1.3fr); }
   .wv-summary[data-sum-density="full"] .monitor-summary { grid-template-columns: minmax(0, 1fr); }
-  .wv-summary[data-sum-density="compact"] .monitor-summary .wv-sum-sprite { display: none; }
+  .wv-summary[data-sum-density="compact"] .monitor-summary :is(.wv-sum-sprite, .compact-up, .compact-shiny, .wv-sum-kpis dd > :not([data-sum-val])) { display: none; }
 }
 @container wvsum (max-height: 82px) {
   .monitor-summary { gap: 3px; }
@@ -6965,9 +6994,14 @@ body.is-popout .monitor-display,
   .stage-live .sl-kpi { padding: 3px 5px; }
   .stage-live .sl-kpi .hero-main > b { font-size: var(--fs-md); }
   .stage-live .sl-kpi .spark { display: block; height: 15px; }
+  .stage-live .sl-kpis, .stage-live .sl-kpis.sl-kpis-detail { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .stage-live .sl-meta-strip, .stage-live .sl-custom-bar { display: none; }
   .stage-live .sl-bottom .sl-side .sl-buffs.buff-manager { display: none; }
   .stage-live .sl-bottom .sl-side .sl-ev-head:has(+ .buff-manager) { display: none; }
+}
+@container stage-live (max-width: 560px) {
+  .workspace.mode-grid .stage-live .sl-kpis, .workspace.mode-grid .stage-live .sl-kpis.sl-kpis-detail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workspace.mode-grid .stage-live .sl-poke { align-self: flex-start; justify-content: flex-start; }
 }
 @container wvslot (max-height: 230px) {
   .stage-live .sl-kpis-detail { display: none; }
@@ -7017,7 +7051,7 @@ body.is-popout .monitor-display,
 .layout-menu {
   position: fixed; inset: auto; position-area: block-end span-inline-end;
   position-try-fallbacks: flip-inline, flip-block; justify-self: start;
-  width: min(340px, calc(100vw - 16px)); margin: 5px 0; padding: 14px;
+  width: min(440px, calc(100vw - 16px)); margin: 5px 0; padding: 14px;
   border: 1px solid var(--border-hi); border-radius: var(--r-lg);
   background: var(--bg-elev); color: var(--text); box-shadow: var(--shadow-3);
 }
@@ -7036,6 +7070,7 @@ body.is-popout .monitor-display,
 .layout-choices [data-grid-layout="wide"]::before { background-image: var(--h),repeating-linear-gradient(90deg,transparent 0 9px,var(--tile) 9px 11px); background-size: 100% 100%,100% 50%; background-position: bottom; background-repeat: no-repeat; }
 .layout-choices [data-grid-layout="focus"]::before { background-image: var(--v),repeating-linear-gradient(0deg,transparent 0 5px,var(--tile) 5px 7px); background-size: 100% 100%,50% 100%; background-position: right; background-repeat: no-repeat; }
 .layout-summary { display: grid; grid-template-columns: repeat(4,1fr); gap: 5px; }
+.layout-dock { grid-template-columns: repeat(3,1fr); }
 .layout-caption { grid-column: 1 / -1; }
 .layout-density { display: flex; justify-content: space-between; align-items: center; }
 .layout-menu #gridHint { white-space: normal; font-size: var(--fs-sm); color: var(--muted); }
@@ -7958,7 +7993,7 @@ body.is-popout .monitor-display,
 /* Abas das contas compactas: zero deslocamento horizontal no hover */
 .acc-tab .acc-meta { flex-direction: row; align-items: baseline; gap: 6px; min-width: 0; }
 .acc-tab .acc-sub { display: none; }
-.acc-tab.has-mode-warn .acc-sub { display: inline; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc-tab.has-mode-warn .acc-sub { display: inline; flex: none; }
 /* PvP: vitórias com visto verde, derrotas com x vermelho */
 .pvp-score .pvp-w { color: var(--green-hi); font-weight: 700; }
 .pvp-score .pvp-l { color: var(--red); font-weight: 700; }
@@ -8123,7 +8158,7 @@ body.is-popout .monitor-display,
 :root:not([data-fx="off"])[data-bg] :is(.wv-bar, .pcard-head) { background-color: color-mix(in srgb, var(--tile) var(--bt-a-card), transparent); }
 :root:not([data-fx="off"])[data-bg] .sl-hero { background-color: color-mix(in srgb, var(--card) var(--bt-a-card), transparent); }
 :root:not([data-fx="off"])[data-bg] .sl-col { background-color: color-mix(in srgb, var(--card) var(--bt-a-card), transparent); }
-:root:not([data-fx="off"])[data-bg] .workspace.mode-grid .browser-stage { gap: 14px; padding: 12px; }
+:root:not([data-fx="off"])[data-bg] .workspace.mode-grid .browser-stage { gap: 14px; padding: 0 12px 12px; }
 /* Fontes: restos de tamanhos quebrados (9 a 12,5 px, 14,5 px) e de fonte monoespaçada voltam à escala do app */
 #pokeName { font-size: calc(var(--fs-lg) * 1.1); font-weight: var(--fw-bold); }
 #pokeHpTxt { font-size: var(--fs-xs); color: var(--muted); }
