@@ -3118,8 +3118,8 @@ function renderConfigModePreview() {
     if (pingOnly) {
         items.push({
             cls: 'danger',
-            title: 'Limitação ativa: Modo Somente Ping',
-            detail: 'Pausa captura automática, restock, passe diário, prey e /hunt (mantém só a conexão viva e as lives).',
+            title: 'Farm pausado: a conta só fica conectada',
+            detail: 'Captura, reposição, passe diário, Prey e /hunt estão pausados. Só a conexão e as lives continuam.',
         });
     } else {
         if (!caidosOn) {
@@ -3137,8 +3137,8 @@ function renderConfigModePreview() {
         if (serverEco) {
             items.push({
                 cls: 'warn',
-                title: 'Limitação ativa: Economia do servidor (caídos pelo fallback de batalha)',
-                detail: 'A opção reduz as atualizações do campo. O Hub usa eventos de batalha como alternativa e pode perder caídos. Desmarque para manter o feed de campo no Headless.',
+                title: 'Economia de internet ligada',
+                detail: 'No Modo Eco o bot recebe menos dados do jogo e pode perder alguns Pokémon caídos. Desligue para capturar o máximo.',
             });
         }
     }
@@ -3146,8 +3146,8 @@ function renderConfigModePreview() {
     if (items.length === 0) {
         items.push({
             cls: 'ok',
-            title: 'Modo completo: captura garantida',
-            detail: `Captura em caídos ativa: toda bola jogada é uma chance de shiny (inclusive no Modo Eco Headless e no Modo Economia visual do jogo com 0% GPU)${livesOn ? (smartOn ? ' · Gestor Inteligente de Buffs ligado.' : ' · Lives ligadas.') : '.'}`,
+            title: 'Captura automática ligada',
+            detail: `Toda bola jogada é uma chance de shiny, com o jogo aberto ou no Modo Eco.${livesOn ? (smartOn ? ' Buffs das lives ligados.' : ' Lives ligadas.') : ''}`,
         });
     }
 
@@ -6741,8 +6741,17 @@ function renderHuntIntelControls(data, acc) {
                     : [new Option('Sem equipe', '')])
             );
         }
-        const curId = asm?.id ?? data?.activePokemon?.id;
-        if (curId != null && teamSel.value !== String(curId)) teamSel.value = String(curId);
+        // O Pokémon em batalha pode não estar na lista da equipe ainda: a caixa pede a escolha em vez de ficar vazia.
+        const curId = String(asm?.id ?? data?.activePokemon?.id ?? '');
+        const listed = team.some((p) => String(p.id) === curId);
+        const blank = teamSel.querySelector('option[data-pick]');
+        if (listed || !team.length) blank?.remove();
+        else if (!blank) {
+            const pick = new Option('Escolher da equipe', '');
+            pick.dataset.pick = '';
+            teamSel.prepend(pick);
+        }
+        if (team.length && teamSel.value !== (listed ? curId : '')) teamSel.value = listed ? curId : '';
         teamSel.disabled = team.length === 0;
     }
     const zBtn = $('btnQuickZMove');
@@ -6752,7 +6761,8 @@ function renderHuntIntelControls(data, acc) {
         zBtn.disabled = !activeId;
         zBtn.dataset.pokeId = String(activeId);
         zBtn.dataset.fisico = isFisico ? '1' : '0';
-        setText(zBtn, isFisico ? 'Z-Move: Físico' : 'Z-Move: Especial');
+        setText($('quickZMoveState'), isFisico ? 'Físico' : 'Especial');
+        setText(zBtn, isFisico ? 'Usar dano Especial' : 'Usar dano Físico');
     }
 
     const pity = gi.pityShiny;
@@ -8822,15 +8832,15 @@ function wireEvents() {
         if (target.id === 'cEconomy' && target.checked) {
             showToast({
                 kind: 'warn',
-                title: 'Atenção: Economia do servidor',
-                text: 'Este modo corta o feed de campo no Headless e o bot passa a achar os caídos pelos eventos de batalha, podendo perder alguns.',
+                title: 'Economia de internet ligada',
+                text: 'No Modo Eco o bot recebe menos dados do jogo e pode perder alguns Pokémon caídos.',
                 account: configAccount(),
             });
         } else if (target.id === 'cEconomyPingOnly' && target.checked) {
             showToast({
                 kind: 'error',
-                title: 'Atenção: Modo Somente Ping',
-                text: 'Pausa captura, restock, passe, prey e /hunt, mantendo só a conexão viva e as lives.',
+                title: 'Farm pausado: a conta só fica conectada',
+                text: 'Captura, reposição, passe, Prey e /hunt pararam. Só a conexão e as lives continuam.',
                 account: configAccount(),
             });
         } else if (target.id === 'cCaidos' && !target.checked) {
@@ -9446,9 +9456,9 @@ function wireEvents() {
     $('btnClearWebview').addEventListener('click', async () => {
         const acc = configAccount();
         const accepted = await nexoConfirm({
-            title: `Limpar cache embutido da Conta ${acc}?`,
-            message: 'O jogo embutido será fechado e o login e os dados salvos dele serão apagados. Você precisará entrar no PokeIdle de novo.',
-            confirmLabel: 'Limpar cache',
+            title: `Limpar os dados do jogo da Conta ${acc}?`,
+            message: 'O jogo aberto será fechado e o login e os dados salvos dele serão apagados. Você precisará entrar no PokeIdle de novo.',
+            confirmLabel: 'Limpar dados',
             danger: true,
         });
         if (!accepted) return;
@@ -10418,6 +10428,7 @@ function syncAwakeUi(enabled) {
     if (!btn) return;
     btn.classList.toggle('active-toggle', awakeEnabled);
     btn.setAttribute('aria-checked', String(awakeEnabled));
+    if ($('perfAwake')) $('perfAwake').checked = awakeEnabled;
 }
 
 function syncAutoStartUi(nextState = autoStartState) {
@@ -10438,11 +10449,47 @@ function syncAutoStartUi(nextState = autoStartState) {
         btnAutoStartMin.classList.toggle('active-toggle', autoStartState.startMinimized);
         btnAutoStartMin.setAttribute('aria-checked', String(autoStartState.startMinimized));
     }
+    const start = $('perfAutoStart');
+    const startMin = $('perfAutoStartMin');
+    if (!start || !startMin) return;
+    start.disabled = !autoStartState.supported;
+    start.checked = autoStartState.enabled;
+    startMin.disabled = !autoStartState.supported || !autoStartState.enabled;
+    startMin.checked = autoStartState.startMinimized;
+    $('perfAutoStartNote').hidden = autoStartState.supported;
+}
+
+// Seção "Desempenho e início": as mesmas opções da bandeja e do menu, lidas de novo a cada abertura
+// e quando a bandeja muda alguma delas.
+function syncPerformancePrefs(prefs) {
+    if (!prefs) return;
+    if ($('perfGameFps')) $('perfGameFps').value = prefs.gameFps === 30 ? '30' : '60';
+    if ($('perfEcoOnTray')) $('perfEcoOnTray').checked = prefs.ecoOnTray === true;
+}
+async function refreshPerformanceSettings() {
+    const hub = window.pokeHub;
+    await Promise.all([
+        hub.getPerformancePrefs?.().then(syncPerformancePrefs).catch(() => {}),
+        hub.getAwake?.().then(syncAwakeUi).catch(() => {}),
+        hub.getAutoStart?.().then((state) => { if (state) syncAutoStartUi(state); }).catch(() => {}),
+    ]);
+}
+function wirePerformanceSettings() {
+    window.nexoSyncPerformance = refreshPerformanceSettings;
+    window.pokeHub.onPerformancePrefs?.(syncPerformancePrefs);
+    const save = async (patch) => syncPerformancePrefs(await window.pokeHub.setPerformancePrefs?.(patch));
+    $('perfGameFps')?.addEventListener('change', (ev) => void save({ gameFps: Number(ev.target.value) }));
+    $('perfEcoOnTray')?.addEventListener('change', (ev) => void save({ ecoOnTray: ev.target.checked }));
+    // As três abaixo já têm item no menu Mais opções: um clique lá guarda, avisa em caso de erro e sincroniza os dois.
+    for (const [id, menuItem] of [['perfAwake', 'btnAwake'], ['perfAutoStart', 'btnAutoStart'], ['perfAutoStartMin', 'btnAutoStartMin']]) {
+        $(id)?.addEventListener('change', () => $(menuItem)?.click());
+    }
 }
 
 async function init() {
     webviewPreloadUrl = await window.pokeHub.getWebviewPreload();
     wireEvents();
+    wirePerformanceSettings();
     wireOnboardingWizard();
     wireRichTooltips();
     wireJornadaPilot();

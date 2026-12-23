@@ -2955,26 +2955,26 @@
         cPrey: 'Rola o Prey diário automaticamente.',
         cIncubator: 'Coloca ovos da mochila nos slots livres da chocadeira automaticamente (prioridade: Shiny > P4 > P3 > P2).',
         cAutoSeasonalSwap: 'Em hunts do Mapa (fora da Outland), troca automaticamente para o Pokémon saudável da equipe do tipo do Dia Sazonal (2x dano e 1/4 recebido), respeitando teto Nv+5.',
-        cAutoTeamManage: 'Gerencia trocas automáticas na equipe ao atingir teto Nv+5 (exceto Starter), com HP <= 25% sem poção ou em desvantagem elemental forte.',
+        cAutoTeamManage: 'Troca o Pokémon ativo quando ele passa do teto de nível (Nv+5, exceto o Starter), fica com 25% de HP ou menos sem poção ou enfrenta um tipo muito forte contra ele.',
         cRevivePotionCombo: 'Usa uma poção imediatamente após um Revive normal (que devolve só 10% do HP) quando o HP ativo estiver abaixo de 40%.',
         cAutoPokedexEvolve: 'Evolui automaticamente espécies prontas na equipe/coleção que ainda faltam na Pokédex.',
         cTopCatchPreferEasyStage: 'No foco Mais rápido, usa o estágio mais fácil para desempatar hunts do mesmo nível. Nos outros focos, prioriza o estágio mais fácil na rota.',
-        cLives: 'Assiste Twitch e Kick em protocolo leve (sem vídeo, ~40 lives para 4 contas) e resgata as recompensas.',
+        cLives: 'Acompanha lives da Twitch e da Kick sem baixar o vídeo (cerca de 40 lives para 4 contas) e resgata as recompensas.',
         cLiveStreak: 'Assiste os primeiros 15 min de cada live no player real da Twitch, invisível, em 160p e sem som, para contar a sequência.',
         cLiveFollow: 'Segue automaticamente na Twitch e avisa quais canais da Kick ainda faltam seguir para abrir com 1 clique pelo Hub.',
         cLiveSmart: 'Aplica a meta de forma independente na Kick e na Twitch: cada plataforma completa os próprios buffs na ordem (XP, depois Captura, depois Shiny) sem travar a outra.',
         cLiveSyncPlatforms: 'Opcional: quando marcado junto com o gestor inteligente, faz uma plataforma aguardar a outra bater a meta do buff atual antes de avançar para o próximo.',
-        cEconomy: 'Corta o feed de campo no servidor no modo Headless. Economiza banda, mas o bot passa a achar os caídos pelos eventos de batalha e pode perder alguns. No jogo embutido, prefira o Modo Economia visual do jogo.',
-        cEconomyPingOnly: 'Com a economia ligada, só mantém a conexão viva e as lives. Pausa captura, restock, passe, prey e /hunt.',
-        cStandby: 'Quando o servidor devolve o erro 4001 (sessão em outro lugar), espera em vez de reconectar sem parar.',
+        cEconomy: 'Recebe menos dados do jogo no Modo Eco para gastar menos internet, mas pode perder alguns Pokémon caídos. Com o jogo aberto, prefira o Modo Economia do próprio jogo.',
+        cEconomyPingOnly: 'Mantém só a conta conectada e as lives: pausa captura, reposição, passe, Prey e /hunt.',
+        cStandby: 'Se você entrar no jogo por outro lugar, o bot espera em vez de disputar a sessão.',
         cBall: 'Bola de todo arremesso. Como o shiny é sorteado no próprio arremesso, é esta bola que tenta segurar o shiny: bola melhor segura mais shinies e custa mais. "Automática" escolhe pelo gold que você tem.',
-        cTargetBalls: 'Quantas bolas manter na mochila. O restock completa até esse número.',
+        cTargetBalls: 'Quantas bolas manter na mochila. A reposição completa até esse número.',
         cTargetPotions: 'Quantas poções manter. 0 desliga a compra de poções.',
         cMinBalls: 'Quando as bolas caírem abaixo deste número, o bot compra até o alvo. Vazio usa 35% do alvo.',
         cMinPotions: 'Quando as poções caírem abaixo deste número, o bot compra até o alvo. Vazio usa 35% do alvo.',
         cMinRevives: 'Quando os revives caírem abaixo deste número, o bot compra até o alvo. Vazio usa 35% do alvo.',
-        cRestockPotion: 'Qual poção comprar no restock. "Mais econômica (calcula gold/HP no Pokémon ativo; usa Golden acima de 3 mil HP)" calcula o gold por HP que cada poção cura de verdade no Pokémon ativo e compra e usa a que rende mais: em Pokémon de muito HP a Small vira uma por segundo e sai mais cara que uma Hyper ou Ultimate. Automático usa a primeira marcada no Auto-Heal.',
-        cReserve: 'O restock nunca deixa o gold abaixo deste valor.',
+        cRestockPotion: 'Qual poção comprar na reposição. "Mais econômica (calcula gold/HP no Pokémon ativo; usa Golden acima de 3 mil HP)" calcula o gold por HP que cada poção cura de verdade no Pokémon ativo e compra e usa a que rende mais: em Pokémon de muito HP a Small vira uma por segundo e sai mais cara que uma Hyper ou Ultimate. Automático usa a primeira marcada na cura automática.',
+        cReserve: 'A reposição nunca deixa o gold abaixo deste valor.',
         cTargetRevives: 'Quantos revives manter. 0 desliga a compra.',
         cBallEconomy: 'Escolhe Poké/Great/Super Ball para poupar ouro em Pokémon comuns; desligue para arremessar sempre Ultra Ball e maximizar shinies.',
         cGuideMetric: 'O que o /hunt deve priorizar ao recomendar hunt. "Otimizado" junta o melhor XP/h com a maior captura/h (média das duas, de 0 a 100).',
@@ -3002,7 +3002,7 @@
         cLiveTier: 'Qual pacote de recompensa comprar com os pontos das lives.',
         cTrainerEnabled: 'Equipa Exp. Share, preenche Casas disponíveis, rotaciona reservas da Equipe (5% XP) e evolui automaticamente conforme suas opções.',
         cTrainerUseTeamSlots: 'Usa as 4 vagas reservas da equipe (5 no total, sem mexer no ativo) para dividir XP em 5% por abate. Não remove quem bateu a meta se não houver substituto melhor; mantém os mais fortes upando.',
-        cTrainerTeamPullCollection: 'Prioriza Pokémon com nota >= 3,5 e travados na Coleção (nunca puxa do Depósito) para upar na equipe.',
+        cTrainerTeamPullCollection: 'Prioriza Pokémon com nota 3,5 ou maior e travados na Coleção (nunca puxa do Depósito) para upar na equipe.',
         cTrainerTeamTarget: 'Nível alvo usado ao puxar Pokémon da Coleção para as vagas reservas da equipe.',
         cTrainerAutoTarget: 'Nível alvo aplicado à fila automática quando "Treinar tudo da Coleção" está ligado.',
         cTrainerAutoEvolve: 'Evolui automaticamente Pokémon em treino na fila ou Coleção apenas em evoluções lineares seguras (nunca evolui shinies).',
@@ -3031,6 +3031,15 @@
         b.innerHTML = IC('info');
         return b;
     }
+    const tipNotes = [];
+    function renderTipNotes() {
+        for (const [note, button, tip] of tipNotes) {
+            const full = window.nexoI18n?.t(tip) || tip;
+            const first = full.split(/(?<=[.!?])(?<!Exp\.) +(?=["A-ZÀ-Ý])/)[0];
+            note.textContent = first;
+            button.classList.toggle('tip-same', first === full);
+        }
+    }
     function installTips() {
         for (const [id, tip] of Object.entries(TIPS)) {
             const input = $(id);
@@ -3048,7 +3057,17 @@
             row.append(host, b);
             const label = input.closest('.toggle-item');
             if (label) label.removeAttribute('title');
+            // Em Configurações há espaço: a primeira frase da dica fica escrita junto da opção, sem depender do ⓘ.
+            if (host.matches('.pill-chk')) continue;
+            const note = document.createElement('span');
+            note.className = 'tip-note';
+            note.setAttribute('data-no-i18n', '');
+            if (!label && !input.closest('.col-focus-row')) continue;
+            (label ? row : input.closest('.col-focus-row')).append(note);
+            tipNotes.push([note, b, tip]);
         }
+        renderTipNotes();
+        window.addEventListener('nexo:lang-change', renderTipNotes);
         for (const [selector, tip] of GROUP_TIPS) {
             const target = document.querySelector(selector);
             if (!target) continue;
@@ -3271,12 +3290,13 @@
     // data-config-group no HTML (fonte única), então renomear um título não quebra o filtro.
     const CONFIG_CARDS = ['presets', 'huntControl', 'hunt', 'capture', 'prey', 'buy', 'daily', 'autoEvents', 'team', 'trainer', 'econ', 'utilities', 'auction', 'sniper', 'advisor', 'lives', 'link'];
     const SETTINGS_SECTIONS = {
-        appearance: { label: 'Aparência', account: true, selectors: ['#settingsTheme', '#settingsAccent', '#settingsBackdrop'] },
+        appearance: { label: 'Aparência', account: 'Cor e brasão da conta', selectors: ['#settingsTheme', '#settingsAccent', '#settingsBackdrop'] },
         display: { label: 'Exibição', selectors: ['#settingsDisplay', '#settingsLayouts'] },
         notifications: { label: 'Notificações', selectors: ['#settingsToast', '#soundCard', '#settingsBellOptions'] },
-        'farm-alerts': { label: 'Alertas do farm', account: true, selectors: ['#settingsFarmAlerts'] },
+        performance: { label: 'Desempenho e início', selectors: ['#settingsPerformance'] },
+        'farm-alerts': { label: 'Alertas do farm', parent: 'notifications', account: true, selectors: ['#settingsFarmAlerts'] },
         automation: { label: 'Automação', account: true, selectors: ['#cfgScopeBar', ...CONFIG_CARDS.map((key) => `.card[data-card="${key}"]`)] },
-        drops: { label: 'Drops e capturas', account: true, selectors: ['#notifyPrefsBox'] },
+        drops: { label: 'Drops e capturas', parent: 'notifications', account: true, selectors: ['#notifyPrefsBox'] },
         connections: { label: 'Contas e conexões', account: true, selectors: ['#settingsConnections', '#settingsMobile'] },
     };
     let settingsAccount = null;
@@ -3336,12 +3356,16 @@
         }
         settingsSection = section;
         settingsGroup = group;
-        $('settingsSectionTitle').textContent = info.label;
+        const navSection = info.parent || section;
+        $('settingsSectionTitle').textContent = SETTINGS_SECTIONS[navSection].label;
+        $('settingsAccountLabel').textContent = typeof info.account === 'string' ? info.account : 'Editar conta';
         $('automationSettingsAccount').parentElement.hidden = !info.account;
         $('settingsAppScope').hidden = Boolean(info.account);
         $('settingsGroups').hidden = section !== 'automation';
+        $('settingsAlertGroups').hidden = navSection !== 'notifications';
         for (const button of document.querySelectorAll('[data-settings-tab]')) {
-            if (button.dataset.settingsTab === section) button.setAttribute('aria-current', 'page');
+            const current = button.closest('.settings-nav') ? navSection : section;
+            if (button.dataset.settingsTab === current) button.setAttribute('aria-current', 'page');
             else button.removeAttribute('aria-current');
         }
         if (section === 'automation') {
@@ -3356,6 +3380,7 @@
         body.scrollTop = 0;
         if (section === 'notifications') renderSettingsBellOptions();
         if (section === 'display') renderLayoutSelect();
+        if (section === 'performance') void window.nexoSyncPerformance?.();
         syncMenuState();
         renderAccountSettings();
         renderConfigCards();
@@ -3365,6 +3390,12 @@
 
     const normalizeSettingsSearch = (text) => String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
         .replace(/[^a-z0-9]+/g, ' ').trim();
+    // O texto do label sem as opções do select que vive dentro dele ("Priorizar ovo", não "Priorizar ovo ShinyP4P3").
+    function settingLabelText(label) {
+        const copy = (label.querySelector('.toggle-copy span') || label).cloneNode(true);
+        for (const control of copy.querySelectorAll('select, input, button')) control.remove();
+        return copy.textContent.replace(/\s+/g, ' ').trim();
+    }
     function settingsSearchEntries() {
         const entries = [];
         for (const [section, { label, selectors }] of Object.entries(SETTINGS_SECTIONS)) {
@@ -3378,15 +3409,23 @@
                     const dep = field.closest('.dep-block');
                     if (dep && !dep.previousElementSibling?.querySelector('input:checked')) continue;
                     if (section === 'notifications' && field.closest('#notifyPrefsBox')) continue;
-                    const fieldLabel = Array.from(field.labels || []).map((el) => (el.querySelector('.toggle-copy span') || el).textContent.trim()).join(' ');
+                    const fieldLabel = Array.from(field.labels || []).map(settingLabelText).join(' ');
                     const labelText = fieldLabel || field.getAttribute('aria-label') || field.textContent.trim() || field.getAttribute('title');
                     if (!labelText) continue;
-                    const context = [label, field.closest('[data-sound-event]')?.querySelector('.alert-ev-name, b')?.textContent?.trim(), field.getAttribute('title')].filter(Boolean).join(' ');
+                    const context = [label, field.closest('[data-sound-event]')?.querySelector('.alert-ev-name, b')?.textContent?.trim(), field.getAttribute('title'), field.closest('.toggle-item, .field, .col-focus-row')?.textContent, field.closest('.tip-row')?.querySelector('.tip')?.dataset.tip].filter(Boolean).join(' ');
                     entries.push({ section, label: labelText, context, target: field });
                 }
             }
         }
         return entries;
+    }
+    function settingsResultPath({ section, target }) {
+        const tr = (text) => window.nexoI18n?.t(text) || text;
+        const { label, parent } = SETTINGS_SECTIONS[section];
+        const group = section === 'automation' ? target.closest('[data-config-group]')?.dataset.configGroup : '';
+        const child = group ? document.querySelector(`[data-settings-group="${group}"]`)?.textContent.trim() : '';
+        const card = section === 'automation' ? target.closest('.card')?.querySelector('h3')?.textContent.trim() : '';
+        return [parent && SETTINGS_SECTIONS[parent].label, label, child, card !== child && card].filter(Boolean).map(tr).join(' › ');
     }
     let shownSettingResults = [];
     function searchSettings() {
@@ -3409,14 +3448,19 @@
             button.className = 'settings-result';
             button.dataset.settingsResult = String(index);
             title.textContent = item.label;
-            section.textContent = SETTINGS_SECTIONS[item.section].label;
+            section.textContent = settingsResultPath(item);
             button.append(title, section);
             return button;
         });
         host.replaceChildren(...buttons);
-        if (!buttons.length) host.textContent = 'Nenhuma configuração encontrada.';
+        if (!buttons.length) host.textContent = 'Nenhuma configuração encontrada. Tente uma palavra só, como "poção" ou "som".';
+        $('settingsSectionTitle').textContent = 'Resultados da busca';
         $('automationSettingsBody').hidden = true;
         $('settingsGroups').hidden = true;
+        $('settingsAlertGroups').hidden = true;
+        $('automationSettingsAccount').parentElement.hidden = true;
+        $('settingsAppScope').hidden = true;
+        for (const button of document.querySelectorAll('.settings-nav [aria-current]')) button.removeAttribute('aria-current');
         host.hidden = false;
     }
 
@@ -4945,13 +4989,13 @@
         poke: 'Pokémon ativo', buffs: 'Buffs das lives', collection: 'Pokédex e Top Catch', perf: 'Desempenho',
         events: 'Eventos, Bosses e PvP',
         drops: 'Drops', inv: 'Mochila', quick: 'Ações rápidas',
-        presets: 'Perfis de Farm', huntControl: 'Controle de Hunt', hunt: 'Hunt e objetivo', capture: 'Captura e cura',
+        presets: 'Perfis de farm', huntControl: 'Controle de Hunt', hunt: 'Hunt e objetivo', capture: 'Captura e cura',
         buy: 'Compras e reservas', daily: 'Rotinas diárias e ovos', autoEvents: 'Eventos automáticos',
-        team: 'Equipe e PvP', econ: 'Otimização e economia', lives: 'Lives', link: 'Conexão e modo economia',
+        team: 'Equipe e PvP', econ: 'Otimização e economia', lives: 'Lives', link: 'Internet e sessão',
         prey: 'Prey e Auto-Coleção', utilities: 'Sacrifício, Refino e Utilidades',
         trainer: 'Treinador (Exp. Share e Casas)', sniper: 'Sniper do Mercado', auction: 'Leilão dos Banidos',
         advisor: 'Consultor de Economia',
-        alerts: 'Alertas', conn: 'Contas vinculadas', liveWatching: 'Lives assistidas agora', liveStats: 'Recompensas da conta',
+        alerts: 'Tipos de aviso', conn: 'Contas vinculadas', liveWatching: 'Lives assistidas agora', liveStats: 'Recompensas da conta',
         channels: 'Canais e chat', activityLog: 'Registro de eventos', shinyFeed: 'Shinies do servidor',
     };
     const legacyCards = LS.get('nexo.cards', null);
