@@ -6535,9 +6535,9 @@ async function runGameAction(action, payload = {}, label = '', acc = activeAccou
         // A recusa costuma chegar só como linha do registro ("a conta precisa estar conectada").
         const log = lastLog();
         const refusal = !res?.error && /^(?:warn|error)$/.test(log?.kind) && logSig(log) !== before ? log : null;
-        if (refusal && isToastWorthyLog(refusal, snapshots[acc]?.config)) return res; // já virou aviso pelo registro
+        // Mesmo tom e texto do registro: se a linha já virou aviso, o showToast não repete.
         showToast({
-            kind: 'error',
+            kind: refusal?.kind || 'error',
             title: label || 'Ação falhou',
             text: res?.error || refusal?.text || 'Não foi possível executar agora.',
             account: acc,
