@@ -2305,7 +2305,7 @@
         [/^Oferenda enviada com (\d+) Pokémon\(s\)\.$/, "Offering sent with $1 Pokémon."],
         [/^Oferenda enviada: (\d+) lote\(s\) de 5 \((\d+) Pokémons\)\.$/, "Offering sent: $1 batch(es) of 5 ($2 Pokémon)."],
         [/^Não consegui salvar o estado da conta \((.+)\)\. A pausa pode não valer depois de reiniciar\.$/, "Could not save the account state ($1). The pause may not hold after a restart."],
-        [/^Leilão: lance automático de (.+) desligado porque (a conexão com o jogo caiu|a sessão foi rejeitada|o jogo foi fechado|a conexão foi trocada|a conta foi pausada)\. Confira Meus lances e reative se ainda quiser o lote\.$/, (_, lot, why) => `Auction: auto-bid on ${lot} turned off because ${{
+        [/^O lance automático de (.+) no leilão foi desligado porque (a conexão com o jogo caiu|a sessão foi rejeitada|o jogo foi fechado|a conexão foi trocada|a conta foi pausada)\. Confira Meus lances e reative se ainda quiser o lote\.$/, (_, lot, why) => `The auction auto-bid on ${lot} was turned off because ${{
             'a conexão com o jogo caiu': 'the game connection dropped',
             'a sessão foi rejeitada': 'the session was rejected',
             'o jogo foi fechado': 'the game was closed',

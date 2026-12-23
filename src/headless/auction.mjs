@@ -87,7 +87,7 @@ export function createAuctionMonitor({ send, account, now = Date.now, log }) {
         timer = null;
         request = null;
         plan = null;
-        note = `Leilão: lance automático de ${label} desligado porque ${reason}. Confira Meus lances e reative se ainda quiser o lote.`;
+        note = `O lance automático de ${label} no leilão foi desligado porque ${reason}. Confira Meus lances e reative se ainda quiser o lote.`;
         log(alert ? 'warn' : 'info', note);
         if (alert) lastDrop = { id: (lastDrop?.id || 0) + 1, text: note };
     };
