@@ -4,6 +4,11 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+- Bandeja: nova opção "Entrar no Modo Eco após 1 min na bandeja" (desligada por padrão). Fecha os jogos, mantém as contas farmando em segundo plano e reabre os mesmos jogos quando o Hub volta. Conta pausada continua pausada.
+- Bandeja: um clique simples no ícone volta a abrir o Hub depois que o Modo Eco libera a janela; antes só o duplo clique funcionava.
+- Bandeja: "Iniciar todas logadas" pula quem já está farmando; antes derrubava e refazia a conexão (e o lance automático de leilão).
+- Sino: avisos que chegam com a janela liberada pelo Modo Eco ficam guardados (até 100) e aparecem quando o Hub volta. Antes se perdiam.
+- Primeiro uso: "Conectar conta", "Importar perfil" e "Colar sessão" voltam a abrir Configurações; não faziam nada.
 - Desempenho: o jogo embutido passa a desenhar no máximo 60 quadros por segundo (antes seguia a taxa do monitor, 164 num de 164 Hz). No menu da bandeja, "Jogo a 30 quadros por segundo" deixa ainda mais leve.
 - Desempenho: com o Hub na bandeja, ou a conta fora da tela, o jogo para de gastar CPU com animações. O freio antigo só segurava a cena e deixava as animações contínuas rodando.
 - Desempenho: as animações contínuas do jogo andam a 12 quadros por segundo, e os brilhos do Hub (borda das contas, topo, sino, áudio) andam em passos.

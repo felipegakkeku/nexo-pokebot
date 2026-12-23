@@ -28,6 +28,7 @@ import { trimPartitionCodeCaches } from '../headless/code-cache-trim.mjs';
 import { loadAppIconBuffer } from '../desktop/build-exe.mjs';
 import { pickNewAvisos, readSeenAvisos, runAvisosStream, saveSeenAvisos } from '../desktop/avisos.mjs';
 import { buildAutoStartLoginSettings, isBundledAsarApp, readStartupPrefs, shouldStartHidden, writeStartupPrefs } from '../desktop/autostart.mjs';
+import { TRAY_ECO_DELAY_MS, createTrayEco } from '../desktop/tray-eco.mjs';
 import { normalizeGameFps, normalizeTheme, readUiPrefs, themeBackground, writeUiPrefs } from '../desktop/ui-prefs.mjs';
 import { buildMainSyncConfirmPrompt, checkMainAhead, discardStagedMain, isMainSyncEnabled, markMainApplyAttempt, readMainSyncState, resolveBootMainSyncDecision, setMainSyncEnabled, stageMainCommit, stagedMainReady } from '../desktop/main-sync.mjs';
 import {
@@ -575,12 +576,18 @@ const MOBILE_PREFS_PATH = join(DATA_ROOT, '.pokebot-mobile-prefs.json');
 const STARTUP_PREFS_PATH = join(DATA_ROOT, '.pokebot-startup-prefs.json');
 // Tema salvo pelo renderer (icons.js espelha o localStorage 'nexo.theme' aqui): as janelas abrem já com o fundo certo.
 const UI_PREFS_PATH = join(DATA_ROOT, '.pokebot-ui-prefs.json');
-let { theme: savedTheme, gameFps } = readUiPrefs(UI_PREFS_PATH);
+let { theme: savedTheme, gameFps, ecoOnTray } = readUiPrefs(UI_PREFS_PATH);
 function setGameFps(fps) {
     gameFps = normalizeGameFps(fps);
     writeUiPrefs(UI_PREFS_PATH, { gameFps });
     webviewThrottleState.clear();
     syncWebviewThrottling();
+    refreshTrayMenu();
+}
+function setEcoOnTray(on) {
+    ecoOnTray = on === true;
+    writeUiPrefs(UI_PREFS_PATH, { ecoOnTray });
+    trayEco.refresh();
     refreshTrayMenu();
 }
 const windowBackground = () => themeBackground(savedTheme);
@@ -1108,7 +1115,7 @@ function refreshTrayMenu(snapsArg = null) {
         if (rates) accountItems.push({ label: rates, enabled: false });
     }
 
-    const updSig = `${updateState.status}:${updateState.latestVersion}:${updateState.hasUpdate}:${miniHudWindow ? 1 : 0}:${gameFps}`;
+    const updSig = `${updateState.status}:${updateState.latestVersion}:${updateState.hasUpdate}:${miniHudWindow ? 1 : 0}:${gameFps}:${ecoOnTray ? 1 : 0}`;
     const sig = `${sigParts.join('|')}||${updSig}`;
     if (sig === lastTraySignature) return;
     lastTraySignature = sig;
@@ -1153,6 +1160,12 @@ function refreshTrayMenu(snapsArg = null) {
             click: () => setGameFps(gameFps === 30 ? 60 : 30),
         },
         {
+            label: 'Entrar no Modo Eco após 1 min na bandeja',
+            type: 'checkbox',
+            checked: ecoOnTray,
+            click: () => setEcoOnTray(!ecoOnTray),
+        },
+        {
             label: 'Modo Eco (fechar embutidos -> Headless)',
             click: () => {
                 if (mainWindow && !mainWindow.isDestroyed()) {
@@ -1166,6 +1179,8 @@ function refreshTrayMenu(snapsArg = null) {
                 for (const acc of ACCOUNT_IDS) {
                     const entry = servers.get(acc);
                     if (!entry || entry.attached) continue;
+                    // start() refaz a conexão: em quem já farma, derrubaria a conta e o lance de leilão
+                    if (['connected', 'connecting', 'bridge'].includes(accountStatus(acc))) continue;
                     if (entry.instance.controller.getRawSession()) {
                         entry.instance.controller.start();
                     }
@@ -1200,8 +1215,8 @@ function setupTray() {
     try {
         tray = new Tray(icon);
         tray.on('click', () => {
-            if (!mainWindow || mainWindow.isDestroyed()) return;
-            if (mainWindow.isVisible()) mainWindow.hide();
+            // Sem janela (liberada pelo Modo Eco), showMainWindow recria o Hub
+            if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) mainWindow.hide();
             else showMainWindow();
         });
         tray.on('double-click', () => showMainWindow());
@@ -1233,7 +1248,8 @@ function setHubEcoTotal(on) {
         for (const job of liveWatchJobs.values()) {
             try { if (job.win && !job.win.isDestroyed()) job.win.destroy(); } catch { /* ignore */ }
         }
-        closeExtraWindows();
+        // No eco automático da bandeja, o mini-HUD e as janelas destacadas são o que o usuário está vendo
+        if (!trayEco.isActive()) closeExtraWindows();
         if (mainWindow && !mainWindow.isDestroyed()) {
             void mainWindow.webContents.session.clearCache().catch(() => {});
             void mainWindow.webContents.session.clearCodeCaches?.({}).catch(() => {});
@@ -1243,6 +1259,24 @@ function setHubEcoTotal(on) {
     }
     try { refreshTrayMenu(); } catch { /* ignore */ }
 }
+
+// Modo Eco automático na bandeja (opcional): fecha os jogos e reabre ao voltar.
+function accountStatus(acc) {
+    return servers.get(acc)?.instance?.controller?.getSnapshot?.({
+        lite: true, includeHunts: false, advisorLists: false, includeCatalogs: false,
+    })?.status;
+}
+const isPausedAccount = (acc) => accountStatus(acc) === 'paused';
+const trayEco = createTrayEco({
+    delayMs: Math.max(1_000, Number(process.env.NEXO_TRAY_ECO_MS) || TRAY_ECO_DELAY_MS),
+    isEnabled: () => ecoOnTray && !isQuitting,
+    hasGames: () => ACCOUNT_IDS.some((acc) => servers.get(acc)?.attached),
+    farmingGames: () => ACCOUNT_IDS.filter((acc) => servers.get(acc)?.attached && !isPausedAccount(acc)),
+    canReopen: (acc) => Boolean(servers.get(acc)) && !servers.get(acc).attached && !isPausedAccount(acc),
+    enter: () => {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('hub:eco-all-headless', { fromTray: true });
+    },
+});
 
 // Eco de RAM: sem jogo embutido e com o Hub escondido na bandeja, a janela do Hub (o renderer, cerca
 // de 200 MB) é liberada depois de um tempo. Os motores seguem no processo principal; o ícone da bandeja
@@ -2757,12 +2791,20 @@ function notifyWindows(event, acc, title, body) {
 
 // Lista do sino no Hub: vai sempre (o Hub filtra pelo canal "bell" de cada evento),
 // mesmo com o som desligado ou o aviso do Windows suprimido.
+const MISSED_BELLS_MAX = 100;
+let missedBells = []; // avisos com a janela do Hub liberada pelo Modo Eco: entregues quando ela volta
 function emitBell(event, acc, text, info = {}) {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
-    mainWindow.webContents.send('hub:bell-event', {
+    const bell = {
         event, account: acc, text: String(text || ''), count: Number(info.count) || 1, ts: Date.now(),
         farmAlert: info.farmAlert,
-    });
+    };
+    if (!mainWindow || mainWindow.isDestroyed()) {
+        if (!hubReleasedByEco) return;
+        missedBells.push(bell);
+        if (missedBells.length > MISSED_BELLS_MAX) missedBells.shift();
+        return;
+    }
+    mainWindow.webContents.send('hub:bell-event', bell);
 }
 
 function fireAlert(event, acc, title, body, info = {}) {
@@ -3632,6 +3674,12 @@ function registerIpcHandlers() {
         servers.get(acc)?.instance?.controller?.syncWebviewSession?.(rawSess);
     });
 
+    ipcHandle('hub:bell-missed', () => {
+        const list = missedBells;
+        missedBells = [];
+        return list;
+    });
+    ipcHandle('hub:tray-eco-reopen', () => trayEco.takeReopen());
     ipcOn('hub:eco-total', (_ev, on) => setHubEcoTotal(on === true));
     ipcOn('hub:webview-visibility', (_ev, { accounts } = {}) => {
         visibleWebviewAccounts = new Set((Array.isArray(accounts) ? accounts : []).map(Number).filter((a) => ACCOUNT_IDS.includes(a)));
@@ -3894,6 +3942,7 @@ async function createMainWindow({ forceShow = false } = {}) {
         syncWebviewThrottling();
     } else {
         hubWindowVisible = true;
+        trayEco.setOnScreen(true);
     }
 
     mainWindow.once('ready-to-show', () => {
@@ -3915,6 +3964,7 @@ async function createMainWindow({ forceShow = false } = {}) {
         hubWindowVisible = onScreen;
         syncWebviewThrottling();
         scheduleEcoHubRelease();
+        trayEco.setOnScreen(onScreen || !tray);
         mainWindow.webContents.send('hub:visibility', onScreen);
     };
     for (const ev of ['minimize', 'restore', 'hide', 'show']) mainWindow.on(ev, sendHubVisibility);

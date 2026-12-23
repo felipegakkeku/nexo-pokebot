@@ -629,9 +629,16 @@ function ecoAccounts() {
     }));
 }
 
-async function closeAllEmbeddedToHeadless(accounts) {
+// Modo Eco automático da bandeja: devolve os jogos que ele fechou assim que o Hub volta à tela.
+async function reopenAfterTrayEco() {
+    const accounts = await window.pokeHub.takeTrayEcoReopen?.().catch(() => []);
+    for (const acc of accounts || []) await openEmbeddedForAccount(acc);
+}
+
+async function closeAllEmbeddedToHeadless(accounts, { fromTray = false } = {}) {
     const failed = [];
     for (const { acc, startHeadless } of accounts) {
+        if (fromTray && hubOnScreen) break; // voltou à tela no meio: o resto fica aberto
         if (!webviews.has(acc)) continue;
         if (pendingAccountActions.has(acc)) {
             failed.push(acc);
@@ -648,7 +655,12 @@ async function closeAllEmbeddedToHeadless(accounts) {
         }
     }
     renderTopTabsAndSlots();
+    if (fromTray && hubOnScreen) {
+        void reopenAfterTrayEco();
+        return '';
+    }
     if (!webviews.size) setEcoTotal(true);
+    if (fromTray && !failed.length) return '';
     const message = failed.length ? `Falha na transição: ${failed.map((acc) => `Conta ${acc}`).join(', ')}.`
         : 'Jogos embutidos fechados. Veja na barra o estado de cada conta.';
     showToast({ kind: failed.length ? 'error' : 'ok', title: 'Modo Eco', text: message });
@@ -10237,8 +10249,10 @@ function wireEvents() {
         selectAccount(Number(acc));
     });
 
-    window.pokeHub.onEcoAllHeadless(() => {
-        void closeAllEmbeddedToHeadless(ecoAccounts());
+    window.pokeHub.onEcoAllHeadless(({ fromTray = false } = {}) => {
+        // No automático, a conta que está na tela de login fica aberta para não perder o login
+        const accounts = ecoAccounts().filter(({ acc }) => !fromTray || !accountConnectionAction(snapshots[acc]));
+        void closeAllEmbeddedToHeadless(accounts, { fromTray });
     });
 
     window.pokeHub.onMobileHandoffPaused?.(({ accounts } = {}) => {
@@ -10283,7 +10297,10 @@ function wireEvents() {
         if (!onScreen || ecoTotal) document.documentElement.dataset.fxIdle = '1';
         else delete document.documentElement.dataset.fxIdle;
         syncVisibleWebviews();
-        if (onScreen && wasHidden) void pollSnapshots();
+        if (onScreen && wasHidden) {
+            void pollSnapshots();
+            void reopenAfterTrayEco();
+        }
     });
 }
 
@@ -10444,6 +10461,7 @@ async function init() {
     await pollSnapshots();
     updateOnboardingBanner();
     startPolling();
+    void reopenAfterTrayEco(); // janela recriada depois de liberada pelo Modo Eco
 }
 
 const OB_DONE_KEY = 'nexo.onboardingDone';

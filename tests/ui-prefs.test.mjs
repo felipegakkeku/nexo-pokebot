@@ -66,6 +66,11 @@ test('prefs de interface: tema inválido volta ao padrão e a escrita persiste',
         assert.equal(writeUiPrefs(file, { gameFps: 30 }).theme, 'marinho');
         assert.equal(writeUiPrefs(file, { theme: 'cobre' }).gameFps, 30);
         assert.equal(writeUiPrefs(file, { gameFps: 999 }).gameFps, 60);
+        // Modo Eco na bandeja: desligado por padrão, só liga com true e sobrevive a outra mudança
+        assert.equal(readUiPrefs(file).ecoOnTray, false);
+        assert.equal(writeUiPrefs(file, { ecoOnTray: 'sim' }).ecoOnTray, false);
+        assert.equal(writeUiPrefs(file, { ecoOnTray: true }).theme, 'cobre');
+        assert.equal(writeUiPrefs(file, { gameFps: 30 }).ecoOnTray, true);
         assert.equal(themeBackground('oled'), '#000000');
     } finally {
         rmSync(dir, { recursive: true, force: true });

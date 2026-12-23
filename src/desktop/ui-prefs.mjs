@@ -35,13 +35,19 @@ export function normalizeGameFps(fps) {
     return Number(fps) === 30 ? 30 : DEFAULT_GAME_FPS;
 }
 
+const defaultPrefs = () => ({ theme: DEFAULT_THEME, gameFps: DEFAULT_GAME_FPS, ecoOnTray: false });
+
 export function readUiPrefs(filePath) {
-    if (!filePath) return { theme: DEFAULT_THEME, gameFps: DEFAULT_GAME_FPS };
+    if (!filePath) return defaultPrefs();
     try {
         const parsed = JSON.parse(readFileSync(filePath, 'utf8'));
-        return { theme: normalizeTheme(parsed?.theme), gameFps: normalizeGameFps(parsed?.gameFps) };
+        return {
+            theme: normalizeTheme(parsed?.theme),
+            gameFps: normalizeGameFps(parsed?.gameFps),
+            ecoOnTray: parsed?.ecoOnTray === true, // Modo Eco automático na bandeja
+        };
     } catch {
-        return { theme: DEFAULT_THEME, gameFps: DEFAULT_GAME_FPS };
+        return defaultPrefs();
     }
 }
 
@@ -50,6 +56,7 @@ export function writeUiPrefs(filePath, patch = {}) {
     const normalized = {
         theme: patch?.theme === undefined ? current.theme : normalizeTheme(patch.theme),
         gameFps: patch?.gameFps === undefined ? current.gameFps : normalizeGameFps(patch.gameFps),
+        ecoOnTray: patch?.ecoOnTray === undefined ? current.ecoOnTray : patch.ecoOnTray === true,
     };
     if (!filePath) return normalized;
     try {

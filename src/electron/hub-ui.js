@@ -1839,6 +1839,8 @@
         window.pokeHub?.getSoundConfig?.()?.then(apply)?.catch?.(() => {});
         window.pokeHub?.onSoundConfigChanged?.(({ cfg } = {}) => { if (cfg) apply(cfg); });
         window.pokeHub?.onBellEvent?.(bellFromMain);
+        // Avisos que chegaram com a janela liberada pelo Modo Eco
+        window.pokeHub?.takeMissedBells?.().then((list) => { for (const e of list || []) bellFromMain(e); }).catch(() => {});
     }
 
     // ===== S17: registro legível (componente usado na aba e na coluna fixa) =====
@@ -5439,6 +5441,7 @@
 
     window.nexoHubUI = { openSettings };
     window.hubUi = {
+        openSettings,
         afterRender,
         onSubtab,
         clearAccountSessionUi,

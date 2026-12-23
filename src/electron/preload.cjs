@@ -57,6 +57,7 @@ contextBridge.exposeInMainWorld('pokeHub', {
         ipcRenderer.on('hub:play-sound', fn);
         return () => ipcRenderer.removeListener('hub:play-sound', fn);
     },
+    takeMissedBells: () => ipcRenderer.invoke('hub:bell-missed'),
     onBellEvent: (cb) => {
         const fn = (_ev, data) => cb(data);
         ipcRenderer.on('hub:bell-event', fn);
@@ -118,8 +119,9 @@ contextBridge.exposeInMainWorld('pokeHub', {
         return () => ipcRenderer.removeListener('hub:focus-account', fn);
     },
     setEcoTotal: (on) => ipcRenderer.send('hub:eco-total', on === true),
+    takeTrayEcoReopen: () => ipcRenderer.invoke('hub:tray-eco-reopen'),
     onEcoAllHeadless: (cb) => {
-        const fn = () => cb();
+        const fn = (_ev, data) => cb(data);
         ipcRenderer.on('hub:eco-all-headless', fn);
         return () => ipcRenderer.removeListener('hub:eco-all-headless', fn);
     },

@@ -1911,6 +1911,8 @@ test('perfil externo automático de outro slot é bloqueado em Conexões e no pr
     accounts[2].session = null;
     const { window, element, click } = await mountHub(t, accounts);
 
+    // O guia inicial (renderer.js) chama pelo hubUi com ?.: sem isto os botões falham em silêncio
+    assert.equal(window.hubUi.openSettings, window.nexoHubUI.openSettings);
     window.nexoHubUI.openSettings('connections', 2);
     const option = element('#cBrowserProfile [value="edge:Profile 3"]');
     assert.equal(option.disabled, true);
