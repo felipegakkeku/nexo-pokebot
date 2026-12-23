@@ -763,6 +763,7 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                 }
 
                 if (m.t === 'welcome') {
+                    reconnectAttempt = 0; // só aqui: servidor que aceita e fecha em seguida faz a espera crescer
                     sessionInvalidRetries = 0;
                     field.reset();
                     liveBridge.ingestWsMessage(m);
@@ -888,7 +889,6 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
             attachWsListeners(socket, {
                 onOpen: () => {
                     if (ws !== socket || shuttingDown) return;
-                    reconnectAttempt = 0;
                     lastMsgAt = Date.now();
                     lastSimAt = lastMsgAt;
                     sendFrame({

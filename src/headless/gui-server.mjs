@@ -7368,6 +7368,7 @@ export function createHeadlessController(options = {}) {
             status = isBridge ? 'bridge' : 'connected';
             lastError = null;
             sessionInvalidRetries = 0;
+            reconnectAttempt = 0; // só aqui: servidor que aceita e fecha em seguida faz a espera crescer
             lastWelcome = m;
             field.reset();
             seenShinySlots.clear();
@@ -8115,7 +8116,6 @@ export function createHeadlessController(options = {}) {
         attachWsListeners(socket, {
             onOpen: () => {
                 if (ws !== socket || disposed) return;
-                reconnectAttempt = 0;
                 lastMsgAt = nowFn();
                 lastSimAt = lastMsgAt;
                 serverHealth = { ok: true, checkedAt: lastMsgAt, note: '' };
