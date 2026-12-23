@@ -221,3 +221,11 @@ test('dicas no snapshot: mesma lista por 60 s, refeita ao mudar a configuracao, 
         rmSync(dir, { recursive: true, force: true });
     }
 });
+
+test('dado do jogo em formato inesperado nunca derruba o snapshot', () => {
+    const boom = new Proxy({}, { get() { throw new TypeError('formato inesperado'); } });
+    const config = { restockEnabled: false, autoOptimizeGear: false, incubatorEnabled: false, preyEnabled: false, autoExtendListings: false, autoTowerEnabled: false, autoRaidTeam: false };
+    for (const bad of [boom, 1, 'x', [], [null], { pokemons: 5, items: 7, automation: { prey: 3 } }]) {
+        assert.doesNotThrow(() => buildFeatureTips({ now: 1, online: true, config, state: bad, raid: bad, tower: bad, lives: bad, outland: bad, listings: [null, 3, bad], stats: bad, hours: 1 }));
+    }
+});

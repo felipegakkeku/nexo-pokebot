@@ -6567,8 +6567,7 @@ export function createHeadlessController(options = {}) {
     };
 
     // 4001 repetido: quem esta jogando no navegador nao deve ser derrubado a cada standby.
-    const CSV_EXPORT_KEEP_MS = 120_000;
-const STANDBY_4001_RESET_MS = 30 * 60_000;
+    const STANDBY_4001_RESET_MS = 30 * 60_000;
     let consecutive4001 = 0;
     let last4001At = 0;
 
@@ -9775,6 +9774,7 @@ const STANDBY_4001_RESET_MS = 30 * 60_000;
         };
     };
 
+    const CSV_EXPORT_KEEP_MS = 120_000;
     const DERIVED_MEMO_TTL_MS = 60_000;
     const derivedMemo = new Map();
     let featureTipsCache = { at: 0, config: null, online: false, list: [] };

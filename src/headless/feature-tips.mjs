@@ -175,7 +175,10 @@ export function buildFeatureTips(ctx = {}) {
     const targets = new Set();
     for (const { when, ...tip } of TIPS) {
         if (out.length >= FEATURE_TIPS_MAX) break;
-        if (targets.has(tip.target) || !when(ctx)) continue; // uma dica por controle (poção e bola usam o mesmo)
+        if (targets.has(tip.target)) continue; // uma dica por controle (poção e bola usam o mesmo)
+        let useful = false;
+        try { useful = when(ctx) === true; } catch { /* dado em formato inesperado: sem esta dica, e a tela segue */ }
+        if (!useful) continue;
         targets.add(tip.target);
         out.push(tip);
     }
