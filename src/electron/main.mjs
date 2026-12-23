@@ -8,6 +8,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { startGuiServer } from '../headless/gui-server.mjs';
+import { applySystemProxy } from '../headless/network-setup.mjs';
 import { readJsonRecovering, writeFileAtomic } from '../headless/atomic-write.mjs';
 import { spawn as spawnChild } from 'node:child_process';
 import { createDetachedSoundPlayer, detachedSoundVolume } from './detached-sound.mjs';
@@ -535,6 +536,16 @@ function getAppIcon() {
     }
 }
 
+// O Eco conecta pelo Node, que não lê o proxy do Windows. As contas caem juntas: uma consulta basta.
+let proxyCheck = null;
+function syncSystemProxy() {
+    proxyCheck ||= session.defaultSession.resolveProxy('https://pokeidle.io/')
+        .then((rule) => { applySystemProxy(rule); })
+        .catch(() => {})
+        .finally(() => { proxyCheck = null; });
+    return proxyCheck;
+}
+
 // EACCES: o Windows reserva faixas de porta (Hyper-V, WSL, Docker) e recusa quem tenta usar.
 const isPortUnavailable = (err) => err?.code === 'EADDRINUSE' || err?.code === 'EACCES';
 
@@ -555,6 +566,7 @@ async function startAccountServer(account) {
         autoApplySupportReferral: true,
         headlessHuntGuide: sharedHuntGuide,
         huntHistoryStore: sharedHuntHistory,
+        onConnectionLost: () => { void syncSystemProxy(); },
     };
 
     let instance;
@@ -4168,6 +4180,8 @@ app.whenReady().then(async () => {
     await warmMasterKeyAsync();
     restoreStartupRuntimePrefs();
     updateState.mainReady = mainReadyFromState();
+    // Script de proxy lento não segura a abertura: a regra entra quando chegar.
+    await Promise.race([syncSystemProxy(), new Promise((done) => { setTimeout(done, 1_500); })]);
     await Promise.all(ACCOUNT_IDS.map((acc) => startAccountServer(acc)));
     if (readMobileSyncPrefs().enabled) {
         void startPcMobileSyncServer().catch((err) => {

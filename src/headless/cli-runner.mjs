@@ -21,6 +21,7 @@ import {
 } from './protocol-engine.mjs';
 import { createLiveRewardsBridge, trySilentProfileCookieSync } from './gui-server.mjs';
 import { installWebSocketPolyfill } from './ws-polyfill.mjs';
+import { prepareNodeNetwork } from './network-setup.mjs';
 import { formatIntBR } from './format-br.mjs';
 
 const USER_AGENT = 'Nexo-PokeBot-Headless/1.0';
@@ -878,6 +879,7 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
 
             console.log(`[Headless] Conectando em ${DEFAULT_WS_URL} como ${session.nick}...`);
             installWebSocketPolyfill();
+            prepareNodeNetwork();
             const socket = new WebSocket(DEFAULT_WS_URL, {
                 headers: {
                     Origin: DEFAULT_ORIGIN,

@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { prepareDataRoot } from './data-dir.mjs';
 import { writeFileAtomic } from './atomic-write.mjs';
 import { SPEND_LEDGER_FILE, checkListingRenewal, createSpendLedger, purchaseAmount } from './spend-ledger.mjs';
+import { connectionFailureReason, prepareNodeNetwork } from './network-setup.mjs';
 import { CHROME_CACHE_ARGS, trimChromeProfileCaches } from './code-cache-trim.mjs';
 import { formatIntBR, formatCompactBR } from './format-br.mjs';
 import { spawnBrowserWithPipe } from './cdp-pipe.mjs';
@@ -8169,7 +8170,7 @@ export function createHeadlessController(options = {}) {
             },
             onError: (err) => {
                 if (ws !== socket || disposed) return;
-                const msg = err?.message || err?.error?.message || 'falha no WebSocket';
+                const msg = connectionFailureReason(DEFAULT_WS_URL) || err?.message || err?.error?.message || 'falha no WebSocket';
                 lastError = msg;
                 pushLog('error', `Erro de conexão com o jogo: ${msg}`);
             },
@@ -8201,6 +8202,8 @@ export function createHeadlessController(options = {}) {
 
                 reconnectAttempt += 1;
                 status = 'error';
+                // O proxy do Windows pode ter mudado (VPN ligada ou desligada): o Hub confere antes da próxima tentativa.
+                try { options.onConnectionLost?.(); } catch { /* ignore */ }
                 const waitMs = computeReconnectDelay({ attempt: reconnectAttempt, code });
                 pushLog('warn', `Conexão fechada (código ${code}). Reconectando em ${Math.round(waitMs / 1000)}s...`);
                 if (reconnectAttempt >= 2) {
@@ -11478,6 +11481,7 @@ function sendJson(res, statusCode, data) {
  * @returns {Promise<{ server: object, controller: object, port: number, host: string, url: string, close: () => Promise<void> }>} Instancia pronta.
  */
 export async function startGuiServer(options = {}) {
+    prepareNodeNetwork();
     const port = options.port ?? 17890;
     const host = options.host || '127.0.0.1';
     const autoStart = options.autoStart !== false;
