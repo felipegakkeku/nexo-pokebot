@@ -2156,3 +2156,118 @@ test('resposta a um clique aparece por cima da janela aberta; aviso do farm não
     await click('#btnRestockNow');
     await waitFor(() => layer.at(-1) === 'show', 'recusa sobe para a frente das Configurações');
 });
+
+const TIPS = [
+    { id: 'prey', title: 'Prey automática', text: 'O bot pode rolar a Prey <img src=x onerror=alert(1)> sozinho.', target: 'cPrey', cost: 'gold' },
+    { id: 'bolas', title: 'Manter bolas', text: 'Dá para manter um estoque de bolas.', target: 'cTargetBalls', cost: 'gemas' },
+    { id: 'live', title: 'Lives', text: 'A coleta das lives está desligada.', target: 'cLives', cost: '' },
+];
+function accountsWithTips(tips = { 1: TIPS, 2: TIPS }) {
+    const accounts = savedAccounts();
+    for (const [acc, list] of Object.entries(tips)) accounts[acc].featureTips = structuredClone(list);
+    return accounts;
+}
+
+test('dica: sem o campo ou com a lista vazia a linha não aparece', async (t) => {
+    const { element, click, snapshots, window } = await mountHub(t, accountsWithTips({ 2: [] }));
+    assert.equal(element('#featureTip').hidden, true);
+    await click('.acc-tab[data-acc="2"]');
+    assert.equal(element('#featureTip').hidden, true);
+    // Entradas sem id ou sem texto e custo desconhecido não quebram a tela
+    snapshots[2].featureTips = [null, { id: '', text: 'x' }, { id: 'y' }, { id: 'z', title: 'Só título', cost: 'constructor' }];
+    await window.__hubTest.pollSnapshots();
+    assert.equal(element('#featureTip').hidden, false);
+    assert.equal(element('#featureTipText').textContent, 'Só título');
+    assert.equal(element('#featureTipCost').hidden, true);
+});
+
+test('dica: mostra uma por vez como texto puro, com o custo, abaixo dos avisos', async (t) => {
+    const { element, window } = await mountHub(t, accountsWithTips());
+    const host = element('#featureTip');
+    assert.equal(host.hidden, false);
+    assert.equal(element('#featureTipText').textContent, TIPS[0].text);
+    assert.equal(host.querySelector('img'), null);
+    assert.equal(element('#featureTipCost').textContent, 'Usa gold');
+    assert.equal(host.getAttribute('role'), 'note');
+    assert.equal(element('#modeWarnBanner').nextElementSibling, host);
+    assert.equal(window.document.querySelectorAll('.feature-tip').length, 1);
+});
+
+test('dica: Ver abre Configurações na opção, sem ligar nada', async (t) => {
+    const { element, click, calls, window } = await mountHub(t, accountsWithTips({ 1: [TIPS[2]], 2: [TIPS[1]], 3: [{ ...TIPS[0], target: 'idQueNaoExiste' }] }));
+    const liveOn = element('#cLives').checked;
+    await click('#btnFeatureTipSee');
+    assert.equal(element('#automationSettings').open, true);
+    assert.equal(window.document.activeElement, element('#cLives'));
+    assert.equal(element('#cLives').closest('[hidden], .hidden'), null);
+    assert.equal(element('#cLives').checked, liveOn);
+    assert.ok(element('.setting-found').contains(element('#cLives')));
+    element('#settingsSearch').focus();
+    assert.equal(window.document.querySelector('.setting-found'), null, 'a moldura some ao sair da opção');
+    await click('#automationSettings button[aria-label="Fechar configurações"]');
+    // Opção escondida: o foco vai para o interruptor que a mostra
+    await click('.acc-tab[data-acc="2"]');
+    element('#cRestock').checked = false;
+    await click('#btnFeatureTipSee');
+    assert.equal(element('#automationSettingsBody').dataset.configGroup, 'purchases');
+    assert.ok([element('#cRestock'), element('#cTargetBalls')].includes(window.document.activeElement));
+    await click('#automationSettings button[aria-label="Fechar configurações"]');
+    // Alvo desconhecido ainda abre as Configurações
+    await click('.acc-tab[data-acc="3"]');
+    await click('#btnFeatureTipSee');
+    assert.equal(element('#automationSettings').open, true);
+    assert.equal(calls.some(({ action }) => action === 'set-config'), false);
+});
+
+test('dica: dispensar vale para a conta e a próxima só vem na próxima abertura', async (t) => {
+    const { element, click, window } = await mountHub(t, accountsWithTips());
+    const text = () => (element('#featureTip').hidden ? null : element('#featureTipText').textContent);
+    await click('#btnFeatureTipDismiss');
+    assert.equal(text(), null);
+    await window.__hubTest.pollSnapshots();
+    assert.equal(text(), null, 'não troca de dica na frente da pessoa');
+    await click('.acc-tab[data-acc="2"]');
+    assert.equal(text(), TIPS[0].text, 'a outra conta continua com a dica');
+    await click('.acc-tab[data-acc="1"]');
+    assert.equal(text(), TIPS[1].text);
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('nexo.featureTipsDismissed')), { 1: ['prey'] });
+});
+
+test('dica: não troca quando a lista muda de ordem e some quando o recurso é ligado', async (t) => {
+    const { element, snapshots, window } = await mountHub(t, accountsWithTips());
+    const host = element('#featureTip');
+    snapshots[1].featureTips.reverse();
+    await window.__hubTest.pollSnapshots();
+    assert.equal(element('#featureTipText').textContent, TIPS[0].text);
+    delete snapshots[1].featureTips;
+    await window.__hubTest.pollSnapshots();
+    assert.equal(host.hidden, false, 'conta fora do ar não faz a linha piscar');
+    snapshots[1].featureTips = [structuredClone(TIPS[1])];
+    await window.__hubTest.pollSnapshots();
+    assert.equal(host.hidden, true);
+    await window.__hubTest.pollSnapshots();
+    assert.equal(host.hidden, true);
+});
+
+test('dica: a opção em Exibição desliga e traz de volta as dispensadas', async (t) => {
+    const { element, click, change, window } = await mountHub(t, accountsWithTips());
+    const restore = element('#btnRestoreTips');
+    assert.equal(element('#cFeatureTips').checked, true);
+    assert.equal(restore.disabled, true);
+    await click('#btnFeatureTipDismiss');
+    assert.equal(restore.disabled, false);
+    await click('#btnSettings');
+    await click('.settings-nav [data-settings-tab="display"]');
+    assert.equal(element('#cFeatureTips').closest('[hidden], .hidden'), null);
+    await change('#cFeatureTips', false);
+    await click('.acc-tab[data-acc="2"]');
+    await window.__hubTest.pollSnapshots();
+    assert.equal(element('#featureTip').hidden, true);
+    await change('#cFeatureTips', true);
+    assert.equal(element('#featureTip').hidden, false);
+    await click('.acc-tab[data-acc="1"]');
+    assert.equal(element('#featureTipText').textContent, TIPS[1].text);
+    await click('#btnRestoreTips');
+    assert.equal(element('#featureTipText').textContent, TIPS[0].text);
+    assert.equal(restore.disabled, true);
+});

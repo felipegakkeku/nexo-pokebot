@@ -1982,6 +1982,28 @@ body:has(#activityDock) .toast-stack.pos-top-center {
   line-height: 1.4;
   color: var(--text);
 }
+/* Dica: texto comum numa faixa lisa, mais fraca que os avisos amarelos logo acima */
+.feature-tip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 6px 10px;
+  border-left: 3px solid var(--border-hi);
+  background: var(--tile);
+  color: var(--text-soft);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+}
+.feature-tip[hidden] { display: none; }
+.feature-tip-label { color: var(--muted); }
+.feature-tip-text { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.feature-tip-cost { color: var(--muted); white-space: nowrap; }
+.feature-tip-actions { display: flex; gap: 12px; margin-left: auto; }
+.feature-tip .link-btn { min-height: 24px; }
+.setting-found { outline: 2px solid var(--accent-hi); outline-offset: 3px; }
+.menu-sec .tips-setting { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; margin-top: 8px; }
+.menu-sec .tips-setting .btn { flex: none; width: auto; }
 .mode-warn-actions {
   display: flex;
   gap: 6px;
@@ -3720,7 +3742,7 @@ body.mh-compact .mh-status-pill { grid-column: 3 / 5; }
     gap: 10px;
     align-items: stretch;
   }
-  :is(#tab-overview, #tab-automation, #tab-lives, #tab-connections, #tab-activity) > :is(.cards-restore, .mode-warn-banner, .cfg-scope-bar, .overview-summary, .auto-cat-tabs) { grid-column: 1 / -1; }
+  :is(#tab-overview, #tab-automation, #tab-lives, #tab-connections, #tab-activity) > :is(.cards-restore, .mode-warn-banner, .feature-tip, .cfg-scope-bar, .overview-summary, .auto-cat-tabs) { grid-column: 1 / -1; }
   :is(#tab-overview, #tab-automation, #tab-lives, #tab-connections, #tab-activity, .dock-extra-cards) > .card:is([data-card="poke"], [data-card="perf"], [data-card="huntControl"], [data-card="alerts"], [data-card="advisor"], [data-card="sniper"], [data-card="events"], [data-card="hunt"]):not(.is-collapsed):not(.is-resumo) { grid-column: 1 / -1; }
   /* Cards pequenos não devem herdar a altura dos cards longos na mesma linha. */
   :is(#tab-overview, #tab-automation, #tab-lives, #tab-connections, #tab-activity, .dock-extra-cards) > .card.is-collapsed,
