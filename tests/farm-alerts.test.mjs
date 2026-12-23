@@ -251,3 +251,11 @@ test('sessão rejeitada pelo jogo (snapshot sem sessão) ainda gera o aviso de c
     assert.deepEqual(events.map(({ title, text }) => [title, text]), [['Falha de conexão', 'auth.sessaoInvalida']]);
     assert.deepEqual(createFarmAlertMonitor()(1, rejected(14), start), [], 'conta sem login não avisa');
 });
+
+test('i18n: textos da sessão perto de vencer têm tradução', (t) => {
+    const tr = english(t);
+    assert.equal(tr('Sessão perto de vencer · A sessão vence em ~95 min. Reabra o jogo no navegador para renovar.'),
+        'Session about to expire · The session expires in ~95 min. Reopen the game in the browser to renew it.');
+    assert.equal(tr('Sessão perto de vencer · A sessão já passou da validade. Reabra o jogo no navegador para renovar.'),
+        'Session about to expire · The session has already expired. Reopen the game in the browser to renew it.');
+});
