@@ -114,6 +114,7 @@ app.whenReady().then(async () => {
         if (name === 'getUpdateState') return { status: 'up-to-date', currentVersion: '1.0.55', latestVersion: '1.0.55', hasUpdate: false };
         if (name === 'getAutoStart') return { supported: true, enabled: false, startMinimized: false };
         if (name === 'getAwake') return false;
+        if (name === 'getPerformancePrefs') return { gameFps: 60, ecoOnTray: true };
         if (/^(take|get)/.test(name)) return null;
         return null;
     });
