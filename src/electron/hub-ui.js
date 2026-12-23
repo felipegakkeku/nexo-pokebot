@@ -2808,11 +2808,10 @@
         submit.disabled = copyBusy || !hasTarget || !hasSection;
         syncCopySelectAllLabel();
     }
-    function openConfigCopy(modeOrEvent = 'general') {
+    function openConfigCopy(modeOrEvent = 'general', sourceAcc = editingAccount()) {
         const dialog = $('copyConfigDialog');
         if (!dialog || dialog.open) return;
         const mode = modeOrEvent === 'sniper' ? 'sniper' : 'general';
-        const sourceAcc = editingAccount();
         const generalConfig = readGeneralConfigFor(sourceAcc);
         const trainerConfig = readTrainerConfigFor(sourceAcc);
         const dropsConfig = readDropsConfigFor(sourceAcc);
@@ -5442,6 +5441,7 @@
     window.nexoHubUI = { openSettings };
     window.hubUi = {
         openSettings,
+        openConfigCopy,
         afterRender,
         onSubtab,
         clearAccountSessionUi,

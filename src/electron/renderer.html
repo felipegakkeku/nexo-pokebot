@@ -544,26 +544,26 @@
       <div class="ob-checklist-main">
         <div class="ob-checklist-head">
           <span class="ob-banner-text">Primeiros passos</span>
-          <span class="ob-mode-note">Eco (~300 MB RAM em segundo plano) vs Hub Visual (jogo visível na tela).</span>
+          <span class="ob-mode-note">O bot joga por você: veja o jogo na tela ou economize memória.</span>
         </div>
         <ol class="ob-steps-inline" aria-label="Checklist inicial">
           <li class="ob-step-item" id="obCheckStep1" data-ob-check="1">
             <span class="ob-step-num" aria-hidden="true">1</span>
-            <button type="button" class="ob-step-link" id="btnObQuickConn" data-nexo-tip="Abre Contas e conexões para logar no PokeIdle (e Twitch/Kick opcional).">Conectar conta PokeIdle <small>(Twitch/Kick opcional)</small></button>
+            <button type="button" class="ob-step-link" id="btnObQuickConn" data-nexo-tip="Abre as conexões da conta: PokeIdle e, se quiser, Twitch e Kick.">Conectar conta</button>
           </li>
           <li class="ob-step-item" id="obCheckStep2" data-ob-check="2">
             <span class="ob-step-num" aria-hidden="true">2</span>
             <span class="ob-step-label">Modo:</span>
-            <button type="button" class="ob-mode-pill" id="btnObQuickEco" data-ob-quick-mode="eco" aria-pressed="false" data-nexo-tip="Eco: ~300 MB RAM por conta em segundo plano, ideal para deixar farmando.">Eco (~300 MB)</button>
-            <button type="button" class="ob-mode-pill active" id="btnObQuickVisual" data-ob-quick-mode="visual" aria-pressed="true" data-nexo-tip="Hub Visual: mantém a janela do jogo aberta para acompanhar e interagir.">Hub Visual</button>
+            <button type="button" class="ob-mode-pill" id="btnObQuickEco" data-ob-quick-mode="eco" aria-pressed="false" data-nexo-tip="A conta farma sem abrir o jogo e usa pouca memória. Bom para deixar o dia todo.">Modo Eco</button>
+            <button type="button" class="ob-mode-pill active" id="btnObQuickVisual" data-ob-quick-mode="visual" aria-pressed="true" data-nexo-tip="O jogo aparece no Hub para você acompanhar e jogar junto. Usa mais memória.">Jogo aberto</button>
           </li>
           <li class="ob-step-item" id="obCheckStep3" data-ob-check="3">
             <span class="ob-step-num" aria-hidden="true">3</span>
-            <button type="button" class="ob-step-link" id="btnObQuickStart" data-nexo-tip="Abre o jogo da conta ativa ou move para o modo Eco escolhido.">Iniciar o farm</button>
+            <button type="button" class="ob-step-link" id="btnObQuickStart" data-nexo-tip="Começa a farmar com a conta selecionada, no modo escolhido.">Começar a farmar</button>
           </li>
         </ol>
         <div class="ob-mode-note ob-beginner-tips">
-          <span>Marcos: Nv 100 torneios amadores · Nv 150 PvP e Ginásios · Nv 300 Bosses (TMs) e torneios principais.</span>
+          <span>Marcos do jogo: Nv 100 torneios amadores · Nv 150 PvP e Ginásios · Nv 300 Bosses (TMs) e torneios principais.</span>
           <button type="button" class="ob-step-link" id="btnObBeginnerTip" data-nexo-tip="Dicas iniciais: aproveite a tipagem do dia (evite desvantagem em loop), aguarde ~3s fora de combate para ir ao Centro sem perder muita XP e confira o preço de mercado antes de vender itens raros ou Shinies.">Dicas de iniciante</button>
         </div>
       </div>
@@ -2490,7 +2490,7 @@
     <div class="shiny-modal-card">
       <div class="shiny-modal-head">
         <span class="shiny-modal-title" id="shinyInspectTitle">Ficha do Shiny</span>
-        <button type="button" class="icon-btn sm" id="btnCloseShinyInspect" aria-label="Fechar ficha">×</button>
+        <button type="button" class="icon-btn sm" id="btnCloseShinyInspect" aria-label="Fechar ficha" data-icon="x"></button>
       </div>
       <div class="shiny-modal-meta" id="shinyInspectMeta"></div>
       <div class="shiny-modal-body" id="shinyInspectBody"></div>
@@ -2499,8 +2499,8 @@
   <dialog class="shiny-modal-backdrop" id="probGuideModal" aria-labelledby="probGuideTitle">
     <div class="shiny-modal-card prob-guide-card">
       <div class="shiny-modal-head">
-        <span class="shiny-modal-title" id="probGuideTitle">Guia &amp; Probabilidades</span>
-        <button type="button" class="icon-btn sm" id="btnCloseProbGuide" aria-label="Fechar guia">×</button>
+        <span class="shiny-modal-title" id="probGuideTitle">Chances e probabilidades</span>
+        <button type="button" class="icon-btn sm" id="btnCloseProbGuide" aria-label="Fechar" data-icon="x"></button>
       </div>
       <div class="shiny-modal-meta" id="probGuideMeta"></div>
       <div class="prob-guide-body" id="probGuideBody"></div>
@@ -2509,14 +2509,14 @@
   <dialog class="shiny-modal-backdrop" id="mobileSyncModal" aria-labelledby="mobileSyncTitle">
     <div class="shiny-modal-card mobile-sync-card">
       <div class="shiny-modal-head">
-        <span class="shiny-modal-title" id="mobileSyncTitle">Celular (Android &amp; Sincronização LAN)</span>
-        <button type="button" class="icon-btn sm" id="btnCloseMobileSync" aria-label="Fechar">×</button>
+        <span class="shiny-modal-title" id="mobileSyncTitle">Usar no celular</span>
+        <button type="button" class="icon-btn sm" id="btnCloseMobileSync" aria-label="Fechar" data-icon="x"></button>
       </div>
       <div class="mobile-sync-body">
         <div class="mobile-sync-toggle-row">
           <span class="mobile-status-pill" id="mobileSyncStatusPill">Desligado</span>
-          <button type="button" class="btn sm primary" id="btnMobileSyncToggle">Ligar servidor Celular</button>
-          <button type="button" class="btn sm hidden" id="btnMobileRegenPin">Novo PIN / QR</button>
+          <button type="button" class="btn sm primary" id="btnMobileSyncToggle">Ligar acesso pelo celular</button>
+          <button type="button" class="btn sm hidden" id="btnMobileRegenPin">Gerar novo código</button>
         </div>
 
         <div class="mobile-pair-grid hidden" id="mobilePairBox">
@@ -2525,73 +2525,73 @@
           </div>
           <div class="mobile-pair-info">
             <div>
-              <span class="mobile-lbl">PIN de pareamento (6 dígitos)</span>
+              <span class="mobile-lbl">Código de 6 números</span>
               <code class="mobile-pin-code" id="mobilePinVal">------</code>
             </div>
             <div>
-              <span class="mobile-lbl">Link do QR (Instalador + Controle Remoto)</span>
+              <span class="mobile-lbl">Link do QR Code (baixar o app e conectar)</span>
               <div class="mobile-copy-row">
                 <code class="mobile-url-code" id="mobilePairUrlVal"></code>
                 <button type="button" class="btn sm" id="btnCopyMobileUrl">Copiar</button>
               </div>
             </div>
             <div>
-              <span class="mobile-lbl">URL local na rede Wi-Fi</span>
+              <span class="mobile-lbl">Endereço no seu Wi-Fi (abre no navegador)</span>
               <div class="mobile-copy-row">
                 <code class="mobile-url-code" id="mobileLanUrlVal"></code>
                 <button type="button" class="btn sm" id="btnCopyLanUrl">Copiar</button>
               </div>
             </div>
-            <p class="mobile-pair-note">Aponte a câmera do celular para o QR Code acima (PC e celular no mesmo Wi-Fi) para baixar o App Android e sincronizar suas contas.</p>
+            <p class="mobile-pair-note">Aponte a câmera do celular para o QR Code. O PC e o celular precisam estar no mesmo Wi-Fi.</p>
           </div>
         </div>
 
         <div class="mobile-acc-grid" id="mobileAccSummary"></div>
 
         <div class="mobile-steps-card">
-          <h4>Como conectar o celular (siga até o fim)</h4>
+          <h4>Como conectar</h4>
           <ol class="mobile-step-list">
-            <li><b>Ligue o servidor acima</b> e aponte a câmera do celular para o QR Code (no mesmo Wi-Fi).</li>
-            <li><b>Baixe e instale o App Android (APK)</b> tocando no Passo 1 da página que abrir no celular.</li>
-            <li><b>Volte e toque no Passo 2 (Sincronizar no App instalado)</b>, confirme o pareamento e aceite as permissões.</li>
+            <li><b>Ligue o acesso acima</b> e aponte a câmera do celular para o QR Code.</li>
+            <li><b>Instale o app do Android</b> pelo Passo 1 da página que abrir no celular.</li>
+            <li><b>Volte à página e toque no Passo 2</b> para ligar o app às suas contas. Só instalar não basta.</li>
           </ol>
-          <div class="mobile-play-protect-note"><b>Normal o Google Play Protect avisar:</b> como é um aplicativo independente fora da Play Store, o Android pode tentar bloquear na primeira vez. Toque em <b>Mais detalhes</b> &gt; <b>Instalar assim mesmo</b> e libere <b>Fontes desconhecidas</b> se pedir.</div>
-          <p class="mobile-guide-desc">Só instalar o APK não conecta suas contas: siga os passos até o fim para ativar o <b>controle remoto</b>, <b>notificações 4G/5G fora de casa</b> e a transferência para <b>farmar apenas pelo celular</b>.</p>
-          <p class="mobile-guide-desc"><b>iPhone / iPad (iOS):</b> escaneie o mesmo QR Code no Safari para adicionar à Tela de Início e ativar alertas 4G/5G pelo app gratuito <b>ntfy</b> (no iOS o farm permanece no PC).</p>
+          <div class="mobile-play-protect-note"><b>O Android avisou sobre o app?</b> É esperado, porque ele não vem da Play Store. Toque em <b>Mais detalhes</b> e depois em <b>Instalar assim mesmo</b>.</div>
+          <p class="mobile-guide-desc">Conectado, o celular controla as contas, recebe avisos fora de casa e pode farmar sem o PC.</p>
+          <p class="mobile-guide-desc"><b>iPhone ou iPad:</b> abra o mesmo QR Code no Safari e adicione à Tela de Início. Os avisos chegam pelo app gratuito <b>ntfy</b>, e o farm continua no PC.</p>
         </div>
 
         <details class="mobile-offline-details">
-          <summary>Backup Offline (sem Wi-Fi / importar JSON do celular)</summary>
+          <summary>Sem Wi-Fi? Leve as contas por cópia de texto</summary>
           <div class="mobile-offline-body">
             <div class="mobile-offline-actions">
-              <button type="button" class="btn sm warn" id="btnMobileExportPause">Copiar pacote + Pausar PC</button>
-              <button type="button" class="btn sm" id="btnMobileExportKeep">Copiar pacote sem pausar</button>
+              <button type="button" class="btn sm warn" id="btnMobileExportPause">Copiar contas e pausar o PC</button>
+              <button type="button" class="btn sm" id="btnMobileExportKeep">Copiar contas sem pausar</button>
             </div>
-            <textarea id="mobileJsonInput" class="mobile-json-input" rows="4" aria-label="JSON exportado do celular" placeholder="Cole aqui o JSON exportado do celular para importar no PC..."></textarea>
+            <textarea id="mobileJsonInput" class="mobile-json-input" rows="4" aria-label="Texto copiado do celular" placeholder="Para trazer do celular para o PC, cole aqui o texto copiado no app."></textarea>
             <div class="mobile-offline-import-row">
-              <button type="button" class="btn sm primary" id="btnMobileImportJson">Importar JSON para o PC</button>
+              <button type="button" class="btn sm primary" id="btnMobileImportJson">Trazer para o PC</button>
             </div>
           </div>
         </details>
       </div>
     </div>
   </dialog>
-  <dialog id="ecoConfirm" class="eco-confirm" aria-labelledby="ecoConfirmTitle">
-    <h2 id="ecoConfirmTitle">Modo Eco</h2>
+  <dialog id="ecoConfirm" class="nx-confirm eco-confirm" aria-labelledby="ecoConfirmTitle">
+    <h2 class="nx-confirm-title" id="ecoConfirmTitle">Passar para o Modo Eco?</h2>
     <p id="ecoConfirmSummary"></p>
     <ul id="ecoConfirmAccounts"></ul>
-    <form method="dialog" class="eco-confirm-actions">
+    <form method="dialog" class="nx-confirm-actions">
       <button type="submit" class="btn" id="btnCancelEco" autofocus>Cancelar</button>
-      <button type="button" class="btn primary" id="btnConfirmEco">Confirmar Modo Eco</button>
+      <button type="button" class="btn primary" id="btnConfirmEco">Passar para o Modo Eco</button>
     </form>
   </dialog>
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
-  <dialog id="jornadaPilot" class="jornada-pilot" aria-labelledby="jornadaPilotTitle">
+  <dialog id="jornadaPilot" class="nx-confirm jornada-pilot" aria-labelledby="jornadaPilotTitle">
     <header>
-      <h2 id="jornadaPilotTitle">Jornada PokeNex</h2>
-      <button type="button" class="btn sm" id="jornadaPilotClose">Fechar</button>
+      <h2 class="nx-confirm-title" id="jornadaPilotTitle">Jornada PokeNex</h2>
+      <button type="button" class="icon-btn sm" id="jornadaPilotClose" aria-label="Fechar" data-icon="x"></button>
     </header>
-    <p>Consulte a caça automática da sua Jornada e receba alertas.</p>
+    <p>Mostra aqui o andamento da caça automática do PokeNex e avisa quando algo acontece. Só leitura: nada muda na sua Jornada.</p>
     <p id="jornadaPilotStatus" role="status">Sem vínculo.</p>
     <section id="jornadaPilotSummary" hidden aria-label="Resumo da caça">
       <h3 id="jornadaPilotHunt"></h3>
@@ -2599,10 +2599,10 @@
       <small id="jornadaPilotLast"></small>
     </section>
     <form id="jornadaPilotLink" autocomplete="off">
-      <label>Endereço HTTPS do PokeNex
-        <input id="jornadaPilotOrigin" type="url" required maxlength="350" autocomplete="off" />
+      <label>Endereço do seu PokeNex
+        <input id="jornadaPilotOrigin" type="url" required maxlength="350" autocomplete="off" placeholder="https://" />
       </label>
-      <label>Token de leitura da Jornada
+      <label>Token de leitura, gerado no PokeNex
         <input id="jornadaPilotToken" type="password" required maxlength="160" autocomplete="off" />
       </label>
       <button type="submit" class="btn sm primary">Vincular</button>
@@ -2713,14 +2713,15 @@
     <h2 class="nx-confirm-title" id="firstLoginTitle"></h2>
     <form method="dialog" class="nx-confirm-msg">
       <div class="field">
-        <label for="firstLoginProfile">Já tem um perfil de navegador logado nesta conta?</label>
+        <label for="firstLoginProfile">Perfil do navegador (escolha o que já entrou nesta conta, se houver)</label>
         <select id="firstLoginProfile"></select>
       </div>
-      <p>Entre no PokeIdle no navegador externo. Depois de vincular a sessão, você pode abrir o jogo dentro do Hub.</p>
+      <p>O navegador vai abrir o PokeIdle. Entre com a sua conta e volte ao Hub: ela conecta sozinha.</p>
+      <p class="hint-text">A indicação é o link de apoio do Nexo. Uma conta sem indicação também recebe esse código ao conectar.</p>
       <div class="nx-confirm-actions">
         <button type="submit" class="btn" value="cancel" autofocus>Cancelar</button>
-        <button type="submit" class="btn" value="open">Entrar sem indicação</button>
-        <button type="submit" class="btn primary" value="referral">Abrir link de indicação</button>
+        <button type="submit" class="btn" value="open">Entrar</button>
+        <button type="submit" class="btn primary" value="referral">Entrar com indicação</button>
       </div>
     </form>
   </dialog>
@@ -2728,16 +2729,16 @@
     <div class="shiny-modal-card ob-dialog-card">
       <div class="shiny-modal-head">
         <div>
-          <span class="shiny-modal-title" id="obTitle">Guia Inicial (7 passos)</span>
+          <span class="shiny-modal-title" id="obTitle">Guia inicial</span>
           <span class="ob-step-counter" id="obStepCounter">Passo 1 de 7</span>
         </div>
-        <button type="button" class="icon-btn sm" id="btnCloseOnboarding" aria-label="Fechar">×</button>
+        <button type="button" class="icon-btn sm" id="btnCloseOnboarding" aria-label="Fechar" data-icon="x"></button>
       </div>
       <div class="ob-progress-track"><div class="ob-progress-fill" id="obProgressFill"></div></div>
       <div class="ob-body">
         <section class="ob-step" data-ob-step="1">
           <h3>1. Idioma e aparência</h3>
-          <p class="hint-text">Escolha seu idioma e um tema visual para o Hub.</p>
+          <p class="hint-text">O tema muda na hora. Há mais opções em Configurações, Aparência.</p>
           <div class="ob-row-group">
             <span class="ob-lbl">Idioma</span>
             <div class="ob-pill-row">
@@ -2760,31 +2761,32 @@
 
         <section class="ob-step hidden" data-ob-step="2">
           <h3>2. Conectar conta do PokeIdle</h3>
-          <p class="hint-text">Conecte a Conta 1 para começar. Depois você pode adicionar até 4 contas simultâneas.</p>
-          <div class="ob-status-box" id="obAcc1Status">Conta 1: desconectada</div>
+          <p class="hint-text">Comece pela Conta 1. Depois você pode ligar até 4 contas ao mesmo tempo.</p>
+          <div class="ob-status-box" id="obAcc1Status" role="status">Conta 1: ainda não conectada</div>
           <div class="ob-pill-row">
-            <button type="button" class="btn sm primary" id="btnObOpenGame">Abrir jogo no Hub</button>
-            <button type="button" class="btn sm" id="btnObOpenConn">Importar perfil / sessão</button>
+            <button type="button" class="btn sm primary" id="btnObOpenGame">Conectar conta</button>
+            <button type="button" class="btn sm" id="btnObOpenConn">Outras formas de conectar</button>
           </div>
         </section>
 
         <section class="ob-step hidden" data-ob-step="3">
           <h3>3. Escolha seu estilo de farm</h3>
-          <p class="hint-text">Um clique configura captura, cura, reposição e prioridades na Conta 1.</p>
+          <p class="hint-text">Ajusta captura, cura e reposição da Conta 1. Dá para mudar tudo depois.</p>
           <div class="ob-step-grid">
-            <button type="button" class="ob-choice-card active" data-ob-preset="beginner"><b>Primeiros passos</b><small>XP/h, captura e cura segura</small></button>
-            <button type="button" class="ob-choice-card" data-ob-preset="outland"><b>Farm de Ouro</b><small>Foco em lucro e economia</small></button>
-            <button type="button" class="ob-choice-card" data-ob-preset="shiny"><b>Caça Shiny</b><small>Prioriza encontros Shiny</small></button>
-            <button type="button" class="ob-choice-card" data-ob-preset="topcatch"><b>Top Catch</b><small>Captura semanal automática</small></button>
-            <button type="button" class="ob-choice-card" data-ob-preset="afk"><b>Madrugada AFK</b><small>Rotina estável sozinho</small></button>
+            <button type="button" class="ob-choice-card active" data-ob-preset="beginner"><b>Primeiros passos</b><small>XP, captura e gastos baixos</small></button>
+            <button type="button" class="ob-choice-card" data-ob-preset="outland"><b>Farm de Gold</b><small>Só lucro, sem capturar</small></button>
+            <button type="button" class="ob-choice-card" data-ob-preset="shiny"><b>Caça Shiny</b><small>Hunts com mais Shiny</small></button>
+            <button type="button" class="ob-choice-card" data-ob-preset="topcatch"><b>Top Catch</b><small>Espécies do ranking semanal</small></button>
+            <button type="button" class="ob-choice-card" data-ob-preset="afk"><b>Madrugada AFK</b><small>Fica na mesma hunt, sem trocar</small></button>
+            <button type="button" class="ob-choice-card" data-ob-preset="keep"><b>Manter como está</b><small>Não muda a configuração atual</small></button>
           </div>
         </section>
 
         <section class="ob-step hidden" data-ob-step="4">
-          <h3>4. Segurança, bolas e /hunt</h3>
-          <p class="hint-text">Proteja seu gold de reservas e defina como o bot captura e escolhe mapas.</p>
+          <h3>4. Gold, bolas e hunt</h3>
+          <p class="hint-text">Defina quanto gold guardar, o que capturar e quem escolhe a hunt.</p>
           <div class="ob-row-group">
-            <label class="ob-lbl" for="obMinGold">Reserva mínima de gold (não gasta abaixo disso)</label>
+            <label class="ob-lbl" for="obMinGold">Gold que o bot nunca gasta</label>
             <div class="ob-pill-row">
               <button type="button" class="btn sm" data-ob-gold="0" data-no-i18n>0</button>
               <button type="button" class="btn sm" data-ob-gold="100000" data-no-i18n>100k</button>
@@ -2793,56 +2795,57 @@
               <input type="number" id="obMinGold" min="0" value="100000" class="ob-num-input" />
             </div>
           </div>
-          <label class="toggle-item"><input type="checkbox" id="obCaidosEnabled" checked /> Capturar caídos e Shinies automaticamente</label>
-          <label class="toggle-item"><input type="checkbox" id="obBallEconomy" /> Economizar Pokébolas (bolas baratas em comuns)</label>
+          <label class="toggle-item"><input type="checkbox" id="obCaidosEnabled" checked /> Capturar os Pokémon derrotados, com prioridade para Shiny</label>
+          <label class="toggle-item"><input type="checkbox" id="obBallEconomy" /> Economizar: usar bolas baratas nos Pokémon comuns</label>
           <div class="ob-row-group">
-            <label class="ob-lbl" for="obHuntGuideMode">Troca automática de mapa (/hunt)</label>
+            <label class="ob-lbl" for="obHuntGuideMode">Troca de hunt</label>
             <select id="obHuntGuideMode">
               <option value="notify">Só avisar a melhor hunt</option>
               <option value="auto">Trocar sozinho para a melhor hunt</option>
-              <option value="off">Desligado (eu escolho o mapa)</option>
+              <option value="off">Desligada: eu escolho a hunt</option>
             </select>
           </div>
         </section>
 
         <section class="ob-step hidden" data-ob-step="5">
           <h3>5. Bônus grátis das Lives (opcional)</h3>
-          <p class="hint-text">Ganhe +15% de XP, Captura e Shiny em segundo plano assistindo lives da Twitch e Kick.</p>
+          <p class="hint-text">Ganhe +15% de XP, captura e Shiny. O Hub assiste às lives da Twitch e da Kick por você.</p>
           <div class="ob-pill-row">
             <button type="button" class="btn sm primary" id="btnObTwitch">Conectar Twitch</button>
             <button type="button" class="btn sm" id="btnObKick">Conectar Kick</button>
-            <button type="button" class="btn sm" id="btnObPasteTokens">Colar sessão / token</button>
+            <button type="button" class="btn sm" id="btnObPasteTokens">Outras formas de conectar</button>
           </div>
-          <p class="hint-text">Se não quiser usar agora, clique em Próximo para pular.</p>
+          <p class="hint-text">Não usa Twitch nem Kick? Clique em Próximo.</p>
         </section>
 
         <section class="ob-step hidden" data-ob-step="6">
-          <h3>6. Alertas, som e inicialização</h3>
-          <p class="hint-text">Ajuste como o Hub avisa você e se deve abrir junto com o Windows.</p>
-          <label class="toggle-item"><input type="checkbox" id="obSoundEnabled" checked /> Tocar som em avisos importantes (Shiny e erros)</label>
-          <label class="toggle-item"><input type="checkbox" id="obToastEnabled" checked /> Mostrar avisos flutuantes no Hub</label>
-          <label class="toggle-item"><input type="checkbox" id="obAutoStart" /> Iniciar o Nexo PokeBot junto com o Windows</label>
+          <h3>6. Avisos, som e início com o Windows</h3>
+          <p class="hint-text">Estas opções valem na hora, para todas as contas.</p>
+          <label class="toggle-item"><input type="checkbox" id="obSoundEnabled" checked /> Tocar som nos avisos importantes</label>
+          <label class="toggle-item"><input type="checkbox" id="obToastEnabled" checked /> Mostrar avisos no canto da tela</label>
+          <label class="toggle-item"><input type="checkbox" id="obAutoStart" /> Abrir o Nexo PokeBot junto com o Windows</label>
         </section>
 
         <section class="ob-step hidden" data-ob-step="7">
-          <h3>7. Modo Visual, Modo Eco e Celular</h3>
-          <p class="hint-text">Você pode alternar entre ver o jogo aberto ou economizar até 80% de RAM no Modo Eco.</p>
+          <h3>7. Como a conta vai farmar</h3>
+          <p class="hint-text">O farm é o mesmo nos dois modos. Você troca quando quiser pelo topo do Hub.</p>
           <div class="ob-step-grid">
-            <button type="button" class="ob-choice-card active" data-ob-mode="visual"><b>Painel + Jogo</b><small>Vê o jogo aberto e controla tudo</small></button>
-            <button type="button" class="ob-choice-card" data-ob-mode="eco"><b>Modo Eco (Headless)</b><small>Economiza RAM e CPU farmando igual</small></button>
+            <button type="button" class="ob-choice-card active" data-ob-mode="visual"><b>Jogo aberto</b><small>Você vê o jogo e pode jogar junto</small></button>
+            <button type="button" class="ob-choice-card" data-ob-mode="eco"><b>Modo Eco</b><small>Farma sem abrir o jogo e gasta pouca memória</small></button>
           </div>
           <div class="ob-pill-row">
-            <button type="button" class="btn sm" id="btnObMobile">Conectar Celular (Android / iPhone)</button>
-            <button type="button" class="btn sm" id="btnObCopyAccounts">Copiar para Contas 2-4</button>
+            <button type="button" class="btn sm" id="btnObMobile">Usar no celular</button>
+            <button type="button" class="btn sm" id="btnObCopyAccounts">Copiar escolhas para outras contas</button>
           </div>
         </section>
       </div>
+      <p class="hint-text ob-status-line" id="obStatus" role="status"></p>
       <div class="ob-footer">
-        <button type="button" class="btn sm" id="btnObSkip">Pular tudo</button>
+        <button type="button" class="btn sm" id="btnObSkip">Pular o guia</button>
         <div class="ob-footer-nav">
           <button type="button" class="btn sm hidden" id="btnObPrev">Voltar</button>
           <button type="button" class="btn sm primary" id="btnObNext">Próximo</button>
-          <button type="button" class="btn sm primary hidden" id="btnObFinish">Concluir e começar</button>
+          <button type="button" class="btn sm primary hidden" id="btnObFinish">Gravar e começar</button>
         </div>
       </div>
     </div>
