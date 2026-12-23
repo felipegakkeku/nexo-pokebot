@@ -7346,8 +7346,14 @@ export function createHeadlessController(options = {}) {
 
         if (m.t === 'sessao.renovada') {
             if (m.token && session) {
+                const renewed = decodeJwtPayload(m.token);
+                const owner = session.payload || decodeJwtPayload(session.token);
+                if (renewed?.contaId != null && owner?.contaId != null && String(renewed.contaId) !== String(owner.contaId)) {
+                    // O navegador entrou em outra conta: gravar aqui poria o token dela na sessão desta.
+                    return;
+                }
                 session.token = m.token;
-                session.payload = decodeJwtPayload(m.token) || session.payload;
+                session.payload = renewed || session.payload;
                 try {
                     saveSessionCache(session.cachePath, {
                         nick: session.nick,

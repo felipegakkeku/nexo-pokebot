@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -60,4 +60,20 @@ test('servidor que aceita e fecha em seguida faz a espera crescer; o welcome zer
         delays.push(Math.round((env.snap().gameIntel.serverHealth.reconnectAt - before) / 500) * 500);
     }
     assert.deepEqual(delays, [2_500, 2_000, 4_000, 8_000, 2_500]);
+});
+
+test('token renovado de outra conta aberta no navegador nao entra na sessao salva desta', async (t) => {
+    const env = setup(t);
+    await env.controller.start();
+    env.sockets[0].onopen();
+    env.emit(welcome);
+    env.emit({ t: 'sessao.renovada', token: jwt({ nick: 'Outra', contaId: 2 }) });
+    assert.equal(env.controller.getRawSession().token, env.token);
+    assert.throws(() => readFileSync(join(env.dir, 'sess.json')), { code: 'ENOENT' });
+
+    const renewed = jwt({ nick: 'NickNovo', contaId: 1 });
+    env.emit({ t: 'sessao.renovada', token: renewed });
+    assert.equal(env.controller.getRawSession().token, renewed, 'mesma conta, mesmo com nick trocado, continua renovando');
+    env.emit({ t: 'sessao.renovada', token: 'formato-novo' });
+    assert.equal(env.controller.getRawSession().token, 'formato-novo', 'sem dono legivel vale o comportamento de sempre');
 });
