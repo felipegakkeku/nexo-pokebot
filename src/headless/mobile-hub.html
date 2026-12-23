@@ -207,10 +207,8 @@
     }
     .mode-banner-txt small {
       color: var(--muted);
-      font-size: 10.5px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      font-size: 11px;
+      line-height: 1.35;
     }
     .subtab-bar {
       display: flex;
@@ -507,6 +505,7 @@
       font-size: 11px;
       font-weight: 600;
       color: var(--muted);
+      white-space: nowrap;
       cursor: pointer;
     }
 
@@ -1109,6 +1108,9 @@
 
     .switch-row:last-child { border-bottom: 0; }
 
+    .field { display: grid; gap: 6px; margin-top: 12px; }
+    .field label { font-size: 12px; color: var(--muted); }
+
     .switch-lbl {
       display: flex;
       flex-direction: column;
@@ -1572,10 +1574,10 @@
         <div class="subtab-pane hidden" data-subpane="lives">
           <div class="card">
           <div class="card-head">
-            <h2 class="card-title">Buffs das Lives (Twitch &amp; Kick)</h2>
+            <h2 class="card-title">Bônus das lives</h2>
             <div style="display:flex;gap:6px;">
               <button id="btnRefreshLives" type="button" class="btn sm">Atualizar</button>
-              <button id="btnRunLivesCard" type="button" class="btn sm violet">Rodar</button>
+              <button id="btnRunLivesCard" type="button" class="btn sm violet">Buscar</button>
             </div>
           </div>
           <div id="livesMetaLine" class="muted">Lives: aguardando...</div>
@@ -1702,21 +1704,21 @@
           <div class="card">
             <div class="card-head">
               <h2 class="card-title">Treinador &amp; Auto-Coleção</h2>
-              <button id="btnTrainerStepNow" type="button" class="btn sm primary">Executar passo</button>
+              <button id="btnTrainerStepNow" type="button" class="btn sm primary">Treinar agora</button>
             </div>
             <div id="trainerAutoSummary" class="muted">Carregando estado do Treinador...</div>
             <div class="switch-list">
               <label class="switch-row">
-                <div class="switch-meta"><b>Treinador ativo</b><small>Cuida das Casas, do Exp. Share e da fila</small></div>
-                <input type="checkbox" id="chkTrainerEnabled" data-auto-toggle="trainerEnabled" />
+                <div class="switch-lbl"><b>Treinador ativo</b><small>Cuida das Casas, do Exp. Share e da fila</small></div>
+                <span class="switch"><input type="checkbox" id="chkTrainerEnabled" data-auto-toggle="trainerEnabled" /><span class="slider"></span></span>
               </label>
               <label class="switch-row">
-                <div class="switch-meta"><b>Auto-treino da Coleção</b><small>Puxa e treina Pokémon travados até o alvo</small></div>
-                <input type="checkbox" id="chkTrainerAutoCol" data-auto-toggle="trainerAutoCollection" />
+                <div class="switch-lbl"><b>Auto-treino da Coleção</b><small>Puxa e treina Pokémon travados até o alvo</small></div>
+                <span class="switch"><input type="checkbox" id="chkTrainerAutoCol" data-auto-toggle="trainerAutoCollection" /><span class="slider"></span></span>
               </label>
               <label class="switch-row">
-                <div class="switch-meta"><b>Usar vagas da equipe</b><small>Troca os Pokémon das vagas livres no Centro</small></div>
-                <input type="checkbox" id="chkTrainerTeamSlots" data-auto-toggle="trainerUseTeamSlots" />
+                <div class="switch-lbl"><b>Usar vagas da equipe</b><small>Troca os Pokémon das vagas livres no Centro</small></div>
+                <span class="switch"><input type="checkbox" id="chkTrainerTeamSlots" data-auto-toggle="trainerUseTeamSlots" /><span class="slider"></span></span>
               </label>
             </div>
             <div class="field"><label for="cfgTrainerAutoTarget">Nível alvo da Auto-Coleção</label>
@@ -2188,7 +2190,7 @@
 
       function fmtBonusMins(mins) {
         const m = Math.max(0, Math.floor(safeNum(mins, 0)));
-        if (m <= 0) return 'off';
+        if (m <= 0) return 'sem';
         const h = Math.floor(m / 60);
         const r = m % 60;
         return h > 0 ? `${h}h${String(r).padStart(2, '0')}m` : `${r}m`;
@@ -3413,7 +3415,7 @@
         const badge = $('roleBadge');
         const isMobile = state.role === 'mobile';
         badge.className = `role-badge${isMobile ? ' mobile' : ''}`;
-        badge.textContent = isMobile ? 'Celular Autônomo' : 'Controle Remoto PC';
+        badge.textContent = isMobile ? 'Sem PC' : 'Via PC';
         if (state.deviceName) badge.title = state.deviceName;
         renderSyncIndicator();
         renderModeState();
@@ -3576,7 +3578,7 @@
         hpFill.style.width = `${hpPct}%`;
         hpFill.style.background = hpPct > 55 ? 'var(--green)' : hpPct > 25 ? 'var(--amber)' : 'var(--red)';
 
-        $('huntStatusLine').textContent = `Hunt: ${t.huntName || '-'}${t.noCentro ? ' (Centro)' : ''} · Eco: ${t.economyActive ? 'ON' : 'OFF'}`;
+        $('huntStatusLine').textContent = `Hunt: ${t.huntName || '-'}${t.noCentro ? ' (Centro)' : ''} · Economia do servidor ${t.economyActive ? 'ligada' : 'desligada'}`;
 
         const spDex = resolveSpriteDex(pk);
         const spKey = pk && spDex > 0 ? `${spDex}:${pk.shiny ? 1 : 0}` : '';
@@ -3805,12 +3807,12 @@
           ? `Assistido: ${fmtNum(lv.minutesWatched)}m · Baús: ${fmtNum(lv.chestsClaimed)} · Resgates: ${fmtNum(lv.rewardsRedeemed)}`
           : 'Automação de lives desligada nesta conta';
         const liveBars = [
-          ['TW XP', ab.twitch?.xp, false],
-          ['TW Cap', ab.twitch?.captura, false],
-          ['TW Shiny', ab.twitch?.shiny, false],
-          ['KK XP', ab.kick?.xp, true],
-          ['KK Cap', ab.kick?.captura, true],
-          ['KK Shiny', ab.kick?.shiny, true],
+          ['Twitch XP', ab.twitch?.xp, false],
+          ['Twitch Captura', ab.twitch?.captura, false],
+          ['Twitch Shiny', ab.twitch?.shiny, false],
+          ['Kick XP', ab.kick?.xp, true],
+          ['Kick Captura', ab.kick?.captura, true],
+          ['Kick Shiny', ab.kick?.shiny, true],
         ];
         const livesEl = $('livesBars');
         if (livesEl) {
@@ -3840,7 +3842,7 @@
           totalGoldH += safeNum(item.profitPerHour, 0);
           totalShinies += safeNum(item.shiniesSession, 0);
         }
-        if ($('multiTotalBadge')) $('multiTotalBadge').textContent = `${onlineCount}/${summary.length || 4} on`;
+        if ($('multiTotalBadge')) $('multiTotalBadge').textContent = `${onlineCount}/${summary.length || 4} ativas`;
         if ($('multiTotalsLine')) $('multiTotalsLine').textContent = `XP/h: ${fmtCompact(totalXpH)} · Lucro/h: ${fmtCompact(totalGoldH)} · Shinies: ${fmtNum(totalShinies)}`;
         const multiGrid = $('multiAccGrid');
         if (multiGrid) {
@@ -3870,7 +3872,7 @@
         if ($('dexProgressFill')) $('dexProgressFill').style.width = `${dexPct}%`;
         if ($('tcProgressTxt')) $('tcProgressTxt').textContent = `${fmtNum(tcCount)} (${tcPct}%)`;
         if ($('tcProgressFill')) $('tcProgressFill').style.width = `${tcPct}%`;
-        if ($('colProgressSub')) $('colProgressSub').textContent = col?.statusText || `Modo: ${col?.mode || 'off'}`;
+        if ($('colProgressSub')) $('colProgressSub').textContent = col?.statusText || 'Sem objetivo de coleção';
 
         // Logs (last 15 with category filter)
         const rawLogs = Array.isArray(snap?.logs) ? snap.logs : [];
@@ -4001,14 +4003,14 @@
         if (trSummaryEl) {
           const qCount = Array.isArray(xpt.queue) ? xpt.queue.length : 0;
           const housesUsed = Array.isArray(xpt.houses) ? xpt.houses.filter((h) => h.occupied).length : 0;
-          trSummaryEl.textContent = `Fila: ${fmtNum(qCount)} · Casas ocupadas: ${fmtNum(housesUsed)} · Auto-Coleção: ${cfg.trainerAutoCollection ? `ON (alvo Nv ${fmtNum(cfg.trainerAutoTarget || 200)})` : 'OFF'}`;
+          trSummaryEl.textContent = `Fila: ${fmtNum(qCount)} · Casas ocupadas: ${fmtNum(housesUsed)} · Auto-Coleção: ${cfg.trainerAutoCollection ? `ligada (até Nv ${fmtNum(cfg.trainerAutoTarget || 200)})` : 'desligada'}`;
         }
         const rules = snap?.sniper?.rules || [];
         const sniperBadge = $('mobileSniperBadge');
         if (sniperBadge) {
           const activeRules = rules.filter((r) => r && r.enabled !== false).length;
           sniperBadge.className = `badge ${cfg.sniperEnabled ? 'good' : ''}`;
-          sniperBadge.textContent = cfg.sniperEnabled ? `ON · ${activeRules}` : `OFF · ${rules.length}`;
+          sniperBadge.textContent = cfg.sniperEnabled ? `Ligado · ${activeRules}` : `Desligado · ${rules.length}`;
         }
         const list = $('mobileSniperRules');
         const sig = JSON.stringify([state.activeAccount, rules.map(({ id, itemName, speciesName, currency, enabled, maxPrice, maxQty, boughtQty }) =>
@@ -4116,7 +4118,7 @@
         // Bosses do dia
         const bossRot = gi.bossRotation || {};
         const regions = Array.isArray(bossRot.regions) ? bossRot.regions : [];
-        $('bossRotMeta').textContent = `${bossRot.dayKey || '-'}${bossRot.nextAt ? ` · vira em ${fmtCountdown(bossRot.nextAt)}` : ''}`;
+        $('bossRotMeta').textContent = bossRot.nextAt ? `Troca em ${fmtCountdown(bossRot.nextAt)}` : '-';
         const bossEl = $('bossHost');
         const bossSig = JSON.stringify([state.activeAccount, bossRot.dayKey, regions.map((reg) => [reg.region || reg.regiao, reg.auto, (reg.bosses || []).length])]);
         if (bossEl && bossSig !== bossEl.dataset.sig) {
@@ -4140,8 +4142,8 @@
               return `
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--border);">
                   <div>
-                    <b style="font-size:12px;">${escapeHtml(b.key || regName)}</b>
-                    <div class="muted">${escapeHtml(b.premio || prizeTxt)}</div>
+                    <b style="font-size:12px;">${escapeHtml(({ tm: 'TM', mega: 'Mega', tickets: 'Tickets' })[b.premio || prizeTxt] || b.premio || prizeTxt)}</b>
+                    <div class="muted">${bosses.length > 1 ? escapeHtml(b.key || regName) : 'Prêmio de agora'}</div>
                   </div>
                   <div class="boss-acts">
                     <button type="button" class="btn sm primary" data-boss-enter="${escapeHtml(bKey)}" ${reg.unlocked === false ? 'disabled' : ''}>Entrar</button>
@@ -4267,7 +4269,7 @@
         renderModeState();
         $('mobilePeerCard').classList.toggle('hidden', !isMobile);
         $('pcRoleCard').classList.toggle('hidden', isMobile);
-        $('manualAccTitle').textContent = `Credenciais Rápidas (Conta ${state.activeAccount})`;
+        $('manualAccTitle').textContent = `Entrar na Conta ${state.activeAccount}`;
 
         if (isMobile) {
           const p = state.peer || {};

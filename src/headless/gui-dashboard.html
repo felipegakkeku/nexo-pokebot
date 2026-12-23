@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Nexo PokeBot v1.0</title>
+  <title>Nexo PokeBot</title>
   <link rel="icon" href="/favicon.ico" />
   <style>
     :root { color-scheme: dark; }
@@ -128,7 +128,7 @@
     .inv-chip { background: var(--card-alt); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; display: flex; justify-content: space-between; }
     .hunt-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
     .hunt-bar input { flex: 1 1 150px; min-width: 0; }
-    select, input[type="number"], input[type="password"] {
+    select, input:not([type="checkbox"]) {
       background: #0b1120;
       color: var(--text);
       border: 1px solid var(--border);
@@ -167,7 +167,7 @@
       <div class="brand">
         <img src="/assets/nexo-pokebot-icon.png" width="34" height="34" alt="Nexo PokeBot" style="image-rendering:pixelated;" />
         <div>
-          <h1>Nexo PokeBot v1.0</h1>
+          <h1>Nexo PokeBot</h1>
           <div class="sub" id="trainerLine">Carregando conta...</div>
         </div>
         <span class="pill" id="statusPill">OFFLINE</span>
@@ -515,12 +515,12 @@
     ];
     const STATUS_LABELS = {
       connected: 'FARMANDO',
-      bridge: 'ACOPLADO · ON',
+      bridge: 'JOGO ABERTO',
       connecting: 'CONECTANDO',
       standby: 'EM ESPERA',
       paused: 'PAUSADO',
       error: 'ERRO',
-      disconnected: 'OFFLINE',
+      disconnected: 'DESCONECTADA',
     };
 
     document.getElementById('cfgPanel').addEventListener('change', () => { cfgDirty = true; });
@@ -839,7 +839,7 @@
 
     function fmtBonusMins(mins) {
       const m = Math.max(0, Math.floor(Number(mins || 0)));
-      if (m <= 0) return 'off';
+      if (m <= 0) return 'sem';
       const h = Math.floor(m / 60);
       const r = m % 60;
       return h > 0 ? `${h}h${String(r).padStart(2, '0')}m` : `${r}m`;
@@ -855,7 +855,7 @@
       const t = data.trainer || {};
       const st = data.stats || {};
       document.getElementById('trainerLine').textContent =
-        `${t.nick || '-'} (Nv ${t.level || 0}) · Gold: ${fmtNum(t.gold)} · Uptime: ${fmtUptime(st.uptimeSec || 0)} · Pongs: ${st.pongs || 0}`;
+        `${t.nick || '-'} (Nv ${t.level || 0}) · Gold: ${fmtNum(t.gold)} · Ligado há ${fmtUptime(st.uptimeSec || 0)} · Respostas do servidor: ${st.pongs || 0}`;
 
       const pk = data.activePokemon;
       document.getElementById('pokeName').textContent = pk ? `${pk.shiny ? '★ ' : ''}${pk.name} Nv ${pk.level}` : '-';
@@ -960,7 +960,7 @@
           const vRem = vData.availableAt > nowDash ? vData.availableAt - nowDash : Number(vData.remainingMs || 0);
           const vReady = vData.ativo && vRem <= 0 && Boolean(vData.url);
           const vMin = Math.ceil(vRem / 60000);
-          const vWhen = vReady ? 'DISPONIVEL AGORA (vote pelo jogo)' : (vMin >= 60 ? `em ${Math.floor(vMin / 60)}h ${vMin % 60}m` : `em ${Math.max(1, vMin)}m`);
+          const vWhen = vReady ? 'disponível agora (vote pelo jogo)' : (vMin >= 60 ? `em ${Math.floor(vMin / 60)}h ${vMin % 60}m` : `em ${Math.max(1, vMin)}m`);
           voteLine.textContent = `Vote & Ganhe: ${vWhen} (${vData.noPar || 0}/${vData.votosPorDiamante || 2} p/ diamante · ${vData.votos || 0} votos)`;
           voteLine.style.color = vReady ? '#6ee7b7' : '';
         }
@@ -996,8 +996,8 @@
       const dexSumDash = document.getElementById('dexSummaryDash');
       if (dexSumDash) {
         dexSumDash.textContent = Number(dex.unlockedTotal || 0) > 0
-          ? `Pokedex: ${fmtNum(dex.unlockedCaptured)}/${fmtNum(dex.unlockedTotal)} liberadas (${dex.pct || 0}%) · faltam ${fmtNum(dex.unlockedPendingHunts)} hunts`
-          : `Pokedex: ${fmtNum(dex.capturedTotal || 0)} registradas`;
+          ? `Pokédex: ${fmtNum(dex.unlockedCaptured)}/${fmtNum(dex.unlockedTotal)} liberadas (${dex.pct || 0}%) · faltam ${fmtNum(dex.unlockedPendingHunts)} hunts`
+          : `Pokédex: ${fmtNum(dex.capturedTotal || 0)} registradas`;
       }
       const colStDash = document.getElementById('colStatusDash');
       if (colStDash) {
@@ -1121,18 +1121,18 @@
       const lv = data.lives || {};
       renderQuickChat(lv.officialUrls);
       const fmtChan = (m) => Object.entries(m || {}).filter(([, v]) => v?.live || v?.error)
-        .map(([k, v]) => v.error ? `${k}: ${v.error}` : `${k}:ON(${v.balance ?? '?'})`).join(', ') || 'nenhuma online';
-      const twSum = (lv.twitchRewards || [lv.rewardType || 'xp']).join('+').toUpperCase() || 'OFF';
-      const kkSum = (lv.kickRewards || [lv.rewardType || 'xp']).join('+').toUpperCase() || 'OFF';
+        .map(([k, v]) => v.error ? `${k}: ${v.error}` : `${k} no ar (${v.balance ?? '?'} pts)`).join(', ') || 'nenhuma online';
+      const twSum = (lv.twitchRewards || [lv.rewardType || 'xp']).join('+').toUpperCase() || 'desligada';
+      const kkSum = (lv.kickRewards || [lv.rewardType || 'xp']).join('+').toUpperCase() || 'desligada';
       document.getElementById('livesLine').textContent =
-        `Lives (${lv.enabled ? `TW:${twSum} · KK:${kkSum}` : 'OFF'}): ${lv.minutesWatched || 0}m · ${lv.chestsClaimed || 0} baus · ${lv.rewardsRedeemed || 0} resg. | TW[${lv.hasTwitchToken ? 'OK' : 'off'}] ${fmtChan(lv.twitch)} | KK[${lv.hasKickToken ? 'OK' : 'off'}] ${fmtChan(lv.kick)}`;
+        `Lives (${lv.enabled ? `Twitch ${twSum} · Kick ${kkSum}` : 'desligadas'}): ${lv.minutesWatched || 0}m · ${lv.chestsClaimed || 0} baús · ${lv.rewardsRedeemed || 0} resgates | Twitch ${lv.hasTwitchToken ? 'conectada' : 'sem login'}: ${fmtChan(lv.twitch)} | Kick ${lv.hasKickToken ? 'conectada' : 'sem login'}: ${fmtChan(lv.kick)}`;
       const ab = lv.activeBonuses || {};
       document.getElementById('livesBonusLine').textContent =
-        `Ativos TW: XP ${fmtBonusMins(ab.twitch?.xp)} · Cap ${fmtBonusMins(ab.twitch?.captura)} · Shiny ${fmtBonusMins(ab.twitch?.shiny)} | KK: XP ${fmtBonusMins(ab.kick?.xp)} · Cap ${fmtBonusMins(ab.kick?.captura)} · Shiny ${fmtBonusMins(ab.kick?.shiny)}`;
-      const fmtSmart = (lb, st) => !st ? '' : (st.allReached ? `${lb}: todos >= ${fmtBonusMins(st.targetMin)} ✓` : `${lb}: prox. ${String(st.nextKind || '').toUpperCase()} (${fmtBonusMins(st.nextMin)}/${fmtBonusMins(st.targetMin)})`);
+        `Bônus ativos na Twitch: XP ${fmtBonusMins(ab.twitch?.xp)} · Captura ${fmtBonusMins(ab.twitch?.captura)} · Shiny ${fmtBonusMins(ab.twitch?.shiny)} | Kick: XP ${fmtBonusMins(ab.kick?.xp)} · Captura ${fmtBonusMins(ab.kick?.captura)} · Shiny ${fmtBonusMins(ab.kick?.shiny)}`;
+      const fmtSmart = (lb, st) => !st ? '' : (st.allReached ? `${lb}: todos com ${fmtBonusMins(st.targetMin)} ✓` : `${lb}: próximo ${String(st.nextKind || '').toUpperCase()} (${fmtBonusMins(st.nextMin)}/${fmtBonusMins(st.targetMin)})`);
       document.getElementById('livesSmartLine').textContent = lv.smartBalance
-        ? `Gestor (${lv.targetHours || 24}h): ${fmtSmart('TW', lv.smartStatus?.twitch)} | ${fmtSmart('KK', lv.smartStatus?.kick)}`
-        : 'Gestor inteligente: desligado';
+        ? `Meta de bônus (${lv.targetHours || 24}h): ${fmtSmart('Twitch', lv.smartStatus?.twitch)} | ${fmtSmart('Kick', lv.smartStatus?.kick)}`
+        : 'Meta de bônus desligada';
 
       const chanListEl = document.getElementById('liveChanList');
       const channels = Array.isArray(lv.channels) ? lv.channels : [];
