@@ -1341,7 +1341,7 @@ test('createHeadlessController e startGuiServer: expoe dashboard, /api/status e 
             assert.equal(htmlRes.status, 200);
             const html = await htmlRes.text();
             assert.match(html, /Nexo PokeBot/);
-            assert.match(html, /Auto-Lives/);
+            assert.match(html, /Assistir lives/);
 
             const statusRes = await fetch(`${srv.url}/api/status`);
             assert.equal(statusRes.status, 200);
