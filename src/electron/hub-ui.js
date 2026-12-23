@@ -3782,7 +3782,9 @@
                     spark.innerHTML = historySpark(list, key, tone);
                 }
             }
-            const buffs = hiddenSections.includes('buffs') ? '' : flatBuffsHtml(acc, { mini: true });
+            const buffRows = hiddenSections.includes('buffs') ? '' : flatBuffsHtml(acc, { mini: true });
+            const anyBuff = BUFF_KINDS.some(([k]) => Number(s.lives?.activeBonuses?.twitch?.[k] || 0) > 0 || Number(s.lives?.activeBonuses?.kick?.[k] || 0) > 0);
+            const buffs = buffRows && `<span class="pcard-buffs-lbl">${anyBuff ? 'Buffs das lives' : 'Sem buff das lives'}</span>${anyBuff ? buffRows : ''}`;
             const bbox = card.querySelector('.pcard-buffs');
             if (bbox) {
                 if (bbox.hidden === Boolean(buffs)) bbox.hidden = !buffs;

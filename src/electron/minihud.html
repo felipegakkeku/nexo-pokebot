@@ -30,6 +30,9 @@
       outline-offset: 2px;
       border-radius: var(--r-sm, 4px);
     }
+    @media (max-width: 310px) {
+      .mh-focus-btn { grid-template-columns: 14px minmax(0, 1fr); }
+    }
     body.mh-compact .mh-focus-btn {
       grid-column: 1 / 3;
       grid-template-columns: 14px minmax(0, 1fr);

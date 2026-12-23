@@ -110,7 +110,7 @@
 .sl-actions-trigger:focus-visible,
 .volume-popover :focus-visible,
 #btnOrganizeCards:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
-body:not(.organizing-cards):not(.is-popout) .card-tools > :not(.card-dense, [data-card-act="collapse"]) { display: none; }
+body:not(.organizing-cards) .card-tools > :not(.card-dense, [data-card-act="collapse"]) { display: none; }
 .automation-settings-body .settings-mounted .card-tools { display: none; }
 #btnOrganizeCards[aria-pressed="true"] {
   color: var(--accent-text);

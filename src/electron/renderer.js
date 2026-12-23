@@ -8,7 +8,7 @@ const GAME_URL = new URL(`/app${new URL(GAME_REFERRAL_URL).search}`, GAME_REFERR
 const ACCOUNTS = [1, 2, 3, 4];
 const STATUS_LABELS = {
     connected: 'Farmando',
-    bridge: 'Embutido',
+    bridge: 'Jogo aberto',
     connecting: 'Conectando',
     standby: 'Em espera',
     paused: 'Pausado',
@@ -1667,7 +1667,7 @@ const PANEL_CARD_HTML = `
     <button type="button" class="btn sm" data-pc-act="run"></button>
     <button type="button" class="btn sm" data-pc-act="panel" title="Painel completo" aria-label="Painel completo">Painel</button>
     <button type="button" class="btn sm teal" data-pc-act="game">Abrir jogo</button>
-    <button type="button" class="btn sm pcard-settings" data-open-settings="automation" title="Configurar conta" aria-label="Configurar conta">${window.nexoIcons?.icon?.('sliders') || '<span aria-hidden="true">⚙</span>'}</button>
+    <button type="button" class="btn sm pcard-settings" data-open-settings="automation" title="Configurar conta" aria-label="Configurar conta">${window.nexoIcons?.icon?.('sliders') || '<span aria-hidden="true">⚙</span>'}<span class="pcard-settings-lbl">Configurar</span></button>
   </div>
   </div>`;
 
@@ -1702,7 +1702,9 @@ function renderPanelsGrid() {
         setText(card.querySelector('.pcard-badge'), `Nv ${t.level || 0} · ${fmtNum(t.gold)} gold`);
         const warnEl = card.querySelector('.pcard-warn');
         warnEl.hidden = warns.length === 0;
-        setText(warnEl, warns.length ? `⚠ ${warns.map((w) => w.title).join(' | ')}` : '');
+        setText(warnEl, warns.length ? `⚠ ${warns.map((w) => w.title).join(' · ')}` : '');
+        const warnTip = warns.map((w) => [w.title, w.detail].filter(Boolean).join('\n')).join('\n\n');
+        if (warnEl.title !== warnTip) warnEl.title = warnTip;
 
         const pk = s.activePokemon;
         const spriteBox = card.querySelector('.pcard-sprite');
@@ -3036,9 +3038,11 @@ function renderModeWarningsBanner(data) {
     for (const w of list) {
         const card = document.createElement('div');
         setClass(card, `mode-warn-item ${w.severity === 'danger' ? 'danger' : 'warn'}`);
-        const head = document.createElement('div');
-        setClass(head, 'mode-warn-head');
-        const title = document.createElement('div');
+        // Título sempre à vista; a explicação abre no clique para não empurrar os números do painel
+        const head = document.createElement('details');
+        setClass(head, 'mode-warn-more');
+        head.open = w.severity === 'danger';
+        const title = document.createElement('summary');
         setClass(title, 'mode-warn-title');
         setText(title, w.title);
         const closeBtn = document.createElement('button');
@@ -3052,11 +3056,11 @@ function renderModeWarningsBanner(data) {
             lastModeWarnSig = '';
             renderModeWarningsBanner(snapshots[activeAccount]);
         });
-        head.append(title, closeBtn);
         const detail = document.createElement('div');
         setClass(detail, 'mode-warn-detail');
         setText(detail, w.detail);
-        card.append(head, detail);
+        head.append(title, detail);
+        card.append(head, closeBtn);
         if (w.fixAction === 'recover-sessions') {
             const actRow = document.createElement('div');
             setClass(actRow, 'mode-warn-actions');
@@ -3629,12 +3633,12 @@ function renderActiveAccountPanel() {
 
     const btnEmb = $('btnToggleEmbedded');
     const switchToEco = isEmbedded && viewMode !== 'panel-only';
-    setText(btnEmb, switchToEco ? 'Segundo plano' : 'Abrir jogo');
-    btnEmb.title = switchToEco ? 'Fecha o jogo embutido e segue farmando em segundo plano' : 'Mostra o jogo desta conta aqui dentro';
+    setText(btnEmb, switchToEco ? 'Modo Eco' : 'Abrir jogo');
+    btnEmb.title = switchToEco ? 'Fecha o jogo desta conta e continua farmando, usando menos memória' : 'Mostra o jogo desta conta aqui dentro';
     const runningNow = RUNNING_STATUSES.includes(status);
     const btnStart = $('btnStartHeadless');
     btnStart.style.display = runningNow || isEmbedded ? 'none' : '';
-    setText(btnStart, status === 'paused' ? 'Retomar em segundo plano' : 'Iniciar em segundo plano');
+    setText(btnStart, status === 'paused' ? 'Retomar farm' : 'Iniciar farm');
     $('btnPause').style.display = runningNow || isEmbedded ? '' : 'none';
 
     renderModeWarningsBanner(data);
@@ -6594,10 +6598,10 @@ function renderTopIntelBar(data) {
             const cPct = Math.round(Number(cObj?.pct ?? cap.colecaoPct ?? (cCount / Math.max(1, cMax)) * 100) || 0);
             const warn = Boolean(cap.anyWarn || dObj?.warn || cObj?.warn || dPct >= 90 || cPct >= 90);
             const danger = Boolean(cap.anyDanger || dObj?.danger || cObj?.danger || dPct >= 95 || cPct >= 95);
-            setText(capEl, `Depot ${fmtNum(dCount)}${dMax == null ? '' : `/${fmtNum(dMax)}`} · Col ${fmtNum(cCount)}/${fmtNum(cMax)}`);
+            setText(capEl, `Depot ${fmtNum(dCount)}${dMax == null ? '' : `/${fmtNum(dMax)}`} · Coleção ${fmtNum(cCount)}/${fmtNum(cMax)}`);
             capEl.classList.toggle('is-warn', warn && !danger);
             capEl.classList.toggle('is-danger', danger);
-            capEl.title = dMax == null ? `Depot ilimitado · Coleção ${cPct}%` : `Capacidade: Depot ${dPct}% · Coleção ${cPct}%`;
+            capEl.title = dMax == null ? `O Depot não tem limite. Coleção ocupada: ${cPct}%` : `Espaço ocupado: Depot ${dPct}% · Coleção ${cPct}%`;
         }
     }
 
@@ -6689,9 +6693,9 @@ function renderActivePokemonIntel(data) {
                     const potVal = Number(asm.potencia);
                     const multNum = Number(asm.potenciaMult);
                     const potBonusPct = Number.isFinite(multNum) && multNum > 1 ? Math.round((multNum - 1) * 100) : 0;
-                    const potTxt = Number.isFinite(potVal) && potVal > 0 ? `P${potVal}${potBonusPct > 0 ? ` (+${potBonusPct}%)` : ''}` : '';
+                    const potTxt = Number.isFinite(potVal) && potVal > 0 ? `Potência ${potVal}${potBonusPct > 0 ? ` (+${potBonusPct}%)` : ''}` : '';
                     const cdrTxt = asm.speedCdrPct != null && Number.isFinite(Number(asm.speedCdrPct))
-                        ? `CDR ${asm.speedCdrPct}%/${asm.maxSpeedCdrPct || 7}%`
+                        ? `Recarga -${String(asm.speedCdrPct).replace('.', ',')}% (máx. ${String(asm.maxSpeedCdrPct || 7).replace('.', ',')}%)`
                         : '';
                     let refTotal = 0;
                     let hasRefInfo = false;
@@ -6711,8 +6715,8 @@ function renderActivePokemonIntel(data) {
                     const refTxt = hasRefInfo && refTotal > 0 ? `Refino +${refTotal}` : '';
                     const tmTxt = [asm.tmElemental ? 'Z-Move' : '', asm.tmFisico ? 'Físico' : ''].filter(Boolean).join(' · ');
                     const html = [
-                        potTxt ? `<span class="stat-badge pot" title="Potência do Pokémon ativo">${escapeHtml(potTxt)}</span>` : '',
-                        cdrTxt ? `<span class="stat-badge cdr" title="Base Speed ${asm.baseSpeed ?? '?'} + IV ${asm.ivSpeed ?? '?'} (joelho 120)">${escapeHtml(cdrTxt)}</span>` : '',
+                        potTxt ? `<span class="stat-badge pot" title="Potência do Pokémon ativo, de 1 a 5">${escapeHtml(potTxt)}</span>` : '',
+                        cdrTxt ? `<span class="stat-badge cdr" title="Quanto a Speed encurta a espera entre os golpes. Speed base ${asm.baseSpeed ?? '?'} + IV ${asm.ivSpeed ?? '?'}">${escapeHtml(cdrTxt)}</span>` : '',
                         refTxt ? `<span class="stat-badge">${escapeHtml(refTxt)}</span>` : '',
                         tmTxt ? `<span class="stat-badge tm" title="TMs equipados">${escapeHtml(tmTxt)}</span>` : '',
                     ].filter(Boolean).join('');
@@ -8762,7 +8766,6 @@ function wireEvents() {
     $('cGuideSource').addEventListener('change', () => setConfigDirty(true));
     $('btnRefreshTopCatch')?.addEventListener('click', () => sendAction('refresh-topcatch'));
 
-    $('btnResetStats').addEventListener('click', () => void confirmAndResetAccountSession(activeAccount));
     $('btnResetSessionQuick')?.addEventListener('click', () => void confirmAndResetAccountSession(activeAccount));
     $('btnGridResetAll')?.addEventListener('click', () => {
         $('gridActionsMenu')?.hidePopover?.();

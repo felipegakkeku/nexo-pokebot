@@ -731,8 +731,8 @@ export function computeModeWarnings({
         warnings.push({
             code: 'server-economy-no-shiny',
             severity: 'warn',
-            title: 'Economia do servidor ativa: captura pelo fallback de batalha',
-            detail: 'O servidor corta o feed de campo neste modo. O bot tenta capturar pelo fallback de batalha e pode perder caídos se o servidor omitir o slot; cada caído perdido é uma chance de shiny a menos. No Modo Eco padrão (desmarcado), o bot já roda com 0% GPU e mantém 100% da captura.',
+            title: 'Economia do servidor ativa: captura limitada',
+            detail: 'Neste modo o servidor não informa os Pokémon caídos no mapa. O bot se guia pelas batalhas e pode perder algumas capturas, inclusive shinies. O Modo Eco comum economiza sem essa perda.',
             fixLabel: 'Restaurar captura completa',
             fixConfig: { economyMode: 'auto', caidosEnabled: true },
         });
@@ -740,9 +740,9 @@ export function computeModeWarnings({
         warnings.push({
             code: 'campo-feed-missing',
             severity: 'warn',
-            title: 'Feed de campo indisponível: captura limitada',
-            detail: 'O servidor não está enviando o feed de campo nesta hunt. O bot continua tentando lançar Pokébolas pelo fallback de batalha, mas pode perder caídos.',
-            fixLabel: 'Restaurar feed de campo',
+            title: 'Captura limitada nesta hunt',
+            detail: 'O servidor não está informando os Pokémon caídos no mapa. O bot continua lançando Pokébolas com base nas batalhas, mas pode perder algumas capturas.',
+            fixLabel: 'Tentar corrigir',
             fixConfig: { economyMode: 'auto', economyPingOnly: false, caidosEnabled: true },
         });
     }
@@ -832,7 +832,7 @@ export function computeModeWarnings({
             code: 'revive-low-hp',
             severity: 'warn',
             title: 'Revive cura só 10% do HP sem poção forte',
-            detail: 'Em nível alto, usar Revive (205) com Small Potion ou sem poção configurada pode gerar loop de morte. Configure Hyper/Ultimate Potion ou ative a otimização de poções.',
+            detail: 'Em nível alto, o Pokémon revive com pouca vida e pode morrer de novo em seguida. Configure Hyper Potion ou Ultimate Potion, ou deixe o bot escolher a poção.',
             fixLabel: 'Ativar otimização de poções',
             fixConfig: { potionOptimize: true },
         });

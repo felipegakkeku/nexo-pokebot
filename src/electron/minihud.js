@@ -78,8 +78,8 @@
     }
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const STATE = {
-        connected: ['ok', 'Farmando'], bridge: ['ok', 'Embutido'], connecting: ['info', 'Conectando'],
-        standby: ['idle', 'Standby'], paused: ['warn', 'Pausado'], error: ['err', 'Erro'], disconnected: ['idle', 'Offline'],
+        connected: ['ok', 'Farmando'], bridge: ['ok', 'Jogo aberto'], connecting: ['info', 'Conectando'],
+        standby: ['idle', 'Em espera'], paused: ['warn', 'Pausado'], error: ['err', 'Erro'], disconnected: ['idle', 'Offline'],
     };
 
     function applyCompactMode(compact) {
@@ -181,9 +181,14 @@
                 target?.focus({ preventScroll: true });
             }
         }
-        $('mhTotal').textContent = activeCount > 0
-            ? `${activeCount}c · ${fmt(totalXp)} XP/h · ${fmtSigned(totalGold)} ouro/h${totalShinies > 0 ? ` · ★${totalShinies}` : ''}`
+        const total = $('mhTotal');
+        const totalText = activeCount > 0
+            ? `${fmt(totalXp)} XP/h · ${fmtSigned(totalGold)} ouro/h${totalShinies > 0 ? ` · ★${totalShinies}` : ''}`
             : '';
+        if (total.textContent !== totalText) {
+            total.textContent = totalText;
+            total.title = totalText && `Soma de ${activeCount === 1 ? '1 conta' : `${activeCount} contas`}: ${totalText}`;
+        }
     }
 
     $('mhList').addEventListener('error', (ev) => {
