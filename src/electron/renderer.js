@@ -1943,13 +1943,13 @@ async function firstLoginInBrowser(acc) {
     const choice = new Promise((resolve) => dialog.addEventListener('close', () => resolve(dialog.returnValue), { once: true }));
     dialog.showModal();
     const selected = await choice;
-    if (selected !== 'open' && selected !== 'referral') return null;
+    if (selected !== 'open') return null;
     const config = await sendAction('set-config', { config: { browserProfile: select.value } }, acc);
     if (!config?.ok) return config;
     return sendAction('login-pokeidle', {
         interactive: true,
         forceBrowser: true,
-        ...(selected === 'referral' ? { useReferral: true } : {}),
+        useReferral: true,
     }, acc);
 }
 

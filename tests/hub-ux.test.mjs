@@ -894,14 +894,14 @@ test('ações da Grade conectam, reconectam, retomam e abrem o jogo da conta ind
     assert.equal(element('#wv-body-4 webview').getAttribute('partition'), 'persist:conta4');
     assert.deepEqual(calls, [
         { action: 'set-config', account: 1, payload: { config: { browserProfile: 'edge:Profile 3' } } },
-        { action: 'login-pokeidle', account: 1, payload: { interactive: true, forceBrowser: true } },
+        { action: 'login-pokeidle', account: 1, payload: { interactive: true, forceBrowser: true, useReferral: true } },
         { action: 'login-pokeidle', account: 2, payload: { interactive: true } },
         { action: 'start', account: 3, payload: {} },
         { action: 'attach-webview', account: 4 },
     ]);
 });
 
-test('indicação do PokeIdle é opcional no primeiro login e abre no perfil da conta vinculada', async (t) => {
+test('primeiro login tem um só botão, sempre com a indicação, e abre no perfil da conta vinculada', async (t) => {
     const fixture = savedAccounts();
     delete fixture[1].session;
     const { window, element, click, change, calls, waitFor } = await mountHub(t, fixture);
@@ -914,7 +914,8 @@ test('indicação do PokeIdle é opcional no primeiro login e abre no perfil da 
     assert.equal(element('#pokeReferral').hidden, true);
     await click('#btnLoginPokeIdle');
     await waitFor(() => element('#firstLoginDialog').open, 'primeiro login disponível');
-    await click('#firstLoginDialog button.primary[value="referral"]');
+    assert.equal(window.document.querySelectorAll('#firstLoginDialog button').length, 2, 'só Cancelar e Entrar');
+    await click('#firstLoginDialog button.primary[value="open"]');
     await waitFor(() => calls.some((call) => call.payload?.useReferral), 'cadastro com indicação solicitado');
     assert.deepEqual(calls.find((call) => call.action === 'login-pokeidle'), {
         action: 'login-pokeidle', account: 1, payload: { interactive: true, forceBrowser: true, useReferral: true },

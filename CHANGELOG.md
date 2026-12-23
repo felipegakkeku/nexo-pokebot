@@ -4,6 +4,8 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+- Primeiro login mais simples, com um único botão "Entrar".
+
 ## 1.0.56
 
 Atenção: a renovação automática de anúncios (desligada por padrão) agora para quando as diárias somadas passariam de 25% do preço. Se você já usa, confira o limite em Automação.

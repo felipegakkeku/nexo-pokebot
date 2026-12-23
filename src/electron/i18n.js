@@ -2216,8 +2216,6 @@
         'Mostra aqui o andamento da caça automática do PokeNex e avisa quando algo acontece. Só leitura: nada muda na sua Jornada.': 'Shows the progress of the PokeNex auto hunt here and tells you when something happens. Read only: nothing changes in your Journey.',
         'Perfil do navegador (escolha o que já entrou nesta conta, se houver)': 'Browser profile (pick the one already signed in to this account, if any)',
         'O navegador vai abrir o PokeIdle. Entre com a sua conta e volte ao Hub: ela conecta sozinha.': 'The browser will open PokeIdle. Sign in to your account and come back to the Hub: it connects by itself.',
-        'A indicação é o link de apoio do Nexo. Uma conta sem indicação também recebe esse código ao conectar.': 'The referral is the Nexo support link. An account without a referral also gets this code when it connects.',
-        'Entrar com indicação': 'Sign in with referral',
         'O tema muda na hora. Há mais opções em Configurações, Aparência.': 'The theme changes right away. More options in Settings, Appearance.',
         'Comece pela Conta 1. Depois você pode ligar até 4 contas ao mesmo tempo.': 'Start with Account 1. Later you can run up to 4 accounts at once.',
         'Outras formas de conectar': 'Other ways to connect',
