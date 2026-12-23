@@ -4682,7 +4682,7 @@ function renderBuffManager(lv) {
 }
 
 function requestLivesRefresh() {
-    if (document.hidden || $('tab-lives')?.classList.contains('hidden')) return;
+    if (document.hidden || !hubOnScreen || $('tab-lives')?.classList.contains('hidden')) return;
     void window.pokeHub.action(activeAccount, 'refresh-lives', {}).catch?.(() => {});
 }
 

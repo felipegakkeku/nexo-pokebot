@@ -9,7 +9,7 @@ const html = readFileSync(new URL('renderer.html', base), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)]
     .map(([, name]) => readFileSync(new URL(name, base), 'utf8'));
 const source = scripts.join('\n').replace(/^init\(\);$/m, 'window.rendererReady = init();')
-    + '\nwindow.__hubTest = { pollSnapshots, snapshotsHave, hydrateSnapshots, checkStuckWebview, processActivityToasts };';
+    + '\nwindow.__hubTest = { pollSnapshots, snapshotsHave, hydrateSnapshots, checkStuckWebview, processActivityToasts, requestLivesRefresh };';
 
 function savedAccounts() {
     return Object.fromEntries([1, 2, 3, 4].map((account) => [
@@ -44,10 +44,12 @@ async function mountHub(t, initialSnapshots = savedAccounts()) {
     const actionReplies = new Map();
     const soundWrites = [];
     let onBellEvent;
+    let onHubVisibility;
     let sound = { enabled: true, events: {} };
     window.pokeHub = new Proxy({
         getWebviewPreload: async () => '',
         onBellEvent: (handler) => { onBellEvent = handler; },
+        onHubVisibility: (handler) => { onHubVisibility = handler; },
         getAllSnapshots: async () => structuredClone(snapshots),
         attachWebview: async (account) => {
             calls.push({ action: 'attach-webview', account });
@@ -124,7 +126,7 @@ async function mountHub(t, initialSnapshots = savedAccounts()) {
         await waitFor(() => window.document.querySelector('dialog[aria-labelledby="nxConfirmTitle"][open]'), 'confirmação aberta');
         await click(`dialog.nx-confirm [data-nx-confirm="${choice}"]`);
     };
-    return { window, element, click, change, waitFor, confirmDialog, calls, snapshots, actionReplies, soundWrites, emitBell: (data) => onBellEvent(data) };
+    return { window, element, click, change, waitFor, confirmDialog, calls, snapshots, actionReplies, soundWrites, emitBell: (data) => onBellEvent(data), setHubOnScreen: (onScreen) => onHubVisibility(onScreen) };
 }
 
 test('perfil Primeiros passos mostra a prévia, aplica na conta em edição e permite desfazer', async (t) => {
@@ -2125,4 +2127,18 @@ test('botões rápidos mostram o motivo quando a ação é recusada, sem repetir
     actionReplies.set('roll-prey:1', () => ({ ok: false, snapshots: structuredClone(snapshots) }));
     await click('#btnPreyNow');
     await waitFor(() => toasts().some((text) => /Não foi possível executar agora/.test(text)), 'recusa sem motivo também avisa');
+});
+
+test('aba Lives aberta não consulta a rede com o Hub fora da tela', async (t) => {
+    const { window, click, calls, setHubOnScreen } = await mountHub(t);
+    await click('[data-subtab="lives"]');
+    const refreshes = () => calls.filter(({ action }) => action === 'refresh-lives').length;
+    await setTimeout(30);
+    const before = refreshes();
+    setHubOnScreen(false);
+    window.__hubTest.requestLivesRefresh();
+    assert.equal(refreshes(), before);
+    setHubOnScreen(true);
+    window.__hubTest.requestLivesRefresh();
+    assert.equal(refreshes(), before + 1);
 });
