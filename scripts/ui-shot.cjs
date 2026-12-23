@@ -112,7 +112,7 @@ app.whenReady().then(async () => {
         if (name === 'action') return { ok: true, snapshots: snaps() };
         if (name === 'getSoundConfig' || name === 'setSoundConfig') return sound;
         if (name === 'getWebviewPreload') return '';
-        if (name === 'getUpdateState') return { status: 'up-to-date', currentVersion: '1.0.55', latestVersion: '1.0.55', hasUpdate: false };
+        if (name === 'getUpdateState') return { status: 'up-to-date', currentVersion: '1.0.56', latestVersion: '1.0.56', hasUpdate: false };
         if (name === 'getAutoStart') return { supported: true, enabled: false, startMinimized: false };
         if (name === 'getAwake') return false;
         if (name === 'getPerformancePrefs') return { gameFps: 60, ecoOnTray: true, closeAction: 'ask' };

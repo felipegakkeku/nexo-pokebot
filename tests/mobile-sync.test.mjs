@@ -631,12 +631,12 @@ test('endpoints LAN /celular, /s/:code e /api/setup/bundle.tar.gz validam codigo
         const noCodePage = await fetch(`${base}/celular`);
         assert.equal(noCodePage.status, 200);
         const noCodeHtml = await noCodePage.text();
-        assert.ok(noCodeHtml.includes('Codigo expirado ou ausente'));
+        assert.ok(noCodeHtml.includes('O código venceu'));
         assert.equal(noCodeHtml.includes(`/s/${pairing.setupCode}`), false);
 
         const wrongCodePage = await fetch(`${base}/celular?code=errado123`);
         assert.equal(wrongCodePage.status, 200);
-        assert.ok((await wrongCodePage.text()).includes('Codigo expirado ou ausente'));
+        assert.ok((await wrongCodePage.text()).includes('O código venceu'));
 
         const unauthBundle = await fetch(`${base}/api/setup/bundle.tar.gz`);
         assert.equal(unauthBundle.status, 401);

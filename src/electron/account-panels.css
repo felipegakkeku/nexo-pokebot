@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-only
+   Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot */
 /* Account panels retain a comfortable reading width inside wide docks. */
 #settingsConnections > :is(.field, .conn-row, .connection-advanced) {
   max-inline-size: 52rem;

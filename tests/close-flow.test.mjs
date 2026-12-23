@@ -201,7 +201,7 @@ test('main.mjs: sem bandeja minimiza, e janela minimizada não vira dona da perg
 
 test('main.mjs: bandeja passa pelo fluxo, oferece desfazer e a saída fecha a pergunta', () => {
     assert.match(slice("label: 'Sair do Nexo PokeBot'", ']);'), /closeFlow\.request\('tray'\)/);
-    assert.match(slice("label: 'Ao fechar com conta farmando'", "label: 'Modo Eco (fechar"), /setCloseAction\(action\)/);
+    assert.match(slice("label: 'Ao fechar com conta farmando'", "label: 'Passar todas para o Modo Eco'"), /setCloseAction\(action\)/);
     assert.match(slice('const updSig =', 'const sig ='), /closeAction/);
     assert.match(slice("app.on('before-quit'", 'stopAutoChestWatcher();'), /closeFlow\.cancel\(\)/);
     assert.match(slice('function canReleaseHub()', 'function scheduleEcoHubRelease()'), /closeFlow\.isAsking\(\)/);

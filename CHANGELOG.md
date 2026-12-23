@@ -4,7 +4,32 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
-- Bandeja: nova opção "Entrar no Modo Eco após 1 min na bandeja" (desligada por padrão). Fecha os jogos, mantém as contas farmando em segundo plano e reabre os mesmos jogos quando o Hub volta. Conta pausada continua pausada.
+## 1.0.56
+
+Atenção: a renovação automática de anúncios (desligada por padrão) agora para quando as diárias somadas passariam de 25% do preço. Se você já usa, confira o limite em Automação.
+
+- Fechar a janela com conta farmando agora pergunta: continuar na bandeja ou encerrar. Dá para lembrar a escolha e mudar depois em Configurações ou no menu da bandeja.
+- Novo alerta "Farm parado": avisa depois de 8 minutos sem abates (ajustável), com o motivo provável e o botão "Voltar à hunt".
+- Conta pausada por você continua pausada depois de atualizar ou reiniciar o app.
+- Buff de Shiny: a conta volta à hunt anterior mesmo se o app reiniciar, e respeita a troca de hunt feita por você.
+- Top Catch e Pokédex: as opções de bola originais voltam mesmo depois de reiniciar.
+- Sniper: compra sem resposta do jogo continua reservada depois de reiniciar e pausa só a regra dela, com o botão "Liberar".
+- Sniper: teto diário opcional de gold e gemas por conta, e confirmação ao ligar a compra automática sem quantidade máxima.
+- Sniper: corrigido o caso em que mexer numa regra apagava a contagem de uma compra e permitia comprar além do máximo. Lotes contam cada anúncio.
+- Mercado: a renovação de anúncios tem limite de custo (10, 25, 50 ou 100% do preço), para em 7 renovações nos anúncios em gemas e não repete o mesmo pedido sem parar.
+- "Resgatar tudo" respeita o mínimo de pontos e o boost ativo do Sacrifício.
+- Leilão: aviso quando uma queda de conexão desliga o lance automático.
+- "Falha de conexão" avisa uma vez por queda e também quando o jogo recusa a sessão.
+- Corrigido: fechar o Hub com live oculta aberta deixava o app sem janela; desligar o Windows perdia gravações do histórico; fechar o app descartava até 5 minutos da hunt em andamento.
+- Celular: "Pausar todas" também segura contas em espera ou reconectando.
+- Interface: nomes das contas e níveis dos Pokémon aparecem melhor em telas menores; a grade, o resumo e a barra sobre o jogo se ajustam à tela.
+- Interface: painel da conta mais compacto, Resumo das contas com números maiores e Mini-HUD legível na largura mínima.
+- Interface: posição do painel e do resumo reunida no menu "Layout", e menu "Exibir" sem rolagem.
+- Configurações: avisos reunidos em um só lugar, nova seção "Desempenho e início", busca que acha opções escondidas e explicação do efeito nas opções.
+- Guia inicial guarda as escolhas e pode ser retomado de onde parou.
+- Textos mais simples em avisos, diálogos, registro, painel do celular e painel web. "Modo Eco" e "Jogo aberto" têm o mesmo nome em todo o Hub.
+- Créditos, licença e link do código aparecem na janela de atualizações e no painel do celular.
+- Bandeja: nova opção "Entrar no Modo Eco após 1 min na bandeja" (desligada por padrão). Fecha os jogos, mantém as contas farmando e reabre os mesmos jogos quando o Hub volta. Conta pausada continua pausada.
 - Bandeja: um clique simples no ícone volta a abrir o Hub depois que o Modo Eco libera a janela; antes só o duplo clique funcionava.
 - Bandeja: "Iniciar todas logadas" pula quem já está farmando; antes derrubava e refazia a conexão (e o lance automático de leilão).
 - Sino: avisos que chegam com a janela liberada pelo Modo Eco ficam guardados (até 100) e aparecem quando o Hub volta. Antes se perdiam.

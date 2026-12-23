@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Junta os fragmentos de src/ (em ordem numérica) em um único userscript: dist/pokebot.user.js
 // Os fragmentos compartilham o mesmo escopo (uma IIFE aberta em 00-core.js e fechada em 90-init.js),
 // então a ordem dos arquivos importa. Sem dependências: só Node 18+.

@@ -4,7 +4,7 @@
 // @homepageURL  https://github.com/felipegakkeku/nexo-pokebot
 // @author       Felipe (gake)
 // @license      AGPL-3.0-only
-// @version      1.0.55
+// @version      1.0.56
 // @description  Automação desenvolvida especificamente para o PokeIdle (pokeidle.io): captura, restock, equipe, auto-evoluir, bosses, mapa/hunt, lives e HUD flutuante
 // @match        https://pokeidle.io/app*
 // @run-at       document-idle
@@ -22,6 +22,8 @@
 // @downloadURL  https://raw.githubusercontent.com/felipegakkeku/nexo-pokebot/main/dist/pokebot.user.js
 // ==/UserScript==
 
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 (() => {
     var PokeBotModules = (() => {
   var __defProp = Object.defineProperty;
@@ -4730,7 +4732,7 @@
         // instância antiga já encerrada
     }
 
-    const VERSION = '1.0.55'; // preenchido no build a partir do package.json
+    const VERSION = '1.0.56'; // preenchido no build a partir do package.json
     const HUD_ID = 'pokebot-hud';
     const STYLE_ID = 'pokebot-hud-style';
     // Mantém chaves v60 para preservar Pokédex importada, alertas e preferências
@@ -5174,12 +5176,16 @@
         },
     };
 
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
     // --- Funções puras: a fonte única é src/modules/pure.js (testada em tests/pure.test.mjs) ---
     const { normalizeText, cleanKey, parseNumber, parseSignedNumber, looksLikeSheet } = PokeBotModules.pure;
     // As de fila carregam o modo atual da CONFIG
     const parseQueueEntry = (rawText) => PokeBotModules.pure.parseQueueEntry(rawText, CONFIG.mode);
     const parseQueueText = (rawText) => PokeBotModules.pure.parseQueueText(rawText, CONFIG.mode);
 
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
     // --- Utilitários ---
     const isInsideHud = (el) => Boolean(el && el.closest && el.closest(`#${HUD_ID}`));
     const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -5428,6 +5434,8 @@
         return false;
     };
 
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
     // --- Leitor Nativo do #sessao-painel ---
     const readNativeSessionPanel = () => {
         const panel = document.getElementById('sessao-painel');
@@ -5545,6 +5553,8 @@
         return best;
     };
 
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
     // --- Leitores de Estado Travados no DOM Real (O(1)) ---
     const getTrainerHeaderInfo = () => ({
         level: parseNumber(document.getElementById('tr-level')?.textContent),
@@ -5708,6 +5718,8 @@
         return chosen;
     };
 
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
     // --- 13. HUD 3 Abas (Isolado com CSS contain + Dirty-Checking) ---
     const injectHudStyles = () => {
         document.getElementById(STYLE_ID)?.remove();
@@ -6493,6 +6505,8 @@
         state.hudCache = {};
     };
 
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
     // --- Controle Geral ---
     const setMode = (newMode, trocarAgora = false) => {
         const normalized = normalizeText(newMode);
@@ -6697,6 +6711,8 @@
         }
     }
 
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
     // --- Módulos (Fase 2) ---
     // Ponte entre o código legado (este escopo) e os módulos ES empacotados em PokeBotModules.
     // Cada módulo migrado sai de src/4x-*.js, vai para src/modules/ e ganha uma entrada aqui.
@@ -6819,6 +6835,8 @@
     const copyActiveSheet = (options) => runtime.call('hubSheet', 'copyActiveSheet', options);
     const copiarFichaHunt = (abrirSite) => runtime.call('hubSheet', 'copiarFichaHunt', abrirSite);
 
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
     // --- Inicialização ---
     state.lastOptimizedTrainerLevel = getTrainerHeaderInfo().level;
     state.session = createSession(getCurrentHunt(), getActivePokemon());

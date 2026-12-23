@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
     // --- Leitores de Estado Travados no DOM Real (O(1)) ---
     const getTrainerHeaderInfo = () => ({
         level: parseNumber(document.getElementById('tr-level')?.textContent),

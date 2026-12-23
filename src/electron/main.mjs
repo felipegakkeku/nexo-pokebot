@@ -1079,7 +1079,7 @@ function showMainWindow(focusAccount = null) {
 
 function statusShortLabel(snap) {
     if (!snap) return 'Offline';
-    if (snap.embeddedActive && snap.status === 'bridge') return 'Embutido';
+    if (snap.embeddedActive && snap.status === 'bridge') return 'Jogo aberto';
     if (snap.status === 'bridge') return 'Acoplado';
     if (snap.status === 'connected') return 'Farmando';
     if (snap.status === 'paused') return 'Pausado';
@@ -1181,7 +1181,7 @@ function refreshTrayMenu(snapsArg = null) {
         },
         {
             label: 'Ao fechar com conta farmando',
-            submenu: [['ask', 'Perguntar'], ['tray', 'Continuar na bandeja'], ['quit', 'Encerrar o farm']].map(([action, label]) => ({
+            submenu: [['ask', 'Perguntar'], ['tray', 'Continuar na bandeja'], ['quit', 'Encerrar o app']].map(([action, label]) => ({
                 label,
                 type: 'radio',
                 checked: closeAction === action,

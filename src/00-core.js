@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 (() => {
     /*__MODULES_BUNDLE__*/
     // Se o gerenciador de userscripts isolar o script (@grant), unsafeWindow é a janela real da página
