@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { prepareDataRoot } from './data-dir.mjs';
 import { writeFileAtomic } from './atomic-write.mjs';
+import { FEATURE_TIPS_TTL_MS, buildFeatureTips } from './feature-tips.mjs';
 import { SPEND_LEDGER_FILE, checkListingRenewal, createSpendLedger, purchaseAmount } from './spend-ledger.mjs';
 import { connectionFailureReason, prepareNodeNetwork } from './network-setup.mjs';
 import { CHROME_CACHE_ARGS, trimChromeProfileCaches } from './code-cache-trim.mjs';
@@ -5501,6 +5502,7 @@ export function createHeadlessController(options = {}) {
         sessionCapturedRollsSeq++;
         planCache.clear();
         derivedMemo.clear();
+        featureTipsCache = { at: 0, config: null, online: false, list: [] };
         advisorCache = { at: 0, key: '', value: null };
         sessionHighlights.collection = 0;
         sessionHighlights.topCatch = 0;
@@ -9775,6 +9777,7 @@ const STANDBY_4001_RESET_MS = 30 * 60_000;
 
     const DERIVED_MEMO_TTL_MS = 60_000;
     const derivedMemo = new Map();
+    let featureTipsCache = { at: 0, config: null, online: false, list: [] };
     const derivedPending = new Set();
     const derivedErrorSeen = new Set();
     const allowColdBackground = !process.env.NODE_TEST_CONTEXT && options.syncDerived !== true;
@@ -9838,6 +9841,32 @@ const STANDBY_4001_RESET_MS = 30 * 60_000;
                 .sort((a, b) => a.name.localeCompare(b.name));
         },
     );
+
+    // Dicas: refeitas a cada 60 s, quando a configuração muda ou quando a conta entra e sai do ar.
+    // Resultado igual devolve a MESMA lista, e o snapshot nem recalcula a assinatura dela.
+    const getFeatureTips = ({ now, state, online, hours, lives, outland }) => {
+        const hit = featureTipsCache;
+        if (hit.config === config && hit.online === online && now >= hit.at && now - hit.at < FEATURE_TIPS_TTL_MS) return hit.list;
+        const next = buildFeatureTips({
+            now: getSyncedNowMs(),
+            online,
+            config,
+            state,
+            stats,
+            hours,
+            listings: ownListings,
+            listingFees: spendLedger.fees,
+            listingsAt: ownListingsAt,
+            dailyFee: marketRulesOf(lastWelcome).diaria,
+            lives,
+            raid: eventStatus.raid || state?.raid || null,
+            tower: towerInfo,
+            outland,
+        });
+        const same = next.length === hit.list.length && next.every((tip, i) => tip.id === hit.list[i].id);
+        featureTipsCache = { at: now, config, online, list: same ? hit.list : next };
+        return featureTipsCache.list;
+    };
 
     const getSnapshot = ({ includeHunts = true, advisorLists = true, includeCatalogs = true, lite = false } = {}) => {
         const now = nowFn();
@@ -10882,6 +10911,10 @@ const STANDBY_4001_RESET_MS = 30 * 60_000;
             huntGuide: huntGuideOut,
             collection: collectionSnap,
             gameIntel,
+            featureTips: getFeatureTips({
+                now, state, online: isOnlineSnap, hours, lives: liveSnap,
+                outland: inOutland ? { current: rawOutlandTier, suggested: suggestedOutland?.tier ?? null } : null,
+            }),
             xpTrainer: {
                 ...xpTrainerPlan.summary,
                 enabled: Boolean(config.trainerEnabled),
