@@ -4509,12 +4509,16 @@ export function createHeadlessController(options = {}) {
             trainerCenterReturnTimer = null;
         }
     };
+    // Conta pausada ou caída: o tick não enviaria nada e ainda gastaria as esperas (reposição, Prey) antes da volta.
+    const runDelayedTick = () => {
+        if (!disposed && (status === 'connected' || status === 'bridge')) runTickForState(merger.getState());
+    };
     const scheduleTrainerCenterReturnTick = (delayMs = TEAM_MOVE_COOLDOWN_MS) => {
         if (disposed || trainerCenterReturnTimer) return;
         const ms = Math.max(300, Math.min(10_000, Math.ceil(Number(delayMs) || TEAM_MOVE_COOLDOWN_MS)));
         trainerCenterReturnTimer = setTimeout(() => {
             trainerCenterReturnTimer = null;
-            if (!disposed) runTickForState(merger.getState());
+            runDelayedTick();
         }, ms);
         trainerCenterReturnTimer.unref?.();
     };
@@ -6447,7 +6451,7 @@ export function createHeadlessController(options = {}) {
             clearCampoDrainTimer();
             campoDrainTimer = setTimeout(() => {
                 campoDrainTimer = null;
-                if (!disposed) runTickForState(merger.getState());
+                runDelayedTick();
             }, 1250);
             campoDrainTimer.unref?.();
         }
