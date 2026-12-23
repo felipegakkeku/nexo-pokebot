@@ -5933,6 +5933,8 @@ button.btn.claim-btn.claim-ready {
 .hero-lbl .ico { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--hc) 60%, transparent)); }
 .card[data-card="perf"] { container: card perfcard / inline-size; }
 .eff-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+/* Em duas colunas, o terceiro bloco ocupa a linha inteira em vez de deixar um buraco */
+@container perfcard (min-width: 308px) and (max-width: 465px) { .eff-chip:nth-child(3):last-child { grid-column: 1 / -1; } }
 @container perfcard (min-width: 560px) {
   .eff-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
@@ -6289,6 +6291,12 @@ button.btn.claim-btn.claim-ready {
 .eco-confirm li + li { margin-top: 6px; }
 .eco-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .card-head-row.has-tools { flex-wrap: wrap; }
+/* Coluna estreita: os ícones do cartão ficam ao lado do título e os extras descem juntos */
+@container card (max-width: 470px) {
+  .card-head-row.has-tools > h3 { flex: 1 1 52%; }
+  .card-head-row.has-tools > .card-tools { order: 1; }
+  .card-head-row.has-tools > :not(h3, .card-tools, .link-btn) { order: 2; }
+}
 .card-move { position: relative; align-self: center; }
 .card-move > summary { cursor: pointer; padding: 4px; color: var(--text-soft); font-size: var(--fs-sm); }
 .card-move-options {

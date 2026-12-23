@@ -3619,7 +3619,7 @@ function renderActiveAccountPanel() {
     const st = data.stats || {};
     const nick = t.nick && t.nick !== '-' ? t.nick : (data.session?.nick || `Conta ${activeAccount}`);
 
-    setText($('hdrNick'), `Conta ${activeAccount} · ${nick}`);
+    setText($('hdrNick'), nick === `Conta ${activeAccount}` ? nick : `Conta ${activeAccount} · ${nick}`);
     if ($('overviewSummary')) renderAccountSummary($('overviewSummary'), data);
     const pill = $('hdrStatus');
     setText(pill, STATUS_LABELS[status] || status.toUpperCase());
@@ -3628,8 +3628,9 @@ function renderActiveAccountPanel() {
     const errText = data.lastError && status !== 'connected' && status !== 'bridge'
         ? ` · ${data.lastError}`
         : '';
-    setText($('hdrTrainerLine'),
-        `Nv ${t.level || 0} · ${fmtNum(t.gold)} gold · ativo há ${fmtUptime(st.uptimeSec)}${errText}`);
+    setText($('hdrTrainerLine'), !data.session && !RUNNING_STATUSES.includes(status) && !Number(t.level)
+        ? `Conta ainda não conectada${errText}`
+        : `Nv ${t.level || 0} · ${fmtNum(t.gold)} gold · ativo há ${fmtUptime(st.uptimeSec)}${errText}`);
 
     const btnEmb = $('btnToggleEmbedded');
     const switchToEco = isEmbedded && viewMode !== 'panel-only';
@@ -3638,7 +3639,7 @@ function renderActiveAccountPanel() {
     const runningNow = RUNNING_STATUSES.includes(status);
     const btnStart = $('btnStartHeadless');
     btnStart.style.display = runningNow || isEmbedded ? 'none' : '';
-    setText(btnStart, status === 'paused' ? 'Retomar farm' : 'Iniciar farm');
+    setText(btnStart, accountConnectionAction(data)?.label || (status === 'paused' ? 'Retomar farm' : 'Iniciar farm'));
     $('btnPause').style.display = runningNow || isEmbedded ? '' : 'none';
 
     renderModeWarningsBanner(data);
@@ -6112,7 +6113,7 @@ function renderCollectionCard(data = snapshots[activeAccount]) {
         if (tc.loaded && Number(tc.unlockedTotal || 0) > 0) {
             setText(countSubEl, `${fmtNum(tc.unlockedCaptured)}/${fmtNum(tc.unlockedTotal)} liberadas (${tc.pct || 0}%) · ${fmtNum(tc.unlockedPendingHunts)} hunts`);
         } else if (isOnline) {
-            setText(countSubEl, 'clique em ↻ para carregar lista semanal');
+            setText(countSubEl, 'clique em ↻ para ver');
         } else {
             setText(countSubEl, 'conecte para sincronizar');
         }
@@ -6143,7 +6144,7 @@ function renderCollectionCard(data = snapshots[activeAccount]) {
             setText(rankSubEl, `1º: ${fmtNum(rk.top1Count)} · Top 100: ${fmtNum(rk.top100Cutoff ?? 0)}`);
         } else {
             setText(rankEl, '-');
-            setText(rankSubEl, isOnline ? 'clique em ↻ para buscar ranking' : 'sem ranking');
+            setText(rankSubEl, isOnline ? 'clique em ↻ para ver' : 'sem ranking');
         }
     }
 

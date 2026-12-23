@@ -163,7 +163,7 @@
                 ${actBtn}
             </li>`);
         }
-        const html = rows.join('') || '<li class="mh-empty">Nenhuma conta ativa</li>';
+        const html = rows.join('') || '<li class="mh-empty">Nenhuma conta conectada. Abra o Hub para conectar.</li>';
         const list = $('mhList');
         if (!list) return;
         if (list.dataset.sig !== html) {

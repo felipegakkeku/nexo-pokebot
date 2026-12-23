@@ -6740,7 +6740,7 @@ export function createHeadlessController(options = {}) {
                     lastCampoHealAt = ts;
                     if (sendFrame({ t: 'cliente.economia', ativo: false })) {
                         economyActive = false;
-                        pushLog('warn', 'Feed de campo ausente em combate: reativando o feed leve para não perder caídos.');
+                        pushLog('warn', 'Captura sem dados do mapa em combate: religando para não perder Pokémon caídos.');
                     }
                 }
                 if (battleKillsWithoutCampo >= 3) {
