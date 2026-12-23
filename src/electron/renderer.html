@@ -2657,6 +2657,7 @@
               <p class="hint-text">Use os canais de Aviso da conta em Notificações.</p>
               <fieldset>
                 <legend>Quando alertar</legend>
+                <label class="toggle-item"><input name="idle" type="checkbox" checked /> Farm parado</label>
                 <label class="toggle-item"><input name="loss" type="checkbox" /> Prejuízo no farm</label>
                 <label class="toggle-item"><input name="lowStock" type="checkbox" /> Estoque baixo</label>
                 <label class="toggle-item"><input name="emptyStock" type="checkbox" /> Estoque zerado</label>
@@ -2665,6 +2666,7 @@
                 <label class="toggle-item"><input name="tokenExpiry" type="checkbox" /> Sessão perto de vencer</label>
               </fieldset>
               <div class="farm-alert-limits">
+                <label>Farm parado após (min) <input name="idleMinutes" type="number" min="3" max="120" value="8" required /></label>
                 <label>Janela de prejuízo (min) <input name="windowMinutes" type="number" min="2" max="60" value="10" required /></label>
                 <label>Limiar de prejuízo (gold/h) <input name="lossPerHour" type="number" min="1" max="1000000000" value="5000" required /></label>
                 <label>Estoque baixo (bolas de reposição) <input name="lowQty" type="number" min="1" max="10000" value="10" required /></label>

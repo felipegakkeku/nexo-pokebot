@@ -7,6 +7,15 @@ const COOLDOWN_MS = 60_000;
 const BALLS = { 1: 'Poke Ball', 2: 'Great Ball', 3: 'Super Ball', 4: 'Ultra Ball' };
 const TOKEN_WARN_MS = 2 * 3_600_000;
 const FLAGS = ['loss', 'lowStock', 'emptyStock', 'connection', 'blocked', 'tokenExpiry'];
+const IDLE_STEP_MAX_MS = 30_000;
+const IDLE_STALE_MS = 120_000;
+const IDLE_ARENA_MS = 120_000;
+const IDLE_TEXT = {
+    center: 'Parada no Centro',
+    noHunt: 'Conectada, mas fora de hunt',
+    fainted: 'Sem Pokémon vivo na equipe',
+    noKills: 'Na hunt, mas sem abates',
+};
 
 export function normalizeFarmAlerts(value = {}) {
     value ??= {};
@@ -17,10 +26,51 @@ export function normalizeFarmAlerts(value = {}) {
     };
     return {
         ...Object.fromEntries(FLAGS.map((key) => [key, value[key] === true])),
+        // Ligado por padrão: config salva antes deste alerta não tem o campo.
+        idle: value.idle !== false,
+        idleMinutes: limit('idleMinutes', 8, 3, 120),
         windowMinutes: limit('windowMinutes', 10, 2, 60),
         lossPerHour: limit('lossPerHour', 5_000, 1, 1_000_000_000),
         lowQty: limit('lowQty', 10, 1, 10_000),
     };
+}
+
+/**
+ * Motivo provável de a conta conectada estar sem abates, ou null quando a parada é esperada
+ * (atividade própria, ida ao Centro escolhida pela pessoa) e o tempo não deve contar.
+ */
+export function farmIdleReason({ state, team = [], inActivity = false, centerChosen = false, arenaAt = 0, now = Date.now() } = {}) {
+    if (!state || inActivity || now - Number(arenaAt || 0) < IDLE_ARENA_MS) return null;
+    if (state.noCentro === true) return centerChosen ? null : 'center';
+    if (!state.huntSlug) return 'noHunt';
+    // HP ausente não conta como desmaiado: o jogo manda a equipe em partes.
+    if (team.length && team.every((pk) => pk?.hp != null && Number(pk.hp) <= 0)) return 'fainted';
+    return 'noKills';
+}
+
+// Conta só o tempo em que a conta deveria estar farmando. Reconexão e atividades congelam a
+// contagem; parar a conta ou um abate novo começam outro episódio.
+function trackIdle(idle, snap, pref, now) {
+    const step = Math.min(IDLE_STEP_MAX_MS, Math.max(0, now - (idle.at ?? now)));
+    idle.at = now;
+    const online = snap.status === 'connected' || snap.status === 'bridge';
+    if (!online) {
+        if (snap.status !== 'error' && snap.status !== 'connecting') Object.assign(idle, { ms: 0, fired: false });
+        return null;
+    }
+    const kills = Number(snap.stats?.kills || 0);
+    const killed = idle.kills !== undefined && (kills > idle.kills || (kills < idle.kills && kills > 0));
+    idle.kills = kills;
+    if (killed) {
+        Object.assign(idle, { ms: 0, fired: false });
+        return null;
+    }
+    const text = IDLE_TEXT[snap.farmIdle];
+    if (!text || now - Number(snap.lastGameDataAt || 0) > IDLE_STALE_MS) return null;
+    idle.ms += step;
+    if (idle.fired || idle.ms < pref.idleMinutes * 60_000) return null;
+    idle.fired = true;
+    return { title: 'Farm parado', text: `${text} · sem abates há ${pref.idleMinutes} min`, section: 'overview' };
 }
 
 export function createFarmAlertMonitor() {
@@ -29,14 +79,16 @@ export function createFarmAlertMonitor() {
         if (!snap) return [];
         const pref = snap.config?.farmAlerts;
         const identity = snap.session?.contaId ?? snap.session?.nick;
-        if (!identity || !FLAGS.some((key) => pref?.[key])) {
+        if (!identity || !(pref?.idle || FLAGS.some((key) => pref?.[key]))) {
             accounts.delete(account);
             return [];
         }
         const settings = JSON.stringify(pref);
         let accountState = accounts.get(account);
         if (accountState?.identity !== identity || accountState?.settings !== settings) {
-            accountState = { identity, settings, samples: [], alarms: {}, online: false };
+            // Salvar os alertas não pode repetir o aviso de um episódio que já foi avisado.
+            const idle = accountState?.identity === identity ? accountState.idle : { ms: 0, fired: false };
+            accountState = { identity, settings, samples: [], alarms: {}, online: false, idle };
             accounts.set(account, accountState);
         }
         const { samples, alarms } = accountState;
@@ -95,6 +147,8 @@ export function createFarmAlertMonitor() {
             samples.length = 0;
         }
         const events = [];
+        const idleEvent = pref.idle ? trackIdle(accountState.idle, snap, pref, now) : null;
+        if (idleEvent) events.push(idleEvent);
         for (const [key, signal] of Object.entries(signals)) {
             const alarm = alarms[key] ??= {};
             if (!signal || !alarm.present || signal.stock !== alarm.stock) {
