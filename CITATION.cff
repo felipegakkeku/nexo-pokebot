@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "Ao usar ou derivar deste projeto, mantenha os créditos abaixo. / If you use or derive from this project, keep the credits below."
+title: "Nexo PokeBot"
+type: software
+authors:
+  - name: 'Felipe ("gake")'
+    website: "https://www.linkedin.com/in/felipeelesbao/"
+repository-code: "https://github.com/felipegakkeku/nexo-pokebot"
+license: AGPL-3.0-only

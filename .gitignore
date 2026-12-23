@@ -18,3 +18,6 @@ node_modules/
 android/app/libnode/
 
 /android/app/src/main/assets/nodejs-project/
+
+# Cópias de trabalho do Claude Code
+/.claude/

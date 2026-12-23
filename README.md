@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://github.com/felipegakkeku/nexo-pokebot/releases/latest"><img src="https://img.shields.io/github/v/release/felipegakkeku/nexo-pokebot?label=Release&color=0ea5e9&style=for-the-badge&logo=github" alt="Última Release" /></a>
   <a href="README.en.md"><img src="https://img.shields.io/badge/Idioma-PT--BR%20%7C%20English-42e8d1?style=for-the-badge" alt="PT-BR e English" /></a>
-  <img src="https://img.shields.io/badge/Testes-650%20Checks-22c55e?style=for-the-badge&logo=node.js&logoColor=white" alt="650 testes automatizados" />
+  <a href="https://github.com/felipegakkeku/nexo-pokebot/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/felipegakkeku/nexo-pokebot/ci.yml?branch=main&label=Testes&style=for-the-badge&logo=githubactions&logoColor=white" alt="Situação dos testes automatizados" /></a>
   <img src="https://img.shields.io/badge/Ultra--Eco-~60%20MB%20RAM-10b981?style=for-the-badge" alt="Modo Ultra-Eco 60 MB RAM" />
   <img src="https://img.shields.io/badge/Plataforma-Windows%20%2B%20Android%20%2B%20iOS-181919?style=for-the-badge&logo=windows&logoColor=white" alt="Windows, Android e iOS" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/Licença-AGPL--3.0-64748b?style=for-the-badge" alt="Licença AGPL-3.0" /></a>
@@ -78,11 +78,11 @@
       </ul>
     </td>
     <td width="50%" valign="top">
-      <h3>⚡ Motor Eco &amp; ~40 Lives Simultâneas</h3>
+      <h3>⚡ Motor Eco &amp; até 96 Lives Simultâneas</h3>
       <ul>
-        <li><b>~400 MB de RAM no Hub</b> ou <b>~60 MB no Modo Ultra-Eco</b> (1 processo Node puro, 0% GPU/Chromium).</li>
+        <li><b>~283 MB de RAM no Modo Eco do Hub</b> ou <b>~60 MB no Modo Ultra-Eco</b> (1 processo Node puro, 0% GPU/Chromium).</li>
         <li><b>WebSocket direto</b> para captura em caídos, restock inteligente, passe diário, prey e Centro Médico.</li>
-        <li><b>~40 lives Twitch e Kick sem player de vídeo</b>: coleta pontos por protocolo leve com gestor inteligente de bônus (XP, Captura e Shiny) e seguidor de sequência.</li>
+        <li><b>Até 96 lives Twitch e Kick sem player de vídeo</b> (12 + 12 por conta): coleta pontos por protocolo leve com gestor inteligente de bônus (XP, Captura e Shiny) e seguidor de sequência.</li>
         <li><b>Resiliência</b>: recuperação automática de carregamento travado e espera segura no código <code>4001</code>.</li>
       </ul>
     </td>
@@ -141,7 +141,7 @@ Apps multi-contas tradicionais mantêm vários processos Chromium/WebView2 e pla
 | Cenário | Consumo médio de RAM | Economia vs. apps comuns | Carga de CPU / GPU | Como funciona |
 | --- | --- | --- | --- | --- |
 | **Apps comuns (WebView2 / múltiplas abas)** | **~2 GB+ de RAM** | Baseline | Alta (DOM + decodificação de vídeo) | 4 janelas de jogo + dezenas de abas de stream abertas |
-| **Nexo PokeBot Hub (4 contas + 96 lives)** | **~283 MB de RAM** | **~7x menos RAM** | **0,7% CPU** (0% GPU no Eco) | Hub desktop + motor WebSocket + 96 canais (12 Kick + 12 Twitch por conta) sem vídeo |
+| **Nexo PokeBot Hub no Modo Eco (4 contas + 96 lives)** | **~283 MB de RAM** | **~7x menos RAM** | **0,7% CPU** (0% GPU no Eco) | Hub desktop + motor WebSocket + 96 canais (12 Kick + 12 Twitch por conta) sem vídeo |
 | **Nexo PokeBot Ultra-Eco (1 Processo)** | **~60 MB de RAM total** | **~33x menos RAM** | Mínima (0% GPU) | 1 processo Node puro mantendo as 4 contas e lives em 2º plano |
 
 <p align="center">
@@ -152,8 +152,8 @@ Apps multi-contas tradicionais mantêm vários processos Chromium/WebView2 e pla
 
 ```mermaid
 flowchart LR
-  Hub["Nexo PokeBot Hub (~400 MB RAM)"] --> WS["4 Contas WebSocket Nativo (Captura, Restock, Passe, Prey, Centro)"]
-  Hub --> Lives["Motor Lives Leve (~40 canais Twitch e Kick sem vídeo)"]
+  Hub["Nexo PokeBot Hub (~283 MB RAM no Modo Eco)"] --> WS["4 Contas WebSocket Nativo (Captura, Restock, Passe, Prey, Centro)"]
+  Hub --> Lives["Motor Lives Leve (até 96 canais Twitch e Kick sem vídeo)"]
   Hub --> Webview["Jogo Embutido + /hunt (sob demanda, fecha no Modo Eco)"]
   Eco["Modo Ultra-Eco 1 Processo (~60 MB RAM)"] --> WS
   Eco --> Lives
@@ -272,14 +272,14 @@ npm.cmd run eco
 | [`src/headless/`](src/headless/) | Motor WebSocket (`protocol-engine.mjs`), servidor de estado/API (`gui-server.mjs`), daemon multi-conta (`multi-daemon.mjs`), servidor mobile LAN (`mobile-daemon.mjs`), extrator de sessão (`session-extractor.mjs`) e Worker `/hunt`. |
 | [`src/modules/`](src/modules/) | Módulos de regras compartilhadas (`capture.js`, `restock.js`, `live-rewards.js`, `prey.js`, `boss-loot.js`, `trainer.js`, `sniper.js`, `advisor.js`, `tower.js`, etc.). |
 | [`src/desktop/`](src/desktop/) | Launcher Windows C# (`PokeBotApp.cs`), patch PE de ícone/metadados (`brand-runtime.mjs`), assinatura Ed25519 e empacotador ZIP (`build-friend-zip.mjs`). |
-| [`tests/`](tests/) | **511 testes automatizados** (`node --test` + `jsdom`) cobrindo protocolo, lives, Torre Eterna, Sniper, Treinador, i18n completo, updates assinados e HUD. |
-| [`assets/`](assets/) e [`docs/`](docs/) | Vetor e ícones originais, banner GitHub SVG, capturas de tela e guias. |
+| [`tests/`](tests/) | **Mais de 800 testes automatizados** (`node --test` + `jsdom`) cobrindo protocolo, lives, Torre Eterna, Sniper, Treinador, i18n completo, updates assinados e HUD. |
+| [`assets/`](assets/) e [`docs/`](docs/) | Vetor e ícones originais, banner GitHub SVG, capturas de tela e guias, como o [Termux no Android](docs/CELULAR-ANDROID.md). |
 
 ### Desenvolvimento e empacotamento
 
 ```powershell
 npm.cmd ci                   # instala dependências exatas do package-lock.json
-npm.cmd run check            # ESLint + build + 511 testes automatizados
+npm.cmd run check            # ESLint + build + testes automatizados
 npm.cmd run brand:runtime    # aplica ícone e metadados PE no runtime Electron
 npm.cmd run build:exe        # compila Nexo PokeBot.exe
 npm.cmd run package:friend   # gera release/Nexo-PokeBot-vX.Y.Z.zip limpo
@@ -332,8 +332,24 @@ O Nexo PokeBot é 100% gratuito, sem anúncios e mantido de jogador para jogador
 
 ---
 
-## Autor & Licença
+## Contribuir
+
+Bugs, ideias e código são bem-vindos: comece pelo [CONTRIBUTING.md](CONTRIBUTING.md). Falhas de segurança têm caminho próprio no [SECURITY.md](SECURITY.md), e as mudanças de cada versão estão no [CHANGELOG.md](CHANGELOG.md).
+
+---
+
+## Autor, créditos e licença
 
 Desenvolvido por **Felipe** (`"gake"` no PokeIdle) · [LinkedIn](https://www.linkedin.com/in/felipeelesbao/) · [GitHub](https://github.com/felipegakkeku/nexo-pokebot)
+Contribuições: [Sprayscelo](https://github.com/Sprayscelo) (painel e alertas da Jornada PokeNex).
 
-Distribuído sob a licença **GNU AGPL-3.0** (`AGPL-3.0-only`). Cópias, forks, apps ou serviços web que reutilizem código ou módulos deste projeto devem preservar créditos e abrir o código-fonte correspondente sob a mesma licença. Consulte [LICENSE](LICENSE) e [NOTICE](NOTICE).
+Distribuído sob a licença **GNU AGPL-3.0** (`AGPL-3.0-only`). Usar, estudar, modificar e redistribuir é livre, com estas condições:
+
+| Quem redistribui ou deriva | Condição |
+| --- | --- |
+| **Créditos** | Manter `Based on Nexo PokeBot by Felipe (gake)` com o link deste repositório, no código e no programa. |
+| **Código aberto** | Publicar o código-fonte completo sob AGPL-3.0, inclusive em site, API ou serviço hospedado. |
+| **Nome e ícone próprios** | "Nexo PokeBot" e o logo identificam só o projeto original. |
+| **Origem clara** | Avisar que foi modificado e não se passar por versão oficial. |
+
+Os termos completos estão em [LICENSE](LICENSE) e [NOTICE](NOTICE). Encontrou uma cópia sem créditos ou de código fechado? [Abra uma issue](https://github.com/felipegakkeku/nexo-pokebot/issues/new/choose) com o link.

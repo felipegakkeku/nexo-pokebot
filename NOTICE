@@ -1,23 +1,39 @@
 Nexo PokeBot
-Copyright (c) 2026 Felipe ("gake")
+Copyright (c) 2026 Felipe ("gake") and contributors
 Official repository: https://github.com/felipegakkeku/nexo-pokebot
 Author profile: https://www.linkedin.com/in/felipeelesbao/
+
+Contributors:
+- Sprayscelo (https://github.com/Sprayscelo): Jornada PokeNex panel and alerts
 
 This software is licensed under the GNU Affero General Public License v3.0
 (SPDX-License-Identifier: AGPL-3.0-only). See the LICENSE file for full terms.
 
-Mandatory Attribution and Network-Use Disclosure (AGPL-3.0 Sections 7 and 13):
-1. Any redistribution, fork, derivative desktop app, web application, API, or
-   hosted service (SaaS) that incorporates source code, modules, algorithms,
-   protocol handlers, or UI layouts from Nexo PokeBot MUST:
-   - Keep this NOTICE file and the LICENSE file intact;
-   - Display visible attribution to "Nexo PokeBot - Felipe (gake)" with a
-     working link back to https://github.com/felipegakkeku/nexo-pokebot;
-   - Provide complete corresponding source code to all users and network
-     interactors under AGPL-3.0-only.
-2. Stripping attribution, shipping closed-source binaries, or operating a
-   modified network/web copy without releasing its corresponding source code
-   under AGPL-3.0 violates the license and terminates all rights granted.
+What the license already requires (AGPL-3.0 sections 4, 5, 6 and 13)
+Anyone who redistributes Nexo PokeBot, or a work based on it, must:
+- keep the copyright, license and NOTICE texts intact;
+- state clearly that the work was modified, with a relevant date;
+- license the whole work under AGPL-3.0 and offer its complete corresponding
+  source code, also to users who only reach it over a network (web app, API, SaaS).
+Violating these terms terminates the rights granted (section 8).
+
+Additional terms under AGPL-3.0 section 7
+These terms apply to the material whose copyright belongs to Felipe ("gake"):
+1. Attribution, section 7(b): copies and derived works must preserve this
+   attribution in the source files, in the documentation and in the Appropriate
+   Legal Notices shown by the program:
+       "Based on Nexo PokeBot by Felipe (gake)
+        https://github.com/felipegakkeku/nexo-pokebot"
+2. Origin, section 7(c): the origin of the material must not be misrepresented.
+   Modified versions must be marked as different from the original and must not be
+   presented as an official release.
+3. Names and logo, sections 7(d) and 7(e): the license grants no right to use the
+   name "Nexo PokeBot", its logo or the author's name to identify, publicize or
+   endorse other products. Forks need their own name and icon. Saying truthfully
+   that a work is based on Nexo PokeBot is allowed, and required by item 1.
+
+Pokemon and PokeIdle belong to their respective owners. This is an unofficial
+community project and claims no rights over them.
 
 Third-party components:
 - Pixelify Sans font (src/electron/fonts/PixelifySans.ttf), Copyright 2021 The Pixelify Sans

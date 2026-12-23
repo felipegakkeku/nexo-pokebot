@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Falha de segurança
+    url: https://github.com/felipegakkeku/nexo-pokebot/blob/main/SECURITY.md
+    about: Não publique os detalhes em uma issue. Veja como relatar em particular.
