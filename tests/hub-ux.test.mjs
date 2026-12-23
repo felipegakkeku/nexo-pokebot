@@ -9,7 +9,7 @@ const html = readFileSync(new URL('renderer.html', base), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)]
     .map(([, name]) => readFileSync(new URL(name, base), 'utf8'));
 const source = scripts.join('\n').replace(/^init\(\);$/m, 'window.rendererReady = init();')
-    + '\nwindow.__hubTest = { pollSnapshots, snapshotsHave, hydrateSnapshots, checkStuckWebview, processActivityToasts };';
+    + '\nwindow.__hubTest = { pollSnapshots, snapshotsHave, hydrateSnapshots, checkStuckWebview, processActivityToasts, requestLivesRefresh, showToast };';
 
 function savedAccounts() {
     return Object.fromEntries([1, 2, 3, 4].map((account) => [
@@ -44,10 +44,12 @@ async function mountHub(t, initialSnapshots = savedAccounts()) {
     const actionReplies = new Map();
     const soundWrites = [];
     let onBellEvent;
+    let onHubVisibility;
     let sound = { enabled: true, events: {} };
     window.pokeHub = new Proxy({
         getWebviewPreload: async () => '',
         onBellEvent: (handler) => { onBellEvent = handler; },
+        onHubVisibility: (handler) => { onHubVisibility = handler; },
         getAllSnapshots: async () => structuredClone(snapshots),
         attachWebview: async (account) => {
             calls.push({ action: 'attach-webview', account });
@@ -124,7 +126,7 @@ async function mountHub(t, initialSnapshots = savedAccounts()) {
         await waitFor(() => window.document.querySelector('dialog[aria-labelledby="nxConfirmTitle"][open]'), 'confirmação aberta');
         await click(`dialog.nx-confirm [data-nx-confirm="${choice}"]`);
     };
-    return { window, element, click, change, waitFor, confirmDialog, calls, snapshots, actionReplies, soundWrites, emitBell: (data) => onBellEvent(data) };
+    return { window, element, click, change, waitFor, confirmDialog, calls, snapshots, actionReplies, soundWrites, emitBell: (data) => onBellEvent(data), setHubOnScreen: (onScreen) => onHubVisibility(onScreen) };
 }
 
 test('perfil Primeiros passos mostra a prévia, aplica na conta em edição e permite desfazer', async (t) => {
@@ -2101,4 +2103,56 @@ test('toast de shiny dentro da Grade consulta a conta que capturou', async (t) =
     await click('#wv-slot-2 .st-act');
     assert.deepEqual(requests, [[2, 77]]);
     assert.equal(element('.acc-tab.active').dataset.acc, '1');
+});
+
+test('botões rápidos mostram o motivo quando a ação é recusada, sem repetir aviso do registro', async (t) => {
+    const { window, click, waitFor, snapshots, actionReplies } = await mountHub(t);
+    let id = 0;
+    const refuse = (text) => () => {
+        snapshots[1].logs = [...(snapshots[1].logs || []), { id: id += 1, time: '10:00:00', kind: 'warn', text }];
+        return { ok: false, snapshots: structuredClone(snapshots) };
+    };
+    const toasts = () => [...window.document.querySelectorAll('#toastStack > *')].map((el) => el.textContent);
+
+    actionReplies.set('restock-now:1', refuse('Para repor itens, a conta precisa estar conectada.'));
+    await click('#btnRestockNow');
+    await waitFor(() => toasts().some((text) => /Para repor itens, a conta precisa estar conectada/.test(text)), 'motivo da recusa na tela');
+
+    actionReplies.set('claim-pass:1', refuse('Em combate: aguarde 3.0s para ir ao Centro Médico.'));
+    await click('#btnPassNow');
+    await setImmediate();
+    assert.equal(toasts().filter((text) => /Em combate/.test(text)).length, 1);
+    assert.equal(toasts().some((text) => /Não foi possível executar agora/.test(text)), false);
+
+    actionReplies.set('roll-prey:1', () => ({ ok: false, snapshots: structuredClone(snapshots) }));
+    await click('#btnPreyNow');
+    await waitFor(() => toasts().some((text) => /Não foi possível executar agora/.test(text)), 'recusa sem motivo também avisa');
+});
+
+test('aba Lives aberta não consulta a rede com o Hub fora da tela', async (t) => {
+    const { window, click, calls, setHubOnScreen } = await mountHub(t);
+    await click('[data-subtab="lives"]');
+    const refreshes = () => calls.filter(({ action }) => action === 'refresh-lives').length;
+    await setTimeout(30);
+    const before = refreshes();
+    setHubOnScreen(false);
+    window.__hubTest.requestLivesRefresh();
+    assert.equal(refreshes(), before);
+    setHubOnScreen(true);
+    window.__hubTest.requestLivesRefresh();
+    assert.equal(refreshes(), before + 1);
+});
+
+test('resposta a um clique aparece por cima da janela aberta; aviso do farm não', async (t) => {
+    const { window, click, element, waitFor, actionReplies } = await mountHub(t);
+    const stack = element('#toastStack');
+    const layer = [];
+    stack.showPopover = () => layer.push('show');
+    stack.hidePopover = () => layer.push('hide');
+    await click('#btnSettings');
+    window.__hubTest.showToast({ kind: 'reward', text: 'Caixinha +50 coletada.', account: 1, event: 'chest' });
+    assert.equal(layer.includes('show'), false);
+    actionReplies.set('restock-now:1', () => ({ ok: false }));
+    await click('#btnRestockNow');
+    await waitFor(() => layer.at(-1) === 'show', 'recusa sobe para a frente das Configurações');
 });

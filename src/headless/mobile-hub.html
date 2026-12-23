@@ -767,9 +767,10 @@
 
     .poke-name-line {
       display: flex;
+      flex-wrap: wrap;
       align-items: baseline;
       justify-content: space-between;
-      gap: 8px;
+      gap: 2px 8px;
     }
 
     .poke-name {
@@ -1761,13 +1762,13 @@
             <div><label for="cfgSniperReserveGold">Reserva de gold do Sniper</label>
               <input type="number" class="input" id="cfgSniperReserveGold" data-auto-number="sniperMinGoldReserve" min="0" />
             </div>
-            <div><label for="cfgSniperReserveOrbs">Reserva de orbes do Sniper</label>
+            <div><label for="cfgSniperReserveOrbs">Reserva de gemas do Sniper</label>
               <input type="number" class="input" id="cfgSniperReserveOrbs" data-auto-number="sniperMinOrbsReserve" min="0" />
             </div>
             <div><label for="cfgSniperDailyGold">Teto diário de gold do Sniper (0 sem teto)</label>
               <input type="number" class="input" id="cfgSniperDailyGold" data-auto-number="sniperDailyMaxGold" min="0" />
             </div>
-            <div><label for="cfgSniperDailyOrbs">Teto diário de orbes do Sniper (0 sem teto)</label>
+            <div><label for="cfgSniperDailyOrbs">Teto diário de gemas do Sniper (0 sem teto)</label>
               <input type="number" class="input" id="cfgSniperDailyOrbs" data-auto-number="sniperDailyMaxOrbs" min="0" />
             </div>
             <ul id="mobileSniperRules"></ul>
@@ -1954,7 +1955,7 @@
 
         <div class="card">
           <h2 id="manualAccTitle" class="card-title">Entrar na Conta 1</h2>
-          <textarea id="rawSessionInput" class="textarea" placeholder="Cole a sessão do PokeIdle"></textarea>
+          <textarea id="rawSessionInput" class="textarea" placeholder="Cole a sessão do PokeIdle" aria-label="Sessão do PokeIdle"></textarea>
           <button id="btnImportRawSession" type="button" class="btn">Conectar PokeIdle</button>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px;">
             <input id="twTokenInput" class="input" type="password" placeholder="Twitch auth-token" aria-label="Twitch auth-token" />
@@ -4040,7 +4041,7 @@
           list.replaceChildren(...rules.map((rule) => {
             const li = document.createElement('li');
             const btn = document.createElement('button');
-            const currency = rule.currency === 'orb' ? 'orbes' : 'gold';
+            const currency = rule.currency === 'orb' ? 'gemas' : 'gold';
             btn.type = 'button';
             btn.className = 'btn';
             btn.dataset.sniperRule = rule.id;

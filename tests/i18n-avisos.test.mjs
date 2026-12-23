@@ -97,3 +97,41 @@ test('i18n: Bestiario da Hunt (titulo, degrau, abates por captura) tem traducao 
     for (const [pt, en] of cases) assert.equal(nexoI18n.t(pt), en);
     dom.window.close();
 });
+
+test('i18n: nick que começa com "Treinador" fica como está; botão do login é "Sign in"', () => {
+    const html = readFileSync(new URL('../src/electron/renderer.html', import.meta.url), 'utf8');
+    const loginButton = html.match(/<button[^>]*value="open"[^>]*>Entrar<\/button>/)[0];
+    const dom = new JSDOM(`<!doctype html><html lang="pt-BR"><head><title>x</title></head><body>${loginButton}<script>${i18nSrc}</script></body></html>`, { runScripts: 'dangerously', url: 'http://localhost/' });
+    const { nexoI18n, document } = dom.window;
+    nexoI18n.setLang('en');
+    const cases = [
+        ['Treinador Comprido', 'Treinador Comprido'],
+        ['Conta 3 · Treinador Comprido', 'Account 3 · Treinador Comprido'],
+        ['Treinador 48,2k/h · Sessão 1,2M', 'Trainer 48,2k/h · Session 1,2M'],
+        ['Entrar', 'Enter'],
+    ];
+    for (const [pt, en] of cases) assert.equal(nexoI18n.t(pt), en);
+    assert.equal(document.querySelector('button[value="open"]').textContent, 'Sign in');
+    nexoI18n.setLang('pt-BR');
+    assert.equal(document.querySelector('button[value="open"]').textContent, 'Entrar');
+    dom.window.close();
+});
+
+test('i18n: frase com "Título: detalhe" usa a tradução da frase inteira, e o registro do motor sai em inglês', () => {
+    const dom = new JSDOM(`<!doctype html><html lang="pt-BR"><head><title>x</title></head><body><script>${i18nSrc}</script></body></html>`, { runScripts: 'dangerously', url: 'http://localhost/' });
+    const { nexoI18n } = dom.window;
+    nexoI18n.setLang('en');
+    const cases = [
+        ['Destino dos drops', 'Drop routing'],
+        ['Destino dos drops: Gyarados Nv 40 ficou no Depósito · Sacrifício exige nota atual >= 3,5.', 'Drop routing: Gyarados Lv 40 stayed in the Depot · Sacrifice needs a current score >= 3.5.'],
+        ['Destino dos drops: lote enviado para Oferenda · 5 Pokémon elegíveis com nota abaixo de 3,5. Lotes de um só tipo têm prioridade.', 'Drop routing: batch sent to Offering · 5 eligible Pokémon rated below 3,5. Single-type batches have priority.'],
+        ['Chocadeira: colocando Magikarp no slot 2.', 'Incubator: placing Magikarp in slot 2.'],
+        ['Fechar o quadro Gold', 'Close Gold tile'],
+        ['Treinador: Eevee entrou na Casa #2 (Nv 10 -> alvo Nv 100).', 'Trainer: Eevee entered House #2 (Lv 10 -> target Lv 100).'],
+        ['Sniper Pokémon encontrou: ✦ Ditto Nv 5 por 1.200 gemas (Bia).', 'Pokémon Sniper found: ✦ Ditto Lv 5 for 1.200 gems (Bia).'],
+        ['Torre Eterna: entrando rumo ao Andar 20 (3 Boss Tokens).', 'Eternal Tower: entering toward Floor 20 (3 Boss Tokens).'],
+        ['próximo: XP na Kick, Captura na Twitch', 'next: XP on Kick, Catch on Twitch'],
+    ];
+    for (const [pt, en] of cases) assert.equal(nexoI18n.t(pt), en);
+    dom.window.close();
+});
