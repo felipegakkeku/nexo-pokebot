@@ -97,3 +97,22 @@ test('i18n: Bestiario da Hunt (titulo, degrau, abates por captura) tem traducao 
     for (const [pt, en] of cases) assert.equal(nexoI18n.t(pt), en);
     dom.window.close();
 });
+
+test('i18n: nick que começa com "Treinador" fica como está; botão do login é "Sign in"', () => {
+    const html = readFileSync(new URL('../src/electron/renderer.html', import.meta.url), 'utf8');
+    const loginButton = html.match(/<button[^>]*value="open"[^>]*>Entrar<\/button>/)[0];
+    const dom = new JSDOM(`<!doctype html><html lang="pt-BR"><head><title>x</title></head><body>${loginButton}<script>${i18nSrc}</script></body></html>`, { runScripts: 'dangerously', url: 'http://localhost/' });
+    const { nexoI18n, document } = dom.window;
+    nexoI18n.setLang('en');
+    const cases = [
+        ['Treinador Comprido', 'Treinador Comprido'],
+        ['Conta 3 · Treinador Comprido', 'Account 3 · Treinador Comprido'],
+        ['Treinador 48,2k/h · Sessão 1,2M', 'Trainer 48,2k/h · Session 1,2M'],
+        ['Entrar', 'Enter'],
+    ];
+    for (const [pt, en] of cases) assert.equal(nexoI18n.t(pt), en);
+    assert.equal(document.querySelector('button[value="open"]').textContent, 'Sign in');
+    nexoI18n.setLang('pt-BR');
+    assert.equal(document.querySelector('button[value="open"]').textContent, 'Entrar');
+    dom.window.close();
+});
