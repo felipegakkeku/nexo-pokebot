@@ -21,6 +21,7 @@ import {
 } from './api-auth.mjs';
 import { fetchSpeciesCatalog, getSharedMarketBase, SPECIES_CACHE_VERSION } from './market-base.mjs';
 import { createAuctionMonitor } from './auction.mjs';
+import { createRuntimeStateStore, runtimeIdentity, RUNTIME_STATE_FILE, SHINY_RETURN_MAX_AGE_MS } from './runtime-state.mjs';
 import { adviseItems, advisePokemons, buildSpeciesIndex, capturedRollParts, estimatePokemonPrice, isLegendary, MERCADO_POKEMON_MIN, notaOf } from './economy-advisor.mjs';
 import { compareCandidatePokemon, computeDemandRadar, computeItemMarket, computeXpGoalProjection, pricePokemonDetailed } from './guide-tools.mjs';
 import { comparePokemonPvpAtLevel, simulatePokemonAtLevel } from './pvp-simulator.mjs';
@@ -3143,6 +3144,16 @@ export function createHeadlessController(options = {}) {
     });
     const autoLoginOnMissingSession = Boolean(options.autoLoginOnMissingSession);
     const nowFn = options.nowFn || (() => Date.now());
+    let runtimeSaveWarned = false;
+    const runtimeStore = createRuntimeStateStore({
+        filePath: (options.persistRuntimeState ?? !process.env.NODE_TEST_CONTEXT) ? resolve(cwd, RUNTIME_STATE_FILE) : null,
+        now: nowFn,
+        onError: (err) => {
+            if (runtimeSaveWarned) return;
+            runtimeSaveWarned = true;
+            pushLog('warn', `Não consegui salvar o estado da conta (${err?.code || err?.message || err}). A pausa pode não valer depois de reiniciar.`);
+        },
+    });
     const pingIntervalMs = options.pingIntervalMs ?? PING_INTERVAL_MS;
     const watchdogIntervalMs = options.watchdogIntervalMs ?? WATCHDOG_INTERVAL_MS;
     const watchdogTimeoutMs = options.watchdogTimeoutMs ?? WATCHDOG_TIMEOUT_MS;
@@ -5074,7 +5085,7 @@ export function createHeadlessController(options = {}) {
     };
 
     const closeSocketQuietly = (code = 1000, reason = 'client stop') => {
-        auction.stop();
+        auction.interrupt('a conexão foi trocada');
         const current = ws;
         ws = null;
         clearSocketTimers();
@@ -5092,7 +5103,7 @@ export function createHeadlessController(options = {}) {
     };
 
     const closeBridgeQuietly = () => {
-        auction.stop();
+        auction.interrupt('a conexão foi trocada');
         clearHuntGuideTimer();
         huntGuideStatus = null;
         huntGuideSwapAt = null;
@@ -6030,10 +6041,60 @@ export function createHeadlessController(options = {}) {
         }
     };
 
+    // O tracker vive na memória; estes dois campos também ficam gravados, presos ao nick que está jogando.
+    const SHINY_RETURN_HOLD_MS = 120_000;
+    const restoreRuntimeTracker = (state) => {
+        const nick = runtimeIdentity(state?.nick || session?.nick);
+        if (!nick) return;
+        if (tracker.runtimeNick !== nick) {
+            if (tracker.runtimeNick) {
+                // Outro login no jogo embutido: o que era da conta anterior não vale para esta.
+                tracker.savedAutoBall = null;
+                tracker.autoBallRestoreSent = false;
+                tracker.shinyBuffReturnSlug = null;
+                tracker.shinyBuffReached = null;
+                tracker.shinyBuffTries = 0;
+                tracker.shinyBuffHuntAt = 0;
+            }
+            tracker.runtimeNick = nick;
+            tracker.restoreAutoBall = true;
+            tracker.restoreShinyReturn = true;
+        }
+        if (tracker.restoreAutoBall && state?.automation) {
+            tracker.restoreAutoBall = false;
+            // Alguma opção ligada agora: foi religada no jogo depois, e é ela que vale.
+            if (!state.automation.autoBallAteCapturar && !state.automation.autoBallSemParar) {
+                tracker.savedAutoBall ??= runtimeStore.get(nick).savedAutoBall;
+            }
+        }
+        if (tracker.restoreShinyReturn && state?.huntSlug) {
+            tracker.restoreShinyReturn = false;
+            const saved = runtimeStore.get(nick).shinyReturn;
+            const age = saved ? nowFn() - saved.at : 0;
+            if (saved && age >= 0 && age <= SHINY_RETURN_MAX_AGE_MS && state.huntSlug === saved.target) {
+                tracker.shinyBuffReturnSlug ??= saved.slug;
+                tracker.shinyBuffReached = saved.target;
+                tracker.shinyBuffHoldUntil = getSyncedNowMs() + SHINY_RETURN_HOLD_MS;
+            }
+        }
+    };
+    // Chamado por ciclo; a gravação em disco só acontece quando algum valor muda.
+    const saveRuntimeTracker = () => {
+        const nick = tracker.runtimeNick;
+        if (!nick) return;
+        if (!tracker.restoreAutoBall) runtimeStore.setSavedAutoBall(nick, tracker.savedAutoBall);
+        if (!tracker.restoreShinyReturn) {
+            const target = tracker.shinyBuffReached || config.shinyBuffHuntSlug;
+            runtimeStore.setShinyReturn(nick, tracker.shinyBuffReturnSlug && target
+                ? { slug: tracker.shinyBuffReturnSlug, target } : null);
+        }
+    };
+
     const runTickForState = (state, { ignorePingOnly = false, forceRestock = false, forcePrey = false } = {}) => {
         if (config.economyPingOnly && !ignorePingOnly) return [];
         if (connectionMode === 'browser-bridge' && !activeBridge?.isReady()) return [];
         syncHuntSampleWindow(state, nowFn());
+        restoreRuntimeTracker(state);
         const evalCatalog = {
             ...catalog,
             huntSpeciesId: catalog.huntSpeciesBySlug?.[state?.huntSlug] ?? null,
@@ -6137,6 +6198,7 @@ export function createHeadlessController(options = {}) {
             liveBuffs,
             towerInfo,
         });
+        saveRuntimeTracker();
         const sentActions = forceRestock ? [] : null;
         sendActions(actions, sentActions);
         tracker.postRevivePotionDecision = null;
@@ -7127,6 +7189,7 @@ export function createHeadlessController(options = {}) {
             }
             if (m.estado) merger.merge(m.estado);
             const state = merger.getState();
+            restoreRuntimeTracker(state);
             reconcileAutomationRequests(m.estado, state, true);
             if (tracker.pvp) {
                 tracker.pvp.timeLoaded = false;
@@ -7479,6 +7542,7 @@ export function createHeadlessController(options = {}) {
             lastError = errTxt;
             pushLog('error', `Servidor: ${errTxt}`);
             if (errTxt === 'auth.sessaoInvalida' && connectionMode === 'headless') {
+                auction.interrupt('a sessão foi rejeitada');
                 clearReconnectTimer();
                 closeSocketQuietly();
                 session = null;
@@ -7747,7 +7811,7 @@ export function createHeadlessController(options = {}) {
                         pushLog('ok', `Sessão de ${result.nick} salva. Feche a aba do jogo e clique em Iniciar para farmar.`);
                     } else {
                         pushLog('ok', `PokeIdle conectado como ${result.nick}! Iniciando farm...`);
-                        openConnection();
+                        start();
                     }
                 } else if (!activeExistingProfile) {
                     pushLog('warn', `Login (${clean}) finalizado sem capturar credenciais.`);
@@ -7891,7 +7955,7 @@ export function createHeadlessController(options = {}) {
             },
             onClose: (event) => {
                 if (ws !== socket) return;
-                auction.stop();
+                auction.interrupt('a conexão com o jogo caiu');
                 ws = null;
                 clearSocketTimers();
                 tracker.pendingTimedEntryUntil = 0;
@@ -7947,25 +8011,51 @@ export function createHeadlessController(options = {}) {
         return true;
     };
 
-    const start = () => openConnection();
-
-    const reconnect = () => {
+    // Iniciar, Reconectar e abrir o jogo são pedidos explícitos: desfazem a pausa gravada.
+    const start = () => {
         if (disposed) return false;
+        runtimeStore.clearPause();
         return openConnection();
     };
 
-    const pause = () => {
+    const reconnect = start;
+
+    // Abertura do app: conecta sozinho, a não ser que o usuário tenha pausado esta conta.
+    const startOnBoot = () => {
+        if (disposed) return false;
+        if (!session) {
+            try { loadSession(false); } catch { /* openConnection abaixo registra o motivo */ }
+        }
+        if (!runtimeStore.get(session?.nick).pausedByUser) return openConnection();
+        status = 'paused';
+        pushLog('info', 'A conta segue pausada: você pausou antes de fechar o app. Clique em Iniciar para voltar ao farm.');
+        liveBridge.setPaused(false);
+        if (config.liveEnabled) {
+            liveBridge.startTimer();
+            liveBridge.runOnce({ force: false });
+        }
+        return false;
+    };
+
+    // Só byUser fica gravado. Login, importação, handoff e fechar o jogo também pausam, mas voltam na próxima abertura.
+    const pause = ({ byUser = false } = {}) => {
+        // A abertura confere pela sessão salva, então o nick dela vem primeiro
+        if (byUser) runtimeStore.setPausedByUser(session?.nick || merger.getState()?.nick);
+        auction.interrupt('a conta foi pausada', { alert: false });
         clearReconnectTimer();
         clearSniperTimers();
         closeBridgeQuietly();
         closeSocketQuietly(1000, 'paused by user');
         connectionMode = 'headless';
         status = 'paused';
-        pushLog('info', 'Farm pausado pelo usuário (conta livre no navegador; Auto-Lives segue ativo).');
+        pushLog('info', byUser
+            ? 'Farm pausado pelo usuário (conta livre no navegador; Auto-Lives segue ativo).'
+            : 'Farm pausado (conta livre no navegador; Auto-Lives segue ativo).');
     };
 
     const attachBrowser = (opts = {}) => {
         if (disposed) return false;
+        runtimeStore.clearPause();
         clearReconnectTimer();
         closeBridgeQuietly();
         closeSocketQuietly(1000, 'switching to browser bridge');
@@ -8012,6 +8102,7 @@ export function createHeadlessController(options = {}) {
             },
             onDetach: () => {
                 if (disposed || ctrl.signal.aborted || connectionMode !== 'browser-bridge') return;
+                auction.interrupt('o jogo foi fechado');
                 closeBridgeQuietly();
                 if (status === 'bridge' || status === 'connecting') {
                     status = 'paused';
@@ -10698,6 +10789,7 @@ export function createHeadlessController(options = {}) {
 
     const attachExternalBridge = (bridge, { waitForWelcome = true } = {}) => {
         if (disposed || !bridge) return null;
+        runtimeStore.clearPause();
         clearReconnectTimer();
         closeBridgeQuietly();
         closeSocketQuietly(1000, 'switching to embedded webview');
@@ -10726,6 +10818,7 @@ export function createHeadlessController(options = {}) {
             },
             onDetach: () => {
                 if (disposed || activeBridge !== bridge) return;
+                auction.interrupt('o jogo foi fechado');
                 closeBridgeQuietly();
                 connectionMode = 'headless';
                 if (status === 'bridge' || status === 'connecting') {
@@ -10827,6 +10920,8 @@ export function createHeadlessController(options = {}) {
 
     const stop = () => {
         disposed = true;
+        auction.stop();
+        runtimeStore.flush();
         if (loginAbortCtrl) {
             try {
                 loginAbortCtrl.abort();
@@ -10865,6 +10960,7 @@ export function createHeadlessController(options = {}) {
 
     return {
         start,
+        startOnBoot,
         reconnect,
         pause,
         attachBrowser,
@@ -11282,7 +11378,7 @@ export async function startGuiServer(options = {}) {
             if (action === 'start' || action === 'reconnect') {
                 ok = Boolean(controller.reconnect());
             } else if (action === 'pause') {
-                controller.pause();
+                controller.pause({ byUser: true });
             } else if (action === 'attach-browser') {
                 ok = controller.attachBrowser(body || {});
             } else if (action === 'open-game') {
@@ -11396,7 +11492,7 @@ export async function startGuiServer(options = {}) {
     const url = `http://${host}:${actualPort}`;
 
     if (autoStart) {
-        controller.start();
+        controller.startOnBoot();
     }
 
     return { server, controller, port: actualPort, host, url, token: apiToken, panelUrl: buildPanelUrl(url, apiToken), close };

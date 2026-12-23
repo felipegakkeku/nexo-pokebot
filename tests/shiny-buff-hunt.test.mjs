@@ -68,3 +68,30 @@ test('buff de shiny: nao confunde pity.expiraEm nem live.ate generico com buff d
         { slug: 'normal', phase: 'return' },
     );
 });
+
+test('buff de shiny: troca feita pelo usuario durante o buff vira a hunt de volta', () => {
+    const tracker = {};
+    evaluateShinyBuffHunt({ state: withLure('normal', NOW + 600_000), config, tracker, nowMs: NOW });
+    evaluateShinyBuffHunt({ state: withLure('cave-shiny', NOW + 600_000), config, tracker, nowMs: NOW + 5_000 });
+    const again = evaluateShinyBuffHunt({ state: withLure('escolhida', NOW + 600_000), config, tracker, nowMs: NOW + 60_000 });
+    assert.deepEqual(again, { slug: 'cave-shiny', phase: 'buff' });
+    assert.equal(tracker.shinyBuffReturnSlug, 'escolhida');
+});
+
+test('buff de shiny: buff acabou e o usuario ja estava em outra hunt, nao e puxado de volta', () => {
+    const tracker = {};
+    evaluateShinyBuffHunt({ state: withLure('normal', NOW + 600_000), config, tracker, nowMs: NOW });
+    evaluateShinyBuffHunt({ state: withLure('cave-shiny', NOW + 600_000), config, tracker, nowMs: NOW + 5_000 });
+    assert.equal(evaluateShinyBuffHunt({ state: stateAt('escolhida'), config, tracker, nowMs: NOW + 700_000 }), null);
+    assert.equal(tracker.shinyBuffReturnSlug, null);
+});
+
+test('buff de shiny: trocar a hunt de shiny no meio do buff nao perde a hunt de volta', () => {
+    const tracker = {};
+    evaluateShinyBuffHunt({ state: withLure('normal', NOW + 600_000), config, tracker, nowMs: NOW });
+    evaluateShinyBuffHunt({ state: withLure('cave-shiny', NOW + 600_000), config, tracker, nowMs: NOW + 5_000 });
+    const next = { ...config, shinyBuffHuntSlug: 'outra-shiny' };
+    assert.deepEqual(evaluateShinyBuffHunt({ state: withLure('cave-shiny', NOW + 600_000), config: next, tracker, nowMs: NOW + 60_000 }),
+        { slug: 'outra-shiny', phase: 'buff' });
+    assert.equal(tracker.shinyBuffReturnSlug, 'normal');
+});

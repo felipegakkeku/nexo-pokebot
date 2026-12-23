@@ -52,6 +52,7 @@ export function createAuctionMonitor({ send, account, now = Date.now, log }) {
     let request = null;
     let timer = null;
     let note = '';
+    let lastDrop = null; // lance desarmado sem o usuário pedir: o Hub avisa quando o id sobe
 
     const syncOwner = () => {
         const nick = account()?.nick || '';
@@ -75,6 +76,21 @@ export function createAuctionMonitor({ send, account, now = Date.now, log }) {
             log('info', message);
         }
     }
+
+    // Queda ou troca de conexão com lance armado. Não rearma (gasta Gemas): registra e, se não foi
+    // pausa pedida, deixa em lastDrop para o canal de alertas.
+    const interrupt = (reason, { alert = true } = {}) => {
+        if (!plan) return stop();
+        const lot = lots.find((entry) => entry.id === plan.id);
+        const label = lot?.name || `#${plan.id}`;
+        clearInterval(timer);
+        timer = null;
+        request = null;
+        plan = null;
+        note = `Leilão: lance automático de ${label} desligado porque ${reason}. Confira Meus lances e reative se ainda quiser o lote.`;
+        log(alert ? 'warn' : 'info', note);
+        if (alert) lastDrop = { id: (lastDrop?.id || 0) + 1, text: note };
+    };
 
     const tick = () => {
         if (!syncOwner() || !plan) return;
@@ -200,7 +216,7 @@ export function createAuctionMonitor({ send, account, now = Date.now, log }) {
         }
     };
 
-    return { list, arm, stop, tick, onMarket, onEvent,
+    return { list, arm, stop, interrupt, tick, onMarket, onEvent,
         pendingSpend: () => pending && now() < pending.until ? pending.value : 0,
-        snapshot: () => ({ lots, plan, note, pending: Boolean(pending && now() < pending.until) }) };
+        snapshot: () => ({ lots, plan, note, lastDrop, pending: Boolean(pending && now() < pending.until) }) };
 }

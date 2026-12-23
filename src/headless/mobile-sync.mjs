@@ -793,7 +793,7 @@ async function executeControllerAction(ctrl, action, body = {}) {
         return { ok: Boolean(res) };
     }
     if (action === 'pause') {
-        await ctrl.pause?.();
+        await ctrl.pause?.({ byUser: true });
         return { ok: true };
     }
     if (action === 'set-hunt') {
@@ -1080,7 +1080,7 @@ export async function createMobileSyncServer({
                 if (!ctrl) continue;
                 const snap = ctrl.getSnapshot?.({ includeHunts: false, advisorLists: false, includeCatalogs: false }) || null;
                 if (isRunningStatus(snap?.status)) {
-                    await ctrl.pause?.();
+                    await ctrl.pause?.({ byUser: true });
                     paused.push(acc);
                 } else {
                     alreadyPaused.push(acc);

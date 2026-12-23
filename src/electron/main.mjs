@@ -562,9 +562,10 @@ async function startAccountServer(account) {
     }
 
     // Inicia farm headless automaticamente apenas se a conta ja tiver sessao salva valida
+    // (e o usuario nao a tiver pausado antes de fechar)
     const rawSess = instance.controller.getRawSession();
     if (rawSess?.token && rawSess?.nick) {
-        instance.controller.start();
+        instance.controller.startOnBoot();
     }
 
     const entry = { account, instance, port: instance.port, attached: null };
@@ -1191,7 +1192,7 @@ function refreshTrayMenu(snapsArg = null) {
             label: 'Pausar todas',
             click: () => {
                 for (const acc of ACCOUNT_IDS) {
-                    servers.get(acc)?.instance?.controller?.pause();
+                    servers.get(acc)?.instance?.controller?.pause({ byUser: true });
                 }
             },
         },
@@ -2871,6 +2872,7 @@ function alertTick() {
         const pityGarantido = Boolean(snap.gameIntel?.pityShiny?.garantido);
         const pityNoticeTs = Number(snap.gameIntel?.pityShiny?.notice?.ts || 0);
         const gymLoss = snap.gameIntel?.gyms?.lastLoss;
+        const auctionDrop = snap.auction?.lastDrop || null;
         const captures = Number(snap.stats?.captures || 0);
         const colCatches = Array.isArray(snap.collectionCatches) ? snap.collectionCatches : [];
 
@@ -2891,6 +2893,7 @@ function alertTick() {
                 pityNoticeTs,
                 notifiedEvents: new Set(),
                 gymLossId: Number(gymLoss?.id || 0),
+                auctionDropId: Number(auctionDrop?.id || 0),
                 captures,
             });
             continue;
@@ -2984,6 +2987,12 @@ function alertTick() {
                     notifyWindows('eventClosing', acc, `${evLabel} fechando · Conta ${acc}`, `${nick} ainda não está inscrito (${minLeft} min restantes).`);
                 }
             }
+        }
+
+        // Lance automático desligado por queda: ninguém rearma sozinho, então avisa
+        if (auctionDrop?.id > base.auctionDropId) {
+            base.auctionDropId = auctionDrop.id;
+            fireAlert('accWarn', acc, `Conta ${acc} · ${nick}`, auctionDrop.text, { farmAlert: { section: 'automation' } });
         }
 
         if (gymLoss?.id > base.gymLossId) {
@@ -3442,7 +3451,7 @@ function registerIpcHandlers() {
             }
             ok = Boolean(controller.reconnect());
         } else if (act === 'pause') {
-            controller.pause();
+            controller.pause({ byUser: true });
         } else if (act === 'set-hunt') {
             ok = controller.setHunt(payload.slug);
         } else if (act === 'go-center') {
