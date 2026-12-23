@@ -11693,13 +11693,19 @@ export async function startGuiServer(options = {}) {
         }
     });
 
-    await new Promise((resolveListen, rejectListen) => {
-        server.once('error', rejectListen);
-        server.listen(port, host, () => {
-            server.removeListener('error', rejectListen);
-            resolveListen();
+    try {
+        await new Promise((resolveListen, rejectListen) => {
+            server.once('error', rejectListen);
+            server.listen(port, host, () => {
+                server.removeListener('error', rejectListen);
+                resolveListen();
+            });
         });
-    });
+    } catch (err) {
+        // Quem chamou tenta outra porta com um controlador novo: este não pode seguir vivo gravando os mesmos arquivos.
+        if (!options.controller) controller.stop();
+        throw err;
+    }
 
     const address = server.address();
     const actualPort = typeof address === 'object' && address ? address.port : port;

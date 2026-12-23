@@ -54,7 +54,7 @@ export async function startMultiAccountDaemon(options = {}) {
             instance = await startGuiServer(opts);
         } catch (err) {
             try {
-                if (err?.code !== 'EADDRINUSE') throw err;
+                if (err?.code !== 'EADDRINUSE' && err?.code !== 'EACCES') throw err;
                 instance = await startGuiServer({ ...opts, port: 0 });
             } catch (fatal) {
                 // Uma conta falhou ao subir: fecha as que já estavam abertas e o guia compartilhado

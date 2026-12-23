@@ -535,6 +535,9 @@ function getAppIcon() {
     }
 }
 
+// EACCES: o Windows reserva faixas de porta (Hyper-V, WSL, Docker) e recusa quem tenta usar.
+const isPortUnavailable = (err) => err?.code === 'EADDRINUSE' || err?.code === 'EACCES';
+
 async function startAccountServer(account) {
     const basePort = 17889 + account;
     const isPrimary = account === 1;
@@ -558,7 +561,7 @@ async function startAccountServer(account) {
     try {
         instance = await startGuiServer(opts);
     } catch (err) {
-        if (err?.code === 'EADDRINUSE') {
+        if (isPortUnavailable(err)) {
             instance = await startGuiServer({ ...opts, port: 0 });
         } else {
             throw err;
@@ -874,7 +877,7 @@ async function startPcMobileSyncServer() {
     try {
         mobileSyncServer = await createMobileSyncServer(baseOpts);
     } catch (err) {
-        if (err?.code === 'EADDRINUSE') {
+        if (isPortUnavailable(err)) {
             mobileSyncServer = await createMobileSyncServer({ ...baseOpts, port: 0 });
         } else {
             throw err;

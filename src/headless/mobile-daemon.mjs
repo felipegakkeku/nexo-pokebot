@@ -195,7 +195,7 @@ export async function startMobileDaemon(options = {}) {
             log: logger,
         });
     } catch (err) {
-        if (err?.code === 'EADDRINUSE' && !options.explicitPort) {
+        if ((err?.code === 'EADDRINUSE' || err?.code === 'EACCES') && !options.explicitPort) {
             syncServer = await createMobileSyncServer({
                 getControllers: () => daemon.accounts,
                 role: 'mobile',
