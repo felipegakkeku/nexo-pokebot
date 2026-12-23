@@ -699,18 +699,18 @@
     var(--wallpaper-scene, none) center bottom / cover no-repeat,
     var(--px-tile, none) left top / 48px 48px repeat var(--card);
 }
-:root:not([data-fx="off"]) .automation-settings-body {
+:root:not([data-fx="off"]) :is(.automation-settings-body, .settings-results) {
   background:
     linear-gradient(115deg, color-mix(in srgb, var(--bg-elev) 92%, transparent) 28%, color-mix(in srgb, var(--bg-elev) 86%, transparent)),
     var(--settings-surface) left top / 192px 192px repeat var(--bg-elev);
   image-rendering: pixelated;
 }
-:root:not([data-fx="off"])[data-theme="oled"] .automation-settings-body {
+:root:not([data-fx="off"])[data-theme="oled"] :is(.automation-settings-body, .settings-results) {
   background:
     linear-gradient(115deg, color-mix(in srgb, var(--bg-elev) 96%, transparent) 42%, color-mix(in srgb, var(--bg-elev) 92%, transparent)),
     var(--settings-surface) left top / 192px 192px repeat var(--bg-elev);
 }
-:root:not([data-fx="off"])[data-theme="contraste"] .automation-settings-body {
+:root:not([data-fx="off"])[data-theme="contraste"] :is(.automation-settings-body, .settings-results) {
   background: var(--bg-elev);
 }
 :root:not([data-fx="off"]) :is(.hero, .wv-sum-poke, .sl-kpi, .sum-tile, .pcard-stats > div, .bm-plat) {

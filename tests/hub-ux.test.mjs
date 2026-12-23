@@ -557,6 +557,32 @@ test('busca de Configurações navega até o controle de limite', async (t) => {
     assert.equal(element('#automationSettingsBody').dataset.configGroup, 'purchases');
 });
 
+test('busca de Configurações acha a opção escondida e leva ao interruptor que a mostra', async (t) => {
+    const { window, element, click, change } = await mountHub(t);
+    await click('#btnSettings');
+    await change('#cRestock', false);
+    await change('#settingsSearch', 'manter bolas', 'input');
+    const result = Array.from(window.document.querySelectorAll('[data-settings-result]')).find((button) => /Manter bolas/.test(button.textContent));
+    assert.match(result.textContent, /Ligue antes: Repor itens/);
+    result.click();
+    await setImmediate();
+    assert.equal(window.document.activeElement, element('#cRestock'));
+});
+
+test('avisos ficam em uma seção com três grupos e desempenho vale para todas as contas', async (t) => {
+    const { element, click } = await mountHub(t);
+    await click('#btnSettings');
+    await click('.settings-nav [data-settings-tab="notifications"]');
+    await click('#settingsAlertGroups [data-settings-tab="farm-alerts"]');
+    assert.equal(element('.settings-nav [data-settings-tab="notifications"]').getAttribute('aria-current'), 'page');
+    assert.equal(element('#settingsAlertGroups [data-settings-tab="farm-alerts"]').getAttribute('aria-current'), 'page');
+    assert.equal(element('#automationSettingsAccount').parentElement.hidden, false);
+    await click('.settings-nav [data-settings-tab="performance"]');
+    assert.equal(element('#settingsAlertGroups').hidden, true);
+    assert.equal(element('#settingsAppScope').hidden, false);
+    assert.equal(element('#perfGameFps').closest('[hidden], .hidden'), null);
+});
+
 test('fechar Configurações em Perfis mantém os cartões da aba Automação acessíveis', async (t) => {
     const { element, click } = await mountHub(t);
     await click('#btnSettings');
