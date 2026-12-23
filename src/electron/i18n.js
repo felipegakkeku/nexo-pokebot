@@ -2237,6 +2237,11 @@
         'Apagar dados': 'Delete data',
         'Otimizado': 'Optimized',
         'Mais rápido': 'Fastest',
+        'Capturas de potência 4 e 5': 'Power 4 and 5 catches',
+        'Qualidade 1.80, 1.70 e 1.50': 'Quality 1.80, 1.70 and 1.50',
+        'Prey de 5 estrelas': '5-star Prey',
+        'Bicicleta ou Casa lendária': 'Legendary Bike or House',
+        'Pedra por estágio (inicial, médio, final)': 'Stone by stage (first, middle, final)',
     };
 
     const translateRecursive = (text) => translateLine(String(text || '').trim());
@@ -2251,6 +2256,10 @@
     ];
 
     const PATTERNS_EN = [
+        [/^(1\/[\d.]+ \([\d.,]+%\)) · ([\d.,]+%) por tipo$/, '$1 · $2 per type'],
+        [/^(1\/[\d.]+ \([\d.,]+%\)) · Mítico ([\d.,]+%)$/, '$1 · Mythic $2'],
+        [/^Seu Shiny: (.+)$/, 'Your Shiny: $1'],
+        [/^Shiny no servidor: (.+)$/, 'Server Shiny: $1'],
         [/^Reposição parada: esperando gold acima da reserva de (.+) gold\.$/, 'Restock paused: waiting for gold above the $1 gold reserve.'],
         [/^Nesta hunt \(Nv (\d+)\) o ganho extra vem dos itens\. Seu bônus de Loot multiplica por ([\d.]+)\.$/, 'On this hunt (Lv $1) the extra gain comes from items. Your Loot bonus multiplies it by $2.'],
         [/^Hunt Nv (\d+) ainda ganha mais em gold\. O bônus de loot passa a render mais a partir do Nv (\d+)\.$/, 'Hunt Lv $1 still earns more in gold. The loot bonus pays off more from Lv $2 on.'],

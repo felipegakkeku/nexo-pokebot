@@ -5277,7 +5277,7 @@ function openShinyInspectCard(entry, account = activeAccount) {
         const parts = [
             entry.trainer ? `Treinador: ${entry.trainer}` : '',
             entry.egg ? 'Origem: Ovo' : 'Origem: Captura',
-            entry.hunt && entry.hunt !== 'Ovo Shiny' ? `Mapa: ${entry.hunt}` : '',
+            entry.hunt && entry.hunt !== 'Ovo Shiny' ? `Hunt: ${entry.hunt}` : '',
             when,
         ].filter(Boolean);
         setText(metaEl, parts.join(' · '));
@@ -7720,7 +7720,7 @@ function renderProbGuideModal(data = snapshots[activeAccount]) {
       <div class="pg-sec">
         <h4>O que você capturou na sessão (${fmtNum(sr.total || 0)} capturas)</h4>
         <div class="pg-grid">
-          <div class="pg-stat"><span>Potência P4 / P5</span><b>${fmtNum(sr.p4 || 0)} P4 · ${fmtNum(sr.p5 || 0)} P5</b></div>
+          <div class="pg-stat"><span>Capturas de potência 4 e 5</span><b>${fmtNum(sr.p4 || 0)} P4 · ${fmtNum(sr.p5 || 0)} P5</b></div>
           <div class="pg-stat"><span>Qualidade 1.50 ou mais (média 5,962%)</span><b>${fmtNum(sr.q150 || 0)} de ${String(exp.q150 ?? 0).replace('.', ',')} esperados (${fmtP(rp.q150?.real, 2)})</b></div>
           <div class="pg-stat"><span>Qualidade 1.70 ou mais (média 0,962%)</span><b>${fmtNum(sr.q170 || 0)} de ${String(exp.q170 ?? 0).replace('.', ',')} esperados (${fmtP(rp.q170?.real, 2)})</b></div>
           <div class="pg-stat"><span>Qualidade 1.80 (média 0,288%)</span><b>${fmtNum(sr.q180 || 0)} de ${String(exp.q180 ?? 0).replace('.', ',')} esperados (${fmtP(rp.q180?.real, 2)})</b></div>
@@ -7730,10 +7730,10 @@ function renderProbGuideModal(data = snapshots[activeAccount]) {
       <div class="pg-sec">
         <h4>Chances do jogo</h4>
         <div class="pg-grid u-mb-sm">
-          <div class="pg-stat"><span>Qualidade 1.80 / 1.70+ / 1.50+</span><b>1/${qTbl.q180?.oneIn || 347} · 1/${qTbl.q170Plus?.oneIn || 104} · 1/${qTbl.q150Plus?.oneIn || 17}</b></div>
-          <div class="pg-stat"><span>Prey 5 Estrelas</span><b>1/${tables.prey?.oneIn || 200} (${fmtP(tables.prey?.star5Pct ?? 0.5, 1)}) · cat. ${tables.prey?.categoryPct ?? 25}%</b></div>
-          <div class="pg-stat"><span>Bike / Casa Lendária</span><b>1/${fmtNum(tables.craft?.legendaryOneIn || 20000)} (${fmtP(tables.craft?.legendaryPct ?? 0.005, 3)}) · Mítico ${fmtP(tables.craft?.mythicPct ?? 0.5, 1)}</b></div>
-          <div class="pg-stat"><span>Drop Pedras (Estágio 0 / 1 / Final)</span><b>${stone.stage0Pct}% / ${stone.stage1Pct}% / ${stone.finalOrOutlandPct}%</b></div>
+          <div class="pg-stat"><span>Qualidade 1.80, 1.70 e 1.50</span><b>1/${qTbl.q180?.oneIn || 347} · 1/${qTbl.q170Plus?.oneIn || 104} · 1/${qTbl.q150Plus?.oneIn || 17}</b></div>
+          <div class="pg-stat"><span>Prey de 5 estrelas</span><b>1/${tables.prey?.oneIn || 200} (${fmtP(tables.prey?.star5Pct ?? 0.5, 1)}) · ${tables.prey?.categoryPct ?? 25}% por tipo</b></div>
+          <div class="pg-stat"><span>Bicicleta ou Casa lendária</span><b>1/${fmtNum(tables.craft?.legendaryOneIn || 20000)} (${fmtP(tables.craft?.legendaryPct ?? 0.005, 3)}) · Mítico ${fmtP(tables.craft?.mythicPct ?? 0.5, 1)}</b></div>
+          <div class="pg-stat"><span>Pedra por estágio (inicial, médio, final)</span><b>${stone.stage0Pct}% / ${stone.stage1Pct}% / ${stone.finalOrOutlandPct}%</b></div>
         </div>
         ${bossRows.length ? `<table class="pg-table"><thead><tr><th>Região</th><th>Par</th><th>TM</th><th>Mega</th><th>Tickets</th></tr></thead><tbody>` +
             bossRows.map((b) => `<tr><td>${escapeHtml(String(b.region || '').toUpperCase())}</td><td>${fmtNum(b.par)}x</td><td>${fmtP((b.tm || 0) * 100, 1)}</td><td>${fmtP((b.mega || 0) * 100, 1)}</td><td>${fmtP((b.tickets || 0) * 100, 1)}</td></tr>`).join('') +
