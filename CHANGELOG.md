@@ -4,7 +4,10 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.57
+
 - Modo Eco: corrigida uma causa do erro de WebSocket, em PC com antivírus que inspeciona a conexão ou rede com proxy. O Eco agora segue os certificados e o proxy do Windows, e o erro diz o motivo.
+- Novo: dicas. Uma linha na Visão geral avisa quando um recurso desligado ajudaria a conta naquele momento, como poção acabando ou ovo parado com vaga na chocadeira. Nada é ligado sozinho, e dá para desligar em Configurações, Exibição.
 - Primeiro login mais simples, com um único botão "Entrar".
 - Botões rápidos (Repor, Passe, Prey, Lives, Sniper e Centro) mostram o motivo quando a ação é recusada.
 - Avisos aparecem por cima das Configurações e do guia inicial.
@@ -13,6 +16,11 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 - O app abre mesmo quando o Windows reserva a porta que ele usa.
 - Os arquivos .bat de recuperação pedem ao app para salvar e fechar antes de encerrar.
 - Mais de 200 textos traduzidos para o inglês, e "gold" com o mesmo nome em todas as telas.
+- Resumo das contas: os botões do cartão não ficam mais cortados em telas de 1536x864 quando há aviso.
+- Opções de desempenho e a busca de atualização avisam quando falham, e o controle volta ao valor real.
+- Trocar de conta no mesmo espaço não herda mais o voto nem as esperas do treinador da conta anterior.
+- Conta pausada ou caída para de rodar tarefas agendadas, e o CSV exportado sai da memória depois de baixado.
+- Textos mais fáceis de ler: contraste corrigido em filtros, notas e no botão Abrir jogo.
 
 ## 1.0.56
 

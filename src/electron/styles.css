@@ -1998,6 +1998,7 @@ body:has(#activityDock) .toast-stack.pos-top-center {
 .feature-tip[hidden] { display: none; }
 .feature-tip-label { color: var(--muted); }
 .feature-tip-text { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+#featureTipTitle::after { content: "."; }
 .feature-tip-cost { color: var(--muted); white-space: nowrap; }
 .feature-tip-actions { display: flex; gap: 12px; margin-left: auto; }
 .feature-tip .link-btn { min-height: 24px; }

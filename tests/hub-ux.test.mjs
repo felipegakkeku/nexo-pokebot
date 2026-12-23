@@ -2208,6 +2208,7 @@ test('dica: sem o campo ou com a lista vazia a linha não aparece', async (t) =>
     await window.__hubTest.pollSnapshots();
     assert.equal(element('#featureTip').hidden, false);
     assert.equal(element('#featureTipText').textContent, 'Só título');
+    assert.equal(element('#featureTipTitle').hidden, true);
     assert.equal(element('#featureTipCost').hidden, true);
 });
 
@@ -2216,6 +2217,8 @@ test('dica: mostra uma por vez como texto puro, com o custo, abaixo dos avisos',
     const host = element('#featureTip');
     assert.equal(host.hidden, false);
     assert.equal(element('#featureTipText').textContent, TIPS[0].text);
+    assert.equal(element('#featureTipTitle').textContent, TIPS[0].title);
+    assert.equal(element('#featureTipTitle').hidden, false);
     assert.equal(host.querySelector('img'), null);
     assert.equal(element('#featureTipCost').textContent, 'Usa gold');
     assert.equal(host.getAttribute('role'), 'note');

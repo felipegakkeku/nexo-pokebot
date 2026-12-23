@@ -68,6 +68,7 @@ async function createAccount(createHeadlessController, i) {
 
 // Dicas de recurso desligado, no formato que o motor entrega em cada conta
 const TIPS = [
+    { id: 'potion-restock', title: 'As poções estão acabando', text: 'No ritmo desta sessão elas não duram mais uma hora. A reposição automática compra antes de faltar.', target: 'cRestock', cost: 'gold' },
     { id: 'prey', title: 'Prey automática', text: 'O bot pode rolar a Prey da hunt atual e trocar quando ela acaba.', target: 'cPrey', cost: 'gold' },
     { id: 'lives', title: 'Bônus das lives', text: 'Ligue a coleta das lives para ganhar bônus de XP, captura e Shiny.', target: 'cLives', cost: '' },
 ];
@@ -119,7 +120,7 @@ app.whenReady().then(async () => {
         if (name === 'action') return { ok: true, snapshots: snaps() };
         if (name === 'getSoundConfig' || name === 'setSoundConfig') return sound;
         if (name === 'getWebviewPreload') return '';
-        if (name === 'getUpdateState') return { status: 'up-to-date', currentVersion: '1.0.56', latestVersion: '1.0.56', hasUpdate: false };
+        if (name === 'getUpdateState') return { status: 'up-to-date', currentVersion: '1.0.57', latestVersion: '1.0.57', hasUpdate: false };
         if (name === 'getAutoStart') return { supported: true, enabled: false, startMinimized: false };
         if (name === 'getAwake') return false;
         if (name === 'getPerformancePrefs') return { gameFps: 60, ecoOnTray: true, closeAction: 'ask' };

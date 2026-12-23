@@ -3562,6 +3562,10 @@
         }
         const { tip } = tipPick;
         if (tip) {
+            // O texto continua o título ("As poções estão acabando. Elas não duram mais uma hora."); o ponto vem do CSS
+            const title = tip.text && tip.title ? String(tip.title) : '';
+            setText($('featureTipTitle'), title);
+            if ($('featureTipTitle').hidden !== !title) $('featureTipTitle').hidden = !title;
             setText($('featureTipText'), String(tip.text || tip.title));
             const cost = Object.hasOwn(TIP_COST, tip.cost) ? TIP_COST[tip.cost] : '';
             setText($('featureTipCost'), cost);
