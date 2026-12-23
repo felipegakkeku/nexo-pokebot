@@ -3392,6 +3392,7 @@ export function createHeadlessController(options = {}) {
     let voteRecheckTimer = null;
     let voteAbortCtrl = null;
     let voteInFlightPromise = null;
+    let voteEpoch = 0; // sobe na troca de conta: resposta de consulta antiga não vale para a nova
 
     let merger = createStateMerger();
     const field = createFieldTracker();
@@ -5441,6 +5442,8 @@ export function createHeadlessController(options = {}) {
         publicSheetCache.clear();
         clearSniperTimers();
         clearVoteTimers();
+        voteInFlightPromise = null;
+        voteEpoch += 1;
         voteState = createDefaultVoteState();
         inventoryRequests.clear();
         pokemonRequests.clear();
@@ -8466,6 +8469,7 @@ export function createHeadlessController(options = {}) {
         }
         const ac = new AbortController();
         voteAbortCtrl = ac;
+        const epoch = voteEpoch;
         const timeout = setTimeout(() => ac.abort(), 10_000);
         const run = (async () => {
             try {
@@ -8476,6 +8480,7 @@ export function createHeadlessController(options = {}) {
                     signal: ac.signal,
                 });
                 const data = await resp.json().catch(() => ({}));
+                if (epoch !== voteEpoch) return voteState;
                 if (!resp.ok || !data || typeof data !== 'object') {
                     voteState.error = data?.erro || `HTTP ${resp.status}`;
                     voteState.checkedAt = nowFn();
@@ -8508,7 +8513,7 @@ export function createHeadlessController(options = {}) {
                 }
                 return voteState;
             } catch (err) {
-                if (!disposed) {
+                if (!disposed && epoch === voteEpoch) {
                     voteState.error = err?.message || 'Erro ao consultar voto';
                 }
                 return voteState;
