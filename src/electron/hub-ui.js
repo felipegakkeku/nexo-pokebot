@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 'use strict';
-/* global accountNick */
+/* global accountNick, setText */
 // Camada de interface do Hub: carregado depois do renderer.js e usa os globais dele
 // (snapshots, activeAccount, viewMode, $ ...). O renderer chama os ganchos via hubHook().
 (function () {
@@ -3437,9 +3437,7 @@
                 if (heading) entries.push({ section, label: heading.textContent.trim(), context: label, target: heading });
                 for (const field of node.querySelectorAll('input:not([type="hidden"]):not([type="password"]), select, button:not(.card-tool):not(.tip), label[for]')) {
                     if (field.matches('label') || field.closest('.field.hidden, .inline-dialog')) continue;
-                    const dep = field.closest('.dep-block');
-                    const needed = $(field.closest('[data-needs]')?.dataset.needs || '');
-                    const parentToggle = dep?.previousElementSibling?.querySelector('input:not(:checked)') || (needed && !needed.checked ? needed : null);
+                    const parentToggle = hiddenSettingToggle(field);
                     if (section === 'notifications' && field.closest('#notifyPrefsBox')) continue;
                     const fieldLabel = Array.from(field.labels || []).map(settingLabelText).join(' ');
                     const labelText = fieldLabel || field.getAttribute('aria-label') || field.textContent.trim() || field.getAttribute('title');
@@ -3502,17 +3500,107 @@
         host.hidden = false;
     }
 
-    function selectSettingsResult(index) {
-        const item = shownSettingResults[index];
-        if (!item) return;
+    function focusSetting(item, block = 'nearest') {
         const group = item.target.closest('[data-config-group]')?.dataset.configGroup || (item.section === 'automation' ? 'farm' : settingsGroup);
         $('settingsSearch').value = '';
         showSettingsSection(item.section, group);
         const detail = item.target.closest('details');
         if (detail) detail.open = true;
         if (!item.target.matches('button, input, select')) item.target.tabIndex = -1;
-        item.target.focus();
-        item.target.scrollIntoView?.({ block: 'nearest' });
+        item.target.focus({ focusVisible: true });
+        item.target.scrollIntoView?.({ block });
+    }
+    function selectSettingsResult(index) {
+        const item = shownSettingResults[index];
+        if (item) focusSetting(item);
+    }
+
+    // Opção escondida por um interruptor desligado: quem recebe o foco é o interruptor que a mostra.
+    function hiddenSettingToggle(field) {
+        const needed = $(field.closest('[data-needs]')?.dataset.needs || '');
+        return field.closest('.dep-block')?.previousElementSibling?.querySelector('input:not(:checked)')
+            || (needed && !needed.checked ? needed : null);
+    }
+    // Abre Configurações já na opção de id `target`, na aba e no grupo onde ela está.
+    function openSettingAt(target, account = activeAccount, trigger = document.activeElement) {
+        const field = $(target);
+        const holds = ([, { selectors }]) => selectors.some((selector) => document.querySelector(selector)?.contains(field));
+        const section = field && (field.closest('#notifyPrefsBox') ? 'drops' : Object.entries(SETTINGS_SECTIONS).find(holds)?.[0]);
+        openSettings(section || 'automation', account, trigger);
+        if (!section || !$('automationSettings')?.open) return;
+        const control = hiddenSettingToggle(field) || field;
+        focusSetting({ section, target: control }, 'center');
+        // O foco dado por clique não mostra o anel do teclado: a moldura fica até a pessoa sair da opção
+        const row = control.closest('.toggle-item, .field') || control;
+        row.classList.add('setting-found');
+        control.addEventListener('blur', () => row.classList.remove('setting-found'), { once: true });
+    }
+
+    // ===== Dicas: um recurso desligado por vez, só na Visão geral =====
+    // A dica é escolhida quando a conta é aberta e não é trocada na frente da pessoa: dispensada ou resolvida,
+    // a linha some e a próxima só aparece na próxima abertura da conta.
+    const TIPS_OFF_KEY = 'nexo.featureTipsOff';
+    const TIPS_DISMISSED_KEY = 'nexo.featureTipsDismissed';
+    const TIP_COST = { gold: 'Usa gold', gemas: 'Usa gemas', orbs: 'Usa orbs' };
+    let tipPick = { acc: 0, tip: null, done: false };
+    const dismissedTips = () => LS.getObj(TIPS_DISMISSED_KEY);
+    const dismissedTipsOf = (map, acc) => (Array.isArray(map[acc]) ? map[acc].map(String) : []);
+    function renderFeatureTip() {
+        const host = $('featureTip');
+        if (!host || POPOUT) return;
+        if (tipPick.acc !== activeAccount) tipPick = { acc: activeAccount, tip: null, done: false };
+        const list = snapshots[activeAccount]?.featureTips;
+        // Sem a lista (conta fora do ar, por exemplo) fica como está, para a linha não ir e voltar.
+        if (!tipPick.done && Array.isArray(list)) {
+            if (tipPick.tip) {
+                tipPick.tip = list.find((tip) => tip?.id === tipPick.tip.id) || null;
+                tipPick.done = !tipPick.tip;
+            } else if (list.length && !LS.get(TIPS_OFF_KEY, false)) {
+                const gone = dismissedTipsOf(dismissedTips(), activeAccount);
+                tipPick.tip = list.find((tip) => tip?.id && (tip.text || tip.title) && !gone.includes(String(tip.id))) || null;
+            }
+        }
+        const { tip } = tipPick;
+        if (tip) {
+            setText($('featureTipText'), String(tip.text || tip.title));
+            const cost = Object.hasOwn(TIP_COST, tip.cost) ? TIP_COST[tip.cost] : '';
+            setText($('featureTipCost'), cost);
+            if ($('featureTipCost').hidden !== !cost) $('featureTipCost').hidden = !cost;
+        }
+        if (host.hidden !== !tip) host.hidden = !tip;
+    }
+    function syncTipSettings() {
+        const toggle = $('cFeatureTips');
+        if (!toggle) return;
+        toggle.checked = !LS.get(TIPS_OFF_KEY, false);
+        $('btnRestoreTips').disabled = !Object.values(dismissedTips()).some((ids) => Array.isArray(ids) && ids.length);
+    }
+    function setupFeatureTips() {
+        const reopenTip = () => {
+            tipPick = { acc: 0, tip: null, done: false };
+            syncTipSettings();
+            renderFeatureTip();
+        };
+        $('btnFeatureTipSee')?.addEventListener('click', (ev) => {
+            if (tipPick.tip) openSettingAt(String(tipPick.tip.target || ''), tipPick.acc, ev.currentTarget);
+        });
+        $('btnFeatureTipDismiss')?.addEventListener('click', () => {
+            if (!tipPick.tip) return;
+            const map = dismissedTips();
+            LS.set(TIPS_DISMISSED_KEY, { ...map, [tipPick.acc]: [...new Set([...dismissedTipsOf(map, tipPick.acc), String(tipPick.tip.id)])] });
+            tipPick = { acc: tipPick.acc, tip: null, done: true };
+            renderFeatureTip();
+            syncTipSettings();
+        });
+        $('cFeatureTips')?.addEventListener('change', (ev) => {
+            LS.set(TIPS_OFF_KEY, !ev.target.checked);
+            reopenTip();
+        });
+        $('btnRestoreTips')?.addEventListener('click', () => {
+            LS.set(TIPS_DISMISSED_KEY, {});
+            reopenTip();
+        });
+        syncTipSettings();
     }
 
     function resetConnectionImports() {
@@ -3551,6 +3639,7 @@
         const dialog = $('automationSettings');
         if (!dialog || POPOUT) return;
         renderSettingsBellOptions();
+        setupFeatureTips();
         document.addEventListener('click', (ev) => {
             const trigger = ev.target.closest('[data-open-settings]');
             if (trigger) openSettings(trigger.dataset.openSettings, trigger.dataset.settingsAccount || activeAccount, trigger);
@@ -4742,6 +4831,7 @@
             T('renderCustomPresets', renderCustomPresets);
             T('renderOverviewExtras', renderOverviewExtras);
         }
+        T('renderFeatureTip', renderFeatureTip);
         for (const acc of ACCOUNTS) {
             T('renderStageLive', () => renderStageLive(acc));
             if (viewMode === 'grid' ? slotVisibleInGrid(acc) : (viewMode === 'split' && acc === activeAccount)) {
@@ -4976,7 +5066,7 @@
             `<div class="records-grid">` +
             `<span class="rec-pill" title="Maior XP/h (${fmtDate(rec.xpAt)})">XP/h: <b>${fmtCompact(rec.xpH || 0)}</b></span>` +
             `<span class="rec-pill" title="Maior Lucro/h (${fmtDate(rec.profitAt)})">Lucro/h: <b>${signed(rec.profitH || 0)}</b></span>` +
-            `<span class="rec-pill" title="Melhor Capturas/abate com 15 abates ou mais (${fmtDate(rec.capAt)})">Capturas/abate: <b>${String(rec.capPct || 0).replace('.', ',')}%</b></span>` +
+            `<span class="rec-pill" title="Melhor Capturas/abate com 15 abates ou mais${rec.capAt ? ` (${fmtDate(rec.capAt)})` : ''}">Capturas/abate: <b>${String(rec.capPct || 0).replace('.', ',')}%</b></span>` +
             `<span class="rec-pill" title="Maior sequência sem morte (${fmtDate(rec.streakAt)})">Sem morte: <b>${fmtNum(rec.noDeathStreak || 0)}</b></span>` +
             `</div>`;
     }

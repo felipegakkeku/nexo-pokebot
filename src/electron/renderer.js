@@ -8011,6 +8011,12 @@ function renderUpdateBanner(st) {
     setText(btnLater, mode === 'done' ? 'Fechar' : 'Depois');
 }
 
+// A chamada nem chegou a responder: diz o motivo e libera o botão, sem perder a versão já encontrada.
+function updateCallFailed(error) {
+    renderUpdateUi({ ...currentUpdateState, status: 'error', error });
+    showToast({ kind: 'warn', title: 'Atualização', text: error });
+}
+
 const busy_ = (st) => ['checking', 'downloading', 'extracting', 'applying'].includes(st?.status);
 
 function renderUpdateUi(st) {
@@ -8556,14 +8562,13 @@ function wireEvents() {
             void window.pokeHub.setMainSync(ev.target.checked).then(renderUpdateUi).catch(() => {});
         });
         $('btnUpdateCheck')?.addEventListener('click', () => {
-            void window.pokeHub.checkUpdate().then(renderUpdateUi);
+            void window.pokeHub.checkUpdate().then(renderUpdateUi)
+                .catch(() => updateCallFailed('A busca por atualização falhou. Tente de novo em alguns minutos.'));
         });
-        $('btnUpdateInstall')?.addEventListener('click', () => {
-            void window.pokeHub.installUpdate();
-        });
-        $('btnBannerInstall')?.addEventListener('click', () => {
-            void window.pokeHub.installUpdate();
-        });
+        const install = () => void window.pokeHub.installUpdate()
+            .catch(() => updateCallFailed('A atualização não começou. Tente de novo ou reabra o Hub.'));
+        $('btnUpdateInstall')?.addEventListener('click', install);
+        $('btnBannerInstall')?.addEventListener('click', install);
         $('btnBannerNotes')?.addEventListener('click', (ev) => {
             ev.stopPropagation();
             setPixOpen(false);
@@ -8688,23 +8693,21 @@ function wireEvents() {
     }
     $('btnTray').addEventListener('click', () => window.pokeHub.minimizeToTray());
     $('btnAwake').addEventListener('click', async () => {
-        syncAwakeUi(await window.pokeHub.setAwake(!awakeEnabled));
+        await savePerformance(() => window.pokeHub.setAwake(!awakeEnabled), syncAwakeUi);
     });
     $('btnAutoStart')?.addEventListener('click', async () => {
         if (typeof window.pokeHub.setAutoStart !== 'function') return;
-        const next = await window.pokeHub.setAutoStart({ enabled: !autoStartState.enabled });
-        if (next) syncAutoStartUi(next);
+        const next = await savePerformance(() => window.pokeHub.setAutoStart({ enabled: !autoStartState.enabled }), syncAutoStartUi);
         if (next?.ok === false && next?.error) {
             showToast({ kind: 'warn', title: 'Iniciar com o Windows', text: next.error });
         }
     });
     $('btnAutoStartMin')?.addEventListener('click', async () => {
         if (typeof window.pokeHub.setAutoStart !== 'function' || !autoStartState.enabled) return;
-        const next = await window.pokeHub.setAutoStart({
+        await savePerformance(() => window.pokeHub.setAutoStart({
             enabled: true,
             startMinimized: !autoStartState.startMinimized,
-        });
-        if (next) syncAutoStartUi(next);
+        }), syncAutoStartUi);
     });
 
     $('btnStartHeadless').addEventListener('click', async () => {
@@ -10508,10 +10511,29 @@ async function refreshPerformanceSettings() {
         hub.getAutoStart?.().then((state) => { if (state) syncAutoStartUi(state); }).catch(() => {}),
     ]);
 }
+// Guarda uma opção de "Desempenho e início". Se não deu, avisa e volta o controle para o valor que vale de verdade.
+async function savePerformance(call, apply) {
+    const status = $('perfStatus');
+    try {
+        const next = await call();
+        if (next == null) throw new Error('sem resposta');
+        apply(next);
+        if (status) { setText(status, ''); status.hidden = true; }
+        return next;
+    } catch {
+        const text = 'Não foi possível guardar esta opção. Tente de novo.';
+        if (status) { setText(status, text); status.hidden = false; }
+        showToast({ kind: 'warn', title: 'Desempenho e início', text });
+        syncAwakeUi(awakeEnabled);
+        syncAutoStartUi();
+        await refreshPerformanceSettings();
+        return null;
+    }
+}
 function wirePerformanceSettings() {
     window.nexoSyncPerformance = refreshPerformanceSettings;
     window.pokeHub.onPerformancePrefs?.(syncPerformancePrefs);
-    const save = async (patch) => syncPerformancePrefs(await window.pokeHub.setPerformancePrefs?.(patch));
+    const save = (patch) => savePerformance(() => window.pokeHub.setPerformancePrefs(patch), syncPerformancePrefs);
     $('perfGameFps')?.addEventListener('change', (ev) => void save({ gameFps: Number(ev.target.value) }));
     $('perfEcoOnTray')?.addEventListener('change', (ev) => void save({ ecoOnTray: ev.target.checked }));
     $('perfCloseAction')?.addEventListener('change', (ev) => void save({ closeAction: ev.target.value }));

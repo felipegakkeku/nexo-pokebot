@@ -506,6 +506,10 @@
                 <button type="button" data-wv-layout="desktop" role="radio" aria-checked="false" title="Mantém o layout de PC; telas estreitas podem rolar na horizontal">Layout de PC</button>
                 <button type="button" data-wv-layout="mobile" role="radio" aria-checked="false" title="Mantém o layout de celular com a escala selecionada">Layout de celular</button>
               </div>
+              <div class="tips-setting">
+              <label class="toggle-item with-sub"><input type="checkbox" id="cFeatureTips" checked /><span class="toggle-copy"><span>Mostrar dicas</span><span class="toggle-sub">Uma linha na Visão geral da conta sugere um recurso que está desligado. Nada é ligado sozinho.</span></span></label>
+              <button type="button" class="btn sm" id="btnRestoreTips" title="Volta a mostrar as dicas que você dispensou, em todas as contas" disabled>Trazer de volta as dispensadas</button>
+              </div>
             </div>
             <div class="menu-sec hidden" id="settingsToast">
               <div class="menu-label" data-icon="bell">Avisos flutuantes no Hub</div>
@@ -757,6 +761,15 @@
           <!-- VISÃO GERAL -->
           <div id="tab-overview" class="tab-panel">
             <div class="mode-warn-banner hidden" id="modeWarnBanner" role="alert"></div>
+            <div class="feature-tip" id="featureTip" role="note" aria-label="Dica" hidden>
+              <b class="feature-tip-label">Dica</b>
+              <span class="feature-tip-text" id="featureTipText"></span>
+              <span class="feature-tip-actions">
+                <span class="feature-tip-cost" id="featureTipCost" hidden></span>
+                <button type="button" class="link-btn" id="btnFeatureTipSee" title="Abre esta opção em Configurações. Nada é ligado sozinho.">Ver</button>
+                <button type="button" class="link-btn" id="btnFeatureTipDismiss" title="Não mostrar mais esta dica nesta conta">Dispensar</button>
+              </span>
+            </div>
             <div class="card" data-card="poke">
               <h3><span data-icon="pokeball" aria-hidden="true"></span>Pokémon ativo</h3>
               <div class="poke-row">
@@ -2707,6 +2720,7 @@
                 <label class="toggle-item with-sub"><input type="checkbox" id="perfAutoStartMin" /><span class="toggle-copy"><span>Iniciar minimizado na bandeja</span><span class="toggle-sub">Abre sem mostrar a janela. O ícone fica ao lado do relógio do Windows.</span></span></label>
               </div>
             </div>
+            <p id="perfStatus" role="status" hidden></p>
             <p class="menu-hint" id="perfAutoStartNote" role="status" hidden>Este sistema não permite iniciar programas sozinhos.</p>
           </div>
           <div class="card" id="settingsFarmAlerts">

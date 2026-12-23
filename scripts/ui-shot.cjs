@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Captura telas do Hub com 4 contas simuladas, sem conectar em conta nenhuma.
-// Uso: npx electron scripts/ui-shot.cjs <pasta-saida> [cenas.json]
+// Uso, na raiz do projeto: "node_modules/electron/dist/Nexo PokeBot.exe" scripts/ui-shot.cjs <pasta-saida> [cenas.json]
 // Cada cena: { nome, largura, altura, tema, idioma, modo: 'split|grid|panel-only|panels-grid', jogos: [1,2], js, espera, vazio }
 //   js    = código rodado na página antes da foto (abrir diálogo, trocar aba). O valor devolvido sai no console.
 //   pagina = 'minihud.html' fotografa o Mini-HUD; busca = { popout: 'activity', acc: '1' } fotografa uma janela destacada.
@@ -66,6 +66,12 @@ async function createAccount(createHeadlessController, i) {
     return controller;
 }
 
+// Dicas de recurso desligado, no formato que o motor entrega em cada conta
+const TIPS = [
+    { id: 'prey', title: 'Prey automática', text: 'O bot pode rolar a Prey da hunt atual e trocar quando ela acaba.', target: 'cPrey', cost: 'gold' },
+    { id: 'lives', title: 'Bônus das lives', text: 'Ligue a coleta das lives para ganhar bônus de XP, captura e Shiny.', target: 'cLives', cost: '' },
+];
+
 function accountSnapshot(controller, i, embedded, full) {
     const s = structuredClone(controller.getSnapshot({ includeHunts: full, includeCatalogs: full }));
     s.account = i + 1;
@@ -79,6 +85,7 @@ function accountSnapshot(controller, i, embedded, full) {
         goldPerHour: 3_440_000 / (i + 1), netGoldPerHour: i === 2 ? -183_000 : 3_440_000 / (i + 1), goldGained: 1_630_000 / (i + 1), spentGold: 57_000 * (i + 1),
         kills: 421 - i * 60, killsPerHour: 890 - i * 120, captures: 4 - i, shiniesCaptured: i === 1 ? 1 : 0,
     });
+    s.featureTips = structuredClone(TIPS);
     return s;
 }
 
@@ -133,7 +140,7 @@ app.whenReady().then(async () => {
         const errors = [];
         const pagina = join(ROOT, 'src/electron', scene.pagina || 'renderer.html');
         const principal = !scene.pagina && !scene.busca;
-        win.webContents.on('console-message', (e) => { if (e.level === 'error') errors.push(e.message.slice(0, 200)); });
+        win.webContents.on('console-message', (e) => { if (e.level === 'error' || e.level === 'warning') errors.push(e.message.slice(0, 400)); });
         try {
             await win.loadFile(pagina, { query: scene.busca || {} });
             const run = (js) => win.webContents.executeJavaScript(js);
@@ -141,6 +148,8 @@ app.whenReady().then(async () => {
             await run(`localStorage.clear();for (const [k, v] of Object.entries(${JSON.stringify(prefs)})) localStorage.setItem(k, v);`);
             await win.loadFile(pagina, { query: scene.busca || {} });
             await wait(1200);
+            // PC ocupado: só segue quando o Hub terminou de ligar os botões e recebeu as contas
+            for (let k = 0; principal && k < 40 && !(await run('Object.keys(snapshots).length')); k += 1) await wait(250);
             if (principal) await run(`document.querySelector('[data-view="${scene.modo || 'split'}"]')?.click()`);
             for (const acc of scene.jogos || []) await run(`openEmbeddedForAccount(${Number(acc)})`);
             if (scene.jogos?.length) await wait(700);
@@ -150,6 +159,9 @@ app.whenReady().then(async () => {
             await wait(500);
             const result = scene.js ? await run(`(async () => { ${scene.js} })()`) : undefined;
             await wait(scene.espera || 700);
+            // A primeira captura pode devolver um quadro velho quando outra janela cobre esta
+            await win.webContents.capturePage();
+            await wait(150);
             const img = await win.webContents.capturePage();
             writeFileSync(join(OUT, `${scene.nome}.png`), img.toPNG());
             console.log(`[ui-shot] ${scene.nome}`, result === undefined ? '' : JSON.stringify(result), errors.length ? `ERROS ${JSON.stringify(errors.slice(0, 4))}` : '');
