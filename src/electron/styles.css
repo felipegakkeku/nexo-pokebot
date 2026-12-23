@@ -2001,6 +2001,7 @@ body:has(#activityDock) .toast-stack.pos-top-center {
 .feature-tip-cost { color: var(--muted); white-space: nowrap; }
 .feature-tip-actions { display: flex; gap: 12px; margin-left: auto; }
 .feature-tip .link-btn { min-height: 24px; }
+#perfStatus { margin: 6px 2px 2px; font-size: var(--fs-sm); font-weight: 600; color: var(--warn-text); }
 .setting-found { outline: 2px solid var(--accent-hi); outline-offset: 3px; }
 .menu-sec .tips-setting { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; margin-top: 8px; }
 .menu-sec .tips-setting .btn { flex: none; width: auto; }

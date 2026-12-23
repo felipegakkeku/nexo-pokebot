@@ -585,6 +585,36 @@ test('avisos ficam em uma seção com três grupos e desempenho vale para todas 
     assert.equal(element('#perfGameFps').closest('[hidden], .hidden'), null);
 });
 
+test('Desempenho e busca de atualização avisam quando a chamada falha', async (t) => {
+    const { window, element, click, change } = await mountHub(t);
+    const fail = async () => { throw new Error('canal fechado'); };
+    window.pokeHub.getPerformancePrefs = async () => ({ gameFps: 60, ecoOnTray: false, closeAction: 'ask' });
+    window.pokeHub.setPerformancePrefs = fail;
+    await click('#btnSettings');
+    await click('.settings-nav [data-settings-tab="performance"]');
+    assert.equal(element('#perfStatus').hidden, true);
+    await change('#perfGameFps', '30');
+    await setTimeout(10);
+    assert.equal(element('#perfStatus').hidden, false);
+    assert.match(element('#perfStatus').textContent, /Não foi possível guardar/);
+    assert.equal(element('#perfGameFps').value, '60', 'volta para o valor que vale');
+    assert.match(element('#toastStack').textContent, /Não foi possível guardar/);
+    window.pokeHub.setPerformancePrefs = async () => ({ gameFps: 30, ecoOnTray: false, closeAction: 'ask' });
+    await change('#perfGameFps', '30');
+    await setTimeout(10);
+    assert.equal(element('#perfStatus').hidden, true);
+    window.pokeHub.setAwake = fail;
+    await change('#perfAwake', true);
+    await setTimeout(10);
+    assert.equal(element('#perfAwake').checked, false);
+    assert.equal(element('#perfStatus').hidden, false);
+    window.pokeHub.checkUpdate = fail;
+    await click('#btnUpdateCheck');
+    await setTimeout(10);
+    assert.match(element('#updatePopDesc').textContent, /A busca por atualização falhou/);
+    assert.equal(element('#btnUpdateCheck').disabled, false);
+});
+
 test('fechar Configurações em Perfis mantém os cartões da aba Automação acessíveis', async (t) => {
     const { element, click } = await mountHub(t);
     await click('#btnSettings');
