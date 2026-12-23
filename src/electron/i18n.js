@@ -1113,6 +1113,7 @@
         'Sniper: compra não enviada porque não foi possível gravar a reserva no disco.': 'Sniper: purchase not sent because the reservation could not be saved to disk.',
         'O registro de compras pendentes do Sniper estava ilegível e foi recuperado da última cópia boa.': 'The Sniper pending purchases record was unreadable and was restored from the last good copy.',
         'O registro de compras pendentes do Sniper estava ilegível. Confira no jogo as últimas compras antes de deixar a compra automática ligada.': 'The Sniper pending purchases record was unreadable. Check your latest purchases in the game before leaving automatic buying on.',
+        'O Sniper aceita até 40 regras por conta.': 'The Sniper accepts up to 40 rules per account.',
         'CONFERIR': 'CHECK',
         'Liberar': 'Release',
         'Devolver a quantidade reservada e continuar comprando': 'Return the reserved quantity and keep buying',

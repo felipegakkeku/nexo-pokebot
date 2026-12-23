@@ -141,6 +141,21 @@ test('pedido que nao saiu nao reserva nem aparece como enviado', async (t) => {
     assert.ok(!env.game.logs().some((m) => /pediu a compra/.test(m)));
 });
 
+test('ligar, pausar, criar e apagar regra nao desfaz uma compra ja contada', async (t) => {
+    const { game } = await openGame(t);
+    game.offer([listing('a1', 100, 2)]);
+    game.bought('a1', 2);
+    const { controller } = game;
+    controller.updateConfig({ sniperRuleEdit: { id: 'r1', autoBuy: false, boughtQty: 0 } });
+    controller.updateConfig({ sniperRuleEdit: { id: 'r1', enabled: false } });
+    controller.updateConfig({ sniperRuleAdd: rule({ id: 'r2', boughtQty: 4 }) });
+    assert.deepEqual([game.rule().boughtQty, game.rule().autoBuy, game.rule().enabled], [2, false, false]);
+    assert.equal(game.rule('r2').boughtQty, 0);
+    controller.updateConfig({ sniperRuleRemove: 'r2' });
+    assert.equal(game.rule('r2'), undefined);
+    assert.equal(game.rule().boughtQty, 2);
+});
+
 test('livro de gastos ilegivel comeca vazio e avisa', () => {
     const dir = mkdtempSync(join(tmpdir(), 'nexo-ledger-'));
     try {

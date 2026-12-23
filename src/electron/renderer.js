@@ -9261,10 +9261,9 @@ function wireEvents() {
         const autoBuy = Boolean($('sniperAutoBuy')?.checked);
         const saveRule = async (target, newId) => {
             const changes = { ...target, kind, currency, maxPrice, maxQty, autoBuy };
-            const curRules = snapshots[acc]?.config?.sniperRules || [];
             const config = editing
                 ? { sniperRuleEdit: { ...changes, id: editing.id } }
-                : { sniperRules: [...curRules, { ...changes, id: newId, boughtQty: 0, enabled: true }] };
+                : { sniperRuleAdd: { ...changes, id: newId, enabled: true } };
             sniperRuleSaves.add(acc);
             updateSniperSaveControls();
             try {
@@ -9353,10 +9352,12 @@ function wireEvents() {
         if (!btn || sniperRuleSaves.has(acc)) return;
         const act = btn.dataset.snAct;
         const id = btn.dataset.snId;
-        let curRules = [...(snapshots[acc]?.config?.sniperRules || [])];
+        const rule = (snapshots[acc]?.config?.sniperRules || []).find((r) => r.id === id);
+        if (!rule) return;
+        // So a mudanca vai para o servidor: a lista inteira daqui poderia desfazer uma compra ja contada.
+        let config;
         if (act === 'edit') {
-            const rule = curRules.find((r) => r.id === id);
-            if (rule) setSniperRuleEditor(rule);
+            setSniperRuleEditor(rule);
             return;
         } else if (act === 'release') {
             const accepted = await nexoConfirm({
@@ -9368,18 +9369,18 @@ function wireEvents() {
             if (accepted) await sendAction('sniper-rule-release', { ruleId: id }, acc);
             return;
         } else if (act === 'del') {
-            curRules = curRules.filter((r) => r.id !== id);
+            config = { sniperRuleRemove: id };
             if (sniperRuleEdit?.id === id) setSniperRuleEditor();
         } else if (act === 'toggle-auto') {
-            curRules = curRules.map((r) => (r.id === id ? { ...r, autoBuy: !r.autoBuy } : r));
+            config = { sniperRuleEdit: { id, autoBuy: !rule.autoBuy } };
         } else if (act === 'toggle-on') {
-            curRules = curRules.map((r) => (r.id === id ? { ...r, enabled: r.enabled === false } : r));
+            config = { sniperRuleEdit: { id, enabled: rule.enabled === false } };
         } else {
             return;
         }
         sniperRuleSaves.add(acc);
         try {
-            await sendAction('set-config', { config: { sniperRules: curRules } }, acc);
+            await sendAction('set-config', { config }, acc);
         } finally {
             sniperRuleSaves.delete(acc);
         }

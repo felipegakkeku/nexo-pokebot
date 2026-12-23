@@ -8627,9 +8627,15 @@ export function createHeadlessController(options = {}) {
             patch = {
                 ...patch,
                 sniperRules: rules.map((rule) => rule.id === edit.id
-                    ? { ...rule, ...edit, boughtQty: rule.boughtQty, enabled: rule.enabled }
+                    ? { ...rule, ...edit, boughtQty: rule.boughtQty, enabled: edit.enabled ?? rule.enabled }
                     : rule),
             };
+        } else if (patch.sniperRuleAdd) {
+            const rules = config.sniperRules || [];
+            if (rules.length >= 40) throw new Error('O Sniper aceita até 40 regras por conta.');
+            patch = { ...patch, sniperRules: [...rules, { ...patch.sniperRuleAdd, boughtQty: 0 }] };
+        } else if (patch.sniperRuleRemove) {
+            patch = { ...patch, sniperRules: (config.sniperRules || []).filter((rule) => rule.id !== patch.sniperRuleRemove) };
         }
         const prevGuideMode = config.huntGuideMode;
         const prevGuideMetric = config.huntGuideMetric;

@@ -1386,10 +1386,9 @@ test('cartões Treinador, Leilão, Sniper e Utilidades leem e gravam a conta esc
     assert.deepEqual(saves('sniperIntervalSec').map(({ account }) => account), [2]);
     assert.deepEqual(saves('trainerEnabled').map(({ account }) => account), [2]);
     assert.deepEqual(saves('trainerQueue').map(({ account, payload }) => [account, payload.config.trainerQueue]), [[2, []]]);
-    const rulesSaved = saves('sniperRules');
+    const rulesSaved = saves('sniperRuleEdit');
     assert.deepEqual(rulesSaved.map(({ account }) => account), [2]);
-    assert.equal(rulesSaved[0].payload.config.sniperRules[0].id, 'regra-2');
-    assert.equal(rulesSaved[0].payload.config.sniperRules[0].enabled, false);
+    assert.deepEqual(rulesSaved[0].payload.config.sniperRuleEdit, { id: 'regra-2', enabled: false });
     assert.deepEqual(calls.filter(({ action }) => ['auction-list', 'bike-craft'].includes(action)).map(({ action, account }) => [action, account]),
         [['auction-list', 2], ['bike-craft', 2]]);
     assert.equal(snapshots[1].config.sniperEnabled, undefined);
