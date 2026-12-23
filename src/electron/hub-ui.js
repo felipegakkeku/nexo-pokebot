@@ -462,7 +462,7 @@
             for (const warning of s.modeWarnings || []) if (warning.title) lines.push(warning.title);
             const title = lines.join('\n');
             if (tab.title !== title) tab.title = title;
-            const label = [...lines.slice(0, 2), ...(s.modeWarnings || []).map((w) => w.title).filter(Boolean)].join(', ');
+            const label = [...lines.slice(0, 2), ...(s.modeWarnings || []).map((w) => w.title).filter(Boolean)].join('\n');
             if (tab.getAttribute('aria-label') !== label) tab.setAttribute('aria-label', label);
         }
     }
