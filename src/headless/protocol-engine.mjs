@@ -1186,6 +1186,8 @@ export function selectBestPreySpecies({
     return { pk: fallbackId, reason: 'fallback' };
 }
 
+const AUTO_BALL_RESTORE_MAX_TRIES = 5;
+
 /**
  * Avalia um tick headless e retorna as acoes WebSocket a enviar sem mutar o state.
  * @param {object} params Contexto contendo state, field, catalog, config, tracker, nowMs e forceRestock.
@@ -1244,12 +1246,22 @@ export function evaluateHeadlessTick({
     );
     const managesCollection = collectionMode && config.caidosEnabled !== false;
     const savedAutoBall = tracker.savedAutoBall;
-    if (managesCollection && tracker.autoBallRestoreSent) tracker.autoBallRestoreSent = false;
+    if (managesCollection) {
+        tracker.autoBallRestoreSent = false;
+        tracker.autoBallRestoreTries = 0;
+    }
     if (!managesCollection && savedAutoBall && tracker.autoBallRestoreSent && state.automation &&
         savedAutoBall.autoBallAteCapturar === Boolean(state.automation.autoBallAteCapturar) &&
         savedAutoBall.autoBallSemParar === Boolean(state.automation.autoBallSemParar)) {
         tracker.savedAutoBall = null;
         tracker.autoBallRestoreSent = false;
+    }
+    // O jogo pode recusar o valor antigo (VIP vencido): desiste em vez de reenviar para sempre.
+    if (!managesCollection && tracker.savedAutoBall && Number(tracker.autoBallRestoreTries || 0) >= AUTO_BALL_RESTORE_MAX_TRIES &&
+        nowMs - (tracker.lastAutoSetAt || 0) >= 5_000) {
+        tracker.savedAutoBall = null;
+        tracker.autoBallRestoreSent = false;
+        tracker.autoBallRestoreTries = 0;
     }
     const needsCollectionControl = managesCollection &&
         Boolean(state.automation?.autoBallSemParar || state.automation?.autoBallAteCapturar);
@@ -1283,6 +1295,7 @@ export function evaluateHeadlessTick({
             autoPayload.autoBallAteCapturar = tracker.savedAutoBall.autoBallAteCapturar;
             autoPayload.autoBallSemParar = tracker.savedAutoBall.autoBallSemParar;
             tracker.autoBallRestoreSent = true;
+            tracker.autoBallRestoreTries = Number(tracker.autoBallRestoreTries || 0) + 1;
         }
         tracker.lastAutoSetAt = nowMs;
         actions.push(autoPayload);

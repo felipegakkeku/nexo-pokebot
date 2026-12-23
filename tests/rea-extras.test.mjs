@@ -524,3 +524,16 @@ test('selectObjectiveHunt: Top Catch com preferEasyStage prioriza estagio inicia
     });
     assert.equal(noEasy.targetSlug, 'charizard-peak');
 });
+
+test('Restaurar a opção de bola desiste depois de 5 recusas do jogo', () => {
+    const tracker = { savedAutoBall: { autoBallAteCapturar: false, autoBallSemParar: true } };
+    const config = { farmObjective: 'off', restockEnabled: false, ensureNativeAutoHeal: false };
+    let sent = 0;
+    for (let i = 1; i <= 20; i++) {
+        sent += evaluateHeadlessTick({
+            state: { automation: { autoBallAteCapturar: false, autoBallSemParar: false } }, config, tracker, nowMs: i * 60_000,
+        }).filter((action) => action.t === 'auto.set').length;
+    }
+    assert.equal(sent, 5);
+    assert.equal(tracker.savedAutoBall, null);
+});

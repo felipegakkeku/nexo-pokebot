@@ -6051,6 +6051,7 @@ export function createHeadlessController(options = {}) {
                 // Outro login no jogo embutido: o que era da conta anterior não vale para esta.
                 tracker.savedAutoBall = null;
                 tracker.autoBallRestoreSent = false;
+                tracker.autoBallRestoreTries = 0;
                 tracker.shinyBuffReturnSlug = null;
                 tracker.shinyBuffReached = null;
                 tracker.shinyBuffTries = 0;
