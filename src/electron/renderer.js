@@ -6521,12 +6521,19 @@ function getTeamChoices(data) {
 }
 
 async function runGameAction(action, payload = {}, label = '', acc = activeAccount) {
+    const lastLog = () => snapshots[acc]?.logs?.at?.(-1);
+    const logSig = (l) => `${l?.id ?? ''}|${l?.time || ''}|${l?.text || ''}`;
+    const before = logSig(lastLog());
     const res = await sendAction(action, payload, acc).catch(() => ({ ok: false }));
     if (!res?.ok) {
+        // A recusa costuma chegar só como linha do registro ("a conta precisa estar conectada").
+        const log = lastLog();
+        const refusal = !res?.error && /^(?:warn|error)$/.test(log?.kind) && logSig(log) !== before ? log : null;
+        if (refusal && isToastWorthyLog(refusal, snapshots[acc]?.config)) return res; // já virou aviso pelo registro
         showToast({
             kind: 'error',
             title: label || 'Ação falhou',
-            text: res.error || 'Não foi possível executar agora.',
+            text: res?.error || refusal?.text || 'Não foi possível executar agora.',
             account: acc,
         });
     } else if (label) {
@@ -8715,7 +8722,7 @@ function wireEvents() {
         await runAccountAction(activeAccount, 'pause');
     });
 
-    $('btnOpenWeb').addEventListener('click', () => sendAction('open-panel'));
+    $('btnOpenWeb').addEventListener('click', () => void runGameAction('open-panel'));
 
     $('btnChangeHunt').addEventListener('click', async () => {
         const acc = configAccount();
@@ -8767,7 +8774,7 @@ function wireEvents() {
         renderAccountSettings();
     });
     $('cGuideSource').addEventListener('change', () => setConfigDirty(true));
-    $('btnRefreshTopCatch')?.addEventListener('click', () => sendAction('refresh-topcatch'));
+    $('btnRefreshTopCatch')?.addEventListener('click', () => void runGameAction('refresh-topcatch'));
 
     $('btnResetSessionQuick')?.addEventListener('click', () => void confirmAndResetAccountSession(activeAccount));
     $('btnGridResetAll')?.addEventListener('click', () => {
@@ -8797,11 +8804,11 @@ function wireEvents() {
         cur.add(key);
         await sendAction('set-config', { config: { dropHideItems: [...cur] } });
     });
-    $('btnRestockNow').addEventListener('click', () => sendAction('restock-now'));
-    $('btnPassNow').addEventListener('click', () => sendAction('claim-pass'));
-    $('btnPreyNow').addEventListener('click', () => sendAction('roll-prey'));
-    $('btnLivesNow').addEventListener('click', () => sendAction('run-lives'));
-    $('btnOpenLives').addEventListener('click', () => sendAction('open-lives'));
+    $('btnRestockNow').addEventListener('click', () => void runGameAction('restock-now'));
+    $('btnPassNow').addEventListener('click', () => void runGameAction('claim-pass'));
+    $('btnPreyNow').addEventListener('click', () => void runGameAction('roll-prey'));
+    $('btnLivesNow').addEventListener('click', () => void runGameAction('run-lives'));
+    $('btnOpenLives').addEventListener('click', () => void runGameAction('open-lives'));
     $('chatReminder')?.addEventListener('change', event => {
         clearInterval(chatReminderTimer);
         chatReminderTimer = null;
@@ -9234,7 +9241,7 @@ function wireEvents() {
         void runCompareFromForm();
         accEl?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
     });
-    $('btnSniperScanNow')?.addEventListener('click', () => sendConfigAction('sniper-scan-now'));
+    $('btnSniperScanNow')?.addEventListener('click', () => void runConfigAction('sniper-scan-now'));
     $('cSniperInterval')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { sniperIntervalSec: Number(ev.target.value) || 30 } }));
     $('cSniperMinGold')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { sniperMinGoldReserve: Math.max(0, Number(ev.target.value) || 0) } }));
     $('cSniperMinOrbs')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { sniperMinOrbsReserve: Math.max(0, Number(ev.target.value) || 0) } }));

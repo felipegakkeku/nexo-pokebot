@@ -947,9 +947,9 @@
             const stageEl = slAct.closest('[id^="stageLive-"]');
             const acc = Number(stageEl?.id?.replace('stageLive-', '') || activeAccount);
             const act = slAct.dataset.slAct;
-            if (act === 'restock') void sendAction('restock-now', {}, acc);
-            else if (act === 'center') void sendAction('go-center', {}, acc);
-            else if (act === 'prey') void sendAction('roll-prey', {}, acc);
+            if (act === 'restock') void runGameAction('restock-now', {}, '', acc);
+            else if (act === 'center') void runGameAction('go-center', {}, '', acc);
+            else if (act === 'prey') void runGameAction('roll-prey', {}, '', acc);
             else if (act === 'reset-session') void window.nexoResetAccountSession?.(acc);
             return;
         }
@@ -1271,8 +1271,8 @@
                 if (!btn) return;
                 const act = btn.dataset.hudAct;
                 if (act === 'hide') setHudPos('off');
-                else if (act === 'restock') void sendAction('restock-now', {}, acc);
-                else if (act === 'center') void sendAction('go-center', {}, acc);
+                else if (act === 'restock') void runGameAction('restock-now', {}, '', acc);
+                else if (act === 'center') void runGameAction('go-center', {}, '', acc);
                 else if (act === 'eco') void runAccountAction(acc, 'eco');
                 else if (act === 'panel') {
                     selectAccount(acc);
@@ -1617,14 +1617,14 @@
                 items.push({
                     key: `err:${acc}:${s.lastError || ''}`, sev: 'danger', icon: 'x', acc,
                     title: 'Conta com erro', text: `${who}. ${s.lastError || 'Veja o registro para detalhes.'}`,
-                    actions: [['Iniciar de novo', () => void sendAction('start', {}, acc)], ['Ver registro', () => goAccount(acc, 'activity')]],
+                    actions: [['Iniciar de novo', () => void runGameAction('start', {}, '', acc)], ['Ver registro', () => goAccount(acc, 'activity')]],
                 });
             }
             if (s.status === 'paused' && s.session && !reconnect) {
                 items.push({
                     key: `pause:${acc}:${s.stats?.startedAt || ''}`, sev: 'warn', icon: 'pause', acc,
                     title: 'Conta pausada', text: `${who} não está farmando.`,
-                    actions: [['Retomar', () => void sendAction('start', {}, acc)], ['Ver conta', () => goAccount(acc, 'overview')]],
+                    actions: [['Retomar', () => void runGameAction('start', {}, '', acc)], ['Ver conta', () => goAccount(acc, 'overview')]],
                 });
             }
             if (s.config?.liveAutoClaimChest === false) {

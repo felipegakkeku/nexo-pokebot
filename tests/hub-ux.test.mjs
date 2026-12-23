@@ -2102,3 +2102,27 @@ test('toast de shiny dentro da Grade consulta a conta que capturou', async (t) =
     assert.deepEqual(requests, [[2, 77]]);
     assert.equal(element('.acc-tab.active').dataset.acc, '1');
 });
+
+test('botões rápidos mostram o motivo quando a ação é recusada, sem repetir aviso do registro', async (t) => {
+    const { window, click, waitFor, snapshots, actionReplies } = await mountHub(t);
+    let id = 0;
+    const refuse = (text) => () => {
+        snapshots[1].logs = [...(snapshots[1].logs || []), { id: id += 1, time: '10:00:00', kind: 'warn', text }];
+        return { ok: false, snapshots: structuredClone(snapshots) };
+    };
+    const toasts = () => [...window.document.querySelectorAll('#toastStack > *')].map((el) => el.textContent);
+
+    actionReplies.set('restock-now:1', refuse('Para repor itens, a conta precisa estar conectada.'));
+    await click('#btnRestockNow');
+    await waitFor(() => toasts().some((text) => /Para repor itens, a conta precisa estar conectada/.test(text)), 'motivo da recusa na tela');
+
+    actionReplies.set('go-center:1', refuse('Em combate: aguarde 3.0s para ir ao Centro Médico.'));
+    await click('#btnGoCenter');
+    await setImmediate();
+    assert.equal(toasts().filter((text) => /Em combate/.test(text)).length <= 1, true);
+    assert.equal(toasts().some((text) => /Não foi possível executar agora/.test(text)), false);
+
+    actionReplies.set('roll-prey:1', () => ({ ok: false, snapshots: structuredClone(snapshots) }));
+    await click('#btnPreyNow');
+    await waitFor(() => toasts().some((text) => /Não foi possível executar agora/.test(text)), 'recusa sem motivo também avisa');
+});
