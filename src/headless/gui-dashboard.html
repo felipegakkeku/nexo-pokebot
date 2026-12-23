@@ -168,20 +168,20 @@
         <img src="/assets/nexo-pokebot-icon.png" width="34" height="34" alt="Nexo PokeBot" style="image-rendering:pixelated;" />
         <div>
           <h1>Nexo PokeBot v1.0</h1>
-          <div class="sub" id="trainerLine">Carregando sessao...</div>
+          <div class="sub" id="trainerLine">Carregando conta...</div>
         </div>
         <span class="pill" id="statusPill">OFFLINE</span>
       </div>
       <div class="btn-row">
         <button class="primary" onclick="postAction('start')">Iniciar / Reconectar</button>
-        <button class="warn" onclick="postAction('pause')">Pausar (Navegador)</button>
+        <button class="warn" onclick="postAction('pause')">Pausar</button>
         <button onclick="postAction('open-game')">Abrir Jogo</button>
         <button onclick="postAction('play-with-bot')">Jogar com o bot</button>
         <button onclick="postAction('open-lives')">Abrir Lives Oficiais</button>
-        <button onclick="postAction('restock-now')">Restock Agora</button>
+        <button onclick="postAction('restock-now')">Repor itens</button>
         <button onclick="postAction('claim-pass')">Passe</button>
         <button onclick="postAction('roll-prey')">Prey</button>
-        <button onclick="postAction('run-lives')">Lives Agora</button>
+        <button onclick="postAction('run-lives')">Buscar lives</button>
       </div>
     </div>
 
@@ -190,7 +190,7 @@
     <div class="grid-main">
       <div class="col">
         <div class="card">
-          <h2>Pokemon Ativo &amp; Hunt</h2>
+          <h2>Pokémon ativo e hunt</h2>
           <div class="poke-box">
             <div class="poke-sprite" id="pokeSprite">?</div>
             <div style="flex:1">
@@ -206,8 +206,8 @@
           <div class="hunt-bar">
             <input type="text" id="huntSelect" list="huntOptions" autocomplete="off" spellcheck="false" placeholder="Buscar hunt" aria-label="Buscar hunt por nome" />
             <datalist id="huntOptions"></datalist>
-            <button id="btnChangeHunt" onclick="changeHunt()" style="white-space:nowrap;">Trocar Hunt</button>
-            <button id="btnGoCenter" onclick="postAction('go-center')" style="white-space:nowrap;">Centro Medico</button>
+            <button id="btnChangeHunt" onclick="changeHunt()" style="white-space:nowrap;">Trocar hunt</button>
+            <button id="btnGoCenter" onclick="postAction('go-center')" style="white-space:nowrap;">Centro Médico</button>
           </div>
           <div class="sub" id="pendingHuntBar" style="margin-top:6px;color:#93c5fd;display:none;"></div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid #1e293b;">
@@ -251,13 +251,13 @@
 
         <div class="card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
-            <h2 style="margin:0;">Desempenho &amp; Eficiencia</h2>
-            <button type="button" onclick="postAction('reset-stats')" style="padding:4px 9px;font-size:11px;">Zerar sessao</button>
+            <h2 style="margin:0;">Desempenho e eficiência</h2>
+            <button type="button" onclick="postAction('reset-stats')" style="padding:4px 9px;font-size:11px;">Zerar sessão</button>
           </div>
           <div class="kpis">
             <div class="kpi"><div class="lbl">Abates</div><div class="val" id="kKills">0</div><div class="rate" id="kKillsRate">0/min</div></div>
             <div class="kpi"><div class="lbl">XP Ganho</div><div class="val" id="kXp">0</div><div class="rate" id="kXpRate">0/h</div></div>
-            <div class="kpi"><div class="lbl">Lucro Liquido</div><div class="val" id="kGold">0</div><div class="rate" id="kGoldRate">0/h</div></div>
+            <div class="kpi"><div class="lbl">Lucro líquido</div><div class="val" id="kGold">0</div><div class="rate" id="kGoldRate">0/h</div></div>
             <div class="kpi"><div class="lbl">Capturas</div><div class="val" id="kCaps">0</div><div class="rate" id="kCapsSub">0 bolas jogadas</div></div>
           </div>
           <div class="eff-grid">
@@ -265,14 +265,14 @@
             <div class="eff-chip"><span>Capturas / abate</span><b id="eCapKill">-</b><small id="eCapKillSub">sem amostras</small></div>
             <div class="eff-chip"><span>Bolas / captura</span><b id="eBallCap">-</b><small id="eBallCapSub">0% acerto</small></div>
             <div class="eff-chip"><span>Gasto vs Bruto</span><b id="eSpent">0</b><small id="eBrutoSub">bruto: 0</small></div>
-            <div class="eff-chip"><span>Shinies sessao</span><b id="eShinies">0 / 0</b><small>cap / vistos</small></div>
-            <div class="eff-chip"><span>Sobrevivencia</span><b id="eSurv">0 poc · 0 rev</b><small id="eSurvSub">0 mortes</small></div>
+            <div class="eff-chip"><span>Shinies da sessão</span><b id="eShinies">0 / 0</b><small>pegos / vistos</small></div>
+            <div class="eff-chip"><span>Sobrevivência</span><b id="eSurv">0 poções · 0 Revives</b><small id="eSurvSub">0 mortes</small></div>
           </div>
         </div>
 
         <div class="card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <h2 style="margin:0;">Drops da Sessao</h2>
+            <h2 style="margin:0;">Drops da sessão</h2>
             <span class="focus-pill" id="dropsFocusBadge">XP / Gold / Shiny</span>
           </div>
           <div id="dropFilterBar" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;">
@@ -281,7 +281,7 @@
             <button type="button" data-drop-cat="boss" style="padding:2px 8px;font-size:11px;border-radius:999px;">Boss</button>
             <button type="button" data-drop-cat="stone" style="padding:2px 8px;font-size:11px;border-radius:999px;">Stones</button>
             <button type="button" data-drop-cat="other" style="padding:2px 8px;font-size:11px;border-radius:999px;">Outros</button>
-            <button type="button" id="btnRestoreDrops" hidden style="padding:2px 8px;font-size:11px;border-radius:999px;color:#fcd34d;">Restaurar ocultos</button>
+            <button type="button" id="btnRestoreDrops" hidden style="padding:2px 8px;font-size:11px;border-radius:999px;color:#fcd34d;">Mostrar ocultos</button>
           </div>
           <div class="drops-grid" id="dropsGrid"></div>
           <div class="recent-drops" id="recentDropsList"></div>
@@ -294,7 +294,7 @@
           <div class="sub" id="livesBonusLine" style="margin-top:4px;color:#93c5fd;"></div>
           <div class="sub" id="livesSmartLine" style="margin-top:2px;color:#fcd34d;"></div>
           <div class="field" style="margin-top:8px;">
-            <label>Buff por Live (salva na hora)</label>
+            <label>Bônus de cada live (salva na hora)</label>
             <div id="liveChanList" style="display:flex;flex-direction:column;gap:5px;max-height:220px;overflow-y:auto;margin-top:4px;"></div>
           </div>
           <div class="field">
@@ -309,46 +309,46 @@
 
       <div class="col">
         <div class="card">
-          <h2>Automacao &amp; Configuracoes</h2>
+          <h2>Automação e configurações</h2>
           <div class="cfg-grid" id="cfgPanel">
-            <label class="chk"><input type="checkbox" id="cCaidos" /> Auto-Catch Caidos</label>
-            <label class="chk"><input type="checkbox" id="cEconomyPingOnly" /> Modo Economia (So Ping)</label>
-            <label class="chk"><input type="checkbox" id="cStandby" /> Standby Auto (4001)</label>
-            <label class="chk"><input type="checkbox" id="cRestock" /> Auto-Restock</label>
-            <label class="chk" title="Pode deixar escapar shiny: o shiny e sorteado no arremesso e bola mais fraca segura menos."><input type="checkbox" id="cBallEconomy" /> Economizar Pokebolas (pode perder shiny)</label>
-            <label class="chk"><input type="checkbox" id="cPass" /> Auto-Passe Diario</label>
-            <label class="chk"><input type="checkbox" id="cPrey" /> Auto-Prey Diario</label>
+            <label class="chk"><input type="checkbox" id="cCaidos" /> Capturar Pokémon caídos</label>
+            <label class="chk"><input type="checkbox" id="cEconomyPingOnly" /> Só manter a conexão (pausa captura e reposição)</label>
+            <label class="chk"><input type="checkbox" id="cStandby" /> Pausar se a conta abrir em outro lugar</label>
+            <label class="chk"><input type="checkbox" id="cRestock" /> Repor itens</label>
+            <label class="chk" title="O Shiny é sorteado em cada bola jogada. Bola mais fraca captura menos."><input type="checkbox" id="cBallEconomy" /> Economizar Pokébolas (pode perder Shiny)</label>
+            <label class="chk"><input type="checkbox" id="cPass" /> Passe diário</label>
+            <label class="chk"><input type="checkbox" id="cPrey" /> Prey diária</label>
             <label class="chk"><input type="checkbox" id="cPvpQueue" /> Fila de PvP ranqueado</label>
             <label class="chk"><input type="checkbox" id="cPvpMonitor" checked /> Monitor de PvP (para a fila se perder demais)</label>
-            <label class="chk"><input type="checkbox" id="cNativeHeal" /> Auto-Cura/Revive Nativo</label>
-            <label class="chk"><input type="checkbox" id="cLives" /> Auto-Lives (Twitch &amp; Kick)</label>
-            <label class="chk"><input type="checkbox" id="cLiveSmart" /> Balancear buffs ate a meta</label>
+            <label class="chk"><input type="checkbox" id="cNativeHeal" /> Cura e Revive do jogo</label>
+            <label class="chk"><input type="checkbox" id="cLives" /> Assistir lives (Twitch &amp; Kick)</label>
+            <label class="chk"><input type="checkbox" id="cLiveSmart" /> Equilibrar os bônus até a meta</label>
             <label class="chk"><input type="checkbox" id="cLiveSyncPlatforms" /> Sincronizar ordem Kick e Twitch</label>
           </div>
           <div class="cfg-inputs">
-            <div class="field"><label>Economia do Servidor</label>
-              <select id="cEco" title="Auto mantém o feed de campo ativo para a captura 100% garantida">
-                <option value="auto">Auto (captura + Shiny)</option>
-                <option value="on">Sempre ON (sem Shiny previo)</option>
-                <option value="off">Sempre OFF</option>
+            <div class="field"><label>Economia do servidor</label>
+              <select id="cEco" title="No automático, o jogo mostra todos os Pokémon caídos">
+                <option value="auto">Automática (captura completa)</option>
+                <option value="on">Sempre ligada (pode perder capturas)</option>
+                <option value="off">Sempre desligada</option>
               </select>
             </div>
             <div class="field"><label>Bola dos arremessos</label>
               <select id="cBall">
-                <option value="auto">Auto Inteligente</option>
-                <option value="poke">Poke Ball</option>
+                <option value="auto">Automática</option>
+                <option value="poke">Poké Ball</option>
                 <option value="great">Great Ball</option>
                 <option value="super">Super Ball</option>
                 <option value="ultra">Ultra Ball</option>
                 <option value="beast">Beast Ball</option>
               </select>
             </div>
-            <div class="field"><label>Alvo Bolas (0 desliga)</label><input type="number" id="cTargetBalls" min="0" /></div>
-            <div class="field"><label>Alvo Pocoes</label><input type="number" id="cTargetPotions" min="0" /></div>
-            <div class="field"><label for="cRestockPotion">Pocao Restock</label>
+            <div class="field"><label>Manter bolas (0 desliga)</label><input type="number" id="cTargetBalls" min="0" /></div>
+            <div class="field"><label>Manter poções</label><input type="number" id="cTargetPotions" min="0" /></div>
+            <div class="field"><label for="cRestockPotion">Poção para repor</label>
               <select id="cRestockPotion">
                 <option value="opt">Recomendada (Golden acima de 3000 HP)</option>
-                <option value="0">Automatico (1a marcada)</option>
+                <option value="0">Automática (primeira marcada)</option>
                 <option value="200">Small Potion</option>
                 <option value="201">Great Potion</option>
                 <option value="202">Ultra Potion</option>
@@ -357,9 +357,9 @@
                 <option value="70070">Golden Potion</option>
               </select>
             </div>
-            <div class="field"><label>Alvo Revives</label><input type="number" id="cTargetRevives" min="0" /></div>
-            <div class="field"><label>Reserva Gold</label><input type="number" id="cReserve" min="0" step="5000" /></div>
-            <div class="field"><label for="cGuideMode">Acompanhamento /hunt</label>
+            <div class="field"><label>Manter Revives</label><input type="number" id="cTargetRevives" min="0" /></div>
+            <div class="field"><label>Reserva de gold</label><input type="number" id="cReserve" min="0" step="5000" /></div>
+            <div class="field"><label for="cGuideMode">Troca de hunt</label>
               <select id="cGuideMode">
                 <option value="off">Desligado</option>
                 <option value="notify">Avisar sem trocar</option>
@@ -367,33 +367,33 @@
               </select>
               <span class="sub" id="huntSwitchStatus" role="status"></span>
             </div>
-            <div class="field"><label for="cGuideMetric">Prioridade do /hunt</label>
+            <div class="field"><label for="cGuideMetric">Prioridade da hunt</label>
               <select id="cGuideMetric">
                 <option value="xp">XP/h</option>
-                <option value="ouro">Ouro/h</option>
+                <option value="ouro">Gold/h</option>
                 <option value="shiny">Shiny/h</option>
                 <option value="otimizado">Otimizado (XP + captura)</option>
               </select>
             </div>
-            <div class="field"><label for="cFarmObjective">Objetivo de colecao</label>
+            <div class="field"><label for="cFarmObjective">Objetivo de coleção</label>
               <select id="cFarmObjective">
                 <option value="off">Desligado (normal)</option>
-                <option value="pokedex">Completar Pokedex</option>
+                <option value="pokedex">Completar Pokédex</option>
                 <option value="topcatch">Modo Top Catch</option>
               </select>
             </div>
-            <div class="field"><label for="cFarmObjectiveFocus">Trajeto colecao (/hunt)</label>
+            <div class="field"><label for="cFarmObjectiveFocus">Hunt do objetivo</label>
               <select id="cFarmObjectiveFocus">
-                <option value="xp">XP/h (/hunt)</option>
-                <option value="ouro">Ouro/h (/hunt)</option>
-                <option value="shiny">Shiny/h (/hunt)</option>
-                <option value="otimizado">Otimizado: XP + captura (/hunt)</option>
-                <option value="fast">Mais rapido (menor nivel)</option>
+                <option value="xp">XP/h</option>
+                <option value="ouro">Gold/h</option>
+                <option value="shiny">Shiny/h</option>
+                <option value="otimizado">Otimizado: XP + captura</option>
+                <option value="fast">Mais rápido (menor nível)</option>
               </select>
             </div>
-            <div class="field"><label for="cLiveTargetHours">Meta por buff</label>
+            <div class="field"><label for="cLiveTargetHours">Meta por bônus</label>
               <select id="cLiveTargetHours">
-                <option value="0.5">30m (so manter ligado)</option>
+                <option value="0.5">30 min (só manter ligado)</option>
                 <option value="3">3 horas</option>
                 <option value="6">6 horas</option>
                 <option value="12">12 horas</option>
@@ -403,30 +403,30 @@
                 <option value="168">168 horas (7 dias)</option>
               </select>
             </div>
-            <div class="field"><label for="cLiveTier">Pacote das Lives</label>
+            <div class="field"><label for="cLiveTier">Duração do bônus</label>
               <select id="cLiveTier">
                 <option value="smart">Inteligente (preenche meta)</option>
                 <option value="cheapest">Mais barato (1h)</option>
-                <option value="largest">Maior que couber (ate 10h)</option>
+                <option value="largest">Maior que couber (até 10h)</option>
                 <option value="1h">Priorizar 1h</option>
                 <option value="3h">Priorizar 3h</option>
                 <option value="5h">Priorizar 5h</option>
                 <option value="10h">Priorizar 10h</option>
               </select>
             </div>
-            <div class="field"><label>Qtd Lives Twitch</label><input type="number" id="cLiveMaxTw" min="1" max="12" /></div>
-            <div class="field"><label>Qtd Lives Kick</label><input type="number" id="cLiveMaxKk" min="1" max="12" /></div>
+            <div class="field"><label>Lives da Twitch ao mesmo tempo</label><input type="number" id="cLiveMaxTw" min="1" max="12" /></div>
+            <div class="field"><label>Lives da Kick ao mesmo tempo</label><input type="number" id="cLiveMaxKk" min="1" max="12" /></div>
             <div class="field"><label for="cLiveCustomTw">Canais extras Twitch</label><input id="cLiveCustomTw" placeholder="Opcional" /></div>
             <div class="field"><label for="cLiveCustomKk">Canais extras Kick</label><input id="cLiveCustomKk" placeholder="Opcional" /></div>
             <div class="field"><label for="cBrowserProfile">Perfil do navegador</label>
               <select id="cBrowserProfile" onchange="changeBrowserProfile()"></select>
             </div>
-            <div class="field"><label>Twitch</label><button id="btnTwLogin" type="button" style="width:100%;background:#5b21b6;border-color:#7c3aed;" onclick="handleLiveLoginClick('twitch')">Logar na Twitch</button></div>
-            <div class="field"><label>Kick</label><button id="btnKkLogin" type="button" style="width:100%;background:#15803d;border-color:#16a34a;" onclick="handleLiveLoginClick('kick')">Logar na Kick</button></div>
+            <div class="field"><label>Twitch</label><button id="btnTwLogin" type="button" style="width:100%;background:#5b21b6;border-color:#7c3aed;" onclick="handleLiveLoginClick('twitch')">Entrar na Twitch</button></div>
+            <div class="field"><label>Kick</label><button id="btnKkLogin" type="button" style="width:100%;background:#15803d;border-color:#16a34a;" onclick="handleLiveLoginClick('kick')">Entrar na Kick</button></div>
           </div>
           <div id="cfgChips" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px;font-size:12px;">
             <div>
-              <div style="font-weight:700;margin-bottom:4px;">Pocoes usadas no Auto-Heal <span id="activePotionsHint" class="sub" style="font-weight:400;"></span></div>
+              <div style="font-weight:700;margin-bottom:4px;">Poções usadas na cura <span id="activePotionsHint" class="sub" style="font-weight:400;"></span></div>
               <div style="display:flex;flex-wrap:wrap;gap:8px;">
                 <label class="chk"><input type="checkbox" data-potion="200" /> Small</label>
                 <label class="chk"><input type="checkbox" data-potion="201" /> Great</label>
@@ -438,7 +438,7 @@
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:16px;">
               <div>
-                <div style="font-weight:700;margin-bottom:4px;color:#c4b5fd;">Buffs padrao Twitch</div>
+                <div style="font-weight:700;margin-bottom:4px;color:#c4b5fd;">Bônus da Twitch</div>
                 <div style="display:flex;gap:8px;">
                   <label class="chk"><input type="checkbox" data-tw-reward="xp" /> XP</label>
                   <label class="chk"><input type="checkbox" data-tw-reward="captura" /> Captura</label>
@@ -446,7 +446,7 @@
                 </div>
               </div>
               <div>
-                <div style="font-weight:700;margin-bottom:4px;color:#86efac;">Buffs padrao Kick</div>
+                <div style="font-weight:700;margin-bottom:4px;color:#86efac;">Bônus da Kick</div>
                 <div style="display:flex;gap:8px;">
                   <label class="chk"><input type="checkbox" data-kk-reward="xp" /> XP</label>
                   <label class="chk"><input type="checkbox" data-kk-reward="captura" /> Captura</label>
@@ -460,10 +460,10 @@
             <button id="btnImportLiveToggle" type="button" onclick="toggleImportLiveBox()">Colar token Twitch/Kick</button>
             <button id="btnImportSessionToggle" type="button" onclick="toggleImportSessionBox()">Colar sessão</button>
             <button id="btnReloadSession" onclick="postAction('reload-session')">Recarregar sessão</button>
-            <button class="primary" onclick="saveConfig()">Salvar Config</button>
+            <button class="primary" onclick="saveConfig()">Salvar</button>
           </div>
           <div id="importLiveBox" hidden style="margin-top:10px;padding:10px;border:1px solid var(--border);border-radius:8px;background:#0b1120;">
-            <div class="sub" style="margin-bottom:6px;">F12 -> Application -> Cookies: cole auth-token (twitch.tv) e/ou session_token (kick.com):</div>
+            <div class="sub" style="margin-bottom:6px;">No navegador, abra F12, Application, Cookies. Copie o auth-token da Twitch ou o session_token da Kick:</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
               <input id="importTwTok" type="password" placeholder="Twitch auth-token (opcional)" />
               <input id="importKkTok" type="password" placeholder="Kick session_token (opcional)" />
@@ -477,7 +477,7 @@
             </div>
           </div>
           <div id="importSessionBox" hidden style="margin-top:10px;padding:10px;border:1px solid var(--border);border-radius:8px;background:#0b1120;">
-            <div class="sub" style="margin-bottom:6px;">Cole o JSON de "Copiar Sessão Headless" no HUD ou localStorage.getItem('sessao'):</div>
+            <div class="sub" style="margin-bottom:6px;">Cole o texto do botão "Copiar Sessão":</div>
             <textarea id="importSessionInput" rows="3" style="width:100%;background:#080c16;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px;font-family:ui-monospace,Consolas,monospace;font-size:12px;"></textarea>
             <div style="margin-top:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
               <span class="sub" id="importSessionStatus" role="status"></span>
@@ -511,13 +511,13 @@
     const LIVE_CHAN_OPTS = [
       ['', 'Padrao'], ['xp', 'So XP'], ['captura', 'So Captura'], ['shiny', 'So Shiny'],
       ['xp,captura', 'XP + Cap'], ['xp,shiny', 'XP + Shiny'], ['captura,shiny', 'Cap + Shiny'],
-      ['all', 'Todos'], ['off', 'Nao resgatar'],
+      ['all', 'Todos'], ['off', 'Não resgatar'],
     ];
     const STATUS_LABELS = {
       connected: 'FARMANDO',
       bridge: 'ACOPLADO · ON',
       connecting: 'CONECTANDO',
-      standby: 'STANDBY (4001)',
+      standby: 'EM ESPERA',
       paused: 'PAUSADO',
       error: 'ERRO',
       disconnected: 'OFFLINE',
@@ -537,7 +537,7 @@
       feedback.textContent = 'Salvando…';
       const result = await postAction('set-config', { config: { huntGuideMode: 'off', farmObjective: 'off' } }).catch(() => null);
       if (ev.target.value === 'off') {
-        feedback.textContent = result?.ok ? 'Troca automática desligada.' : 'Falha ao desligar a troca. Tente salvar novamente.';
+        feedback.textContent = result?.ok ? 'Troca automática desligada.' : 'Não foi possível desligar a troca. Tente salvar de novo.';
       }
     });
     document.getElementById('liveChanList').addEventListener('change', async (ev) => {
@@ -596,7 +596,7 @@
       const lot = auctionLots.find((entry) => String(entry.id) === auctionLot.value);
       auctionArm.disabled = !lot || lot.endsAt <= Date.now() || Boolean(auctionPlan) || auctionPending;
       auctionLotDetails.textContent = lot
-        ? `Próximo mínimo: ${lot.minimum ?? '—'} Gemas · Encerra ${new Date(lot.endsAt).toLocaleString('pt-BR')}${lot.leading ? ' · Você está liderando' : ''}`
+        ? `Próximo mínimo: ${lot.minimum ?? '-'} Gemas · Encerra ${new Date(lot.endsAt).toLocaleString('pt-BR')}${lot.leading ? ' · Você está liderando' : ''}`
         : '';
     }
 
@@ -678,7 +678,7 @@
       const kickToken = document.getElementById('importKkTok').value.trim();
       const st = document.getElementById('importLiveStatus');
       if (!twitchToken && !kickToken) {
-        st.textContent = 'Informe pelo menos um token.';
+        st.textContent = 'Cole o token da Twitch ou da Kick.';
         return;
       }
       const res = await postAction('import-live-tokens', { twitchToken, kickToken });
@@ -687,7 +687,7 @@
         document.getElementById('importKkTok').value = '';
         toggleImportLiveBox(false);
       } else {
-        st.textContent = res.json?.error || 'Erro ao salvar tokens.';
+        st.textContent = res.json?.error || 'Não foi possível salvar.';
       }
     }
 
@@ -708,7 +708,7 @@
       const raw = document.getElementById('importSessionInput').value.trim();
       const st = document.getElementById('importSessionStatus');
       if (!raw) {
-        st.textContent = 'Cole o JSON ou token da sessão.';
+        st.textContent = 'Cole a sessão do PokeIdle.';
         return;
       }
       const res = await postAction('import-session', { raw });
@@ -752,10 +752,10 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'open-live-chat', url }),
         });
-        if (!res.ok || !(await res.json()).ok) throw new Error('Falha ao abrir o chat');
+        if (!res.ok || !(await res.json()).ok) throw new Error('Não foi possível abrir o chat');
         quickChatStatus.textContent = 'Chat aberto no navegador da conta.';
       } catch {
-        quickChatStatus.textContent = 'Falha ao abrir o chat. Confira se a live continua online.';
+        quickChatStatus.textContent = 'Não foi possível abrir o chat. Veja se a live continua no ar.';
       }
     });
 
@@ -864,7 +864,7 @@
       const pct = pk ? pk.hpPercent : 0;
       fill.style.width = `${pct}%`;
       fill.style.background = pct > 55 ? '#22c55e' : pct > 25 ? '#f59e0b' : '#ef4444';
-      document.getElementById('huntLine').textContent = `Hunt: ${t.huntName || '-'} ${t.noCentro ? '(Centro Pokemon)' : ''} · Eco: ${t.economyActive ? 'ON' : 'OFF'}`;
+      document.getElementById('huntLine').textContent = `Hunt: ${t.huntName || '-'} ${t.noCentro ? '(Centro Pokémon)' : ''} · Economia do servidor: ${t.economyActive ? 'ligada' : 'desligada'}`;
       document.getElementById('huntGuideLine').textContent = data.config?.huntGuideMode && data.config.huntGuideMode !== 'off'
         ? data.huntGuide?.note ?? 'Aguardando ranking /hunt nativo.'
         : '';
@@ -925,20 +925,20 @@
       if (btnCenter && btnHunt) {
         if (!isOnlineDash) {
           btnCenter.disabled = true;
-          btnCenter.textContent = 'Centro Medico';
-          btnHunt.textContent = 'Trocar Hunt';
+          btnCenter.textContent = 'Centro Médico';
+          btnHunt.textContent = 'Trocar hunt';
         } else if (t.noCentro) {
           btnCenter.disabled = false;
           btnCenter.textContent = 'Curar no Centro';
-          btnHunt.textContent = swapLeft > 0 ? `Agendar (${(swapLeft / 1000).toFixed(1)}s)` : 'Trocar Hunt';
+          btnHunt.textContent = swapLeft > 0 ? `Agendar (${(swapLeft / 1000).toFixed(1)}s)` : 'Trocar hunt';
         } else if (combatLeft > 0) {
           btnCenter.disabled = true;
           btnCenter.textContent = `Centro (${(combatLeft / 1000).toFixed(1)}s)`;
           btnHunt.textContent = `Agendar (${(lockLeft / 1000).toFixed(1)}s)`;
         } else {
           btnCenter.disabled = !t.huntSlug;
-          btnCenter.textContent = 'Centro Medico';
-          btnHunt.textContent = swapLeft > 0 ? `Agendar (${(swapLeft / 1000).toFixed(1)}s)` : 'Trocar Hunt';
+          btnCenter.textContent = 'Centro Médico';
+          btnHunt.textContent = swapLeft > 0 ? `Agendar (${(swapLeft / 1000).toFixed(1)}s)` : 'Trocar hunt';
         }
       }
       if (pendingBar) {
@@ -955,7 +955,7 @@
         if (!vData || !vData.checkedAt) {
           voteLine.textContent = 'Vote & Ganhe (IdleHub.io): conecte ou clique em ↻';
         } else if (!vData.ativo) {
-          voteLine.textContent = 'Vote & Ganhe: inativo no servidor';
+          voteLine.textContent = 'Vote & Ganhe: ainda não está ativo no jogo';
         } else {
           const vRem = vData.availableAt > nowDash ? vData.availableAt - nowDash : Number(vData.remainingMs || 0);
           const vReady = vData.ativo && vRem <= 0 && Boolean(vData.url);
@@ -991,7 +991,7 @@
           : (rk?.top100Cutoff != null ? `Top 100: ${fmtNum(rk.top100Cutoff)}` : 'sem ranking');
         const ms = tc.milestone;
         const msTxt = ms ? (ms.completedAll ? 'Marcos: 600/600 ✓' : `Marco: ${fmtNum(ms.current)}/${fmtNum(ms.next)} (${ms.nextRewardLabel})`) : '';
-        tcSumDash.textContent = `Top Catch: ${fmtNum(tc.count || 0)} especies · ${rkTxt}${msTxt ? ` · ${msTxt}` : ''}`;
+        tcSumDash.textContent = `Top Catch: ${fmtNum(tc.count || 0)} espécies · ${rkTxt}${msTxt ? ` · ${msTxt}` : ''}`;
       }
       const dexSumDash = document.getElementById('dexSummaryDash');
       if (dexSumDash) {
@@ -1043,7 +1043,7 @@
       const netGold = st.netGold ?? st.goldGained ?? 0;
       const netPerH = st.netGoldPerHour ?? st.goldPerHour ?? 0;
       document.getElementById('kGold').textContent = `${netGold >= 0 ? '' : '-'}${fmtNum(Math.abs(netGold))}`;
-      document.getElementById('kGoldRate').textContent = `${netPerH >= 0 ? '+' : '-'}${fmtNum(Math.abs(netPerH))}/h liq.`;
+      document.getElementById('kGoldRate').textContent = `${netPerH >= 0 ? '+' : '-'}${fmtNum(Math.abs(netPerH))}/h líquido`;
       document.getElementById('kCaps').textContent = fmtNum(st.captures);
       document.getElementById('kCapsSub').textContent = `${st.shiniesCaptured || 0} shinies · ${fmtNum(st.ballsThrown)} bolas`;
 
@@ -1056,8 +1056,8 @@
       document.getElementById('eSpent').textContent = `-${fmtNum(st.spentGold || 0)}`;
       document.getElementById('eBrutoSub').textContent = `bruto: +${fmtNum(st.goldGained || 0)}`;
       document.getElementById('eShinies').textContent = `${fmtNum(st.shiniesCaptured || 0)} / ${fmtNum(st.shiniesSeen || 0)}`;
-      document.getElementById('eSurv').textContent = `${fmtNum(st.heals || 0)} poc · ${fmtNum(st.revivesUsed || 0)} rev`;
-      document.getElementById('eSurvSub').textContent = `${fmtNum(st.playerDeaths || 0)} mortes · ${fmtDec(st.potionsPerHour || 0)} poc/h`;
+      document.getElementById('eSurv').textContent = `${fmtNum(st.heals || 0)} poções · ${fmtNum(st.revivesUsed || 0)} Revives`;
+      document.getElementById('eSurvSub').textContent = `${fmtNum(st.playerDeaths || 0)} mortes · ${fmtDec(st.potionsPerHour || 0)} poções/h`;
 
       const dr = data.drops || {};
       const focusKey = dr.focus || 'hunt';
@@ -1077,7 +1077,7 @@
       });
       const rBtn = document.getElementById('btnRestoreDrops');
       rBtn.hidden = hItems.length === 0;
-      if (hItems.length > 0) rBtn.textContent = `${hItems.length} oculto${hItems.length > 1 ? 's' : ''} · restaurar`;
+      if (hItems.length > 0) rBtn.textContent = `${hItems.length} oculto${hItems.length > 1 ? 's' : ''} · mostrar`;
 
       const dSig = `${focusKey}|${dr.total || 0}|${hCats.join(',')}|${hItems.join(',')}|${featured.map((d) => `${d.key}:${d.qty}:${d.bagQty ?? ''}`).join(';')}|${recent[0]?.time || ''}:${recent.length}`;
       if (dSig !== lastDropsSig) {
@@ -1090,7 +1090,7 @@
             const meta = [rate, bag].filter(Boolean).join(' · ') || 'sem drop ainda';
             return `<div class="drop-chip${d.qty > 0 ? ' hit' : ''}"><div><div style="font-size:12px;font-weight:700;">${esc(d.name)}</div><div class="sub" style="font-size:10px;">${esc(meta)}</div></div><div style="display:flex;align-items:center;gap:4px;"><span class="dq">x${fmtNum(d.qty)}</span><button type="button" data-hide-drop="${esc(d.key)}" title="Ocultar item" style="border:0;background:transparent;color:var(--muted);padding:1px 4px;cursor:pointer;">×</button></div></div>`;
           }).join('')
-          : `<div class="sub" style="grid-column:1/-1;">Foco em ${esc(dr.focusLabel || 'XP / Shiny')}. Itens visiveis nos filtros aparecem aqui automaticamente.</div>`;
+          : `<div class="sub" style="grid-column:1/-1;">Foco em ${esc(dr.focusLabel || 'XP / Shiny')}. Os itens dos filtros marcados aparecem aqui.</div>`;
         document.getElementById('recentDropsList').innerHTML = recent.slice(0, 8)
           .map((r) => `<div class="recent-drop-line${r.rare ? ' rare' : ''}"><span>[${esc(r.time)}] <b>${esc(r.name)}</b> x${fmtNum(r.qty)}</span><span>${esc(r.hunt || '')}</span></div>`)
           .join('');
@@ -1181,9 +1181,9 @@
       const bPk = document.getElementById('btnPkLogin');
       document.getElementById('btnReloadSession').textContent = data.browserProfile ? 'Usar sessão do Chrome' : 'Recarregar sessão';
       bTw.disabled = !!lp && lp !== 'twitch'; bKk.disabled = !!lp && lp !== 'kick'; bPk.disabled = !!lp && lp !== 'pokeidle';
-      bTw.textContent = lp === 'twitch' ? 'Cancelar login' : (lv.hasTwitchToken ? 'Twitch Conectada ✓ (Trocar)' : 'Logar na Twitch');
-      bKk.textContent = lp === 'kick' ? 'Cancelar login' : (lv.hasKickToken ? 'Kick Conectada ✓ (Trocar)' : 'Logar na Kick');
-      bPk.textContent = lp === 'pokeidle' ? 'Cancelar login' : (data.status === 'connected' ? 'PokeIdle ✓ (Trocar)' : 'Logar PokeIdle');
+      bTw.textContent = lp === 'twitch' ? 'Cancelar login' : (lv.hasTwitchToken ? 'Twitch conectada · Trocar' : 'Entrar na Twitch');
+      bKk.textContent = lp === 'kick' ? 'Cancelar login' : (lv.hasKickToken ? 'Kick conectada · Trocar' : 'Entrar na Kick');
+      bPk.textContent = lp === 'pokeidle' ? 'Cancelar login' : (data.status === 'connected' ? 'PokeIdle conectado · Trocar' : 'Entrar no PokeIdle');
 
       if (!cfgDirty && data.config) {
         const c = data.config;
