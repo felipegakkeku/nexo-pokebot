@@ -5521,7 +5521,7 @@ export function createHeadlessController(options = {}) {
         clearTrainerCenterReturnTimer();
         tracker.towerPendingEntry = null;
         tracker.pendingTimedEntryUntil = 0;
-        trainerTracker.trainerTeamSwapPending = null;
+        for (const k of Object.keys(trainerTracker)) delete trainerTracker[k];
         tracker.trainerTeamSwapPending = null;
     };
 
