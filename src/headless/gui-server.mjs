@@ -80,6 +80,7 @@ import {
     selectObjectiveHunt,
     INCUBATOR_EGGS,
     computeIncubatorStatus,
+    sacrificeRedeemBlock,
 } from './protocol-engine.mjs';
 import {
     getSeasonalTypeWindow,
@@ -9064,8 +9065,17 @@ export function createHeadlessController(options = {}) {
             let sentAny = false;
             if (passCanClaim && sendFrame({ t: 'passe.resgatar' })) sentAny = true;
             if (sendFrame({ t: 'afiliado.recolher' })) sentAny = true;
-            if (Number(state?.automation?.sacrificio?.pts || 0) >= 50 && sendFrame({ t: 'sacrificio.resgatar' })) sentAny = true;
+            const sacrificeBlock = sacrificeRedeemBlock(state, config, tracker, syncedNow);
+            if (sacrificeBlock === null && sendFrame({ t: 'sacrificio.resgatar' })) {
+                tracker.lastSacrificeRedeemAt = syncedNow;
+                sentAny = true;
+            }
             if (sentAny) pushLog('reward', 'Resgate em lote enviado (Passe / Afiliado / Sacrifício).');
+            if (sacrificeBlock === 'pontos' && Number(state?.automation?.sacrificio?.pts || 0) >= 50) {
+                pushLog('info', 'Resgate em lote sem Sacrifício: os pontos ainda não chegaram ao mínimo configurado.');
+            } else if (sacrificeBlock === 'boost') {
+                pushLog('info', 'Resgate em lote sem Sacrifício: já há um boost ativo ou um resgate recente.');
+            }
             return sentAny;
         }
         if (name === 'sacrifice-run' || name === 'oferenda-run') {

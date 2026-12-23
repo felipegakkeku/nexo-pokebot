@@ -201,3 +201,19 @@ test('teto diario: sorteio perdido devolve o valor e cada moeda tem o seu', asyn
     game.offer([listing('a3', 500, 1)]);
     assert.equal(game.buys().at(-1).id, 'a3');
 });
+
+test('Resgatar tudo respeita o minimo de pontos e o boost ativo do Sacrificio', async (t) => {
+    const env = await openGame(t, { config: { autoSacrificeMinPts: 250 }, estado: { automation: { sacrificio: { pts: 200 } } } });
+    const { game } = env;
+    const redeemed = () => game.frames.filter((f) => f.t === 'sacrificio.resgatar').length;
+    game.controller.triggerAction('claim-all');
+    assert.equal(redeemed(), 0);
+    game.controller.updateConfig({ autoSacrificeMinPts: 125 });
+    game.emit({ t: 'estado', estado: { automation: { sacrificio: { pts: 200, ate: env.clock.now + 3_600_000 } } } });
+    game.controller.triggerAction('claim-all');
+    assert.equal(redeemed(), 0);
+    game.emit({ t: 'estado', estado: { automation: { sacrificio: { pts: 200, ate: 0 } } } });
+    game.controller.triggerAction('claim-all');
+    game.controller.triggerAction('claim-all');
+    assert.equal(redeemed(), 1, 'dois cliques seguidos nao gastam duas vezes');
+});
