@@ -875,7 +875,7 @@
       color-mix(in srgb, var(--frame-tint, var(--accent-hi)) 12%, transparent) 66%,
       transparent
     );
-    animation: topbar-aurora 11s ease-in-out infinite alternate;
+    animation: topbar-aurora 11s steps(24, end) infinite alternate;
     animation-play-state: var(--fx-play, running);
     will-change: transform, opacity;
   }

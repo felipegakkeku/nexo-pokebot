@@ -28,7 +28,7 @@ import { trimPartitionCodeCaches } from '../headless/code-cache-trim.mjs';
 import { loadAppIconBuffer } from '../desktop/build-exe.mjs';
 import { pickNewAvisos, readSeenAvisos, runAvisosStream, saveSeenAvisos } from '../desktop/avisos.mjs';
 import { buildAutoStartLoginSettings, isBundledAsarApp, readStartupPrefs, shouldStartHidden, writeStartupPrefs } from '../desktop/autostart.mjs';
-import { normalizeTheme, readUiPrefs, themeBackground, writeUiPrefs } from '../desktop/ui-prefs.mjs';
+import { normalizeGameFps, normalizeTheme, readUiPrefs, themeBackground, writeUiPrefs } from '../desktop/ui-prefs.mjs';
 import { buildMainSyncConfirmPrompt, checkMainAhead, discardStagedMain, isMainSyncEnabled, markMainApplyAttempt, readMainSyncState, resolveBootMainSyncDecision, setMainSyncEnabled, stageMainCommit, stagedMainReady } from '../desktop/main-sync.mjs';
 import {
     checkForUpdate,
@@ -575,7 +575,14 @@ const MOBILE_PREFS_PATH = join(DATA_ROOT, '.pokebot-mobile-prefs.json');
 const STARTUP_PREFS_PATH = join(DATA_ROOT, '.pokebot-startup-prefs.json');
 // Tema salvo pelo renderer (icons.js espelha o localStorage 'nexo.theme' aqui): as janelas abrem já com o fundo certo.
 const UI_PREFS_PATH = join(DATA_ROOT, '.pokebot-ui-prefs.json');
-let savedTheme = readUiPrefs(UI_PREFS_PATH).theme;
+let { theme: savedTheme, gameFps } = readUiPrefs(UI_PREFS_PATH);
+function setGameFps(fps) {
+    gameFps = normalizeGameFps(fps);
+    writeUiPrefs(UI_PREFS_PATH, { gameFps });
+    webviewThrottleState.clear();
+    syncWebviewThrottling();
+    refreshTrayMenu();
+}
 const windowBackground = () => themeBackground(savedTheme);
 function setSavedTheme(theme) {
     const next = normalizeTheme(theme);
@@ -1101,7 +1108,7 @@ function refreshTrayMenu(snapsArg = null) {
         if (rates) accountItems.push({ label: rates, enabled: false });
     }
 
-    const updSig = `${updateState.status}:${updateState.latestVersion}:${updateState.hasUpdate}:${miniHudWindow ? 1 : 0}`;
+    const updSig = `${updateState.status}:${updateState.latestVersion}:${updateState.hasUpdate}:${miniHudWindow ? 1 : 0}:${gameFps}`;
     const sig = `${sigParts.join('|')}||${updSig}`;
     if (sig === lastTraySignature) return;
     lastTraySignature = sig;
@@ -1138,6 +1145,12 @@ function refreshTrayMenu(snapsArg = null) {
             type: 'checkbox',
             checked: Boolean(miniHudWindow),
             click: () => toggleMiniHud(),
+        },
+        {
+            label: 'Jogo a 30 quadros por segundo (mais leve)',
+            type: 'checkbox',
+            checked: gameFps === 30,
+            click: () => setGameFps(gameFps === 30 ? 60 : 30),
         },
         {
             label: 'Modo Eco (fechar embutidos -> Headless)',
@@ -1209,13 +1222,9 @@ const webviewThrottleState = new Map();
 let visibleWebviewAccounts = new Set();
 let hubWindowVisible = true;
 // Eco total: o Hub ficou sem nenhum jogo embutido pelo Modo Eco. Corta o que só serve para a tela
-// (janelas de live, mini-HUD, janelas destacadas) e desenha o Hub a 30 qps. Sai ao abrir um jogo.
+// (janelas de live, mini-HUD, janelas destacadas). Sai ao abrir um jogo.
 let hubEcoTotal = false;
 let recreatingMainWindow = null;
-function hubFrameRate() {
-    if (!hubWindowVisible) return 5;
-    return hubEcoTotal ? 30 : 60;
-}
 function setHubEcoTotal(on) {
     if (on === hubEcoTotal) return;
     hubEcoTotal = on;
@@ -1232,7 +1241,6 @@ function setHubEcoTotal(on) {
     } else {
         delete process.env.NEXO_ECO;
     }
-    try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.setFrameRate?.(hubFrameRate()); } catch { /* ignore */ }
     try { refreshTrayMenu(); } catch { /* ignore */ }
 }
 
@@ -1275,8 +1283,8 @@ function syncWebviewThrottling() {
         const hidden = !hubWindowVisible || !visibleWebviewAccounts.has(acc);
         if (webviewThrottleState.get(acc) === hidden) continue;
         webviewThrottleState.set(acc, hidden);
-        try { wc.setFrameRate?.(hidden ? 6 : 60); } catch { /* ignore */ }
-        try { wc.send('pb-direct-throttle', { hidden }); } catch { /* ignore */ }
+        // Limite no preload do jogo: webContents.setFrameRate só vale para janela offscreen
+        try { wc.send('pb-direct-throttle', { hidden, fps: gameFps }); } catch { /* ignore */ }
     }
 }
 
@@ -3905,7 +3913,6 @@ async function createMainWindow({ forceShow = false } = {}) {
         if (!mainWindow || mainWindow.isDestroyed()) return;
         const onScreen = mainWindow.isVisible() && !mainWindow.isMinimized();
         hubWindowVisible = onScreen;
-        try { mainWindow.webContents.setFrameRate?.(hubFrameRate()); } catch { /* ignore */ }
         syncWebviewThrottling();
         scheduleEcoHubRelease();
         mainWindow.webContents.send('hub:visibility', onScreen);

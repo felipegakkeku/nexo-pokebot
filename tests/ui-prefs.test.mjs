@@ -61,6 +61,11 @@ test('prefs de interface: tema inválido volta ao padrão e a escrita persiste',
         assert.equal(readUiPrefs(file).theme, 'cobre');
         assert.equal(writeUiPrefs(file, { theme: 'inexistente' }).theme, 'marinho');
         assert.equal(normalizeTheme('__proto__'), 'marinho');
+        // Limite de quadros do jogo: só 30 ou 60, e mudar um campo não apaga o outro
+        assert.equal(readUiPrefs(file).gameFps, 60);
+        assert.equal(writeUiPrefs(file, { gameFps: 30 }).theme, 'marinho');
+        assert.equal(writeUiPrefs(file, { theme: 'cobre' }).gameFps, 30);
+        assert.equal(writeUiPrefs(file, { gameFps: 999 }).gameFps, 60);
         assert.equal(themeBackground('oled'), '#000000');
     } finally {
         rmSync(dir, { recursive: true, force: true });

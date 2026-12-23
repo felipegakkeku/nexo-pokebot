@@ -477,34 +477,131 @@ const MAIN_WORLD_HOOK = `(() => {
         setTimeout(checkSession, 800);
     }
 
+    // Limite de quadros do jogo. A cena redesenha um canvas inteiro a cada requestAnimationFrame, ou seja,
+    // na taxa do monitor (164 por segundo num de 164 Hz). Todos os pedidos caem numa fila única, solta no
+    // máximo __pbFpsCap vezes por segundo; escondido, a fila anda por setTimeout a cerca de 5 por segundo.
     const nativeRAF = typeof window.requestAnimationFrame === 'function' ? window.requestAnimationFrame.bind(window) : null;
-    const nativeCAF = typeof window.cancelAnimationFrame === 'function' ? window.cancelAnimationFrame.bind(window) : null;
+    const HIDDEN_FRAME_MS = 180;
     window.__pbThrottleHidden = false;
-    let nextThrottledRafId = -1;
-    const throttledRafTimers = new Map();
-    if (nativeRAF) {
-        window.requestAnimationFrame = (cb) => {
-            if (!window.__pbThrottleHidden || typeof cb !== 'function') return nativeRAF(cb);
-            const id = nextThrottledRafId--;
-            const timer = setTimeout(() => {
-                throttledRafTimers.delete(id);
-                try {
-                    cb(performance.now());
-                } catch {}
-            }, 180);
-            throttledRafTimers.set(id, timer);
-            return id;
-        };
-    }
-    window.cancelAnimationFrame = (id) => {
-        const timer = throttledRafTimers.get(id);
-        if (timer !== undefined) {
-            clearTimeout(timer);
-            throttledRafTimers.delete(id);
+    window.__pbFpsCap = 60;
+    let nextRafId = 1;
+    let rafQueue = new Map();
+    let rafRunning = null;
+    let rafPumpArmed = false;
+    let rafPumpTurn = 0;
+    let nextFrameAt = 0;
+    const flushRafQueue = (now) => {
+        const batch = rafQueue;
+        rafQueue = new Map();
+        rafRunning = batch;
+        for (const [id, cb] of batch) {
+            batch.delete(id);
+            try {
+                cb(now);
+            } catch (err) {
+                // Um quadro com erro não derruba os outros da fila, mas o erro continua visível no console
+                setTimeout(() => { throw err; }, 0);
+            }
+        }
+        rafRunning = null;
+    };
+    const armRafPump = () => {
+        if (rafPumpArmed) return;
+        rafPumpArmed = true;
+        const turn = ++rafPumpTurn;
+        if (window.__pbThrottleHidden) {
+            setTimeout(() => {
+                if (turn !== rafPumpTurn) return;
+                rafPumpArmed = false;
+                flushRafQueue(performance.now());
+                if (rafQueue.size) armRafPump();
+            }, HIDDEN_FRAME_MS);
             return;
         }
-        if (nativeCAF) nativeCAF(id);
+        nativeRAF((now) => {
+            if (turn !== rafPumpTurn) return;
+            rafPumpArmed = false;
+            const cap = window.__pbFpsCap;
+            const step = cap > 0 ? 1000 / cap : 0;
+            // 1 ms de folga: num monitor de 60 Hz o quadro pode chegar um pouco antes da hora
+            if (!step || now >= nextFrameAt - 1) {
+                nextFrameAt = now - nextFrameAt > step ? now + step : nextFrameAt + step;
+                flushRafQueue(now);
+            }
+            if (rafQueue.size) armRafPump();
+        });
     };
+    // Mudou de escondido para visível (ou o contrário): o quadro já agendado passa para o ritmo novo
+    const rearmRafPump = () => {
+        rafPumpArmed = false;
+        rafPumpTurn += 1;
+        if (rafQueue.size) armRafPump();
+    };
+    if (nativeRAF) {
+        window.requestAnimationFrame = (cb) => {
+            if (typeof cb !== 'function') return nativeRAF(cb);
+            const id = nextRafId++;
+            rafQueue.set(id, cb);
+            armRafPump();
+            return id;
+        };
+        window.cancelAnimationFrame = (id) => {
+            rafQueue.delete(id);
+            rafRunning?.delete(id);
+        };
+    }
+
+    // Animações CSS contínuas do jogo (há centenas): sozinhas rodam na taxa do monitor e custam mais que a
+    // cena, inclusive com o Hub na bandeja (a página não fica "hidden", porque os motores dependem dos
+    // timers dela). Aqui elas ficam pausadas e andam em passos, 12 por segundo; escondido, não andam. As que
+    // têm fim ficam de fora: o jogo espera o animationend delas para tirar elementos da tela.
+    const LIGHT_ANIM_STEP_MS = 1000 / 12;
+    const LIGHT_ANIM_ADOPT_MS = 1500;
+    const lightAnimations = new Set();
+    let lightStepTimer = null;
+    let lightStepAt = 0;
+    const adoptEndlessAnimations = () => {
+        try {
+            for (const anim of document.getAnimations()) {
+                if (anim.playState !== 'running' || anim.effect?.getTiming?.().iterations !== Infinity) continue;
+                anim.pause();
+                lightAnimations.add(anim);
+            }
+        } catch {}
+    };
+    const stepLightAnimations = () => {
+        const now = performance.now();
+        const elapsed = now - lightStepAt;
+        lightStepAt = now;
+        for (const anim of lightAnimations) {
+            try {
+                // Elemento que saiu da tela deixa a animação "idle": mexer nela a traria de volta à toa
+                if (anim.playState !== 'paused') lightAnimations.delete(anim);
+                else anim.currentTime = Number(anim.currentTime || 0) + elapsed;
+            } catch {
+                lightAnimations.delete(anim);
+            }
+        }
+    };
+    const syncLightAnimations = () => {
+        if (typeof document === 'undefined' || typeof document.getAnimations !== 'function') return;
+        if (window.__pbThrottleHidden) {
+            if (lightStepTimer !== null) clearInterval(lightStepTimer);
+            lightStepTimer = null;
+        } else if (lightStepTimer === null) {
+            lightStepAt = performance.now();
+            lightStepTimer = setInterval(stepLightAnimations, LIGHT_ANIM_STEP_MS);
+        }
+        adoptEndlessAnimations();
+    };
+    if (typeof document !== 'undefined' && typeof document.getAnimations === 'function') {
+        syncLightAnimations();
+        setInterval(() => {
+            // Escondido ninguém anda os passos: a limpeza das que saíram da tela acontece aqui
+            for (const anim of lightAnimations) if (anim.playState !== 'paused') lightAnimations.delete(anim);
+            adoptEndlessAnimations();
+        }, LIGHT_ANIM_ADOPT_MS);
+    }
 
     const isGameReadyInDom = () => {
         try {
@@ -557,7 +654,11 @@ const MAIN_WORLD_HOOK = `(() => {
                         result: null,
                     }, '*'));
             } else if (cmd === 'throttle') {
+                const cap = Number(ev.data.fps);
+                if (Number.isFinite(cap) && cap >= 0) window.__pbFpsCap = cap;
                 window.__pbThrottleHidden = Boolean(ev.data.hidden);
+                rearmRafPump();
+                syncLightAnimations();
             }
         });
     }
@@ -613,5 +714,5 @@ ipcRenderer.on('pb-direct-read-hunt', (_ev, payload) => {
 });
 ipcRenderer.on('pb-direct-throttle', (_ev, payload) => {
     const targetOrigin = window.location.origin && window.location.origin !== 'null' ? window.location.origin : '*';
-    window.postMessage({ __pbHubCmd: 'throttle', hidden: Boolean(payload?.hidden) }, targetOrigin);
+    window.postMessage({ __pbHubCmd: 'throttle', hidden: Boolean(payload?.hidden), fps: payload?.fps }, targetOrigin);
 });

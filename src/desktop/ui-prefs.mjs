@@ -29,13 +29,19 @@ export function themeBackground(theme) {
     return THEME_BACKGROUNDS[normalizeTheme(theme)];
 }
 
+// Limite de quadros por segundo do jogo embutido (webview-preload.cjs).
+export const DEFAULT_GAME_FPS = 60;
+export function normalizeGameFps(fps) {
+    return Number(fps) === 30 ? 30 : DEFAULT_GAME_FPS;
+}
+
 export function readUiPrefs(filePath) {
-    if (!filePath) return { theme: DEFAULT_THEME };
+    if (!filePath) return { theme: DEFAULT_THEME, gameFps: DEFAULT_GAME_FPS };
     try {
         const parsed = JSON.parse(readFileSync(filePath, 'utf8'));
-        return { theme: normalizeTheme(parsed?.theme) };
+        return { theme: normalizeTheme(parsed?.theme), gameFps: normalizeGameFps(parsed?.gameFps) };
     } catch {
-        return { theme: DEFAULT_THEME };
+        return { theme: DEFAULT_THEME, gameFps: DEFAULT_GAME_FPS };
     }
 }
 
@@ -43,6 +49,7 @@ export function writeUiPrefs(filePath, patch = {}) {
     const current = readUiPrefs(filePath);
     const normalized = {
         theme: patch?.theme === undefined ? current.theme : normalizeTheme(patch.theme),
+        gameFps: patch?.gameFps === undefined ? current.gameFps : normalizeGameFps(patch.gameFps),
     };
     if (!filePath) return normalized;
     try {

@@ -2202,12 +2202,12 @@ body:has(#activityDock) .toast-stack.pos-top-center {
 .acc-audio:hover { background: color-mix(in srgb, var(--muted) 16%, transparent); color: var(--text); }
 .acc-audio.is-muted { color: var(--err-text); }
 .acc-audio:not(.is-muted) { color: var(--green-hi); }
-.acc-audio.is-playing { animation: audio-pulse 1.4s ease-in-out infinite; animation-play-state: var(--fx-play, running); }
+.acc-audio.is-playing { animation: audio-pulse 1.4s steps(6, end) infinite; animation-play-state: var(--fx-play, running); }
 .btn.slot-audio { display: inline-flex; align-items: center; gap: 4px; }
 .btn.slot-audio[hidden] { display: none; }
 .btn.slot-audio.is-muted { color: var(--err-text); border-color: color-mix(in srgb, var(--red) 40%, transparent); }
 .btn.slot-audio:not(.is-muted) { color: var(--ok-text); border-color: color-mix(in srgb, var(--green) 45%, transparent); background: color-mix(in srgb, var(--green) 10%, transparent); }
-.btn.slot-audio.is-playing svg { animation: audio-pulse 1.4s ease-in-out infinite; animation-play-state: var(--fx-play, running); }
+.btn.slot-audio.is-playing svg { animation: audio-pulse 1.4s steps(6, end) infinite; animation-play-state: var(--fx-play, running); }
 @media (prefers-reduced-motion: reduce) { .acc-audio.is-playing, .btn.slot-audio.is-playing svg, .top-icon.has-alerts .ico { animation: none; } }
 @keyframes audio-pulse {
   0%, 100% { opacity: 1; }
@@ -2458,7 +2458,7 @@ body:has(#activityDock) .toast-stack.pos-top-center {
   color: var(--muted);
   white-space: nowrap;
 }
-.watch-chip.watching { color: var(--purple-text); border-color: color-mix(in srgb, var(--purple) 50%, transparent); background: color-mix(in srgb, var(--purple) 14%, transparent); animation: audio-pulse 1.6s ease-in-out infinite; animation-play-state: var(--fx-play, running); }
+.watch-chip.watching { color: var(--purple-text); border-color: color-mix(in srgb, var(--purple) 50%, transparent); background: color-mix(in srgb, var(--purple) 14%, transparent); animation: audio-pulse 1.6s steps(6, end) infinite; animation-play-state: var(--fx-play, running); }
 .watch-chip.ok { color: var(--ok-text); border-color: color-mix(in srgb, var(--green) 45%, transparent); background: color-mix(in srgb, var(--green) 12%, transparent); }
 .watch-chip.warn { color: var(--warn-text); border-color: color-mix(in srgb, var(--amber) 45%, transparent); background: color-mix(in srgb, var(--amber) 12%, transparent); }
 .watch-chip.follow { color: var(--pink); border-color: color-mix(in srgb, var(--pink) 40%, transparent); background: color-mix(in srgb, var(--pink) 10%, transparent); }
@@ -2757,7 +2757,7 @@ kbd {
 .bell-wrap, .more-wrap { position: relative; display: inline-flex; }
 .top-icon.has-alerts { color: var(--warn-text); border-color: color-mix(in srgb, var(--amber) 45%, transparent); }
 .top-icon.has-alerts.danger { color: var(--err-text); border-color: color-mix(in srgb, var(--red) 55%, transparent); }
-.top-icon.has-alerts .ico { animation: bell-ring 3.2s ease-in-out infinite; animation-play-state: var(--fx-play, running); transform-origin: 50% 10%; }
+.top-icon.has-alerts .ico { animation: bell-ring 3.2s steps(3, end) infinite; animation-play-state: var(--fx-play, running); transform-origin: 50% 10%; }
 .bell-count {
   position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px;
   border-radius: var(--r-pill); background: var(--amber); color: var(--ink-on-gold);
@@ -7394,7 +7394,7 @@ body.is-popout .monitor-display,
     box-shadow: 0 0 10px 2px color-mix(in srgb, var(--fxa) 80%, transparent);
     offset-path: inset(2px round 2px);
     offset-rotate: auto;
-    animation: frame-sweep 6.5s linear infinite;
+    animation: frame-sweep 6.5s steps(78, end) infinite;
     animation-play-state: var(--fx-play, running);
     opacity: .96;
   }
@@ -7441,7 +7441,7 @@ body.is-popout .monitor-display,
   :root[data-fx="on"] .stage-live > :nth-child(4) { animation-delay: 120ms; }
   :root[data-fx="on"] .sl-kpi[data-fl="a"]::after { animation: fx-flash-a .9s ease-out; animation-play-state: var(--fx-play, running); }
   :root[data-fx="on"] .sl-kpi[data-fl="b"]::after { animation: fx-flash-b .9s ease-out; animation-play-state: var(--fx-play, running); }
-  :root[data-fx="on"] .wv-sum-pvp .pvp-pill.on { animation: fx-pulse 2s ease-in-out infinite; animation-play-state: var(--fx-play, running); }
+  :root[data-fx="on"] .wv-sum-pvp .pvp-pill.on { animation: fx-pulse 2s steps(8, end) infinite; animation-play-state: var(--fx-play, running); }
   :root[data-fx="on"] :is(.sl-kpi, .sl-cb-btn, .sl-drop, .acc-tab) { transition-property: transform, background-color, border-color, color; transition-duration: .18s; transition-timing-function: ease; }
   :root[data-fx="on"] .sl-cb-btn:active { transform: scale(.97); }
 }

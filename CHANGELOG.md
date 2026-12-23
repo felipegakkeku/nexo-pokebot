@@ -4,6 +4,10 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+- Desempenho: o jogo embutido passa a desenhar no máximo 60 quadros por segundo (antes seguia a taxa do monitor, 164 num de 164 Hz). No menu da bandeja, "Jogo a 30 quadros por segundo" deixa ainda mais leve.
+- Desempenho: com o Hub na bandeja, ou a conta fora da tela, o jogo para de gastar CPU com animações. O freio antigo só segurava a cena e deixava as animações contínuas rodando.
+- Desempenho: as animações contínuas do jogo andam a 12 quadros por segundo, e os brilhos do Hub (borda das contas, topo, sino, áudio) andam em passos.
+
 ## 1.0.55
 
 - Drops: pedras de evolução e drops raros passam a ser somados por hunt no histórico. Ao parar o mouse num item da grade de drops, aparece "Onde mais caiu" com as 3 melhores hunts e a taxa por 1000 abates (quando há abates medidos suficientes).
