@@ -9,7 +9,7 @@ const html = readFileSync(new URL('renderer.html', base), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)]
     .map(([, name]) => readFileSync(new URL(name, base), 'utf8'));
 const source = scripts.join('\n').replace(/^init\(\);$/m, 'window.rendererReady = init();')
-    + '\nwindow.__hubTest = { pollSnapshots, snapshotsHave, hydrateSnapshots, checkStuckWebview, processActivityToasts, requestLivesRefresh };';
+    + '\nwindow.__hubTest = { pollSnapshots, snapshotsHave, hydrateSnapshots, checkStuckWebview, processActivityToasts, requestLivesRefresh, showToast };';
 
 function savedAccounts() {
     return Object.fromEntries([1, 2, 3, 4].map((account) => [
@@ -2118,10 +2118,10 @@ test('botões rápidos mostram o motivo quando a ação é recusada, sem repetir
     await click('#btnRestockNow');
     await waitFor(() => toasts().some((text) => /Para repor itens, a conta precisa estar conectada/.test(text)), 'motivo da recusa na tela');
 
-    actionReplies.set('go-center:1', refuse('Em combate: aguarde 3.0s para ir ao Centro Médico.'));
-    await click('#btnGoCenter');
+    actionReplies.set('claim-pass:1', refuse('Em combate: aguarde 3.0s para ir ao Centro Médico.'));
+    await click('#btnPassNow');
     await setImmediate();
-    assert.equal(toasts().filter((text) => /Em combate/.test(text)).length <= 1, true);
+    assert.equal(toasts().filter((text) => /Em combate/.test(text)).length, 1);
     assert.equal(toasts().some((text) => /Não foi possível executar agora/.test(text)), false);
 
     actionReplies.set('roll-prey:1', () => ({ ok: false, snapshots: structuredClone(snapshots) }));
@@ -2141,4 +2141,18 @@ test('aba Lives aberta não consulta a rede com o Hub fora da tela', async (t) =
     setHubOnScreen(true);
     window.__hubTest.requestLivesRefresh();
     assert.equal(refreshes(), before + 1);
+});
+
+test('resposta a um clique aparece por cima da janela aberta; aviso do farm não', async (t) => {
+    const { window, click, element, waitFor, actionReplies } = await mountHub(t);
+    const stack = element('#toastStack');
+    const layer = [];
+    stack.showPopover = () => layer.push('show');
+    stack.hidePopover = () => layer.push('hide');
+    await click('#btnSettings');
+    window.__hubTest.showToast({ kind: 'reward', text: 'Caixinha +50 coletada.', account: 1, event: 'chest' });
+    assert.equal(layer.includes('show'), false);
+    actionReplies.set('restock-now:1', () => ({ ok: false }));
+    await click('#btnRestockNow');
+    await waitFor(() => layer.at(-1) === 'show', 'recusa sobe para a frente das Configurações');
 });

@@ -1570,6 +1570,12 @@ select:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
   gap: 8px;
   width: 356px;
   max-width: calc(100vw - 32px);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: none;
+  color: inherit;
   pointer-events: none;
   transition: transform var(--t-med) ease, opacity var(--t-med) ease;
 }

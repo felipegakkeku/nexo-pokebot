@@ -5571,6 +5571,12 @@ function showToast({
         }
     }
 
+    // Resposta a um clique feito dentro de uma janela (Configurações, guia) aparece por cima dela;
+    // os avisos do farm (com `event`) continuam atrás, sem cobrir o que a pessoa está editando.
+    const overDialog = !event && Boolean(document.querySelector('dialog[open]'));
+    if (overDialog || !stack.children.length) stack.hidePopover?.();
+    if (overDialog) stack.showPopover?.();
+
     while (stack.children.length >= 4) {
         stack.firstElementChild?.remove();
     }
@@ -10851,6 +10857,10 @@ function wireOnboardingWizard() {
         if (typeof window.pokeHub?.setAutoStart !== 'function') return;
         const next = await window.pokeHub.setAutoStart({ enabled: ev.target.checked }).catch(() => null);
         if (next) syncAutoStartUi(next);
+        if (!next || next.ok === false) {
+            ev.target.checked = autoStartState.enabled;
+            showToast({ kind: 'warn', title: 'Iniciar com o Windows', text: next?.error || 'Não foi possível salvar.' });
+        }
     });
 
     $('btnObMobile')?.addEventListener('click', () => $('btnMobileSync')?.click());
