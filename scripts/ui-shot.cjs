@@ -3,6 +3,7 @@
 // Uso: npx electron scripts/ui-shot.cjs <pasta-saida> [cenas.json]
 // Cada cena: { nome, largura, altura, tema, idioma, modo: 'split|grid|panel-only|panels-grid', jogos: [1,2], js, espera, vazio }
 //   js    = código rodado na página antes da foto (abrir diálogo, trocar aba). O valor devolvido sai no console.
+//   pagina = 'minihud.html' fotografa o Mini-HUD; busca = { popout: 'activity', acc: '1' } fotografa uma janela destacada.
 //   vazio = true mostra o Hub sem nenhuma conta conectada (primeiro uso).
 const { app, BrowserWindow, ipcMain, session } = require('electron');
 const { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
@@ -129,20 +130,22 @@ app.whenReady().then(async () => {
             webPreferences: { preload, contextIsolation: false, sandbox: false, webviewTag: true, backgroundThrottling: false, offscreen: false },
         });
         const errors = [];
+        const pagina = join(ROOT, 'src/electron', scene.pagina || 'renderer.html');
+        const principal = !scene.pagina && !scene.busca;
         win.webContents.on('console-message', (e) => { if (e.level === 'error') errors.push(e.message.slice(0, 200)); });
         try {
-            await win.loadFile(join(ROOT, 'src/electron/renderer.html'));
+            await win.loadFile(pagina, { query: scene.busca || {} });
             const run = (js) => win.webContents.executeJavaScript(js);
             const prefs = { 'nexo.theme': scene.tema || 'abissal', 'nexo.lang': scene.idioma || 'pt', 'nexo.onboardingDone': scene.vazio ? '0' : '1' };
             await run(`localStorage.clear();for (const [k, v] of Object.entries(${JSON.stringify(prefs)})) localStorage.setItem(k, v);`);
-            await win.loadFile(join(ROOT, 'src/electron/renderer.html'));
+            await win.loadFile(pagina, { query: scene.busca || {} });
             await wait(1200);
-            await run(`document.querySelector('[data-view="${scene.modo || 'split'}"]')?.click()`);
+            if (principal) await run(`document.querySelector('[data-view="${scene.modo || 'split'}"]')?.click()`);
             for (const acc of scene.jogos || []) await run(`openEmbeddedForAccount(${Number(acc)})`);
             if (scene.jogos?.length) await wait(700);
-            await run('for (const [acc, wv] of webviews) { wv.__openSince = null; wv.__viewStatus = "ready"; renderWebviewStatus(acc); }');
+            if (principal) await run('for (const [acc, wv] of webviews) { wv.__openSince = null; wv.__viewStatus = "ready"; renderWebviewStatus(acc); }');
             win.showInactive();
-            await run('void pollSnapshots()');
+            if (!scene.pagina) await run('void pollSnapshots()');
             await wait(500);
             const result = scene.js ? await run(`(async () => { ${scene.js} })()`) : undefined;
             await wait(scene.espera || 700);
