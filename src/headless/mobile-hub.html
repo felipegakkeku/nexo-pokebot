@@ -3442,6 +3442,7 @@
         const hadData = state.lastSyncAt > 0;
         $('appShell').classList.toggle('stale', lost);
         $('connLost').classList.toggle('hidden', !lost);
+        renderModeState();
         if (!lost) return;
         $('connLostTitle').textContent = state.role === 'mobile' ? 'O farm do celular não responde' : 'Sem conexão com o PC';
         $('connLostSub').textContent = hadData
