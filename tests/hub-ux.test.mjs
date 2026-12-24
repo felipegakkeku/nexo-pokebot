@@ -368,6 +368,26 @@ test('Resumo mostra o motivo do erro antes dos avisos e recua as taxas da conta 
     assert.ok(!element('.pcard[data-acc="3"]').classList.contains('is-idle'));
 });
 
+test('ajuste do aviso amarelo só é confirmado quando a conta aceita', async (t) => {
+    const accounts = savedAccounts();
+    accounts[1].modeWarnings = [{ code: 'revive-low-hp', severity: 'warn', title: 'Revive sem poção forte', detail: 'Detalhe', fixLabel: 'Deixar o bot escolher a poção', fixConfig: { potionOptimize: true } }];
+    const { window, click, calls, actionReplies, waitFor } = await mountHub(t, accounts);
+    const toasts = () => window.document.querySelector('#toastStack')?.textContent || '';
+    for (const [reply, text] of [
+        [async () => ({ ok: false, error: 'Conta ocupada agora.' }), /Conta ocupada agora\./],
+        [async () => { throw new Error('canal'); }, /Não foi possível aplicar\. Tente de novo\./],
+    ]) {
+        actionReplies.set('set-config:1', reply);
+        await click('#modeWarnBanner .mode-warn-actions button');
+        await waitFor(() => text.test(toasts()), 'falha avisada');
+        assert.doesNotMatch(toasts(), /Ajuste aplicado/);
+    }
+    actionReplies.delete('set-config:1');
+    await click('#modeWarnBanner .mode-warn-actions button');
+    await waitFor(() => /Ajuste aplicado: Deixar o bot escolher a poção/.test(toasts()), 'sucesso confirmado');
+    assert.deepEqual(calls.at(-1).payload.config, { potionOptimize: true });
+});
+
 test('o sino guarda avisos importantes e abre as configurações da conta afetada', async (t) => {
     const accounts = savedAccounts();
     accounts[3].session.exp = Math.floor(Date.now() / 1000) - 60;

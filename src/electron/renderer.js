@@ -2998,6 +2998,30 @@ async function applyConfigTo(acc, config) {
     return res;
 }
 
+const accountListLabel = (accs) => accs.length === 1 ? `Conta ${accs[0]}` : `Contas ${accs.slice(0, -1).join(', ')} e ${accs.at(-1)}`;
+
+/** Aplica o ajuste de um aviso em cada conta e só confirma quando todas aceitarem. */
+async function applyModeFix(accs, config, label) {
+    const failed = [];
+    let reason = '';
+    for (const acc of accs) {
+        const res = await applyConfigTo(acc, config).catch(() => null);
+        if (res?.ok) continue;
+        failed.push(acc);
+        reason ||= res?.error || '';
+    }
+    const single = accs.length === 1;
+    showToast({
+        kind: failed.length ? 'warn' : 'ok',
+        title: accountListLabel(accs),
+        text: !failed.length ? `Ajuste aplicado: ${label}`
+            : single ? reason || 'Não foi possível aplicar. Tente de novo.'
+                : `Não foi possível aplicar ${failed.length === 1 ? 'na' : 'nas'} ${accountListLabel(failed)}. Tente de novo.`,
+        ...(single ? { account: accs[0] } : {}),
+    });
+    return !failed.length;
+}
+
 async function saveConfig() {
     const acc = configAccount();
     const config = readConfigForm();
@@ -3095,17 +3119,7 @@ function renderModeWarningsBanner(data) {
             btn.addEventListener('click', async () => {
                 const targetAcc = activeAccount;
                 dirtyByAcc[targetAcc] = false;
-                await sendAction('set-config', { config: w.fixConfig }, targetAcc);
-                const activeWv = webviews.get(targetAcc);
-                if (activeWv && w.fixConfig.caidosEnabled !== false) {
-                    activeWv.executeJavaScript('window.__pbSetNeedCampoFeed && window.__pbSetNeedCampoFeed(true)').catch(() => {});
-                }
-                showToast({
-                    kind: 'ok',
-                    title: `Conta ${targetAcc}`,
-                    text: 'Captura automática restaurada.',
-                    account: targetAcc,
-                });
+                await applyModeFix([targetAcc], w.fixConfig, btn.textContent);
             });
             actRow.appendChild(btn);
             card.appendChild(actRow);
