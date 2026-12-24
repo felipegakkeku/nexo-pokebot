@@ -9462,7 +9462,7 @@ function wireEvents() {
         void window.pokeHub.openExternal?.('https://github.com/felipegakkeku/nexo-pokebot');
     });
     $('btnSettingsFeedback')?.addEventListener('click', () => {
-        void window.pokeHub.openExternal?.('https://github.com/felipegakkeku/nexo-pokebot/issues/new');
+        void window.pokeHub.openExternal?.('https://github.com/felipegakkeku/nexo-pokebot/issues/new?template=bug.yml');
     });
     $('btnCopyPokeReferral').addEventListener('click', async () => {
         const acc = configAccount();

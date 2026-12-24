@@ -2699,8 +2699,8 @@ namespace PokeBotDesktop
             if (!File.Exists(electronExe))
             {
                 failureReason =
-                    "Runtime do Nexo PokeBot (Electron) não encontrado em:\n" + brandedExe +
-                    "\n\nUse o ZIP completo (Nexo-PokeBot-v1.0.zip) ou rode 'npm ci' na pasta do projeto.";
+                    "Faltam arquivos do programa. O antivírus pode ter removido ou o ZIP não foi extraído por inteiro.\n\n" +
+                    "Baixe de novo em github.com/felipegakkeku/nexo-pokebot/releases. Suas contas e sessões ficam preservadas.\n\n" + brandedExe;
                 return false;
             }
             try
@@ -2987,7 +2987,8 @@ namespace PokeBotDesktop
                 }
             }
             // Teste velho (mais de 2 dias) não diz nada sobre este boot
-            if (p.At <= 0 || NowMs() - p.At > 2L * 24 * 3600 * 1000)
+            // (só se a versão nova já abriu: sem o sinal 'hub', a cópia ainda pode ser a única saída)
+            if (p.At <= 0 || (NowMs() - p.At > 2L * 24 * 3600 * 1000 && ReadSignalStage(root, p.At) == "hub"))
             {
                 Clear(root);
                 return null;
@@ -3179,6 +3180,15 @@ namespace PokeBotDesktop
             Close();
         }
 
+        // O Hub sai com este código quando falha ao abrir (já avisou na tela; ver crash-guard.mjs)
+        private const int StartupFailedExit = 78;
+
+        private static int ExitCodeOf(Process p)
+        {
+            try { return p == null ? 0 : p.ExitCode; }
+            catch { return 0; }
+        }
+
         private void OnTick()
         {
             tick++;
@@ -3203,16 +3213,28 @@ namespace PokeBotDesktop
             if (probation == null)
             {
                 // Abertura comum: outra janela já aberta (segunda instância) ou o Hub demorou; o splash não fica no caminho
-                if ((exited && elapsed > 1500) || elapsed > NormalMaxMs) Finish();
+                if ((exited && elapsed > 1500) || elapsed > NormalMaxMs)
+                {
+                    int code = exited ? ExitCodeOf(proc) : 0;
+                    Finish();
+                    if (code != 0 && code != StartupFailedExit && !readySeen)
+                    {
+                        MessageBox.Show(
+                            "O Nexo PokeBot fechou antes de abrir (código " + code + ").\n\n" +
+                            "O antivírus pode ter bloqueado algum arquivo. Se continuar, baixe de novo em " +
+                            "github.com/felipegakkeku/nexo-pokebot/releases. Suas contas e sessões ficam preservadas.",
+                            "Nexo PokeBot", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
+                }
                 return;
             }
-            if (exited && readySeen)
+            if (exited && readySeen && ExitCodeOf(proc) != StartupFailedExit)
             {
                 // Subiu e fechou (ex.: reinício do sincronizar): a próxima abertura decide
                 Finish();
                 return;
             }
-            if ((exited && !readySeen) || (!readySeen && elapsed > ReadyTimeoutMs) || (readySeen && now - readyAt > HubTimeoutMs))
+            if (exited || (!readySeen && elapsed > ReadyTimeoutMs) || (readySeen && now - readyAt > HubTimeoutMs))
             {
                 StartRollback();
             }
@@ -3407,6 +3429,7 @@ namespace PokeBotDesktop
 
             string text = installed
                 ? "Já existe um Nexo PokeBot instalado (v" + theirs + "). Atualizar com esta cópia (v" + mine + ")?\n\n" +
+                  "Se ele estiver aberto, será fechado e reaberto na versão nova.\n\n" +
                   "Sim: atualiza a instalação e abre por ela.\nNão: abre desta pasta e não pergunta de novo."
                 : "Instalar o Nexo PokeBot neste computador?\n\n" +
                   "Ele vai para " + InstallDir + ", ganha atalho na Área de Trabalho e no Menu Iniciar e aparece em " +
@@ -3450,8 +3473,64 @@ namespace PokeBotDesktop
             return true;
         }
 
+        /// <summary>O que falta na pasta de origem para ela virar uma instalação que abre, ou null.</summary>
+        internal static string MissingIn(string source)
+        {
+            string[] needed = { "package.json", "src\\electron\\main.mjs", "src\\headless\\gui-server.mjs", ExeName };
+            foreach (string rel in needed)
+            {
+                if (!File.Exists(Path.Combine(source, rel))) return rel;
+            }
+            string dist = Path.Combine(source, BootGuard.ElectronDistSub);
+            foreach (string name in new string[] { "Nexo PokeBot.exe", "electron.exe" })
+            {
+                FileInfo fi = new FileInfo(Path.Combine(dist, name));
+                if (fi.Exists && fi.Length > 50L * 1024 * 1024) return null;
+            }
+            return BootGuard.ElectronDistSub + "\\Nexo PokeBot.exe";
+        }
+
+        private static bool RunsFrom(string dir)
+        {
+            string prefix = dir.TrimEnd('\\') + "\\";
+            bool found = false;
+            foreach (Process pr in Process.GetProcesses())
+            {
+                try
+                {
+                    string fn = pr.MainModule.FileName;
+                    if (!string.IsNullOrEmpty(fn) && fn.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) found = true;
+                }
+                catch { }
+                finally { pr.Dispose(); }
+            }
+            return found;
+        }
+
+        /// <summary>Pede ao Hub instalado que salve e feche (até 8 s). O que sobrar fica para o KillFrom.</summary>
+        private static void AskToQuit(string dir)
+        {
+            try
+            {
+                string dist = Path.Combine(dir, BootGuard.ElectronDistSub);
+                string exe = Path.Combine(dist, "Nexo PokeBot.exe");
+                string main = Path.Combine(dir, "src\\electron\\main.mjs");
+                if (!RunsFrom(dist) || !File.Exists(exe) || !File.Exists(main)) return;
+                // Versões antes da 1.0.57 não conhecem o pedido
+                if (File.ReadAllText(main, Encoding.UTF8).IndexOf("--nexo-quit", StringComparison.Ordinal) < 0) return;
+                using (Process.Start(new ProcessStartInfo { FileName = exe, Arguments = "\"" + main + "\" --nexo-quit", WorkingDirectory = dir, UseShellExecute = false })) { }
+                for (int i = 0; i < 16; i++)
+                {
+                    Thread.Sleep(500);
+                    if (!RunsFrom(dist)) return;
+                }
+            }
+            catch { }
+        }
+
         private static void KillFrom(string dir)
         {
+            AskToQuit(dir);
             string prefix = dir.TrimEnd('\\') + "\\";
             int self = Process.GetCurrentProcess().Id;
             foreach (Process pr in Process.GetProcesses())
@@ -3473,6 +3552,9 @@ namespace PokeBotDesktop
             string target = InstallDir;
             try
             {
+                // /MIR apaga do destino o que falta na origem: uma origem incompleta destruiria a instalação boa
+                string missing = MissingIn(source);
+                if (missing != null) return "o ZIP não foi extraído por inteiro (falta " + missing + "). Extraia de novo e tente outra vez";
                 report("Fechando uma cópia instalada que esteja aberta");
                 if (Directory.Exists(target)) { KillFrom(target); Thread.Sleep(800); }
                 Directory.CreateDirectory(target);
@@ -3759,7 +3841,10 @@ namespace PokeBotDesktop
                 string hubError;
                 long launchAt = BootGuard.NowMs();
                 // Lê o período de teste antes do Electron subir (o boot mexe nos arquivos .pokebot-* da pasta)
-                BootGuard.Probation pending = BootGuard.ReadProbation(PokeBotMainForm.FindProjectRoot());
+                // Update cortado no meio pode deixar a pasta irreconhecível: aí vale a pasta deste .exe
+                string bootRoot = PokeBotMainForm.FindProjectRoot();
+                if (string.IsNullOrEmpty(bootRoot)) bootRoot = Application.StartupPath;
+                BootGuard.Probation pending = BootGuard.ReadProbation(bootRoot);
                 // Pasta solta (ZIP extraído): oferece instalar; num update em teste não pergunta nada
                 if (pending == null && Installer.MaybeOffer(PokeBotMainForm.FindProjectRoot())) return;
                 Installer.RefreshRegisteredVersion(PokeBotMainForm.FindProjectRoot());
@@ -3771,11 +3856,17 @@ namespace PokeBotDesktop
                     catch { }
                     return;
                 }
+                if (pending != null)
+                {
+                    // A versão nova nem iniciou: sem processo, o splash já devolve a anterior e abre
+                    Application.Run(new LaunchSplash(bootRoot, null, launchAt, pending));
+                    return;
+                }
                 if (!string.IsNullOrEmpty(hubError))
                 {
                     MessageBox.Show(
                         hubError + "\n\n(Para abrir o painel clássico antigo, use --legacy.)",
-                        "Nexo PokeBot v1.0",
+                        "Nexo PokeBot",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Warning
                     );

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Auto-updater de Releases do GitHub para o Nexo PokeBot (preserva 100% das sessoes .pokebot-*).
-import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { execFile, spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve, basename } from 'node:path';
@@ -306,6 +306,38 @@ export function buildWindowsApplyScript({
         '    try { Add-Content -LiteralPath $logPath -Value $line -Encoding UTF8 } catch {}',
         '}',
         '',
+        'function Start-App {',
+        '    if (Test-Path -LiteralPath $launchExe) {',
+        '        Start-Process -FilePath $launchExe -WorkingDirectory $appDir',
+        '        Write-Log "Relancado: $launchExe"',
+        '    } else {',
+        '        $fallbackBat = Join-Path $appDir "Abrir Nexo PokeBot.bat"',
+        '        if (Test-Path -LiteralPath $fallbackBat) {',
+        '            Start-Process -FilePath $fallbackBat -WorkingDirectory $appDir',
+        '            Write-Log "Relancado: $fallbackBat"',
+        '        }',
+        '    }',
+        '}',
+        '',
+        '# Falhou no meio da troca: devolve a versao guardada, para nunca ficar metade de cada uma',
+        'function Restore-Previous {',
+        '    foreach ($sub in $script:saved) {',
+        '        $null = robocopy (Join-Path $rbDir "files\\$sub") (Join-Path $appDir $sub) /MIR /R:6 /W:1 /NFL /NDL /NJH /NJS /NC /NS',
+        '        if ($LASTEXITCODE -ge 8) { throw "restaurar $sub (robocopy exit $LASTEXITCODE)" }',
+        '    }',
+        '    Get-ChildItem -LiteralPath (Join-Path $rbDir "root") -File -Force | ForEach-Object {',
+        '        $dst = Join-Path $appDir $_.Name',
+        '        $same = (Test-Path -LiteralPath $dst) -and ((Get-Item -LiteralPath $dst -Force).Length -eq $_.Length) -and ((Get-Item -LiteralPath $dst -Force).LastWriteTimeUtc -eq $_.LastWriteTimeUtc)',
+        '        if (-not $same) { Copy-Item -LiteralPath $_.FullName -Destination $dst -Force }',
+        '    }',
+        '    Remove-Item -LiteralPath $rbDir -Recurse -Force -ErrorAction SilentlyContinue',
+        '    Write-Log "Versao anterior restaurada."',
+        '}',
+        '',
+        '$rbDir = Join-Path $appDir ".pokebot-rollback"',
+        '$script:saved = @()',
+        '$rbReady = $false',
+        '$changing = $false',
         'Write-Log "Iniciando atualizacao em $appDir"',
         'try {',
         '    # 1. Aguarda encerramento dos processos atuais (ate 20s)',
@@ -350,12 +382,10 @@ export function buildWindowsApplyScript({
         '    }',
         '',
         '    # 2b. Guarda a versao atual para o launcher voltar sozinho se a nova nao abrir (probation.json)',
-        '    $rbDir = Join-Path $appDir ".pokebot-rollback"',
         '    try {',
-        '        if (Test-Path -LiteralPath $rbDir) { Remove-Item -LiteralPath $rbDir -Recurse -Force }',
+        '        if (Test-Path -LiteralPath $rbDir) { Remove-Item -LiteralPath $rbDir -Recurse -Force -ErrorAction SilentlyContinue }',
         '        if (Test-Path -LiteralPath $launchExe) {',
         '            $rbFiles = Join-Path $rbDir "files"',
-        '            $saved = @()',
         `            foreach ($sub in @(${psList([...mirrorDirs, ...copyDirs].filter((d) => d !== 'docs'))})) {`,
         '                $cur = Join-Path $appDir $sub',
         '                $new = Join-Path $stageRoot $sub',
@@ -367,7 +397,7 @@ export function buildWindowsApplyScript({
         '                }',
         '                $null = robocopy $cur (Join-Path $rbFiles $sub) /MIR /R:3 /W:1 /NFL /NDL /NJH /NJS /NC /NS',
         '                if ($LASTEXITCODE -ge 8) { throw "copia de $sub (robocopy exit $LASTEXITCODE)" }',
-        '                $saved += $sub',
+        '                $script:saved += $sub',
         '            }',
         '            $rbRoot = Join-Path $rbDir "root"',
         '            New-Item -ItemType Directory -Path $rbRoot -Force | Out-Null',
@@ -382,13 +412,15 @@ export function buildWindowsApplyScript({
         '            $probation = @{ from = $fromVer; to = $toVer; at = $epoch; dirs = @($saved) } | ConvertTo-Json -Compress',
         '            [System.IO.File]::WriteAllText((Join-Path $rbDir "probation.json"), $probation, (New-Object System.Text.UTF8Encoding($false)))',
         '            Write-Log ("Versao anterior guardada para rollback (" + $fromVer + " -> " + $toVer + "): " + ($saved -join ", "))',
+        '            $rbReady = $true',
         '        }',
         '    } catch {',
-        '        Write-Log ("Sem rollback nesta atualizacao: " + $_.Exception.Message)',
         '        Remove-Item -LiteralPath $rbDir -Recurse -Force -ErrorAction SilentlyContinue',
+        '        throw ("Nao deu para guardar a versao atual, nada foi alterado: " + $_.Exception.Message)',
         '    }',
         '',
         '    # 3. Atualiza somente subpastas de codigo/runtime (JAMAIS faz /MIR na raiz para preservar .pokebot-*)',
+        '    $changing = $true',
         `    foreach ($sub in @(${psList(mirrorDirs)})) {`,
         '        $sDir = Join-Path $stageRoot $sub',
         '        if (Test-Path -LiteralPath $sDir) {',
@@ -431,18 +463,12 @@ export function buildWindowsApplyScript({
         '    Write-Log "Arquivos da raiz atualizados com sucesso."',
         '',
         '    # 5. Reabre o Nexo PokeBot atualizado',
-        '    if (Test-Path -LiteralPath $launchExe) {',
-        '        Start-Process -FilePath $launchExe -WorkingDirectory $appDir',
-        '        Write-Log "Relancado: $launchExe"',
-        '    } else {',
-        '        $fallbackBat = Join-Path $appDir "Abrir Nexo PokeBot.bat"',
-        '        if (Test-Path -LiteralPath $fallbackBat) {',
-        '            Start-Process -FilePath $fallbackBat -WorkingDirectory $appDir',
-        '            Write-Log "Relancado: $fallbackBat"',
-        '        }',
-        '    }',
+        '    Start-App',
         '} catch {',
         '    Write-Log ("ERRO: " + $_.Exception.Message)',
+        '    # Se restaurar tambem falhar, a copia fica guardada e o launcher tenta de novo ao abrir',
+        '    if ($changing -and $rbReady) { try { Restore-Previous } catch { Write-Log ("ERRO ao restaurar: " + $_.Exception.Message) } }',
+        '    try { Start-App } catch { Write-Log ("ERRO ao reabrir: " + $_.Exception.Message) }',
         '    exit 1',
         '} finally {',
         '    Start-Sleep -Milliseconds 500',
@@ -452,6 +478,30 @@ export function buildWindowsApplyScript({
         '}',
         '',
     ].join('\r\n');
+}
+
+/**
+ * Confere, antes de baixar, se dá para gravar na pasta do app e se há espaço (cópia da versão atual + nova).
+ * @returns {string|null} Motivo em português, ou null quando pode seguir.
+ */
+export function updateBlocker({ rootDir, assetSize = 0, tempDir = tmpdir(), statfs = statfsSync }) {
+    const probe = join(rootDir, `.pokebot-write-test-${process.pid}`);
+    try {
+        writeFileSync(probe, '1');
+        rmSync(probe, { force: true });
+    } catch {
+        return 'O Windows não deixou gravar na pasta do Nexo. Confira a permissão da pasta ou o antivírus.';
+    }
+    const need = Math.max(0, Number(assetSize) || 0) * 4;
+    for (const dir of [rootDir, tempDir]) {
+        let free;
+        try { const s = statfs(dir); free = Number(s.bavail) * Number(s.bsize); } catch { continue; }
+        if (free < need) {
+            const mb = (n) => Math.ceil(n / 1024 / 1024);
+            return `Falta espaço em disco para atualizar: precisa de ${mb(need)} MB e há ${mb(free)} MB livres.`;
+        }
+    }
+    return null;
 }
 
 /**

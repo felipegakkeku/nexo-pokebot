@@ -10,10 +10,29 @@ import { dirname } from 'node:path';
 export const CRASH_LOG_MAX_BYTES = 512 * 1024;
 export const CRASH_DEDUPE_MS = 60_000;
 
+export const STARTUP_FAILED_EXIT = 78; // o launcher (PokeBotApp.cs) reconhece este código
+
+/** Tira segredos e dados pessoais: o log pode ser colado num relato público. */
+export function redact(text) {
+    return String(text ?? '')
+        .replace(/\beyJ[\w-]+\.[\w-]+(?:\.[\w-]*)?/g, '[oculto]')
+        .replace(/\b(Bearer|OAuth)\s+[^\s"',;]+/gi, '$1 [oculto]')
+        .replace(/("(?:[^"\\]*(?:token|cookie|authorization|password|senha|secret|session)[^"\\]*)"\s*:\s*)"(?:[^"\\]|\\.)*"?/gi, '$1"[oculto]"')
+        .replace(/\b((?:set-)?cookie|authorization)\s*[:=]\s*(?!["[])[^\r\n"]+/gi, '$1: [oculto]')
+        .replace(/([\w-]*(?:token|password|senha|secret)[\w-]*=)[^\s&"',;]+/gi, '$1[oculto]')
+        .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '[e-mail]')
+        .replace(/([\\/]Users[\\/]+)[^\\/\r\n"]+/gi, '$1[usuário]');
+}
+
 export function describeError(err) {
+    const info = readError(err);
+    return { message: redact(info.message).slice(0, 500), stack: redact(info.stack) };
+}
+
+function readError(err) {
     if (err instanceof Error) return { message: err.message || err.name || 'Erro', stack: err.stack || '' };
     if (err && typeof err === 'object') {
-        try { return { message: JSON.stringify(err).slice(0, 500), stack: '' }; } catch { /* circular */ }
+        try { return { message: JSON.stringify(err), stack: '' }; } catch { /* circular */ }
     }
     return { message: String(err), stack: '' };
 }

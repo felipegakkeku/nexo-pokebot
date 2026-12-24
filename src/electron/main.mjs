@@ -18,7 +18,7 @@ import { createMobileSyncServer, exportSyncBundle, importSyncBundle } from '../h
 import { createRemotePushNotifier, createRemotePushTopic } from '../headless/mobile-push.mjs';
 import { prepareDataRoot } from '../headless/data-dir.mjs';
 import { createPerfSampler } from './perf-meter.mjs';
-import { installCrashGuard } from './crash-guard.mjs';
+import { installCrashGuard, redact, STARTUP_FAILED_EXIT } from './crash-guard.mjs';
 import { warmMasterKeyAsync } from '../headless/secret-store.mjs';
 import { shipSnapshots } from './snapshot-delta.mjs';
 import { createJornadaPilot, createJornadaStorage, JORNADA_POLL_MS } from './jornada-link.mjs';
@@ -42,6 +42,7 @@ import {
     readInstalledBuild,
     readInstalledVersion,
     sameCommit,
+    updateBlocker,
 } from '../desktop/updater.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -52,7 +53,7 @@ const { dataRoot: DATA_ROOT } = prepareDataRoot({ legacyRoot: ROOT, log: (msg) =
 // Erro solto no motor das contas (roda neste processo) vai para crash.log e para o sino do Hub,
 // em vez do dialogo modal do Electron. O mesmo erro repetido entra uma vez por minuto.
 const CRASH_LOG_PATH = join(DATA_ROOT, '.pokebot-hub-data', 'crash.log');
-installCrashGuard({
+const { recorder: crashRecorder } = installCrashGuard({
     logFile: CRASH_LOG_PATH,
     onReport: (rec) => emitBell('error', 0, `Erro interno registrado, clique para ver o crash.log: ${String(rec.message).slice(0, 160)}`),
 });
@@ -442,6 +443,11 @@ async function runUpdateInstall() {
             ok: false,
             error: 'Esta pasta é a de desenvolvimento e não se atualiza sozinha. Baixe a versão nova pelo GitHub.',
         };
+    }
+    const blocker = updateBlocker({ rootDir: ROOT, assetSize: latestReleaseInfo.asset.size || updateState.assetSize });
+    if (blocker) {
+        patchUpdateState({ status: 'error', error: blocker });
+        return { ok: false, error: blocker };
     }
     updateBusy = true;
     patchUpdateState({ status: 'downloading', percent: 0, downloadedBytes: 0, error: null });
@@ -1429,7 +1435,14 @@ function registerWebviewSecurity() {
         for (const acc of ACCOUNT_IDS) lockSessionPermissions(session.fromPartition(`persist:conta${acc}`));
     }).catch((err) => console.error('[security] permissões das sessões:', err?.message || err));
 
+    // Tela ou placa de vídeo que cai fica registrada: sem isso só sobra uma tela em branco para investigar.
+    app.on('child-process-gone', (_event, d) => {
+        if (d.reason !== 'clean-exit' && d.reason !== 'killed') crashRecorder.record('child-process-gone', new Error(`${d.type} ${d.reason} (${d.exitCode})`));
+    });
     app.on('web-contents-created', (_event, contents) => {
+        contents.on('render-process-gone', (_e, d) => {
+            if (d.reason !== 'clean-exit' && d.reason !== 'killed') crashRecorder.record('render-process-gone', new Error(`${contents.getType()} ${d.reason} (${d.exitCode})`));
+        });
         contents.on('will-attach-webview', (ev, webPreferences, params) => {
             const partition = String(params.partition || '');
             if (!/^persist:conta[1-4]$/.test(partition)) {
@@ -4234,5 +4247,10 @@ app.whenReady().then(async () => {
 }).catch((err) => {
     console.error('[Nexo PokeBot] Falha ao iniciar:', err);
     isQuitting = true;
-    app.quit();
+    crashRecorder.record('startup', err);
+    // Update em teste: sem diálogo, o launcher vê o código de saída e volta para a versão anterior.
+    if (!existsSync(join(ROOT, '.pokebot-rollback', 'probation.json'))) {
+        dialog.showErrorBox('O Nexo PokeBot não conseguiu abrir', `${redact(err?.message || err)}\n\nDetalhes em:\n${CRASH_LOG_PATH}`);
+    }
+    app.exit(STARTUP_FAILED_EXIT);
 });

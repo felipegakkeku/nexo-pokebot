@@ -55,3 +55,12 @@ test('crash-guard: describeError aceita valores que nao sao Error', () => {
     const circ = {}; circ.self = circ;
     assert.equal(typeof describeError(circ).message, 'string');
 });
+
+test('crash-guard: segredos e dados pessoais nao vao para o log', () => {
+    const err = new Error('Failed to parse URL from https://x.io/ws?token=SEGREDO1&a=1 em C:\\Users\\Fulano\\app');
+    const obj = { headers: { authorization: 'Bearer SEGREDO2', cookie: 'sid=SEGREDO3; b=2' }, email: 'alguem@exemplo.com', accessToken: 'SEGREDO4' };
+    const text = [err, obj, 'Cookie: sid=SEGREDO5; x=1', 'eyJhbGciOi.eyJzdWIiOi.SEGREDO6']
+        .map((e) => JSON.stringify(describeError(e))).join('\n');
+    assert.doesNotMatch(text, /SEGREDO|Fulano|alguem@/);
+    assert.match(text, /a=1/);
+});
