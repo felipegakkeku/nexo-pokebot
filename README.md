@@ -58,7 +58,7 @@
 > ### Transparência, Código Aberto e Segurança (AGPL-3.0)
 >
 > - **100% Open Source ([Licença AGPL-3.0](LICENSE) · [NOTICE](NOTICE))**: todo o código-fonte do Hub Electron, do motor Headless WebSocket e do empacotamento Windows está público aqui e os binários da aba [Releases](https://github.com/felipegakkeku/nexo-pokebot/releases/latest) são compilados diretamente por build aberto do GitHub Actions com assinatura digital **Ed25519**. Qualquer fork, aplicativo ou serviço web derivado precisa manter os créditos ao projeto original e abrir o código-fonte sob a mesma licença AGPL-3.0.
-> - **Zero coleta de dados**: suas sessões, cookies e tokens ficam apenas localmente em arquivos `.pokebot-*` na sua pasta (ignorados pelo Git e bloqueados do empacotamento), sem telemetria pessoal e sem servidor intermediário.
+> - **Zero coleta de dados**: suas sessões, cookies e tokens ficam apenas localmente em arquivos `.pokebot-*` em `%LOCALAPPDATA%\Nexo PokeBot` (fora da pasta do app e bloqueados do empacotamento), sem telemetria pessoal e sem servidor intermediário.
 > - **Totalmente auditável**: qualquer jogador ou ferramenta de análise pode inspecionar o repositório linha por linha, ou ainda optar por rodar direto pelo código-fonte com Node.js (`npm ci` e `npm run hub`).
 
 ---
@@ -204,7 +204,7 @@ flowchart LR
 
 1. Baixe o arquivo **`.zip` da última release** (`Nexo-PokeBot-v*.zip`) na página de [Releases](https://github.com/felipegakkeku/nexo-pokebot/releases/latest).
 2. **Extraia todo o ZIP** para uma pasta local (ex.: `C:\Nexo-PokeBot`). Não execute o `.exe` direto de dentro do ZIP.
-3. Abra **`Nexo PokeBot.exe`**.
+3. Abra **`Nexo PokeBot.exe`**. Se o Windows mostrar "O Windows protegeu o computador", confira se o ZIP veio desta página de Releases, clique em **Mais informações** e em **Executar assim mesmo**: o aviso aparece porque o `.exe` não tem assinatura paga.
 4. Clique em **Abrir no Embutido** (ou vá em **Conexões**) para conectar suas contas, ou use o migrador em 1 clique abaixo.
 
 ### Guia Inicial (Onboarding em 7 passos)

@@ -49,6 +49,10 @@ function buildFriendReadme(shortVersion) {
         '   ganha atalho na Area de Trabalho e no Menu Iniciar e desinstala por Aplicativos instalados.',
         '   Com Nao, continua abrindo desta pasta. Nao precisa de administrador.',
         '',
+        '   Se o Windows mostrar "O Windows protegeu o computador", confira se o ZIP veio de',
+        '   github.com/felipegakkeku/nexo-pokebot/releases, clique em "Mais informacoes" e em',
+        '   "Executar assim mesmo". O aviso aparece porque o .exe nao tem assinatura paga.',
+        '',
         '3. Na primeira vez, clique em "Abrir jogo embutido" (ou na aba Conexoes -> Logar PokeIdle)',
         '   para entrar em cada uma das suas contas (Contas 1 a 4, todas isoladas).',
         '   Depois de logar uma vez, pode clicar em "Modo Eco" para farmar em 2o plano sem peso.',
@@ -60,7 +64,8 @@ function buildFriendReadme(shortVersion) {
         '5. (Opcional) Para usar /hunt automatico sem abas abertas, instale a extensao',
         '   "/hunt for PokeIdle" no seu Google Chrome (ou Edge/Brave).',
         '',
-        'Dica: todas as suas sessoes e configuracoes ficam salvas localmente na propria pasta.',
+        'Dica: todas as suas sessoes e configuracoes ficam so neste computador, em',
+        '%LOCALAPPDATA%\\Nexo PokeBot.',
         '',
     ].join('\r\n');
 }

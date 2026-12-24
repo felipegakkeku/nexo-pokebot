@@ -58,7 +58,7 @@
 > ### Open Source Transparency &amp; Security (AGPL-3.0)
 >
 > - **100% Open Source ([AGPL-3.0 License](LICENSE) · [NOTICE](NOTICE))**: all source code for the Electron Hub, headless WebSocket engine and Windows packager is publicly available here, and [GitHub Releases](https://github.com/felipegakkeku/nexo-pokebot/releases/latest) are built transparently via GitHub Actions with **Ed25519** signature verification. Any derivative fork, desktop app or web service must preserve attribution and release its corresponding source code under AGPL-3.0.
-> - **Local-only credentials**: sessions, cookies and preferences stay strictly on your machine inside `.pokebot-*` files (gitignored and excluded from builds), with zero external tracking or third-party servers.
+> - **Local-only credentials**: sessions, cookies and preferences stay strictly on your machine inside `.pokebot-*` files in `%LOCALAPPDATA%\Nexo PokeBot` (gitignored and excluded from builds), with zero external tracking or third-party servers.
 > - **Easy to audit**: inspect every file directly or run straight from source via Node.js (`npm ci` and `npm run hub`).
 
 ---
@@ -198,7 +198,7 @@ flowchart LR
 
 1. Download the **latest release `.zip`** (`Nexo-PokeBot-v*.zip`) from [GitHub Releases](https://github.com/felipegakkeku/nexo-pokebot/releases/latest).
 2. **Extract the entire ZIP** into a local folder (e.g. `C:\Nexo-PokeBot`). Do not launch the `.exe` directly inside the archive.
-3. Launch **`Nexo PokeBot.exe`**.
+3. Launch **`Nexo PokeBot.exe`**. If Windows shows "Windows protected your PC", check that the ZIP came from this Releases page, then click **More info** and **Run anyway**: the warning appears because the `.exe` has no paid signature.
 4. Open the top-right **More (`⋯`)** menu or **Settings** to switch the interface to **English** right away!
 5. Click **Open Embedded** (or use **Connections**) to sign into Accounts 1 to 4, or run **`Recuperar Sessoes Nexo PokeBot.bat`** to import existing sessions from PokeIdleMulti, IdleDeck or PokeGrid.
 
