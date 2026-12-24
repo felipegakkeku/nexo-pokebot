@@ -2506,3 +2506,30 @@ test('Copiar diagnóstico: copia o texto do principal e avisa quando a área de 
     await click('#btnCopyDiagnostics');
     await waitFor(() => /Não foi possível copiar para a área de transferência/.test(window.document.body.textContent), 'aviso de falha');
 });
+
+test('Guia inicial marca o tema em uso e o sino guarda o nome inteiro da conta no title', async (t) => {
+    const nick = 'Treinador Comprido do Centro Leste de Kanto';
+    const accounts = savedAccounts();
+    Object.assign(accounts[2], { status: 'error', lastError: 'Falha de rede' });
+    accounts[2].trainer = { ...accounts[2].trainer, nick };
+    const { window, click } = await mountHub(t, accounts);
+    const { document } = window;
+    const cards = [...document.querySelectorAll('[data-ob-theme]')];
+    assert.equal(cards.length, 6);
+    assert.ok(cards.every((card) => card.querySelector('.ob-in-use')?.textContent === 'Em uso'));
+    const css = readFileSync(new URL('styles.css', base), 'utf8');
+    for (const card of cards) assert.ok(css.includes(`.ob-choice-card[data-ob-theme="${card.dataset.obTheme}"]`), card.dataset.obTheme);
+    await click('#btnOpenOnboarding');
+    await click('[data-ob-theme="floresta"]');
+    assert.deepEqual(cards.filter((card) => card.classList.contains('active')).map((card) => card.dataset.obTheme), ['floresta']);
+
+    await click('#btnBell');
+    const pill = document.querySelector('.bell-popover .acc-pill[data-acc="2"]');
+    assert.equal(pill.title, `Conta 2 · ${nick}`);
+    assert.equal(pill.querySelector('span').textContent, pill.title);
+
+    window.nexoI18n.setLang('en');
+    assert.equal(window.nexoI18n.t('Última leitura às 14:05:06'), 'Last reading at 14:05:06');
+    assert.equal(window.nexoI18n.t('Copiar diagnóstico'), 'Copy diagnostics');
+    window.nexoI18n.setLang('pt-BR');
+});
