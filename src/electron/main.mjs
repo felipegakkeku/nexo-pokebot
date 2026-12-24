@@ -29,6 +29,7 @@ import { trimPartitionCodeCaches } from '../headless/code-cache-trim.mjs';
 import { loadAppIconBuffer } from '../desktop/build-exe.mjs';
 import { pickNewAvisos, readSeenAvisos, runAvisosStream, saveSeenAvisos } from '../desktop/avisos.mjs';
 import { buildAutoStartLoginSettings, isBundledAsarApp, readStartupPrefs, shouldStartHidden, writeStartupPrefs } from '../desktop/autostart.mjs';
+import { removeStaleElectronShortcut } from '../desktop/stale-shortcut.mjs';
 import { TRAY_ECO_DELAY_MS, createTrayEco } from '../desktop/tray-eco.mjs';
 import { createCloseFlow, isFarmingAccount, isFarmingStatus } from '../desktop/close-flow.mjs';
 import { normalizeCloseAction, normalizeGameFps, normalizeTheme, readUiPrefs, themeBackground, writeUiPrefs } from '../desktop/ui-prefs.mjs';
@@ -60,7 +61,8 @@ const ACCOUNT_IDS = [1, 2, 3, 4];
 
 process.title = 'Nexo PokeBot';
 app.setName('Nexo PokeBot');
-app.setAppUserModelId('com.nexo.pokebot');
+const APP_USER_MODEL_ID = 'com.nexo.pokebot';
+app.setAppUserModelId(APP_USER_MODEL_ID);
 app.setPath('userData', join(DATA_ROOT, '.pokebot-hub-data'));
 app.commandLine.appendSwitch('disk-cache-size', String(64 * 1024 * 1024));
 app.commandLine.appendSwitch('media-cache-size', String(16 * 1024 * 1024));
@@ -4175,6 +4177,14 @@ registerIpcHandlers();
 
 app.whenReady().then(async () => {
     writeBootSignal('ready');
+    if (process.platform === 'win32') {
+        removeStaleElectronShortcut({
+            appId: APP_USER_MODEL_ID,
+            execPath: process.execPath,
+            programsDir: join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
+            readShortcut: (lnk) => shell.readShortcutLink(lnk),
+        });
+    }
     // Fica igual ao main antes de abrir as contas (assim ninguém cai no meio do farm).
     if (await bootMainSync()) return;
     await warmMasterKeyAsync();

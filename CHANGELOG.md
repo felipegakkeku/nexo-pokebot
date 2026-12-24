@@ -4,6 +4,8 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+- O Windows mostra "Nexo PokeBot" no lugar de "Electron": o app retira o atalho antigo que causava a troca de nome.
+
 ## 1.0.57
 
 - Modo Eco: corrigida uma causa do erro de WebSocket, em PC com antivírus que inspeciona a conexão ou rede com proxy. O Eco agora segue os certificados e o proxy do Windows, e o erro diz o motivo.
