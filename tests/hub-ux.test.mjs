@@ -348,6 +348,26 @@ test('farm parado no sino: volta à hunt pela última hunt, abre a conta e some 
     await waitFor(() => labels().length === 0, 'pendência resolvida ao voltar a abater');
 });
 
+test('Resumo mostra o motivo do erro antes dos avisos e recua as taxas da conta parada', async (t) => {
+    const accounts = savedAccounts();
+    const modeWarnings = [{ code: 'x', severity: 'warn', title: 'Outro aviso', detail: 'Detalhe do aviso' }];
+    Object.assign(accounts[1], { status: 'error', lastError: 'Servidor recusou a conexão', modeWarnings });
+    accounts[2].status = 'error';
+    Object.assign(accounts[3], { status: 'connected', modeWarnings });
+    const { element, click } = await mountHub(t, accounts);
+    await click('[data-view="panels-grid"]');
+    const warn = (acc) => element(`.pcard[data-acc="${acc}"] .pcard-warn`);
+    assert.equal(warn(1).textContent, '⚠ Servidor recusou a conexão');
+    assert.ok(warn(1).classList.contains('err'));
+    assert.match(warn(1).title, /Outro aviso\nDetalhe do aviso/);
+    assert.equal(warn(2).textContent, '⚠ Conta com erro. Veja a Atividade.');
+    assert.equal(warn(3).textContent, '⚠ Outro aviso');
+    assert.ok(!warn(3).classList.contains('err'));
+    assert.equal(warn(4).hidden, true);
+    assert.ok(element('.pcard[data-acc="4"]').classList.contains('is-idle'));
+    assert.ok(!element('.pcard[data-acc="3"]').classList.contains('is-idle'));
+});
+
 test('o sino guarda avisos importantes e abre as configurações da conta afetada', async (t) => {
     const accounts = savedAccounts();
     accounts[3].session.exp = Math.floor(Date.now() / 1000) - 60;

@@ -1738,6 +1738,7 @@
         'Enquanto você estava fora': 'While you were away',
         'Avisos de modo e configuração': 'Mode & settings notices',
         'Conta com erro': 'Account error',
+        'Conta com erro. Veja a Atividade.': 'Account error. See Activity.',
         'Conta pausada': 'Account paused',
         // Log e avisos do motor (catraca: tests/i18n-engine-coverage.test.mjs).
         "A Torre Eterna esta fechada no momento.": "The Eternal Tower is closed right now.",

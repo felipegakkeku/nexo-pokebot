@@ -1696,14 +1696,18 @@ function renderPanelsGrid() {
         const hunt = confirmedHunt(s);
         const warns = Array.isArray(s.modeWarnings) ? s.modeWarnings : [];
         card.classList.toggle('active', acc === activeAccount);
+        card.classList.toggle('is-idle', !RUNNING_STATUSES.includes(status));
         setClass(card.querySelector('.acc-dot'), `acc-dot ${status}`);
         setText(card.querySelector('.pcard-nick'), `${acc}. ${accountNick(acc)}`);
         setText(card.querySelector('.pcard-sub'), [STATUS_LABELS[status] || status.toUpperCase(), hunt].filter(Boolean).join(' · '));
         setText(card.querySelector('.pcard-badge'), `Nv ${t.level || 0} · ${fmtNum(t.gold)} gold`);
         const warnEl = card.querySelector('.pcard-warn');
-        warnEl.hidden = warns.length === 0;
-        setText(warnEl, warns.length ? `⚠ ${warns.map((w) => w.title).join(' · ')}` : '');
-        const warnTip = warns.map((w) => [w.title, w.detail].filter(Boolean).join('\n')).join('\n\n');
+        // Conta com erro mostra o motivo; os outros avisos ficam na dica
+        const errText = status === 'error' ? (s.lastError || 'Conta com erro. Veja a Atividade.') : '';
+        warnEl.hidden = !errText && warns.length === 0;
+        warnEl.classList.toggle('err', Boolean(errText));
+        setText(warnEl, warnEl.hidden ? '' : `⚠ ${errText || warns.map((w) => w.title).join(' · ')}`);
+        const warnTip = [errText, ...warns.map((w) => [w.title, w.detail].filter(Boolean).join('\n'))].filter(Boolean).join('\n\n');
         if (warnEl.title !== warnTip) warnEl.title = warnTip;
 
         const pk = s.activePokemon;

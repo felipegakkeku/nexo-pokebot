@@ -2307,6 +2307,11 @@ body:has(#activityDock) .toast-stack.pos-top-center {
   text-overflow: ellipsis;
 }
 .pcard-warn[hidden] { display: none; }
+.pcard-warn.err {
+  color: var(--err-text);
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  border-color: color-mix(in srgb, var(--red) 45%, transparent);
+}
 .pcard-poke { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
 .pcard-poke-side {
   display: flex;
@@ -8481,6 +8486,9 @@ body.is-popout .monitor-display,
 .pcard-stats .rate-xp { --rate-ink: var(--teal); }
 .pcard-stats .rate-profit { --rate-ink: var(--amber); }
 .pcard-stats .rate-profit.neg { --rate-ink: var(--err-text); }
+/* Conta parada: a taxa é da última sessão, então recua */
+.pcard.is-idle .pcard-stats :is(.rate-xp, .rate-profit) { --rate-ink: var(--border); }
+.pcard.is-idle .pcard-stats :is(.rate-xp, .rate-profit) dd { color: var(--muted); }
 .panels-grid .pcard-stats :is(.rate-xp, .rate-profit) {
   border-inline-start: 3px solid var(--rate-ink);
   background-color: color-mix(in srgb, var(--rate-ink) 7%, var(--tile));
