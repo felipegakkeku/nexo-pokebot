@@ -5,6 +5,15 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 ## Unreleased
 
 - O Windows mostra "Nexo PokeBot" no lugar de "Electron": o app retira o atalho antigo que causava a troca de nome.
+- Atualização que falha no meio volta sozinha para a versão anterior e reabre o app, sem deixar arquivos misturados. Antes de baixar, confere espaço em disco e permissão. Vale a partir da próxima atualização.
+- Instalar por cima confere se o ZIP foi extraído por inteiro e pede ao app aberto para salvar antes de fechar.
+- Se o app não conseguir abrir, agora ele diz o motivo e onde está o registro.
+- O crash.log não guarda mais token, cookie, e-mail nem o nome do usuário do Windows.
+- Melhor hunt mais confiável: um revive isolado não marca a hunt como arriscada, e o tempo pausado, boss, Casa e Safari não entram na medida. Hunt que dá prejuízo cai no ranking.
+- Lucro da sessão passa a somar a venda automática das capturas.
+- Troca automática de Pokémon e da Torre não fica mais alternando entre os mesmos dois.
+- Objetivo de coleção não escolhe hunt ainda trancada, e a evolução para a Pokédex pula o Pokémon recusado por 30 minutos.
+- O .bat do modo Eco funciona sem Node instalado.
 
 ## 1.0.57
 
