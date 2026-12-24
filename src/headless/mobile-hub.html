@@ -3456,9 +3456,11 @@
         const hasRuntime = Boolean(globalThis.NexoAndroid?.hasLocalRuntime?.());
         const banner = $('modeBanner');
         if (banner) {
-          $('modeBannerTitle').textContent = isMobile
-            ? 'Este celular está farmando'
-            : 'O PC está farmando';
+          const anyFarming = ['1', '2', '3', '4'].some((accId) => accountView(accId).farming);
+          const place = isMobile ? 'Este celular' : 'O PC';
+          $('modeBannerTitle').textContent = state.syncError
+            ? `${place} não está respondendo`
+            : (anyFarming ? `${place} está farmando` : `${place} não está farmando agora`);
           $('modeBannerSub').textContent = isMobile
             ? 'O PC pode ficar desligado.'
             : (isIos
@@ -3549,7 +3551,8 @@
         if (state.lastSyncAt <= 0) {
           html = '<b>Sem dados das contas</b><span class="health-nums">Elas aparecem aqui quando a conexão voltar.</span>';
         } else if (!used.length) {
-          html = '<b>Nenhuma conta farmando</b><span class="health-nums">Conecte a conta no PC para começar.</span>';
+          const canStart = (state.accountsSummary || []).some((x) => x.hasSession);
+          html = `<b>Nenhuma conta farmando</b><span class="health-nums">${canStart ? 'Toque em Iniciar para começar.' : 'Conecte a conta no PC para começar.'}</span>`;
         } else {
           const title = used.length === 1
             ? (farming ? 'Sua conta está farmando' : 'Sua conta não está farmando')
@@ -3582,6 +3585,9 @@
         const btnSP = $('btnStartPause');
         btnSP.textContent = isRunning ? 'Pausar' : 'Iniciar';
         btnSP.className = `btn ${isRunning ? 'pause' : 'success'}`;
+        // hasSession já procura a sessão salva; o campo session fica vazio até o primeiro Iniciar
+        const summary = (state.accountsSummary || []).find((x) => String(x.account) === state.activeAccount);
+        btnSP.disabled = !isRunning && summary?.hasSession === false;
 
         const t = snap?.trainer || {};
         const btnCenter = $('btnGoCenter');
