@@ -982,7 +982,7 @@ select:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
 .farm-alert-limits { align-items: flex-end; margin-block: 12px; }
 .farm-alert-limits label { display: grid; flex: 1 1 150px; gap: 4px; }
 .farm-alert-limits input { width: 100%; min-width: 0; }
-#farmAlertStatus { margin-inline-start: 8px; color: var(--text-soft); }
+#farmAlertStatus { margin-inline-start: 8px; color: var(--text-soft); font-size: var(--fs-sm); }
 .live-chan-name {
   font-size: var(--fs-md);
   font-weight: 600;

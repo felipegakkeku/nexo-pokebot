@@ -659,6 +659,58 @@ test('busca de Configurações navega até o controle de limite', async (t) => {
     assert.equal(element('#automationSettingsBody').dataset.configGroup, 'purchases');
 });
 
+test('Alertas do farm salvam sozinhos, sem perder mudança nem trocar de conta', async (t) => {
+    const accounts = savedAccounts();
+    for (const acc of [1, 2, 3, 4]) accounts[acc].config.farmAlerts = { idle: true, loss: false, idleMinutes: 8, windowMinutes: 10, lossPerHour: 5000, lowQty: 10 };
+    const { window, element, click, change, calls, snapshots, actionReplies, waitFor } = await mountHub(t, accounts);
+    await click('#btnSettings');
+    await click('.settings-nav [data-settings-tab="notifications"]');
+    await click('#settingsAlertGroups [data-settings-tab="farm-alerts"]');
+    const field = (name) => `#farmAlertForm [name="${name}"]`;
+    const sent = () => calls.filter(({ action, payload }) => action === 'set-config' && payload.config.farmAlerts);
+    const status = () => element('#farmAlertStatus').textContent;
+    assert.equal(window.document.querySelector('#farmAlertForm button'), null);
+    await change(field('loss'), true);
+    await waitFor(() => status() === 'Salvo', 'salvou sem botão');
+    assert.equal(snapshots[1].config.farmAlerts.loss, true);
+
+    // Vazio ou fora do limite não é enviado e volta ao valor real
+    for (const bad of ['', '999']) {
+        await change(field('idleMinutes'), bad);
+        assert.equal(sent().length, 1);
+        assert.equal(element(field('idleMinutes')).value, '8');
+        assert.match(status(), /Não foi salvo/);
+    }
+
+    // Duas mudanças durante o envio e troca de conta no meio: o último estado vai para a conta 1
+    let release;
+    actionReplies.set('set-config:1', () => new Promise((resolve) => {
+        release = () => { Object.assign(snapshots[1].config, structuredClone(sent().at(-1).payload.config)); resolve({ ok: true, snapshots: structuredClone(snapshots) }); };
+    }));
+    await change(field('lowStock'), true);
+    await change(field('lowQty'), '25');
+    await change(field('blocked'), true);
+    assert.equal(sent().length, 2, 'um envio por vez');
+    await change('#automationSettingsAccount', '2');
+    assert.equal(element(field('lowQty')).value, '10', 'mostra a conta 2');
+    release();
+    await waitFor(() => sent().length === 3, 'reenvia o estado mais recente');
+    release();
+    await setTimeout(30);
+    assert.equal(sent().length, 3);
+    assert.ok(sent().every(({ account }) => account === 1));
+    assert.deepEqual([snapshots[1].config.farmAlerts.lowQty, snapshots[1].config.farmAlerts.blocked, snapshots[1].config.farmAlerts.lowStock], [25, true, true]);
+    assert.equal(snapshots[2].config.farmAlerts.lowQty, 10);
+    assert.equal(element(field('lowQty')).value, '10');
+
+    // Falha avisa e o controle volta ao que vale
+    actionReplies.set('set-config:2', async () => ({ ok: false, error: 'Conta ocupada agora.' }));
+    await change(field('connection'), true);
+    await waitFor(() => /Falha ao salvar/.test(status()), 'falha à vista');
+    assert.equal(element(field('connection')).checked, false);
+    assert.match(element('#toastStack').textContent, /Conta ocupada agora/);
+});
+
 test('busca de Configurações acha a opção escondida e leva ao interruptor que a mostra', async (t) => {
     const { window, element, click, change } = await mountHub(t);
     await click('#btnSettings');

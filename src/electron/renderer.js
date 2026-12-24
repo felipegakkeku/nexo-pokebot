@@ -3396,25 +3396,64 @@ const FARM_ALERT_FLAGS = ['idle', 'loss', 'lowStock', 'emptyStock', 'connection'
 const FARM_ALERT_LIMITS = { idleMinutes: 8, windowMinutes: 10, lossPerHour: 5000, lowQty: 10 };
 const farmAlertDrafts = new Map();
 const farmAlertSaves = new Map();
+const farmAlertSending = new Set();
 
-function readFarmAlertForm(form) {
-    return {
-        ...Object.fromEntries(FARM_ALERT_FLAGS.map((key) => [key, form.elements[key].checked])),
-        ...Object.fromEntries(Object.keys(FARM_ALERT_LIMITS).map((key) => [key, form.elements[key].value])),
-    };
+const farmAlertValues = (acc) => ({ idle: true, ...FARM_ALERT_LIMITS, ...(farmAlertDrafts.get(acc) || snapshots[acc]?.config?.farmAlerts) });
+
+/** Envia o estado mais recente dos alertas; o que mudar durante o envio vai em seguida, na mesma conta. */
+async function saveFarmAlerts(acc) {
+    if (farmAlertSending.has(acc)) return;
+    farmAlertSending.add(acc);
+    let res;
+    let sent;
+    do {
+        sent = farmAlertDrafts.get(acc);
+        res = await runGameAction('set-config', { config: { farmAlerts: sent } }, '', acc);
+    } while (farmAlertDrafts.get(acc) !== sent);
+    farmAlertSending.delete(acc);
+    farmAlertDrafts.delete(acc);
+    farmAlertSaves.set(acc, res?.ok ? 'Salvo' : 'Falha ao salvar. Tente novamente.');
+    if (configAccount() === acc) renderFarmAlertForm(acc, snapshots[acc]?.config);
+}
+
+function onFarmAlertChange({ target }) {
+    const form = $('farmAlertForm');
+    const acc = Number(form.dataset.acc);
+    if (!acc || !target.name) return;
+    delete target.dataset.editing;
+    const values = farmAlertValues(acc);
+    const value = target.type === 'checkbox' ? target.checked : Number(target.value);
+    if (!target.checkValidity()) {
+        target.value = values[target.name];
+        farmAlertSaves.set(acc, 'Valor fora do limite. Não foi salvo.');
+        setText($('farmAlertStatus'), farmAlertSaves.get(acc));
+        return;
+    }
+    if (value === values[target.name]) return;
+    farmAlertDrafts.set(acc, { ...values, [target.name]: value });
+    farmAlertSaves.set(acc, 'Salvando…');
+    setText($('farmAlertStatus'), 'Salvando…');
+    void saveFarmAlerts(acc);
 }
 
 function renderFarmAlertForm(acc, config) {
     const form = $('farmAlertForm');
     const values = farmAlertDrafts.get(acc) || config?.farmAlerts || {};
-    const saving = farmAlertSaves.get(acc);
-    const sig = JSON.stringify([acc, values, saving, Boolean(config)]);
+    const status = farmAlertSaves.get(acc) || '';
+    const sig = JSON.stringify([acc, values, status, Boolean(config)]);
     if (form.dataset.sig === sig) return;
     form.dataset.sig = sig;
+    const sameAccount = form.dataset.acc === String(acc);
+    form.dataset.acc = String(acc);
     for (const key of FARM_ALERT_FLAGS) form.elements[key].checked = values[key] ?? key === 'idle';
-    for (const [key, fallback] of Object.entries(FARM_ALERT_LIMITS)) form.elements[key].value = values[key] ?? fallback;
-    for (const field of form.querySelectorAll('input, button')) field.disabled = !config || saving === 'Enviando…';
-    setText($('farmAlertStatus'), saving || '');
+    for (const [key, fallback] of Object.entries(FARM_ALERT_LIMITS)) {
+        const field = form.elements[key];
+        if (sameAccount && field.dataset.editing) continue; // número ainda sendo digitado
+        delete field.dataset.editing;
+        field.value = values[key] ?? fallback;
+    }
+    for (const field of form.querySelectorAll('input')) field.disabled = !config;
+    setText($('farmAlertStatus'), status);
 }
 
 function renderAccountSettings() {
@@ -8481,24 +8520,9 @@ async function confirmAndResetAllSessions() {
 
 function wireEvents() {
     const farmAlertForm = $('farmAlertForm');
-    farmAlertForm.addEventListener('input', () => {
-        const acc = configAccount();
-        farmAlertDrafts.set(acc, readFarmAlertForm(farmAlertForm));
-        farmAlertSaves.delete(acc);
-        setText($('farmAlertStatus'), 'Alterações pendentes');
-    });
-    farmAlertForm.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        const acc = configAccount();
-        if (farmAlertSaves.get(acc) === 'Enviando…') return;
-        const farmAlerts = readFarmAlertForm(farmAlertForm);
-        farmAlertSaves.set(acc, 'Enviando…');
-        renderFarmAlertForm(acc, snapshots[acc]?.config);
-        const res = await runGameAction('set-config', { config: { farmAlerts } }, '', acc);
-        if (res?.ok) farmAlertDrafts.delete(acc);
-        farmAlertSaves.set(acc, res?.ok ? 'Alertas salvos' : 'Falha ao salvar. Tente novamente.');
-        if (configAccount() === acc) renderFarmAlertForm(acc, res?.snapshots?.[acc]?.config || snapshots[acc]?.config);
-    });
+    farmAlertForm.addEventListener('input', ({ target }) => { if (target.type === 'number') target.dataset.editing = '1'; });
+    farmAlertForm.addEventListener('focusout', ({ target }) => { delete target.dataset.editing; });
+    farmAlertForm.addEventListener('change', onFarmAlertChange);
     wireAuctionCard();
     const updPop = $('updatePopover');
     const updToggle = $('btnUpdateToggle');
