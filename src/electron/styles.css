@@ -8605,6 +8605,7 @@ body.is-popout .monitor-display,
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-strong) 10%, transparent), 0 1px 2px rgb(0 0 0 / .16);
 }
 :root:not([data-fx="off"]) :is(.pill-chk, .status-pill, .subtab-badge, .pcard-badge, .tower-badge, .trainer-tag, .bell-tab b, .pvp-pill, .eff-chip, .away-list li, .hunt-guide-badge) { border-radius: 5px; }
+:root:not([data-fx="off"]) :is(.bell-tab b, .subtab-badge) { corner-shape: round; border-radius: 3px; }
 
 /* Keep navigation, actions and log category chips in the selected pixel type. */
 :root:not([data-font="clean"]):not([data-font="modern"]) :is(
@@ -8639,8 +8640,12 @@ body.is-popout .monitor-display,
   corner-shape: round;
   border-radius: 3px;
   text-shadow: none;
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-strong) 6%, transparent);
+  box-shadow: inset 0 1px 0 var(--btn-edge, color-mix(in srgb, var(--text-strong) 6%, transparent));
 }
+/* Botão sem caixa não leva o fio de luz do topo: em lista ele vira uma linha entre cada item */
+:where(.menu-item, .link-btn, .icon-btn, .seg-btn, .bell-tab, .settings-nav .btn, details > summary:not([class*="btn"])) { --btn-edge: transparent; }
+/* Ícone colorido tem caixa de 16 px e o liso de 12: a folga some para os textos da lista alinharem */
+:is(.settings-nav .btn, .menu-item) svg.ico[data-pxc] { margin-inline: -2px; }
 :root[data-fx="off"] :is(
   button, [role="button"], .btn, .top-icon, .icon-btn, .acc-tab, .subtab,
   .seg-btn, .intel-tab, .settings-result, .card-tool, .filter-pill, .pill-chk,
