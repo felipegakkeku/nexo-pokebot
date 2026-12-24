@@ -850,6 +850,8 @@
     .alert-pill.danger { background: var(--red-soft); border-color: rgba(239, 68, 68, 0.4); color: #fecaca; }
     .alert-pill.good { background: var(--green-soft); border-color: rgba(16, 185, 129, 0.4); color: #a7f3d0; }
 
+    .alert-fix { margin-top: 6px; min-width: 96px; }
+
     .alert-x {
       min-width: 44px;
       min-height: 44px;
@@ -1487,6 +1489,14 @@
               <button id="btnStartAll" type="button" class="btn sm success">Iniciar todas</button>
               <button id="btnPauseAll" type="button" class="btn sm pause">Pausar todas</button>
             </div>
+            <dialog id="pauseAllConfirm" class="sheet" aria-labelledby="pauseAllConfirmTitle">
+              <h2 class="card-title" id="pauseAllConfirmTitle">Pausar todas</h2>
+              <p>Todas as contas param de farmar até você iniciar de novo.</p>
+              <form method="dialog">
+                <button class="btn sm" value="cancel" autofocus>Cancelar</button>
+                <button class="btn sm danger" value="pause">Pausar todas</button>
+              </form>
+            </dialog>
             <div id="multiAccGrid" class="multi-grid"></div>
           </div>
 
@@ -2897,7 +2907,13 @@
             if (btn) btn.disabled = false;
           }
         });
-        $('btnPauseAll')?.addEventListener('click', async () => {
+        $('btnPauseAll')?.addEventListener('click', () => {
+          const dialog = $('pauseAllConfirm');
+          dialog.returnValue = 'cancel';
+          dialog.showModal();
+        });
+        $('pauseAllConfirm').addEventListener('close', async () => {
+          if ($('pauseAllConfirm').returnValue !== 'pause') return;
           const btn = $('btnPauseAll');
           if (btn) btn.disabled = true;
           try {
@@ -3011,6 +3027,11 @@
             state.dismissedAlerts.add(`${state.activeAccount}:${dismissBtn.dataset.dismissAlert}`);
             saveDismissedAlerts();
             renderAlerts(getActiveSnapshot());
+            return;
+          }
+          const fixBtn = ev.target.closest('[data-alert-fix]');
+          if (fixBtn) {
+            void applyWarningFix(state.activeAccount, fixBtn.dataset.alertFix);
             return;
           }
           const actBtn = ev.target.closest('[data-alert-action]');
@@ -3643,12 +3664,28 @@
         return mod >= 1 && mod <= 999 ? mod : 0;
       }
 
+      // Mesmo ajuste que o Hub do PC aplica no aviso; o aviso some quando a conta confirma
+      const fixesInFlight = new Set();
+      async function applyWarningFix(acc, code) {
+        const key = `${acc}:${code}`;
+        const warning = (state.accounts?.[acc]?.modeWarnings || []).find((w) => w.code === code);
+        if (!warning?.fixConfig || fixesInFlight.has(key)) return;
+        fixesInFlight.add(key);
+        renderAlerts(getActiveSnapshot());
+        try {
+          await sendAction('set-config', { config: warning.fixConfig }, 'Ajuste salvo', acc);
+        } finally {
+          fixesInFlight.delete(key);
+          renderAlerts(getActiveSnapshot());
+        }
+      }
+
       function renderAlerts(snap) {
         const host = $('alertsStack');
         if (!host) return;
         const raw = Array.isArray(snap?.gameIntel?.probAlerts) ? snap.gameIntel.probAlerts : [];
         const warnings = (Array.isArray(snap?.modeWarnings) ? snap.modeWarnings : [])
-          .map((w) => ({ id: `aviso-${w.code}`, level: w.severity, title: w.title, detail: w.detail }));
+          .map((w) => ({ id: `aviso-${w.code}`, level: w.severity, title: w.title, detail: w.detail, fix: w.fixConfig ? w : null }));
         const visible = [...warnings, ...raw].filter((a) => a.title && !state.dismissedAlerts.has(`${state.activeAccount}:${a.id}`));
         // O erro fica até a conta voltar, por isso não tem botão de fechar
         const errorHtml = snap?.status === 'error'
@@ -3666,11 +3703,16 @@
           const actHtml = (a.id === 'depot-cap' || a.action)
             ? `<button type="button" class="btn sm" data-alert-action="${escapeHtml(a.action || a.id)}">${escapeHtml(a.actionLabel || 'Sacrificar')}</button>`
             : '';
+          const fixing = a.fix && fixesInFlight.has(`${state.activeAccount}:${a.fix.code}`);
+          const fixHtml = a.fix
+            ? `<button type="button" class="btn sm alert-fix" data-alert-fix="${escapeHtml(a.fix.code)}" aria-label="${escapeHtml(`Corrigir: ${a.fix.fixLabel || a.title}`)}"${fixing ? ' disabled' : ''}>${fixing ? 'Corrigindo...' : 'Corrigir'}</button>`
+            : '';
           return `
             <div class="alert-pill ${escapeHtml(lvl)}">
               <div style="flex:1;min-width:0;">
                 <b>${escapeHtml(a.title)}</b>
                 ${a.detail ? `<div class="muted" style="color:inherit;opacity:0.85;">${escapeHtml(a.detail)}</div>` : ''}
+                ${fixHtml}
               </div>
               ${actHtml}
               <button type="button" class="alert-x" data-dismiss-alert="${escapeHtml(a.id)}" aria-label="Fechar alerta">x</button>

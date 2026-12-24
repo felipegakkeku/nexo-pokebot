@@ -186,3 +186,70 @@ test('mobile-hub only redraws active tab on poll and renders dirty tabs on switc
   document.querySelector('.nav-btn[data-tab="eventos"]').click();
   assert.match(document.getElementById('pvpTeamHost').textContent, /Prontos: 5\/5/);
 });
+
+function mountWithActions(t, snapshots, reply) {
+  const { dom } = createMobileHubDom(snapshots);
+  t.after(() => dom.window.close());
+  const { window } = dom;
+  const posts = [];
+  const baseFetch = window.fetch;
+  window.fetch = async (url, opts) => {
+    if (opts?.method !== 'POST') return baseFetch(url, opts);
+    const body = JSON.parse(opts.body);
+    posts.push({ url: String(url), body });
+    const { status = 200, json } = await reply(body);
+    return { ok: status < 400, status, json: async () => json };
+  };
+  window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  window.HTMLDialogElement.prototype.close = function (value) {
+    if (value !== undefined) this.returnValue = value;
+    this.open = false;
+    this.dispatchEvent(new window.Event('close'));
+  };
+  return { window, document: window.document, posts };
+}
+
+test('mobile-hub: Corrigir envia o ajuste do aviso uma vez e só confirma quando o PC aceita', async (t) => {
+  const snap = makeSnapshot({ alertTitle: '' });
+  snap.modeWarnings = [
+    { code: 'caidos-disabled', severity: 'warn', title: 'Captura <b>desligada</b>', detail: 'x', fixLabel: 'Reativar "captura"', fixConfig: { caidosEnabled: true } },
+    { code: 'sem-ajuste', severity: 'warn', title: 'Só aviso' },
+  ];
+  let result = { status: 400, json: { ok: false, error: 'Conta ocupada.' } };
+  const { document, posts } = mountWithActions(t, [snap], async () => { await new Promise((r) => setTimeout(r, 20)); return result; });
+  await flushAsync();
+  const buttons = () => document.querySelectorAll('[data-alert-fix]');
+  assert.equal(buttons().length, 1);
+  assert.equal(document.querySelector('#alertsStack b b'), null, 'título escapado');
+
+  buttons()[0].click();
+  assert.equal(buttons()[0].disabled, true);
+  buttons()[0].disabled = false;
+  buttons()[0].click();
+  await flushAsync();
+  assert.equal(posts.length, 1, 'toque duplo não envia duas vezes');
+  assert.deepEqual(posts[0], { url: '/api/action', body: { account: 1, action: 'set-config', payload: { config: { caidosEnabled: true } } } });
+  assert.match(document.body.textContent, /Conta ocupada\./);
+  assert.equal(document.querySelectorAll('.toast.ok').length, 0);
+  assert.equal(buttons()[0].disabled, false);
+
+  result = { json: { ok: true } };
+  buttons()[0].click();
+  await flushAsync();
+  assert.match(document.querySelector('.toast.ok').textContent, /Ajuste salvo/);
+});
+
+test('mobile-hub: Pausar todas só envia depois de confirmar', async (t) => {
+  const { document, posts } = mountWithActions(t, [makeSnapshot()], async () => ({ json: { ok: true, paused: [1] } }));
+  await flushAsync();
+  const dialog = document.getElementById('pauseAllConfirm');
+  document.getElementById('btnPauseAll').click();
+  assert.equal(dialog.open, true);
+  dialog.close();
+  await flushAsync();
+  assert.equal(posts.length, 0);
+  document.getElementById('btnPauseAll').click();
+  dialog.close('pause');
+  await flushAsync();
+  assert.deepEqual(posts, [{ url: '/api/actions/bulk', body: { action: 'pause-all' } }]);
+});
