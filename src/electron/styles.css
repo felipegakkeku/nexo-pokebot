@@ -3365,6 +3365,10 @@ body.is-popout[data-popout="activity"] .log-list { flex: 1 1 0; min-height: 0; m
 .away-table tbody th { font-weight: 600; color: var(--text); }
 .away-table td.pos { color: var(--ok-text); }
 .away-table td.neg { color: var(--err-text); }
+.away-table tbody th span { display: block; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+.away-table .away-st { text-align: left; }
+.away-table tr.stopped .away-st { color: var(--err-text); font-weight: 600; }
+.away-stopped i { font-style: normal; overflow-wrap: anywhere; }
 .away-cats { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; font-size: var(--fs-xs); color: var(--dim); }
 .away-cats > span { font-weight: 600; }
 .away-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }

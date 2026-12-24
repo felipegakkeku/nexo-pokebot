@@ -1736,6 +1736,8 @@
 
         // Bell, Eventos, Torre, Raids, Ginasios, Safari, PvP Meta, Mode Warnings, Misc UI
         'Enquanto você estava fora': 'While you were away',
+        'Conta desconectada': 'Account disconnected',
+        'Situação': 'Status',
         'Avisos de modo e configuração': 'Mode & settings notices',
         'Conta com erro': 'Account error',
         'Conta com erro. Veja a Atividade.': 'Account error. See Activity.',
@@ -2842,6 +2844,8 @@
         [/^(\d+) de 4 contas$/, '$1 of 4 accounts'],
         [/^A sessão vence em ~(\d+) min\. Reabra o jogo no navegador para renovar\.$/, 'The session expires in ~$1 min. Reopen the game in the browser to renew it.'],
         [/^sem abates há (\d+) min$/, 'no kills for $1 min'],
+        [/^último abate (há .+|agora)$/, (_, when) => `last kill ${translateRecursive(when)}`],
+        [/^(Contas? .+): sessão zerada no período, os números contam desde então\.$/, (_, list) => `${translateRecursive(list)}: session was reset meanwhile, the numbers count from then on.`],
         [/^há (\d+)\s*min$/, '$1 min ago'],
         [/^há (\d+)\s*h$/, '$1 h ago'],
         [/^há (\d+)\s*d$/, '$1 d ago'],

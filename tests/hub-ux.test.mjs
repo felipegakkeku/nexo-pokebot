@@ -2457,3 +2457,38 @@ test('dica: a opção em Exibição desliga e traz de volta as dispensadas', asy
     assert.equal(element('#featureTipText').textContent, TIPS[0].text);
     assert.equal(restore.disabled, true);
 });
+
+test('Enquanto você estava fora: conta parada vem no topo com motivo e Reconectar, e erro não some no limite', async (t) => {
+    const initial = savedAccounts();
+    const past = Date.now() - 60_000;
+    for (const acc of [1, 2, 3]) Object.assign(initial[acc], { status: 'connected', stats: { startedAt: past, kills: 50, xpGained: 1000, captures: 2, lastKillAt: past }, logs: [] });
+    const { window, element, click, waitFor, calls, snapshots } = await mountHub(t, initial);
+    window.dispatchEvent(new window.Event('blur'));
+    const leftAt = Date.now();
+    window.__hubTest.showToast({ kind: 'error', title: 'Conta 3', text: 'Falha ao comprar <itens>', account: 3 });
+    for (let i = 0; i < 20; i += 1) window.hubUi.recordEvent({ kind: 'reward', event: 'rareDrop', text: `Drop ${i}`, account: 3, ts: leftAt + 1000 + i });
+    Object.assign(snapshots[1], { status: 'error', lastError: 'Sessão expirada.', logs: [{ ts: leftAt + 5000, kind: 'error', text: 'Sessão expirada.' }] });
+    Object.assign(snapshots[2].stats, { startedAt: leftAt + 2000, kills: 7, xpGained: 10 }); // zerada no meio
+    await window.__hubTest.pollSnapshots();
+    const real = window.Date.now;
+    window.Date.now = () => real() + 40 * 60_000;
+    window.dispatchEvent(new window.Event('focus'));
+    await waitFor(() => window.document.querySelector('.ov-away'), 'resumo aberto');
+
+    const stopped = [...window.document.querySelectorAll('.away-stopped li')];
+    assert.equal(stopped.length, 1);
+    assert.match(stopped[0].textContent, /Conta 1 Sessão precisa de reconexão/);
+    assert.ok(stopped[0].querySelector('time'), 'hora vem do registro');
+    const rows = [...window.document.querySelectorAll('.away-table tbody tr')].map((r) => r.textContent);
+    assert.equal(rows.length, 3, 'todas as que farmavam aparecem; a pausada antes de sair, não');
+    assert.match(rows[0], /^1 · /);
+    assert.match(rows[1], /^2 · .*7/);
+    const text = element('.ov-away').textContent;
+    assert.match(text, /Conta 2: sessão zerada no período/);
+    assert.match(text, /Falha ao comprar <itens>/);
+    assert.equal(window.document.querySelectorAll('.away-list:not(.away-stopped) li').length, 12);
+    window.Date.now = real;
+    await click('[data-away-reconnect="1"]');
+    await waitFor(() => calls.some((c) => c.action === 'login-pokeidle' && c.account === 1), 'mesma ação do sino');
+    assert.equal(window.document.querySelector('#hubOverlay'), null);
+});
