@@ -4623,6 +4623,7 @@ export function createHeadlessController(options = {}) {
         xpGained: 0,
         xpTrainerGained: 0,
         goldGained: 0,
+        saleGold: 0,
         spentGold: 0,
         ballsThrown: 0,
         ballUses: {},
@@ -4789,11 +4790,14 @@ export function createHeadlessController(options = {}) {
         return { xpMult, lootMult };
     };
 
+    // Boss, Casa e Safari acontecem com a hunt ainda no estado: o que rende ou mata lá não é da hunt.
+    const outsideHunt = (st) => Boolean(st?.noCentro || st?.torre || st?.boss?.arena || st?.casa?.dentro || st?.safari?.dentro);
+
     const startHuntSampleWindow = (st, ts) => {
         const slug = st?.huntSlug || '';
         const accountKey = huntHistoryAccountKey(st);
         const pk = (st?.pokemons || []).find((p) => p && String(p.id) === String(st?.activeId));
-        if (!accountKey || !slug || !pk?.speciesId || st?.noCentro || st?.torre) {
+        if (!accountKey || !slug || !pk?.speciesId || outsideHunt(st)) {
             huntSampleWindow = null;
             return;
         }
@@ -4807,6 +4811,7 @@ export function createHeadlessController(options = {}) {
             kills: stats.kills,
             xpGained: stats.xpGained,
             goldGained: stats.goldGained,
+            saleGold: stats.saleGold,
             spentGold: stats.spentGold,
             captures: stats.captures,
             deaths: stats.playerDeaths,
@@ -4834,6 +4839,7 @@ export function createHeadlessController(options = {}) {
                 kills: dKills,
                 xpEarned: Math.max(0, stats.xpGained - w.xpGained),
                 goldEarned: Math.max(0, stats.goldGained - w.goldGained),
+                goldSold: Math.max(0, stats.saleGold - w.saleGold),
                 goldSpent: Math.max(0, stats.spentGold - w.spentGold),
                 captures: Math.max(0, stats.captures - w.captures),
                 deaths: dDeaths,
@@ -4847,9 +4853,11 @@ export function createHeadlessController(options = {}) {
         if (clear) huntSampleWindow = null;
         else startHuntSampleWindow(st || merger.getState(), ts);
     };
+    // Pausa, queda ou troca de conexão: a amostra termina na última mensagem, sem contar o tempo parado.
+    const endHuntSample = () => flushHuntSample(lastMsgAt || nowFn(), null, { clear: true });
 
     const syncHuntSampleWindow = (st, ts) => {
-        if (!st || st.noCentro || st.torre || !st.huntSlug) {
+        if (!st || outsideHunt(st) || !st.huntSlug) {
             if (huntSampleWindow) flushHuntSample(ts, null, { clear: true });
             return;
         }
@@ -5284,6 +5292,7 @@ export function createHeadlessController(options = {}) {
     };
 
     const closeBridgeQuietly = () => {
+        endHuntSample();
         auction.interrupt('a conexão foi trocada');
         clearHuntGuideTimer();
         huntGuideStatus = null;
@@ -6756,6 +6765,10 @@ export function createHeadlessController(options = {}) {
                 const rollParts = capturedRollParts(e.pokemon, rollEsp, advisorSpecies?.ancestorsOf?.(Number(e.pokemon?.speciesId)) || []);
                 // O jogo envia o gold recebido na venda automática junto com a captura.
                 const saleGold = Number(e.vendidoAuto);
+                if (Number.isFinite(saleGold) && saleGold > 0) {
+                    stats.goldGained += saleGold;
+                    stats.saleGold += saleGold;
+                }
                 const sale = Number.isFinite(saleGold) && saleGold > 0
                     ? `Vendido por ${marketMoney(saleGold, 'gold')}`
                     : 'Não vendido';
@@ -7170,7 +7183,11 @@ export function createHeadlessController(options = {}) {
         if (m.t === 'pokemon.evoluir' || m.t === 'pokemon.mega' || m.t === 'tm.aplicar' || m.t === 'pokemon.refinar' || m.t === 'pokemon.reduzirNivel') {
             if (m.t === 'pokemon.evoluir' && (m.erro || m.error) && pendingEvolution) {
                 const id = m.pokemonId ?? m.pokemon?.id;
-                if (id == null || String(id) === pendingEvolution.id) pendingEvolution = null;
+                if (id == null || String(id) === pendingEvolution.id) {
+                    // Recusado espera 30 min, para não travar a fila dos outros.
+                    (tracker.evolveRetryAt ??= {})[pendingEvolution.id] = nowFn() + 30 * 60_000;
+                    pendingEvolution = null;
+                }
             }
             if (!m.erro && !m.error) {
                 const labels = {
@@ -8186,6 +8203,7 @@ export function createHeadlessController(options = {}) {
             },
             onClose: (event) => {
                 if (ws !== socket) return;
+                endHuntSample();
                 auction.interrupt('a conexão com o jogo caiu');
                 ws = null;
                 clearSocketTimers();

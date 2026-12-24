@@ -591,8 +591,13 @@ export function evaluateTowerTeamSwap(state, { towerInfo = null, catalog = {}, c
         return matchBonus + hpScore + lv + pot;
     };
 
-    candidates.sort((a, b) => scoreCandidate(b) - scoreCandidate(a));
-    const chosen = candidates[0];
+    // Só entra quem resolve o motivo da troca; senão a próxima checagem (3 s) trocaria de novo.
+    const healthy = candidates.filter((c) => hpRatioOf(c) >= 0.45);
+    const resistant = candidates.filter((c) => hpRatioOf(c) >= 0.5 && worstTakenBy(c) < 2);
+    let pool = candidates;
+    if (!activeDown) pool = activeWeakInBoss ? resistant : healthy;
+    pool.sort((a, b) => scoreCandidate(b) - scoreCandidate(a));
+    const chosen = pool[0];
     if (!chosen) return [];
 
     if (tracker) tracker.lastTeamSwapAt = nowMs;

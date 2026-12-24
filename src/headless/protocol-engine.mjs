@@ -1875,7 +1875,9 @@ export function evaluateSeasonalTeamSwap(state, catalog = {}, config = {}, track
         if (String(p.id) === String(state.activeId)) return false;
         if (!isPokemonHealthy(p)) return false;
         const pkLv = Number(p.level ?? p.nivel ?? 1);
-        if (trainerLv > 0 && p.starter !== true && pkLv > trainerLv + 5) return false;
+        // Com a gestão de time ligada, quem está no teto seria trocado de volta em seguida.
+        const capLv = trainerLv + 5 - (config.autoTeamManage === true ? 1 : 0);
+        if (trainerLv > 0 && p.starter !== true && pkLv > capLv) return false;
         const pkTypes = resolvePokemonTypesForSwap(p, catalog);
         if (!pkTypes.includes(tipoDia)) return false;
         if (typeChart && huntMobTypes.length > 0 && Number(huntInfo?.nivel) > 0) {
@@ -1984,14 +1986,25 @@ export function evaluateTeamAutoManage(state, catalog = {}, config = {}, tracker
 
     if (!hitLevelCap && !lowHpNoPotion && !deadNoRevive && !strongDisadvantage) return [];
 
+    const emergency = lowHpNoPotion || deadNoRevive;
+    const checkMatchup = Boolean(typeChart) && huntMobTypes.length > 0;
+    const worstTakenBy = (types) => Math.max(...huntMobTypes.map((mt) => getTypeEffectiveness(mt, types[0], types[1], typeChart)));
+
     const candidates = state.pokemons.filter((p) => {
         if (!p || p.id == null || p.slot == null) return false;
         if (String(p.id) === String(active.id)) return false;
         if (!isPokemonHealthy(p)) return false;
         const lv = Number(p.level ?? p.nivel ?? 1);
         if (trainerLv > 0 && p.starter !== true) {
-            if (hitLevelCap && lv >= trainerLv + 5) return false;
-            if (!hitLevelCap && lv > trainerLv + 5) return false;
+            // Só emergência aceita quem está no teto: fora dela a próxima checagem trocaria de volta.
+            if (lv > trainerLv + 5 || (!emergency && lv >= trainerLv + 5)) return false;
+        }
+        if (emergency || !checkMatchup) return true;
+        const types = resolvePokemonTypesForSwap(p, catalog);
+        const worst = types.length > 0 ? worstTakenBy(types) : null;
+        if (strongDisadvantage && !hitLevelCap) return worst != null && worst < 2;
+        if (!strongDisadvantage && worst != null && worst >= 2) {
+            return pokemonHpRatio(p) > 0.65 && Number(huntInfo?.nivel) > 0 && lv >= Number(huntInfo.nivel) * 1.4;
         }
         return true;
     });
@@ -2001,10 +2014,10 @@ export function evaluateTeamAutoManage(state, catalog = {}, config = {}, tracker
     const scoreCandidate = (p) => {
         const lv = Number(p.level ?? p.nivel ?? 1);
         let effBonus = 0;
-        if (typeChart && huntMobTypes.length > 0) {
+        if (checkMatchup) {
             const pTypes = resolvePokemonTypesForSwap(p, catalog);
             if (pTypes.length > 0) {
-                const worstTaken = Math.max(...huntMobTypes.map((mt) => getTypeEffectiveness(mt, pTypes[0], pTypes[1], typeChart)));
+                const worstTaken = worstTakenBy(pTypes);
                 if (worstTaken <= 0.5) effBonus += 1000;
                 else if (worstTaken < 2) effBonus += 400;
                 else effBonus -= 500;
@@ -2024,13 +2037,6 @@ export function evaluateTeamAutoManage(state, catalog = {}, config = {}, tracker
 
     candidates.sort((a, b) => scoreCandidate(b) - scoreCandidate(a));
     const best = candidates[0];
-    if (strongDisadvantage && !hitLevelCap && !lowHpNoPotion && !deadNoRevive && typeChart && huntMobTypes.length > 0) {
-        const bestTypes = resolvePokemonTypesForSwap(best, catalog);
-        const bestWorst = bestTypes.length > 0
-            ? Math.max(...huntMobTypes.map((mt) => getTypeEffectiveness(mt, bestTypes[0], bestTypes[1], typeChart)))
-            : 2;
-        if (bestWorst >= 2) return [];
-    }
 
     if (tracker) tracker.lastTeamSwapAt = nowMs;
     return [{ t: 'team.active', pokemonId: best.id }];
@@ -2114,6 +2120,7 @@ export function evaluateAutoPokedexEvolve(state, evolutionReadyList = [], config
 
     const candidate = evolutionReadyList.find(
         (ev) => ev && ev.ready !== false && ev.shiny !== true && ev.pokemonId != null && ev.alvoId != null
+            && !(nowMs < Number(tracker?.evolveRetryAt?.[ev.pokemonId] || 0))
     );
     if (!candidate) return [];
 
@@ -2550,9 +2557,9 @@ export function computeCollectionSummary({
 } = {}) {
     const dexSet = getPokedexCapturedSet(pokedex, extraPokedexKeys);
     const weekSet = weeklyCaughtSet instanceof Set ? weeklyCaughtSet : null;
-    const unlockedSet = Array.isArray(unlockedSlugs) && unlockedSlugs.length > 0
-        ? new Set(unlockedSlugs.map(String))
-        : (unlockedSlugs instanceof Set && unlockedSlugs.size > 0 ? new Set([...unlockedSlugs].map(String)) : null);
+    const unlockedSet = Array.isArray(unlockedSlugs) || unlockedSlugs instanceof Set
+        ? new Set([...unlockedSlugs].map(String)) // vazia = nenhuma hunt especial liberada; null = ainda não se sabe
+        : null;
     const lvl = Number(trainerLevel) || 0;
     const unlockedSpecies = new Set();
     const unlockedDexCaught = new Set();
@@ -2705,9 +2712,9 @@ export function selectObjectiveHunt({
     if (mode !== 'pokedex' && mode !== 'topcatch' && mode !== 'bestiary') {
         return { active: false, targetSlug: null, completed: false };
     }
-    const unlockedSet = Array.isArray(unlockedSlugs) && unlockedSlugs.length > 0
-        ? new Set(unlockedSlugs.map(String))
-        : (unlockedSlugs instanceof Set && unlockedSlugs.size > 0 ? new Set([...unlockedSlugs].map(String)) : null);
+    const unlockedSet = Array.isArray(unlockedSlugs) || unlockedSlugs instanceof Set
+        ? new Set([...unlockedSlugs].map(String)) // vazia = nenhuma hunt especial liberada; null = ainda não se sabe
+        : null;
     const lvl = Number(trainerLevel) || 0;
     const pkLvl = Number(activePokemonLevel) || lvl || 0;
     const rankMap = new Map();

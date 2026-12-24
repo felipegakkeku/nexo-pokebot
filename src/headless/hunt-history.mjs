@@ -3,6 +3,8 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
+const DANGER_WINDOW_SEC = 4 * 3600;
+
 export function levelBucketOf(level) {
     return Math.floor(Math.max(0, Number(level) || 0) / 25) * 25;
 }
@@ -92,6 +94,7 @@ export function createHuntHistoryStore({
         kills = 0,
         xpEarned = 0,
         goldEarned = 0,
+        goldSold = 0,
         goldSpent = 0,
         captures = 0,
         deaths = 0,
@@ -122,11 +125,10 @@ export function createHuntHistoryStore({
 
         const killsH = k / hours;
         const normXpH = (Math.max(0, finite(xpEarned, 0)) / hours) / safeXpMult;
-        const normGoldH = (Math.max(0, finite(goldEarned, 0)) / hours) / safeLootMult;
+        // Venda de captura entra no líquido, mas não é loot: o bônus de loot não vale para ela.
+        const normGoldH = (Math.max(0, finite(goldEarned, 0) - finite(goldSold, 0)) / hours) / safeLootMult;
         const netGoldH = (finite(goldEarned, 0) - finite(goldSpent, 0)) / hours;
         const capturesH = Math.max(0, finite(captures, 0)) / hours;
-        const deathsH = d / hours;
-        const revivesH = rev / hours;
         const potionsPerMin = Math.max(0, finite(potions, 0)) / (sec / 60);
 
         const slugStr = String(slug);
@@ -138,8 +140,12 @@ export function createHuntHistoryStore({
         const w = prev ? Math.min(0.45, sec / (sec + prevSec)) : 1;
         const ema = (oldVal, newVal) => (prev ? (1 - w) * finite(oldVal, 0) + w * newVal : newVal);
 
-        const emaDeathsH = ema(prev?.deathsH, deathsH);
-        const emaRevivesH = ema(prev?.revivesH, revivesH);
+        // Risco pela contagem nas últimas horas: um revive isolado em 20 s não vira "180 por hora".
+        const prevDangerSec = Math.max(0, finite(prev?.dangerSec, prevSec));
+        const dangerKeep = Math.min(1, DANGER_WINDOW_SEC / (prevDangerSec + sec));
+        const dangerSec = (prevDangerSec + sec) * dangerKeep;
+        const deathsN = Math.max(0, finite(prev?.deathsN, 0)) * dangerKeep + d;
+        const revivesN = Math.max(0, finite(prev?.revivesN, 0)) * dangerKeep + rev;
         const tsRaw = Number(nowMs);
         const ts = Number.isFinite(tsRaw) ? tsRaw : Date.now();
 
@@ -153,8 +159,11 @@ export function createHuntHistoryStore({
             normGoldH: ema(prev?.normGoldH, normGoldH),
             netGoldH: ema(prev?.netGoldH, netGoldH),
             capturesH: ema(prev?.capturesH, capturesH),
-            deathsH: hadDanger ? Math.max(emaDeathsH, deathsH) : emaDeathsH,
-            revivesH: hadDanger ? Math.max(emaRevivesH, revivesH) : emaRevivesH,
+            deathsH: deathsN / (dangerSec / 3600),
+            revivesH: revivesN / (dangerSec / 3600),
+            dangerSec,
+            deathsN,
+            revivesN,
             potionsPerMin: ema(prev?.potionsPerMin, potionsPerMin),
             sampleSec: Math.min(7200, prevSec + sec),
             kills: (prev?.kills || 0) + k,
@@ -370,7 +379,9 @@ export function blendHuntRowWithMeasured(row, measured) {
 
     const xpH = mXpH > 0 ? ((1 - c) * baseXpH + c * mXpH) : baseXpH;
     const measuredGoldRef = netGoldFinite != null ? Math.max(0, netGoldFinite) : mGoldH;
-    const goldH = (!measured.fromMapOnly && measuredGoldRef > 0)
+    // Prejuízo medido também conta (puxa para baixo). Zero sem gold nenhum é falta de dado: fica o teórico.
+    const hasMeasuredGold = !measured.fromMapOnly && (mGoldH > 0 || (netGoldFinite != null && netGoldFinite !== 0));
+    const goldH = hasMeasuredGold
         ? ((1 - c) * baseGoldH + c * measuredGoldRef)
         : baseGoldH;
     const killsH = mKillsH > 0
