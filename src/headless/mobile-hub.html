@@ -3623,8 +3623,21 @@
         const host = $('alertsStack');
         if (!host) return;
         const raw = Array.isArray(snap?.gameIntel?.probAlerts) ? snap.gameIntel.probAlerts : [];
-        const visible = raw.filter((a) => !state.dismissedAlerts.has(`${state.activeAccount}:${a.id}`));
-        host.innerHTML = visible.map((a) => {
+        const warnings = (Array.isArray(snap?.modeWarnings) ? snap.modeWarnings : [])
+          .map((w) => ({ id: `aviso-${w.code}`, level: w.severity, title: w.title, detail: w.detail }));
+        const visible = [...warnings, ...raw].filter((a) => a.title && !state.dismissedAlerts.has(`${state.activeAccount}:${a.id}`));
+        // O erro fica até a conta voltar, por isso não tem botão de fechar
+        const errorHtml = snap?.status === 'error'
+          ? `
+            <div class="alert-pill danger">
+              <div style="flex:1;min-width:0;overflow-wrap:anywhere;">
+                <b>Conta com erro</b>
+                ${snap.lastError ? `<div>${escapeHtml(snap.lastError)}</div>` : ''}
+              </div>
+            </div>
+          `
+          : '';
+        host.innerHTML = errorHtml + visible.map((a) => {
           const lvl = (a.level === 'warn' || a.level === 'danger') ? a.level : (a.level === 'good' ? 'good' : '');
           const actHtml = (a.id === 'depot-cap' || a.action)
             ? `<button type="button" class="btn sm" data-alert-action="${escapeHtml(a.action || a.id)}">${escapeHtml(a.actionLabel || 'Sacrificar')}</button>`
