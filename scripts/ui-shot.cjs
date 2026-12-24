@@ -6,7 +6,7 @@
 //   pagina = 'minihud.html' fotografa o Mini-HUD; busca = { popout: 'activity', acc: '1' } fotografa uma janela destacada.
 //   vazio = true mostra o Hub sem nenhuma conta conectada (primeiro uso).
 const { app, BrowserWindow, ipcMain, session } = require('electron');
-const { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
+const { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -19,6 +19,12 @@ const SCENES = process.argv[3] ? JSON.parse(readFileSync(resolve(process.argv[3]
     { nome: 'painel-conta', modo: 'panel-only' },
     { nome: 'resumo', modo: 'panels-grid' },
 ];
+// Na saída o Windows ainda segura os arquivos do perfil: quem limpa é a rodada seguinte (1 h de folga para as simultâneas)
+for (const name of readdirSync(tmpdir())) {
+    if (!name.startsWith('nexo-ui-shot-')) continue;
+    const dir = join(tmpdir(), name);
+    try { if (Date.now() - statSync(dir).mtimeMs > 3600_000) rmSync(dir, { recursive: true, force: true }); } catch { /* em uso */ }
+}
 const TMP = mkdtempSync(join(tmpdir(), 'nexo-ui-shot-'));
 app.setPath('userData', join(TMP, 'ud'));
 // Só as imagens públicas dos sprites passam; jogo e serviços ficam sem endereço
