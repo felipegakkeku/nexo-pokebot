@@ -3352,6 +3352,21 @@
         ['A', 'Fixar ou soltar a Atividade ao lado'], ['B', 'Abrir as notificações'], ['H', 'Mini-HUD sempre visível'],
         ['M', 'Mutar ou ligar o som do jogo da conta'], ['?', 'Esta lista'], ['Esc', 'Fechar menus e janelas'],
     ];
+    async function copyDiagnostics() {
+        setPopover('more', false);
+        let text = '';
+        try { text = await window.pokeHub.getDiagnostics(); } catch { /* avisa abaixo */ }
+        if (!text) {
+            showToast({ kind: 'error', title: 'Diagnóstico', text: 'Não foi possível montar o diagnóstico. Tente de novo.' });
+            return;
+        }
+        try {
+            await navigator.clipboard.writeText(text);
+            showToast({ kind: 'ok', title: 'Diagnóstico', text: 'Diagnóstico copiado. Cole na conversa em que pediu ajuda.' });
+        } catch {
+            showToast({ kind: 'error', title: 'Diagnóstico', text: 'Não foi possível copiar para a área de transferência.' });
+        }
+    }
     function showShortcuts() {
         setPopover('more', false);
         openOverlay('kbd', `
@@ -6012,6 +6027,7 @@
         document.querySelectorAll('[data-wv-scale]').forEach((b) => b.addEventListener('click', () => window.nexoWvZoom?.setScale(Number(b.dataset.wvScale))));
         document.querySelectorAll('[data-wv-layout]').forEach((b) => b.addEventListener('click', () => window.nexoWvZoom?.setLayout(b.dataset.wvLayout)));
         $('btnShortcuts')?.addEventListener('click', showShortcuts);
+        $('btnCopyDiagnostics')?.addEventListener('click', () => void copyDiagnostics());
         $('btnAwake')?.addEventListener('click', () => setTimeout(syncMenuState, 400));
         $('btnPopoutTab')?.addEventListener('click', () => {
             const tab = dockActive() && dockCols.length > 1 ? dockCols[focusCol] : (document.querySelector('.subtab.active')?.dataset.subtab || 'overview');

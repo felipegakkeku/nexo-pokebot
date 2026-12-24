@@ -2492,3 +2492,17 @@ test('Enquanto você estava fora: conta parada vem no topo com motivo e Reconect
     await waitFor(() => calls.some((c) => c.action === 'login-pokeidle' && c.account === 1), 'mesma ação do sino');
     assert.equal(window.document.querySelector('#hubOverlay'), null);
 });
+
+test('Copiar diagnóstico: copia o texto do principal e avisa quando a área de transferência falha', async (t) => {
+    const { window, click, waitFor } = await mountHub(t);
+    const copied = [];
+    let fail = false;
+    Object.defineProperty(window.navigator, 'clipboard', { value: { writeText: async (text) => { if (fail) throw new Error('negado'); copied.push(text); } }, configurable: true });
+    window.pokeHub.getDiagnostics = async () => 'Nexo PokeBot 1.0';
+    await click('#btnCopyDiagnostics');
+    await waitFor(() => /Diagnóstico copiado/.test(window.document.body.textContent), 'aviso de cópia');
+    assert.deepEqual(copied, ['Nexo PokeBot 1.0']);
+    fail = true;
+    await click('#btnCopyDiagnostics');
+    await waitFor(() => /Não foi possível copiar para a área de transferência/.test(window.document.body.textContent), 'aviso de falha');
+});

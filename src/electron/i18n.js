@@ -490,6 +490,11 @@
         'Impedir o Windows de suspender enquanto farma': 'Prevent Windows from sleeping while farming',
         'Minimizar para a bandeja': 'Minimize to tray',
         'Atalhos do teclado': 'Keyboard shortcuts',
+        'Copiar diagnóstico': 'Copy diagnostics',
+        'Copia versão, situação das contas e últimos erros para pedir ajuda. Não inclui nicks, senhas nem sessões.': 'Copies the version, account status and latest errors so you can ask for help. Nicknames, passwords and sessions are left out.',
+        'Diagnóstico': 'Diagnostics',
+        'Diagnóstico copiado. Cole na conversa em que pediu ajuda.': 'Diagnostics copied. Paste it where you asked for help.',
+        'Não foi possível montar o diagnóstico. Tente de novo.': 'Could not build the diagnostics. Try again.',
 
         // Barra de modos, grade e controles de telas
         'Modo de exibição': 'View mode',

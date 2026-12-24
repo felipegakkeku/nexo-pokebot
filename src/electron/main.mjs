@@ -5,7 +5,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notificati
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { startGuiServer } from '../headless/gui-server.mjs';
 import { applySystemProxy } from '../headless/network-setup.mjs';
@@ -19,6 +19,7 @@ import { createRemotePushNotifier, createRemotePushTopic } from '../headless/mob
 import { prepareDataRoot } from '../headless/data-dir.mjs';
 import { createPerfSampler } from './perf-meter.mjs';
 import { installCrashGuard, redact, STARTUP_FAILED_EXIT } from './crash-guard.mjs';
+import { buildDiagnostics } from './diagnostics.mjs';
 import { warmMasterKeyAsync } from '../headless/secret-store.mjs';
 import { shipSnapshots } from './snapshot-delta.mjs';
 import { createJornadaPilot, createJornadaStorage, JORNADA_POLL_MS } from './jornada-link.mjs';
@@ -3811,6 +3812,21 @@ function registerIpcHandlers() {
         if (!existsSync(CRASH_LOG_PATH)) return { ok: false };
         shell.showItemInFolder(CRASH_LOG_PATH);
         return { ok: true };
+    });
+
+    ipcHandle('hub:diagnostics', () => {
+        let crashLog = '';
+        try { crashLog = readFileSync(CRASH_LOG_PATH, 'utf8'); } catch { /* sem erros registrados */ }
+        return buildDiagnostics({
+            version: installedVersion,
+            electron: process.versions.electron,
+            windows: process.getSystemVersion(),
+            uptimeSec: process.uptime(),
+            memoryMb: perf.read().memory?.Total,
+            accounts: getAllSnapshots(),
+            crashLog,
+            privates: [basename(homedir()), process.env.COMPUTERNAME],
+        });
     });
 
     ipcHandle('hub:awake-set', (_ev, enabled) => setKeepAwake(Boolean(enabled)));
