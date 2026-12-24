@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -460,4 +460,18 @@ test('fechar o app guarda a amostra da hunt em andamento, uma vez só', () => {
     }
     assert.equal(samples.length, 1);
     assert.deepEqual([samples[0].slug, samples[0].kills, samples[0].sampleSec], ['kanto-1', 20, 130]);
+});
+
+test('hunt-history: arquivo ilegivel volta da copia guardada', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nexo-hist-'));
+    const filePath = join(dir, 'h.json');
+    const pair = { slug: 'boa', speciesId: 6, pokemonLevel: 100 };
+    try {
+        const a = createHuntHistoryStore({ filePath });
+        a.recordSample({ ...pair, sampleSec: 300, kills: 50 });
+        a.flush();
+        createHuntHistoryStore({ filePath });
+        writeFileSync(filePath, '');
+        assert.ok(createHuntHistoryStore({ filePath }).getMeasuredFor(pair));
+    } finally { rmSync(dir, { recursive: true, force: true }); }
 });

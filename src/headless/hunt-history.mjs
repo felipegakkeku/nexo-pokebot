@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { readJsonRecovering, writeFileAtomic } from './atomic-write.mjs';
 
 const DANGER_WINDOW_SEC = 4 * 3600;
 
@@ -34,7 +35,7 @@ export function createHuntHistoryStore({
 
     if (persist && filePath && existsSync(filePath)) {
         try {
-            const parsed = JSON.parse(readFileSync(filePath, 'utf8'));
+            const parsed = readJsonRecovering(filePath, { onRecovered: () => console.warn('[hunts] Histórico ilegível: voltou da cópia guardada.') });
             if (parsed && typeof parsed === 'object') {
                 state = {
                     version: 1,
@@ -55,9 +56,7 @@ export function createHuntHistoryStore({
         }
         try {
             mkdirSync(dirname(filePath), { recursive: true });
-            const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-            writeFileSync(tmpPath, JSON.stringify(state), 'utf8');
-            renameSync(tmpPath, filePath);
+            writeFileAtomic(filePath, JSON.stringify(state), 'utf8');
             dirty = false;
         } catch {
             // Falha pontual de escrita nao derruba o loop.
