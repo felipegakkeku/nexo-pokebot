@@ -3115,11 +3115,14 @@ function renderModeWarningsBanner(data) {
             const btn = document.createElement('button');
             btn.type = 'button';
             setClass(btn, 'btn sm warn');
-            setText(btn, w.fixLabel || 'Restaurar modo completo');
+            const fixLabel = w.fixLabel || 'Restaurar modo completo';
+            setText(btn, 'Corrigir');
+            btn.title = fixLabel;
+            btn.setAttribute('aria-label', fixLabel);
             btn.addEventListener('click', async () => {
                 const targetAcc = activeAccount;
                 dirtyByAcc[targetAcc] = false;
-                await applyModeFix([targetAcc], w.fixConfig, btn.textContent);
+                await applyModeFix([targetAcc], w.fixConfig, fixLabel);
             });
             actRow.appendChild(btn);
             card.appendChild(actRow);

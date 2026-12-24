@@ -1966,7 +1966,7 @@ body:has(#activityDock) .toast-stack.pos-top-center {
   border-left-color: var(--mw, var(--amber));
 }
 .mode-warn-banner .mode-warn-item.danger { --mw: var(--red); }
-.mode-warn-more { flex: 1 1 250px; min-width: 0; }
+.mode-warn-more { flex: 1 1 0; min-width: 0; }
 .mode-warn-more[open] { flex-basis: 100%; }
 .mode-warn-more > .mode-warn-title { justify-content: flex-start; cursor: pointer; list-style: none; }
 .mode-warn-more > .mode-warn-title::before {

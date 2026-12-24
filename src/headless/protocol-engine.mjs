@@ -740,7 +740,7 @@ export function computeModeWarnings({
         warnings.push({
             code: 'campo-feed-missing',
             severity: 'warn',
-            title: 'O jogo não está mostrando os Pokémon caídos',
+            title: 'Pokémon caídos não aparecem',
             detail: 'O bot continua capturando pelo que vê nos combates, mas pode perder alguns nesta hunt.',
             fixLabel: 'Pedir a lista de novo',
             fixConfig: { economyMode: 'auto', economyPingOnly: false, caidosEnabled: true },
@@ -831,7 +831,7 @@ export function computeModeWarnings({
         warnings.push({
             code: 'revive-low-hp',
             severity: 'warn',
-            title: 'Revive cura só 10% do HP sem poção forte',
+            title: 'Revive sem poção forte',
             detail: 'Em nível alto, sem poção forte o Pokémon revive e cai de novo em seguida. Escolha Hyper ou Ultimate Potion, ou deixe o bot escolher a poção.',
             fixLabel: 'Deixar o bot escolher a poção',
             fixConfig: { potionOptimize: true },

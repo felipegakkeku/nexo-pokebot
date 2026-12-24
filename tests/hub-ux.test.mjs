@@ -371,8 +371,10 @@ test('Resumo mostra o motivo do erro antes dos avisos e recua as taxas da conta 
 test('ajuste do aviso amarelo só é confirmado quando a conta aceita', async (t) => {
     const accounts = savedAccounts();
     accounts[1].modeWarnings = [{ code: 'revive-low-hp', severity: 'warn', title: 'Revive sem poção forte', detail: 'Detalhe', fixLabel: 'Deixar o bot escolher a poção', fixConfig: { potionOptimize: true } }];
-    const { window, click, calls, actionReplies, waitFor } = await mountHub(t, accounts);
+    const { window, element, click, calls, actionReplies, waitFor } = await mountHub(t, accounts);
     const toasts = () => window.document.querySelector('#toastStack')?.textContent || '';
+    const fix = element('#modeWarnBanner .mode-warn-actions button');
+    assert.deepEqual([fix.textContent, fix.title, fix.getAttribute('aria-label')], ['Corrigir', 'Deixar o bot escolher a poção', 'Deixar o bot escolher a poção']);
     for (const [reply, text] of [
         [async () => ({ ok: false, error: 'Conta ocupada agora.' }), /Conta ocupada agora\./],
         [async () => { throw new Error('canal'); }, /Não foi possível aplicar\. Tente de novo\./],
