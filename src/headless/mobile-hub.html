@@ -2870,12 +2870,16 @@
             }
             return;
           }
+          if (state.role !== 'mobile') {
+            showToast('Para farmar sem o PC, instale o app do Android neste celular.', 'warn');
+            return;
+          }
           selectTab('sync');
           selectSubtab('sync', 'sincronizar');
-          if (state.role === 'mobile' && state.peer?.configured) {
+          if (state.peer?.configured) {
             void runPeerTransfer('pull-from-pc', true);
           } else {
-            showToast('Use Sincronizar / Backup Offline para assumir no celular.');
+            showToast('Conecte ao PC primeiro.', 'warn');
           }
         });
         $('btnStartAll')?.addEventListener('click', async () => {
