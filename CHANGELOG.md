@@ -14,6 +14,8 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 - Troca automática de Pokémon e da Torre não fica mais alternando entre os mesmos dois.
 - Objetivo de coleção não escolhe hunt ainda trancada, e a evolução para a Pokédex pula o Pokémon recusado por 30 minutos.
 - O .bat do modo Eco funciona sem Node instalado.
+- Celular com visual novo: as 4 contas cabem na tela, cada uma com o estado escrito, resumo no topo e o motivo quando uma conta dá erro.
+- Celular: avisa quando perde a conexão com o PC e mostra a hora dos dados. "Zerar" pede confirmação.
 
 ## 1.0.57
 

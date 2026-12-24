@@ -745,8 +745,8 @@ const MANIFEST_JSON = JSON.stringify({
     start_url: '/',
     display: 'standalone',
     orientation: 'portrait',
-    background_color: '#0b0c10',
-    theme_color: '#0ea5e9',
+    background_color: '#040b10',
+    theme_color: '#07131b',
     icons: [
         {
             src: '/icon.png',
@@ -870,7 +870,7 @@ async function executeControllerAction(ctrl, action, body = {}) {
     if (action === 'import-live-tokens') {
         const res = ctrl.importLiveTokens?.(body.liveCredentials || body);
         if (!res?.ok) {
-            return { ok: false, statusCode: 400, error: res?.error || 'Tokens invalidos.' };
+            return { ok: false, statusCode: 400, error: res?.error || 'Tokens inválidos.' };
         }
         return { ok: true };
     }
@@ -1423,7 +1423,7 @@ export async function createMobileSyncServer({
                     ok: false,
                     locked: true,
                     retryAfterSec: Math.max(1, Math.ceil((entry.lockedUntil - now) / 1000)),
-                    error: 'Muitas tentativas invalidas. Aguarde 60 segundos.',
+                    error: 'Muitas tentativas inválidas. Aguarde 60 segundos.',
                 });
                 return;
             }
@@ -1443,7 +1443,7 @@ export async function createMobileSyncServer({
                     ok: false,
                     locked: true,
                     retryAfterSec: Math.max(1, Math.ceil((lockedUntil - Date.now()) / 1000)),
-                    error: 'Muitas tentativas invalidas. Aguarde 60 segundos.',
+                    error: 'Muitas tentativas inválidas. Aguarde 60 segundos.',
                 });
                 return;
             }
@@ -1474,7 +1474,7 @@ export async function createMobileSyncServer({
                 sendJson(res, 401, {
                     ok: false,
                     error: offeredCode && failNow > credentials.pairCodeExpiresAt
-                        ? 'Codigo QR expirado. Gere um novo QR Code.'
+                        ? 'Código QR expirado. Gere um novo QR Code.'
                         : 'Código inválido. Confira os 6 números no PC ou leia o QR Code de novo.',
                 });
                 return;
