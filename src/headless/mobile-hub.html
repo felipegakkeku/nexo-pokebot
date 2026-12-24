@@ -3528,7 +3528,7 @@
       function renderAccountSwitcher() {
         const host = $('accSwitcher');
         if (!host) return;
-        host.innerHTML = ['1', '2', '3', '4'].map((accId) => {
+        const html = ['1', '2', '3', '4'].map((accId) => {
           const v = accountView(accId);
           const name = v.nick || `Conta ${accId}`;
           const active = state.activeAccount === accId ? ' active' : '';
@@ -3539,6 +3539,12 @@
             </button>
           `;
         }).join('');
+        // Redesenhar sem mudança perderia o toque e o foco a cada atualização
+        if (state.accSwitcherHtml === html) return;
+        state.accSwitcherHtml = html;
+        const focused = host.contains(document.activeElement) ? document.activeElement.dataset.acc : null;
+        host.innerHTML = html;
+        if (focused) host.querySelector(`[data-acc="${focused}"]`)?.focus({ preventScroll: true });
       }
 
       function renderHealth() {
