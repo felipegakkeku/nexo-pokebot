@@ -6943,6 +6943,7 @@ body.is-popout .monitor-display,
 .pcard-overview { display: grid; gap: 6px; min-width: 0; }
 @container account-card (min-width: 540px) {
   .pcard-overview { grid-template-columns: minmax(145px,1fr) minmax(0,2fr); align-items: center; }
+  .pcard-poke-side { align-items: flex-start; margin-left: 0; }
   .pcard:is([data-monitor-hidden~="poke"],[data-monitor-hidden~="kpis"]) .pcard-overview { grid-template-columns: minmax(0,1fr); }
 }
 .monitor-summary .compact-metrics .spark { display: block; margin: 2px 0 0; height: clamp(14px, 1.9vh, 22px); }
@@ -7969,6 +7970,9 @@ body.is-popout .monitor-display,
   padding-block: 4px;
 }
 .panels-grid .pcard-stats > div:nth-child(n+7) { grid-column: span 3; }
+/* Números de apoio sem caixa: só XP, lucro e captura ganham quadro (moldura em hub-controls.css) */
+.panels-grid .pcard-stats > div:nth-child(n+4) { justify-content: flex-start; column-gap: 8px; padding: 1px 2px; border: 0; background: none; }
+.panels-grid .pcard-stats > div:nth-child(n+4) dd { margin: 0; font-family: var(--font-support); font-weight: 700; }
 .panels-grid .pcard-stats [data-pcard-spark] { display: block; width: 100%; }
 .panels-grid .pcard-stats .spark { height: clamp(20px, 2.8vh, 38px); margin: 0; }
 /* Duas colunas estreitas empilham os dados: a linha precisa de altura para os botões não sumirem */
@@ -7995,6 +7999,7 @@ body.is-popout .monitor-display,
 .pcard-body { display: flex; flex-direction: column; gap: 6px; flex: 1 1 auto; min-height: 0; min-width: 0; }
 @container account-card (min-width: 580px) and (min-height: 390px) {
   .pcard-body > .pcard-overview { grid-template-columns: minmax(0, 1fr); }
+  .pcard-body .pcard-poke-side { align-items: flex-end; margin-left: auto; }
   .pcard-body .pcard-sprite { width: 66px; height: 66px; }
   .pcard-body .pcard-badge { display: inline-block; }
 }

@@ -469,3 +469,12 @@ body:not(.organizing-cards) .card-tools > :not(.card-dense, [data-card-act="coll
   ),
   .app-shell details > summary { transition: none; }
 }
+
+/* Resumo das contas: cenário mais calmo atrás do texto e números de apoio sem moldura */
+:root:not([data-fx="off"])[data-bg]:not([data-theme="contraste"], [data-bg-int="sutil"]) .panels-grid .pcard {
+  background-image:
+    var(--card-ornament),
+    linear-gradient(180deg, var(--card), color-mix(in srgb, var(--card) 76%, transparent) 74%),
+    var(--wallpaper-scene, none), var(--card-texture), var(--px-tile, none);
+}
+:root:not([data-fx="off"]) .panels-grid .pcard-stats > div:nth-child(n+4) { border: 0; background: none; box-shadow: none; }
