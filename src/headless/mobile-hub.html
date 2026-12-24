@@ -5,7 +5,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#0b0c0c" />
+  <meta name="theme-color" content="#07131b" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -14,17 +14,28 @@
   <link rel="icon" href="/icon.png" />
   <link rel="apple-touch-icon" href="/icon.png" />
   <style>
+    /* Títulos em pixel, iguais aos do Hub do PC: só as letras usadas aqui, de Pixelify Sans
+       (Copyright 2021 The Pixelify Sans Project Authors, licença SIL OFL 1.1, src/electron/fonts/OFL.txt). */
+    @font-face {
+      font-family: 'Nexo Pixel';
+      src: url('data:font/woff;base64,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') format('woff');
+      font-weight: 400;
+      font-display: swap;
+    }
+
+    /* Mesma paleta do Hub do PC (src/electron/styles.css) */
     :root {
       color-scheme: dark;
-      --bg: #050607;
-      --bg-elev: #0b0c0c;
-      --card: #121418;
-      --card-2: #181b21;
-      --border: #232732;
+      --font-title: 'Nexo Pixel', 'Segoe UI', Roboto, sans-serif;
+      --bg: #040b10;
+      --bg-elev: #07131b;
+      --card: #0c1e27;
+      --card-2: #14303e;
+      --border: #1b4651;
       --border-hi: rgba(255, 255, 255, 0.08);
-      --text: #f3f4f6;
-      --muted: #9ca3af;
-      --dim: #6b7280;
+      --text: #f1f5f9;
+      --muted: #9fb0c3;
+      --dim: #8a97ab;
       --green: #10b981;
       --green-soft: rgba(16, 185, 129, 0.14);
       --blue: #38bdf8;
@@ -35,13 +46,13 @@
       --red-soft: rgba(239, 68, 68, 0.15);
       --violet: #a855f7;
       --violet-soft: rgba(168, 85, 247, 0.15);
-      --radius: 14px;
-      --radius-sm: 10px;
+      --radius: 6px;
+      --radius-sm: 4px;
       --safe-top: env(safe-area-inset-top, 0px);
       --safe-bottom: env(safe-area-inset-bottom, 0px);
       --safe-left: env(safe-area-inset-left, 0px);
       --safe-right: env(safe-area-inset-right, 0px);
-      --card-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      --card-shadow: none;
     }
 
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -63,7 +74,7 @@
     }
 
     select option {
-      background: #121418;
+      background: #0c1e27;
       color: #f3f4f6;
     }
 
@@ -125,7 +136,6 @@
       --red-soft: rgba(220, 38, 38, 0.12);
       --violet: #7c3aed;
       --violet-soft: rgba(124, 58, 237, 0.12);
-      --card-shadow: 0 4px 16px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.9);
     }
     html[data-theme="claro"] select option {
       background: #ffffff;
@@ -166,7 +176,7 @@
       min-width: 44px;
       min-height: 44px;
       padding: 0 12px;
-      border-radius: 999px;
+      border-radius: var(--radius-sm);
       border: 1px solid var(--border);
       background: var(--card);
       font-size: 12px;
@@ -175,24 +185,16 @@
       cursor: pointer;
       transition: border-color 0.15s ease, background 0.15s ease;
     }
-    .icon-pill:active { transform: scale(0.97); }
+    .icon-pill:active, .sync-pill:active { transform: scale(0.97); }
+    .icon-pill svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: square; }
+    /* Rodapé das abas: diz quem farma e leva para a troca, sem disputar com o estado das contas */
     .mode-banner {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      padding: 8px 12px;
-      border-radius: var(--radius-sm);
-      border: 1px solid var(--border);
-      border-top: 2px solid var(--blue);
-      background: var(--card);
-      box-shadow: var(--card-shadow);
-      font-size: 11px;
-    }
-    .mode-banner.is-mobile {
-      border-color: rgba(16, 185, 129, 0.45);
-      border-top-color: var(--green);
-      background: var(--green-soft);
+      gap: 12px;
+      padding: 12px 2px 4px;
+      border-top: 1px solid var(--border);
     }
     .mode-banner-txt {
       display: flex;
@@ -209,26 +211,30 @@
     }
     .mode-banner-txt small {
       color: var(--muted);
-      font-size: 11px;
+      font-size: 12px;
       line-height: 1.35;
     }
+    .tab-pane { display: flex; flex-direction: column; gap: 12px; }
+    #alertsStack { display: flex; flex-direction: column; gap: 6px; }
+    #alertsStack:empty { display: none; }
     .subtab-bar {
       display: flex;
-      gap: 6px;
       overflow-x: auto;
-      padding: 2px 0;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--bg-elev);
       scrollbar-width: none;
     }
     .subtab-bar::-webkit-scrollbar { display: none; }
     .subtab-btn {
       flex: 1 0 auto;
       min-height: 44px;
-      padding: 8px 14px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: var(--card);
+      padding: 8px 12px;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
       color: var(--muted);
-      font-size: 12.5px;
+      font-size: 13px;
       font-weight: 700;
       cursor: pointer;
       white-space: nowrap;
@@ -236,10 +242,10 @@
     }
     .subtab-btn.active {
       background: var(--blue-soft);
-      border-color: var(--blue);
       color: var(--text);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      box-shadow: inset 0 -2px 0 var(--blue);
     }
+    .subtab-btn + .subtab-btn { border-left: 1px solid var(--border); }
     .subtab-pane {
       display: flex;
       flex-direction: column;
@@ -257,7 +263,7 @@
       gap: 10px;
       min-height: 58px;
       padding: 10px 11px;
-      border-radius: 12px;
+      border-radius: var(--radius-sm);
       border: 1px solid var(--border);
       background: var(--card-2);
       color: var(--text);
@@ -276,7 +282,7 @@
     .theme-preview {
       width: 38px;
       height: 32px;
-      border-radius: 8px;
+      border-radius: var(--radius-sm);
       border: 1px solid var(--border);
       padding: 4px;
       display: flex;
@@ -349,7 +355,7 @@
       align-items: center;
       justify-content: center;
       padding: calc(20px + var(--safe-top)) 16px calc(24px + var(--safe-bottom));
-      background: radial-gradient(circle at 50% 0%, rgba(56, 189, 248, 0.12), transparent 55%), var(--bg);
+      background: var(--bg);
     }
 
     .auth-card {
@@ -360,12 +366,11 @@
       background: var(--card);
       border: 1px solid var(--border);
       border-top: 2px solid var(--blue);
-      border-radius: 20px;
+      border-radius: var(--radius);
       padding: 24px 20px;
       display: flex;
       flex-direction: column;
       gap: 16px;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
     }
 
     .auth-brand {
@@ -374,19 +379,23 @@
       gap: 12px;
     }
 
+    .boot-screen { gap: 12px; color: var(--muted); font-size: 14px; }
+    .boot-screen img { width: 36px; height: 36px; }
+
     .auth-brand img {
       width: 44px;
       height: 44px;
-      border-radius: 12px;
+      border-radius: var(--radius-sm);
       background: #0b0c0c;
       border: 1px solid var(--border);
     }
 
     .auth-brand h1 {
       margin: 0;
-      font-size: 18px;
-      font-weight: 800;
-      letter-spacing: -0.2px;
+      font-family: var(--font-title);
+      font-size: 24px;
+      font-weight: 400;
+      line-height: 1.1;
     }
 
     .auth-brand p {
@@ -400,7 +409,7 @@
       min-height: 56px;
       background: var(--bg-elev);
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: var(--radius-sm);
       font-size: 26px;
       font-weight: 800;
       font-variant-numeric: tabular-nums;
@@ -419,7 +428,7 @@
       color: #fca5a5;
       background: var(--red-soft);
       border: 1px solid rgba(239, 68, 68, 0.35);
-      border-radius: 10px;
+      border-radius: var(--radius-sm);
       padding: 8px 10px;
     }
 
@@ -433,15 +442,13 @@
     }
 
     .top-header {
+      /* Ao rolar, a linha da marca sai e ficam contas e botões */
       position: sticky;
-      top: 0;
+      top: -52px;
       z-index: 30;
       background: var(--bg-elev);
-      background: color-mix(in srgb, var(--bg-elev) 92%, transparent);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
       border-bottom: 1px solid var(--border);
-      padding: calc(8px + var(--safe-top)) calc(12px + var(--safe-right)) 8px calc(12px + var(--safe-left));
+      padding: calc(8px + var(--safe-top)) max(12px + var(--safe-right), (100% - 696px) / 2) 8px max(12px + var(--safe-left), (100% - 696px) / 2);
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -464,22 +471,22 @@
     .brand-mini img {
       width: 28px;
       height: 28px;
-      border-radius: 8px;
+      border-radius: var(--radius-sm);
       flex-shrink: 0;
     }
 
     .brand-title {
-      font-size: 15px;
-      font-weight: 800;
-      letter-spacing: -0.2px;
+      font-family: var(--font-title);
+      font-size: 20px;
+      font-weight: 400;
       white-space: nowrap;
     }
 
     .role-badge {
-      font-size: 10px;
+      font-size: 11px;
       font-weight: 700;
-      padding: 3px 8px;
-      border-radius: 999px;
+      padding: 3px 7px;
+      border-radius: var(--radius-sm);
       border: 1px solid var(--border);
       background: var(--card-2);
       color: var(--blue);
@@ -501,12 +508,12 @@
       gap: 6px;
       min-height: 44px;
       padding: 0 12px;
-      border-radius: 999px;
+      border-radius: var(--radius-sm);
       border: 1px solid var(--border);
       background: var(--card);
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 600;
-      color: var(--muted);
+      color: var(--text);
       white-space: nowrap;
       cursor: pointer;
     }
@@ -516,8 +523,7 @@
       height: 8px;
       border-radius: 50%;
       background: var(--green);
-      box-shadow: 0 0 8px var(--green);
-      flex-shrink: 0;
+            flex-shrink: 0;
     }
 
     .pulse-dot.stale {
@@ -537,27 +543,21 @@
       gap: 6px;
     }
 
-    @media (max-width: 380px) {
-      .acc-switcher {
-        display: flex;
-        overflow-x: auto;
-        scrollbar-width: none;
-      }
-      .acc-tab {
-        min-width: 110px;
-      }
+    @media (max-width: 400px) {
+      .brand-title span { display: none; }
     }
 
     .acc-tab {
-      min-height: 48px;
-      padding: 6px 8px;
-      border-radius: 11px;
+      min-width: 0;
+      min-height: 50px;
+      padding: 6px;
+      border-radius: var(--radius-sm);
       border: 1px solid var(--border);
       background: var(--card);
       display: flex;
       flex-direction: column;
       justify-content: center;
-      gap: 2px;
+      gap: 3px;
       text-align: left;
       cursor: pointer;
       transition: border-color 0.15s ease, background 0.15s ease;
@@ -576,32 +576,50 @@
       min-width: 0;
     }
 
-    .st-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--dim);
-      flex-shrink: 0;
-    }
-
-    .st-dot.connected, .st-dot.bridge { background: var(--green); }
-    .st-dot.connecting { background: var(--blue); }
-    .st-dot.standby { background: var(--amber); }
-    .st-dot.error { background: var(--red); }
-    .st-dot.paused, .st-dot.disconnected { background: var(--dim); }
-
-    .acc-nick {
-      font-size: 12px;
+    /* Estado da conta: a palavra é a informação, a cor só reforça */
+    .acc-state { --st: var(--muted); color: var(--st); }
+    .acc-state.ok { --st: #6ee7b7; }
+    .acc-state.info { --st: #7dd3fc; }
+    .acc-state.warn { --st: #fcd34d; }
+    .acc-state.bad { --st: #fca5a5; }
+    html[data-theme="claro"] .acc-state.ok { --st: #065f46; }
+    html[data-theme="claro"] .acc-state.info { --st: #075985; }
+    html[data-theme="claro"] .acc-state.warn { --st: #92400e; }
+    html[data-theme="claro"] .acc-state.bad { --st: #991b1b; }
+    .acc-tab .acc-state {
+      font-size: 11px;
       font-weight: 700;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
+    .acc-tab.warn { border-color: #92610c; }
+    .acc-tab.bad { border-color: var(--red); background: var(--red-soft); }
+    .acc-tab.active { border-color: var(--blue); }
+    .stale .acc-state { --st: var(--muted) !important; }
+    .acc-num { flex-shrink: 0; font-size: 12px; font-weight: 700; color: var(--muted); }
 
-    .acc-sub {
-      font-size: 10px;
-      font-variant-numeric: tabular-nums;
-      color: var(--muted);
+    .conn-lost {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      padding: 8px 10px;
+      border-left: 3px solid var(--red);
+      background: var(--red-soft);
+      font-size: 12px;
+    }
+    .conn-lost b { font-size: 13px; }
+
+    /* Resumo de todas as contas: a primeira coisa a ler na tela */
+    .health { display: flex; flex-direction: column; gap: 4px; padding: 2px; font-variant-numeric: tabular-nums; }
+    .health > b { font-size: 19px; line-height: 1.25; }
+    .health-nums { font-size: 14px; color: var(--muted); }
+    .health-nums b { color: var(--text); }
+    .health ul { margin: 2px 0 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size: 13px; }
+
+    .acc-nick {
+      font-size: 12px;
+      font-weight: 700;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -623,7 +641,7 @@
     .btn {
       min-height: 44px;
       padding: 8px 14px;
-      border-radius: 11px;
+      border-radius: var(--radius-sm);
       border: 1px solid var(--border);
       background: var(--card-2);
       color: var(--text);
@@ -639,8 +657,8 @@
 
     .btn:active { transform: scale(0.98); }
     .btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
-    .btn.sm { min-height: 44px; padding: 6px 11px; font-size: 12px; border-radius: 9px; }
-    .btn.primary { background: #0369a1; border-color: #0ea5e9; color: #fff; }
+    .btn.sm { min-height: 44px; padding: 6px 11px; font-size: 12px; border-radius: var(--radius-sm); }
+    .btn.primary { background: #1d4ed8; border-color: #3b82f6; color: #fff; }
     .btn.success { background: #047857; border-color: #10b981; color: #fff; }
     /* Foco visível para teclado/leitor de tela (o outline: none dos campos apagava o anel). */
     :is(button, a, select, input, textarea, [tabindex]):focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
@@ -648,12 +666,15 @@
     .btn.danger { background: #b91c1c; border-color: #ef4444; color: #fff; }
     .btn.violet { background: #7e22ce; border-color: #9333ea; color: #fff; }
     .btn.ghost { background: transparent; }
+    .btn.pause { border-color: #d97706; color: #fcd34d; }
+    html[data-theme="claro"] .btn.pause { color: #92400e; }
+    html[data-theme="claro"] :is(.role-badge, .nav-btn.active) { color: #075985; }
 
     .input, .select, .textarea {
       width: 100%;
       min-height: 44px;
       padding: 9px 12px;
-      border-radius: 10px;
+      border-radius: var(--radius-sm);
       border: 1px solid var(--border);
       background: var(--bg-elev);
       color: var(--text);
@@ -695,17 +716,6 @@
       box-shadow: var(--card-shadow);
     }
 
-    .card::before {
-      content: '';
-      position: absolute;
-      left: 14px;
-      right: 14px;
-      top: 0;
-      height: 1px;
-      background: linear-gradient(90deg, transparent, var(--border-hi), transparent);
-      pointer-events: none;
-    }
-
     .card-head {
       display: flex;
       align-items: center;
@@ -715,18 +725,18 @@
 
     .card-title {
       margin: 0;
-      font-size: 12px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.6px;
-      color: var(--muted);
+      font-family: var(--font-title);
+      font-size: 18px;
+      font-weight: 400;
+      line-height: 1.2;
+      color: var(--text);
     }
 
     .muted { color: var(--muted); font-size: 12px; }
-    #presetPreview { max-width: min(400px, calc(100% - 28px)); color: var(--text); background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); }
-    #presetPreview::backdrop { background: rgb(0 0 0 / 65%); }
+    .sheet { max-width: min(400px, calc(100% - 28px)); color: var(--text); background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); }
+    .sheet::backdrop { background: rgb(0 0 0 / 65%); }
     #presetPreview ul, #automationWaits { padding-inline-start: 20px; }
-    #presetPreview form { display: flex; gap: 8px; justify-content: flex-end; }
+    .sheet form { display: flex; gap: 8px; justify-content: flex-end; }
 
     /* Active Pokemon Card */
     .poke-row {
@@ -738,7 +748,7 @@
     .poke-sprite {
       width: 68px;
       height: 68px;
-      border-radius: 14px;
+      border-radius: var(--radius);
       background: var(--bg-elev);
       border: 1px solid var(--border);
       display: flex;
@@ -809,7 +819,7 @@
       align-items: center;
       gap: 5px;
       padding: 4px 9px;
-      border-radius: 999px;
+      border-radius: var(--radius-sm);
       font-size: 11px;
       font-weight: 700;
       font-variant-numeric: tabular-nums;
@@ -830,7 +840,7 @@
       justify-content: space-between;
       gap: 8px;
       padding: 9px 11px;
-      border-radius: 10px;
+      border-radius: var(--radius-sm);
       border: 1px solid var(--border);
       background: var(--card-2);
       font-size: 12px;
@@ -844,8 +854,8 @@
       min-width: 44px;
       min-height: 44px;
       border: 0;
-      border-radius: 8px;
-      background: rgba(0, 0, 0, 0.25);
+      border-radius: var(--radius-sm);
+      background: transparent;
       color: inherit;
       font-size: 16px;
       font-weight: 700;
@@ -867,7 +877,7 @@
 
     details.rank-acc {
       border: 1px solid var(--border);
-      border-radius: 10px;
+      border-radius: var(--radius-sm);
       background: var(--bg-elev);
       padding: 8px 10px;
     }
@@ -892,14 +902,12 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding: 7px 9px;
-      border-radius: 9px;
-      background: var(--card);
-      border: 1px solid var(--border);
+      padding: 8px;
+      border-top: 1px solid var(--border);
     }
 
     .rank-row.current {
-      border-color: var(--green);
+      box-shadow: inset 3px 0 0 var(--green);
     }
 
     /* Intel & Chocadeira */
@@ -914,17 +922,15 @@
     }
 
     .intel-box {
-      background: var(--bg-elev);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 9px 11px;
+      border-top: 1px solid var(--border);
+      padding: 8px 0;
       display: flex;
       flex-direction: column;
       gap: 3px;
     }
 
-    .intel-box small { color: var(--muted); font-size: 11px; }
-    .intel-box b { font-size: 13px; }
+    .intel-box small { color: var(--muted); font-size: 12px; }
+    .intel-box b { font-size: 14px; }
 
     .inc-slots {
       display: grid;
@@ -934,7 +940,7 @@
 
     .inc-slot {
       padding: 8px 10px;
-      border-radius: 9px;
+      border-radius: var(--radius-sm);
       border: 1px solid var(--border);
       background: var(--bg-elev);
       display: flex;
@@ -956,21 +962,17 @@
     }
 
     .kpi-card {
-      background: var(--bg-elev);
-      border: 1px solid var(--border);
-      border-top: 2px solid color-mix(in srgb, var(--blue) 45%, var(--border));
-      border-radius: 11px;
-      padding: 10px 11px;
+      border-top: 1px solid var(--border);
+      padding: 8px 0;
+      min-width: 0;
       display: flex;
       flex-direction: column;
       gap: 2px;
     }
 
     .kpi-card .lbl {
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.4px;
+      font-size: 12px;
+      font-weight: 600;
       color: var(--muted);
     }
 
@@ -982,9 +984,9 @@
     }
 
     .kpi-card .sub {
-      font-size: 11px;
+      font-size: 12px;
       font-variant-numeric: tabular-nums;
-      color: var(--blue);
+      color: var(--muted);
     }
 
     /* Lives Bars */
@@ -1022,23 +1024,25 @@
     .bar-fill.kick { background: var(--green); }
 
     /* Logs */
+    .link-row { display: flex; align-items: center; min-height: 44px; }
+    .token-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; }
     .log-list {
       display: flex;
       flex-direction: column;
-      gap: 5px;
-      max-height: 280px;
-      overflow-y: auto;
     }
 
     .log-item {
-      padding: 7px 9px;
-      border-radius: 8px;
-      background: var(--bg-elev);
+      display: grid;
+      grid-template-columns: 58px minmax(0, 1fr);
+      gap: 8px;
+      padding: 8px 0 8px 9px;
       border-left: 3px solid var(--border);
-      font-size: 12px;
+      font-size: 13px;
       word-break: break-word;
     }
 
+    .log-item + .log-item { border-top: 1px solid var(--border); }
+    .log-item time { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
     .log-item.ok { border-left-color: var(--green); color: #a7f3d0; }
     .log-item.warn { border-left-color: var(--amber); color: #fde68a; }
     .log-item.error { border-left-color: var(--red); color: #fecaca; }
@@ -1056,7 +1060,7 @@
     .preset-chip {
       min-height: 44px;
       padding: 6px 12px;
-      border-radius: 999px;
+      border-radius: var(--radius-sm);
       border: 1px solid var(--border);
       background: var(--card-2);
       font-size: 12px;
@@ -1075,7 +1079,7 @@
     .seg-btn {
       min-height: 44px;
       padding: 6px 8px;
-      border-radius: 10px;
+      border-radius: var(--radius-sm);
       border: 1px solid var(--border);
       background: var(--bg-elev);
       color: var(--muted);
@@ -1105,7 +1109,7 @@
       justify-content: space-between;
       gap: 12px;
       padding: 8px 4px;
-      border-bottom: 1px solid rgba(35, 39, 50, 0.65);
+      border-bottom: 1px solid var(--border);
       cursor: pointer;
     }
 
@@ -1141,7 +1145,7 @@
       position: absolute;
       inset: 0;
       border-radius: 999px;
-      background: #272b36;
+      background: var(--bg);
       border: 1px solid var(--border);
       transition: background 0.18s ease, border-color 0.18s ease;
     }
@@ -1182,10 +1186,8 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 10px;
-      border-radius: 10px;
-      background: var(--bg-elev);
-      border: 1px solid var(--border);
+      padding: 10px 0 0;
+      border-top: 1px solid var(--border);
     }
 
     .event-info {
@@ -1196,10 +1198,8 @@
     }
 
     .boss-card {
-      padding: 10px;
-      border-radius: 10px;
-      background: var(--bg-elev);
-      border: 1px solid var(--border);
+      padding: 12px 0 4px;
+      border-top: 1px solid var(--border);
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -1220,11 +1220,8 @@
       bottom: 0;
       z-index: 40;
       background: var(--bg-elev);
-      background: color-mix(in srgb, var(--bg-elev) 94%, transparent);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
       border-top: 1px solid var(--border);
-      padding: 6px calc(8px + var(--safe-right)) calc(6px + var(--safe-bottom)) calc(8px + var(--safe-left));
+      padding: 6px max(8px + var(--safe-right), (100% - 704px) / 2) calc(6px + var(--safe-bottom)) max(8px + var(--safe-left), (100% - 704px) / 2);
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 6px;
@@ -1234,7 +1231,7 @@
       position: relative;
       min-height: 48px;
       border: 0;
-      border-radius: 12px;
+      border-radius: var(--radius-sm);
       background: transparent;
       color: var(--muted);
       display: flex;
@@ -1242,7 +1239,7 @@
       align-items: center;
       justify-content: center;
       gap: 3px;
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 700;
       cursor: pointer;
       transition: color 0.15s ease, background 0.15s ease;
@@ -1274,6 +1271,17 @@
       background: var(--blue);
     }
 
+    /* Celular deitado: o topo rola junto e a barra de baixo encolhe, senão não sobra tela */
+    @media (max-height: 480px) and (orientation: landscape) {
+      .top-header { position: static; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+      .header-row, .conn-lost { grid-column: 1 / -1; }
+      .quick-bar { flex-wrap: nowrap; }
+      .bottom-nav { padding-top: 2px; padding-bottom: calc(2px + var(--safe-bottom)); }
+      .nav-btn { flex-direction: row; min-height: 44px; gap: 8px; }
+      .app-shell { padding-bottom: calc(56px + var(--safe-bottom)); }
+      .toast-host { bottom: calc(56px + var(--safe-bottom)); }
+    }
+
     /* Compact Density Mode */
     body.compact .main {
       padding: 8px calc(10px + var(--safe-right)) 8px calc(10px + var(--safe-left));
@@ -1284,13 +1292,13 @@
       gap: 8px;
     }
     body.compact .kpi-card {
-      padding: 8px 9px;
+      padding: 5px 0;
     }
     body.compact .kpi-card .val {
       font-size: 16px;
     }
     body.compact .intel-box {
-      padding: 7px 9px;
+      padding: 5px 0;
     }
     body.compact .switch-row {
       min-height: 44px;
@@ -1300,23 +1308,26 @@
       padding: 5px 8px;
       font-size: 11.5px;
     }
-    .multi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    /* Uma linha por conta, separada por divisória: já está dentro de um cartão */
+    .multi-grid { display: flex; flex-direction: column; }
     .multi-card {
-      background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px;
-      padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; text-align: left;
+      background: transparent; border: 0; border-top: 1px solid var(--border);
+      padding: 9px 8px; display: flex; flex-direction: column; gap: 3px; text-align: left;
       color: var(--text); cursor: pointer; min-height: 44px; font-variant-numeric: tabular-nums;
     }
-    .multi-card.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-    .multi-card-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 12px; font-weight: 800; }
-    .multi-card-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .filter-pills { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+    .multi-card.active { background: var(--blue-soft); box-shadow: inset 3px 0 0 var(--blue); }
+    .multi-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 700; }
+    .multi-card .acc-nick { font-size: 14px; }
+    .multi-card-top .badge { flex-shrink: 0; }
+    .multi-card-sub { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+    .filter-pills { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
     .filter-pill {
-      min-height: 36px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border);
-      background: var(--surface-2); color: var(--muted); font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap;
+      min-height: 44px; padding: 4px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+      background: var(--card-2); color: var(--muted); font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap;
     }
     .filter-pill.active { background: var(--blue-soft); border-color: var(--blue); color: var(--text); }
-    .progress-track { height: 7px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
-    .progress-fill { height: 100%; background: var(--accent); transition: width .25s ease; }
+    .progress-track { height: 7px; border-radius: 999px; background: var(--bg); overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--blue); transition: width .25s ease; }
 
     /* Toast */
     .toast-host {
@@ -1335,7 +1346,7 @@
 
     .toast {
       padding: 11px 14px;
-      border-radius: 12px;
+      border-radius: var(--radius-sm);
       background: var(--card-2);
       border: 1px solid var(--border);
       color: var(--text);
@@ -1348,16 +1359,25 @@
     .toast.ok { border-color: rgba(16, 185, 129, 0.6); color: #a7f3d0; }
     .toast.warn { border-color: rgba(245, 158, 11, 0.6); color: #fde68a; }
     .toast.error { border-color: rgba(239, 68, 68, 0.6); color: #fecaca; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+    }
   </style>
 </head>
 <body>
+  <div id="bootScreen" class="auth-screen boot-screen" role="status">
+    <img src="/icon.png" alt="" onerror="this.style.display='none'" />
+    <span>Buscando suas contas...</span>
+  </div>
+
   <section id="authScreen" class="auth-screen hidden">
     <form id="pinForm" class="auth-card">
       <div class="auth-brand">
         <img src="/icon.png" alt="Nexo PokeBot" onerror="this.style.display='none'" />
         <div>
           <h1>Nexo PokeBot</h1>
-          <p id="authSubtitle">Digite o código de 6 números que aparece no PC</p>
+          <p id="authSubtitle">No PC, clique em Celular no alto do Nexo PokeBot e digite aqui os 6 números.</p>
         </div>
       </div>
       <input id="pinInput" class="pin-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="000000" aria-label="Código de 6 números" required />
@@ -1371,11 +1391,11 @@
       <div class="header-row">
         <div class="brand-mini">
           <img src="/icon.png" alt="Nexo" onerror="this.style.display='none'" />
-          <span class="brand-title">Nexo PokeBot</span>
+          <span class="brand-title">Nexo<span> PokeBot</span></span>
           <span id="roleBadge" class="role-badge">Conectando</span>
         </div>
         <div class="header-actions">
-          <button id="btnThemeCycle" type="button" class="icon-pill" title="Trocar tema" aria-label="Trocar tema">Tema</button>
+          <button id="btnThemeCycle" type="button" class="icon-pill" title="Trocar tema" aria-label="Trocar tema"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v6H4zM12 10v4M10 14h4v6h-4z"/></svg></button>
           <button id="btnManualRefresh" type="button" class="sync-pill" title="Atualizar agora" aria-label="Atualizar agora">
             <span id="syncDot" class="pulse-dot"></span>
             <span id="syncLabel">Ao vivo</span>
@@ -1388,20 +1408,19 @@
       <div class="quick-bar">
         <button id="btnStartPause" type="button" class="btn success">Iniciar</button>
         <button id="btnGoCenter" type="button" class="btn">Centro</button>
-        <button id="btnClaimAll" type="button" class="btn warn hidden">Resgatar tudo</button>
+        <button id="btnClaimAll" type="button" class="btn success hidden">Resgatar tudo</button>
+      </div>
+
+      <div id="connLost" class="conn-lost hidden" role="alert">
+        <b id="connLostTitle"></b>
+        <span id="connLostSub"></span>
       </div>
     </header>
 
     <main class="main">
-      <div id="modeBanner" class="mode-banner">
-        <div class="mode-banner-txt">
-          <b id="modeBannerTitle">O PC está farmando</b>
-          <small id="modeBannerSub">Você controla o PC por aqui ou passa o farm para o celular.</small>
-        </div>
-        <button id="btnModeBannerAction" type="button" class="btn sm primary">Passar para o celular</button>
-      </div>
       <!-- TAB GERAL -->
       <section id="tabGeral" class="tab-pane">
+        <div id="healthSummary" class="health"></div>
         <div class="subtab-bar" data-parent-tab="geral">
           <button type="button" class="subtab-btn active" data-subtab="hunt">Hunt</button>
           <button type="button" class="subtab-btn" data-subtab="desempenho">Desempenho</button>
@@ -1409,7 +1428,7 @@
         </div>
 
         <div class="subtab-pane" data-subpane="hunt">
-          <div id="alertsStack" style="display:flex;flex-direction:column;gap:6px;"></div>
+          <div id="alertsStack"></div>
 
           <div class="card">
           <div class="card-head">
@@ -1466,77 +1485,23 @@
             <div id="multiTotalsLine" class="muted" style="font-variant-numeric:tabular-nums;">XP/h: 0 · Lucro/h: 0 · Shinies: 0</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
               <button id="btnStartAll" type="button" class="btn sm success">Iniciar todas</button>
-              <button id="btnPauseAll" type="button" class="btn sm warn">Pausar todas</button>
+              <button id="btnPauseAll" type="button" class="btn sm pause">Pausar todas</button>
             </div>
             <div id="multiAccGrid" class="multi-grid"></div>
           </div>
 
-          <div id="collectionProgressCard" class="card">
-            <div class="card-head">
-              <h2 class="card-title">Pokédex &amp; Top Catch</h2>
-              <button id="btnRefreshTopCatch" type="button" class="btn sm">Atualizar</button>
-            </div>
-            <div style="display:flex;flex-direction:column;gap:6px;">
-              <div style="display:flex;justify-content:space-between;font-size:12px;">
-                <span>Pokédex liberada</span>
-                <b id="dexProgressTxt">0%</b>
-              </div>
-              <div class="progress-track"><div id="dexProgressFill" class="progress-fill" style="width:0%"></div></div>
-              <div style="display:flex;justify-content:space-between;font-size:12px;">
-                <span>Top Catch semanal</span>
-                <b id="tcProgressTxt">0</b>
-              </div>
-              <div class="progress-track"><div id="tcProgressFill" class="progress-fill" style="width:0%"></div></div>
-              <small id="colProgressSub" class="muted">-</small>
-            </div>
-          </div>
-
-          <div class="card">
-          <div class="card-head">
-            <h2 class="card-title">Próximos ganhos</h2>
-            <span id="seasonalBadge" class="badge hidden">Dia Sazonal</span>
-          </div>
-          <div class="intel-grid">
-            <div class="intel-box">
-              <small>Garantia do Shiny Boost</small>
-              <b id="pityMain">Inativo</b>
-              <small id="pitySub">-</small>
-            </div>
-            <div class="intel-box">
-              <small>Chance de Ovo Shiny</small>
-              <b id="eggMain">-</b>
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-                <small id="eggSub">-</small>
-                <button id="btnCraftShinyEgg" type="button" class="btn sm primary hidden">Fabricar</button>
-              </div>
-            </div>
-            <div class="intel-box">
-              <small>Depósito e Coleção</small>
-              <b id="capMain">0 / 3.000</b>
-              <small id="capSub">-</small>
-            </div>
-            <div class="intel-box">
-              <small>Top Catch / Pokédex</small>
-              <b id="colMain">-</b>
-              <small id="colSub">-</small>
-            </div>
-          </div>
-        </div>
-
         <div class="card">
           <div class="card-head">
-            <h2 class="card-title">Chocadeira</h2>
-            <button id="btnIncubatorRun" type="button" class="btn sm primary">Chocar agora</button>
-          </div>
-          <div id="incStatusLine" class="muted">Slots: 0/1</div>
-          <div id="incSlotsGrid" class="inc-slots"></div>
-          <div id="incBagLine" class="muted">Ovos na mochila: Shiny 0 | P4 0 | P3 0 | P2 0</div>
-        </div>
-
-        <div class="card">
-          <div class="card-head">
-            <h2 class="card-title">Desempenho da Sessão</h2>
-            <button id="btnResetStats" type="button" class="btn sm">Zerar</button>
+            <h2 class="card-title">Sessão desta conta</h2>
+            <button id="btnResetStats" type="button" class="btn sm ghost">Zerar</button>
+            <dialog id="resetConfirm" class="sheet" aria-labelledby="resetConfirmTitle">
+              <h2 class="card-title" id="resetConfirmTitle">Zerar sessão</h2>
+              <p>Zera os contadores desta conta: XP, lucro, abates e capturas. Isso não pode ser desfeito.</p>
+              <form method="dialog">
+                <button class="btn sm" value="cancel" autofocus>Cancelar</button>
+                <button class="btn sm danger" value="reset">Zerar sessão</button>
+              </form>
+            </dialog>
           </div>
           <div class="kpi-grid">
             <div class="kpi-card">
@@ -1572,6 +1537,68 @@
           </div>
           <div id="sessionRollsRow" class="badge-row hidden"></div>
           </div>
+
+          <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Próximos ganhos</h2>
+            <span id="seasonalBadge" class="badge hidden">Dia Sazonal</span>
+          </div>
+          <div class="intel-grid">
+            <div class="intel-box">
+              <small>Garantia do Shiny Boost</small>
+              <b id="pityMain">Inativo</b>
+              <small id="pitySub">-</small>
+            </div>
+            <div class="intel-box">
+              <small>Chance de Ovo Shiny</small>
+              <b id="eggMain">-</b>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                <small id="eggSub">-</small>
+                <button id="btnCraftShinyEgg" type="button" class="btn sm primary hidden">Fabricar</button>
+              </div>
+            </div>
+            <div class="intel-box">
+              <small>Depósito e Coleção</small>
+              <b id="capMain">0 / 3.000</b>
+              <small id="capSub">-</small>
+            </div>
+            <div class="intel-box">
+              <small>Top Catch / Pokédex</small>
+              <b id="colMain">-</b>
+              <small id="colSub">-</small>
+            </div>
+          </div>
+        </div>
+
+          <div id="collectionProgressCard" class="card">
+            <div class="card-head">
+              <h2 class="card-title">Pokédex &amp; Top Catch</h2>
+              <button id="btnRefreshTopCatch" type="button" class="btn sm">Atualizar</button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              <div style="display:flex;justify-content:space-between;font-size:12px;">
+                <span>Pokédex liberada</span>
+                <b id="dexProgressTxt">0%</b>
+              </div>
+              <div class="progress-track"><div id="dexProgressFill" class="progress-fill" style="width:0%"></div></div>
+              <div style="display:flex;justify-content:space-between;font-size:12px;">
+                <span>Top Catch semanal</span>
+                <b id="tcProgressTxt">0</b>
+              </div>
+              <div class="progress-track"><div id="tcProgressFill" class="progress-fill" style="width:0%"></div></div>
+              <small id="colProgressSub" class="muted">-</small>
+            </div>
+          </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Chocadeira</h2>
+            <button id="btnIncubatorRun" type="button" class="btn sm primary">Chocar agora</button>
+          </div>
+          <div id="incStatusLine" class="muted">Slots: 0/1</div>
+          <div id="incSlotsGrid" class="inc-slots"></div>
+          <div id="incBagLine" class="muted">Ovos na mochila: Shiny 0 | P4 0 | P3 0 | P2 0</div>
+        </div>
         </div>
 
         <div class="subtab-pane hidden" data-subpane="lives">
@@ -1618,7 +1645,7 @@
             <h2 class="card-title">Perfis de farm</h2>
           </div>
           <button type="button" class="btn sm ghost hidden" id="undoPreset">Desfazer perfil</button>
-          <dialog id="presetPreview" aria-labelledby="presetPreviewTitle">
+          <dialog id="presetPreview" class="sheet" aria-labelledby="presetPreviewTitle">
             <h2 class="card-title" id="presetPreviewTitle"></h2>
             <ul id="presetPreviewLines"></ul>
             <form method="dialog">
@@ -1862,7 +1889,7 @@
               <button id="btnModeAssumeMobile" type="button" class="btn success">Passar o farm para o celular</button>
               <button id="btnModeReturnPc" type="button" class="btn warn hidden">Devolver o farm ao PC</button>
               <a href="https://github.com/felipegakkeku/nexo-pokebot/issues/new" target="_blank" rel="noopener noreferrer" class="btn">Bugs e sugestões (GitHub)</a>
-              <p class="muted" style="margin:0;">Nexo PokeBot, criado por Felipe (gake). <a href="https://github.com/felipegakkeku/nexo-pokebot" target="_blank" rel="noopener noreferrer">Código aberto (AGPL-3.0)</a>, sem garantia.</p>
+              <p class="muted" style="margin:0;">Nexo PokeBot, criado por Felipe (gake), sem garantia. <a href="https://github.com/felipegakkeku/nexo-pokebot" target="_blank" rel="noopener noreferrer" class="link-row">Código aberto (AGPL-3.0)</a></p>
             </div>
           </div>
 
@@ -1892,7 +1919,7 @@
           <div id="peerInfoLine" class="muted">Deixe o Nexo PokeBot aberto no PC e os dois no mesmo Wi-Fi.</div>
 
           <input id="peerQrInput" class="input" type="text" placeholder="Cole o link do QR Code" aria-label="Link do QR Code do PC" />
-          <div style="display:grid;grid-template-columns:1.4fr 1fr;gap:8px;">
+          <div class="token-grid">
             <input id="peerUrlInput" class="input" type="url" placeholder="Endereço do PC (http://192.168.0.10:17899)" aria-label="Endereço do PC" />
             <input id="peerPinInput" class="input" type="text" inputmode="numeric" maxlength="6" placeholder="6 números" aria-label="Código do PC" />
           </div>
@@ -1957,7 +1984,7 @@
           <h2 id="manualAccTitle" class="card-title">Entrar na Conta 1</h2>
           <textarea id="rawSessionInput" class="textarea" placeholder="Cole a sessão do PokeIdle" aria-label="Sessão do PokeIdle"></textarea>
           <button id="btnImportRawSession" type="button" class="btn">Conectar PokeIdle</button>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px;">
+          <div class="token-grid">
             <input id="twTokenInput" class="input" type="password" placeholder="Twitch auth-token" aria-label="Twitch auth-token" />
             <input id="kkTokenInput" class="input" type="password" placeholder="Kick session_token" aria-label="Kick session_token" />
           </div>
@@ -1986,6 +2013,14 @@
           </div>
         </div>
       </section>
+
+      <div id="modeBanner" class="mode-banner">
+        <div class="mode-banner-txt">
+          <b id="modeBannerTitle">O PC está farmando</b>
+          <small id="modeBannerSub">Você controla o PC por aqui ou passa o farm para o celular.</small>
+        </div>
+        <button id="btnModeBannerAction" type="button" class="btn sm">Passar para o celular</button>
+      </div>
     </main>
 
     <nav class="bottom-nav" aria-label="Navegação principal">
@@ -2002,7 +2037,7 @@
         <span>Eventos</span>
       </button>
       <button type="button" class="nav-btn" data-tab="sync">
-        <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-15.5-6.3L3 8m0-5v5h5"/><path d="M3 12a9 9 0 0 0 15.5 6.3L21 16m0 5v-5h-5"/></svg>
+        <svg viewBox="0 0 24 24"><path d="M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2"/></svg>
         <span>Celular</span>
       </button>
     </nav>
@@ -2024,7 +2059,7 @@
       const SUBTABS_KEY = 'nexo.mobile.subtabs';
 
       const THEMES = [
-        { id: 'nexo', name: 'Nexo Escuro', tag: 'Padrão', accent: '#38bdf8', bg: '#050607', card: '#121418', border: '#232732' },
+        { id: 'nexo', name: 'Nexo Escuro', tag: 'Padrão', accent: '#38bdf8', bg: '#040b10', card: '#0c1e27', border: '#1b4651' },
         { id: 'esmeralda', name: 'Esmeralda', tag: 'Floresta', accent: '#10b981', bg: '#040b08', card: '#0e1c16', border: '#1e3a2d' },
         { id: 'ametista', name: 'Ametista', tag: 'Arcano', accent: '#a855f7', bg: '#08060f', card: '#161126', border: '#2f254f' },
         { id: 'rubi', name: 'Rubi', tag: 'Carmesim', accent: '#fb7185', bg: '#0d0507', card: '#1d0e13', border: '#421d28' },
@@ -2256,6 +2291,11 @@
           method: opts.method || 'GET',
           headers,
           body,
+          signal: opts.signal,
+        }).catch(() => {
+          throw new Error(state.role === 'mobile'
+            ? 'O farm do celular não respondeu. Tente de novo.'
+            : 'O PC não respondeu. Confira se o Nexo PokeBot está aberto e se os dois estão no mesmo Wi-Fi.');
         });
         const json = await res.json().catch(() => ({}));
         if (res.status === 401 && !opts.skipAuth) {
@@ -2273,6 +2313,7 @@
 
       function showAuthScreen(message = '') {
         stopPolling();
+        $('bootScreen').classList.add('hidden');
         $('appShell').classList.add('hidden');
         $('authScreen').classList.remove('hidden');
         const err = $('authError');
@@ -2285,6 +2326,7 @@
       }
 
       function showAppShell() {
+        $('bootScreen').classList.add('hidden');
         $('authScreen').classList.add('hidden');
         $('appShell').classList.remove('hidden');
       }
@@ -2463,8 +2505,11 @@
 
       async function fetchSnapshotsOnce() {
         state.pollInFlight = true;
+        // PC desligado ou em suspensão não recusa a conexão: sem prazo, a tela seguiria dizendo "Ao vivo".
+        const deadline = new AbortController();
+        const timer = setTimeout(() => deadline.abort(), 12_000);
         try {
-          const data = await api('/api/snapshots?lite=1');
+          const data = await api('/api/snapshots?lite=1', { signal: deadline.signal });
           let payloadSig = '';
           try {
             payloadSig = JSON.stringify({
@@ -2488,6 +2533,7 @@
           state.syncError = false;
           return changed;
         } finally {
+          clearTimeout(timer);
           state.pollInFlight = false;
         }
       }
@@ -2638,6 +2684,7 @@
         $('tabAutomacao').classList.toggle('hidden', next !== 'automacao');
         $('tabEventos').classList.toggle('hidden', next !== 'eventos');
         $('tabSync').classList.toggle('hidden', next !== 'sync');
+        $('modeBanner').classList.toggle('hidden', next === 'sync');
         document.querySelectorAll('.nav-btn').forEach((btn) => {
           const isSel = btn.dataset.tab === next;
           btn.classList.toggle('active', isSel);
@@ -2824,12 +2871,16 @@
             }
             return;
           }
+          if (state.role !== 'mobile') {
+            showToast('Para farmar sem o PC, instale o app do Android neste celular.', 'warn');
+            return;
+          }
           selectTab('sync');
           selectSubtab('sync', 'sincronizar');
-          if (state.role === 'mobile' && state.peer?.configured) {
+          if (state.peer?.configured) {
             void runPeerTransfer('pull-from-pc', true);
           } else {
-            showToast('Use Sincronizar / Backup Offline para assumir no celular.');
+            showToast('Conecte ao PC primeiro.', 'warn');
           }
         });
         $('btnStartAll')?.addEventListener('click', async () => {
@@ -2976,7 +3027,12 @@
         });
 
         $('btnResetStats').addEventListener('click', () => {
-          void sendAction('reset-stats', {}, 'Estatísticas zeradas');
+          const dialog = $('resetConfirm');
+          dialog.returnValue = 'cancel';
+          dialog.showModal();
+        });
+        $('resetConfirm').addEventListener('close', () => {
+          if ($('resetConfirm').returnValue === 'reset') void sendAction('reset-stats', {}, 'Estatísticas zeradas');
         });
 
         $('btnRefreshLives').addEventListener('click', () => {
@@ -3235,7 +3291,7 @@
               body: { bundle, autoStart, overwriteConfig: true },
               allowFailed: true,
             });
-            showToast(result.ok ? 'Pacote nexo-sync-v1 importado com sucesso!' : result.error, result.ok ? 'ok' : 'warn');
+            showToast(result.ok ? 'Contas trazidas.' : result.error, result.ok ? 'ok' : 'warn');
             await fetchSnapshotsOnce();
             renderAll();
           } catch (e) {
@@ -3358,6 +3414,7 @@
       function renderAll() {
         renderHeader();
         renderAccountSwitcher();
+        renderHealth();
         const snap = getActiveSnapshot();
         renderQuickBar(snap);
         renderAlerts(snap);
@@ -3372,6 +3429,7 @@
       }
 
       function renderSyncIndicator() {
+        renderConnLost();
         const dot = $('syncDot');
         const lbl = $('syncLabel');
         if (!dot || !lbl) return;
@@ -3385,6 +3443,20 @@
         lbl.textContent = ageSec <= 3 ? 'Ao vivo' : `${ageSec}s`;
       }
 
+      function renderConnLost() {
+        const lost = Boolean(state.syncError);
+        const hadData = state.lastSyncAt > 0;
+        $('appShell').classList.toggle('stale', lost);
+        $('connLost').classList.toggle('hidden', !lost);
+        renderModeState();
+        renderHealth();
+        if (!lost) return;
+        $('connLostTitle').textContent = state.role === 'mobile' ? 'O farm do celular não responde' : 'Sem conexão com o PC';
+        $('connLostSub').textContent = hadData
+          ? `Os dados são das ${formatLogTime(state.lastSyncAt)}. Tentando de novo...`
+          : 'Confira se o Nexo PokeBot está aberto e no mesmo Wi-Fi. Tentando de novo...';
+      }
+
       function renderModeState() {
         const isMobile = state.role === 'mobile';
         const isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
@@ -3392,10 +3464,11 @@
         const hasRuntime = Boolean(globalThis.NexoAndroid?.hasLocalRuntime?.());
         const banner = $('modeBanner');
         if (banner) {
-          banner.classList.toggle('is-mobile', isMobile);
-          $('modeBannerTitle').textContent = isMobile
-            ? 'Este celular está farmando'
-            : 'O PC está farmando';
+          const anyFarming = ['1', '2', '3', '4'].some((accId) => accountView(accId).farming);
+          const place = isMobile ? 'Este celular' : 'O PC';
+          $('modeBannerTitle').textContent = state.syncError
+            ? `${place} não está respondendo`
+            : (anyFarming ? `${place} está farmando` : `${place} não está farmando agora`);
           $('modeBannerSub').textContent = isMobile
             ? 'O PC pode ficar desligado.'
             : (isIos
@@ -3442,33 +3515,68 @@
         renderModeState();
       }
 
+      /** Conta como as telas de resumo mostram: nome, palavra do estado e o quanto pede atenção. */
+      function accountView(accId) {
+        const snap = state.accounts?.[accId] || null;
+        const sum = Array.isArray(state.accountsSummary)
+          ? state.accountsSummary.find((x) => String(x.account) === accId)
+          : null;
+        const status = snap?.status || sum?.status || 'disconnected';
+        const nick = snap?.trainer?.nick && snap.trainer.nick !== '-' ? snap.trainer.nick : (sum?.nick || '');
+        const running = status === 'connected' || status === 'bridge';
+        let label = statusLabel(status);
+        let kind = { connected: 'ok', bridge: 'ok', connecting: 'info', standby: 'warn', paused: 'warn', error: 'bad' }[status] || '';
+        if (!snap && !sum) label = 'Sem dados';
+        else if (sum?.hasSession === false && status === 'disconnected') label = 'Sem conta';
+        else if (running && snap?.farmIdle === 'fainted') { label = 'Desmaiado'; kind = 'bad'; }
+        else if (running && snap?.trainer?.noCentro) { label = 'No Centro'; kind = 'warn'; }
+        return { accId, nick, status, label, kind, inUse: Boolean(nick) || status !== 'disconnected', farming: running && kind === 'ok', sum };
+      }
+
       function renderAccountSwitcher() {
         const host = $('accSwitcher');
         if (!host) return;
         const html = ['1', '2', '3', '4'].map((accId) => {
-          const snap = state.accounts?.[accId] || null;
-          const sum = Array.isArray(state.accountsSummary)
-            ? state.accountsSummary.find((x) => String(x.account) === accId)
-            : null;
-          const status = snap?.status || sum?.status || 'disconnected';
-          const nick = snap?.trainer?.nick && snap.trainer.nick !== '-'
-            ? snap.trainer.nick
-            : (sum?.nick || `Conta ${accId}`);
-          const lv = safeNum(snap?.trainer?.level ?? sum?.level, 0);
-          const hunt = snap?.trainer?.huntName && snap.trainer.huntName !== '-'
-            ? snap.trainer.huntName
-            : (sum?.huntName || statusLabel(status));
+          const v = accountView(accId);
+          const name = v.nick || `Conta ${accId}`;
           const active = state.activeAccount === accId ? ' active' : '';
           return `
-            <button type="button" class="acc-tab${active}" data-acc="${accId}" role="tab" aria-selected="${state.activeAccount === accId}">
-              <div class="acc-top">
-                <span class="st-dot ${escapeHtml(status)}"></span>
-                <span class="acc-nick">${escapeHtml(nick)}</span>
-              </div>
-              <div class="acc-sub">C${accId} Nv ${fmtNum(lv)} · ${escapeHtml(hunt)}</div>
+            <button type="button" class="acc-tab ${v.kind}${active}" data-acc="${accId}" role="tab" aria-selected="${state.activeAccount === accId}" aria-label="${escapeHtml(`Conta ${accId}${v.nick ? `, ${v.nick}` : ''}: ${v.label}`)}">
+              <span class="acc-top">${v.nick ? `<span class="acc-num">${accId}</span>` : ''}<span class="acc-nick">${escapeHtml(name)}</span></span>
+              <span class="acc-state ${v.kind}">${escapeHtml(v.label)}</span>
             </button>
           `;
         }).join('');
+        // Redesenhar sem mudança perderia o toque e o foco a cada atualização
+        if (state.accSwitcherHtml === html) return;
+        state.accSwitcherHtml = html;
+        const focused = host.contains(document.activeElement) ? document.activeElement.dataset.acc : null;
+        host.innerHTML = html;
+        if (focused) host.querySelector(`[data-acc="${focused}"]`)?.focus({ preventScroll: true });
+      }
+
+      function renderHealth() {
+        const host = $('healthSummary');
+        if (!host) return;
+        const used = ['1', '2', '3', '4'].map(accountView).filter((v) => v.inUse);
+        const farming = used.filter((v) => v.farming).length;
+        const total = (key) => used.reduce((acc, v) => acc + (v.farming ? safeNum(v.sum?.[key], 0) : 0), 0);
+        let html;
+        if (state.lastSyncAt <= 0) {
+          html = '<b>Sem dados das contas</b><span class="health-nums">Elas aparecem aqui quando a conexão voltar.</span>';
+        } else if (!used.length) {
+          const canStart = (state.accountsSummary || []).some((x) => x.hasSession);
+          html = `<b>Nenhuma conta farmando</b><span class="health-nums">${canStart ? 'Toque em Iniciar para começar.' : 'Conecte a conta no PC para começar.'}</span>`;
+        } else {
+          const title = used.length === 1
+            ? (farming ? 'Sua conta está farmando' : 'Sua conta não está farmando')
+            : (farming === used.length ? `${farming} contas farmando` : `${farming} de ${used.length} contas farmando`);
+          const gold = total('profitPerHour');
+          const off = used.filter((v) => !v.farming);
+          html = `<b>${state.syncError ? 'Antes da queda: ' : ''}${title}</b>
+            <span class="health-nums"><b>${fmtCompact(total('xpPerHour'))}</b> XP/h · <b>${gold >= 0 ? '+' : ''}${fmtCompact(gold)}</b> gold/h</span>
+            ${off.length ? `<ul>${off.map((v) => `<li>${escapeHtml(v.nick || `Conta ${v.accId}`)}: <b class="acc-state ${v.kind}">${escapeHtml(v.label)}</b></li>`).join('')}</ul>` : ''}`;
+        }
         host.innerHTML = html;
       }
 
@@ -3490,7 +3598,10 @@
         const isRunning = st === 'connected' || st === 'bridge' || st === 'connecting' || st === 'standby';
         const btnSP = $('btnStartPause');
         btnSP.textContent = isRunning ? 'Pausar' : 'Iniciar';
-        btnSP.className = `btn ${isRunning ? 'warn' : 'success'}`;
+        btnSP.className = `btn ${isRunning ? 'pause' : 'success'}`;
+        // hasSession já procura a sessão salva; o campo session fica vazio até o primeiro Iniciar
+        const summary = (state.accountsSummary || []).find((x) => String(x.account) === state.activeAccount);
+        btnSP.disabled = !isRunning && summary?.hasSession === false;
 
         const t = snap?.trainer || {};
         const btnCenter = $('btnGoCenter');
@@ -3536,8 +3647,21 @@
         const host = $('alertsStack');
         if (!host) return;
         const raw = Array.isArray(snap?.gameIntel?.probAlerts) ? snap.gameIntel.probAlerts : [];
-        const visible = raw.filter((a) => !state.dismissedAlerts.has(`${state.activeAccount}:${a.id}`));
-        host.innerHTML = visible.map((a) => {
+        const warnings = (Array.isArray(snap?.modeWarnings) ? snap.modeWarnings : [])
+          .map((w) => ({ id: `aviso-${w.code}`, level: w.severity, title: w.title, detail: w.detail }));
+        const visible = [...warnings, ...raw].filter((a) => a.title && !state.dismissedAlerts.has(`${state.activeAccount}:${a.id}`));
+        // O erro fica até a conta voltar, por isso não tem botão de fechar
+        const errorHtml = snap?.status === 'error'
+          ? `
+            <div class="alert-pill danger">
+              <div style="flex:1;min-width:0;overflow-wrap:anywhere;">
+                <b>Conta com erro</b>
+                ${snap.lastError ? `<div>${escapeHtml(snap.lastError)}</div>` : ''}
+              </div>
+            </div>
+          `
+          : '';
+        host.innerHTML = errorHtml + visible.map((a) => {
           const lvl = (a.level === 'warn' || a.level === 'danger') ? a.level : (a.level === 'good' ? 'good' : '');
           const actHtml = (a.id === 'depot-cap' || a.action)
             ? `<button type="button" class="btn sm" data-alert-action="${escapeHtml(a.action || a.id)}">${escapeHtml(a.actionLabel || 'Sacrificar')}</button>`
@@ -3879,7 +4003,7 @@
               btn.setAttribute('aria-label', `Selecionar Conta ${item.account}`);
               btn.onclick = () => selectAccount(item.account);
               const stLabel = statusLabel(item.status);
-              btn.innerHTML = `<div class="multi-card-top"><span>C${item.account} · ${escapeHtml(item.nick || '-')}</span><span class="badge ${item.status === 'connected' || item.status === 'bridge' ? 'good' : ''}">${escapeHtml(stLabel)}</span></div><div class="multi-card-sub">${escapeHtml(item.huntName || 'Sem hunt')} · ${fmtCompact(item.xpPerHour)}/h</div>`;
+              btn.innerHTML = `<div class="multi-card-top"><span class="acc-nick">C${item.account} · ${escapeHtml(item.nick || '-')}</span><span class="badge ${item.status === 'connected' || item.status === 'bridge' ? 'good' : ''}">${escapeHtml(stLabel)}</span></div><div class="multi-card-sub">${escapeHtml(item.huntName || 'Sem hunt')} · ${fmtCompact(item.xpPerHour)}/h</div>`;
               return btn;
             }));
           }
@@ -3922,7 +4046,7 @@
                 const ts = safeNum(l.lastTs || l.ts, 0);
                 const time = formatLogTime(ts);
                 const rep = safeNum(l.repeat, 1) > 1 ? ` (x${fmtNum(l.repeat)})` : '';
-                return `<div class="log-item ${escapeHtml(l.kind || 'info')}">[${escapeHtml(time)}] ${escapeHtml(l.text)}${escapeHtml(rep)}</div>`;
+                return `<div class="log-item ${escapeHtml(l.kind || 'info')}"><time>${escapeHtml(time)}</time><span>${escapeHtml(l.text)}${escapeHtml(rep)}</span></div>`;
               }).join('')
               : '<div class="muted">Nenhum evento nesta categoria.</div>';
           }
