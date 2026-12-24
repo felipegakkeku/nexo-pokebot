@@ -393,7 +393,7 @@ test('ajuste do aviso amarelo só é confirmado quando a conta aceita', async (t
 test('o sino guarda avisos importantes e abre as configurações da conta afetada', async (t) => {
     const accounts = savedAccounts();
     accounts[3].session.exp = Math.floor(Date.now() / 1000) - 60;
-    const { element, click, emitBell } = await mountHub(t, accounts);
+    const { element, click, emitBell, calls } = await mountHub(t, accounts);
     emitBell({ event: 'accWarn', account: 2, text: 'Estoque zerado · Ultra Ball', farmAlert: { section: 'automation' } });
     await click('#btnBell');
     assert.match(element('#bellList').textContent, /Sessão precisa de reconexão/);
@@ -408,7 +408,12 @@ test('o sino guarda avisos importantes e abre as configurações da conta afetad
     element('#automationSettings').close();
     await click('#btnBell');
     assert.doesNotMatch(element('#bellList').textContent, /Estoque zerado/);
+    assert.equal(element('#bellList [data-acc="3"] [data-bell-act="0"]').textContent, 'Reconectar');
     await click('#bellList [data-acc="3"] [data-bell-act="0"]');
+    const login = calls.find(({ action }) => action === 'login-pokeidle');
+    assert.deepEqual([login.account, login.payload], [3, { interactive: true }]);
+    await click('#btnBell');
+    await click('#bellList [data-acc="3"] [data-bell-act="1"]');
     assert.equal(element('#automationSettingsAccount').value, '3');
     assert.match(element('#settingsSectionTitle').textContent, /conexões/i);
     element('#automationSettings').close();

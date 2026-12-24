@@ -1602,7 +1602,10 @@
                 items.push({
                     key: `session:${acc}:${s.session?.exp || s.lastError || ''}`, sev: 'danger', icon: 'link', acc,
                     title: 'Sessão precisa de reconexão',
-                    actions: [['Abrir conexões', () => openBellSettings('connections', acc)]],
+                    actions: [
+                        ['Reconectar', () => { setPopover('bell', false); void runAccountAction(acc, 'login-pokeidle'); }],
+                        ['Abrir conexões', () => openBellSettings('connections', acc)],
+                    ],
                 });
             }
             for (const w of s.modeWarnings || []) {
