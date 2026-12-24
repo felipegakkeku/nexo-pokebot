@@ -16,6 +16,11 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 - O .bat do modo Eco funciona sem Node instalado.
 - Celular com visual novo: as 4 contas cabem na tela, cada uma com o estado escrito, resumo no topo e o motivo quando uma conta dá erro.
 - Celular: avisa quando perde a conexão com o PC e mostra a hora dos dados. "Zerar" pede confirmação.
+- Sino: o mesmo aviso em várias contas vira um só, com "Corrigir nas 3". Sessão vencida ganhou "Reconectar".
+- Alertas do farm salvam sozinhos.
+- Resumo das contas mostra o motivo do erro, e os avisos amarelos cabem em uma linha.
+- Visual do PC mais limpo: cabeçalho da conta em uma faixa, números maiores na Grade e menos caixas no Resumo.
+- Limpa o cache dos navegadores de lives e login que ficou parado e grava menos no disco.
 
 ## 1.0.57
 
