@@ -4,6 +4,8 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.58
+
 - O Windows mostra "Nexo PokeBot" no lugar de "Electron": o app retira o atalho antigo que causava a troca de nome.
 - Atualização que falha no meio volta sozinha para a versão anterior e reabre o app, sem deixar arquivos misturados. Antes de baixar, confere espaço em disco e permissão. Vale a partir da próxima atualização.
 - Instalar por cima confere se o ZIP foi extraído por inteiro e pede ao app aberto para salvar antes de fechar.
@@ -27,6 +29,10 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 - Jogo que cai reabre sozinho. Se cair 3 vezes em 10 minutos, a conta segue no Modo Eco e o Nexo avisa.
 - Avisa quando o PC ficou suspenso com conta farmando, com os horários.
 - Painel de desempenho mostra a RAM como o Gerenciador de Tarefas.
+- "Enquanto você estava fora" mostra no topo as contas que pararam, com o motivo e "Reconectar".
+- Botão "Copiar diagnóstico" no menu "...": texto pronto para pedir ajuda, sem nick, login nem token.
+- Celular: "Corrigir" direto no aviso, e "Pausar todas" pede confirmação.
+- Guia inicial mostra as cores de cada tema.
 
 ## 1.0.57
 
