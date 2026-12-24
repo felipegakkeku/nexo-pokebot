@@ -46,13 +46,18 @@ export function cpuByType(metrics, { hubPid = 0 } = {}) {
     return out;
 }
 
-/** Memoria (workingSetSize em MB) somada por tipo de processo a partir de app.getAppMetrics(). */
-export function memoryByType(metrics, { hubPid = 0 } = {}) {
+/**
+ * RAM em uso (MB) por tipo de processo, a mesma do Gerenciador de Tarefas. privateWs traz esse valor por pid;
+ * sem ele vale o menor entre os dois números do Electron: o working set repete em cada processo a memória
+ * compartilhada, e privateBytes inclui a que só está reservada.
+ */
+export function memoryByType(metrics, { hubPid = 0, privateWs = null } = {}) {
     const raw = {};
     let total = 0;
     for (const m of metrics || []) {
         const key = m.type === 'Tab' ? (hubPid && m.pid === hubPid ? 'Hub' : 'Webview') : m.type;
-        const mb = Number(m.memory?.workingSetSize || 0) / 1024;
+        const mb = privateWs?.get(m.pid)
+            ?? Math.min(Number(m.memory?.workingSetSize || 0), Number(m.memory?.privateBytes) || Infinity) / 1024;
         raw[key] = (raw[key] || 0) + mb;
         total += mb;
     }
@@ -79,7 +84,7 @@ export function rateAgainstBudgets(values, budgets = PERF_BUDGETS) {
  * Amostrador do processo principal.
  * @param {{getMetrics?:()=>Array, getHubPid?:()=>number, now?:()=>number}} deps
  */
-export function createPerfSampler({ getMetrics = () => [], getHubPid = () => 0, now = () => performance.now() } = {}) {
+export function createPerfSampler({ getMetrics = () => [], getHubPid = () => 0, getPrivateWs = () => null, now = () => performance.now() } = {}) {
     const lag = createRing(240);
     const snapMs = createRing(120);
     const snapKb = createRing(60);
@@ -130,7 +135,7 @@ export function createPerfSampler({ getMetrics = () => [], getHubPid = () => 0, 
         const metrics = getMetrics();
         const hubPid = getHubPid();
         const cpu = cpuByType(metrics, { hubPid });
-        const memory = memoryByType(metrics, { hubPid });
+        const memory = memoryByType(metrics, { hubPid, privateWs: getPrivateWs() });
         pruneWsFrames(now());
         const wsFramesPerSec = Math.round(((wsFrames.length - wsHead) / (WS_WINDOW_MS / 1000)) * 10) / 10;
         const lagVals = lag.values();

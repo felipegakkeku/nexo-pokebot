@@ -41,7 +41,12 @@ export function normalizeCloseAction(action) {
     return action === 'tray' || action === 'quit' ? action : DEFAULT_CLOSE_ACTION;
 }
 
-const defaultPrefs = () => ({ theme: DEFAULT_THEME, gameFps: DEFAULT_GAME_FPS, ecoOnTray: false, closeAction: DEFAULT_CLOSE_ACTION });
+// Quem vem de uma versão anterior tem "ecoOnTray: false" gravado sem nunca ter escolhido: o arquivo sem esta marca
+// recebe o padrão novo uma vez, e daí em diante vale o que a pessoa escolher.
+const PREFS_REV = 2;
+const defaultPrefs = () => ({
+    theme: DEFAULT_THEME, gameFps: DEFAULT_GAME_FPS, ecoOnTray: true, unfocusedLite: true, gameGlow: false, closeAction: DEFAULT_CLOSE_ACTION,
+});
 
 export function readUiPrefs(filePath) {
     if (!filePath) return defaultPrefs();
@@ -50,7 +55,9 @@ export function readUiPrefs(filePath) {
         return {
             theme: normalizeTheme(parsed?.theme),
             gameFps: normalizeGameFps(parsed?.gameFps),
-            ecoOnTray: parsed?.ecoOnTray === true, // Modo Eco automático na bandeja
+            ecoOnTray: Number(parsed?.rev) >= PREFS_REV ? parsed.ecoOnTray === true : true, // Modo Eco automático na bandeja
+            unfocusedLite: parsed?.unfocusedLite !== false, // jogo a 30 quadros com o Nexo sem foco
+            gameGlow: parsed?.gameGlow === true, // animações contínuas do jogo
             closeAction: normalizeCloseAction(parsed?.closeAction),
         };
     } catch {
@@ -64,12 +71,14 @@ export function writeUiPrefs(filePath, patch = {}) {
         theme: patch?.theme === undefined ? current.theme : normalizeTheme(patch.theme),
         gameFps: patch?.gameFps === undefined ? current.gameFps : normalizeGameFps(patch.gameFps),
         ecoOnTray: patch?.ecoOnTray === undefined ? current.ecoOnTray : patch.ecoOnTray === true,
+        unfocusedLite: patch?.unfocusedLite === undefined ? current.unfocusedLite : patch.unfocusedLite === true,
+        gameGlow: patch?.gameGlow === undefined ? current.gameGlow : patch.gameGlow === true,
         closeAction: patch?.closeAction === undefined ? current.closeAction : normalizeCloseAction(patch.closeAction),
     };
     if (!filePath) return normalized;
     try {
         mkdirSync(dirname(filePath), { recursive: true });
-        writeFileSync(filePath, `${JSON.stringify(normalized, null, 2)}\n`, 'utf8');
+        writeFileSync(filePath, `${JSON.stringify({ ...normalized, rev: PREFS_REV }, null, 2)}\n`, 'utf8');
     } catch {
         // Falha de escrita em disco: a janela só abre com o fundo padrão na próxima vez.
     }

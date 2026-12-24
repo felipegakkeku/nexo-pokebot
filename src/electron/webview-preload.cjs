@@ -558,15 +558,53 @@ const MAIN_WORLD_HOOK = `(() => {
     const LIGHT_ANIM_STEP_MS = 1000 / 12;
     const LIGHT_ANIM_ADOPT_MS = 1500;
     const lightAnimations = new Set();
+    // Brilho desligado (padrão): a animação é cancelada, porque mesmo parada ela segura uma camada na placa de
+    // vídeo. Fica só pausada quando é ela que deixa o elemento visível.
+    window.__pbGlow = false;
+    const opacityOf = (anim) => {
+        const el = anim.effect?.target;
+        if (!el || typeof getComputedStyle !== 'function') return 1;
+        const css = getComputedStyle(el, anim.effect.pseudoElement || null);
+        return css.visibility === 'hidden' ? 0 : Number(css.opacity);
+    };
+    const dropEndlessAnimations = (list) => {
+        const before = list.map(opacityOf);
+        for (const anim of list) anim.cancel();
+        list.forEach((anim, i) => {
+            if (!(before[i] > 0.05) || opacityOf(anim) > 0.05) return;
+            anim.play();
+            anim.pause();
+            lightAnimations.add(anim);
+        });
+    };
     let lightStepTimer = null;
     let lightStepAt = 0;
     const adoptEndlessAnimations = () => {
         try {
-            for (const anim of document.getAnimations()) {
-                if (anim.playState !== 'running' || anim.effect?.getTiming?.().iterations !== Infinity) continue;
+            const endless = document.getAnimations()
+                .filter((a) => a.playState === 'running' && a.effect?.getTiming?.().iterations === Infinity);
+            if (!window.__pbGlow) {
+                if (endless.length) dropEndlessAnimations(endless);
+                return;
+            }
+            for (const anim of endless) {
                 anim.pause();
                 lightAnimations.add(anim);
             }
+        } catch {}
+    };
+    // Animação cancelada só volta quando o CSS a cria de novo: desliga e religa todas de uma vez
+    const setGlow = (on) => {
+        if (window.__pbGlow === on) return;
+        window.__pbGlow = on;
+        lightAnimations.clear();
+        try {
+            const off = document.createElement('style');
+            off.textContent = '*,*::before,*::after{animation:none!important}';
+            document.documentElement.append(off);
+            void document.documentElement.offsetWidth;
+            off.remove();
+            void document.documentElement.offsetWidth;
         } catch {}
     };
     const stepLightAnimations = () => {
@@ -585,7 +623,7 @@ const MAIN_WORLD_HOOK = `(() => {
     };
     const syncLightAnimations = () => {
         if (typeof document === 'undefined' || typeof document.getAnimations !== 'function') return;
-        if (window.__pbThrottleHidden) {
+        if (window.__pbThrottleHidden || !window.__pbGlow) {
             if (lightStepTimer !== null) clearInterval(lightStepTimer);
             lightStepTimer = null;
         } else if (lightStepTimer === null) {
@@ -657,6 +695,7 @@ const MAIN_WORLD_HOOK = `(() => {
                 const cap = Number(ev.data.fps);
                 if (Number.isFinite(cap) && cap >= 0) window.__pbFpsCap = cap;
                 window.__pbThrottleHidden = Boolean(ev.data.hidden);
+                if (typeof ev.data.glow === 'boolean') setGlow(ev.data.glow);
                 rearmRafPump();
                 syncLightAnimations();
             }
@@ -714,5 +753,5 @@ ipcRenderer.on('pb-direct-read-hunt', (_ev, payload) => {
 });
 ipcRenderer.on('pb-direct-throttle', (_ev, payload) => {
     const targetOrigin = window.location.origin && window.location.origin !== 'null' ? window.location.origin : '*';
-    window.postMessage({ __pbHubCmd: 'throttle', hidden: Boolean(payload?.hidden), fps: payload?.fps }, targetOrigin);
+    window.postMessage({ __pbHubCmd: 'throttle', hidden: Boolean(payload?.hidden), fps: payload?.fps, glow: payload?.glow }, targetOrigin);
 });

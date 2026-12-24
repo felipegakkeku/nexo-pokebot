@@ -241,6 +241,37 @@ async function checkStuckWebview(acc, wv) {
     }
 }
 
+// O processo de um jogo caiu (falta de memória, por exemplo): reabre sozinho, esperando mais a cada queda.
+// Na 3ª em 10 minutos para de insistir e a conta segue no Modo Eco.
+const GAME_CRASH_WINDOW_MS = 10 * 60_000;
+const gameCrashes = new Map();
+async function recoverCrashedGame(acc, wv) {
+    if (webviews.get(acc) !== wv) return; // o próprio Hub fechou este jogo
+    const now = Date.now();
+    const recent = [...(gameCrashes.get(acc) || []).filter((at) => now - at < GAME_CRASH_WINDOW_MS), now];
+    gameCrashes.set(acc, recent);
+    if (recent.length < 3) {
+        wv.__ready = false;
+        wv.__failedSince = null;
+        wv.__openSince = now;
+        wv.__viewStatus = 'retrying';
+        renderWebviewStatus(acc);
+        setTimeout(() => {
+            if (webviews.get(acc) !== wv) return;
+            try { wv.reload(); } catch { /* o vigia do jogo travado tenta de novo */ }
+        }, recent.length * 3_000);
+        return;
+    }
+    gameCrashes.delete(acc);
+    const startHeadless = !accountConnectionAction(snapshots[acc]) && snapshots[acc]?.status !== 'paused';
+    const res = await closeEmbeddedForAccount(acc, { startHeadless }).catch(() => null);
+    renderTopTabsAndSlots();
+    showToast({
+        kind: 'warn', event: 'accWarn', account: acc, title: `Conta ${acc}`,
+        text: res?.ok ? 'O jogo caiu 3 vezes em 10 minutos e passou para o Modo Eco.' : 'O jogo caiu 3 vezes em 10 minutos. Abra o jogo de novo.',
+    });
+}
+
 function renderWebviewStatus(acc) {
     const wv = webviews.get(acc);
     if (!wv) return;
@@ -508,6 +539,9 @@ async function openEmbeddedForAccount(acc) {
                 if (webviews.get(acc) === wv && wv.__viewStatus !== 'ready') void checkStuckWebview(acc, wv);
             }, 800);
         }
+    });
+    wv.addEventListener('render-process-gone', (ev) => {
+        if ((ev.reason || ev.details?.reason) !== 'clean-exit') void recoverCrashedGame(acc, wv);
     });
     wv.addEventListener('did-fail-load', (ev) => {
         if (webviews.get(acc) !== wv) return;
@@ -8269,7 +8303,7 @@ async function refreshPerfPanel() {
     if (wv != null) parts.push(`CPU dos jogos: ${wv}%`);
     if (mem?.Total != null) {
         parts.push(
-            `RAM total: ${Math.round(mem.Total)} MB (Hub ${Math.round(mem.Hub || 0)} · Jogos ${Math.round(mem.Webview || 0)} · GPU ${Math.round(mem.GPU || 0)} · Main ${Math.round(mem.Browser || 0)})`
+            `RAM em uso: ${Math.round(mem.Total)} MB (Hub ${Math.round(mem.Hub || 0)} · Jogos ${Math.round(mem.Webview || 0)} · GPU ${Math.round(mem.GPU || 0)} · Main ${Math.round(mem.Browser || 0)})`
         );
     }
     if (wsRate != null) parts.push(`WS dos jogos embutidos: ${wsRate}/s`);
@@ -10548,6 +10582,8 @@ function syncPerformancePrefs(prefs) {
     if (!prefs) return;
     if ($('perfGameFps')) $('perfGameFps').value = prefs.gameFps === 30 ? '30' : '60';
     if ($('perfEcoOnTray')) $('perfEcoOnTray').checked = prefs.ecoOnTray === true;
+    if ($('perfUnfocusedLite')) $('perfUnfocusedLite').checked = prefs.unfocusedLite === true;
+    if ($('perfGameGlow')) $('perfGameGlow').checked = prefs.gameGlow === true;
     if ($('perfCloseAction')) $('perfCloseAction').value = ['tray', 'quit'].includes(prefs.closeAction) ? prefs.closeAction : 'ask';
 }
 async function refreshPerformanceSettings() {
@@ -10583,6 +10619,8 @@ function wirePerformanceSettings() {
     const save = (patch) => savePerformance(() => window.pokeHub.setPerformancePrefs(patch), syncPerformancePrefs);
     $('perfGameFps')?.addEventListener('change', (ev) => void save({ gameFps: Number(ev.target.value) }));
     $('perfEcoOnTray')?.addEventListener('change', (ev) => void save({ ecoOnTray: ev.target.checked }));
+    $('perfUnfocusedLite')?.addEventListener('change', (ev) => void save({ unfocusedLite: ev.target.checked }));
+    $('perfGameGlow')?.addEventListener('change', (ev) => void save({ gameGlow: ev.target.checked }));
     $('perfCloseAction')?.addEventListener('change', (ev) => void save({ closeAction: ev.target.value }));
     // As três abaixo já têm item no menu Mais opções: um clique lá guarda, avisa em caso de erro e sincroniza os dois.
     for (const [id, menuItem] of [['perfAwake', 'btnAwake'], ['perfAutoStart', 'btnAutoStart'], ['perfAutoStartMin', 'btnAutoStartMin']]) {

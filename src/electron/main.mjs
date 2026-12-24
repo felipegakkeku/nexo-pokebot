@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Processo principal Electron do Nexo PokeBot: 1 janela, 1 bandeja, 4 contas isoladas + navegador embutido por conta.
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, powerSaveBlocker, safeStorage, session, shell, Tray } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, powerSaveBlocker, safeStorage, session, shell, Tray } from 'electron';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { homedir, tmpdir } from 'node:os';
@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { startGuiServer } from '../headless/gui-server.mjs';
 import { applySystemProxy } from '../headless/network-setup.mjs';
 import { readJsonRecovering, writeFileAtomic } from '../headless/atomic-write.mjs';
-import { spawn as spawnChild } from 'node:child_process';
+import { execFile, spawn as spawnChild } from 'node:child_process';
 import { createDetachedSoundPlayer, detachedSoundVolume } from './detached-sound.mjs';
 const warnStateRecovered = (file) => console.warn(`[estado] ${file} estava ilegível; restaurado da última cópia boa (.bak).`);
 import { createFarmAlertMonitor } from '../modules/farm-alerts.mjs';
@@ -25,6 +25,7 @@ import { createJornadaPilot, createJornadaStorage, JORNADA_POLL_MS } from './jor
 import { ensureHuntExtension } from '../headless/hunt-ext-install.mjs';
 import { createHeadlessHuntGuideEvaluator, findHuntExtensionDir } from '../headless/hunt-guide.mjs';
 import { createHuntHistoryStore } from '../headless/hunt-history.mjs';
+import { watchSleep } from '../desktop/sleep-watch.mjs';
 import { trimIdleChromeProfiles, trimPartitionCodeCaches } from '../headless/code-cache-trim.mjs';
 import { loadAppIconBuffer } from '../desktop/build-exe.mjs';
 import { pickNewAvisos, readSeenAvisos, runAvisosStream, saveSeenAvisos } from '../desktop/avisos.mjs';
@@ -604,13 +605,19 @@ const MOBILE_PREFS_PATH = join(DATA_ROOT, '.pokebot-mobile-prefs.json');
 const STARTUP_PREFS_PATH = join(DATA_ROOT, '.pokebot-startup-prefs.json');
 // Tema salvo pelo renderer (icons.js espelha o localStorage 'nexo.theme' aqui): as janelas abrem já com o fundo certo.
 const UI_PREFS_PATH = join(DATA_ROOT, '.pokebot-ui-prefs.json');
-let { theme: savedTheme, gameFps, ecoOnTray, closeAction } = readUiPrefs(UI_PREFS_PATH);
+let { theme: savedTheme, gameFps, ecoOnTray, unfocusedLite, gameGlow, closeAction } = readUiPrefs(UI_PREFS_PATH);
 function setGameFps(fps) {
     gameFps = normalizeGameFps(fps);
     writeUiPrefs(UI_PREFS_PATH, { gameFps });
     webviewThrottleState.clear();
     syncWebviewThrottling();
     refreshTrayMenu();
+    announcePerformancePrefs();
+}
+// Imagem do jogo: quadros sem foco e brilhos. Muda na hora nos jogos abertos.
+function setGameLook(patch) {
+    ({ unfocusedLite, gameGlow } = writeUiPrefs(UI_PREFS_PATH, patch));
+    syncWebviewThrottling();
     announcePerformancePrefs();
 }
 function setEcoOnTray(on) {
@@ -621,7 +628,7 @@ function setEcoOnTray(on) {
     announcePerformancePrefs();
 }
 // A mesma opção existe na bandeja e em Configurações: quem mudar por um lado atualiza o outro.
-const performancePrefs = () => ({ gameFps, ecoOnTray, closeAction });
+const performancePrefs = () => ({ gameFps, ecoOnTray, unfocusedLite, gameGlow, closeAction });
 function announcePerformancePrefs() {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('hub:performance-prefs', performancePrefs());
 }
@@ -991,7 +998,26 @@ async function syncHuntExtension({ force = false } = {}) {
     }
 }
 
+// Memória como o Gerenciador de Tarefas mostra: o Electron não informa a do processo de vídeo sem a parte
+// só reservada. Consulta o contador do Windows no máximo a cada 30 s, e só com o painel de desempenho aberto.
+let privateWs = null;
+let privateWsAt = 0;
+function readPrivateWs() {
+    if (process.platform !== 'win32' || Date.now() - privateWsAt < 30_000) return privateWs;
+    privateWsAt = Date.now();
+    const pids = app.getAppMetrics().map((m) => `IDProcess=${Number(m.pid)}`).join(' OR ');
+    const script = `Get-CimInstance Win32_PerfRawData_PerfProc_Process -Filter '${pids}' | ForEach-Object { "$($_.IDProcess) $($_.WorkingSetPrivate)" }`;
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 15_000 }, (err, stdout) => {
+        const rows = err ? [] : [...String(stdout).matchAll(/^(\d+) (\d+)\s*$/gm)];
+        privateWs = rows.length ? new Map(rows.map((r) => [Number(r[1]), Number(r[2]) / 1048576])) : null;
+    });
+    return privateWs;
+}
+
 const perf = createPerfSampler({
+    getPrivateWs: () => {
+        try { return readPrivateWs(); } catch { return null; }
+    },
     getMetrics: () => {
         try { return app.getAppMetrics(); } catch { return []; }
     },
@@ -1282,6 +1308,24 @@ const webviewAccByWcId = new Map();
 const webviewThrottleState = new Map();
 let visibleWebviewAccounts = new Set();
 let hubWindowVisible = true;
+let hubFocused = true;
+let hubBlurTimer = null;
+function setHubFocused(on) {
+    if (hubBlurTimer) clearTimeout(hubBlurTimer);
+    hubBlurTimer = null;
+    if (on) {
+        hubFocused = true;
+        syncWebviewThrottling();
+        return;
+    }
+    // Troca rápida de janela não mexe no ritmo do jogo
+    hubBlurTimer = setTimeout(() => {
+        hubBlurTimer = null;
+        hubFocused = false;
+        syncWebviewThrottling();
+    }, 2_000);
+    hubBlurTimer.unref?.();
+}
 // Eco total: o Hub ficou sem nenhum jogo embutido pelo Modo Eco. Corta o que só serve para a tela
 // (janelas de live, mini-HUD, janelas destacadas). Sai ao abrir um jogo.
 let hubEcoTotal = false;
@@ -1397,10 +1441,12 @@ function syncWebviewThrottling() {
     for (const [acc, wc] of webviewContentsByAcc) {
         if (!wc || wc.isDestroyed()) continue;
         const hidden = !hubWindowVisible || !visibleWebviewAccounts.has(acc);
-        if (webviewThrottleState.get(acc) === hidden) continue;
-        webviewThrottleState.set(acc, hidden);
+        const fps = unfocusedLite && !hubFocused ? Math.min(gameFps, 30) : gameFps;
+        const sig = `${hidden}:${fps}:${gameGlow}`;
+        if (webviewThrottleState.get(acc) === sig) continue;
+        webviewThrottleState.set(acc, sig);
         // Limite no preload do jogo: webContents.setFrameRate só vale para janela offscreen
-        try { wc.send('pb-direct-throttle', { hidden, fps: gameFps }); } catch { /* ignore */ }
+        try { wc.send('pb-direct-throttle', { hidden, fps, glow: gameGlow }); } catch { /* ignore */ }
     }
 }
 
@@ -3826,6 +3872,8 @@ function registerIpcHandlers() {
     ipcHandle('hub:performance-set', (_ev, patch) => {
         if (patch && Object.hasOwn(patch, 'gameFps')) setGameFps(patch.gameFps);
         if (patch && Object.hasOwn(patch, 'ecoOnTray')) setEcoOnTray(patch.ecoOnTray);
+        const look = Object.fromEntries(['unfocusedLite', 'gameGlow'].filter((k) => patch && Object.hasOwn(patch, k)).map((k) => [k, patch[k] === true]));
+        if (Object.keys(look).length) setGameLook(look);
         if (patch && Object.hasOwn(patch, 'closeAction')) setCloseAction(patch.closeAction);
         return performancePrefs();
     });
@@ -4076,6 +4124,8 @@ async function createMainWindow({ forceShow = false } = {}) {
         mainWindow.webContents.send('hub:visibility', onScreen);
     };
     for (const ev of ['minimize', 'restore', 'hide', 'show']) mainWindow.on(ev, sendHubVisibility);
+    mainWindow.on('focus', () => setHubFocused(true));
+    mainWindow.on('blur', () => setHubFocused(false));
 
     mainWindow.on('close', (ev) => {
         if (isQuitting) {
@@ -4244,6 +4294,14 @@ app.whenReady().then(async () => {
     updateCheckTimer.unref?.();
     mainSyncTimer = setInterval(() => void runMainSync(), MAIN_SYNC_INTERVAL_MS);
     mainSyncTimer.unref?.();
+    watchSleep({
+        monitor: powerMonitor,
+        farming: () => ACCOUNT_IDS.filter((acc) => ['connected', 'bridge'].includes(accountStatus(acc))),
+        notify: (accounts, text) => {
+            const body = awakeId === null ? `${text} Para evitar, ligue "Manter o PC acordado".` : text;
+            emitBell('accWarn', accounts[0], body, { farmAlert: { section: 'performance' } });
+        },
+    });
     avisosBootTimer = setTimeout(() => {
         avisosBootTimer = null;
         startAvisos();

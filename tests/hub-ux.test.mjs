@@ -180,6 +180,28 @@ test('cenário do Pokémon fica desativado nos cards mesmo com preferência anti
     assert.equal(window.document.documentElement.dataset.habitatStyle, 'off');
 });
 
+test('jogo que cai reabre sozinho; na 3ª queda a conta vai para o Modo Eco e avisa', async (t) => {
+    const fixture = savedAccounts();
+    fixture[1].status = 'connected';
+    const { window, element, click, calls, waitFor } = await mountHub(t, fixture);
+    await click('[data-view="split"]');
+    await waitFor(() => window.document.querySelector('#wv-body-1 webview'), 'jogo aberto');
+    const game = element('#wv-body-1 webview');
+    game.reload = () => {};
+    const crash = (reason) => game.dispatchEvent(Object.assign(new window.Event('render-process-gone'), { details: { reason } }));
+    crash('clean-exit');
+    assert.doesNotMatch(element('#wv-body-1 .wv-load-status').textContent, /Reconectando/);
+    crash('crashed');
+    crash('oom');
+    assert.match(element('#wv-body-1 .wv-load-status').textContent, /Reconectando o jogo/);
+    assert.equal(calls.some((call) => call.action === 'detach-webview'), false);
+    crash('killed');
+    await waitFor(() => calls.some((call) => call.action === 'detach-webview' && call.account === 1), 'passa para o Eco');
+    assert.equal(calls.find((call) => call.action === 'detach-webview').payload.startHeadless, true);
+    await waitFor(() => /caiu 3 vezes/.test(element('#toastStack').textContent), 'aviso');
+    assert.equal(window.document.querySelector('#wv-body-1 webview'), null);
+});
+
 test('Painel + Jogo mostra XP da sessão e abre o jogo da conta que estava em segundo plano', async (t) => {
     const fixture = savedAccounts();
     fixture[1].status = 'connected';

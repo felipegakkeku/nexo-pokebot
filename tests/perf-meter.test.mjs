@@ -22,6 +22,11 @@ test('perf-meter: memoryByType, cpuByType e wsFramesPerSec calculam metricas por
     const mem = memoryByType(metrics, { hubPid: 20 });
     assert.deepEqual(mem, { Browser: 120, GPU: 250.5, Hub: 310, Webview: 570, Total: 1250.5 });
 
+    // O valor do Windows manda; sem ele, vale o menor entre os dois números do Electron
+    const both = [{ type: 'GPU', pid: 1, memory: { workingSetSize: 1024 * 700, privateBytes: 1024 * 1500 } }, { type: 'Tab', pid: 2, memory: { workingSetSize: 1024 * 480, privateBytes: 1024 * 316 } }];
+    assert.deepEqual(memoryByType(both), { GPU: 700, Webview: 316, Total: 1016 });
+    assert.deepEqual(memoryByType(both, { privateWs: new Map([[1, 315]]) }), { GPU: 315, Webview: 316, Total: 631 });
+
     let fakeNow = 10_000;
     const sampler = createPerfSampler({
         getMetrics: () => metrics,

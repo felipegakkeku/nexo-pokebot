@@ -1518,7 +1518,7 @@
     let bellAccFilter = 0; // 0 = todas as contas
     let bellCfgOpen = false;
     let saveFeedTimer = null;
-    const FARM_ALERT_SECTIONS = ['connections', 'automation', 'overview']; // overview = farm parado: abre a conta
+    const FARM_ALERT_SECTIONS = ['connections', 'automation', 'overview', 'performance']; // overview = farm parado: abre a conta
     const pendingFarmAlert = (r) => !r.read && !bellNeedOff.includes('farm') && r.event === 'accWarn' && FARM_ALERT_SECTIONS.includes(r.section);
     const limitedBellFeed = (max) => {
         const pending = bellFeed.filter(pendingFarmAlert).slice(0, max);
@@ -1696,7 +1696,7 @@
             }
             items.push({
                 key: `farm:${row.id}`, sev: 'danger', icon: 'alert', acc: row.acc, title: 'Aviso importante do farm', text: row.text,
-                actions: [[row.section === 'connections' ? 'Abrir conexões' : 'Abrir automação', () => openBellSettings(row.section, row.acc)]],
+                actions: [[{ connections: 'Abrir conexões', performance: 'Abrir desempenho' }[row.section] || 'Abrir automação', () => openBellSettings(row.section, row.acc)]],
             });
         }
         return items.filter((it) => !dismissed[it.key] && !bellNeedOff.includes(String(it.key).split(':')[0]))

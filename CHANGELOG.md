@@ -21,6 +21,12 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 - Resumo das contas mostra o motivo do erro, e os avisos amarelos cabem em uma linha.
 - Visual do PC mais limpo: cabeçalho da conta em uma faixa, números maiores na Grade e menos caixas no Resumo.
 - Limpa o cache dos navegadores de lives e login que ficou parado e grava menos no disco.
+- Jogo aberto usa bem menos processador: os brilhos animados do jogo vêm desligados. Para religar: Configurações, Desempenho e início.
+- Com você em outra janela, os jogos baixam para 30 quadros. O farm não muda.
+- Modo Eco automático após 1 minuto na bandeja agora vem ligado. Os jogos voltam quando você reabre o Nexo.
+- Jogo que cai reabre sozinho. Se cair 3 vezes em 10 minutos, a conta segue no Modo Eco e o Nexo avisa.
+- Avisa quando o PC ficou suspenso com conta farmando, com os horários.
+- Painel de desempenho mostra a RAM como o Gerenciador de Tarefas.
 
 ## 1.0.57
 

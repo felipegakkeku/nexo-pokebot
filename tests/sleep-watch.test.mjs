@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import test from 'node:test';
+import { watchSleep } from '../src/desktop/sleep-watch.mjs';
+
+test('PC suspenso: avisa uma vez, só em suspensão longa e com conta farmando', () => {
+    const monitor = new EventEmitter();
+    let now = Date.UTC(2026, 0, 1);
+    let farming = [1, 3];
+    const sent = [];
+    watchSleep({ monitor, farming: () => farming, notify: (accs, text) => sent.push([accs, text]), now: () => now });
+    monitor.emit('resume');
+    monitor.emit('suspend');
+    now += 60_000;
+    monitor.emit('resume');
+    assert.equal(sent.length, 0, 'suspensão curta');
+    monitor.emit('suspend');
+    now += 3 * 3_600_000;
+    farming = [];
+    monitor.emit('suspend');
+    monitor.emit('resume');
+    monitor.emit('resume');
+    assert.equal(sent.length, 1);
+    assert.deepEqual(sent[0][0], [1, 3]);
+    assert.match(sent[0][1], /^O PC ficou suspenso das \d\d:\d\d às \d\d:\d\d e o farm parou nesse período\.$/);
+    monitor.emit('suspend');
+    now += 3 * 3_600_000;
+    monitor.emit('resume');
+    assert.equal(sent.length, 1, 'sem conta farmando');
+});

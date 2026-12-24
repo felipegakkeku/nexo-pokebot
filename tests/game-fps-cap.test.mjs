@@ -8,13 +8,14 @@ const literal = /const MAIN_WORLD_HOOK = (`[\s\S]*?\n\}\)\(\);`);/.exec(preload)
 const hook = runInNewContext(literal);
 
 // Página de mentira com relógio próprio: o monitor bate a `hz` e os timers andam no mesmo relógio.
-function createPage({ hz = 164, animations = [] } = {}) {
+function createPage({ hz = 164, animations = [], getComputedStyle } = {}) {
     let now = 0;
     let seq = 0;
     let frames = [];
     const timers = new Map();
     const listeners = [];
     const win = {
+        getComputedStyle,
         WebSocket: class { send() {} },
         location: { hostname: 'pokeidle.io' },
         localStorage: { getItem: () => null },
@@ -101,6 +102,28 @@ test('cancelar vale até para um pedido da mesma leva, e um quadro com erro não
     assert.deepEqual(ran, ['a', 'b']);
 });
 
+test('brilho desligado: cancela as contínuas, menos a que deixa o elemento visível', () => {
+    const make = (iterations, base) => ({
+        playState: 'running',
+        effect: { target: {}, getTiming: () => ({ iterations }) },
+        pause() { this.playState = 'paused'; },
+        play() { this.playState = 'running'; },
+        cancel() { this.playState = 'idle'; },
+        base,
+    });
+    const glow = make(Infinity, 1);
+    const reveal = make(Infinity, 0);
+    const finite = make(1, 1);
+    const all = [glow, reveal, finite];
+    const getComputedStyle = (el) => {
+        const a = all.find((x) => x.effect.target === el);
+        return { visibility: 'visible', opacity: String(a.playState === 'idle' ? a.base : 1) };
+    };
+    const page = createPage({ animations: all, getComputedStyle });
+    page.run(1600);
+    assert.deepEqual(all.map((a) => a.playState), ['idle', 'paused', 'running']);
+});
+
 test('animações contínuas andam a 12 por segundo, param escondidas, e as que têm fim ficam intactas', () => {
     const endless = fakeAnimation(Infinity);
     const finite = fakeAnimation(1);
@@ -108,6 +131,7 @@ test('animações contínuas andam a 12 por segundo, param escondidas, e as que 
     let steps = 0;
     let time = 0;
     Object.defineProperty(endless, 'currentTime', { get: () => time, set: (v) => { time = v; steps += 1; } });
+    page.throttle({ hidden: false, glow: true });
     page.run(2000);
     assert.ok(steps >= 22 && steps <= 25, `passos: ${steps}`);
     assert.ok(Math.abs(time - 2000) < 120, `mantem a velocidade original: ${time}`);

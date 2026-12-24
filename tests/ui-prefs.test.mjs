@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -66,8 +66,18 @@ test('prefs de interface: tema inválido volta ao padrão e a escrita persiste',
         assert.equal(writeUiPrefs(file, { gameFps: 30 }).theme, 'marinho');
         assert.equal(writeUiPrefs(file, { theme: 'cobre' }).gameFps, 30);
         assert.equal(writeUiPrefs(file, { gameFps: 999 }).gameFps, 60);
-        // Modo Eco na bandeja: desligado por padrão, só liga com true e sobrevive a outra mudança
-        assert.equal(readUiPrefs(file).ecoOnTray, false);
+        // Modo Eco na bandeja: ligado por padrão, inclusive no arquivo de versão antiga; a escolha da pessoa vale depois
+        const old = join(dir, 'antigo.json');
+        writeFileSync(old, JSON.stringify({ theme: 'cobre', ecoOnTray: false }));
+        assert.equal(readUiPrefs(old).ecoOnTray, true);
+        assert.equal(writeUiPrefs(old, { ecoOnTray: false }).ecoOnTray, false);
+        assert.equal(readUiPrefs(old).ecoOnTray, false);
+        assert.equal(readUiPrefs(file).ecoOnTray, true);
+        // Imagem do jogo: 30 quadros sem foco ligado e brilhos desligados, cada um guardado sozinho
+        assert.deepEqual([readUiPrefs(old).unfocusedLite, readUiPrefs(old).gameGlow], [true, false]);
+        assert.equal(writeUiPrefs(old, { unfocusedLite: false }).gameGlow, false);
+        assert.equal(writeUiPrefs(old, { gameGlow: true }).unfocusedLite, false);
+        assert.deepEqual([readUiPrefs(old).unfocusedLite, readUiPrefs(old).gameGlow, readUiPrefs(old).ecoOnTray], [false, true, false]);
         assert.equal(writeUiPrefs(file, { ecoOnTray: 'sim' }).ecoOnTray, false);
         assert.equal(writeUiPrefs(file, { ecoOnTray: true }).theme, 'cobre');
         assert.equal(writeUiPrefs(file, { gameFps: 30 }).ecoOnTray, true);
