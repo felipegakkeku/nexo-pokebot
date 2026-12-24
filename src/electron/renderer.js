@@ -3653,7 +3653,9 @@ function renderActiveAccountPanel() {
     const errText = data.lastError && status !== 'connected' && status !== 'bridge'
         ? ` · ${data.lastError}`
         : '';
-    setText($('hdrTrainerLine'), !data.session && !RUNNING_STATUSES.includes(status) && !Number(t.level)
+    const neverConnected = !data.session && !RUNNING_STATUSES.includes(status) && !Number(t.level);
+    $('btnResetSessionQuick').hidden = neverConnected;
+    setText($('hdrTrainerLine'), neverConnected
         ? `Conta ainda não conectada${errText}`
         : `Nv ${t.level || 0} · ${fmtNum(t.gold)} gold · ativo há ${fmtUptime(st.uptimeSec)}${errText}`);
 

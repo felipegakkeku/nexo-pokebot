@@ -390,6 +390,16 @@ test('ajuste do aviso amarelo só é confirmado quando a conta aceita', async (t
     assert.deepEqual(calls.at(-1).payload.config, { potionOptimize: true });
 });
 
+test('conta nunca conectada não oferece Zerar sessão', async (t) => {
+    const accounts = savedAccounts();
+    accounts[1] = { status: 'disconnected', trainer: { nick: '-' }, session: null, stats: {}, config: {} };
+    const { window, element, snapshots } = await mountHub(t, accounts);
+    assert.equal(element('#btnResetSessionQuick').hidden, true);
+    snapshots[1].session = { nick: 'Treinador 1' };
+    await window.__hubTest.pollSnapshots();
+    assert.equal(element('#btnResetSessionQuick').hidden, false);
+});
+
 test('o sino guarda avisos importantes e abre as configurações da conta afetada', async (t) => {
     const accounts = savedAccounts();
     accounts[3].session.exp = Math.floor(Date.now() / 1000) - 60;
@@ -1604,6 +1614,7 @@ test('Sniper: Auto sem quantidade máxima pede confirmação e regra sem respost
 
 test('ações destrutivas pedem confirmação: Cancelar e Esc não enviam nada, Confirmar executa', async (t) => {
     const { window, element, click, change, confirmDialog, waitFor, calls } = await mountHub(t);
+    assert.equal(element('#btnResetSessionQuick').hidden, false);
     await click('#btnResetSessionQuick');
     const dialog = element('dialog[aria-labelledby="nxConfirmTitle"]');
     assert.ok(dialog.open);
