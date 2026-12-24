@@ -1726,7 +1726,8 @@
     let lastBellSig = '';
     const bellAccPill = (acc) => {
         const color = window.nexoIcons?.accountIdentity?.(acc) || 'azul';
-        return `<span class="acc-pill" data-acc="${acc}" data-acc-color="${esc(color)}"><i class="acc-pill-dot"></i>Conta ${acc} · ${escapeHtml(nickOf(acc))}</span>`;
+        const label = `Conta ${acc} · ${nickOf(acc)}`;
+        return `<span class="acc-pill" data-acc="${acc}" data-acc-color="${esc(color)}" title="${esc(label)}"><i class="acc-pill-dot"></i><span>${escapeHtml(label)}</span></span>`;
     };
     function needHtml() {
         if (!bellItems.length) {
@@ -3191,6 +3192,7 @@
             const st = snapshots[acc]?.stats;
             if (!st) continue;
             awayBase[acc] = {
+                farming: RUNNING.has(statusOf(acc)) || statusOf(acc) === 'connecting',
                 kills: Number(st.kills || 0), xp: Number(st.xpGained || 0), gold: Number(st.goldGained || 0) - Number(st.spentGold || 0),
                 caps: Number(st.captures || 0), shinies: Number(st.shiniesCaptured || 0), missed: Number(st.shiniesMissed || 0),
             };
@@ -3227,22 +3229,52 @@
         if (e.kind === 'reward') return 'drops';
         return e.event ? 'drops' : '';
     }
+    const AWAY_IDLE_TEXT = { center: 'Parada no Centro', noHunt: 'Conectada, mas fora de hunt', fainted: 'Sem Pokémon vivo na equipe', noKills: 'Na hunt, mas sem abates' };
+    // Por que a conta que farmava não está farmando agora. A hora só vem do registro ou do último abate, nunca é estimada.
+    function awayTrouble(acc, since) {
+        const s = snapshots[acc];
+        const status = statusOf(acc);
+        const loggedAt = (text) => {
+            const hit = text && (s.logs || []).findLast((l) => l.kind === 'error' && l.text === text);
+            return Number(hit?.ts) > since ? Number(hit.ts) : 0;
+        };
+        const lastError = String(s?.lastError || '');
+        if (accountConnectionAction(s)?.reconnect) return { why: 'Sessão precisa de reconexão', ts: loggedAt(lastError), reconnect: true };
+        if (status === 'error') return { why: lastError || 'Conta com erro', ts: loggedAt(lastError) };
+        if (status === 'paused') return { why: 'Conta pausada', ts: 0 };
+        if (status === 'standby') return { why: 'Em espera', ts: 0 };
+        if (status === 'connecting') return lastError ? { why: lastError, ts: loggedAt(lastError) } : null;
+        if (!RUNNING.has(status)) return { why: 'Conta desconectada', ts: 0 };
+        const killAt = Number(s?.stats?.lastKillAt || 0);
+        const idleMs = Number(s?.config?.farmAlerts?.idleMinutes || 8) * 60_000;
+        if (AWAY_IDLE_TEXT[s?.farmIdle] && killAt && Date.now() - killAt > idleMs) return { why: AWAY_IDLE_TEXT[s.farmIdle], ts: killAt, sinceKill: true };
+        return null;
+    }
     function showAwaySummary(since, base) {
         const cats = awayCats();
         const rows = [];
+        const stoppedRows = [];
+        const stopped = [];
+        const resetAccs = [];
         const highlights = [];
         for (const acc of ACCOUNTS) {
             const s = snapshots[acc];
             const st = s?.stats;
             const b = base?.[acc];
             if (!st || !b) continue;
-            const d = {
+            let d = {
                 kills: Number(st.kills || 0) - b.kills, xp: Number(st.xpGained || 0) - b.xp,
                 gold: Number(st.goldGained || 0) - Number(st.spentGold || 0) - b.gold, caps: Number(st.captures || 0) - b.caps,
             };
-            if (d.kills < 0 || d.xp < 0) continue; // sessão foi zerada no meio
-            if (!d.kills && !d.xp && !d.caps) continue;
-            if (cats.farm) rows.push(`<tr><th>${acc} · ${escapeHtml(nickOf(acc))}</th><td>${fmtCompact(d.xp)}</td><td class="${d.gold < 0 ? 'neg' : 'pos'}">${signed(d.gold)}</td><td>${fmtCompact(d.kills)}</td><td>${fmtCompact(d.caps)}</td></tr>`);
+            // Sessão zerada no meio: os contadores de agora já são só o que veio depois
+            const reset = d.kills < 0 || d.xp < 0 || d.caps < 0 || Number(st.startedAt || 0) > since;
+            if (reset) d = { kills: Number(st.kills || 0), xp: Number(st.xpGained || 0), gold: Number(st.goldGained || 0) - Number(st.spentGold || 0), caps: Number(st.captures || 0) };
+            const trouble = b.farming ? awayTrouble(acc, since) : null;
+            if (trouble) stopped.push({ acc, ...trouble });
+            const showRow = cats.farm && (b.farming || d.kills || d.xp || d.caps);
+            if (showRow && reset) resetAccs.push(acc);
+            const nick = nickOf(acc);
+            if (showRow) (trouble ? stoppedRows : rows).push(`<tr${trouble ? ' class="stopped"' : ''}><th title="${esc(nick)}"><span>${acc} · ${escapeHtml(nick)}</span></th><td class="away-st">${escapeHtml(trouble?.sinceKill ? 'Farm parado' : STATUS_LABELS[statusOf(acc)] || statusOf(acc))}</td><td>${fmtCompact(d.xp)}</td><td class="${d.gold < 0 ? 'neg' : 'pos'}">${signed(d.gold)}</td><td>${fmtCompact(d.kills)}</td><td>${fmtCompact(d.caps)}</td></tr>`);
             if (cats.shiny) for (const o of s.ownShinies || []) if (Number(o.ts) > since) {
                 const dex = resolvePokemonSpriteDex(o.speciesId, o.name, o.spriteDex);
                 const url = pokemonSpriteUrl(o.speciesId, true, dex, o.name);
@@ -3255,19 +3287,34 @@
             const cat = awayCatOf(e);
             if (!cat || !cats[cat]) continue;
             const detail = e.text || e.card?.name || e.title;
-            highlights.push({ ts: e.ts, cls: e.kind, icon: KIND_ICON[e.kind] || 'info', html: `<span>${escapeHtml(detail)}${e.account ? ` · Conta ${e.account}` : ''}</span>` });
+            if (cat === 'error') {
+                if (stopped.some((t) => t.acc === Number(e.account) && t.why === detail)) continue; // já está no topo, com o motivo
+                const same = highlights.find((h) => h.err === `${e.account}|${detail}`);
+                if (same) { same.ts = e.ts; same.n += 1; continue; }
+            }
+            highlights.push({ ts: e.ts, cls: e.kind, n: 1, err: cat === 'error' ? `${e.account}|${detail}` : '', icon: KIND_ICON[e.kind] || 'info', html: `<span>${escapeHtml(detail)}${e.account ? ` · Conta ${e.account}` : ''}</span>` });
         }
-        if (!rows.length && !highlights.length && !$('hubOverlay')?.classList.contains('ov-away')) return;
-        highlights.sort((a, b) => b.ts - a.ts);
+        rows.unshift(...stoppedRows);
+        if (!rows.length && !stopped.length && !highlights.length && !$('hubOverlay')?.classList.contains('ov-away')) return;
+        // O limite de destaques corta só o que não é erro
+        const errors = highlights.filter((h) => h.err).sort((a, b) => b.ts - a.ts);
+        const others = highlights.filter((h) => !h.err).sort((a, b) => b.ts - a.ts).slice(0, Math.max(0, 12 - errors.length));
+        const shown = [...errors, ...others];
         const mins = Math.round((Date.now() - since) / 60_000);
         const dur = mins >= 120 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`;
         openOverlay('away', `
           <header class="ov-head"><h2>${IC('moon')}Enquanto você estava fora</h2><span class="ov-sub">${dur}</span>
             <button type="button" class="icon-btn" data-ov-close aria-label="Fechar">${IC('x')}</button></header>
-          ${rows.length ? `<table class="away-table"><thead><tr><th>Conta</th><th>XP</th><th>Lucro</th><th>Abates</th><th>Capturas</th></tr></thead><tbody>${rows.join('')}</tbody></table>` : ''}
-          ${highlights.length ? `<ul class="away-list">${highlights.slice(0, 12).map((h) => `<li class="${esc(h.cls)}">${IC(h.icon)}${h.html}<time>${relTime(h.ts)}</time></li>`).join('')}</ul>` : '<p class="hint-text">Nenhum evento especial no período.</p>'}
+          ${stopped.length ? `<ul class="away-list away-stopped">${stopped.map((t) => `<li class="error">${IC('alert')}<span><b>Conta ${t.acc}</b> <i>${escapeHtml(t.why)}</i></span>${t.ts ? `<time>${t.sinceKill ? `último abate ${relTime(t.ts)}` : relTime(t.ts)}</time>` : ''}${t.reconnect ? `<button type="button" class="btn sm" data-away-reconnect="${t.acc}">Reconectar</button>` : ''}</li>`).join('')}</ul>` : ''}
+          ${rows.length ? `<table class="away-table"><thead><tr><th>Conta</th><th class="away-st">Situação</th><th>XP</th><th>Lucro</th><th>Abates</th><th>Capturas</th></tr></thead><tbody>${rows.join('')}</tbody></table>` : ''}
+          ${resetAccs.length ? `<p class="hint-text">${escapeHtml(accountListLabel(resetAccs))}: sessão zerada no período, os números contam desde então.</p>` : ''}
+          ${highlights.length ? `<ul class="away-list">${shown.map((h) => `<li class="${esc(h.cls)}">${IC(h.icon)}${h.html}${h.n > 1 ? `<b>×${h.n}</b>` : ''}<time>${relTime(h.ts)}</time></li>`).join('')}</ul>` : stopped.length ? '' : '<p class="hint-text">Nenhum evento especial no período.</p>'}
           <div class="away-cats" role="group" aria-label="O que destacar no resumo"><span>Destacar:</span>${AWAY_CATS.map(([k, label]) => `<label class="pill-chk"><input type="checkbox" data-away-cat="${k}"${cats[k] ? ' checked' : ''} /> ${label}</label>`).join('')}</div>
           <footer class="ov-foot"><button type="button" class="btn primary" data-ov-close>Beleza</button></footer>`);
+        $('hubOverlay')?.querySelectorAll('[data-away-reconnect]').forEach((btn) => btn.addEventListener('click', () => {
+            closeOverlay(false);
+            void runAccountAction(Number(btn.dataset.awayReconnect), 'login-pokeidle');
+        }));
         $('hubOverlay')?.querySelectorAll('[data-away-cat]').forEach((chk) => chk.addEventListener('change', () => {
             LS.set('nexo.awayCats', { ...awayCats(), [chk.dataset.awayCat]: chk.checked });
             showAwaySummary(since, base);
@@ -3306,6 +3353,21 @@
         ['A', 'Fixar ou soltar a Atividade ao lado'], ['B', 'Abrir as notificações'], ['H', 'Mini-HUD sempre visível'],
         ['M', 'Mutar ou ligar o som do jogo da conta'], ['?', 'Esta lista'], ['Esc', 'Fechar menus e janelas'],
     ];
+    async function copyDiagnostics() {
+        setPopover('more', false);
+        let text = '';
+        try { text = await window.pokeHub.getDiagnostics(); } catch { /* avisa abaixo */ }
+        if (!text) {
+            showToast({ kind: 'error', title: 'Diagnóstico', text: 'Não foi possível montar o diagnóstico. Tente de novo.' });
+            return;
+        }
+        try {
+            await navigator.clipboard.writeText(text);
+            showToast({ kind: 'ok', title: 'Diagnóstico', text: 'Diagnóstico copiado. Cole na conversa em que pediu ajuda.' });
+        } catch {
+            showToast({ kind: 'error', title: 'Diagnóstico', text: 'Não foi possível copiar para a área de transferência.' });
+        }
+    }
     function showShortcuts() {
         setPopover('more', false);
         openOverlay('kbd', `
@@ -4900,7 +4962,8 @@
     }
     function recordEvent(e) {
         eventLog.push(e);
-        if (eventLog.length > 200) eventLog.splice(0, eventLog.length - 200);
+        // Cheio, sai primeiro o mais antigo que não é erro
+        if (eventLog.length > 200) eventLog.splice(Math.max(0, eventLog.findIndex((x) => x.kind !== 'error')), 1);
     }
     function renderMainLog() {
         const view = logViews.get('main') || mountLogView($('logViewMain'), 'main', { scope: 'acc' });
@@ -5965,6 +6028,7 @@
         document.querySelectorAll('[data-wv-scale]').forEach((b) => b.addEventListener('click', () => window.nexoWvZoom?.setScale(Number(b.dataset.wvScale))));
         document.querySelectorAll('[data-wv-layout]').forEach((b) => b.addEventListener('click', () => window.nexoWvZoom?.setLayout(b.dataset.wvLayout)));
         $('btnShortcuts')?.addEventListener('click', showShortcuts);
+        $('btnCopyDiagnostics')?.addEventListener('click', () => void copyDiagnostics());
         $('btnAwake')?.addEventListener('click', () => setTimeout(syncMenuState, 400));
         $('btnPopoutTab')?.addEventListener('click', () => {
             const tab = dockActive() && dockCols.length > 1 ? dockCols[focusCol] : (document.querySelector('.subtab.active')?.dataset.subtab || 'overview');

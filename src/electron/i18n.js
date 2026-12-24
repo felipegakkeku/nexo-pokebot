@@ -497,6 +497,12 @@
         'Impedir o Windows de suspender enquanto farma': 'Prevent Windows from sleeping while farming',
         'Minimizar para a bandeja': 'Minimize to tray',
         'Atalhos do teclado': 'Keyboard shortcuts',
+        'Copiar diagnóstico': 'Copy diagnostics',
+        'Em uso': 'In use',
+        'Copia versão, situação das contas e últimos erros para pedir ajuda. Não inclui nicks, senhas nem sessões.': 'Copies the version, account status and latest errors so you can ask for help. Nicknames, passwords and sessions are left out.',
+        'Diagnóstico': 'Diagnostics',
+        'Diagnóstico copiado. Cole na conversa em que pediu ajuda.': 'Diagnostics copied. Paste it where you asked for help.',
+        'Não foi possível montar o diagnóstico. Tente de novo.': 'Could not build the diagnostics. Try again.',
 
         // Barra de modos, grade e controles de telas
         'Modo de exibição': 'View mode',
@@ -1743,6 +1749,8 @@
 
         // Bell, Eventos, Torre, Raids, Ginasios, Safari, PvP Meta, Mode Warnings, Misc UI
         'Enquanto você estava fora': 'While you were away',
+        'Conta desconectada': 'Account disconnected',
+        'Situação': 'Status',
         'Avisos de modo e configuração': 'Mode & settings notices',
         'Conta com erro': 'Account error',
         'Conta com erro. Veja a Atividade.': 'Account error. See Activity.',
@@ -2849,6 +2857,9 @@
         [/^(\d+) de 4 contas$/, '$1 of 4 accounts'],
         [/^A sessão vence em ~(\d+) min\. Reabra o jogo no navegador para renovar\.$/, 'The session expires in ~$1 min. Reopen the game in the browser to renew it.'],
         [/^sem abates há (\d+) min$/, 'no kills for $1 min'],
+        [/^Última leitura às (.+)$/, 'Last reading at $1'],
+        [/^último abate (há .+|agora)$/, (_, when) => `last kill ${translateRecursive(when)}`],
+        [/^(Contas? .+): sessão zerada no período, os números contam desde então\.$/, (_, list) => `${translateRecursive(list)}: session was reset meanwhile, the numbers count from then on.`],
         [/^há (\d+)\s*min$/, '$1 min ago'],
         [/^há (\d+)\s*h$/, '$1 h ago'],
         [/^há (\d+)\s*d$/, '$1 d ago'],

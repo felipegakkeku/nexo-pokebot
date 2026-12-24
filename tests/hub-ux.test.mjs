@@ -2479,3 +2479,79 @@ test('dica: a opção em Exibição desliga e traz de volta as dispensadas', asy
     assert.equal(element('#featureTipText').textContent, TIPS[0].text);
     assert.equal(restore.disabled, true);
 });
+
+test('Enquanto você estava fora: conta parada vem no topo com motivo e Reconectar, e erro não some no limite', async (t) => {
+    const initial = savedAccounts();
+    const past = Date.now() - 60_000;
+    for (const acc of [1, 2, 3]) Object.assign(initial[acc], { status: 'connected', stats: { startedAt: past, kills: 50, xpGained: 1000, captures: 2, lastKillAt: past }, logs: [] });
+    const { window, element, click, waitFor, calls, snapshots } = await mountHub(t, initial);
+    window.dispatchEvent(new window.Event('blur'));
+    const leftAt = Date.now();
+    window.__hubTest.showToast({ kind: 'error', title: 'Conta 3', text: 'Falha ao comprar <itens>', account: 3 });
+    for (let i = 0; i < 20; i += 1) window.hubUi.recordEvent({ kind: 'reward', event: 'rareDrop', text: `Drop ${i}`, account: 3, ts: leftAt + 1000 + i });
+    Object.assign(snapshots[1], { status: 'error', lastError: 'Sessão expirada.', logs: [{ ts: leftAt + 5000, kind: 'error', text: 'Sessão expirada.' }] });
+    Object.assign(snapshots[2].stats, { startedAt: leftAt + 2000, kills: 7, xpGained: 10 }); // zerada no meio
+    await window.__hubTest.pollSnapshots();
+    const real = window.Date.now;
+    window.Date.now = () => real() + 40 * 60_000;
+    window.dispatchEvent(new window.Event('focus'));
+    await waitFor(() => window.document.querySelector('.ov-away'), 'resumo aberto');
+
+    const stopped = [...window.document.querySelectorAll('.away-stopped li')];
+    assert.equal(stopped.length, 1);
+    assert.match(stopped[0].textContent, /Conta 1 Sessão precisa de reconexão/);
+    assert.ok(stopped[0].querySelector('time'), 'hora vem do registro');
+    const rows = [...window.document.querySelectorAll('.away-table tbody tr')].map((r) => r.textContent);
+    assert.equal(rows.length, 3, 'todas as que farmavam aparecem; a pausada antes de sair, não');
+    assert.match(rows[0], /^1 · /);
+    assert.match(rows[1], /^2 · .*7/);
+    const text = element('.ov-away').textContent;
+    assert.match(text, /Conta 2: sessão zerada no período/);
+    assert.match(text, /Falha ao comprar <itens>/);
+    assert.equal(window.document.querySelectorAll('.away-list:not(.away-stopped) li').length, 12);
+    window.Date.now = real;
+    await click('[data-away-reconnect="1"]');
+    await waitFor(() => calls.some((c) => c.action === 'login-pokeidle' && c.account === 1), 'mesma ação do sino');
+    assert.equal(window.document.querySelector('#hubOverlay'), null);
+});
+
+test('Copiar diagnóstico: copia o texto do principal e avisa quando a área de transferência falha', async (t) => {
+    const { window, click, waitFor } = await mountHub(t);
+    const copied = [];
+    let fail = false;
+    Object.defineProperty(window.navigator, 'clipboard', { value: { writeText: async (text) => { if (fail) throw new Error('negado'); copied.push(text); } }, configurable: true });
+    window.pokeHub.getDiagnostics = async () => 'Nexo PokeBot 1.0';
+    await click('#btnCopyDiagnostics');
+    await waitFor(() => /Diagnóstico copiado/.test(window.document.body.textContent), 'aviso de cópia');
+    assert.deepEqual(copied, ['Nexo PokeBot 1.0']);
+    fail = true;
+    await click('#btnCopyDiagnostics');
+    await waitFor(() => /Não foi possível copiar para a área de transferência/.test(window.document.body.textContent), 'aviso de falha');
+});
+
+test('Guia inicial marca o tema em uso e o sino guarda o nome inteiro da conta no title', async (t) => {
+    const nick = 'Treinador Comprido do Centro Leste de Kanto';
+    const accounts = savedAccounts();
+    Object.assign(accounts[2], { status: 'error', lastError: 'Falha de rede' });
+    accounts[2].trainer = { ...accounts[2].trainer, nick };
+    const { window, click } = await mountHub(t, accounts);
+    const { document } = window;
+    const cards = [...document.querySelectorAll('[data-ob-theme]')];
+    assert.equal(cards.length, 6);
+    assert.ok(cards.every((card) => card.querySelector('.ob-in-use')?.textContent === 'Em uso'));
+    const css = readFileSync(new URL('styles.css', base), 'utf8');
+    for (const card of cards) assert.ok(css.includes(`.ob-choice-card[data-ob-theme="${card.dataset.obTheme}"]`), card.dataset.obTheme);
+    await click('#btnOpenOnboarding');
+    await click('[data-ob-theme="floresta"]');
+    assert.deepEqual(cards.filter((card) => card.classList.contains('active')).map((card) => card.dataset.obTheme), ['floresta']);
+
+    await click('#btnBell');
+    const pill = document.querySelector('.bell-popover .acc-pill[data-acc="2"]');
+    assert.equal(pill.title, `Conta 2 · ${nick}`);
+    assert.equal(pill.querySelector('span').textContent, pill.title);
+
+    window.nexoI18n.setLang('en');
+    assert.equal(window.nexoI18n.t('Última leitura às 14:05:06'), 'Last reading at 14:05:06');
+    assert.equal(window.nexoI18n.t('Copiar diagnóstico'), 'Copy diagnostics');
+    window.nexoI18n.setLang('pt-BR');
+});
