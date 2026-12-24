@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 import { existsSync, readdirSync, rmSync } from 'node:fs';
+import { readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
 /**
@@ -74,3 +75,37 @@ export function trimChromeProfileCaches(profileDir, maxFiles = 1000) {
 
 /** Teto do cache HTTP do Chrome que o app abre (o do Hub usa o mesmo valor). */
 export const CHROME_CACHE_ARGS = Object.freeze([`--disk-cache-size=${64 * 1024 * 1024}`]);
+
+const HTTP_CACHE_MAX_BYTES = 96 * 1024 * 1024; // folga sobre os 64 MB que o Chrome respeita enquanto roda
+
+async function dirBytes(dir) {
+    let total = 0;
+    const names = await readdir(dir, { withFileTypes: true }).catch(() => []);
+    for (const e of names) {
+        const p = join(dir, e.name);
+        total += e.isDirectory() ? await dirBytes(p) : await stat(p).then((s) => s.size, () => 0);
+    }
+    return total;
+}
+
+/**
+ * Perfil de Chrome (lives, login) que ninguém abre há tempo nunca passava pela limpeza da abertura.
+ * Só caches, um perfil por vez e sem travar o app: cookies, logins e extensões ficam.
+ * @returns {Promise<number>} Pastas apagadas.
+ */
+export async function trimIdleChromeProfiles(dataRoot, { maxBytes = HTTP_CACHE_MAX_BYTES } = {}) {
+    const accounts = join(dataRoot, '.pokebot-accounts');
+    const ids = await readdir(accounts).catch(() => []);
+    let n = 0;
+    for (const root of [dataRoot, ...ids.map((id) => join(accounts, id))]) {
+        for (const name of ['.pokebot-live-profile', '.pokebot-browser-profile']) {
+            const profile = join(root, name);
+            for (const sub of ['Cache', 'Code Cache']) {
+                const dir = join(profile, 'Default', sub);
+                if (await dirBytes(dir) <= maxBytes || existsSync(join(profile, 'lockfile'))) continue;
+                await rm(dir, { recursive: true, force: true }).then(() => { n++; }, () => { /* em uso: próxima abertura */ });
+            }
+        }
+    }
+    return n;
+}

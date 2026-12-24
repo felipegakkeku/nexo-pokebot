@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { trimChromeProfileCaches, trimPartitionCodeCaches } from '../src/headless/code-cache-trim.mjs';
+import { trimChromeProfileCaches, trimIdleChromeProfiles, trimPartitionCodeCaches } from '../src/headless/code-cache-trim.mjs';
 
 test('trimPartitionCodeCaches: apaga so o Code Cache que passou do teto', () => {
     const ud = mkdtempSync(join(tmpdir(), 'nexo-ud-'));
@@ -40,5 +40,30 @@ test('trimChromeProfileCaches: limpa o Code Cache do perfil fechado e respeita o
         assert.equal(existsSync(join(p, 'Default', 'Code Cache')), false);
     } finally {
         rmSync(p, { recursive: true, force: true });
+    }
+});
+
+test('trimIdleChromeProfiles: limpa só cache acima do teto em perfil fechado', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'nexo-idle-'));
+    const make = (profile, sub, bytes) => {
+        const dir = join(root, profile, 'Default', sub);
+        mkdirSync(join(dir, 'x'), { recursive: true });
+        writeFileSync(join(dir, 'x', 'a'), Buffer.alloc(bytes));
+        return dir;
+    };
+    try {
+        const main = make('.pokebot-live-profile', 'Cache', 200);
+        const small = make('.pokebot-live-profile', 'Code Cache', 10);
+        const cookies = make('.pokebot-live-profile', 'Network', 200);
+        const ext = make('.pokebot-live-profile', 'Extensions', 200);
+        const acc = make(join('.pokebot-accounts', '2', '.pokebot-browser-profile'), 'Code Cache', 200);
+        const open = make(join('.pokebot-accounts', '3', '.pokebot-live-profile'), 'Cache', 200);
+        writeFileSync(join(root, '.pokebot-accounts', '3', '.pokebot-live-profile', 'lockfile'), '');
+        assert.equal(await trimIdleChromeProfiles(root, { maxBytes: 100 }), 2);
+        assert.deepEqual([main, acc].map((d) => existsSync(d)), [false, false]);
+        for (const d of [small, cookies, ext, open]) assert.ok(existsSync(d), d);
+        assert.equal(await trimIdleChromeProfiles(join(root, 'nao-existe')), 0);
+    } finally {
+        rmSync(root, { recursive: true, force: true });
     }
 });

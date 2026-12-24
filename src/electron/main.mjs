@@ -25,7 +25,7 @@ import { createJornadaPilot, createJornadaStorage, JORNADA_POLL_MS } from './jor
 import { ensureHuntExtension } from '../headless/hunt-ext-install.mjs';
 import { createHeadlessHuntGuideEvaluator, findHuntExtensionDir } from '../headless/hunt-guide.mjs';
 import { createHuntHistoryStore } from '../headless/hunt-history.mjs';
-import { trimPartitionCodeCaches } from '../headless/code-cache-trim.mjs';
+import { trimIdleChromeProfiles, trimPartitionCodeCaches } from '../headless/code-cache-trim.mjs';
 import { loadAppIconBuffer } from '../desktop/build-exe.mjs';
 import { pickNewAvisos, readSeenAvisos, runAvisosStream, saveSeenAvisos } from '../desktop/avisos.mjs';
 import { buildAutoStartLoginSettings, isBundledAsarApp, readStartupPrefs, shouldStartHidden, writeStartupPrefs } from '../desktop/autostart.mjs';
@@ -4118,6 +4118,7 @@ app.on('second-instance', (_ev, argv) => {
 let huntSyncTimer = null;
 let warmSoundsTimer = null;
 let avisosBootTimer = null;
+let cacheTrimTimer = null;
 let cleanedUp = false;
 app.on('before-quit', (ev) => {
     isQuitting = true;
@@ -4151,6 +4152,10 @@ app.on('before-quit', (ev) => {
     if (avisosBootTimer) {
         clearTimeout(avisosBootTimer);
         avisosBootTimer = null;
+    }
+    if (cacheTrimTimer) {
+        clearTimeout(cacheTrimTimer);
+        cacheTrimTimer = null;
     }
     if (tray && !tray.isDestroyed()) {
         try { tray.destroy(); } catch { /* ignore */ }
@@ -4244,6 +4249,12 @@ app.whenReady().then(async () => {
         startAvisos();
     }, 4000);
     avisosBootTimer.unref?.();
+    // Bem depois da abertura, para não disputar disco com as contas entrando
+    cacheTrimTimer = setTimeout(() => {
+        cacheTrimTimer = null;
+        void trimIdleChromeProfiles(DATA_ROOT).catch(() => {});
+    }, 90_000);
+    cacheTrimTimer.unref?.();
 }).catch((err) => {
     console.error('[Nexo PokeBot] Falha ao iniciar:', err);
     isQuitting = true;

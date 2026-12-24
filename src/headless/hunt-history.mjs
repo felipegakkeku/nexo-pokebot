@@ -27,7 +27,7 @@ export function createHuntHistoryStore({
     filePath = null,
     persist = true,
     maxEntries = 300,
-    debounceMs = 15_000,
+    debounceMs = 60_000,
 } = {}) {
     let state = { version: 1, byMap: {}, byPair: {}, byDrop: {} };
     let writeTimer = null;
