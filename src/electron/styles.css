@@ -1952,14 +1952,20 @@ body:has(#activityDock) .toast-stack.pos-top-center {
 }
 .mode-warn-item.danger .mode-warn-title { color: var(--err-text); }
 .mode-warn-item.ok .mode-warn-title { color: var(--ok-text); }
+.mode-warn-banner { gap: 5px; }
 .mode-warn-banner .mode-warn-item {
   position: relative;
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
-  gap: 5px 10px;
-  padding: 6px 34px 6px 10px;
+  gap: 3px 10px;
+  padding: 5px 34px 5px 10px;
+  background-color: var(--tile);
+  background-image: linear-gradient(color-mix(in srgb, var(--mw, var(--amber)) 10%, transparent) 0 0);
+  border-color: color-mix(in srgb, var(--mw, var(--amber)) 24%, transparent);
+  border-left-color: var(--mw, var(--amber));
 }
+.mode-warn-banner .mode-warn-item.danger { --mw: var(--red); }
 .mode-warn-more { flex: 1 1 250px; min-width: 0; }
 .mode-warn-more[open] { flex-basis: 100%; }
 .mode-warn-more > .mode-warn-title { justify-content: flex-start; cursor: pointer; list-style: none; }
@@ -1984,10 +1990,6 @@ body:has(#activityDock) .toast-stack.pos-top-center {
 }
 /* Dica: texto comum numa faixa lisa, mais fraca que os avisos amarelos logo acima */
 .feature-tip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 10px;
   padding: 6px 10px;
   border-left: 3px solid var(--border-hi);
   background: var(--tile);
@@ -1996,11 +1998,11 @@ body:has(#activityDock) .toast-stack.pos-top-center {
   line-height: 1.4;
 }
 .feature-tip[hidden] { display: none; }
-.feature-tip-label { color: var(--muted); }
-.feature-tip-text { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.feature-tip-label { margin-inline-end: 6px; color: var(--muted); }
+.feature-tip-text { overflow-wrap: anywhere; }
 #featureTipTitle::after { content: "."; }
 .feature-tip-cost { color: var(--muted); white-space: nowrap; }
-.feature-tip-actions { display: flex; gap: 12px; margin-left: auto; }
+.feature-tip-actions { display: inline-flex; align-items: baseline; gap: 12px; margin-inline-start: 10px; }
 .feature-tip .link-btn { min-height: 24px; }
 #perfStatus { margin: 6px 2px 2px; font-size: var(--fs-sm); font-weight: 600; color: var(--warn-text); }
 .setting-found { outline: 2px solid var(--accent-hi); outline-offset: 3px; }

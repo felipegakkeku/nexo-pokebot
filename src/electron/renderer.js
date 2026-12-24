@@ -3069,7 +3069,7 @@ function renderModeWarningsBanner(data) {
             setClass(actRow, 'mode-warn-actions');
             const btn = document.createElement('button');
             btn.type = 'button';
-            setClass(btn, 'btn sm primary');
+            setClass(btn, 'btn sm warn');
             setText(btn, w.fixLabel || 'Recuperar sessões');
             btn.title = 'Abre o assistente que importa as contas do PokeIdleMulti, IdleDeck ou PokeGrid. O Nexo fecha durante a importação.';
             btn.addEventListener('click', async () => {
@@ -3086,7 +3086,7 @@ function renderModeWarningsBanner(data) {
             setClass(actRow, 'mode-warn-actions');
             const btn = document.createElement('button');
             btn.type = 'button';
-            setClass(btn, 'btn sm primary');
+            setClass(btn, 'btn sm warn');
             setText(btn, w.fixLabel || 'Restaurar modo completo');
             btn.addEventListener('click', async () => {
                 const targetAcc = activeAccount;
