@@ -436,7 +436,7 @@ button.btn.active-toggle { background: color-mix(in srgb, var(--green) 22%, var(
 }
 .acc-header-title h2 {
   margin: 0;
-  font-size: var(--fs-lg);
+  font-size: var(--fs-xl);
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
@@ -982,7 +982,7 @@ select:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
 .farm-alert-limits { align-items: flex-end; margin-block: 12px; }
 .farm-alert-limits label { display: grid; flex: 1 1 150px; gap: 4px; }
 .farm-alert-limits input { width: 100%; min-width: 0; }
-#farmAlertStatus { margin-inline-start: 8px; color: var(--text-soft); }
+#farmAlertStatus { margin-inline-start: 8px; color: var(--text-soft); font-size: var(--fs-sm); }
 .live-chan-name {
   font-size: var(--fs-md);
   font-weight: 600;
@@ -1952,15 +1952,21 @@ body:has(#activityDock) .toast-stack.pos-top-center {
 }
 .mode-warn-item.danger .mode-warn-title { color: var(--err-text); }
 .mode-warn-item.ok .mode-warn-title { color: var(--ok-text); }
+.mode-warn-banner { gap: 5px; }
 .mode-warn-banner .mode-warn-item {
   position: relative;
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
-  gap: 5px 10px;
-  padding: 6px 34px 6px 10px;
+  gap: 3px 10px;
+  padding: 5px 34px 5px 10px;
+  background-color: var(--tile);
+  background-image: linear-gradient(color-mix(in srgb, var(--mw, var(--amber)) 10%, transparent) 0 0);
+  border-color: color-mix(in srgb, var(--mw, var(--amber)) 24%, transparent);
+  border-left-color: var(--mw, var(--amber));
 }
-.mode-warn-more { flex: 1 1 250px; min-width: 0; }
+.mode-warn-banner .mode-warn-item.danger { --mw: var(--red); }
+.mode-warn-more { flex: 1 1 0; min-width: 0; }
 .mode-warn-more[open] { flex-basis: 100%; }
 .mode-warn-more > .mode-warn-title { justify-content: flex-start; cursor: pointer; list-style: none; }
 .mode-warn-more > .mode-warn-title::before {
@@ -1984,10 +1990,6 @@ body:has(#activityDock) .toast-stack.pos-top-center {
 }
 /* Dica: texto comum numa faixa lisa, mais fraca que os avisos amarelos logo acima */
 .feature-tip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 10px;
   padding: 6px 10px;
   border-left: 3px solid var(--border-hi);
   background: var(--tile);
@@ -1996,11 +1998,11 @@ body:has(#activityDock) .toast-stack.pos-top-center {
   line-height: 1.4;
 }
 .feature-tip[hidden] { display: none; }
-.feature-tip-label { color: var(--muted); }
-.feature-tip-text { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.feature-tip-label { margin-inline-end: 6px; color: var(--muted); }
+.feature-tip-text { overflow-wrap: anywhere; }
 #featureTipTitle::after { content: "."; }
 .feature-tip-cost { color: var(--muted); white-space: nowrap; }
-.feature-tip-actions { display: flex; gap: 12px; margin-left: auto; }
+.feature-tip-actions { display: inline-flex; align-items: baseline; gap: 12px; margin-inline-start: 10px; }
 .feature-tip .link-btn { min-height: 24px; }
 #perfStatus { margin: 6px 2px 2px; font-size: var(--fs-sm); font-weight: 600; color: var(--warn-text); }
 .setting-found { outline: 2px solid var(--accent-hi); outline-offset: 3px; }
@@ -2305,6 +2307,11 @@ body:has(#activityDock) .toast-stack.pos-top-center {
   text-overflow: ellipsis;
 }
 .pcard-warn[hidden] { display: none; }
+.pcard-warn.err {
+  color: var(--err-text);
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  border-color: color-mix(in srgb, var(--red) 45%, transparent);
+}
 .pcard-poke { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
 .pcard-poke-side {
   display: flex;
@@ -5168,6 +5175,20 @@ button.btn.claim-btn.claim-ready {
 
 .acc-header-right { display: flex; flex-wrap: wrap; gap: 6px; max-width: 100%; }
 .control-pane.docked .acc-header-right { margin-inline-start: auto; justify-content: flex-end; }
+/* Ações de apoio sem caixa: abrir, pausar e resgatar ficam na frente */
+.acc-header-right > .btn:not([aria-pressed="true"]) { --btn-edge: transparent; padding-inline: 6px; border-color: transparent; background: transparent; color: var(--text-soft); }
+.acc-header-right > .btn:hover:not([aria-pressed="true"]) { background: var(--hover); color: var(--text-strong); }
+.control-pane:not(.docked) .acc-header-right { margin-inline-start: -6px; }
+.acc-header .intel-pill.cap:not(.is-warn, .is-danger) { padding: 0; border: 0; background: none; font-size: var(--fs-sm); font-weight: inherit; }
+/* Notebook: nome em cima, dados embaixo e os botões ao lado, tudo em uma faixa só */
+@media (min-width: 1180px) and (max-width: 1620px) {
+  .mode-panel-only .control-pane.docked .acc-header { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 2px 12px; padding-block: 8px; }
+  .control-pane.docked .acc-header-title { grid-area: 1 / 1 / auto / span 2; }
+  .control-pane.docked .trainer-line { grid-area: 2 / 1; }
+  .control-pane.docked .acc-intel-bar { grid-area: 2 / 2; }
+  .control-pane.docked .acc-actions { grid-area: 1 / 3 / span 2 / auto; padding-inline-start: 12px; }
+  .control-pane.docked .acc-header-right { grid-area: 1 / 4 / span 2 / auto; }
+}
 
 .wv-summary { container: wvsum / inline-size; scrollbar-width: thin; scrollbar-color: var(--border-hi) transparent; }
 .wv-sum-kpis > div { display: flex; flex-direction: column; gap: 1px; }
@@ -6841,7 +6862,11 @@ body.is-popout .monitor-display,
   .stage-live .sl-ring, .stage-live .sl-sprite { width: 52px; height: 52px; }
   .stage-live .sl-kpis { grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr)); gap: 4px; }
   .stage-live .sl-kpi { padding: 3px 5px; }
-  .stage-live .sl-kpi .hero-main > b { font-size: var(--fs-md); }
+  .stage-live .sl-kpis:not(.sl-kpis-detail) .hero-main > b { font-size: var(--fs-xl); line-height: 1.15; }
+  .stage-live .sl-kpis-detail .hero-lbl { letter-spacing: -.02em; }
+  .stage-live .sl-kpi .hero-top { display: contents; }
+  .stage-live .sl-kpi .hero-meta { order: 1; overflow: hidden; text-overflow: ellipsis; }
+  .stage-live .sl-kpi > i { order: 2; }
   .stage-live .sl-kpi .spark { display: block; height: 15px; }
   .stage-live .sl-kpis, .stage-live .sl-kpis.sl-kpis-detail { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .stage-live .sl-meta-strip, .stage-live .sl-custom-bar { display: none; }
@@ -6939,10 +6964,15 @@ body.is-popout .monitor-display,
 .pcard-overview { display: grid; gap: 6px; min-width: 0; }
 @container account-card (min-width: 540px) {
   .pcard-overview { grid-template-columns: minmax(145px,1fr) minmax(0,2fr); align-items: center; }
+  .pcard-poke-side { align-items: flex-start; margin-left: 0; }
   .pcard:is([data-monitor-hidden~="poke"],[data-monitor-hidden~="kpis"]) .pcard-overview { grid-template-columns: minmax(0,1fr); }
 }
 .monitor-summary .compact-metrics .spark { display: block; margin: 2px 0 0; height: clamp(14px, 1.9vh, 22px); }
 .monitor-summary .compact-metrics dd { display: flex; flex-direction: column; flex: 1 1 auto; }
+/* O número é o que se procura de longe: maior que o rótulo sempre que há altura */
+@container wvsum (min-height: 200px) {
+  .monitor-summary .compact-metrics [data-sum-val] { font-size: var(--fs-xl); line-height: 1.1; }
+}
 .monitor-summary .compact-metrics .compact-sub { margin-top: auto; padding-top: 2px; font-family: var(--font-ui); font-size: var(--fs-2xs); font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @container wvsum (max-height: 40px) {
   .monitor-summary .compact-metrics .spark { display: none; }
@@ -7961,6 +7991,9 @@ body.is-popout .monitor-display,
   padding-block: 4px;
 }
 .panels-grid .pcard-stats > div:nth-child(n+7) { grid-column: span 3; }
+/* Números de apoio sem caixa: só XP, lucro e captura ganham quadro (moldura em hub-controls.css) */
+.panels-grid .pcard-stats > div:nth-child(n+4) { justify-content: flex-start; column-gap: 8px; padding: 1px 2px; border: 0; background: none; }
+.panels-grid .pcard-stats > div:nth-child(n+4) dd { margin: 0; font-family: var(--font-support); font-weight: 700; }
 .panels-grid .pcard-stats [data-pcard-spark] { display: block; width: 100%; }
 .panels-grid .pcard-stats .spark { height: clamp(20px, 2.8vh, 38px); margin: 0; }
 /* Duas colunas estreitas empilham os dados: a linha precisa de altura para os botões não sumirem */
@@ -7987,6 +8020,7 @@ body.is-popout .monitor-display,
 .pcard-body { display: flex; flex-direction: column; gap: 6px; flex: 1 1 auto; min-height: 0; min-width: 0; }
 @container account-card (min-width: 580px) and (min-height: 390px) {
   .pcard-body > .pcard-overview { grid-template-columns: minmax(0, 1fr); }
+  .pcard-body .pcard-poke-side { align-items: flex-end; margin-left: auto; }
   .pcard-body .pcard-sprite { width: 66px; height: 66px; }
   .pcard-body .pcard-badge { display: inline-block; }
 }
@@ -8452,6 +8486,9 @@ body.is-popout .monitor-display,
 .pcard-stats .rate-xp { --rate-ink: var(--teal); }
 .pcard-stats .rate-profit { --rate-ink: var(--amber); }
 .pcard-stats .rate-profit.neg { --rate-ink: var(--err-text); }
+/* Conta parada: a taxa é da última sessão, então recua */
+.pcard.is-idle .pcard-stats :is(.rate-xp, .rate-profit) { --rate-ink: var(--border); }
+.pcard.is-idle .pcard-stats :is(.rate-xp, .rate-profit) dd { color: var(--muted); }
 .panels-grid .pcard-stats :is(.rate-xp, .rate-profit) {
   border-inline-start: 3px solid var(--rate-ink);
   background-color: color-mix(in srgb, var(--rate-ink) 7%, var(--tile));
@@ -8605,6 +8642,7 @@ body.is-popout .monitor-display,
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-strong) 10%, transparent), 0 1px 2px rgb(0 0 0 / .16);
 }
 :root:not([data-fx="off"]) :is(.pill-chk, .status-pill, .subtab-badge, .pcard-badge, .tower-badge, .trainer-tag, .bell-tab b, .pvp-pill, .eff-chip, .away-list li, .hunt-guide-badge) { border-radius: 5px; }
+:root:not([data-fx="off"]) :is(.bell-tab b, .subtab-badge) { corner-shape: round; border-radius: 3px; }
 
 /* Keep navigation, actions and log category chips in the selected pixel type. */
 :root:not([data-font="clean"]):not([data-font="modern"]) :is(
@@ -8639,8 +8677,12 @@ body.is-popout .monitor-display,
   corner-shape: round;
   border-radius: 3px;
   text-shadow: none;
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-strong) 6%, transparent);
+  box-shadow: inset 0 1px 0 var(--btn-edge, color-mix(in srgb, var(--text-strong) 6%, transparent));
 }
+/* Botão sem caixa não leva o fio de luz do topo: em lista ele vira uma linha entre cada item */
+:where(.menu-item, .link-btn, .icon-btn, .seg-btn, .bell-tab, .settings-nav .btn, details > summary:not([class*="btn"])) { --btn-edge: transparent; }
+/* Ícone colorido tem caixa de 16 px e o liso de 12: a folga some para os textos da lista alinharem */
+:is(.settings-nav .btn, .menu-item) svg.ico[data-pxc] { margin-inline: -2px; }
 :root[data-fx="off"] :is(
   button, [role="button"], .btn, .top-icon, .icon-btn, .acc-tab, .subtab,
   .seg-btn, .intel-tab, .settings-result, .card-tool, .filter-pill, .pill-chk,

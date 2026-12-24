@@ -348,10 +348,105 @@ test('farm parado no sino: volta à hunt pela última hunt, abre a conta e some 
     await waitFor(() => labels().length === 0, 'pendência resolvida ao voltar a abater');
 });
 
+test('Resumo mostra o motivo do erro antes dos avisos e recua as taxas da conta parada', async (t) => {
+    const accounts = savedAccounts();
+    const modeWarnings = [{ code: 'x', severity: 'warn', title: 'Outro aviso', detail: 'Detalhe do aviso' }];
+    Object.assign(accounts[1], { status: 'error', lastError: 'Servidor recusou a conexão', modeWarnings });
+    accounts[2].status = 'error';
+    Object.assign(accounts[3], { status: 'connected', modeWarnings });
+    const { element, click } = await mountHub(t, accounts);
+    await click('[data-view="panels-grid"]');
+    const warn = (acc) => element(`.pcard[data-acc="${acc}"] .pcard-warn`);
+    assert.equal(warn(1).textContent, '⚠ Servidor recusou a conexão');
+    assert.ok(warn(1).classList.contains('err'));
+    assert.match(warn(1).title, /Outro aviso\nDetalhe do aviso/);
+    assert.equal(warn(2).textContent, '⚠ Conta com erro. Veja a Atividade.');
+    assert.equal(warn(3).textContent, '⚠ Outro aviso');
+    assert.ok(!warn(3).classList.contains('err'));
+    assert.equal(warn(4).hidden, true);
+    assert.ok(element('.pcard[data-acc="4"]').classList.contains('is-idle'));
+    assert.ok(!element('.pcard[data-acc="3"]').classList.contains('is-idle'));
+});
+
+test('ajuste do aviso amarelo só é confirmado quando a conta aceita', async (t) => {
+    const accounts = savedAccounts();
+    accounts[1].modeWarnings = [{ code: 'revive-low-hp', severity: 'warn', title: 'Revive sem poção forte', detail: 'Detalhe', fixLabel: 'Deixar o bot escolher a poção', fixConfig: { potionOptimize: true } }];
+    const { window, element, click, calls, actionReplies, waitFor } = await mountHub(t, accounts);
+    const toasts = () => window.document.querySelector('#toastStack')?.textContent || '';
+    const fix = element('#modeWarnBanner .mode-warn-actions button');
+    assert.deepEqual([fix.textContent, fix.title, fix.getAttribute('aria-label')], ['Corrigir', 'Deixar o bot escolher a poção', 'Deixar o bot escolher a poção']);
+    for (const [reply, text] of [
+        [async () => ({ ok: false, error: 'Conta ocupada agora.' }), /Conta ocupada agora\./],
+        [async () => { throw new Error('canal'); }, /Não foi possível aplicar\. Tente de novo\./],
+    ]) {
+        actionReplies.set('set-config:1', reply);
+        await click('#modeWarnBanner .mode-warn-actions button');
+        await waitFor(() => text.test(toasts()), 'falha avisada');
+        assert.doesNotMatch(toasts(), /Ajuste aplicado/);
+    }
+    actionReplies.delete('set-config:1');
+    await click('#modeWarnBanner .mode-warn-actions button');
+    await waitFor(() => /Ajuste aplicado: Deixar o bot escolher a poção/.test(toasts()), 'sucesso confirmado');
+    assert.deepEqual(calls.at(-1).payload.config, { potionOptimize: true });
+});
+
+test('conta nunca conectada não oferece Zerar sessão', async (t) => {
+    const accounts = savedAccounts();
+    accounts[1] = { status: 'disconnected', trainer: { nick: '-' }, session: null, stats: {}, config: {} };
+    const { window, element, snapshots } = await mountHub(t, accounts);
+    assert.equal(element('#btnResetSessionQuick').hidden, true);
+    snapshots[1].session = { nick: 'Treinador 1' };
+    await window.__hubTest.pollSnapshots();
+    assert.equal(element('#btnResetSessionQuick').hidden, false);
+});
+
+test('o sino junta o mesmo aviso entre contas, corrige cada uma e dispensa só as que estavam nele', async (t) => {
+    const accounts = savedAccounts();
+    const caidos = (fixConfig = { caidosEnabled: true }) => ({ code: 'campo-feed-missing', severity: 'warn', title: 'Pokémon caídos não aparecem', detail: 'Detalhe', fixLabel: 'Pedir a lista de novo', fixConfig });
+    for (const acc of [1, 2, 3]) Object.assign(accounts[acc], { status: 'connected', modeWarnings: [caidos()] });
+    Object.assign(accounts[4], { status: 'error', lastError: 'Servidor fora' });
+    const { window, element, click, calls, snapshots, actionReplies, waitFor } = await mountHub(t, accounts);
+    const titles = () => [...window.document.querySelectorAll('#bellList .bell-body b')].map((b) => b.textContent);
+    const toasts = () => element('#toastStack').textContent;
+    const at = (title) => titles().indexOf(title);
+    const group = 'Pokémon caídos não aparecem · Contas 1, 2 e 3';
+    await click('#btnBell');
+    assert.deepEqual(titles().sort(), ['Conta com erro', group].sort());
+    assert.equal(element('#bellTabNeedN').textContent, '2');
+    assert.equal(window.nexoI18n.setLang('en'), 'en');
+    assert.equal(window.nexoI18n.t(group), 'Fallen Pokémon not showing · Accounts 1, 2 and 3');
+    assert.equal(window.nexoI18n.t('Corrigir nas 3'), 'Fix on all 3');
+    window.nexoI18n.setLang('pt-BR');
+
+    actionReplies.set('set-config:2', async () => ({ ok: false }));
+    const fix = `[data-bell="${at(group)}"][data-bell-act="0"]`;
+    assert.equal(element(fix).textContent, 'Corrigir nas 3');
+    await click(fix);
+    await waitFor(() => /Não foi possível aplicar na Conta 2\. Tente de novo\./.test(toasts()), 'diz qual conta falhou');
+    assert.doesNotMatch(toasts(), /Ajuste aplicado/);
+    assert.deepEqual(calls.filter(({ action }) => action === 'set-config').map(({ account }) => account), [1, 2, 3]);
+    actionReplies.delete('set-config:2');
+    await click(fix);
+    await waitFor(() => /Ajuste aplicado: Pedir a lista de novo/.test(toasts()), 'confirma com todas aceitas');
+
+    await click(`[data-bell-dismiss="${at(group)}"]`);
+    assert.deepEqual(titles(), ['Conta com erro']);
+    snapshots[4].modeWarnings = [caidos()];
+    await window.__hubTest.pollSnapshots();
+    await waitFor(() => at('Pokémon caídos não aparecem') >= 0, 'volta só para a conta nova');
+    assert.equal(titles().length, 2);
+
+    // Ajuste diferente não junta
+    snapshots[1].modeWarnings = [{ ...caidos({ caidosEnabled: false }), code: 'outro' }];
+    snapshots[2].modeWarnings = [{ ...caidos({ caidosEnabled: true }), code: 'outro' }];
+    await window.__hubTest.pollSnapshots();
+    await waitFor(() => titles().length === 4, 'ajustes diferentes ficam por conta');
+});
+
 test('o sino guarda avisos importantes e abre as configurações da conta afetada', async (t) => {
     const accounts = savedAccounts();
     accounts[3].session.exp = Math.floor(Date.now() / 1000) - 60;
-    const { element, click, emitBell } = await mountHub(t, accounts);
+    const { element, click, emitBell, calls } = await mountHub(t, accounts);
     emitBell({ event: 'accWarn', account: 2, text: 'Estoque zerado · Ultra Ball', farmAlert: { section: 'automation' } });
     await click('#btnBell');
     assert.match(element('#bellList').textContent, /Sessão precisa de reconexão/);
@@ -366,7 +461,12 @@ test('o sino guarda avisos importantes e abre as configurações da conta afetad
     element('#automationSettings').close();
     await click('#btnBell');
     assert.doesNotMatch(element('#bellList').textContent, /Estoque zerado/);
+    assert.equal(element('#bellList [data-acc="3"] [data-bell-act="0"]').textContent, 'Reconectar');
     await click('#bellList [data-acc="3"] [data-bell-act="0"]');
+    const login = calls.find(({ action }) => action === 'login-pokeidle');
+    assert.deepEqual([login.account, login.payload], [3, { interactive: true }]);
+    await click('#btnBell');
+    await click('#bellList [data-acc="3"] [data-bell-act="1"]');
     assert.equal(element('#automationSettingsAccount').value, '3');
     assert.match(element('#settingsSectionTitle').textContent, /conexões/i);
     element('#automationSettings').close();
@@ -557,6 +657,58 @@ test('busca de Configurações navega até o controle de limite', async (t) => {
     assert.equal(reserve.closest('[hidden], .hidden'), null);
     assert.equal(window.document.activeElement, reserve);
     assert.equal(element('#automationSettingsBody').dataset.configGroup, 'purchases');
+});
+
+test('Alertas do farm salvam sozinhos, sem perder mudança nem trocar de conta', async (t) => {
+    const accounts = savedAccounts();
+    for (const acc of [1, 2, 3, 4]) accounts[acc].config.farmAlerts = { idle: true, loss: false, idleMinutes: 8, windowMinutes: 10, lossPerHour: 5000, lowQty: 10 };
+    const { window, element, click, change, calls, snapshots, actionReplies, waitFor } = await mountHub(t, accounts);
+    await click('#btnSettings');
+    await click('.settings-nav [data-settings-tab="notifications"]');
+    await click('#settingsAlertGroups [data-settings-tab="farm-alerts"]');
+    const field = (name) => `#farmAlertForm [name="${name}"]`;
+    const sent = () => calls.filter(({ action, payload }) => action === 'set-config' && payload.config.farmAlerts);
+    const status = () => element('#farmAlertStatus').textContent;
+    assert.equal(window.document.querySelector('#farmAlertForm button'), null);
+    await change(field('loss'), true);
+    await waitFor(() => status() === 'Salvo', 'salvou sem botão');
+    assert.equal(snapshots[1].config.farmAlerts.loss, true);
+
+    // Vazio ou fora do limite não é enviado e volta ao valor real
+    for (const bad of ['', '999']) {
+        await change(field('idleMinutes'), bad);
+        assert.equal(sent().length, 1);
+        assert.equal(element(field('idleMinutes')).value, '8');
+        assert.match(status(), /Não foi salvo/);
+    }
+
+    // Duas mudanças durante o envio e troca de conta no meio: o último estado vai para a conta 1
+    let release;
+    actionReplies.set('set-config:1', () => new Promise((resolve) => {
+        release = () => { Object.assign(snapshots[1].config, structuredClone(sent().at(-1).payload.config)); resolve({ ok: true, snapshots: structuredClone(snapshots) }); };
+    }));
+    await change(field('lowStock'), true);
+    await change(field('lowQty'), '25');
+    await change(field('blocked'), true);
+    assert.equal(sent().length, 2, 'um envio por vez');
+    await change('#automationSettingsAccount', '2');
+    assert.equal(element(field('lowQty')).value, '10', 'mostra a conta 2');
+    release();
+    await waitFor(() => sent().length === 3, 'reenvia o estado mais recente');
+    release();
+    await setTimeout(30);
+    assert.equal(sent().length, 3);
+    assert.ok(sent().every(({ account }) => account === 1));
+    assert.deepEqual([snapshots[1].config.farmAlerts.lowQty, snapshots[1].config.farmAlerts.blocked, snapshots[1].config.farmAlerts.lowStock], [25, true, true]);
+    assert.equal(snapshots[2].config.farmAlerts.lowQty, 10);
+    assert.equal(element(field('lowQty')).value, '10');
+
+    // Falha avisa e o controle volta ao que vale
+    actionReplies.set('set-config:2', async () => ({ ok: false, error: 'Conta ocupada agora.' }));
+    await change(field('connection'), true);
+    await waitFor(() => /Falha ao salvar/.test(status()), 'falha à vista');
+    assert.equal(element(field('connection')).checked, false);
+    assert.match(element('#toastStack').textContent, /Conta ocupada agora/);
 });
 
 test('busca de Configurações acha a opção escondida e leva ao interruptor que a mostra', async (t) => {
@@ -1557,6 +1709,7 @@ test('Sniper: Auto sem quantidade máxima pede confirmação e regra sem respost
 
 test('ações destrutivas pedem confirmação: Cancelar e Esc não enviam nada, Confirmar executa', async (t) => {
     const { window, element, click, change, confirmDialog, waitFor, calls } = await mountHub(t);
+    assert.equal(element('#btnResetSessionQuick').hidden, false);
     await click('#btnResetSessionQuick');
     const dialog = element('dialog[aria-labelledby="nxConfirmTitle"]');
     assert.ok(dialog.open);
