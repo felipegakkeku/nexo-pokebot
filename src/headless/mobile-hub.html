@@ -733,10 +733,10 @@
     }
 
     .muted { color: var(--muted); font-size: 12px; }
-    #presetPreview { max-width: min(400px, calc(100% - 28px)); color: var(--text); background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); }
-    #presetPreview::backdrop { background: rgb(0 0 0 / 65%); }
+    .sheet { max-width: min(400px, calc(100% - 28px)); color: var(--text); background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); }
+    .sheet::backdrop { background: rgb(0 0 0 / 65%); }
     #presetPreview ul, #automationWaits { padding-inline-start: 20px; }
-    #presetPreview form { display: flex; gap: 8px; justify-content: flex-end; }
+    .sheet form { display: flex; gap: 8px; justify-content: flex-end; }
 
     /* Active Pokemon Card */
     .poke-row {
@@ -966,21 +966,17 @@
     }
 
     .kpi-card {
-      background: var(--bg-elev);
-      border: 1px solid var(--border);
-      border-top: 2px solid color-mix(in srgb, var(--blue) 45%, var(--border));
-      border-radius: var(--radius-sm);
-      padding: 10px 11px;
+      border-top: 1px solid var(--border);
+      padding: 8px 0;
+      min-width: 0;
       display: flex;
       flex-direction: column;
       gap: 2px;
     }
 
     .kpi-card .lbl {
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.4px;
+      font-size: 12px;
+      font-weight: 600;
       color: var(--muted);
     }
 
@@ -992,9 +988,9 @@
     }
 
     .kpi-card .sub {
-      font-size: 11px;
+      font-size: 12px;
       font-variant-numeric: tabular-nums;
-      color: var(--blue);
+      color: var(--muted);
     }
 
     /* Lives Bars */
@@ -1302,7 +1298,7 @@
       gap: 8px;
     }
     body.compact .kpi-card {
-      padding: 8px 9px;
+      padding: 5px 0;
     }
     body.compact .kpi-card .val {
       font-size: 16px;
@@ -1318,15 +1314,16 @@
       padding: 5px 8px;
       font-size: 11.5px;
     }
-    .multi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    /* Uma linha por conta, separada por divisória: já está dentro de um cartão */
+    .multi-grid { display: flex; flex-direction: column; }
     .multi-card {
-      background: var(--card-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
-      padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; text-align: left;
+      background: transparent; border: 0; border-top: 1px solid var(--border);
+      padding: 9px 8px; display: flex; flex-direction: column; gap: 3px; text-align: left;
       color: var(--text); cursor: pointer; min-height: 44px; font-variant-numeric: tabular-nums;
     }
-    .multi-card.active { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); }
-    .multi-card-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 12px; font-weight: 800; }
-    .multi-card-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .multi-card.active { background: var(--blue-soft); box-shadow: inset 3px 0 0 var(--blue); }
+    .multi-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 700; }
+    .multi-card-sub { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
     .filter-pills { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
     .filter-pill {
       min-height: 44px; padding: 4px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border);
@@ -1497,72 +1494,18 @@
             <div id="multiAccGrid" class="multi-grid"></div>
           </div>
 
-          <div id="collectionProgressCard" class="card">
-            <div class="card-head">
-              <h2 class="card-title">Pokédex &amp; Top Catch</h2>
-              <button id="btnRefreshTopCatch" type="button" class="btn sm">Atualizar</button>
-            </div>
-            <div style="display:flex;flex-direction:column;gap:6px;">
-              <div style="display:flex;justify-content:space-between;font-size:12px;">
-                <span>Pokédex liberada</span>
-                <b id="dexProgressTxt">0%</b>
-              </div>
-              <div class="progress-track"><div id="dexProgressFill" class="progress-fill" style="width:0%"></div></div>
-              <div style="display:flex;justify-content:space-between;font-size:12px;">
-                <span>Top Catch semanal</span>
-                <b id="tcProgressTxt">0</b>
-              </div>
-              <div class="progress-track"><div id="tcProgressFill" class="progress-fill" style="width:0%"></div></div>
-              <small id="colProgressSub" class="muted">-</small>
-            </div>
-          </div>
-
-          <div class="card">
-          <div class="card-head">
-            <h2 class="card-title">Próximos ganhos</h2>
-            <span id="seasonalBadge" class="badge hidden">Dia Sazonal</span>
-          </div>
-          <div class="intel-grid">
-            <div class="intel-box">
-              <small>Garantia do Shiny Boost</small>
-              <b id="pityMain">Inativo</b>
-              <small id="pitySub">-</small>
-            </div>
-            <div class="intel-box">
-              <small>Chance de Ovo Shiny</small>
-              <b id="eggMain">-</b>
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-                <small id="eggSub">-</small>
-                <button id="btnCraftShinyEgg" type="button" class="btn sm primary hidden">Fabricar</button>
-              </div>
-            </div>
-            <div class="intel-box">
-              <small>Depósito e Coleção</small>
-              <b id="capMain">0 / 3.000</b>
-              <small id="capSub">-</small>
-            </div>
-            <div class="intel-box">
-              <small>Top Catch / Pokédex</small>
-              <b id="colMain">-</b>
-              <small id="colSub">-</small>
-            </div>
-          </div>
-        </div>
-
         <div class="card">
           <div class="card-head">
-            <h2 class="card-title">Chocadeira</h2>
-            <button id="btnIncubatorRun" type="button" class="btn sm primary">Chocar agora</button>
-          </div>
-          <div id="incStatusLine" class="muted">Slots: 0/1</div>
-          <div id="incSlotsGrid" class="inc-slots"></div>
-          <div id="incBagLine" class="muted">Ovos na mochila: Shiny 0 | P4 0 | P3 0 | P2 0</div>
-        </div>
-
-        <div class="card">
-          <div class="card-head">
-            <h2 class="card-title">Desempenho da Sessão</h2>
-            <button id="btnResetStats" type="button" class="btn sm">Zerar</button>
+            <h2 class="card-title">Sessão desta conta</h2>
+            <button id="btnResetStats" type="button" class="btn sm ghost">Zerar</button>
+            <dialog id="resetConfirm" class="sheet" aria-labelledby="resetConfirmTitle">
+              <h2 class="card-title" id="resetConfirmTitle">Zerar sessão</h2>
+              <p>Zera os contadores desta conta: XP, lucro, abates e capturas. Isso não pode ser desfeito.</p>
+              <form method="dialog">
+                <button class="btn sm" value="cancel" autofocus>Cancelar</button>
+                <button class="btn sm danger" value="reset">Zerar sessão</button>
+              </form>
+            </dialog>
           </div>
           <div class="kpi-grid">
             <div class="kpi-card">
@@ -1598,6 +1541,68 @@
           </div>
           <div id="sessionRollsRow" class="badge-row hidden"></div>
           </div>
+
+          <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Próximos ganhos</h2>
+            <span id="seasonalBadge" class="badge hidden">Dia Sazonal</span>
+          </div>
+          <div class="intel-grid">
+            <div class="intel-box">
+              <small>Garantia do Shiny Boost</small>
+              <b id="pityMain">Inativo</b>
+              <small id="pitySub">-</small>
+            </div>
+            <div class="intel-box">
+              <small>Chance de Ovo Shiny</small>
+              <b id="eggMain">-</b>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                <small id="eggSub">-</small>
+                <button id="btnCraftShinyEgg" type="button" class="btn sm primary hidden">Fabricar</button>
+              </div>
+            </div>
+            <div class="intel-box">
+              <small>Depósito e Coleção</small>
+              <b id="capMain">0 / 3.000</b>
+              <small id="capSub">-</small>
+            </div>
+            <div class="intel-box">
+              <small>Top Catch / Pokédex</small>
+              <b id="colMain">-</b>
+              <small id="colSub">-</small>
+            </div>
+          </div>
+        </div>
+
+          <div id="collectionProgressCard" class="card">
+            <div class="card-head">
+              <h2 class="card-title">Pokédex &amp; Top Catch</h2>
+              <button id="btnRefreshTopCatch" type="button" class="btn sm">Atualizar</button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              <div style="display:flex;justify-content:space-between;font-size:12px;">
+                <span>Pokédex liberada</span>
+                <b id="dexProgressTxt">0%</b>
+              </div>
+              <div class="progress-track"><div id="dexProgressFill" class="progress-fill" style="width:0%"></div></div>
+              <div style="display:flex;justify-content:space-between;font-size:12px;">
+                <span>Top Catch semanal</span>
+                <b id="tcProgressTxt">0</b>
+              </div>
+              <div class="progress-track"><div id="tcProgressFill" class="progress-fill" style="width:0%"></div></div>
+              <small id="colProgressSub" class="muted">-</small>
+            </div>
+          </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Chocadeira</h2>
+            <button id="btnIncubatorRun" type="button" class="btn sm primary">Chocar agora</button>
+          </div>
+          <div id="incStatusLine" class="muted">Slots: 0/1</div>
+          <div id="incSlotsGrid" class="inc-slots"></div>
+          <div id="incBagLine" class="muted">Ovos na mochila: Shiny 0 | P4 0 | P3 0 | P2 0</div>
+        </div>
         </div>
 
         <div class="subtab-pane hidden" data-subpane="lives">
@@ -1644,7 +1649,7 @@
             <h2 class="card-title">Perfis de farm</h2>
           </div>
           <button type="button" class="btn sm ghost hidden" id="undoPreset">Desfazer perfil</button>
-          <dialog id="presetPreview" aria-labelledby="presetPreviewTitle">
+          <dialog id="presetPreview" class="sheet" aria-labelledby="presetPreviewTitle">
             <h2 class="card-title" id="presetPreviewTitle"></h2>
             <ul id="presetPreviewLines"></ul>
             <form method="dialog">
@@ -3026,7 +3031,12 @@
         });
 
         $('btnResetStats').addEventListener('click', () => {
-          void sendAction('reset-stats', {}, 'Estatísticas zeradas');
+          const dialog = $('resetConfirm');
+          dialog.returnValue = 'cancel';
+          dialog.showModal();
+        });
+        $('resetConfirm').addEventListener('close', () => {
+          if ($('resetConfirm').returnValue === 'reset') void sendAction('reset-stats', {}, 'Estatísticas zeradas');
         });
 
         $('btnRefreshLives').addEventListener('click', () => {
