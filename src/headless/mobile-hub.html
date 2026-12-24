@@ -394,7 +394,7 @@
       margin: 0;
       font-family: var(--font-title);
       font-size: 24px;
-      font-weight: 700;
+      font-weight: 400;
       line-height: 1.1;
     }
 
@@ -477,8 +477,8 @@
 
     .brand-title {
       font-family: var(--font-title);
-      font-size: 18px;
-      font-weight: 700;
+      font-size: 20px;
+      font-weight: 400;
       white-space: nowrap;
     }
 
@@ -726,8 +726,8 @@
     .card-title {
       margin: 0;
       font-family: var(--font-title);
-      font-size: 17px;
-      font-weight: 700;
+      font-size: 18px;
+      font-weight: 400;
       line-height: 1.2;
       color: var(--text);
     }
@@ -855,7 +855,7 @@
       min-height: 44px;
       border: 0;
       border-radius: var(--radius-sm);
-      background: rgba(0, 0, 0, 0.25);
+      background: transparent;
       color: inherit;
       font-size: 16px;
       font-weight: 700;
@@ -924,17 +924,15 @@
     }
 
     .intel-box {
-      background: var(--bg-elev);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      padding: 9px 11px;
+      border-top: 1px solid var(--border);
+      padding: 8px 0;
       display: flex;
       flex-direction: column;
       gap: 3px;
     }
 
-    .intel-box small { color: var(--muted); font-size: 11px; }
-    .intel-box b { font-size: 13px; }
+    .intel-box small { color: var(--muted); font-size: 12px; }
+    .intel-box b { font-size: 14px; }
 
     .inc-slots {
       display: grid;
@@ -1304,7 +1302,7 @@
       font-size: 16px;
     }
     body.compact .intel-box {
-      padding: 7px 9px;
+      padding: 5px 0;
     }
     body.compact .switch-row {
       min-height: 44px;
@@ -3453,6 +3451,7 @@
         $('appShell').classList.toggle('stale', lost);
         $('connLost').classList.toggle('hidden', !lost);
         renderModeState();
+        renderHealth();
         if (!lost) return;
         $('connLostTitle').textContent = state.role === 'mobile' ? 'O farm do celular não responde' : 'Sem conexão com o PC';
         $('connLostSub').textContent = hadData
@@ -3563,7 +3562,7 @@
         if (!host) return;
         const used = ['1', '2', '3', '4'].map(accountView).filter((v) => v.inUse);
         const farming = used.filter((v) => v.farming).length;
-        const total = (key) => used.reduce((acc, v) => acc + safeNum(v.sum?.[key], 0), 0);
+        const total = (key) => used.reduce((acc, v) => acc + (v.farming ? safeNum(v.sum?.[key], 0) : 0), 0);
         let html;
         if (state.lastSyncAt <= 0) {
           html = '<b>Sem dados das contas</b><span class="health-nums">Elas aparecem aqui quando a conexão voltar.</span>';
@@ -3576,7 +3575,7 @@
             : (farming === used.length ? `${farming} contas farmando` : `${farming} de ${used.length} contas farmando`);
           const gold = total('profitPerHour');
           const off = used.filter((v) => !v.farming);
-          html = `<b>${title}</b>
+          html = `<b>${state.syncError ? 'Antes da queda: ' : ''}${title}</b>
             <span class="health-nums"><b>${fmtCompact(total('xpPerHour'))}</b> XP/h · <b>${gold >= 0 ? '+' : ''}${fmtCompact(gold)}</b> gold/h</span>
             ${off.length ? `<ul>${off.map((v) => `<li>${escapeHtml(v.nick || `Conta ${v.accId}`)}: <b class="acc-state ${v.kind}">${escapeHtml(v.label)}</b></li>`).join('')}</ul>` : ''}`;
         }
