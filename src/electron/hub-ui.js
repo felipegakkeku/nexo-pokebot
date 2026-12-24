@@ -1726,7 +1726,8 @@
     let lastBellSig = '';
     const bellAccPill = (acc) => {
         const color = window.nexoIcons?.accountIdentity?.(acc) || 'azul';
-        return `<span class="acc-pill" data-acc="${acc}" data-acc-color="${esc(color)}"><i class="acc-pill-dot"></i>Conta ${acc} · ${escapeHtml(nickOf(acc))}</span>`;
+        const label = `Conta ${acc} · ${nickOf(acc)}`;
+        return `<span class="acc-pill" data-acc="${acc}" data-acc-color="${esc(color)}" title="${esc(label)}"><i class="acc-pill-dot"></i><span>${escapeHtml(label)}</span></span>`;
     };
     function needHtml() {
         if (!bellItems.length) {

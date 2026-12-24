@@ -2613,15 +2613,16 @@ body:has(#activityDock) .toast-stack.pos-top-center {
   --text: #fff1fb; --text-soft: #ebd2e6; --muted: #c1a1be; --dim: #a98ba9; --bt-ink: #0d0711; --frame-tint: #d67c94;
 }
 /* Amostras dos temas junto às definições. */
-.theme-sw[data-theme-pick="marinho"] { --tsw-bg: #07131b; --tsw-card: #0c1e27; --tsw-rim: #4b9fc9; }
+:is(.theme-sw[data-theme-pick="marinho"], .ob-choice-card[data-ob-theme="marinho"]) { --tsw-bg: #07131b; --tsw-card: #0c1e27; --tsw-rim: #4b9fc9; }
 .theme-sw[data-theme-pick="grafite"] { --tsw-bg: #0b0d10; --tsw-card: #151719; --tsw-rim: #b7c0c7; }
 .theme-sw[data-theme-pick="oled"] { --tsw-bg: #000000; --tsw-card: #050505; --tsw-rim: #e4e4e7; }
-.theme-sw[data-theme-pick="contraste"] { --tsw-bg: #000000; --tsw-card: #0d0d0d; --tsw-rim: #ffe14a; border-color: var(--tsw-rim); }
-.theme-sw[data-theme-pick="indigo"] { --tsw-bg: #0a0717; --tsw-card: #151027; --tsw-rim: #b58aff; }
-.theme-sw[data-theme-pick="floresta"] { --tsw-bg: #08100a; --tsw-card: #111b11; --tsw-rim: #a3c85a; }
-.theme-sw[data-theme-pick="cobre"] { --tsw-bg: #100b09; --tsw-card: #1b1411; --tsw-rim: #d1824e; }
+:is(.theme-sw[data-theme-pick="contraste"], .ob-choice-card[data-ob-theme="contraste"]) { --tsw-bg: #000000; --tsw-card: #0d0d0d; --tsw-rim: #ffe14a; }
+.theme-sw[data-theme-pick="contraste"] { border-color: var(--tsw-rim); }
+:is(.theme-sw[data-theme-pick="indigo"], .ob-choice-card[data-ob-theme="indigo"]) { --tsw-bg: #0a0717; --tsw-card: #151027; --tsw-rim: #b58aff; }
+:is(.theme-sw[data-theme-pick="floresta"], .ob-choice-card[data-ob-theme="floresta"]) { --tsw-bg: #08100a; --tsw-card: #111b11; --tsw-rim: #a3c85a; }
+:is(.theme-sw[data-theme-pick="cobre"], .ob-choice-card[data-ob-theme="cobre"]) { --tsw-bg: #100b09; --tsw-card: #1b1411; --tsw-rim: #d1824e; }
 .theme-sw[data-theme-pick="meia-noite"] { --tsw-bg: #060915; --tsw-card: #101628; --tsw-rim: #a6b5d8; }
-.theme-sw[data-theme-pick="vulcao"] { --tsw-bg: #100708; --tsw-card: #201012; --tsw-rim: #f06a36; }
+:is(.theme-sw[data-theme-pick="vulcao"], .ob-choice-card[data-ob-theme="vulcao"]) { --tsw-bg: #100708; --tsw-card: #201012; --tsw-rim: #f06a36; }
 .theme-sw[data-theme-pick="abissal"] { --tsw-bg: #020a0a; --tsw-card: #071615; --tsw-rim: #49c4a5; }
 .theme-sw[data-theme-pick="eclipse"] { --tsw-bg: #0d0711; --tsw-card: #19101c; --tsw-rim: #d67c94; }
 
@@ -2856,7 +2857,8 @@ kbd {
 .bell-item.info { --bc: var(--sky); }
 .bell-ico { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: var(--bc); background: color-mix(in srgb, var(--bc) 15%, transparent); }
 .bell-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.bell-body .acc-pill { width: fit-content; margin-bottom: 1px; }
+.bell-body .acc-pill { width: fit-content; max-width: 100%; margin-bottom: 1px; }
+.acc-pill > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .bell-body b { font-size: var(--fs-md); }
 .bell-body > span { font-size: var(--fs-sm); color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; }
 .bell-acts { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 3px; }
@@ -8919,6 +8921,15 @@ body.is-popout .monitor-display,
 }
 .ob-choice-card b { font-size: var(--fs-sm); color: var(--text-strong); }
 .ob-choice-card small { font-size: var(--fs-xs); color: var(--muted); }
+/* Tema: faixa com fundo, cartão e destaque do próprio tema, e a etiqueta no que está em uso */
+.ob-choice-card[data-ob-theme] { display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; column-gap: 10px; align-items: center; }
+.ob-choice-card[data-ob-theme]::before {
+  content: ''; grid-row: 1 / span 2; height: 30px; border: 1px solid var(--border-hi); border-radius: var(--r-sm);
+  background: linear-gradient(90deg, var(--tsw-bg) 0 40%, var(--tsw-card) 40% 70%, var(--tsw-rim) 70%);
+}
+.ob-choice-card[data-ob-theme] > :is(b, small) { grid-column: 2; }
+.ob-choice-card .ob-in-use { display: none; grid-column: 3; grid-row: 1 / span 2; font-size: var(--fs-xs); font-weight: 700; color: var(--accent-text); }
+.ob-choice-card.active .ob-in-use { display: block; }
 .ob-status-box {
   padding: 10px 12px;
   border-radius: var(--r-sm);
