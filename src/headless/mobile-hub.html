@@ -902,14 +902,12 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding: 7px 9px;
-      border-radius: var(--radius-sm);
-      background: var(--card);
-      border: 1px solid var(--border);
+      padding: 8px;
+      border-top: 1px solid var(--border);
     }
 
     .rank-row.current {
-      border-color: var(--green);
+      box-shadow: inset 3px 0 0 var(--green);
     }
 
     /* Intel & Chocadeira */
@@ -1026,23 +1024,25 @@
     .bar-fill.kick { background: var(--green); }
 
     /* Logs */
+    .link-row { display: flex; align-items: center; min-height: 44px; }
+    .token-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; }
     .log-list {
       display: flex;
       flex-direction: column;
-      gap: 5px;
-      max-height: 280px;
-      overflow-y: auto;
     }
 
     .log-item {
-      padding: 7px 9px;
-      border-radius: var(--radius-sm);
-      background: var(--bg-elev);
+      display: grid;
+      grid-template-columns: 58px minmax(0, 1fr);
+      gap: 8px;
+      padding: 8px 0 8px 9px;
       border-left: 3px solid var(--border);
-      font-size: 12px;
+      font-size: 13px;
       word-break: break-word;
     }
 
+    .log-item + .log-item { border-top: 1px solid var(--border); }
+    .log-item time { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
     .log-item.ok { border-left-color: var(--green); color: #a7f3d0; }
     .log-item.warn { border-left-color: var(--amber); color: #fde68a; }
     .log-item.error { border-left-color: var(--red); color: #fecaca; }
@@ -1186,10 +1186,8 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 10px;
-      border-radius: var(--radius-sm);
-      background: var(--bg-elev);
-      border: 1px solid var(--border);
+      padding: 10px 0 0;
+      border-top: 1px solid var(--border);
     }
 
     .event-info {
@@ -1200,10 +1198,8 @@
     }
 
     .boss-card {
-      padding: 10px;
-      border-radius: var(--radius-sm);
-      background: var(--bg-elev);
-      border: 1px solid var(--border);
+      padding: 12px 0 4px;
+      border-top: 1px solid var(--border);
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -1321,8 +1317,10 @@
     }
     .multi-card.active { background: var(--blue-soft); box-shadow: inset 3px 0 0 var(--blue); }
     .multi-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 700; }
+    .multi-card .acc-nick { font-size: 14px; }
+    .multi-card-top .badge { flex-shrink: 0; }
     .multi-card-sub { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-    .filter-pills { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+    .filter-pills { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
     .filter-pill {
       min-height: 44px; padding: 4px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border);
       background: var(--card-2); color: var(--muted); font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap;
@@ -1891,7 +1889,7 @@
               <button id="btnModeAssumeMobile" type="button" class="btn success">Passar o farm para o celular</button>
               <button id="btnModeReturnPc" type="button" class="btn warn hidden">Devolver o farm ao PC</button>
               <a href="https://github.com/felipegakkeku/nexo-pokebot/issues/new" target="_blank" rel="noopener noreferrer" class="btn">Bugs e sugestões (GitHub)</a>
-              <p class="muted" style="margin:0;">Nexo PokeBot, criado por Felipe (gake). <a href="https://github.com/felipegakkeku/nexo-pokebot" target="_blank" rel="noopener noreferrer">Código aberto (AGPL-3.0)</a>, sem garantia.</p>
+              <p class="muted" style="margin:0;">Nexo PokeBot, criado por Felipe (gake), sem garantia. <a href="https://github.com/felipegakkeku/nexo-pokebot" target="_blank" rel="noopener noreferrer" class="link-row">Código aberto (AGPL-3.0)</a></p>
             </div>
           </div>
 
@@ -1921,7 +1919,7 @@
           <div id="peerInfoLine" class="muted">Deixe o Nexo PokeBot aberto no PC e os dois no mesmo Wi-Fi.</div>
 
           <input id="peerQrInput" class="input" type="text" placeholder="Cole o link do QR Code" aria-label="Link do QR Code do PC" />
-          <div style="display:grid;grid-template-columns:1.4fr 1fr;gap:8px;">
+          <div class="token-grid">
             <input id="peerUrlInput" class="input" type="url" placeholder="Endereço do PC (http://192.168.0.10:17899)" aria-label="Endereço do PC" />
             <input id="peerPinInput" class="input" type="text" inputmode="numeric" maxlength="6" placeholder="6 números" aria-label="Código do PC" />
           </div>
@@ -1986,7 +1984,7 @@
           <h2 id="manualAccTitle" class="card-title">Entrar na Conta 1</h2>
           <textarea id="rawSessionInput" class="textarea" placeholder="Cole a sessão do PokeIdle" aria-label="Sessão do PokeIdle"></textarea>
           <button id="btnImportRawSession" type="button" class="btn">Conectar PokeIdle</button>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px;">
+          <div class="token-grid">
             <input id="twTokenInput" class="input" type="password" placeholder="Twitch auth-token" aria-label="Twitch auth-token" />
             <input id="kkTokenInput" class="input" type="password" placeholder="Kick session_token" aria-label="Kick session_token" />
           </div>
@@ -3293,7 +3291,7 @@
               body: { bundle, autoStart, overwriteConfig: true },
               allowFailed: true,
             });
-            showToast(result.ok ? 'Pacote nexo-sync-v1 importado com sucesso!' : result.error, result.ok ? 'ok' : 'warn');
+            showToast(result.ok ? 'Contas trazidas.' : result.error, result.ok ? 'ok' : 'warn');
             await fetchSnapshotsOnce();
             renderAll();
           } catch (e) {
@@ -4005,7 +4003,7 @@
               btn.setAttribute('aria-label', `Selecionar Conta ${item.account}`);
               btn.onclick = () => selectAccount(item.account);
               const stLabel = statusLabel(item.status);
-              btn.innerHTML = `<div class="multi-card-top"><span>C${item.account} · ${escapeHtml(item.nick || '-')}</span><span class="badge ${item.status === 'connected' || item.status === 'bridge' ? 'good' : ''}">${escapeHtml(stLabel)}</span></div><div class="multi-card-sub">${escapeHtml(item.huntName || 'Sem hunt')} · ${fmtCompact(item.xpPerHour)}/h</div>`;
+              btn.innerHTML = `<div class="multi-card-top"><span class="acc-nick">C${item.account} · ${escapeHtml(item.nick || '-')}</span><span class="badge ${item.status === 'connected' || item.status === 'bridge' ? 'good' : ''}">${escapeHtml(stLabel)}</span></div><div class="multi-card-sub">${escapeHtml(item.huntName || 'Sem hunt')} · ${fmtCompact(item.xpPerHour)}/h</div>`;
               return btn;
             }));
           }
@@ -4048,7 +4046,7 @@
                 const ts = safeNum(l.lastTs || l.ts, 0);
                 const time = formatLogTime(ts);
                 const rep = safeNum(l.repeat, 1) > 1 ? ` (x${fmtNum(l.repeat)})` : '';
-                return `<div class="log-item ${escapeHtml(l.kind || 'info')}">[${escapeHtml(time)}] ${escapeHtml(l.text)}${escapeHtml(rep)}</div>`;
+                return `<div class="log-item ${escapeHtml(l.kind || 'info')}"><time>${escapeHtml(time)}</time><span>${escapeHtml(l.text)}${escapeHtml(rep)}</span></div>`;
               }).join('')
               : '<div class="muted">Nenhum evento nesta categoria.</div>';
           }
