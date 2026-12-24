@@ -400,6 +400,49 @@ test('conta nunca conectada não oferece Zerar sessão', async (t) => {
     assert.equal(element('#btnResetSessionQuick').hidden, false);
 });
 
+test('o sino junta o mesmo aviso entre contas, corrige cada uma e dispensa só as que estavam nele', async (t) => {
+    const accounts = savedAccounts();
+    const caidos = (fixConfig = { caidosEnabled: true }) => ({ code: 'campo-feed-missing', severity: 'warn', title: 'Pokémon caídos não aparecem', detail: 'Detalhe', fixLabel: 'Pedir a lista de novo', fixConfig });
+    for (const acc of [1, 2, 3]) Object.assign(accounts[acc], { status: 'connected', modeWarnings: [caidos()] });
+    Object.assign(accounts[4], { status: 'error', lastError: 'Servidor fora' });
+    const { window, element, click, calls, snapshots, actionReplies, waitFor } = await mountHub(t, accounts);
+    const titles = () => [...window.document.querySelectorAll('#bellList .bell-body b')].map((b) => b.textContent);
+    const toasts = () => element('#toastStack').textContent;
+    const at = (title) => titles().indexOf(title);
+    const group = 'Pokémon caídos não aparecem · Contas 1, 2 e 3';
+    await click('#btnBell');
+    assert.deepEqual(titles().sort(), ['Conta com erro', group].sort());
+    assert.equal(element('#bellTabNeedN').textContent, '2');
+    assert.equal(window.nexoI18n.setLang('en'), 'en');
+    assert.equal(window.nexoI18n.t(group), 'Fallen Pokémon not showing · Accounts 1, 2 and 3');
+    assert.equal(window.nexoI18n.t('Corrigir nas 3'), 'Fix on all 3');
+    window.nexoI18n.setLang('pt-BR');
+
+    actionReplies.set('set-config:2', async () => ({ ok: false }));
+    const fix = `[data-bell="${at(group)}"][data-bell-act="0"]`;
+    assert.equal(element(fix).textContent, 'Corrigir nas 3');
+    await click(fix);
+    await waitFor(() => /Não foi possível aplicar na Conta 2\. Tente de novo\./.test(toasts()), 'diz qual conta falhou');
+    assert.doesNotMatch(toasts(), /Ajuste aplicado/);
+    assert.deepEqual(calls.filter(({ action }) => action === 'set-config').map(({ account }) => account), [1, 2, 3]);
+    actionReplies.delete('set-config:2');
+    await click(fix);
+    await waitFor(() => /Ajuste aplicado: Pedir a lista de novo/.test(toasts()), 'confirma com todas aceitas');
+
+    await click(`[data-bell-dismiss="${at(group)}"]`);
+    assert.deepEqual(titles(), ['Conta com erro']);
+    snapshots[4].modeWarnings = [caidos()];
+    await window.__hubTest.pollSnapshots();
+    await waitFor(() => at('Pokémon caídos não aparecem') >= 0, 'volta só para a conta nova');
+    assert.equal(titles().length, 2);
+
+    // Ajuste diferente não junta
+    snapshots[1].modeWarnings = [{ ...caidos({ caidosEnabled: false }), code: 'outro' }];
+    snapshots[2].modeWarnings = [{ ...caidos({ caidosEnabled: true }), code: 'outro' }];
+    await window.__hubTest.pollSnapshots();
+    await waitFor(() => titles().length === 4, 'ajustes diferentes ficam por conta');
+});
+
 test('o sino guarda avisos importantes e abre as configurações da conta afetada', async (t) => {
     const accounts = savedAccounts();
     accounts[3].session.exp = Math.floor(Date.now() / 1000) - 60;

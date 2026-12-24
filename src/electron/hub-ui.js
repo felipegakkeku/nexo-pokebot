@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 'use strict';
-/* global accountNick, setText */
+/* global accountListLabel, accountNick, applyModeFix, setText */
 // Camada de interface do Hub: carregado depois do renderer.js e usa os globais dele
 // (snapshots, activeAccount, viewMode, $ ...). O renderer chama os ganchos via hubHook().
 (function () {
@@ -1593,6 +1593,7 @@
     function collectAlerts() {
         const items = [];
         const now = Date.now();
+        const sameFix = new Map(); // mesmo aviso com o mesmo ajuste em várias contas vira um item só
         for (const acc of ACCOUNTS) {
             const s = snapshots[acc];
             if (!s) continue;
@@ -1610,11 +1611,28 @@
             }
             for (const w of s.modeWarnings || []) {
                 if (reconnect && ['session-expired', 'session-unreadable'].includes(w.code)) continue;
-                items.push({
-                    key: `mw:${acc}:${w.code}`, sev: w.severity === 'danger' ? 'danger' : 'warn', icon: 'alert', acc,
+                const key = `mw:${acc}:${w.code}`;
+                if (dismissed[key]) continue;
+                const sig = w.fixConfig ? JSON.stringify([w.code, w.title, w.fixConfig]) : '';
+                const group = sameFix.get(sig);
+                if (group) {
+                    group.accs.push(acc);
+                    group.keys.push(key);
+                    if (w.severity === 'danger') group.sev = 'danger';
+                    group.acc = 0;
+                    group.title = `${w.title} · ${accountListLabel(group.accs)}`;
+                    group.text = w.detail || '';
+                    group.actions[0][0] = `Corrigir nas ${group.accs.length}`;
+                    continue;
+                }
+                const accs = [acc];
+                const item = {
+                    key, keys: [key], accs, sev: w.severity === 'danger' ? 'danger' : 'warn', icon: 'alert', acc,
                     title: w.title, text: `${who}. ${w.detail || ''}`,
-                    actions: w.fixConfig ? [['Corrigir', () => void applyConfigTo(acc, w.fixConfig)]] : [['Ver conta', () => goAccount(acc, 'overview')]],
-                });
+                    actions: w.fixConfig ? [['Corrigir', () => void applyModeFix(accs, w.fixConfig, w.fixLabel || w.title)]] : [['Ver conta', () => goAccount(acc, 'overview')]],
+                };
+                if (sig) sameFix.set(sig, item);
+                items.push(item);
             }
             if (s.status === 'error' && !reconnect) {
                 items.push({
@@ -1834,6 +1852,8 @@
         list.scrollTop = top;
         lastBellSig = sig; // só depois de montar: se der erro, a próxima chamada tenta de novo
     }
+    // Aviso juntado dispensa uma chave por conta: se outra conta passar a ter o aviso, ele volta
+    const bellKeys = (item) => item?.keys || (item ? [item.key] : []);
     function dismissBell(keys) {
         const now = Date.now();
         for (const k of keys) {
@@ -5866,10 +5886,10 @@
                 return;
             }
             const x = ev.target.closest('[data-bell-dismiss]');
-            if (x) dismissBell([bellItems[Number(x.dataset.bellDismiss)]?.key].filter(Boolean));
+            if (x) dismissBell(bellKeys(bellItems[Number(x.dataset.bellDismiss)]));
         });
         $('btnBellClear')?.addEventListener('click', () => {
-            if (bellTab === 'feed') { markBellRead(bellAccFilter); lastBellSig = ''; renderBell(); } else dismissBell(bellItems.map((i) => i.key));
+            if (bellTab === 'feed') { markBellRead(bellAccFilter); lastBellSig = ''; renderBell(); } else dismissBell(bellItems.flatMap(bellKeys));
         });
 
         document.querySelectorAll('[data-lang-pick]').forEach((b) => b.addEventListener('click', () => {

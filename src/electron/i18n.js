@@ -2854,6 +2854,7 @@
         [/^(\d+) notificações? novas?(?: \(sino\))?$/, (_, n) => `${n} new notification${Number(n) === 1 ? '' : 's'}`],
         [/^(\d+) pendências?$/, (_, n) => `${n} pending`],
         [/^Contas (\d(?:, \d)*) e (\d)$/, 'Accounts $1 and $2'],
+        [/^Corrigir nas (\d)$/, 'Fix on all $1'],
         [/^Não foi possível aplicar na Conta (\d)\. Tente de novo\.$/, 'Could not apply on Account $1. Try again.'],
         [/^Não foi possível aplicar nas Contas (\d(?:, \d)*) e (\d)\. Tente de novo\.$/, 'Could not apply on Accounts $1 and $2. Try again.'],
         [/^1 regra$/, '1 rule'],
