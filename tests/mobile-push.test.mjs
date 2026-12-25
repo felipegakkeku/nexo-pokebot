@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAccountDownWatch, createRemotePushTopic, createRemotePushNotifier, shouldPushToPhone } from '../src/headless/mobile-push.mjs';
+import { readFileSync } from 'node:fs';
+import { createAccountDownWatch, createCapacityWatch, createRemotePushTopic, createRemotePushNotifier, shouldPushToPhone } from '../src/headless/mobile-push.mjs';
 
 test('createRemotePushTopic generates unique topics with >= 48 hex chars', () => {
     const t1 = createRemotePushTopic();
@@ -334,4 +335,33 @@ test('vigia de queda: espera, avisa uma vez, ignora oscilação e pausa, e avisa
     assert.equal(watch(2, { status: 'paused' }, 60 * MIN), null);
     assert.equal(watch(3, { status: 'error', session: null }, 0), null);
     assert.equal(watch(3, { status: 'error', session: null }, 60 * MIN), null);
+});
+
+test('Coleção quase cheia: um aviso por faixa, sem repetir quando oscila em volta da marca', () => {
+    const watch = createCapacityWatch();
+    assert.equal(watch(1, 40), false);
+    assert.equal(watch(1, 95), true);
+    for (const pct of [94.9, 95.1, 94, 96, 91, 97.9]) assert.equal(watch(1, pct), false, `${pct}%`);
+    assert.equal(watch(1, 98), true);
+    assert.equal(watch(1, 100), true);
+    assert.equal(watch(1, 98), false, 'descer de faixa não avisa');
+    assert.equal(watch(2, 95), true, 'cada conta tem a própria contagem');
+    assert.equal(watch(1, 80), false);
+    assert.equal(watch(1, 95), true, 'sobrou espaço e encheu de novo');
+});
+
+test('avisos de perda vão ao celular pela preferência de cada tipo, um por episódio', () => {
+    const main = readFileSync(new URL('../src/electron/main.mjs', import.meta.url), 'utf8');
+    const tick = main.slice(main.indexOf('function alertTick()'), main.indexOf('function overallTrayState'));
+    for (const event of ['depotCapDanger', 'eventClosing', 'gymLost']) {
+        assert.equal(tick.split(`pushToPhone('${event}'`).length - 1, 1, event);
+        assert.equal(tick.includes(`fireAlert('${event}'`), false, `${event} não pode sair duas vezes`);
+        assert.equal(shouldPushToPhone(event, { osEnabled: false }), false, `${event} desligado não vai ao celular`);
+        assert.equal(shouldPushToPhone(event, { osEnabled: true }), true);
+    }
+    // cada envio fica dentro da mesma trava de "já avisei" do aviso do Windows
+    assert.match(tick, /if \(capRose\) pushToPhone\('depotCapDanger'/);
+    assert.match(tick, /notifiedEvents\.add\(evKey\)[\s\S]{0,900}pushToPhone\('eventClosing'[^\n]+evType\)/);
+    assert.match(tick, /base\.gymLossId = gymLoss\.id;[\s\S]{0,300}pushToPhone\('gymLost'/);
+    assert.match(tick, /if \(snap\.session\) pushToPhone\('eventClosing'/, 'conta sem login não tem inscrição a perder');
 });

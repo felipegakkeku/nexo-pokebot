@@ -264,8 +264,9 @@ async function recoverCrashedGame(acc, wv) {
     }
     gameCrashes.delete(acc);
     const startHeadless = !accountConnectionAction(snapshots[acc]) && snapshots[acc]?.status !== 'paused';
-    const res = await closeEmbeddedForAccount(acc, { startHeadless }).catch(() => null);
+    const res = await closeEmbeddedForAccount(acc, { startHeadless, crashed: true }).catch(() => null);
     renderTopTabsAndSlots();
+    if (res?.ok && !startHeadless) return; // a conta parou: quem avisa é o Hub, no PC e no celular
     showToast({
         kind: 'warn', event: 'accWarn', account: acc, title: `Conta ${acc}`,
         text: res?.ok ? 'O jogo caiu 3 vezes em 10 minutos e passou para o Modo Eco.' : 'O jogo caiu 3 vezes em 10 minutos. Abra o jogo de novo.',
@@ -600,12 +601,12 @@ async function openEmbeddedForAccount(acc) {
     await pollSnapshots();
 }
 
-async function closeEmbeddedForAccount(acc, { startHeadless = false } = {}) {
+async function closeEmbeddedForAccount(acc, { startHeadless = false, crashed = false } = {}) {
     webviewEpoch.set(acc, (webviewEpoch.get(acc) || 0) + 1);
     const wv = webviews.get(acc);
     const prev = snapshots;
     const scope = snapshotScope();
-    const res = await window.pokeHub.detachWebview(acc, { startHeadless }, { ...scope, have: snapshotsHave(prev) });
+    const res = await window.pokeHub.detachWebview(acc, { startHeadless, ...(crashed && { crashed }) }, { ...scope, have: snapshotsHave(prev) });
     if (!res?.ok) return res;
     if (startHeadless && res.headlessStarted === false) {
         showToast({ kind: 'error', title: `Conta ${acc}`, text: 'Não foi possível iniciar o farm. Reconecte a conta e tente de novo.', account: acc });
@@ -8085,6 +8086,7 @@ async function startRemoteAccessFromUi() {
 function renderMobileSyncModal(state = mobileSyncState) {
     mobileSyncState = state || null;
     const running = Boolean(state?.running);
+    renderDailySummary(state || {});
 
     const topBtn = $('btnMobileSync');
     if (topBtn) {
@@ -8153,6 +8155,28 @@ function renderMobileSyncModal(state = mobileSyncState) {
         }).join('');
         setHtml(summaryEl, html);
     }
+}
+
+function renderDailySummary({ running, dailySummary } = {}) {
+    const select = $('dailySummaryTime');
+    if (!select || !dailySummary) return;
+    const { enabled, time, today } = dailySummary;
+    if (!select.options.length) {
+        for (let half = 0; half < 48; half += 1) select.add(new Option(`${String(half >> 1).padStart(2, '0')}:${half % 2 ? '30' : '00'}`));
+    }
+    if (![...select.options].some(({ value }) => value === time)) select.add(new Option(time), 0);
+    select.value = time;
+    $('dailySummaryOn').checked = enabled;
+    setText($('dailySummaryHint'), running
+        ? `Próximo resumo: ${today ? 'hoje' : 'amanhã'} às ${time}. O Nexo precisa estar aberto.`
+        : 'Para receber, ligue o acesso em Configurar celular.');
+}
+
+async function saveDailySummary(patch) {
+    const res = await window.pokeHub.setDailySummary(patch).catch(() => null);
+    if (!res?.ok) showToast({ kind: 'error', title: 'Celular', text: 'Não foi possível guardar esta opção. Tente de novo.' });
+    if (res?.state) renderMobileSyncModal(res.state);
+    else await refreshMobileSyncState();
 }
 
 async function refreshMobileSyncState() {
@@ -10032,6 +10056,8 @@ function wireEvents() {
     $('btnCopyRemoteUrl')?.addEventListener('click', () => {
         void copyMobileText($('mobileRemoteUrlVal')?.textContent, 'Link copiado.');
     });
+    $('dailySummaryOn')?.addEventListener('change', (ev) => void saveDailySummary({ enabled: ev.target.checked }));
+    $('dailySummaryTime')?.addEventListener('change', (ev) => void saveDailySummary({ time: ev.target.value }));
     $('btnMobilePushTest')?.addEventListener('click', async () => {
         const btn = $('btnMobilePushTest');
         btn.disabled = true;

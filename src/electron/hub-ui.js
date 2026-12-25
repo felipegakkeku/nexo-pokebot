@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 'use strict';
-/* global accountListLabel, accountNick, applyModeFix, setText */
+/* global accountListLabel, accountNick, applyModeFix, refreshMobileSyncState, setText */
 // Camada de interface do Hub: carregado depois do renderer.js e usa os globais dele
 // (snapshots, activeAccount, viewMode, $ ...). O renderer chama os ganchos via hubHook().
 (function () {
@@ -3498,6 +3498,7 @@
         if (section === 'notifications') renderSettingsBellOptions();
         if (section === 'display') renderLayoutSelect();
         if (section === 'performance') void window.nexoSyncPerformance?.();
+        if (section === 'connections') void refreshMobileSyncState();
         syncMenuState();
         renderAccountSettings();
         renderConfigCards();

@@ -13,9 +13,10 @@ import { readJsonRecovering, writeFileAtomic } from '../headless/atomic-write.mj
 import { execFile, spawn as spawnChild } from 'node:child_process';
 import { createDetachedSoundPlayer, detachedSoundVolume } from './detached-sound.mjs';
 const warnStateRecovered = (file) => console.warn(`[estado] ${file} estava ilegível; restaurado da última cópia boa (.bak).`);
-import { createFarmAlertMonitor } from '../modules/farm-alerts.mjs';
+import { createAutoPauseWatch, createFarmAlertMonitor } from '../modules/farm-alerts.mjs';
 import { createMobileSyncServer, exportSyncBundle, importSyncBundle } from '../headless/mobile-sync.mjs';
-import { createAccountDownWatch, createRemotePushNotifier, createRemotePushTopic, shouldPushToPhone } from '../headless/mobile-push.mjs';
+import { createAccountDownWatch, createCapacityWatch, createRemotePushNotifier, createRemotePushTopic, shouldPushToPhone } from '../headless/mobile-push.mjs';
+import { createDailySummary } from '../headless/daily-summary.mjs';
 import { controlTopicFor, createRemoteKey } from '../headless/remote-beacon.mjs';
 import { createMobilePrefs, createRemoteAccess } from './remote-access.mjs';
 import { prepareDataRoot } from '../headless/data-dir.mjs';
@@ -667,6 +668,21 @@ function showWhenReady(win) {
 let mobileSyncServer = null;
 let mobilePushNotifier = null;
 const mobilePrefs = createMobilePrefs({ path: MOBILE_PREFS_PATH, onRecovered: warnStateRecovered });
+let dailySummaryPrefs = null; // lida uma vez: o ciclo de avisos consulta a cada 2 s
+const readDailySummaryPrefs = () => {
+    if (!dailySummaryPrefs) {
+        const saved = mobilePrefs.read();
+        dailySummaryPrefs = { enabled: saved.dailySummary, time: saved.dailySummaryTime };
+    }
+    return dailySummaryPrefs;
+};
+const dailySummary = createDailySummary({
+    path: join(DATA_ROOT, '.pokebot-daily-summary.json'),
+    getPrefs: () => ({ ...readDailySummaryPrefs(), ready: Boolean(mobilePushNotifier) }),
+    send: ({ title, message }) => void mobilePushNotifier?.notify({ account: 'todas', event: 'dailySummary', title, message, important: true }),
+    onRecovered: warnStateRecovered,
+});
+const getDailySummaryState = () => ({ ...readDailySummaryPrefs(), today: dailySummary.nextIsToday() });
 const remoteAccess = createRemoteAccess({
     dataRoot: DATA_ROOT,
     getServer: () => mobileSyncServer,
@@ -929,6 +945,7 @@ function getMobileSyncState() {
             ...info,
             push: mobilePushNotifier?.getStatus() || null,
             remote: remoteAccess.getState(),
+            dailySummary: getDailySummaryState(),
             accountsSummary: getMobileAccountsSummary(),
         };
     }
@@ -949,6 +966,7 @@ function getMobileSyncState() {
         remoteQrSvg: '',
         clientsCount: 0,
         remote: remoteAccess.getState(),
+        dailySummary: getDailySummaryState(),
         accountsSummary: getMobileAccountsSummary(),
     };
 }
@@ -2954,6 +2972,8 @@ function pushToPhone(event, acc, title, body, section = '') {
 
 // Queda de conta só para o celular: no PC a tela e a bandeja já mostram.
 const watchAccountDown = createAccountDownWatch();
+const watchCapacity = createCapacityWatch();
+const watchAutoPause = createAutoPauseWatch();
 function pushAccountDown(acc, nick, snap, nowMs) {
     const change = watchAccountDown(acc, snap, nowMs);
     if (!change) return;
@@ -3001,6 +3021,8 @@ function alertTick() {
             // A queda chega ao celular por pushAccountDown, que espera e não repete quando a conexão oscila
             fireAlert('accWarn', acc, `Conta ${acc} · ${nick}`, body, { farmAlert: { section }, phone: title !== 'Falha de conexão' });
         }
+        const stopped = watchAutoPause(acc, snap, nowMs);
+        if (stopped) fireAlert('accWarn', acc, `Conta ${acc} · ${nick}`, `${stopped.title} · ${stopped.text}`, { farmAlert: { section: stopped.section } });
         pushAccountDown(acc, nick, snap, nowMs);
         const missed = Array.isArray(snap.missedShinies) ? snap.missedShinies : [];
         const own = Array.isArray(snap.ownShinies) ? snap.ownShinies : [];
@@ -3018,6 +3040,7 @@ function alertTick() {
         const cap = snap.gameIntel?.cap || null;
         const maxCapPct = Math.max(Number(cap?.depot?.pct || 0), Number(cap?.colecao?.pct || 0));
         const capBand = cap?.anyDanger ? (maxCapPct >= 100 ? '100' : (maxCapPct >= 98 ? '98' : '95')) : '';
+        const capRose = watchCapacity(acc, maxCapPct);
         const pityGarantido = Boolean(snap.gameIntel?.pityShiny?.garantido);
         const pityNoticeTs = Number(snap.gameIntel?.pityShiny?.notice?.ts || 0);
         const gymLoss = snap.gameIntel?.gyms?.lastLoss;
@@ -3107,6 +3130,7 @@ function alertTick() {
                 ? `Coleção (${colCount}/3000)` : `Depósito (${depCount}/3000)`;
             emitBell('depotCapDanger', acc, `${nick}: ${alvo} em ${Math.round(maxCapPct)}%. Venda, sacrifique ou limpe excedentes.`);
             notifyWindows('depotCapDanger', acc, `Capacidade crítica · Conta ${acc}`, `${nick}: ${alvo} em ${Math.round(maxCapPct)}%. Venda, sacrifique ou limpe excedentes.`);
+            if (capRose) pushToPhone('depotCapDanger', acc, `Capacidade crítica · Conta ${acc}`, `${nick}: ${alvo} em ${Math.round(maxCapPct)}%. Venda, sacrifique ou limpe excedentes.`);
         }
         base.capBand = capBand;
 
@@ -3134,6 +3158,7 @@ function alertTick() {
                     const minLeft = Math.max(1, Math.ceil(remMs / 60_000));
                     emitBell('eventClosing', acc, `${evLabel}: ${nick} ainda não está inscrito (${minLeft} min restantes).`);
                     notifyWindows('eventClosing', acc, `${evLabel} fechando · Conta ${acc}`, `${nick} ainda não está inscrito (${minLeft} min restantes).`);
+                    if (snap.session) pushToPhone('eventClosing', acc, `${evLabel} fechando · Conta ${acc}`, `${nick} ainda não está inscrito (${minLeft} min restantes).`, evType);
                 }
             }
         }
@@ -3149,8 +3174,10 @@ function alertTick() {
             const detail = `${nick}: ${gymLoss.detail}`;
             emitBell('gymLost', acc, detail);
             notifyWindows('gymLost', acc, `Ginásio perdido · Conta ${acc}`, detail);
+            pushToPhone('gymLost', acc, `Ginásio perdido · Conta ${acc}`, detail);
         }
     }
+    dailySummary.tick(snaps, accountNickOf, nowMs);
     updateTrayState(snaps);
 }
 
@@ -3783,7 +3810,7 @@ function registerIpcHandlers() {
         return { ok: true, bridgeId, seedSession };
     });
 
-    ipcHandle('hub:webview-detach', (_ev, { account, startHeadless = false, snapshotScope } = {}) => {
+    ipcHandle('hub:webview-detach', (_ev, { account, startHeadless = false, crashed = false, snapshotScope } = {}) => {
         const acc = Number(account);
         const entry = servers.get(acc);
         if (!entry) return { ok: false };
@@ -3794,7 +3821,7 @@ function registerIpcHandlers() {
             const { onDetach } = entry.attached;
             entry.attached = null;
             clearPendingHuntQueries(acc);
-            onDetach();
+            onDetach({ crashed: crashed === true });
         }
         const headlessStarted = startHeadless ? entry.instance.controller.start() !== false : false;
         invalidateAccountSnapCache(acc);
@@ -4030,6 +4057,13 @@ function registerIpcHandlers() {
         return { ok: true, state: getMobileSyncState() };
     });
 
+    ipcHandle('hub:daily-summary-set', (_ev, { enabled, time } = {}) => {
+        const ok = mobilePrefs.write({ dailySummary: enabled, dailySummaryTime: time });
+        dailySummaryPrefs = null;
+        dailySummary.reschedule();
+        return { ok, state: getMobileSyncState() };
+    });
+
     ipcHandle('hub:mobile-push-test', async () => {
         if (!mobilePushNotifier) return { ok: false, error: 'O acesso pelo celular está desligado.' };
         return mobilePushNotifier.sendTestPush();
@@ -4250,6 +4284,7 @@ app.on('before-quit', (ev) => {
     closeExtraWindows();
     const closing = [...servers.values()].map((entry) => entry.instance.close().catch(() => {}));
     servers.clear();
+    dailySummary.flush();
     mobilePushNotifier?.close();
     mobilePushNotifier = null;
     closing.push(remoteAccess.shutdown({ waitFarewell: true }));

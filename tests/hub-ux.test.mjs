@@ -198,6 +198,7 @@ test('jogo que cai reabre sozinho; na 3ª queda a conta vai para o Modo Eco e av
     crash('killed');
     await waitFor(() => calls.some((call) => call.action === 'detach-webview' && call.account === 1), 'passa para o Eco');
     assert.equal(calls.find((call) => call.action === 'detach-webview').payload.startHeadless, true);
+    assert.equal(calls.find((call) => call.action === 'detach-webview').payload.crashed, true);
     await waitFor(() => /caiu 3 vezes/.test(element('#toastStack').textContent), 'aviso');
     assert.equal(window.document.querySelector('#wv-body-1 webview'), null);
 });

@@ -65,14 +65,14 @@ test('gravar uma preferência não perde as outras, e a chave fica cifrada no di
     setSecretKeyProvider(() => Buffer.alloc(32, 7));
     t.after(() => setSecretKeyProvider(null));
     const { path, prefs, raw } = tempPrefs(t);
-    assert.deepEqual(prefs.read(), { enabled: false, pushTopic: '', remoteEnabled: false, remoteKey: '' });
+    assert.deepEqual(prefs.read(), { enabled: false, pushTopic: '', remoteEnabled: false, remoteKey: '', dailySummary: false, dailySummaryTime: '21:00' });
     writeFileSync(path, JSON.stringify({ enabled: true, pushTopic: 'nexo-pb-x', campoNovo: 5 }));
     const key = createRemoteKey();
     prefs.write({ remoteKey: key });
     prefs.write({ remoteEnabled: true });
     prefs.write({ enabled: false });
     prefs.write({ pushTopic: '', remoteKey: 'invalida' });
-    assert.deepEqual(prefs.read(), { enabled: false, pushTopic: 'nexo-pb-x', remoteEnabled: true, remoteKey: key });
+    assert.deepEqual(prefs.read(), { enabled: false, pushTopic: 'nexo-pb-x', remoteEnabled: true, remoteKey: key, dailySummary: false, dailySummaryTime: '21:00' });
     assert.equal(raw().campoNovo, 5);
     assert.match(raw().remoteKey, /^nexo-enc:/);
     assert.ok(!readFileSync(path, 'utf8').includes(key));
