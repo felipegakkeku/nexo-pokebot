@@ -2486,6 +2486,8 @@ test('Enquanto você estava fora: conta parada vem no topo com motivo e Reconect
     for (const acc of [1, 2, 3]) Object.assign(initial[acc], { status: 'connected', stats: { startedAt: past, kills: 50, xpGained: 1000, captures: 2, lastKillAt: past }, logs: [] });
     const { window, element, click, waitFor, calls, snapshots } = await mountHub(t, initial);
     window.dispatchEvent(new window.Event('blur'));
+    // O resumo só conta o que veio depois da saída: no mesmo milissegundo o aviso ficaria de fora
+    for (const left = Date.now(); Date.now() <= left;) await setTimeout(1);
     const leftAt = Date.now();
     window.__hubTest.showToast({ kind: 'error', title: 'Conta 3', text: 'Falha ao comprar <itens>', account: 3 });
     for (let i = 0; i < 20; i += 1) window.hubUi.recordEvent({ kind: 'reward', event: 'rareDrop', text: `Drop ${i}`, account: 3, ts: leftAt + 1000 + i });

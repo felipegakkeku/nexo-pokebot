@@ -4,7 +4,7 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
-## 1.0.59
+## 1.0.60
 
 - Novo: use o app do celular fora de casa, no 4G ou 5G. No PC, abra Celular e ligue "Usar fora de casa". Vem desligado, e na primeira vez o Nexo pede para baixar o programa oficial da Cloudflare (56 MB).
 - O app Android troca sozinho entre o Wi-Fi e o acesso de fora. Só o painel passa pela Cloudflare: o jogo continua na internet da sua casa, sem VPN nem proxy.
