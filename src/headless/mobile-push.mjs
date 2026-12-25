@@ -83,6 +83,22 @@ export function createAccountDownWatch({ downMs = 3 * 60_000, stableMs = 60_000,
     };
 }
 
+/**
+ * Coleção quase cheia: um aviso por faixa (95, 98 e 100%). Capturar e vender em volta da marca não repete;
+ * só volta a avisar depois de sobrar espaço de verdade.
+ */
+export function createCapacityWatch({ rearmPct = 90 } = {}) {
+    const warned = new Map();
+    return (account, pct) => {
+        const value = Number(pct) || 0;
+        const band = value >= 100 ? 100 : (value >= 98 ? 98 : (value >= 95 ? 95 : 0));
+        if (value < rearmPct) warned.delete(account);
+        if (band <= (warned.get(account) || 0)) return false;
+        warned.set(account, band);
+        return true;
+    };
+}
+
 export function createRemotePushNotifier({
     topic,
     serverUrl = DEFAULT_SERVER_URL,

@@ -15,7 +15,7 @@ import { createDetachedSoundPlayer, detachedSoundVolume } from './detached-sound
 const warnStateRecovered = (file) => console.warn(`[estado] ${file} estava ilegível; restaurado da última cópia boa (.bak).`);
 import { createFarmAlertMonitor } from '../modules/farm-alerts.mjs';
 import { createMobileSyncServer, exportSyncBundle, importSyncBundle } from '../headless/mobile-sync.mjs';
-import { createAccountDownWatch, createRemotePushNotifier, createRemotePushTopic, shouldPushToPhone } from '../headless/mobile-push.mjs';
+import { createAccountDownWatch, createCapacityWatch, createRemotePushNotifier, createRemotePushTopic, shouldPushToPhone } from '../headless/mobile-push.mjs';
 import { controlTopicFor, createRemoteKey } from '../headless/remote-beacon.mjs';
 import { createMobilePrefs, createRemoteAccess } from './remote-access.mjs';
 import { prepareDataRoot } from '../headless/data-dir.mjs';
@@ -2954,6 +2954,7 @@ function pushToPhone(event, acc, title, body, section = '') {
 
 // Queda de conta só para o celular: no PC a tela e a bandeja já mostram.
 const watchAccountDown = createAccountDownWatch();
+const watchCapacity = createCapacityWatch();
 function pushAccountDown(acc, nick, snap, nowMs) {
     const change = watchAccountDown(acc, snap, nowMs);
     if (!change) return;
@@ -3018,6 +3019,7 @@ function alertTick() {
         const cap = snap.gameIntel?.cap || null;
         const maxCapPct = Math.max(Number(cap?.depot?.pct || 0), Number(cap?.colecao?.pct || 0));
         const capBand = cap?.anyDanger ? (maxCapPct >= 100 ? '100' : (maxCapPct >= 98 ? '98' : '95')) : '';
+        const capRose = watchCapacity(acc, maxCapPct);
         const pityGarantido = Boolean(snap.gameIntel?.pityShiny?.garantido);
         const pityNoticeTs = Number(snap.gameIntel?.pityShiny?.notice?.ts || 0);
         const gymLoss = snap.gameIntel?.gyms?.lastLoss;
@@ -3107,6 +3109,7 @@ function alertTick() {
                 ? `Coleção (${colCount}/3000)` : `Depósito (${depCount}/3000)`;
             emitBell('depotCapDanger', acc, `${nick}: ${alvo} em ${Math.round(maxCapPct)}%. Venda, sacrifique ou limpe excedentes.`);
             notifyWindows('depotCapDanger', acc, `Capacidade crítica · Conta ${acc}`, `${nick}: ${alvo} em ${Math.round(maxCapPct)}%. Venda, sacrifique ou limpe excedentes.`);
+            if (capRose) pushToPhone('depotCapDanger', acc, `Capacidade crítica · Conta ${acc}`, `${nick}: ${alvo} em ${Math.round(maxCapPct)}%. Venda, sacrifique ou limpe excedentes.`);
         }
         base.capBand = capBand;
 
@@ -3134,6 +3137,7 @@ function alertTick() {
                     const minLeft = Math.max(1, Math.ceil(remMs / 60_000));
                     emitBell('eventClosing', acc, `${evLabel}: ${nick} ainda não está inscrito (${minLeft} min restantes).`);
                     notifyWindows('eventClosing', acc, `${evLabel} fechando · Conta ${acc}`, `${nick} ainda não está inscrito (${minLeft} min restantes).`);
+                    if (snap.session) pushToPhone('eventClosing', acc, `${evLabel} fechando · Conta ${acc}`, `${nick} ainda não está inscrito (${minLeft} min restantes).`, evType);
                 }
             }
         }
@@ -3149,6 +3153,7 @@ function alertTick() {
             const detail = `${nick}: ${gymLoss.detail}`;
             emitBell('gymLost', acc, detail);
             notifyWindows('gymLost', acc, `Ginásio perdido · Conta ${acc}`, detail);
+            pushToPhone('gymLost', acc, `Ginásio perdido · Conta ${acc}`, detail);
         }
     }
     updateTrayState(snaps);
