@@ -1737,6 +1737,10 @@
         'Instalação automática no Android': 'Automatic Android setup',
         'no Termux e abra': 'in Termux and open',
         'no Chrome.': 'in Chrome.',
+        'Resumo do dia no celular': 'Daily summary on your phone',
+        'Um aviso por dia com tempo farmando, ouro, capturas, shinies e o que ficou pendente em cada conta.': 'One notification a day with farming time, gold, catches, shinies and what is still pending on each account.',
+        'Horário do resumo': 'Summary time',
+        'Para receber, ligue o acesso em Configurar celular.': 'To receive it, turn on access in Mobile setup.',
         'Sincronização entre o PC e o Android para todas as contas.': 'Sync between PC and Android across all accounts.',
 
         // Jornada PokeNex
@@ -2942,6 +2946,7 @@
         [/^(\d+) de 4 contas$/, '$1 of 4 accounts'],
         [/^A sessão vence em ~(\d+) min\. Reabra o jogo no navegador para renovar\.$/, 'The session expires in ~$1 min. Reopen the game in the browser to renew it.'],
         [/^sem abates há (\d+) min$/, 'no kills for $1 min'],
+        [/^Próximo resumo: (hoje|amanhã) às (\d\d:\d\d)\. O Nexo precisa estar aberto\.$/, (_, day, time) => `Next summary: ${day === 'hoje' ? 'today' : 'tomorrow'} at ${time}. Nexo must be open.`],
         [/^Última leitura às (.+)$/, 'Last reading at $1'],
         [/^último abate (há .+|agora)$/, (_, when) => `last kill ${translateRecursive(when)}`],
         [/^(Contas? .+): sessão zerada no período, os números contam desde então\.$/, (_, list) => `${translateRecursive(list)}: session was reset meanwhile, the numbers count from then on.`],

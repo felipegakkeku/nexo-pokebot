@@ -16,6 +16,7 @@ const warnStateRecovered = (file) => console.warn(`[estado] ${file} estava ileg�
 import { createAutoPauseWatch, createFarmAlertMonitor } from '../modules/farm-alerts.mjs';
 import { createMobileSyncServer, exportSyncBundle, importSyncBundle } from '../headless/mobile-sync.mjs';
 import { createAccountDownWatch, createCapacityWatch, createRemotePushNotifier, createRemotePushTopic, shouldPushToPhone } from '../headless/mobile-push.mjs';
+import { createDailySummary } from '../headless/daily-summary.mjs';
 import { controlTopicFor, createRemoteKey } from '../headless/remote-beacon.mjs';
 import { createMobilePrefs, createRemoteAccess } from './remote-access.mjs';
 import { prepareDataRoot } from '../headless/data-dir.mjs';
@@ -667,6 +668,21 @@ function showWhenReady(win) {
 let mobileSyncServer = null;
 let mobilePushNotifier = null;
 const mobilePrefs = createMobilePrefs({ path: MOBILE_PREFS_PATH, onRecovered: warnStateRecovered });
+let dailySummaryPrefs = null; // lida uma vez: o ciclo de avisos consulta a cada 2 s
+const readDailySummaryPrefs = () => {
+    if (!dailySummaryPrefs) {
+        const saved = mobilePrefs.read();
+        dailySummaryPrefs = { enabled: saved.dailySummary, time: saved.dailySummaryTime };
+    }
+    return dailySummaryPrefs;
+};
+const dailySummary = createDailySummary({
+    path: join(DATA_ROOT, '.pokebot-daily-summary.json'),
+    getPrefs: () => ({ ...readDailySummaryPrefs(), ready: Boolean(mobilePushNotifier) }),
+    send: ({ title, message }) => void mobilePushNotifier?.notify({ account: 'todas', event: 'dailySummary', title, message, important: true }),
+    onRecovered: warnStateRecovered,
+});
+const getDailySummaryState = () => ({ ...readDailySummaryPrefs(), today: dailySummary.nextIsToday() });
 const remoteAccess = createRemoteAccess({
     dataRoot: DATA_ROOT,
     getServer: () => mobileSyncServer,
@@ -929,6 +945,7 @@ function getMobileSyncState() {
             ...info,
             push: mobilePushNotifier?.getStatus() || null,
             remote: remoteAccess.getState(),
+            dailySummary: getDailySummaryState(),
             accountsSummary: getMobileAccountsSummary(),
         };
     }
@@ -949,6 +966,7 @@ function getMobileSyncState() {
         remoteQrSvg: '',
         clientsCount: 0,
         remote: remoteAccess.getState(),
+        dailySummary: getDailySummaryState(),
         accountsSummary: getMobileAccountsSummary(),
     };
 }
@@ -3159,6 +3177,7 @@ function alertTick() {
             pushToPhone('gymLost', acc, `Ginásio perdido · Conta ${acc}`, detail);
         }
     }
+    dailySummary.tick(snaps, accountNickOf, nowMs);
     updateTrayState(snaps);
 }
 
@@ -4038,6 +4057,13 @@ function registerIpcHandlers() {
         return { ok: true, state: getMobileSyncState() };
     });
 
+    ipcHandle('hub:daily-summary-set', (_ev, { enabled, time } = {}) => {
+        const ok = mobilePrefs.write({ dailySummary: enabled, dailySummaryTime: time });
+        dailySummaryPrefs = null;
+        dailySummary.reschedule();
+        return { ok, state: getMobileSyncState() };
+    });
+
     ipcHandle('hub:mobile-push-test', async () => {
         if (!mobilePushNotifier) return { ok: false, error: 'O acesso pelo celular está desligado.' };
         return mobilePushNotifier.sendTestPush();
@@ -4258,6 +4284,7 @@ app.on('before-quit', (ev) => {
     closeExtraWindows();
     const closing = [...servers.values()].map((entry) => entry.instance.close().catch(() => {}));
     servers.clear();
+    dailySummary.flush();
     mobilePushNotifier?.close();
     mobilePushNotifier = null;
     closing.push(remoteAccess.shutdown({ waitFarewell: true }));

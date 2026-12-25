@@ -316,7 +316,7 @@ export function createRemotePushNotifier({
         }
     }
 
-    /** `group` separa assuntos do mesmo evento, para um não segurar o outro. */
+    /** `group` separa assuntos do mesmo evento, para um não segurar o outro. `important` usa a reserva do dia sem mudar o toque. */
     async function notify({
         account = 'default',
         event = 'info',
@@ -326,6 +326,7 @@ export function createRemotePushNotifier({
         priority = 3,
         tags = [],
         force = false,
+        important = false,
     } = {}) {
         if (closed) return { ok: false, error: 'closed' };
         if (!cleanTopic) return { ok: false, error: 'Push topic is required' };
@@ -344,7 +345,7 @@ export function createRemotePushNotifier({
             messages: [safeMessage],
             count: 1,
             priority: safePriority,
-            high: shiny || safePriority >= 4,
+            high: shiny || important || safePriority >= 4,
             tags: (Array.isArray(tags) ? tags : String(tags ?? '').split(',')).map((tag) => sanitizeHeaderValue(tag)).filter(Boolean),
             firstAt: at,
         };

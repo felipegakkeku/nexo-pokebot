@@ -5,6 +5,7 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { readJsonRecovering, writeFileAtomic } from '../headless/atomic-write.mjs';
+import { normalizeSummaryTime } from '../headless/daily-summary.mjs';
 import { decryptText, encryptText, isEncrypted } from '../headless/secret-store.mjs';
 import { controlTopicFor, createRemoteBeacon, isRemoteKey } from '../headless/remote-beacon.mjs';
 import { CLOUDFLARED, createRemoteTunnel } from '../headless/remote-tunnel.mjs';
@@ -29,12 +30,15 @@ export function createMobilePrefs({ path, onRecovered } = {}) {
             pushTopic: typeof raw.pushTopic === 'string' ? raw.pushTopic.trim() : '',
             remoteEnabled: raw.remoteEnabled === true,
             remoteKey: isRemoteKey(savedKey) ? savedKey : '',
+            dailySummary: raw.dailySummary === true,
+            dailySummaryTime: normalizeSummaryTime(raw.dailySummaryTime),
         };
     };
     const write = (patch = {}) => {
         const next = { ...readRaw() };
-        for (const field of ['enabled', 'remoteEnabled']) if (typeof patch[field] === 'boolean') next[field] = patch[field];
+        for (const field of ['enabled', 'remoteEnabled', 'dailySummary']) if (typeof patch[field] === 'boolean') next[field] = patch[field];
         if (typeof patch.pushTopic === 'string' && patch.pushTopic.trim()) next.pushTopic = patch.pushTopic.trim();
+        if (typeof patch.dailySummaryTime === 'string') next.dailySummaryTime = normalizeSummaryTime(patch.dailySummaryTime);
         if (isRemoteKey(patch.remoteKey)) next.remoteKey = encryptText(patch.remoteKey, KEY_CONTEXT) ?? patch.remoteKey;
         try {
             mkdirSync(dirname(path), { recursive: true });

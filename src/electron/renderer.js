@@ -8086,6 +8086,7 @@ async function startRemoteAccessFromUi() {
 function renderMobileSyncModal(state = mobileSyncState) {
     mobileSyncState = state || null;
     const running = Boolean(state?.running);
+    renderDailySummary(state || {});
 
     const topBtn = $('btnMobileSync');
     if (topBtn) {
@@ -8154,6 +8155,28 @@ function renderMobileSyncModal(state = mobileSyncState) {
         }).join('');
         setHtml(summaryEl, html);
     }
+}
+
+function renderDailySummary({ running, dailySummary } = {}) {
+    const select = $('dailySummaryTime');
+    if (!select || !dailySummary) return;
+    const { enabled, time, today } = dailySummary;
+    if (!select.options.length) {
+        for (let half = 0; half < 48; half += 1) select.add(new Option(`${String(half >> 1).padStart(2, '0')}:${half % 2 ? '30' : '00'}`));
+    }
+    if (![...select.options].some(({ value }) => value === time)) select.add(new Option(time), 0);
+    select.value = time;
+    $('dailySummaryOn').checked = enabled;
+    setText($('dailySummaryHint'), running
+        ? `Próximo resumo: ${today ? 'hoje' : 'amanhã'} às ${time}. O Nexo precisa estar aberto.`
+        : 'Para receber, ligue o acesso em Configurar celular.');
+}
+
+async function saveDailySummary(patch) {
+    const res = await window.pokeHub.setDailySummary(patch).catch(() => null);
+    if (!res?.ok) showToast({ kind: 'error', title: 'Celular', text: 'Não foi possível guardar esta opção. Tente de novo.' });
+    if (res?.state) renderMobileSyncModal(res.state);
+    else await refreshMobileSyncState();
 }
 
 async function refreshMobileSyncState() {
@@ -10026,6 +10049,8 @@ function wireEvents() {
     $('btnCopyRemoteUrl')?.addEventListener('click', () => {
         void copyMobileText($('mobileRemoteUrlVal')?.textContent, 'Link copiado.');
     });
+    $('dailySummaryOn')?.addEventListener('change', (ev) => void saveDailySummary({ enabled: ev.target.checked }));
+    $('dailySummaryTime')?.addEventListener('change', (ev) => void saveDailySummary({ time: ev.target.value }));
     $('btnMobilePushTest')?.addEventListener('click', async () => {
         const btn = $('btnMobilePushTest');
         btn.disabled = true;
