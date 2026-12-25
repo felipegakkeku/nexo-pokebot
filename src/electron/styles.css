@@ -7193,11 +7193,15 @@ body.is-popout .monitor-display,
 .demand-badge.down { color: var(--err-text); background: var(--roi-bad-bg); border: 1px solid var(--roi-bad-bd); }
 .pl-scroll { max-height: 460px; overflow: auto; margin-top: 8px; border: 1px solid var(--border); border-radius: 8px; }
 .pl-table { width: 100%; border-collapse: collapse; font-size: var(--fs-xs); }
-.pl-table th { position: sticky; top: 0; z-index: 1; padding: 6px 8px; background: var(--card); color: var(--muted); font-weight: 600; text-align: left; white-space: nowrap; }
-.pl-table td { padding: 4px 8px; border-top: 1px solid var(--border); white-space: nowrap; }
+.pl-table th { position: sticky; top: 0; z-index: 1; padding: 6px; background: var(--card); color: var(--muted); font-weight: 600; text-align: left; }
+.pl-table td { padding: 4px 6px; border-top: 1px solid var(--border); white-space: nowrap; }
+.pl-table td:first-child { white-space: normal; }
 .pl-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .pl-table .pl-name { color: var(--text-strong); font-weight: 600; }
-.pl-table input { width: 92px; text-align: right; }
+.pl-table small { display: block; color: var(--muted); font-size: var(--fs-2xs); }
+.pl-table input { width: 84px; text-align: right; }
+#livePrioNote { grid-column: 1 / -1; margin: 0; }
+#livePrioNote.warn { color: var(--warn-text); }
 .pl-kind.shiny { color: var(--shiny-text); }
 .pl-kind.p5 { color: var(--ok-text); }
 .pl-kind.normal { color: var(--muted); }

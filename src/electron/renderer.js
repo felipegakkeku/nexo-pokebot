@@ -3189,7 +3189,11 @@ function onLivePriorityChange(ev) {
 function renderLivePrioNote() {
     const note = $('livePrioNote');
     if (!note) return;
-    note.textContent = $('cLiveSmart')?.checked
+    const off = LIVE_PRIO_IDS.map((id) => $(id)?.selectedOptions?.[0]).filter((o) => o
+        && !document.querySelector(`.cfg-zone [data-tw-reward="${o.value}"]:checked, .cfg-zone [data-kk-reward="${o.value}"]:checked`));
+    note.classList.toggle('warn', off.length > 0);
+    note.textContent = off.length ? `Sem comprar: ${off.map((o) => o.textContent).join(' e ')}. Marque logo abaixo, na Twitch ou na Kick, para entrar na ordem.`
+        : $('cLiveSmart')?.checked
         ? 'Os pontos ficam guardados para o primeiro da fila até ele bater a meta; só depois passam para o próximo.'
         : 'Com a opção acima desligada, a ordem só decide quem é comprado antes quando dois buffs acabam juntos.';
 }
@@ -4364,16 +4368,18 @@ function renderPriceList() {
     const all = data?.[view] || [];
     const list = all.filter((r) => (!kind || r.kind === kind) && (!q || plFold(r.name).includes(q))
         && (show === 'all' || (show === 'priced' ? r.price != null : (r.price != null || plMarket(r)?.currency === 'orb'))));
-    document.querySelectorAll('#pricesCard [data-pl-mine]').forEach((el) => el.classList.toggle('hidden', !mine));
     const unit = (m) => (m.currency === 'orb' ? 'gemas' : 'gold');
     body.innerHTML = list.slice(0, priceList.limit).map((r) => {
         const m = plMarket(r);
         const tag = `${r.name} ${PL_KIND[r.kind]}`;
-        return `<tr><td class="pl-name">${escapeHtml(r.name)}</td><td><span class="pl-kind ${r.kind}">${PL_KIND[r.kind]}</span></td>`
-            + `<td class="num">${r.level ? fmtNum(r.level) : '-'}</td>`
-            + (mine ? `<td class="num">${r.nota != null ? r.nota.toFixed(1).replace('.', ',') : '-'}</td><td>${r.location === 'colecao' ? 'Coleção' : 'Depot'}</td>` : '')
-            + (m ? `<td class="num"><b>${fmtNum(m.mid)}</b> ${unit(m)}</td><td class="num">${fmtNum(m.low)} a ${fmtNum(m.high)}</td><td class="num">${fmtNum(m.n)}</td>`
-                : '<td class="num">sem venda</td><td class="num">-</td><td class="num">0</td>')
+        const about = [
+            r.level ? `<span>Nv ${fmtNum(r.level)}</span>` : '',
+            mine && r.nota != null ? `<span>nota ${r.nota.toFixed(1).replace('.', ',')}</span>` : '',
+            mine ? `<span>${r.location === 'colecao' ? 'Coleção' : 'Depot'}</span>` : '',
+        ].filter(Boolean).join(' · ');
+        return `<tr><td><b class="pl-name">${escapeHtml(r.name)}</b> <span class="pl-kind ${r.kind}">${PL_KIND[r.kind]}</span><small>${about}</small></td>`
+            + (m ? `<td class="num"><b>${fmtNum(m.mid)}</b> <span>${unit(m)}</span><small><span>${fmtNum(m.low)} a ${fmtNum(m.high)}</span> · <span>${fmtNum(m.n)} ${m.n === 1 ? 'venda' : 'vendas'}</span></small></td>`
+                : '<td class="num">sem venda</td>')
             + `<td class="num"><input type="number" min="0" step="1" inputmode="numeric" data-pl-key="${escapeHtml(r.key)}" value="${r.price ?? ''}" aria-label="Meu preço: ${escapeHtml(tag)}" /></td></tr>`;
     }).join('');
     setText($('plCount'), data ? `${fmtNum(list.length)} na lista` : '');

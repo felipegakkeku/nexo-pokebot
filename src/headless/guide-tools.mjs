@@ -838,5 +838,7 @@ export function computePriceList({
             market: m ? { currency: m.currency, n: m.sampleCount, low: Math.round(m.quickSell), mid: Math.round(m.fairMedian), high: Math.round(m.maxProfit) } : null,
         };
     });
+    const asked = (r) => r.price ?? (r.market?.currency === 'orb' ? r.market.mid : 0);
+    mine.sort((a, b) => asked(b) - asked(a) || (b.market?.mid || 0) - (a.market?.mid || 0));
     return { table, mine, mineTotal: candidates.length };
 }

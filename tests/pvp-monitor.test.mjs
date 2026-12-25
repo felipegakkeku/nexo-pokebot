@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createHeadlessController } from '../src/headless/gui-server.mjs';
 import { recordPvpMatch, computePvpMonitor, evaluatePvpMonitor, normalizePvpMonitorLevel } from '../src/headless/pvp-monitor.mjs';
 import { applyPvpMessage, checkPvpMonitor, evaluatePvpKeepAlive, evaluatePvpQueue, keepPvpBasics, normalizePvpKeepAliveHours } from '../src/headless/protocol-engine.mjs';
 
@@ -181,4 +185,46 @@ test('PvP antes das 24h: fila parada pelo monitor ainda joga a partida que segur
     assert.deepEqual(tipos(evaluatePvpKeepAlive(comRank(rank, { halted: { rule: 'janela' } }), { ...CFG, pvpQueue: true }, NOW + 1000)), ['pvp.fila.entrar']);
     assert.deepEqual(Object.keys(keepPvpBasics({ time: [1], decayAt: 5, halted: {}, na: true })), ['time', 'decayAt']);
     assert.equal(normalizePvpKeepAliveHours(99), 6);
+});
+
+test('PvP antes das 24h no motor: lê o prazo do servidor e entra na fila', async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'nexo-pvp-'));
+    writeFileSync(join(dir, 'cfg.json'), JSON.stringify({ liveEnabled: false, pvpKeepAlive: true, pvpKeepAliveHours: 3 }));
+    const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+    const exp = Math.floor(Date.now() / 1000) + 86_400;
+    const token = `${b64({ alg: 'none' })}.${b64({ nick: 'Teste', contaId: 1, provedor: 'google', exp })}.x`;
+    const sent = [];
+    let ws;
+    const rx = (m) => ws.onmessage?.({ data: JSON.stringify(m) });
+    const controller = createHeadlessController({
+        cwd: dir, configPath: join(dir, 'cfg.json'), liveRunner: async () => {}, liveDisposer: () => {},
+        fetch: async () => { throw new Error('sem rede'); },
+        resolveSession: () => ({ nick: 'Teste', token, provedor: 'google', dispositivo: 'd', prefs: {}, payload: { nick: 'Teste', exp }, source: 'mock', cachePath: join(dir, 's.json') }),
+        wsFactory: () => {
+            ws = {
+                readyState: 1,
+                close() { this.readyState = 3; },
+                send(raw) {
+                    const m = JSON.parse(raw);
+                    sent.push(m.t);
+                    if (m.t === 'pvp.info') queueMicrotask(() => rx({ t: 'pvp', time: [1], rank: { pontos: 1900, partidas: 30, decaiEm: Date.now() + 3_600_000 } }));
+                },
+            };
+            queueMicrotask(() => {
+                ws.onopen?.();
+                rx({ t: 'welcome', hunts: [], catalogoBolas: [], estado: { cheio: true, nick: 'Teste', level: 100, gold: 1, activeId: 1, balls: {}, items: {}, pokemons: [{ id: 1, speciesId: 6, nome: 'Charizard', level: 100, slot: 0 }] } });
+            });
+            return ws;
+        },
+    });
+    t.after(() => { controller.stop(); rmSync(dir, { recursive: true, force: true }); });
+    await controller.start?.();
+    for (let i = 0; i < 100 && !sent.includes('pvp.fila.entrar'); i += 1) {
+        await new Promise((r) => { setTimeout(r, 100); });
+        rx({ t: 'estado', estado: { gold: i + 2 } });
+    }
+    assert.ok(sent.indexOf('pvp.info') >= 0 && sent.indexOf('pvp.fila.entrar') > sent.indexOf('pvp.info'), sent.join(','));
+    assert.equal(sent.filter((x) => x === 'pvp.fila.entrar').length, 1);
+    const snap = controller.getSnapshot();
+    assert.match(JSON.stringify(snap.log || snap.logs || snap), /para completar 24h sem jogar/);
 });

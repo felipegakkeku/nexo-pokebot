@@ -42,6 +42,11 @@ async function createAccount(createHeadlessController, i) {
     const token = `${b64({ alg: 'none' })}.${b64({ nick, contaId: i + 1, provedor: 'google', exp })}.x`;
     const dir = join(TMP, `c${i + 1}`);
     mkdirSync(dir, { recursive: true });
+    // Vendas de mentira para a tela de preços ter números
+    const sales = Array.from({ length: 600 }, (_, k) => ({
+        k: `p${k}`, t: 'p', em: Date.now() - k * 3_000_000, sp: 1 + (k * 7) % 61, lv: 50 + (k % 40), sh: k % 3 === 0 ? 1 : 0, pot: k % 5 + 1, nota: 5, pr: 90 + (k * 37) % 1400, m: k % 4 ? 'orb' : 'gold',
+    })).reverse();
+    writeFileSync(join(dir, '.pokebot-market-base.json'), JSON.stringify({ v: 1, lastSyncAt: Date.now(), sales }));
     let ws;
     const [pokeId, nome] = LEAD[i];
     const pokemons = Array.from({ length: 60 }, (_, k) => ({
@@ -121,6 +126,7 @@ app.whenReady().then(async () => {
     const sound = { enabled: true, events: {} };
     ipcMain.handle('ui-shot', (_ev, name, args) => {
         if (name === 'getAllSnapshots') return snaps();
+        if (name === 'getPriceList' || name === 'setPokemonPrice') return controllers[Number(args[0]) - 1][name](name === 'getPriceList' ? undefined : { key: args[1], price: args[2] });
         if (name === 'attachWebview') { embedded.add(Number(args[0])); return { ok: true }; }
         if (name === 'detachWebview') { embedded.delete(Number(args[0])); return { ok: true, headlessStarted: true, snapshots: snaps() }; }
         if (name === 'action') return { ok: true, snapshots: snaps() };
