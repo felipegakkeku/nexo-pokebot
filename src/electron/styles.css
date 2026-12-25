@@ -6425,6 +6425,46 @@ button.btn.claim-btn.claim-ready {
   color: var(--muted);
   line-height: 1.4;
 }
+.mobile-remote {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--tile);
+  border: 1px solid var(--border);
+}
+.mobile-remote.hidden { display: none; }
+.mobile-remote-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.mobile-remote-head h4 {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-strong);
+}
+.mobile-status-pill.wait {
+  background: color-mix(in srgb, var(--amber) 16%, var(--bg-deep));
+  color: var(--text-strong);
+  border-color: color-mix(in srgb, var(--amber) 50%, transparent);
+}
+.mobile-status-pill.bad {
+  background: color-mix(in srgb, var(--red) 16%, var(--bg-deep));
+  color: var(--text-strong);
+  border-color: color-mix(in srgb, var(--red) 55%, transparent);
+}
+.mobile-remote .mobile-pair-grid {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.mobile-remote-foot {
+  display: flex;
+  justify-content: flex-end;
+}
 .mobile-acc-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

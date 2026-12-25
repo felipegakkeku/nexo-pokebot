@@ -1,9 +1,5 @@
 package com.nexopokebot.mobile
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -11,7 +7,6 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
-import androidx.core.app.NotificationCompat
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -48,8 +43,12 @@ class NexoFarmService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        ensureChannel()
-        val notification = buildNotification("Farm autonomo ativo em segundo plano")
+        Notifications.ensureChannels(this)
+        val notification = Notifications.service(
+            this,
+            Notifications.CHANNEL_FARM_SERVICE,
+            getString(R.string.farm_status_running)
+        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
                 FARM_NOTIFICATION_ID,
@@ -77,18 +76,6 @@ class NexoFarmService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
-
-    private fun ensureChannel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val manager = getSystemService(NotificationManager::class.java) ?: return
-        manager.createNotificationChannel(
-            NotificationChannel(
-                MainActivity.CHANNEL_FARM_SERVICE,
-                getString(R.string.farm_service_channel_name),
-                NotificationManager.IMPORTANCE_LOW
-            )
-        )
-    }
 
     @Synchronized
     private fun acquireWakeLock() {
@@ -154,7 +141,7 @@ class NexoFarmService : Service() {
             val code = NodeBridge.startNodeWithArguments(args, null, envVars)
             Log.i(TAG, "node exited with code $code")
             if (code != 0) {
-                writeLastError(dataDir, code, "Motor local encerrou com codigo $code")
+                writeLastError(dataDir, code, "Motor local encerrou com código $code")
             }
         } catch (t: Throwable) {
             Log.e(TAG, "node failed to start", t)
@@ -205,21 +192,5 @@ class NexoFarmService : Service() {
         for (name in children) {
             copyAssetDir("$assetPath/$name", File(dest, name))
         }
-    }
-
-    private fun buildNotification(text: String): Notification {
-        val openAppIntent = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        return NotificationCompat.Builder(this, MainActivity.CHANNEL_FARM_SERVICE)
-            .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle(getString(R.string.app_name))
-            .setContentText(text)
-            .setOngoing(true)
-            .setContentIntent(openAppIntent)
-            .build()
     }
 }

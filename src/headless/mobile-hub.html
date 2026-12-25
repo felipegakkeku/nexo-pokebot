@@ -496,6 +496,12 @@
       max-width: 155px;
     }
 
+    .role-badge.remote {
+      color: #d8b4fe;
+      border-color: rgba(168, 85, 247, 0.35);
+      background: var(--violet-soft);
+    }
+
     .role-badge.mobile {
       color: var(--green);
       border-color: rgba(16, 185, 129, 0.35);
@@ -609,6 +615,10 @@
       font-size: 12px;
     }
     .conn-lost b { font-size: 13px; }
+    .conn-lost .btn { margin-top: 6px; }
+    .battery-row { display: flex; flex-direction: column; gap: 8px; }
+    /* Teclado aberto: as barras de baixo cobririam o campo que está sendo preenchido */
+    body.kb-open :is(.bottom-nav, .mode-banner) { display: none; }
 
     /* Resumo de todas as contas: a primeira coisa a ler na tela */
     .health { display: flex; flex-direction: column; gap: 4px; padding: 2px; font-variant-numeric: tabular-nums; }
@@ -668,6 +678,7 @@
     .btn.ghost { background: transparent; }
     .btn.pause { border-color: #d97706; color: #fcd34d; }
     html[data-theme="claro"] .btn.pause { color: #92400e; }
+    html[data-theme="claro"] .role-badge.remote { color: #5b21b6; }
     html[data-theme="claro"] :is(.role-badge, .nav-btn.active) { color: #075985; }
 
     .input, .select, .textarea {
@@ -1379,12 +1390,13 @@
         <img src="/icon.png" alt="Nexo PokeBot" onerror="this.style.display='none'" />
         <div>
           <h1>Nexo PokeBot</h1>
-          <p id="authSubtitle">No PC, clique em Celular no alto do Nexo PokeBot e digite aqui os 6 números.</p>
+          <p id="authSubtitle" data-lan="No PC, clique em Celular no alto do Nexo PokeBot e digite aqui os 6 números.">No PC, clique em Celular no alto do Nexo PokeBot e digite aqui os 6 números.</p>
         </div>
       </div>
       <input id="pinInput" class="pin-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="000000" aria-label="Código de 6 números" required />
       <div id="authError" class="auth-err hidden" role="alert"></div>
       <button id="btnConnectPin" class="btn primary" type="submit">Conectar</button>
+      <button id="btnAuthRetry" class="btn hidden" type="button">Tentar de novo</button>
     </form>
   </section>
 
@@ -1416,6 +1428,7 @@
       <div id="connLost" class="conn-lost hidden" role="alert">
         <b id="connLostTitle"></b>
         <span id="connLostSub"></span>
+        <button id="btnReconnect" type="button" class="btn sm hidden">Procurar o PC de novo</button>
       </div>
     </header>
 
@@ -1903,6 +1916,18 @@
             </div>
           </div>
 
+          <div id="linkCard" class="card hidden">
+            <div class="card-head">
+              <h2 class="card-title">Conexão com o PC</h2>
+              <span id="linkBadge" class="badge"></span>
+            </div>
+            <p id="linkDesc" class="muted" style="margin:0;"></p>
+            <div id="batteryRow" class="hidden battery-row">
+              <p class="muted" style="margin:0;">O Android pode atrasar os avisos com a tela apagada.</p>
+              <button id="btnBatteryExempt" type="button" class="btn">Receber avisos na hora</button>
+            </div>
+          </div>
+
           <div class="card">
             <h2 class="card-title">O que dá para fazer no celular</h2>
             <p class="muted" style="margin:0;"><b>Funciona sem o PC:</b></p>
@@ -1921,6 +1946,12 @@
         </div>
 
         <div class="subtab-pane hidden" data-subpane="sincronizar">
+          <div id="remoteBlockedCard" class="card hidden">
+            <h2 class="card-title">Só no Wi-Fi de casa</h2>
+            <p class="muted" style="margin:0;">Trazer, devolver e copiar contas mexe com o login delas. Por segurança, isso só funciona no mesmo Wi-Fi do PC.</p>
+            <p class="muted" style="margin:0;">Fora de casa você continua vendo as contas, trocando de hunt, iniciando, pausando e mudando as configurações.</p>
+          </div>
+
           <div id="mobilePeerCard" class="card hidden">
           <div class="card-head">
             <h2 class="card-title">Conectar ao PC pelo Wi-Fi</h2>
@@ -1960,9 +1991,9 @@
           <button id="btnPcQuickExport" type="button" class="btn primary">Copiar as 4 contas</button>
         </div>
 
-        <div class="card">
+        <div class="card" data-lan-only>
           <h2 class="card-title">Copiar e colar contas</h2>
-          <label class="switch-row" style="min-height:40px;">
+          <label class="switch-row">
             <span class="switch-lbl">
               <b>Pausar as contas aqui ao copiar</b>
               <small>Evita a mesma conta farmando em dois aparelhos</small>
@@ -1990,7 +2021,7 @@
           </div>
         </div>
 
-        <div class="card">
+        <div class="card" data-lan-only>
           <h2 id="manualAccTitle" class="card-title">Entrar na Conta 1</h2>
           <textarea id="rawSessionInput" class="textarea" placeholder="Cole a sessão do PokeIdle" aria-label="Sessão do PokeIdle"></textarea>
           <button id="btnImportRawSession" type="button" class="btn">Conectar PokeIdle</button>
@@ -2068,6 +2099,14 @@
       const COMPACT_KEY = 'nexo.mobile.compact';
       const SUBTABS_KEY = 'nexo.mobile.subtabs';
 
+      const POLL_LAN_MS = 2200;
+      // Fora de casa os dados passam pelo plano do celular
+      const POLL_REMOTE_MS = 9000;
+      const POLL_MAX_MS = 60_000;
+      const UI_KEYS = [THEME_KEY, COMPACT_KEY, SUBTABS_KEY, ACTIVE_TAB_KEY, ACTIVE_ACC_KEY, DISMISSED_ALERTS_KEY];
+      const bridge = globalThis.NexoAndroid || null;
+      restoreUiState();
+
       const THEMES = [
         { id: 'nexo', name: 'Nexo Escuro', tag: 'Padrão', accent: '#38bdf8', bg: '#040b10', card: '#0c1e27', border: '#1b4651' },
         { id: 'esmeralda', name: 'Esmeralda', tag: 'Floresta', accent: '#10b981', bg: '#040b08', card: '#0e1c16', border: '#1e3a2d' },
@@ -2135,6 +2174,10 @@
         lastSyncAt: 0,
         pollTimer: null,
         pollInFlight: false,
+        pollFails: 0,
+        fastPolls: 0,
+        busy: 0,
+        remoteAccess: undefined,
         syncError: false,
       };
 
@@ -2155,6 +2198,103 @@
         } catch {
           // ignore storage quota errors
         }
+        if (UI_KEYS.includes(key)) mirrorUiState();
+      }
+
+      // O navegador guarda tema, aba e conta por endereço. No app, o endereço muda entre o Wi-Fi e fora de casa.
+      function mirrorUiState() {
+        if (!bridge?.setUiState) return;
+        try {
+          const all = Object.fromEntries(UI_KEYS.map((k) => [k, localStorage.getItem(k)]).filter(([, v]) => v !== null));
+          bridge.setUiState(JSON.stringify(all));
+        } catch {
+          // Só conforto: a tela abre no padrão
+        }
+      }
+
+      function restoreUiState() {
+        if (!bridge?.getUiState) return;
+        try {
+          const saved = JSON.parse(bridge.getUiState() || '{}');
+          for (const key of UI_KEYS) {
+            if (typeof saved[key] === 'string') localStorage.setItem(key, saved[key]);
+          }
+        } catch {
+          // Só conforto: a tela abre no padrão
+        }
+      }
+
+      /** De onde o painel está aberto: 'lan', 'remote' ou 'local' (farm neste celular). */
+      function linkMode() {
+        if (state.role === 'mobile') return 'local';
+        if (state.info?.via) return state.info.via === 'remote' ? 'remote' : 'lan';
+        return location.hostname.endsWith('.trycloudflare.com') ? 'remote' : 'lan';
+      }
+
+      function unreachableText() {
+        if (state.role === 'mobile') return 'O farm do celular não respondeu. Tente de novo.';
+        if (navigator.onLine === false) return 'Este celular está sem internet.';
+        return linkMode() === 'remote'
+          ? 'O PC não respondeu pela internet. Ele pode estar desligado, em suspensão ou sem internet.'
+          : 'O PC não respondeu. Confira se o Nexo PokeBot está aberto e se os dois estão no mesmo Wi-Fi.';
+      }
+
+      function saveToken(token) {
+        state.token = token;
+        // Fora de casa o app já guarda o acesso cifrado, e o endereço muda: não há por que deixar cópia aqui
+        if (linkMode() === 'remote' && bridge?.getHubToken) return;
+        safeLsSet(TOKEN_KEY, token);
+      }
+
+      function dropToken() {
+        state.token = '';
+        safeLsDel(TOKEN_KEY);
+      }
+
+      function readBridgeToken() {
+        try {
+          return String(bridge?.getHubToken?.() || '');
+        } catch {
+          return '';
+        }
+      }
+
+      /** Entrega ao app o que ele precisa para achar o PC fora de casa. Só no Wi-Fi: o PC não responde isto de fora. */
+      async function shareRemoteAccess(fromPairing) {
+        if (linkMode() !== 'lan' || !state.token) return;
+        let access = fromPairing;
+        if (!access) {
+          try {
+            access = (await api('/api/remote-access')).remoteAccess || null;
+          } catch {
+            access = null; // PC com versão antiga
+          }
+        }
+        state.remoteAccess = access;
+        renderLinkCard();
+        if (!access?.key || !bridge?.saveRemoteAccess) return;
+        try {
+          bridge.saveRemoteAccess(JSON.stringify({
+            token: state.token,
+            key: access.key,
+            controlTopic: access.controlTopic || '',
+            url: access.url || '',
+          }));
+        } catch {
+          // App antigo ou recusou: o Wi-Fi continua funcionando
+        }
+      }
+
+      // O app pergunta antes de trocar de endereço, para não apagar o que está sendo digitado ou enviado
+      window.nexoIsBusy = () => state.busy > 0
+        || Boolean(document.querySelector('dialog[open]'))
+        || isTyping();
+
+      function isTyping() {
+        const el = document.activeElement;
+        if (!el) return false;
+        return el.tagName === 'TEXTAREA' || el.tagName === 'SELECT'
+          || (el.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'file'].includes(el.type));
       }
 
       function safeLsDel(key) {
@@ -2297,17 +2437,28 @@
           headers['Content-Type'] = 'application/json';
           body = JSON.stringify(body);
         }
-        const res = await fetch(path, {
-          method: opts.method || 'GET',
-          headers,
-          body,
-          signal: opts.signal,
-        }).catch(() => {
-          throw new Error(state.role === 'mobile'
-            ? 'O farm do celular não respondeu. Tente de novo.'
-            : 'O PC não respondeu. Confira se o Nexo PokeBot está aberto e se os dois estão no mesmo Wi-Fi.');
-        });
-        const json = await res.json().catch(() => ({}));
+        const writes = Boolean(opts.method) && opts.method !== 'GET';
+        if (writes) state.busy += 1;
+        let res;
+        let json;
+        try {
+          res = await fetch(path, {
+            method: opts.method || 'GET',
+            headers,
+            body,
+            signal: opts.signal,
+          });
+          json = await res.json().catch(() => ({}));
+        } catch {
+          throw new Error(unreachableText());
+        } finally {
+          if (writes) state.busy -= 1;
+        }
+        // Com o PC fora do ar, quem responde é a Cloudflare, com uma página de erro no lugar dos dados
+        if (res.status >= 500 && !json.error && linkMode() === 'remote') throw new Error(unreachableText());
+        if (json.remoteBlocked) {
+          throw Object.assign(new Error(json.error || 'Por segurança, isto só funciona no Wi-Fi de casa.'), { remoteBlocked: true });
+        }
         if (res.status === 401 && !opts.skipAuth) {
           throw Object.assign(new Error(json.error || 'Sessão expirada'), { status: 401 });
         }
@@ -2333,6 +2484,17 @@
         } else {
           err.classList.add('hidden');
         }
+        // De fora, o PC não aceita o código de 6 números: pedir por ele só faria a pessoa errar
+        const remote = linkMode() === 'remote';
+        $('pinInput').classList.toggle('hidden', remote);
+        $('btnConnectPin').classList.toggle('hidden', remote);
+        $('btnAuthRetry').classList.toggle('hidden', !remote);
+        const sub = $('authSubtitle');
+        sub.textContent = !remote
+          ? sub.dataset.lan
+          : (bridge
+            ? 'Este celular precisa se conectar de novo. No Wi-Fi de casa, abra Celular no PC e leia o QR Code.'
+            : 'Para abrir o painel fora de casa, leia o QR Code que aparece em Celular, no PC. O código de 6 números só vale no Wi-Fi de casa.');
       }
 
       function showAppShell() {
@@ -2344,7 +2506,6 @@
       async function bootstrap() {
         applyTheme(safeLsGet(THEME_KEY, 'nexo'), false);
         applyCompactDensity(safeLsGet(COMPACT_KEY, '0') === '1', false);
-        registerServiceWorker();
         buildStaticSwitches();
         renderThemeGrid();
         bindEvents();
@@ -2361,9 +2522,11 @@
         } catch {
           state.info = null;
         }
+        registerServiceWorker();
 
         const params = new URLSearchParams(location.search);
         const pairCode = params.get('pair');
+        let pairedAccess = null;
         if (pairCode) {
           try {
             const paired = await api('/api/pair', {
@@ -2371,12 +2534,10 @@
               skipAuth: true,
               body: { pairCode },
             });
-            if (paired.token) {
-              state.token = paired.token;
-              safeLsSet(TOKEN_KEY, paired.token);
-            }
-            if (paired.pushTopic) globalThis.NexoAndroid?.setPushTopic?.(paired.pushTopic);
             if (paired.role) state.role = paired.role;
+            if (paired.token) saveToken(paired.token);
+            if (paired.pushTopic) bridge?.setPushTopic?.(paired.pushTopic);
+            pairedAccess = paired.remoteAccess || null;
             if (paired.deviceName) state.deviceName = paired.deviceName;
             history.replaceState({}, '', location.pathname + location.hash);
           } catch (e) {
@@ -2386,29 +2547,30 @@
           }
         }
 
-        if (state.token) {
+        // O token do app cobre a troca de endereço e a limpeza dos dados do navegador
+        for (const token of new Set([state.token, readBridgeToken()])) {
+          if (!token) continue;
+          state.token = token;
           try {
             await fetchSnapshotsOnce();
-            enterApp();
-            return;
           } catch (e) {
             if (e.status === 401) {
-              state.token = '';
-              safeLsDel(TOKEN_KEY);
-            } else {
-              state.syncError = true;
-              enterApp();
-              return;
+              dropToken();
+              continue;
             }
+            state.syncError = true;
+            state.pollFails = 1;
           }
+          enterApp();
+          void shareRemoteAccess(pairedAccess);
+          return;
         }
 
         if (isLoopbackHost()) {
           try {
             const local = await api('/api/local-token', { skipAuth: true });
             if (local.token) {
-              state.token = local.token;
-              safeLsSet(TOKEN_KEY, local.token);
+              saveToken(local.token);
               if (local.role) state.role = local.role;
               if (local.deviceName) state.deviceName = local.deviceName;
               await fetchSnapshotsOnce();
@@ -2434,7 +2596,8 @@
       }
 
       function registerServiceWorker() {
-        if (!('serviceWorker' in navigator)) return;
+        // O endereço de fora de casa é temporário: guardar a página nele só deixaria lixo no navegador
+        if (!('serviceWorker' in navigator) || linkMode() === 'remote') return;
         if (window.isSecureContext || isLoopbackHost()) {
           navigator.serviceWorker.register('/sw.js').catch(() => {});
         }
@@ -2455,69 +2618,112 @@
         }
       }
 
+      /** Espera até a próxima atualização: curta no Wi-Fi e logo após uma ação, crescente enquanto o PC não responde. */
+      function nextPollMs() {
+        const base = linkMode() === 'remote' ? POLL_REMOTE_MS : POLL_LAN_MS;
+        if (state.pollFails > 0) return Math.min(POLL_MAX_MS, base * 2 ** Math.min(state.pollFails - 1, 5));
+        if (state.fastPolls > 0) {
+          state.fastPolls -= 1;
+          return Math.min(base, 3000);
+        }
+        return base;
+      }
+
+      /** Token recusado: tenta renovar sozinho antes de pedir para conectar de novo. */
+      async function recoverToken() {
+        const rejected = state.token;
+        dropToken();
+        const candidates = [readBridgeToken()];
+        if (isLoopbackHost()) {
+          candidates.push(await api('/api/local-token', { skipAuth: true }).then((r) => r.token, () => ''));
+        }
+        for (const token of candidates) {
+          if (!token || token === rejected) continue;
+          state.token = token;
+          try {
+            await fetchSnapshotsOnce();
+            saveToken(token);
+            return true;
+          } catch (e) {
+            dropToken();
+            if (e.status !== 401) {
+              state.token = token;
+              state.syncError = true;
+              return true;
+            }
+          }
+        }
+        return false;
+      }
+
       function startPolling() {
         stopPolling();
         const loop = async () => {
           // Aba em segundo plano no celular: não busca nem redesenha, só reagenda. Volta na hora pelo visibilitychange.
           if (document.visibilityState === 'hidden') {
-            state.pollTimer = setTimeout(loop, 2200);
+            state.pollTimer = setTimeout(loop, POLL_LAN_MS);
             return;
           }
           if (!state.pollInFlight) {
             try {
               const changed = await fetchSnapshotsOnce();
+              state.pollFails = 0;
               if (changed) renderAll();
+              else renderSyncIndicator();
             } catch (e) {
               if (e.status === 401) {
-                if (isLoopbackHost()) {
-                  try {
-                    const local = await api('/api/local-token', { skipAuth: true });
-                    if (local.token) {
-                      state.token = local.token;
-                      safeLsSet(TOKEN_KEY, local.token);
-                      const changed = await fetchSnapshotsOnce();
-                      if (changed) renderAll();
-                    } else {
-                      state.token = '';
-                      safeLsDel(TOKEN_KEY);
-                      showAuthScreen('A conexão venceu. Digite o código de 6 números do PC.');
-                      return;
-                    }
-                  } catch {
-                    state.token = '';
-                    safeLsDel(TOKEN_KEY);
-                    showAuthScreen('A conexão venceu. Digite o código de 6 números do PC.');
-                    return;
-                  }
-                } else {
-                  state.token = '';
-                  safeLsDel(TOKEN_KEY);
-                  showAuthScreen('A conexão venceu. Digite o código de 6 números do PC.');
+                if (!await recoverToken()) {
+                  showAuthScreen(linkMode() === 'remote' ? '' : 'A conexão venceu. Digite o código de 6 números do PC.');
                   return;
                 }
+                renderAll();
               } else {
+                state.pollFails += 1;
                 state.syncError = true;
                 renderSyncIndicator();
               }
             }
           }
-          state.pollTimer = setTimeout(loop, 2200);
+          state.pollTimer = setTimeout(loop, nextPollMs());
         };
         state.pollLoop = loop;
-        state.pollTimer = setTimeout(loop, 2200);
+        state.pollTimer = setTimeout(loop, nextPollMs());
       }
 
-      document.addEventListener('visibilitychange', () => {
+      function pollNow() {
         if (document.hidden || !state.pollTimer || !state.pollLoop) return;
         clearTimeout(state.pollTimer);
         state.pollTimer = setTimeout(state.pollLoop, 0);
+      }
+
+      document.addEventListener('visibilitychange', pollNow);
+      window.addEventListener('online', pollNow);
+
+      // Com o teclado aberto sobra pouca tela: esconde as barras e traz o campo para a parte visível
+      const viewport = window.visualViewport;
+      let fullHeight = 0;
+      let fullWidth = 0;
+      viewport?.addEventListener('resize', () => {
+        if (viewport.width !== fullWidth) {
+          fullWidth = viewport.width;
+          fullHeight = 0;
+        }
+        fullHeight = Math.max(fullHeight, viewport.height);
+        const open = isTyping() && viewport.height < fullHeight * 0.78;
+        if (open === document.body.classList.contains('kb-open')) return;
+        document.body.classList.toggle('kb-open', open);
+        if (open) document.activeElement?.scrollIntoView?.({ block: 'center' });
       });
+      if (viewport) {
+        fullWidth = viewport.width;
+        fullHeight = viewport.height;
+      }
 
       async function fetchSnapshotsOnce() {
         state.pollInFlight = true;
         // PC desligado ou em suspensão não recusa a conexão: sem prazo, a tela seguiria dizendo "Ao vivo".
         const deadline = new AbortController();
-        const timer = setTimeout(() => deadline.abort(), 12_000);
+        const timer = setTimeout(() => deadline.abort(), linkMode() === 'remote' ? 20_000 : 12_000);
         try {
           const data = await api('/api/snapshots?lite=1', { signal: deadline.signal });
           let payloadSig = '';
@@ -2589,12 +2795,22 @@
             body: { account: Number(account), action, payload },
           });
           if (okToast) showToast(okToast, 'ok');
-          await fetchSnapshotsOnce().catch(() => {});
-          renderAll();
+          await refreshAfterAction();
           return res;
         } catch (e) {
-          showToast(e.message || 'Não foi possível concluir. Tente de novo.', 'error');
+          showToast(e.message || 'Não foi possível concluir. Tente de novo.', e.remoteBlocked ? 'warn' : 'error');
           return null;
+        }
+      }
+
+      /** O jogo leva alguns segundos para refletir o pedido: atualiza já e mais duas vezes em seguida. */
+      async function refreshAfterAction() {
+        state.fastPolls = 2;
+        await fetchSnapshotsOnce().then(() => { state.pollFails = 0; }, () => {});
+        renderAll();
+        if (state.pollTimer && state.pollLoop) {
+          clearTimeout(state.pollTimer);
+          state.pollTimer = setTimeout(state.pollLoop, nextPollMs());
         }
       }
 
@@ -2742,13 +2958,13 @@
               body: { pin },
             });
             if (!res.token) throw new Error('O PC não respondeu ao código. Tente de novo.');
-            state.token = res.token;
-            safeLsSet(TOKEN_KEY, res.token);
-            if (res.pushTopic) globalThis.NexoAndroid?.setPushTopic?.(res.pushTopic);
             if (res.role) state.role = res.role;
+            saveToken(res.token);
+            if (res.pushTopic) bridge?.setPushTopic?.(res.pushTopic);
             if (res.deviceName) state.deviceName = res.deviceName;
             await fetchSnapshotsOnce();
             enterApp();
+            void shareRemoteAccess(res.remoteAccess);
           } catch (e) {
             showAuthScreen(e.message || 'Código inválido.');
           } finally {
@@ -2756,11 +2972,26 @@
           }
         });
 
+        $('btnAuthRetry').addEventListener('click', () => location.reload());
+        $('btnReconnect').addEventListener('click', () => {
+          const btn = $('btnReconnect');
+          btn.disabled = true;
+          btn.textContent = 'Procurando...';
+          setTimeout(() => {
+            btn.disabled = false;
+            btn.textContent = 'Procurar o PC de novo';
+          }, 15_000);
+          bridge?.retryHub?.();
+        });
+        $('btnBatteryExempt').addEventListener('click', () => bridge?.requestBatteryExemption?.());
+        window.addEventListener('focus', renderLinkCard);
+
         $('btnManualRefresh').addEventListener('click', async () => {
           const btn = $('btnManualRefresh');
           if (btn) { btn.setAttribute('aria-busy', 'true'); btn.style.opacity = '0.6'; }
           try {
             await fetchSnapshotsOnce();
+            state.pollFails = 0;
             renderAll();
             showToast('Dados atualizados.', 'ok');
           } catch (e) {
@@ -2808,9 +3039,9 @@
         });
         $('btnModeAssumeMobile')?.addEventListener('click', async () => {
           const btn = $('btnModeAssumeMobile');
-          const bridge = globalThis.NexoAndroid;
           if (bridge && typeof bridge.hasLocalRuntime === 'function' && bridge.hasLocalRuntime()) {
             if (btn) btn.disabled = true;
+            state.busy += 1;
             let pausedAccounts = [];
             const rollbackPausedPcAccounts = async (pausedList) => {
               if (!Array.isArray(pausedList) || !pausedList.length) return;
@@ -2877,6 +3108,7 @@
               }
               showToast(e?.message || 'Não foi possível passar o farm para o celular.', 'error');
             } finally {
+              state.busy -= 1;
               if (btn) btn.disabled = false;
             }
             return;
@@ -2899,8 +3131,7 @@
           try {
             const res = await api('/api/actions/bulk', { method: 'POST', body: { action: 'start-all' }, allowFailed: true });
             showToast(res?.ok ? `Contas iniciadas: ${(res.started || []).length}` : (res?.error || 'Não foi possível iniciar as contas'), res?.ok ? 'ok' : 'warn');
-            await fetchSnapshotsOnce();
-            renderAll();
+            await refreshAfterAction();
           } catch (e) {
             showToast(e?.message || 'Não foi possível iniciar as contas.', 'error');
           } finally {
@@ -2919,8 +3150,7 @@
           try {
             const res = await api('/api/actions/bulk', { method: 'POST', body: { action: 'pause-all' }, allowFailed: true });
             showToast(res?.ok ? `Contas pausadas: ${(res.paused || []).length}` : (res?.error || 'Não foi possível pausar as contas'), res?.ok ? 'ok' : 'warn');
-            await fetchSnapshotsOnce();
-            renderAll();
+            await refreshAfterAction();
           } catch (e) {
             showToast(e?.message || 'Não foi possível pausar as contas.', 'error');
           } finally {
@@ -2964,7 +3194,6 @@
           selectSubtab('sync', 'sincronizar');
           if (state.role === 'mobile' && state.peer?.configured) {
             const ok = await runPeerTransfer('push-to-pc', true);
-            const bridge = globalThis.NexoAndroid;
             if (ok && bridge && typeof bridge.stopLocalFarm === 'function' && typeof bridge.retryHub === 'function') {
               bridge.stopLocalFarm();
               bridge.retryHub();
@@ -3460,8 +3689,9 @@
           return;
         }
         const ageSec = state.lastSyncAt > 0 ? Math.floor((Date.now() - state.lastSyncAt) / 1000) : 99;
-        dot.className = ageSec > 8 ? 'pulse-dot stale' : 'pulse-dot';
-        lbl.textContent = ageSec <= 3 ? 'Ao vivo' : `${ageSec}s`;
+        const everySec = (linkMode() === 'remote' ? POLL_REMOTE_MS : POLL_LAN_MS) / 1000;
+        dot.className = ageSec > everySec * 3 ? 'pulse-dot stale' : 'pulse-dot';
+        lbl.textContent = ageSec <= everySec + 1 ? 'Ao vivo' : `${ageSec}s`;
       }
 
       function renderConnLost() {
@@ -3474,15 +3704,17 @@
         if (!lost) return;
         $('connLostTitle').textContent = state.role === 'mobile' ? 'O farm do celular não responde' : 'Sem conexão com o PC';
         $('connLostSub').textContent = hadData
-          ? `Os dados são das ${formatLogTime(state.lastSyncAt)}. Tentando de novo...`
-          : 'Confira se o Nexo PokeBot está aberto e no mesmo Wi-Fi. Tentando de novo...';
+          ? `Os dados são das ${formatLogTime(state.lastSyncAt)}. ${unreachableText()}`
+          : unreachableText();
+        $('btnReconnect').classList.toggle('hidden', state.role === 'mobile' || !bridge?.retryHub);
       }
 
       function renderModeState() {
         const isMobile = state.role === 'mobile';
         const isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
-        const hasPush = Boolean(globalThis.NexoAndroid?.getPushTopic?.());
-        const hasRuntime = Boolean(globalThis.NexoAndroid?.hasLocalRuntime?.());
+        const isRemote = linkMode() === 'remote';
+        const hasPush = Boolean(bridge?.getPushTopic?.());
+        const hasRuntime = Boolean(bridge?.hasLocalRuntime?.());
         const banner = $('modeBanner');
         if (banner) {
           const anyFarming = ['1', '2', '3', '4'].some((accId) => accountView(accId).farming);
@@ -3494,9 +3726,11 @@
             ? 'O PC pode ficar desligado.'
             : (isIos
               ? 'No iPhone e no iPad você controla o PC e recebe avisos pelo ntfy.'
-              : 'Você controla o PC por aqui ou passa o farm para o celular.');
+              : (isRemote
+                ? 'Você controla o PC pela internet.'
+                : 'Você controla o PC por aqui ou passa o farm para o celular.'));
           const actionBtn = $('btnModeBannerAction');
-          if (actionBtn) actionBtn.textContent = isMobile ? 'Ver opções' : (isIos ? 'Ver opções' : 'Passar para o celular');
+          if (actionBtn) actionBtn.textContent = isMobile || isIos || isRemote ? 'Ver opções' : 'Passar para o celular';
         }
         const pushBadge = $('modePushBadge');
         if (pushBadge) {
@@ -3518,22 +3752,52 @@
             ? 'Para devolver o farm ao PC, use o mesmo Wi-Fi.'
             : (isIos
               ? 'O iPhone fecha apps que não estão na tela. Por isso o farm fica no PC, e os avisos chegam pelo app ntfy.'
-              : (hasRuntime
+              : (isRemote ? 'Passar o farm para o celular só funciona no Wi-Fi de casa.' : hasRuntime
                 ? 'Este celular pode farmar sozinho.'
                 : 'Para farmar sem o PC, instale o app do Android e conecte na aba Sincronizar.'));
         }
-        $('btnModeAssumeMobile')?.classList.toggle('hidden', isMobile || isIos);
+        $('btnModeAssumeMobile')?.classList.toggle('hidden', isMobile || isIos || isRemote);
         $('btnModeReturnPc')?.classList.toggle('hidden', !isMobile);
       }
 
       function renderHeader() {
         const badge = $('roleBadge');
-        const isMobile = state.role === 'mobile';
-        badge.className = `role-badge${isMobile ? ' mobile' : ''}`;
-        badge.textContent = isMobile ? 'Sem PC' : 'Via PC';
+        const mode = linkMode();
+        badge.className = `role-badge${{ local: ' mobile', remote: ' remote' }[mode] || ''}`;
+        badge.textContent = { local: 'Farm no celular', remote: 'Fora de casa' }[mode]
+          || (isLoopbackHost() ? 'Neste PC' : 'No Wi-Fi');
         if (state.deviceName) badge.title = state.deviceName;
         renderSyncIndicator();
         renderModeState();
+        renderLinkCard();
+      }
+
+      function renderLinkCard() {
+        const mode = linkMode();
+        const access = state.remoteAccess;
+        $('linkCard').classList.toggle('hidden', mode === 'local');
+        const badge = $('linkBadge');
+        badge.className = `badge ${mode === 'remote' ? 'violet' : 'info'}`;
+        badge.textContent = mode === 'remote' ? 'Fora de casa' : 'No Wi-Fi';
+        let text;
+        if (mode === 'remote') {
+          text = 'Você controla o PC pela internet. Só este painel passa pela Cloudflare: o jogo continua usando a internet da sua casa.';
+        } else if (access?.url) {
+          text = bridge?.saveRemoteAccess
+            ? 'Pronto para usar fora de casa. No 4G/5G, o app troca de conexão sozinho.'
+            : (bridge
+              ? 'O acesso fora de casa está ligado no PC. Atualize este app para usar no 4G/5G.'
+              : 'O acesso fora de casa está ligado no PC. Neste navegador, leia o QR Code de fora de casa que aparece lá.');
+        } else if (access) {
+          text = 'No 4G/5G chegam só os avisos. Para abrir o painel fora de casa, ligue o acesso fora de casa em Celular, no PC.';
+        } else if (access === null) {
+          text = 'Você controla o PC pelo Wi-Fi. Para abrir o painel fora de casa, atualize o Nexo PokeBot do PC.';
+        } else {
+          text = 'Você controla o PC pelo Wi-Fi.';
+        }
+        $('linkDesc').textContent = text;
+        const canAsk = Boolean(bridge?.isBatteryExempt && bridge.requestBatteryExemption);
+        $('batteryRow').classList.toggle('hidden', !canAsk || bridge.isBatteryExempt());
       }
 
       /** Conta como as telas de resumo mostram: nome, palavra do estado e o quanto pede atenção. */
@@ -4455,7 +4719,10 @@
         const isMobile = state.role === 'mobile';
         renderModeState();
         $('mobilePeerCard').classList.toggle('hidden', !isMobile);
-        $('pcRoleCard').classList.toggle('hidden', isMobile);
+        const isRemote = linkMode() === 'remote';
+        $('pcRoleCard').classList.toggle('hidden', isMobile || isRemote);
+        $('remoteBlockedCard').classList.toggle('hidden', !isRemote);
+        document.querySelectorAll('[data-lan-only]').forEach((el) => el.classList.toggle('hidden', isRemote));
         $('manualAccTitle').textContent = `Entrar na Conta ${state.activeAccount}`;
 
         if (isMobile) {

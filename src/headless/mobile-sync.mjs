@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Camada de sincronizacao LAN/Local, instalacao direta no Android, autenticacao QR/PIN e handoff PC <-> Celular.
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { writeFileAtomic } from './atomic-write.mjs';
 import { createServer } from 'node:http';
 import { hostname, networkInterfaces } from 'node:os';
@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { createRemotePushTopic } from './mobile-push.mjs';
 import { renderQrSvg } from './qr-svg.mjs';
+import { createRemoteKey, isRemoteKey, normalizeRemoteUrl } from './remote-beacon.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = process.env.NEXO_APP_ROOT ? resolve(process.env.NEXO_APP_ROOT) : resolve(HERE, '..', '..');
@@ -35,12 +36,95 @@ function readStaticFileCached(filePath, encoding) {
     }
 }
 const PEER_FILENAME = '.pokebot-mobile-peer.json';
+const TOKENS_FILENAME = '.pokebot-mobile-tokens.json';
+const TOKEN_IDLE_TTL_MS = 90 * 24 * 60 * 60_000;
+const TOKEN_TOUCH_SAVE_MS = 6 * 60 * 60_000;
 const PAIR_CODE_TTL_MS = 5 * 60_000;
 const SETUP_CODE_TTL_MS = 10 * 60_000;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_ATTEMPTS = 5;
 const RATE_LIMIT_LOCK_MS = 60_000;
 const DEFAULT_ACCOUNTS = [1, 2, 3, 4];
+
+// Fora de casa só passa o que está nestas listas. Rota ou ação nova nasce bloqueada até alguém liberar aqui.
+const REMOTE_ROUTES = new Set([
+    'GET /',
+    'GET /farm-presets.js',
+    'GET /manifest.webmanifest',
+    'GET /sw.js',
+    'GET /icon.png',
+    'GET /api/info',
+    'GET /api/snapshots',
+    'GET /api/hunts',
+    'GET /api/sync/ping',
+    'GET /api/remote-ping',
+    'POST /api/pair',
+    'POST /api/action',
+    'POST /api/actions/bulk',
+]);
+export const REMOTE_ACTIONS = new Set([
+    'start', 'pause', 'reconnect', 'start-all', 'pause-all',
+    'set-hunt', 'go-center', 'cancel-pending-hunt', 'set-config', 'reset-stats',
+    'claim-all', 'claim-pass', 'heal-now', 'restock-now', 'roll-prey', 'oferenda-run', 'sacrifice-run', 'incubator-run', 'craft-shiny-egg',
+    'refresh-topcatch', 'refresh-vote', 'refresh-lives', 'run-lives', 'trainer-step-now',
+    'sniper-scan-now', 'sniper-rule-release',
+    'tower-info', 'tower-enter', 'tower-leave', 'tower-ranking', 'outland-tier', 'safari-enter', 'mistico-enter',
+    'boss-enter', 'boss-leave', 'boss-auto', 'gym-info', 'gym-challenge', 'apply-pvp-team', 'resume-pvp',
+    'camp-enroll', 'raid-enroll', 'raid-team-auto', 'showdown-enroll',
+]);
+const REMOTE_PAIR_MAX_BYTES = 4 * 1024;
+const REMOTE_BODY_MAX_BYTES = 64 * 1024;
+const REMOTE_HEADERS = {
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'X-Robots-Tag': 'noindex, nofollow',
+    'X-Frame-Options': 'DENY',
+    // Sem script-src: a página do painel usa script no próprio HTML.
+    'Content-Security-Policy': "frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
+};
+const SECRET_JSON_KEYS = [
+    'token', 'twitchToken', 'kickToken', 'liveTwitchToken', 'liveKickToken', 'liveTwitchDeviceId', 'twitchDeviceId',
+    'dispositivo', 'contaId', 'deviceId', 'cookie', 'cookies', 'authorization', 'jwt', 'secret', 'password',
+    'accessToken', 'refreshToken', 'browserProfile', 'browserProfiles', 'browserProfileSetting', 'browserProfileIdentity', 'browserAutomaticProfileIdentity',
+];
+const SECRET_JSON_KEY_SET = new Set(SECRET_JSON_KEYS);
+const SECRET_JSON_RE = new RegExp(`"(?:${SECRET_JSON_KEYS.join('|')})":`);
+// Respostas do caminho remoto, marcadas por quem recebeu o pedido (nunca por IP ou cabeçalho).
+const remoteResponses = new WeakSet();
+
+/** Texto JSON sem chaves de sessão, token ou perfil do navegador. O teste rápido evita percorrer respostas já limpas. */
+function stringifyRedacted(data) {
+    const plain = JSON.stringify(data);
+    if (!SECRET_JSON_RE.test(plain)) return plain;
+    return JSON.stringify(data, (key, value) => (SECRET_JSON_KEY_SET.has(key) ? undefined : value));
+}
+
+/** Limite de tentativas por chave e no total. Só é consultado depois que a credencial falhou. */
+function createAttemptLimiter({ perKey, total, windowMs = RATE_LIMIT_WINDOW_MS, lockMs = RATE_LIMIT_LOCK_MS, maxKeys = 500 }) {
+    const keys = new Map();
+    const all = { failures: [], lockedUntil: 0 };
+    const hit = (entry, max, now) => {
+        entry.failures = entry.failures.filter((ts) => now - ts < windowMs);
+        entry.failures.push(now);
+        if (entry.failures.length >= max) {
+            entry.lockedUntil = now + lockMs;
+            entry.failures = [];
+        }
+    };
+    return {
+        lockedMs: (key, now = Date.now()) => Math.max(0, all.lockedUntil - now, (keys.get(key)?.lockedUntil || 0) - now),
+        fail(key, now = Date.now()) {
+            const entry = keys.get(key) || { failures: [], lockedUntil: 0 };
+            keys.delete(key);
+            keys.set(key, entry);
+            hit(entry, perKey, now);
+            hit(all, total, now);
+            if (keys.size > maxKeys) keys.delete(keys.keys().next().value);
+        },
+        clear: (key) => keys.delete(key),
+    };
+}
 
 const APP_VERSION = (() => {
     try {
@@ -578,8 +662,8 @@ function buildTermuxLanInstallScript({ origin, token, deviceName }) {
     ].join('\n');
 }
 
-function sendJson(res, statusCode, data) {
-    const body = JSON.stringify(data);
+function sendJson(res, statusCode, data, { keepSecrets = false } = {}) {
+    const body = remoteResponses.has(res) && !keepSecrets ? stringifyRedacted(data) : JSON.stringify(data);
     res.writeHead(statusCode, {
         'Content-Type': 'application/json; charset=utf-8',
         'Cache-Control': 'no-store',
@@ -886,6 +970,7 @@ async function executeControllerAction(ctrl, action, body = {}) {
 /**
  * Sobe o servidor HTTP de sincronizacao LAN, pareamento QR/PIN e controle mobile PWA.
  * @param {object} [options] Configuracoes de controladores, role ('pc'|'mobile'), host, porta e dataRoot.
+ *   `persistTokens` guarda os aparelhos pareados entre aberturas; `remoteKey`/`controlTopic` ligam o acesso de fora de casa.
  * @returns {Promise<object>} Instancia do servidor com utilitarios de pareamento, bundle e encerramento.
  */
 export async function createMobileSyncServer({
@@ -897,6 +982,10 @@ export async function createMobileSyncServer({
     dataRoot = process.cwd(),
     deviceName = hostname(),
     pushTopic = '',
+    remoteKey = '',
+    controlTopic = '',
+    persistTokens = false,
+    onCredentialsRotated = null,
     log = () => {},
 } = {}) {
     const activePushTopic = String(pushTopic || '').trim() || createRemotePushTopic();
@@ -905,9 +994,59 @@ export async function createMobileSyncServer({
 
     const resolveMap = () => (typeof getControllers === 'function' ? getControllers() : (getControllers || new Map()));
 
-    const activeTokens = new Map();
+    // Aparelhos pareados: só o SHA-256 do token fica na memória e no disco.
+    const activeTokens = new Map(); // hash -> { createdAt, lastUsedAt, savedUseAt, label }
+    const tokensPath = join(resolvedDataRoot, TOKENS_FILENAME);
+    const MAX_ACTIVE_TOKENS = 64;
+    // Token do próprio Hub: vale só nesta execução e nunca é gravado nem aceito fora de casa.
     const localLoopbackToken = generateBearerToken();
-    activeTokens.set(localLoopbackToken, { createdAt: Date.now(), label: 'local-loopback' });
+
+    const saveTokens = () => {
+        if (!persistTokens) return true;
+        try {
+            mkdirSync(resolvedDataRoot, { recursive: true });
+            const tokens = [...activeTokens].map(([hash, { createdAt, lastUsedAt, label }]) => ({ hash, createdAt, lastUsedAt, label }));
+            writeFileAtomic(tokensPath, JSON.stringify({ v: 1, tokens }, null, 2), { encoding: 'utf8', mode: 0o600 });
+            for (const entry of activeTokens.values()) entry.savedUseAt = entry.lastUsedAt;
+            return true;
+        } catch (err) {
+            log(`[mobile-sync] Não foi possível salvar os aparelhos pareados: ${err?.message || err}`);
+            return false;
+        }
+    };
+
+    const loadTokens = () => {
+        if (!persistTokens || !existsSync(tokensPath)) return;
+        try {
+            const now = Date.now();
+            const saved = JSON.parse(readFileSync(tokensPath, 'utf8'))?.tokens;
+            if (!Array.isArray(saved)) return;
+            for (const item of saved) {
+                if (!/^[0-9a-f]{64}$/.test(String(item?.hash))) continue;
+                // Relógio do PC adiantado e depois corrigido não pode dar validade eterna.
+                const lastUsedAt = Math.min(now, Number(item.lastUsedAt) || 0);
+                if (now - lastUsedAt > TOKEN_IDLE_TTL_MS) continue;
+                activeTokens.set(item.hash, {
+                    createdAt: Math.min(now, Number(item.createdAt) || lastUsedAt),
+                    lastUsedAt,
+                    savedUseAt: lastUsedAt,
+                    label: String(item.label || 'paired-device').slice(0, 64),
+                });
+                if (activeTokens.size >= MAX_ACTIVE_TOKENS) break;
+            }
+        } catch (err) {
+            log(`[mobile-sync] Lista de aparelhos pareados ilegível, será preciso parear de novo: ${err?.message || err}`);
+        }
+    };
+    loadTokens();
+
+    let activeRemoteKey = isRemoteKey(remoteKey) ? remoteKey : '';
+    let remoteUrl = '';
+    const getRemoteAccess = () => (activeRemoteKey
+        ? { key: activeRemoteKey, controlTopic: String(controlTopic || ''), url: remoteUrl }
+        : null);
+    const remotePairLimiter = createAttemptLimiter({ perKey: RATE_LIMIT_MAX_ATTEMPTS, total: 30 });
+    const remoteTokenLimiter = createAttemptLimiter({ perKey: 20, total: 120 });
 
     const credentials = {
         pin: generatePin(),
@@ -936,17 +1075,15 @@ export async function createMobileSyncServer({
     // para que muitas conexões em paralelo não testem o espaço de 6 dígitos.
     let pinGlobalFailures = 0;
     const PIN_GLOBAL_MAX_FAILURES = 30;
-    const MAX_ACTIVE_TOKENS = 64;
     const issueToken = (label, now = Date.now()) => {
         const token = generateBearerToken();
-        activeTokens.set(token, { createdAt: now, label });
-        // Limita o Map (cada /s/<code> válido cria um token): descarta os mais antigos, nunca o local
-        if (activeTokens.size > MAX_ACTIVE_TOKENS) {
-            for (const key of activeTokens.keys()) {
-                if (activeTokens.size <= MAX_ACTIVE_TOKENS) break;
-                if (key !== localLoopbackToken) activeTokens.delete(key);
-            }
+        activeTokens.set(digestToken(token).toString('hex'), { createdAt: now, lastUsedAt: now, savedUseAt: 0, label });
+        // Limita a lista (cada /s/<code> válido cria um token): sai quem está há mais tempo sem usar
+        while (activeTokens.size > MAX_ACTIVE_TOKENS) {
+            const [oldest] = [...activeTokens].reduce((a, b) => (b[1].lastUsedAt < a[1].lastUsedAt ? b : a));
+            activeTokens.delete(oldest);
         }
+        saveTokens();
         return token;
     };
     const lockStatus = (clientIp, now = Date.now()) => {
@@ -970,14 +1107,30 @@ export async function createMobileSyncServer({
         writeFileAtomic(peerPath, JSON.stringify(peer, null, 2), 'utf8');
     };
 
-    const isAuthenticated = (req) => {
+    const isAuthenticated = (req, remote = false) => {
         const offered = extractRequestToken(req);
         if (!offered) return false;
-        let matched = false;
-        for (const validToken of activeTokens.keys()) {
-            if (safeEqual(validToken, offered)) matched = true;
+        if (!remote && safeEqual(localLoopbackToken, offered)) return true;
+        const offeredHash = digestToken(offered);
+        let matched = null;
+        for (const [hash, entry] of activeTokens) {
+            if (timingSafeEqual(Buffer.from(hash, 'hex'), offeredHash)) matched = [hash, entry];
         }
-        return matched;
+        if (!matched) return false;
+        const [hash, entry] = matched;
+        const now = Date.now();
+        if (persistTokens && now - entry.lastUsedAt > TOKEN_IDLE_TTL_MS) {
+            activeTokens.delete(hash);
+            saveTokens();
+            return false;
+        }
+        entry.lastUsedAt = now;
+        // O painel pergunta a cada poucos segundos: gravar o último uso só de vez em quando.
+        if (persistTokens && now - entry.savedUseAt > TOKEN_TOUCH_SAVE_MS) {
+            entry.savedUseAt = now;
+            saveTokens();
+        }
+        return true;
     };
 
     const summarizeAccountSnapshot = (acc, snap, rawSess) => {
@@ -1165,6 +1318,7 @@ export async function createMobileSyncServer({
         const setupUrl = `${lanUrl}/celular?code=${credentials.setupCode}`;
         const setupCommand = `curl -s ${lanUrl}/s/${credentials.setupCode} | bash`;
         const qrSvg = renderQrSvg(setupUrl, { size: 220, margin: 2 });
+        const remotePairUrl = remoteUrl ? `${remoteUrl}/?pair=${credentials.pairCode}` : '';
         return {
             role,
             deviceName,
@@ -1182,6 +1336,9 @@ export async function createMobileSyncServer({
             setupCommand,
             pushTopic: activePushTopic,
             qrSvg,
+            remoteUrl,
+            remotePairUrl,
+            remoteQrSvg: remotePairUrl ? renderQrSvg(remotePairUrl, { size: 220, margin: 2 }) : '',
         };
     };
 
@@ -1190,7 +1347,17 @@ export async function createMobileSyncServer({
     const regenerateCredentials = ({ revokeTokens = true } = {}) => {
         const now = Date.now();
         if (revokeTokens) {
-            for (const key of [...activeTokens.keys()]) if (key !== localLoopbackToken) activeTokens.delete(key);
+            activeTokens.clear();
+            // Sem conseguir gravar a lista vazia, o arquivo antigo devolveria o acesso na próxima abertura.
+            if (!saveTokens()) rmSync(tokensPath, { force: true });
+            if (activeRemoteKey) {
+                activeRemoteKey = createRemoteKey();
+                try {
+                    onCredentialsRotated?.({ remoteKey: activeRemoteKey });
+                } catch (err) {
+                    log(`[mobile-sync] Falha ao trocar a chave do acesso de fora de casa: ${err?.message || err}`);
+                }
+            }
         }
         pinGlobalFailures = 0;
         credentials.pin = generatePin();
@@ -1201,16 +1368,110 @@ export async function createMobileSyncServer({
         return getPairingInfo();
     };
 
-    const server = createServer((req, res) => {
-        handleRequest(req, res).catch((err) => {
+    const makeListener = (remote) => (req, res) => {
+        handleRequest(req, res, remote).catch((err) => {
             // Exceção num handler não pode derrubar o daemon (não há unhandledRejection no processo)
-            log(`[mobile-sync] erro em ${req.method} ${req.url}: ${err?.message || err}`);
+            log(`[mobile-sync] erro em ${req.method} ${String(req.url).split('?')[0]}: ${err?.message || err}`);
             if (!res.headersSent) sendJson(res, 500, { ok: false, error: 'Erro interno.' });
             else res.destroy();
         });
+    };
+    const server = createServer(makeListener(false));
+
+    const sendLocked = (res, waitMs) => sendJson(res, 429, {
+        ok: false,
+        locked: true,
+        retryAfterSec: Math.max(1, Math.ceil(waitMs / 1000)),
+        error: 'Muitas tentativas inválidas. Aguarde 60 segundos.',
     });
 
-    const handleRequest = async (req, res) => {
+    /**
+     * Porta de entrada do caminho remoto: devolve false quando já respondeu recusando.
+     * Quem já pareou passa sempre: os limites só contam credencial errada.
+     */
+    const passRemoteGate = (req, res, urlPath) => {
+        remoteResponses.add(res);
+        const writeHead = res.writeHead.bind(res);
+        res.writeHead = (status, headers) => writeHead(status, { ...headers, ...REMOTE_HEADERS });
+        if (!REMOTE_ROUTES.has(`${req.method} ${urlPath}`)) {
+            sendJson(res, 403, { ok: false, remoteBlocked: true, error: 'Por segurança, isto só funciona no Wi-Fi de casa.' });
+            return false;
+        }
+        const isPair = urlPath === '/api/pair';
+        const clientKey = String(req.headers['cf-connecting-ip'] || 'sem-ip').slice(0, 64);
+        if (urlPath.startsWith('/api/') && urlPath !== '/api/info' && !isPair && !isAuthenticated(req, true)) {
+            if (extractRequestToken(req)) {
+                const waitMs = remoteTokenLimiter.lockedMs(clientKey);
+                if (waitMs) {
+                    sendLocked(res, waitMs);
+                    return false;
+                }
+                remoteTokenLimiter.fail(clientKey);
+            }
+            sendJson(res, 401, { ok: false, error: 'Celular não conectado. Leia o QR Code que aparece no PC.' });
+            return false;
+        }
+        if (isPair) {
+            const waitMs = remotePairLimiter.lockedMs(clientKey);
+            if (waitMs) {
+                sendLocked(res, waitMs);
+                return false;
+            }
+        }
+        if (Number(req.headers['content-length'] || 0) > (isPair ? REMOTE_PAIR_MAX_BYTES : REMOTE_BODY_MAX_BYTES)) {
+            res.setHeader('Connection', 'close');
+            sendJson(res, 413, { ok: false, error: 'Pedido grande demais.' });
+            return false;
+        }
+        return true;
+    };
+
+    /** Fora de casa só vale o código do QR: 6 números é pouco para um endereço aberto na internet. */
+    const handleRemotePair = async (req, res) => {
+        const clientKey = String(req.headers['cf-connecting-ip'] || 'sem-ip').slice(0, 64);
+        let body;
+        try {
+            body = await readJsonBody(req, REMOTE_PAIR_MAX_BYTES);
+        } catch (err) {
+            sendJson(res, 400, { ok: false, error: err?.message || 'Pedido inválido.' });
+            return;
+        }
+        const now = Date.now();
+        // De novo: pedidos abertos antes do bloqueio chegam aqui em paralelo
+        const waitMs = remotePairLimiter.lockedMs(clientKey, now);
+        if (waitMs) {
+            sendLocked(res, waitMs);
+            return;
+        }
+        const offeredCode = typeof body.pairCode === 'string' ? body.pairCode.trim() : '';
+        if (!offeredCode && body.pin !== undefined) {
+            remotePairLimiter.fail(clientKey, now);
+            sendJson(res, 403, { ok: false, remoteBlocked: true, error: 'Fora de casa, conecte lendo o QR Code. O código de 6 números só vale no Wi-Fi de casa.' });
+            return;
+        }
+        const codeValid = Boolean(offeredCode) && now <= credentials.pairCodeExpiresAt && safeEqual(credentials.pairCode, offeredCode);
+        if (!codeValid) {
+            remotePairLimiter.fail(clientKey, now);
+            sendJson(res, 401, { ok: false, error: 'QR Code inválido ou vencido. Leia o QR Code que aparece no PC.' });
+            return;
+        }
+        remotePairLimiter.clear(clientKey);
+        credentials.pairCode = generatePairCode();
+        credentials.pairCodeExpiresAt = now + PAIR_CODE_TTL_MS;
+        const label = typeof body.label === 'string' && body.label.trim() ? body.label.trim().slice(0, 64) : 'paired-device';
+        sendJson(res, 200, { ok: true, token: issueToken(label, now), role, deviceName, pushTopic: activePushTopic }, { keepSecrets: true });
+    };
+
+    const remoteActionError = (action, payload) => {
+        if (!REMOTE_ACTIONS.has(action)) return 'Por segurança, esta ação só funciona no Wi-Fi de casa.';
+        const patch = action === 'set-config' ? (payload.config || payload) : null;
+        if (patch && [...SENSITIVE_OR_TRANSIENT_CONFIG_KEYS].some((key) => key in Object(patch))) {
+            return 'Por segurança, contas da Twitch, da Kick e o navegador só são alterados no Wi-Fi de casa.';
+        }
+        return '';
+    };
+
+    const handleRequest = async (req, res, remote = false) => {
         let reqUrl;
         try {
             reqUrl = new URL(req.url || '/', 'http://localhost');
@@ -1219,6 +1480,14 @@ export async function createMobileSyncServer({
             return;
         }
         const urlPath = reqUrl.pathname;
+        if (remote) {
+            if (!passRemoteGate(req, res, urlPath)) return;
+            if (urlPath === '/api/pair') {
+                await handleRemotePair(req, res);
+                return;
+            }
+        }
+        const maxBodyBytes = remote ? REMOTE_BODY_MAX_BYTES : undefined;
 
         if (req.method === 'OPTIONS') {
             res.writeHead(204, {
@@ -1388,13 +1657,23 @@ export async function createMobileSyncServer({
         }
 
         if (req.method === 'GET' && urlPath === '/api/info') {
+            // Prova de que este é o PC pareado, para o app não entregar o token a outro aparelho no mesmo IP.
+            // Fora do Wi-Fi nunca responde: alguém de fora usaria o PC para se passar por ele.
+            const challenge = String(reqUrl.searchParams.get('challenge') || '');
+            const canProve = !remote && activeRemoteKey && /^[A-Za-z0-9_-]{16,128}$/.test(challenge);
             sendJson(res, 200, {
                 ok: true,
                 role,
                 version: APP_VERSION,
                 authRequired: true,
-                deviceName,
-                localLoopbackAllowed: true,
+                ...(remote ? {} : { deviceName }),
+                localLoopbackAllowed: !remote,
+                via: remote ? 'remote' : 'lan',
+                ...(canProve ? {
+                    proof: createHmac('sha256', Buffer.from(activeRemoteKey, 'base64url'))
+                        .update(`nexo-lan-v1:${challenge}`, 'utf8')
+                        .digest('base64url'),
+                } : {}),
             });
             return;
         }
@@ -1496,12 +1775,33 @@ export async function createMobileSyncServer({
                 role,
                 deviceName,
                 pushTopic: activePushTopic,
+                ...(activeRemoteKey ? { remoteAccess: getRemoteAccess() } : {}),
             });
             return;
         }
 
-        if (urlPath.startsWith('/api/') && !isAuthenticated(req)) {
+        // O caminho remoto já conferiu o token em passRemoteGate
+        if (!remote && urlPath.startsWith('/api/') && !isAuthenticated(req)) {
             sendJson(res, 401, { ok: false, error: 'Celular não conectado. Digite o código de 6 números ou leia o QR Code.' });
+            return;
+        }
+
+        if (req.method === 'GET' && urlPath === '/api/remote-access') {
+            sendJson(res, 200, { ok: true, remoteAccess: getRemoteAccess() });
+            return;
+        }
+
+        if (req.method === 'GET' && urlPath === '/api/remote-ping') {
+            const map = resolveMap();
+            let running = 0;
+            let total = 0;
+            for (const acc of DEFAULT_ACCOUNTS) {
+                const snap = resolveController(map, acc)?.getSnapshot?.({ lite: true });
+                if (!snap || snap.session === null) continue;
+                total += 1;
+                if (isRunningStatus(snap.status)) running += 1;
+            }
+            sendJson(res, 200, { ok: true, ts: Date.now(), running, total });
             return;
         }
 
@@ -1545,7 +1845,7 @@ export async function createMobileSyncServer({
                 deviceName,
                 accounts,
                 accountsSummary: buildAccountsSummary(DEFAULT_ACCOUNTS, accounts),
-                peer: savedPeer
+                peer: savedPeer && !remote
                     ? {
                         configured: true,
                         url: savedPeer.url,
@@ -1553,7 +1853,7 @@ export async function createMobileSyncServer({
                         role: savedPeer.role || 'pc',
                         pairedAt: savedPeer.pairedAt || null,
                     }
-                    : { configured: false },
+                    : { configured: Boolean(savedPeer) },
             });
             return;
         }
@@ -1581,7 +1881,7 @@ export async function createMobileSyncServer({
         if (req.method === 'POST' && urlPath === '/api/actions/bulk') {
             let body;
             try {
-                body = await readJsonBody(req);
+                body = await readJsonBody(req, maxBodyBytes);
             } catch (err) {
                 sendJson(res, 400, { ok: false, error: err?.message || 'Pedido inválido.' });
                 return;
@@ -1589,6 +1889,11 @@ export async function createMobileSyncServer({
             const action = String(body.action || '').trim();
             if (!action) {
                 sendJson(res, 400, { ok: false, error: 'Informe o campo action.' });
+                return;
+            }
+            const blocked = remote ? remoteActionError(action === 'start' || action === 'pause' ? `${action}-all` : action, body) : '';
+            if (blocked) {
+                sendJson(res, 403, { ok: false, remoteBlocked: true, error: blocked });
                 return;
             }
             const accounts = parseAccountsParam(body.accounts);
@@ -1604,7 +1909,7 @@ export async function createMobileSyncServer({
         if (req.method === 'POST' && urlPath === '/api/action') {
             let body;
             try {
-                body = await readJsonBody(req);
+                body = await readJsonBody(req, maxBodyBytes);
             } catch (err) {
                 sendJson(res, 400, { ok: false, error: err?.message || 'Pedido inválido.' });
                 return;
@@ -1614,8 +1919,13 @@ export async function createMobileSyncServer({
                 sendJson(res, 400, { ok: false, error: 'Informe o campo action.' });
                 return;
             }
+            const payload = body.payload && typeof body.payload === 'object' && !Array.isArray(body.payload) ? body.payload : body;
+            const blocked = remote ? remoteActionError(action, payload) : '';
+            if (blocked) {
+                sendJson(res, 403, { ok: false, remoteBlocked: true, error: blocked });
+                return;
+            }
             if (action === 'start-all' || action === 'pause-all') {
-                const payload = body.payload && typeof body.payload === 'object' && !Array.isArray(body.payload) ? body.payload : body;
                 const accounts = parseAccountsParam(payload.accounts ?? body.accounts);
                 const result = await executeBulkAccountAction(action, accounts);
                 sendJson(res, 200, result);
@@ -1631,7 +1941,6 @@ export async function createMobileSyncServer({
                 sendJson(res, 404, { ok: false, error: `Conta ${acc} não encontrada.` });
                 return;
             }
-            const payload = body.payload && typeof body.payload === 'object' && !Array.isArray(body.payload) ? body.payload : body;
             const result = await executeControllerAction(ctrl, action, payload);
             const snapshot = ctrl.getSnapshot?.({ includeHunts: false, advisorLists: true, includeCatalogs: false }) || null;
             if (!result.ok && result.statusCode) {
@@ -1984,18 +2293,53 @@ export async function createMobileSyncServer({
     boundPort = typeof address === 'object' && address ? address.port : Number(port) || 0;
 
     let closed = false;
+    const closeHttp = (target) => new Promise((resolveClose) => {
+        const timer = setTimeout(resolveClose, 300);
+        timer.unref?.();
+        target.close(() => {
+            clearTimeout(timer);
+            resolveClose();
+        });
+        target.closeAllConnections?.();
+    });
+
+    let remoteStarting = null;
+    let remoteServer = null;
+    const setRemoteUrl = (url) => { remoteUrl = url ? normalizeRemoteUrl(url) : ''; };
+
+    /** Segunda porta, só em 127.0.0.1, por onde entra o que vem de fora de casa. É ela que marca o pedido como remoto. */
+    const startRemoteListener = () => {
+        if (closed) return Promise.reject(new Error('Servidor encerrado.'));
+        remoteStarting ||= new Promise((resolveListen, rejectListen) => {
+            const target = createServer({ headersTimeout: 10_000, requestTimeout: 15_000 }, makeListener(true));
+            // O cloudflared reaproveita conexões por 90 s: fechar antes dele daria erro 502 no celular.
+            target.keepAliveTimeout = 100_000;
+            target.maxConnections = 512;
+            target.once('error', (err) => {
+                remoteStarting = null;
+                rejectListen(err);
+            });
+            target.listen(0, '127.0.0.1', () => {
+                remoteServer = target;
+                resolveListen({ port: target.address().port });
+            });
+        });
+        return remoteStarting;
+    };
+    const stopRemoteListener = async () => {
+        setRemoteUrl('');
+        await remoteStarting?.catch(() => {});
+        const target = remoteServer;
+        remoteServer = null;
+        remoteStarting = null;
+        if (target) await closeHttp(target);
+    };
+
     const close = async () => {
         if (closed) return;
         closed = true;
-        await new Promise((resolveClose) => {
-            const timer = setTimeout(resolveClose, 300);
-            timer.unref?.();
-            server.close(() => {
-                clearTimeout(timer);
-                resolveClose();
-            });
-            server.closeAllConnections?.();
-        });
+        if (persistTokens && [...activeTokens.values()].some((entry) => entry.lastUsedAt !== entry.savedUseAt)) saveTokens();
+        await Promise.all([closeHttp(server), stopRemoteListener()]);
     };
 
     return {
@@ -2006,6 +2350,9 @@ export async function createMobileSyncServer({
         url: `http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${boundPort}`,
         getPairingInfo,
         regenerateCredentials,
+        startRemoteListener,
+        stopRemoteListener,
+        setRemoteUrl,
         exportBundle: (opts) => exportSyncBundle(resolveMap(), { source: role, ...(opts || {}) }),
         importBundle: (bundle, opts) => importSyncBundle(resolveMap(), bundle, { log, ...(opts || {}) }),
         close,

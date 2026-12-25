@@ -2,28 +2,27 @@ package com.nexopokebot.mobile
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
-import android.view.Gravity
-import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
 import android.widget.FrameLayout
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -34,6 +33,7 @@ import java.io.File
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -46,16 +46,65 @@ class MainActivity : AppCompatActivity() {
         const val KEY_PUSH_TOPIC = "push_topic"
         const val KEY_NTFY_SERVER = "ntfy_server"
         const val DEFAULT_LOCAL_HUB = "http://127.0.0.1:17899/"
-        const val CHANNEL_ALERTS = "nexo_push_alerts"
-        const val CHANNEL_PUSH_SERVICE = "nexo_push_service"
-        const val CHANNEL_FARM_SERVICE = "nexo_farm_service"
+        private const val KEY_BATTERY_ASKED = "battery_asked"
+        private const val KEY_UI_STATE = "ui_state"
+        private const val MAX_UI_STATE_CHARS = 8_000
         private const val REQ_PERMISSIONS = 1001
+        private const val NATIVE_PAGE_URL = "https://nexo.local/"
+        private const val BUSY_RETRY_MS = 8_000L
+        private const val APP_BACKGROUND = 0xFF050607.toInt()
     }
+
+    private enum class Screen { NONE, HUB, ONBOARDING, OFFLINE, STARTING }
+
+    /** Resultado da procura pelo PC: um endereço para abrir ou o motivo de não haver nenhum. */
+    private class Target(val origin: String?, val reason: RemoteAccess.Reason?)
 
     private lateinit var prefs: SharedPreferences
     private lateinit var webView: WebView
-    private lateinit var batteryBtn: Button
     private var pairDialog: AlertDialog? = null
+    private var batteryDialog: AlertDialog? = null
+    private val ui = Handler(Looper.getMainLooper())
+    private val connectExecutor = Executors.newCachedThreadPool()
+
+    // Estado da tela: só a thread principal mexe
+    private var screen = Screen.NONE
+    private var hubOrigin = ""
+    private var offlineReason: RemoteAccess.Reason? = null
+    private var pendingPairCode: String? = null
+    @Volatile
+    private var connectSeq = 0
+    private var started = false
+    private var openedOnce = false
+    private var lastNetwork: Network? = null
+
+    /** Origem aberta depois de conferida; só ela recebe o token salvo. */
+    @Volatile
+    private var trustedOrigin = ""
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            ui.post {
+                if (network == lastNetwork) return@post
+                // Outra rede pode ter outro aparelho no IP do PC: vale de novo só depois de conferir
+                if (lastNetwork != null) trustedOrigin = ""
+                lastNetwork = network
+                reconnectQuietly()
+            }
+        }
+
+        override fun onLost(network: Network) {
+            ui.post {
+                if (network != lastNetwork) return@post
+                lastNetwork = null
+                trustedOrigin = ""
+            }
+        }
+    }
+
+    private val remoteUrlListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == RemoteAccess.PREF_URL || key == RemoteAccess.PREF_STATE) ui.post { reconnectQuietly() }
+    }
     private val localStartProbeSeq = AtomicInteger(0)
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -63,15 +112,17 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
 
-        createNotificationChannels()
+        Notifications.ensureChannels(this)
         requestRuntimePermissions()
 
         val root = FrameLayout(this)
+        root.setBackgroundColor(APP_BACKGROUND)
         webView = WebView(this).apply {
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
+            setBackgroundColor(APP_BACKGROUND)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.databaseEnabled = true
@@ -105,13 +156,24 @@ class MainActivity : AppCompatActivity() {
                     error: WebResourceError?
                 ) {
                     super.onReceivedError(view, request, error)
-                    if (request?.isForMainFrame == true) {
-                        val failingUrl = request.url?.toString().orEmpty()
-                        val origin = isValidHttpUrl(failingUrl)
-                            ?: isValidHttpUrl(prefs.getString(KEY_ORIGIN, null))
-                            ?: DEFAULT_LOCAL_HUB
-                        loadOfflinePage(origin)
+                    if (request?.isForMainFrame == true) onHubFailed(request.url)
+                }
+
+                override fun onReceivedHttpError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    errorResponse: WebResourceResponse?
+                ) {
+                    super.onReceivedHttpError(view, request, errorResponse)
+                    // A Cloudflare responde 5xx com uma página própria quando o PC sumiu
+                    if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 0) >= 500) {
+                        onHubFailed(request.url)
                     }
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    if (screen == Screen.HUB) askBatteryExemptionOnce()
                 }
             }
             webChromeClient = object : WebChromeClient() {
@@ -134,26 +196,11 @@ class MainActivity : AppCompatActivity() {
             addJavascriptInterface(NexoAndroidBridge(), "NexoAndroid")
         }
 
-        batteryBtn = Button(this).apply {
-            text = getString(R.string.battery_exempt_btn)
-            alpha = 0.88f
-            setOnClickListener { requestBatteryExemption() }
-        }
-        val btnParams = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT
-        ).apply {
-            gravity = Gravity.BOTTOM or Gravity.END
-            setMargins(24, 24, 24, 24)
-        }
-
         root.addView(webView)
-        root.addView(batteryBtn, btnParams)
         setContentView(root)
 
-        updateBatteryButtonVisibility()
         handleIntent(intent)
-        ensurePushServiceIfConfigured()
+        NexoPushService.startIfConfigured(this)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -164,15 +211,36 @@ class MainActivity : AppCompatActivity() {
             handlePairUri(data)
             return
         }
-        if (webView.url == null) {
-            loadHubUrl()
+        if (screen == Screen.NONE) connect()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        started = true
+        prefs.registerOnSharedPreferenceChangeListener(remoteUrlListener)
+        try {
+            getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(networkCallback)
+        } catch (_: Exception) {
+            // Sem aviso de troca de rede: a volta ao app e o botão de tentar de novo cobrem
         }
+        if (openedOnce) reconnectQuietly()
+        openedOnce = true
+    }
+
+    override fun onStop() {
+        started = false
+        prefs.unregisterOnSharedPreferenceChangeListener(remoteUrlListener)
+        try {
+            getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(networkCallback)
+        } catch (_: Exception) {
+            // Não chegou a ser registrado
+        }
+        super.onStop()
     }
 
     override fun onResume() {
         super.onResume()
         webView.onResume()
-        updateBatteryButtonVisibility()
     }
 
     override fun onPause() {
@@ -182,8 +250,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         localStartProbeSeq.incrementAndGet()
+        connectSeq++
+        ui.removeCallbacksAndMessages(null)
+        connectExecutor.shutdownNow()
         pairDialog?.dismiss()
         pairDialog = null
+        batteryDialog?.dismiss()
+        batteryDialog = null
         webView.removeJavascriptInterface("NexoAndroid")
         webView.destroy()
         super.onDestroy()
@@ -195,7 +268,7 @@ class MainActivity : AppCompatActivity() {
             handlePairUri(data)
             return
         }
-        loadHubUrl()
+        connect()
     }
 
     private fun isValidHttpUrl(raw: String?, httpsOnly: Boolean = false): String? {
@@ -218,13 +291,26 @@ class MainActivity : AppCompatActivity() {
         val host = uri.host?.lowercase() ?: return false
         if (scheme !in listOf("http", "https")) return false
         if (host == "127.0.0.1" || host == "localhost") return true
-        val savedOrigin = prefs.getString(KEY_ORIGIN, null) ?: return false
-        val savedUri = try { Uri.parse(savedOrigin) } catch (_: Exception) { return false }
-        val savedHost = savedUri.host?.lowercase() ?: return false
-        val savedScheme = savedUri.scheme?.lowercase() ?: return false
-        val uriPort = if (uri.port != -1) uri.port else if (scheme == "https") 443 else 80
-        val savedPort = if (savedUri.port != -1) savedUri.port else if (savedScheme == "https") 443 else 80
-        return scheme == savedScheme && host == savedHost && uriPort == savedPort
+        val origin = originOf(uri)
+        return origin.isNotEmpty() && (origin == lanOrigin() || origin == RemoteAccess.currentUrl(this))
+    }
+
+    /** Origem em formato único, com a porta padrão omitida, para comparar endereços por igualdade. */
+    private fun originOf(uri: Uri?): String {
+        val clean = isValidHttpUrl(uri?.toString()) ?: return ""
+        return when {
+            clean.startsWith("https://") -> clean.removeSuffix(":443")
+            else -> clean.removeSuffix(":80")
+        }
+    }
+
+    private fun isLoopback(origin: String): Boolean =
+        Uri.parse(origin).host.let { it == "127.0.0.1" || it == "localhost" }
+
+    /** Endereço do PC no Wi-Fi salvo no pareamento, ou ''. */
+    private fun lanOrigin(): String {
+        val saved = isValidHttpUrl(prefs.getString(KEY_ORIGIN, null)) ?: return ""
+        return originOf(Uri.parse(saved))
     }
 
     private fun readCurrentWebViewUrl(): String? {
@@ -284,7 +370,17 @@ class MainActivity : AppCompatActivity() {
     private fun handlePairUri(uri: Uri) {
         val origin = isValidHttpUrl(uri.getQueryParameter("origin"))
         if (origin == null) {
-            if (webView.url == null) loadHubUrl()
+            if (screen == Screen.NONE) connect()
+            return
+        }
+        if (isCloudflareHost(origin)) {
+            pairDialog?.dismiss()
+            pairDialog = AlertDialog.Builder(this)
+                .setTitle("Conecte no Wi-Fi primeiro")
+                .setMessage("A primeira conexão do app precisa ser feita em casa, no mesmo Wi-Fi do PC. Depois disso ele abre o painel de qualquer lugar.")
+                .setPositiveButton("Entendi", null)
+                .setOnDismissListener { if (screen == Screen.NONE) connect() }
+                .show()
             return
         }
         val pairCode = uri.getQueryParameter("pairCode")?.trim()?.takeIf { it.isNotEmpty() }
@@ -295,18 +391,18 @@ class MainActivity : AppCompatActivity() {
         val ntfyServer = isValidHttpUrl(rawNtfy, httpsOnly = true)
 
         val summary = buildString {
-            append("Conectar ao servidor:\n")
+            append("Conectar a este PC?\n")
             append(origin)
             if (ntfyServer != null) {
-                append("\n\nServidor Push 4G/5G:\n")
+                append("\n\nServidor dos avisos:\n")
                 append(ntfyServer)
             }
-            append("\n\nAo confirmar e aceitar as permissoes, voce ativa o controle remoto, alertas 4G/5G e a transferencia para farmar apenas pelo celular.")
+            append("\n\nVocê passa a controlar o farm por aqui e a receber os avisos do PC, inclusive no 4G/5G.")
         }
 
         pairDialog?.dismiss()
         pairDialog = AlertDialog.Builder(this)
-            .setTitle("Parear Nexo PokeBot")
+            .setTitle("Conectar ao Nexo PokeBot")
             .setMessage(summary)
             .setPositiveButton("Conectar") { _, _ ->
                 prefs.edit().apply {
@@ -317,38 +413,178 @@ class MainActivity : AppCompatActivity() {
                     else if (rawNtfy == null) remove(KEY_NTFY_SERVER)
                     apply()
                 }
-                ensurePushServiceIfConfigured()
-                loadHubUrl(pairCode)
+                startNewPairing(pairCode)
             }
             .setNegativeButton("Cancelar") { _, _ ->
-                if (webView.url == null) loadHubUrl()
+                if (screen == Screen.NONE) connect()
             }
             .setOnCancelListener {
-                if (webView.url == null) loadHubUrl()
+                if (screen == Screen.NONE) connect()
             }
             .show()
     }
 
-    private fun loadHubUrl(oneTimePairCode: String? = null) {
-        val origin = isValidHttpUrl(prefs.getString(KEY_ORIGIN, null))
-        if (origin == null) {
-            loadOnboardingPage()
-            return
-        }
-        val baseUrl = "$origin/"
-        val finalUrl = if (!oneTimePairCode.isNullOrEmpty()) {
-            Uri.parse(baseUrl).buildUpon()
-                .appendQueryParameter("pair", oneTimePairCode)
-                .build()
-                .toString()
-        } else {
-            baseUrl
-        }
-        webView.loadUrl(finalUrl)
+    private fun isCloudflareHost(origin: String): Boolean {
+        val host = Uri.parse(origin).host.orEmpty()
+        return host == "trycloudflare.com" || host.endsWith(".trycloudflare.com")
     }
 
-    private fun loadLocalHub() {
-        webView.loadUrl(DEFAULT_LOCAL_HUB)
+    private fun startNewPairing(pairCode: String?) {
+        RemoteAccess.clear(this)
+        pendingPairCode = pairCode
+        screen = Screen.NONE
+        NexoPushService.startIfConfigured(this)
+        connect()
+    }
+
+    // ---- Escolha do caminho até o PC ----
+
+    /**
+     * Procura o PC no Wi-Fi e, se ele não estiver lá, pela internet. `quiet` é a checagem automática (volta ao
+     * app, troca de rede, endereço novo): não recarrega um painel que continua valendo nem o troca por uma tela de erro.
+     */
+    private fun connect(quiet: Boolean = false) {
+        if (isDestroyed || isFinishing) return
+        val origin = lanOrigin()
+        if (origin.isEmpty()) {
+            if (screen != Screen.HUB) loadOnboardingPage()
+            return
+        }
+        val seq = ++connectSeq
+        if (screen == Screen.NONE) {
+            ui.postDelayed({
+                if (seq == connectSeq && screen == Screen.NONE) showNativePage(NativePages.searching(), Screen.NONE)
+            }, 600L)
+        }
+        try {
+            connectExecutor.execute {
+                val target = findTarget(origin)
+                ui.post { if (seq == connectSeq && !isDestroyed && !isFinishing) openTarget(target, quiet) }
+            }
+        } catch (_: Exception) {
+            // Tela sendo fechada
+        }
+    }
+
+    private fun reconnectQuietly() {
+        if (!started) return
+        when (screen) {
+            Screen.OFFLINE -> if (offlineReason != null) connect(quiet = true)
+            // Quem abriu o farm deste celular fica nele até escolher sair
+            Screen.HUB -> if (!isLoopback(hubOrigin)) connect(quiet = true)
+            else -> Unit
+        }
+    }
+
+    private fun findTarget(origin: String): Target {
+        if (isLoopback(origin)) return Target(origin, null)
+        val lan = RemoteAccess.probeLan(this, origin)
+        if (lan == RemoteAccess.Lan.OK) return Target(origin, null)
+        val remote = RemoteAccess.findRemote(this)
+        if (remote.url != null) return Target(remote.url, null)
+        if (NexoFarmService.hasPackagedRuntime(this) && probeLocalDaemon()) {
+            return Target(DEFAULT_LOCAL_HUB.trimEnd('/'), null)
+        }
+        // Há um Nexo PokeBot nesse endereço, mas com outra chave: código novo no PC ou outro PC
+        val reason = if (lan == RemoteAccess.Lan.STRANGER && remote.reason != RemoteAccess.Reason.NO_INTERNET) {
+            RemoteAccess.Reason.RECONNECT
+        } else {
+            remote.reason
+        }
+        return Target(null, reason ?: RemoteAccess.Reason.PC_DOWN)
+    }
+
+    private fun openTarget(target: Target, quiet: Boolean) {
+        val origin = target.origin
+        if (origin == null) {
+            if (quiet && screen == Screen.HUB) return
+            showOffline(target.reason ?: RemoteAccess.Reason.PC_DOWN)
+            return
+        }
+        if (!quiet || screen != Screen.HUB) {
+            loadHub(origin)
+            return
+        }
+        if (origin == hubOrigin) {
+            trustedOrigin = origin
+            return
+        }
+        // O farm deste celular só substitui o painel do PC quando a pessoa pede
+        if (isLoopback(origin)) return
+        val seq = connectSeq
+        webView.evaluateJavascript("!!(window.nexoIsBusy && window.nexoIsBusy())") { busy ->
+            if (seq != connectSeq || isDestroyed || isFinishing) return@evaluateJavascript
+            if (busy == "true") {
+                ui.postDelayed({ if (seq == connectSeq) reconnectQuietly() }, BUSY_RETRY_MS)
+            } else {
+                loadHub(origin)
+            }
+        }
+    }
+
+    private fun loadHub(origin: String) {
+        val pairCode = pendingPairCode.takeIf { origin == lanOrigin() }
+        if (pairCode != null) pendingPairCode = null
+        val url = Uri.parse("$origin/").buildUpon()
+            .apply { if (!pairCode.isNullOrEmpty()) appendQueryParameter("pair", pairCode) }
+            .build()
+            .toString()
+        connectSeq++
+        screen = Screen.HUB
+        hubOrigin = origin
+        trustedOrigin = origin
+        webView.loadUrl(url)
+    }
+
+    private fun loadLocalHub() = loadHub(DEFAULT_LOCAL_HUB.trimEnd('/'))
+
+    private fun onHubFailed(url: Uri?) {
+        // Falha atrasada de uma página que já foi trocada
+        if (screen != Screen.HUB || originOf(url) != hubOrigin) return
+        if (isLoopback(hubOrigin)) showLocalOffline() else showOffline(RemoteAccess.likelyReason(this))
+    }
+
+    private fun showNativePage(html: String, next: Screen) {
+        screen = next
+        hubOrigin = ""
+        trustedOrigin = ""
+        // O último parâmetro faz webView.url valer o endereço da tela; sem ele a ponte recusaria os botões
+        webView.loadDataWithBaseURL(NATIVE_PAGE_URL, html, "text/html", "UTF-8", NATIVE_PAGE_URL)
+    }
+
+    private fun showOffline(reason: RemoteAccess.Reason) {
+        if (screen == Screen.OFFLINE && offlineReason == reason) {
+            webView.evaluateJavascript("window.nexoRetryDone && window.nexoRetryDone()", null)
+            return
+        }
+        offlineReason = reason
+        showNativePage(
+            NativePages.offline(reason, lanOrigin(), NexoFarmService.hasPackagedRuntime(this)),
+            Screen.OFFLINE
+        )
+    }
+
+    private fun showLocalOffline() {
+        if (screen == Screen.OFFLINE && offlineReason == null) {
+            webView.evaluateJavascript("window.nexoRetryDone && window.nexoRetryDone()", null)
+            return
+        }
+        offlineReason = null
+        showNativePage(
+            NativePages.localOffline(readLastLocalFarmError(), NexoFarmService.hasPackagedRuntime(this)),
+            Screen.OFFLINE
+        )
+    }
+
+    private fun retryLocal() {
+        val seq = ++connectSeq
+        Thread {
+            val ready = probeLocalDaemon()
+            ui.post {
+                if (seq != connectSeq || isDestroyed || isFinishing) return@post
+                if (ready) loadLocalHub() else showLocalOffline()
+            }
+        }.start()
     }
 
     private fun probeLocalDaemon(): Boolean {
@@ -365,111 +601,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun loadLocalStartingPage() {
-        val html = """
-            <!doctype html>
-            <html lang="pt-BR">
-            <head>
-              <meta charset="utf-8" />
-              <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-              <style>
-                :root{color-scheme:dark;--bg:#050607;--card:#121418;--line:#232732;--txt:#f3f4f6;--muted:#9ca3af;--pri:#38bdf8;}
-                *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-                body{margin:0;padding:calc(28px + env(safe-area-inset-top,0px)) 16px calc(76px + env(safe-area-inset-bottom,0px));font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Inter,sans-serif;background:radial-gradient(circle at 50% 0%,rgba(56,189,248,.12),transparent 55%),var(--bg);color:var(--txt);line-height:1.45}
-                .wrap{max-width:460px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
-                .card{background:var(--card);border:1px solid var(--line);border-top:2px solid var(--pri);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:11px;box-shadow:0 14px 36px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.05)}
-                .badge{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;font-size:.72rem;font-weight:700;background:rgba(56,189,248,.14);border:1px solid rgba(56,189,248,.4);color:#7dd3fc;width:fit-content}
-                h1{margin:0;font-size:1.15rem;font-weight:800;letter-spacing:-.2px}
-                p{margin:0;font-size:.86rem;color:var(--muted)}
-                .spinner{width:28px;height:28px;border:3px solid rgba(56,189,248,.22);border-top-color:var(--pri);border-radius:50%;animation:spin .85s linear infinite}
-                @keyframes spin{to{transform:rotate(360deg)}}
-              </style>
-            </head>
-            <body>
-              <div class="wrap">
-                <div class="card">
-                  <span class="badge">MOTOR LOCAL</span>
-                  <div class="spinner" aria-hidden="true"></div>
-                  <h1>Iniciando motor local...</h1>
-                  <p>Aguardando o Hub local ficar pronto neste aparelho. Isso leva alguns segundos na primeira inicializacao.</p>
-                </div>
-              </div>
-            </body>
-            </html>
-        """.trimIndent()
-        webView.loadDataWithBaseURL("https://nexo.local/", html, "text/html", "UTF-8", null)
-    }
-
-    private fun escapeHtml(raw: String): String = raw
-        .replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-        .replace("\"", "&quot;")
-
     private fun loadOnboardingPage() {
-        val html = """
-            <!doctype html>
-            <html lang="pt-BR">
-            <head>
-              <meta charset="utf-8" />
-              <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-              <style>
-                :root{color-scheme:dark;--bg:#050607;--bg-elev:#0b0c0c;--card:#121418;--card-2:#181b21;--line:#232732;--txt:#f3f4f6;--muted:#9ca3af;--pri:#38bdf8;--ok:#10b981;--warn:#f59e0b;}
-                *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-                body{margin:0;padding:calc(18px + env(safe-area-inset-top,0px)) 16px calc(76px + env(safe-area-inset-bottom,0px));font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Inter,sans-serif;background:radial-gradient(circle at 50% 0%,rgba(56,189,248,.12),transparent 55%),var(--bg);color:var(--txt);line-height:1.45}
-                .wrap{max-width:480px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
-                .card{background:var(--card);border:1px solid var(--line);border-top:2px solid var(--pri);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:11px;box-shadow:0 14px 36px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.05)}
-                .card.sec{border-top:1px solid var(--line)}
-                h1{margin:0;font-size:1.2rem;font-weight:800;letter-spacing:-.2px}
-                h2{margin:0;font-size:1rem;font-weight:800;letter-spacing:-.1px}
-                .badge{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;font-size:.72rem;font-weight:700;background:rgba(16,185,129,.14);border:1px solid rgba(16,185,129,.35);color:#6ee7b7;width:fit-content}
-                .warn-box{padding:11px 12px;border-radius:10px;background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.4);color:#fde68a;font-size:.82rem}
-                ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:.88rem;color:var(--txt)}
-                li b{color:#fff}
-                label{font-size:.8rem;color:var(--muted);display:flex;flex-direction:column;gap:5px;font-weight:600}
-                input{width:100%;min-height:46px;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg-elev);color:var(--txt);font-size:16px;outline:none;transition:border-color .15s ease}
-                input:focus{border-color:var(--pri)}
-                .btn{width:100%;min-height:48px;border:1px solid #0ea5e9;border-radius:11px;background:#0369a1;color:#fff;font-weight:700;font-size:.95rem;cursor:pointer;transition:transform .08s ease,opacity .12s ease}
-                .btn:active{transform:scale(.98)}
-                .err{color:#fca5a5;font-size:.82rem;min-height:1.1em}
-              </style>
-            </head>
-            <body>
-              <div class="wrap">
-                <div class="card">
-                  <span class="badge">APP INSTALADO COM SUCESSO</span>
-                  <h1>Agora sincronize com o PC</h1>
-                  <ol>
-                    <li>No <b>Hub do PC</b> (mesmo Wi-Fi), clique em <b>Celular</b> e depois em <b>Ligar servidor Celular</b>.</li>
-                    <li>Aponte a camera do celular para o <b>QR Code</b> e toque em <b>Passo 2: Sincronizar no App instalado</b>.</li>
-                    <li>Confirme o pareamento e aceite as permissoes (notificacoes e bateria) para ativar <b>controle remoto</b>, <b>alertas 4G/5G</b> e <b>farm apenas pelo celular</b>.</li>
-                  </ol>
-                  <div class="warn-box"><b>Importante:</b> siga os passos ate o fim. So instalar o APK nao conecta suas contas automaticamente.</div>
-                </div>
-                <div class="card sec">
-                  <h2>Ou conecte digitando a URL do PC</h2>
-                  <label>URL local na rede Wi-Fi (mostrada no Hub do PC)
-                    <input id="urlInput" type="url" placeholder="http://192.168.0.10:17910" autocomplete="off" />
-                  </label>
-                  <p style="margin:0;font-size:.8rem;color:var(--muted);">O PIN de 6 digitos sera pedido na proxima tela.</p>
-                  <button class="btn" type="button" onclick="submitPair()">Conectar ao PC</button>
-                  <div class="err" id="errMsg"></div>
-                </div>
-              </div>
-              <script>
-                function submitPair() {
-                  var u = document.getElementById('urlInput').value.trim();
-                  var err = document.getElementById('errMsg');
-                  if (!u) { err.textContent = 'Informe a URL local do PC.'; return; }
-                  if (!window.NexoAndroid || !window.NexoAndroid.pairManual(u)) {
-                    err.textContent = 'URL invalida. Use o formato http://IP:PORTA mostrado no Hub.';
-                  }
-                }
-              </script>
-            </body>
-            </html>
-        """.trimIndent()
-        webView.loadDataWithBaseURL("https://nexo.local/", html, "text/html", "UTF-8", null)
+        connectSeq++
+        showNativePage(NativePages.onboarding(), Screen.ONBOARDING)
     }
 
     private fun readLastLocalFarmError(): String {
@@ -483,143 +617,6 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {
             ""
         }
-    }
-
-    private fun loadOfflinePage(origin: String) {
-        val safeOrigin = escapeHtml(origin)
-        val isLocalOrigin = origin.trimEnd('/') == DEFAULT_LOCAL_HUB.trimEnd('/')
-        val hasRuntime = NexoFarmService.hasPackagedRuntime(this)
-        val lastErr = if (isLocalOrigin) readLastLocalFarmError() else ""
-        val errBlock = if (lastErr.isNotEmpty()) {
-            """<div class="err-box"><b>Ultimo erro:</b> ${escapeHtml(lastErr)}</div>"""
-        } else {
-            ""
-        }
-        val bodyContent = if (isLocalOrigin) {
-            """
-                  <span class="badge">MOTOR LOCAL</span>
-                  <h1>Motor local iniciando ou parou</h1>
-                  <p>Nao foi possivel conectar ao Hub local em:</p>
-                  <code>$safeOrigin</code>
-                  $errBlock
-                  <p id="retryHint">Tentando reconectar automaticamente...</p>
-                  <button class="btn pri" type="button" onclick="retryLocalNow()">Tentar novamente</button>
-                  ${if (hasRuntime) """<button class="btn sec" type="button" onclick="NexoAndroid.startLocalFarmOffline()">Reiniciar motor local</button>""" else ""}
-                  <button class="btn sec" type="button" onclick="NexoAndroid.openSetup()">Sincronizar outro PC</button>
-            """.trimIndent()
-        } else {
-            """
-                  <span class="badge">CONEXAO INTERROMPIDA</span>
-                  <h1>Servidor do PC indisponivel</h1>
-                  <p>Nao foi possivel conectar em:</p>
-                  <code>$safeOrigin</code>
-                  <p>Verifique se o <b>Hub do PC</b> esta aberto com <b>Ligar servidor Celular</b> ativo e se os dois aparelhos estao no mesmo Wi-Fi. Se voce estiver fora de casa no 4G/5G, os alertas de notificacao continuam chegando em segundo plano.</p>
-                  <button class="btn pri" type="button" onclick="NexoAndroid.retryHub()">Tentar novamente</button>
-                  ${if (hasRuntime) """<button class="btn sec" type="button" onclick="NexoAndroid.startLocalFarmOffline()">Iniciar farm local no celular</button>""" else ""}
-                  <button class="btn sec" type="button" onclick="NexoAndroid.openSetup()">Sincronizar outro PC</button>
-            """.trimIndent()
-        }
-        val localRetryScript = if (isLocalOrigin) {
-            """
-              <script>
-                (function () {
-                  var delays = [2000, 4000, 8000, 15000];
-                  var idx = 0;
-                  var timer = null;
-                  var hint = document.getElementById('retryHint');
-                  function schedule() {
-                    var ms = delays[Math.min(idx, delays.length - 1)];
-                    idx++;
-                    if (hint) hint.textContent = 'Nova tentativa automatica em ' + Math.round(ms / 1000) + 's...';
-                    timer = setTimeout(function () {
-                      if (window.NexoAndroid && NexoAndroid.retryLocalHub) NexoAndroid.retryLocalHub();
-                    }, ms);
-                  }
-                  window.retryLocalNow = function () {
-                    if (timer) clearTimeout(timer);
-                    if (window.NexoAndroid && NexoAndroid.retryLocalHub) NexoAndroid.retryLocalHub();
-                  };
-                  schedule();
-                })();
-              </script>
-            """.trimIndent()
-        } else {
-            ""
-        }
-        val html = """
-            <!doctype html>
-            <html lang="pt-BR">
-            <head>
-              <meta charset="utf-8" />
-              <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-              <style>
-                :root{color-scheme:dark;--bg:#050607;--bg-elev:#0b0c0c;--card:#121418;--card-2:#181b21;--line:#232732;--txt:#f3f4f6;--muted:#9ca3af;--pri:#38bdf8;--warn:#f59e0b;}
-                *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-                body{margin:0;padding:calc(24px + env(safe-area-inset-top,0px)) 16px calc(76px + env(safe-area-inset-bottom,0px));font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Inter,sans-serif;background:radial-gradient(circle at 50% 0%,rgba(245,158,11,.1),transparent 55%),var(--bg);color:var(--txt);line-height:1.45}
-                .wrap{max-width:460px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
-                .card{background:var(--card);border:1px solid var(--line);border-top:2px solid var(--warn);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:11px;box-shadow:0 14px 36px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.05)}
-                .badge{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;font-size:.72rem;font-weight:700;background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.4);color:#fcd34d;width:fit-content}
-                h1{margin:0;font-size:1.15rem;font-weight:800;letter-spacing:-.2px}
-                p{margin:0;font-size:.86rem;color:var(--muted)}
-                code{background:var(--bg-elev);border:1px solid var(--line);padding:8px 10px;border-radius:8px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.8rem;color:#7dd3fc;word-break:break-all}
-                .err-box{background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.4);border-radius:8px;padding:9px 10px;font-size:.8rem;color:#fca5a5;word-break:break-word}
-                .btn{width:100%;min-height:48px;border-radius:11px;font-weight:700;font-size:.94rem;cursor:pointer;transition:transform .08s ease}
-                .btn:active{transform:scale(.98)}
-                .pri{background:#0369a1;border:1px solid #0ea5e9;color:#fff}
-                .sec{background:var(--card-2);color:var(--txt);border:1px solid var(--line)}
-              </style>
-            </head>
-            <body>
-              <div class="wrap">
-                <div class="card">
-                  $bodyContent
-                </div>
-              </div>
-              $localRetryScript
-            </body>
-            </html>
-        """.trimIndent()
-        webView.loadDataWithBaseURL("https://nexo.local/", html, "text/html", "UTF-8", null)
-        if (!isLocalOrigin && hasRuntime) {
-            Thread {
-                if (probeLocalDaemon()) {
-                    runOnUiThread { if (!isDestroyed && !isFinishing) loadLocalHub() }
-                }
-            }.start()
-        }
-    }
-
-    private fun ensurePushServiceIfConfigured() {
-        val pushTopic = prefs.getString(KEY_PUSH_TOPIC, null)
-        if (!pushTopic.isNullOrEmpty()) {
-            val intent = Intent(this, NexoPushService::class.java)
-            ContextCompat.startForegroundService(this, intent)
-        }
-    }
-
-    private fun createNotificationChannels() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val manager = getSystemService(NotificationManager::class.java) ?: return
-
-        val alertsChannel = NotificationChannel(
-            CHANNEL_ALERTS,
-            getString(R.string.push_channel_name),
-            NotificationManager.IMPORTANCE_HIGH
-        )
-        val pushServiceChannel = NotificationChannel(
-            CHANNEL_PUSH_SERVICE,
-            getString(R.string.push_service_channel_name),
-            NotificationManager.IMPORTANCE_LOW
-        )
-        val farmServiceChannel = NotificationChannel(
-            CHANNEL_FARM_SERVICE,
-            getString(R.string.farm_service_channel_name),
-            NotificationManager.IMPORTANCE_LOW
-        )
-
-        manager.createNotificationChannel(alertsChannel)
-        manager.createNotificationChannel(pushServiceChannel)
-        manager.createNotificationChannel(farmServiceChannel)
     }
 
     private fun requestRuntimePermissions() {
@@ -656,10 +653,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun updateBatteryButtonVisibility() {
-        val pm = getSystemService(PowerManager::class.java)
-        val ignoring = pm?.isIgnoringBatteryOptimizations(packageName) == true
-        batteryBtn.visibility = if (ignoring) View.GONE else View.VISIBLE
+    private fun isBatteryExempt(): Boolean =
+        getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(packageName) == true
+
+    /** Pergunta uma vez só, com o painel já aberto. Depois o pedido fica na aba Celular do painel. */
+    private fun askBatteryExemptionOnce() {
+        if (!started || pairDialog?.isShowing == true || batteryDialog?.isShowing == true) return
+        if (prefs.getBoolean(KEY_BATTERY_ASKED, false) || prefs.getString(KEY_PUSH_TOPIC, null).isNullOrEmpty()) return
+        if (isBatteryExempt()) return
+        prefs.edit().putBoolean(KEY_BATTERY_ASKED, true).apply()
+        batteryDialog = AlertDialog.Builder(this)
+            .setTitle("Receber avisos com a tela apagada")
+            .setMessage("O Android pode pausar o app para poupar bateria, e os avisos do PC chegam atrasados. Deixe o Nexo PokeBot funcionar em segundo plano para recebê-los na hora.")
+            .setPositiveButton("Permitir") { _, _ -> requestBatteryExemption() }
+            .setNegativeButton("Agora não", null)
+            .show()
     }
 
     inner class NexoAndroidBridge {
@@ -677,13 +685,61 @@ class MainActivity : AppCompatActivity() {
                 if (isDestroyed || isFinishing) return@runOnUiThread
                 if (!isBridgeCallerAllowed()) return@runOnUiThread
                 prefs.edit().putString(KEY_PUSH_TOPIC, clean).apply()
-                ensurePushServiceIfConfigured()
+                NexoPushService.startIfConfigured(this@MainActivity)
             }
         }
 
         @JavascriptInterface
         fun requestBatteryExemption() {
+            if (!isBridgeCallerAllowed()) return
             runOnUiThread { this@MainActivity.requestBatteryExemption() }
+        }
+
+        @JavascriptInterface
+        fun isBatteryExempt(): Boolean = this@MainActivity.isBatteryExempt()
+
+        /** Recebe da página, aberta no Wi-Fi, o que o PC entregou para uso fora de casa. */
+        @JavascriptInterface
+        fun saveRemoteAccess(json: String): Boolean {
+            if (json.length > 4_000) return false
+            val caller = originOf(readCurrentWebViewUri())
+            if (caller.isEmpty() || caller != lanOrigin() || caller != trustedOrigin || isLoopback(caller)) return false
+            if (!RemoteAccess.save(this@MainActivity, json)) return false
+            runOnUiThread { NexoPushService.startIfConfigured(this@MainActivity) }
+            return true
+        }
+
+        @JavascriptInterface
+        fun getHubToken(): String {
+            val caller = originOf(readCurrentWebViewUri())
+            if (caller.isEmpty() || caller != trustedOrigin || isLoopback(caller)) return ""
+            if (caller != lanOrigin() && caller != RemoteAccess.currentUrl(this@MainActivity)) return ""
+            return RemoteAccess.credentials(this@MainActivity)?.token.orEmpty()
+        }
+
+        @JavascriptInterface
+        fun getConnectionMode(): String {
+            val caller = originOf(readCurrentWebViewUri())
+            return when {
+                caller.isEmpty() -> ""
+                isLoopback(caller) -> "local"
+                caller == lanOrigin() -> "lan"
+                caller == RemoteAccess.currentUrl(this@MainActivity) -> "remote"
+                else -> ""
+            }
+        }
+
+        /** Tema, aba e conta abertas: o navegador guarda isso por endereço, e aqui o endereço muda. */
+        @JavascriptInterface
+        fun setUiState(json: String) {
+            if (json.length > MAX_UI_STATE_CHARS || !isBridgeCallerAllowed()) return
+            prefs.edit().putString(KEY_UI_STATE, json).apply()
+        }
+
+        @JavascriptInterface
+        fun getUiState(): String {
+            if (!isBridgeCallerAllowed()) return ""
+            return prefs.getString(KEY_UI_STATE, "") ?: ""
         }
 
         @JavascriptInterface
@@ -737,16 +793,13 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun pairManual(originRaw: String): Boolean {
             if (!isBridgeCallerAllowedOrOnboarding()) return false
-            val cleanOrigin = isValidHttpUrl(originRaw) ?: return false
+            val cleanOrigin = isValidHttpUrl(originRaw)?.takeIf { !isCloudflareHost(it) } ?: return false
             prefs.edit().apply {
                 putString(KEY_ORIGIN, cleanOrigin)
                 remove(KEY_PAIR_CODE)
                 apply()
             }
-            runOnUiThread {
-                ensurePushServiceIfConfigured()
-                loadHubUrl(null)
-            }
+            runOnUiThread { if (!isDestroyed && !isFinishing) startNewPairing(null) }
             return true
         }
 
@@ -764,7 +817,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun retryLocalHub() {
             if (!isBridgeCallerAllowedOrOnboarding()) return
-            runOnUiThread { if (!isDestroyed && !isFinishing) loadLocalHub() }
+            runOnUiThread { if (started) retryLocal() }
         }
 
         @JavascriptInterface
@@ -775,7 +828,9 @@ class MainActivity : AppCompatActivity() {
             ContextCompat.startForegroundService(this@MainActivity, intent)
             val seq = localStartProbeSeq.incrementAndGet()
             runOnUiThread {
-                if (!isDestroyed && !isFinishing) loadLocalStartingPage()
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                connectSeq++
+                showNativePage(NativePages.localStarting(), Screen.STARTING)
             }
             Thread {
                 val deadline = System.currentTimeMillis() + 16_000L
@@ -795,10 +850,11 @@ class MainActivity : AppCompatActivity() {
                 if (isDestroyed || isFinishing || localStartProbeSeq.get() != seq) return@Thread
                 runOnUiThread {
                     if (isDestroyed || isFinishing || localStartProbeSeq.get() != seq) return@runOnUiThread
+                    if (screen != Screen.STARTING) return@runOnUiThread
                     if (ready) {
                         loadLocalHub()
                     } else {
-                        loadOfflinePage(DEFAULT_LOCAL_HUB)
+                        showLocalOffline()
                     }
                 }
             }.start()
@@ -806,12 +862,14 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun retryHub() {
-            runOnUiThread { loadHubUrl() }
+            if (!isBridgeCallerAllowedOrOnboarding()) return
+            runOnUiThread { if (started) connect() }
         }
 
         @JavascriptInterface
         fun openSetup() {
-            runOnUiThread { loadOnboardingPage() }
+            if (!isBridgeCallerAllowedOrOnboarding()) return
+            runOnUiThread { if (!isDestroyed && !isFinishing) loadOnboardingPage() }
         }
     }
 }

@@ -1,7 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Nexo PokeBot</string>
-    <string name="push_channel_name">Alertas de Farm (4G/5G)</string>
-    <string name="push_service_channel_name">Monitoramento Remoto</string>
-    <string name="farm_service_channel_name">Farm Autonomo Local</string>
-    <string name="battery_exempt_btn">Permitir 2o plano</string>
+    <string name="channel_urgent">Avisos urgentes</string>
+    <string name="channel_farm">Avisos do farm</string>
+    <string name="channel_info">Avisos sem pressa</string>
+    <string name="channel_pc">PC parou ou voltou</string>
+    <string name="push_service_channel_name">Recebimento de avisos</string>
+    <string name="farm_service_channel_name">Farm neste celular</string>
+    <string name="alerts_summary">Avisos do farm</string>
+    <string name="push_status_connecting">Conectando aos avisos do PC</string>
+    <string name="push_status_listening">Pronto para receber avisos do PC</string>
+    <string name="push_status_offline">Sem internet. Os avisos voltam junto com a rede.</string>
+    <string name="farm_status_running">Farmando neste celular em segundo plano</string>
+    <string name="pc_down_title">O PC parou de responder</string>
+    <string name="pc_down_text">Ele pode ter desligado, entrado em suspensão ou ficado sem internet. Você recebe outro aviso quando ele voltar.</string>
+    <string name="pc_back_title">O PC voltou a responder</string>
+    <string name="pc_back_text">Toque para abrir o painel e conferir as contas.</string>
 </resources>

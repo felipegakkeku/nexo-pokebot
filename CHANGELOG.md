@@ -4,6 +4,18 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.59
+
+- Novo: use o app do celular fora de casa, no 4G ou 5G. No PC, abra Celular e ligue "Usar fora de casa". Vem desligado, e na primeira vez o Nexo pede para baixar o programa oficial da Cloudflare (56 MB).
+- O app Android troca sozinho entre o Wi-Fi e o acesso de fora. Só o painel passa pela Cloudflare: o jogo continua na internet da sua casa, sem VPN nem proxy.
+- De fora, só entra celular já conectado ao PC. Copiar ou transferir contas e o código de 6 números continuam só no Wi-Fi.
+- Conta caída, erro e shiny agora sempre avisam no celular. Aviso que falha por queda de rede é enviado de novo, e avisos repetidos viram um só.
+- O app avisa quando o PC para de responder e quando ele volta. Isso vale com o acesso de fora ligado.
+- O celular continua conectado depois que o PC reinicia ou o Nexo atualiza.
+- Os avisos voltam sozinhos quando o celular reinicia. Botão "Enviar aviso de teste" no PC.
+- **Android:** desinstale o app antigo, instale o novo e leia o QR Code em casa, no Wi-Fi. O Android não deixa instalar esta versão por cima da antiga.
+- **iPhone:** leia o QR Code de fora de casa no PC. O endereço muda quando o PC ou o Nexo reinicia, e aí é preciso ler de novo.
+
 ## 1.0.58
 
 - O Windows mostra "Nexo PokeBot" no lugar de "Electron": o app retira o atalho antigo que causava a troca de nome.

@@ -15,7 +15,9 @@ import { createDetachedSoundPlayer, detachedSoundVolume } from './detached-sound
 const warnStateRecovered = (file) => console.warn(`[estado] ${file} estava ilegível; restaurado da última cópia boa (.bak).`);
 import { createFarmAlertMonitor } from '../modules/farm-alerts.mjs';
 import { createMobileSyncServer, exportSyncBundle, importSyncBundle } from '../headless/mobile-sync.mjs';
-import { createRemotePushNotifier, createRemotePushTopic } from '../headless/mobile-push.mjs';
+import { createAccountDownWatch, createRemotePushNotifier, createRemotePushTopic, shouldPushToPhone } from '../headless/mobile-push.mjs';
+import { controlTopicFor, createRemoteKey } from '../headless/remote-beacon.mjs';
+import { createMobilePrefs, createRemoteAccess } from './remote-access.mjs';
 import { prepareDataRoot } from '../headless/data-dir.mjs';
 import { createPerfSampler } from './perf-meter.mjs';
 import { installCrashGuard, redact, STARTUP_FAILED_EXIT } from './crash-guard.mjs';
@@ -664,6 +666,13 @@ function showWhenReady(win) {
 }
 let mobileSyncServer = null;
 let mobilePushNotifier = null;
+const mobilePrefs = createMobilePrefs({ path: MOBILE_PREFS_PATH, onRecovered: warnStateRecovered });
+const remoteAccess = createRemoteAccess({
+    dataRoot: DATA_ROOT,
+    getServer: () => mobileSyncServer,
+    prefs: mobilePrefs,
+    log: (msg) => console.log(msg),
+});
 
 function getAutoStartPaths() {
     return {
@@ -802,35 +811,6 @@ function restoreStartupRuntimePrefs() {
     }
 }
 
-function readMobileSyncPrefs() {
-    try {
-        if (!existsSync(MOBILE_PREFS_PATH)) return { enabled: false, pushTopic: '' };
-        const parsed = readJsonRecovering(MOBILE_PREFS_PATH, { onRecovered: warnStateRecovered });
-        return {
-            enabled: Boolean(parsed?.enabled),
-            pushTopic: typeof parsed?.pushTopic === 'string' ? parsed.pushTopic.trim() : '',
-        };
-    } catch {
-        return { enabled: false, pushTopic: '' };
-    }
-}
-
-function writeMobileSyncPrefs(prefs) {
-    try {
-        const current = readMobileSyncPrefs();
-        const nextTopic = typeof prefs?.pushTopic === 'string' && prefs.pushTopic.trim()
-            ? prefs.pushTopic.trim()
-            : current.pushTopic;
-        mkdirSync(DATA_ROOT, { recursive: true });
-        writeFileAtomic(MOBILE_PREFS_PATH, JSON.stringify({
-            enabled: typeof prefs?.enabled === 'boolean' ? prefs.enabled : current.enabled,
-            ...(nextTopic ? { pushTopic: nextTopic } : {}),
-        }, null, 2), 'utf8');
-    } catch {
-        // ignore
-    }
-}
-
 function getControllersMap() {
     const m = new Map();
     for (const acc of ACCOUNT_IDS) {
@@ -889,9 +869,10 @@ async function releaseAccountsForMobileHandoff(accs = ACCOUNT_IDS, { pauseHeadle
 
 async function startPcMobileSyncServer() {
     if (mobileSyncServer) return mobileSyncServer;
-    const prefs = readMobileSyncPrefs();
+    const prefs = mobilePrefs.read();
     const pushTopic = prefs.pushTopic || createRemotePushTopic();
-    if (!prefs.pushTopic) writeMobileSyncPrefs({ pushTopic });
+    const remoteKey = prefs.remoteKey || createRemoteKey();
+    if (!prefs.pushTopic || !prefs.remoteKey) mobilePrefs.write({ pushTopic, remoteKey });
     const baseOpts = {
         getControllers: getControllersMap,
         role: 'pc',
@@ -899,6 +880,10 @@ async function startPcMobileSyncServer() {
         port: 17899,
         dataRoot: DATA_ROOT,
         pushTopic,
+        remoteKey,
+        controlTopic: controlTopicFor(pushTopic),
+        persistTokens: true,
+        onCredentialsRotated: (next) => remoteAccess.rotateKey(next.remoteKey),
         onBeforeHandoffOut: (accs) => releaseAccountsForMobileHandoff(accs, { pauseHeadless: false }),
         log: (msg) => console.log('[mobile-sync]', msg),
     };
@@ -912,11 +897,15 @@ async function startPcMobileSyncServer() {
         }
     }
     mobilePushNotifier = createRemotePushNotifier({ topic: pushTopic });
+    remoteAccess.resume();
     return mobileSyncServer;
 }
 
 async function stopPcMobileSyncServer() {
+    mobilePushNotifier?.close();
     mobilePushNotifier = null;
+    if (!mobileSyncServer) return;
+    await remoteAccess.shutdown();
     if (!mobileSyncServer) return;
     const srv = mobileSyncServer;
     mobileSyncServer = null;
@@ -938,6 +927,8 @@ function getMobileSyncState() {
             pairUrls: info.pairUrl ? [info.pairUrl] : [],
             clientsCount: 0,
             ...info,
+            push: mobilePushNotifier?.getStatus() || null,
+            remote: remoteAccess.getState(),
             accountsSummary: getMobileAccountsSummary(),
         };
     }
@@ -954,7 +945,10 @@ function getMobileSyncState() {
         pairCode: '',
         pairUrls: [],
         qrSvg: '',
+        remotePairUrl: '',
+        remoteQrSvg: '',
         clientsCount: 0,
+        remote: remoteAccess.getState(),
         accountsSummary: getMobileAccountsSummary(),
     };
 }
@@ -2947,10 +2941,28 @@ function fireAlert(event, acc, title, body, info = {}) {
     emitBell(event, acc, body, info);
     emitSound(event, { account: acc, ...info });
     notifyWindows(event, acc, title, body);
-    if (mobilePushNotifier && soundCfg.events[event]?.os !== false) {
-        const priority = event === 'shinyMiss' || event === 'error' || event === 'accWarn' ? 4 : 3;
-        void mobilePushNotifier.notify({ account: acc, event, title, message: body, priority });
+    if (info.phone !== false) pushToPhone(event, acc, title, body, info.farmAlert?.section);
+}
+
+/** O celular tem regra própria: conta parada, erro e shiny vão sempre; o resto segue a escolha do Windows. */
+function pushToPhone(event, acc, title, body, section = '') {
+    if (!mobilePushNotifier) return;
+    if (!shouldPushToPhone(event, { section, osEnabled: soundCfg.events[event]?.os !== false })) return;
+    const urgent = event === 'shinyMiss' || event === 'error' || (event === 'accWarn' && (section === 'connections' || section === 'overview'));
+    void mobilePushNotifier.notify({ account: acc, event, group: section, title, message: body, priority: urgent ? 4 : 3 });
+}
+
+// Queda de conta só para o celular: no PC a tela e a bandeja já mostram.
+const watchAccountDown = createAccountDownWatch();
+function pushAccountDown(acc, nick, snap, nowMs) {
+    const change = watchAccountDown(acc, snap, nowMs);
+    if (!change) return;
+    if (change.kind === 'up') {
+        pushToPhone('accWarn', acc, `Conta voltou · ${nick}`, `A conta ${acc} voltou a farmar depois de ${change.minutes} min.`, 'connections');
+        return;
     }
+    const reason = change.reason ? ` Motivo: ${redact(change.reason).slice(0, 160)}` : '';
+    pushToPhone('accWarn', acc, `Conta caiu · ${nick}`, `A conta ${acc} está sem conexão há ${change.minutes} min. O PC segue tentando.${reason}`, 'connections');
 }
 
 // Som de captura comum: no máximo um a cada CAPTURE_SOUND_GAP_MS, mesmo com várias contas
@@ -2986,8 +2998,10 @@ function alertTick() {
         const nick = accountNickOf(snap, acc);
         for (const { title, text, section } of monitorFarmAlerts(acc, snap, nowMs)) {
             const body = `${title} · ${text}`;
-            fireAlert('accWarn', acc, `Conta ${acc} · ${nick}`, body, { farmAlert: { section } });
+            // A queda chega ao celular por pushAccountDown, que espera e não repete quando a conexão oscila
+            fireAlert('accWarn', acc, `Conta ${acc} · ${nick}`, body, { farmAlert: { section }, phone: title !== 'Falha de conexão' });
         }
+        pushAccountDown(acc, nick, snap, nowMs);
         const missed = Array.isArray(snap.missedShinies) ? snap.missedShinies : [];
         const own = Array.isArray(snap.ownShinies) ? snap.ownShinies : [];
         const logs = Array.isArray(snap.logs) ? snap.logs : [];
@@ -3069,7 +3083,7 @@ function alertTick() {
         const freshLogs = logs.filter((l) => Number(l.id || 0) > base.lastLogId);
         const freshErr = freshLogs.filter((l) => l.kind === 'error');
         if (freshErr.length) {
-            fireAlert('error', acc, `Erro · Conta ${acc}`, `${nick}: ${String(freshErr[freshErr.length - 1].text || '').slice(0, 180)}`);
+            fireAlert('error', acc, `Erro · Conta ${acc}`, `${nick}: ${String(freshErr[freshErr.length - 1].text || '').slice(0, 180)}`, { phone: snap.status === 'connected' || snap.status === 'bridge' });
         }
         const freshPityLog = freshLogs.some((l) => /garantia (?:de Lure|do Shiny Boost) ativada/i.test(String(l.text || '')));
         base.lastLogId = lastLogId;
@@ -3992,7 +4006,7 @@ function registerIpcHandlers() {
     ipcHandle('hub:mobile-sync-start', async () => {
         try {
             await startPcMobileSyncServer();
-            writeMobileSyncPrefs({ enabled: true });
+            mobilePrefs.write({ enabled: true });
             return { ok: true, state: getMobileSyncState() };
         } catch (err) {
             return { ok: false, error: err?.message || 'Falha ao iniciar servidor Celular.', state: getMobileSyncState() };
@@ -4001,9 +4015,13 @@ function registerIpcHandlers() {
 
     ipcHandle('hub:mobile-sync-stop', async () => {
         await stopPcMobileSyncServer();
-        writeMobileSyncPrefs({ enabled: false });
+        mobilePrefs.write({ enabled: false });
         return { ok: true, state: getMobileSyncState() };
     });
+
+    ipcHandle('hub:remote-access-start', () => ({ ...remoteAccess.enable(), state: getMobileSyncState() }));
+
+    ipcHandle('hub:remote-access-stop', async () => ({ ...await remoteAccess.disable(), state: getMobileSyncState() }));
 
     ipcHandle('hub:mobile-sync-regen-pin', () => {
         mobileSyncServer?.regenerateCredentials();
@@ -4230,6 +4248,9 @@ app.on('before-quit', (ev) => {
     closeExtraWindows();
     const closing = [...servers.values()].map((entry) => entry.instance.close().catch(() => {}));
     servers.clear();
+    mobilePushNotifier?.close();
+    mobilePushNotifier = null;
+    closing.push(remoteAccess.shutdown({ waitFarewell: true }));
     if (mobileSyncServer) {
         const syncSrv = mobileSyncServer;
         mobileSyncServer = null;
@@ -4277,7 +4298,7 @@ app.whenReady().then(async () => {
     // Script de proxy lento não segura a abertura: a regra entra quando chegar.
     await Promise.race([syncSystemProxy(), new Promise((done) => { setTimeout(done, 1_500); })]);
     await Promise.all(ACCOUNT_IDS.map((acc) => startAccountServer(acc)));
-    if (readMobileSyncPrefs().enabled) {
+    if (mobilePrefs.read().enabled) {
         void startPcMobileSyncServer().catch((err) => {
             console.warn('[mobile-sync] Falha ao iniciar servidor LAN:', err?.message || err);
         });
@@ -4316,8 +4337,11 @@ app.whenReady().then(async () => {
         notify: (accounts, text) => {
             const body = awakeId === null ? `${text} Para evitar, ligue "Manter o PC acordado".` : text;
             emitBell('accWarn', accounts[0], body, { farmAlert: { section: 'performance' } });
+            // Com o PC suspenso nada sai daqui: a pessoa fica sabendo assim que ele acorda
+            pushToPhone('accWarn', accounts[0], 'O PC ficou suspenso', text, 'overview');
         },
     });
+    powerMonitor.on('resume', () => remoteAccess.checkNow());
     avisosBootTimer = setTimeout(() => {
         avisosBootTimer = null;
         startAvisos();

@@ -137,6 +137,9 @@ contextBridge.exposeInMainWorld('pokeHub', {
     startMobileSync: () => ipcRenderer.invoke('hub:mobile-sync-start'),
     stopMobileSync: () => ipcRenderer.invoke('hub:mobile-sync-stop'),
     regenerateMobilePin: () => ipcRenderer.invoke('hub:mobile-sync-regen-pin'),
+    testMobilePush: () => ipcRenderer.invoke('hub:mobile-push-test'),
+    startRemoteAccess: () => ipcRenderer.invoke('hub:remote-access-start'),
+    stopRemoteAccess: () => ipcRenderer.invoke('hub:remote-access-stop'),
     exportMobileSyncBundle: (opts) => ipcRenderer.invoke('hub:mobile-sync-export', opts || {}),
     importMobileSyncBundle: (opts) => ipcRenderer.invoke('hub:mobile-sync-import', opts || {}),
     onMobileHandoffPaused: (cb) => {

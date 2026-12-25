@@ -96,6 +96,27 @@ Use os botoes de passagem de turno para trocar onde suas contas estao farmando s
 
 ---
 
+## Usar fora de casa (4G/5G)
+
+Com o app Android você vê e controla as contas do PC de qualquer lugar. O recurso vem desligado.
+
+1. **Em casa, no mesmo Wi-Fi**, conecte o celular ao PC pelo QR Code. Isso é feito uma vez só.
+2. No PC, abra **Celular** e ligue **Usar fora de casa**. Na primeira vez o Nexo pede para baixar o programa oficial da Cloudflare (56 MB) e confere o arquivo antes de abrir.
+3. Espere aparecer **Ligado**. O app Android passa a trocar sozinho entre o Wi-Fi e o acesso de fora.
+
+O PC precisa ficar ligado, com o Nexo aberto. O app avisa quando o PC para de responder.
+
+**iPhone ou navegador:** leia o segundo QR Code, o de fora de casa. O endereço muda quando o PC ou o Nexo reinicia, e aí é preciso ler o QR Code de novo.
+
+**O que não funciona de fora:** trazer ou devolver contas, copiar sessões e conectar pelo código de 6 números. Isso continua só no Wi-Fi de casa.
+
+**Segurança:**
+- Só entra aparelho já conectado ao PC. **Gerar novo código** no PC desconecta todos.
+- O endereço novo chega ao app cifrado.
+- Só o painel passa pela Cloudflare. O jogo continua usando a internet da sua casa, sem VPN nem proxy.
+
+---
+
 ## 7. Fallback offline (sem Wi-Fi / sem PC ligado)
 
 Se voce estiver fora de casa ou sem Wi-Fi compartilhado com o PC:

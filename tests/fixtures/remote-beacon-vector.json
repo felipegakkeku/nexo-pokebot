@@ -1,0 +1,9 @@
+{
+  "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+  "message": "{\"v\":1,\"iv\":\"oKGio6Slpqeoqaqr\",\"ct\":\"nToJXynpOJ0KEfOjdEDv8RXUPH3i2y1B-GsL8hrYAWT_GCKHwAwnTyb_aKd8HuWVJmkjZgG_d1xtfHgqxQTgko6e6gESicaUh8DFKbj39Ir6O5-U9fGpSpPFqZs24hW1PV4D3oLlDl8W\"}",
+  "payload": {
+    "url": "https://exemplo-de-teste-nexo.trycloudflare.com",
+    "state": "on",
+    "ts": 1798070400000
+  }
+}

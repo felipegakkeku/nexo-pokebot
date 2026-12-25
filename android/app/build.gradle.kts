@@ -3,6 +3,18 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// A versão do APK é a do package.json: 1.0.58 vira versionCode 10058.
+val appVersion: String = Regex("\"version\"\\s*:\\s*\"(\\d+\\.\\d+\\.\\d+)")
+    .find(rootProject.file("../package.json").readText())
+    ?.groupValues?.get(1)
+    ?: error("package.json sem uma versão no formato 1.2.3")
+val appVersionCode: Int = appVersion.split(".").map { it.toInt() }.let { (major, minor, patch) ->
+    require(minor <= 99 && patch <= 99) { "versionCode só comporta minor e patch até 99: $appVersion" }
+    major * 10000 + minor * 100 + patch
+}
+// Chave fixa vinda dos secrets do GitHub; sem ela vale a chave de depuração da máquina que compila.
+val nexoKeystore: String? = System.getenv("NEXO_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
+
 android {
     namespace = "com.nexopokebot.mobile"
     compileSdk = 34
@@ -12,8 +24,8 @@ android {
         applicationId = "com.nexopokebot.mobile"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = appVersionCode
+        versionName = appVersion
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -47,7 +59,21 @@ android {
         }
     }
 
+    signingConfigs {
+        if (nexoKeystore != null) {
+            create("nexo") {
+                storeFile = file(nexoKeystore)
+                storePassword = System.getenv("NEXO_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("NEXO_KEY_ALIAS")
+                keyPassword = System.getenv("NEXO_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfigs.findByName("nexo")?.let { signingConfig = it }
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(

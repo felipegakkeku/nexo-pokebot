@@ -7890,6 +7890,70 @@ function closeProbGuideModal() {
 
 let mobileSyncState = null;
 
+function setQrImage(img, svg) {
+    if (!img) return;
+    if (!svg) {
+        img.removeAttribute('src');
+        return;
+    }
+    const src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    if (img.getAttribute('src') !== src) img.src = src;
+}
+
+const REMOTE_STATUS_VIEW = {
+    off: { label: 'Desligado', msg: 'Ligue para ver e controlar as contas pelo 4G ou 5G, sem estar no Wi-Fi de casa.' },
+    installing: { label: 'Baixando', tone: 'wait', msg: 'Baixando o programa oficial da Cloudflare. Isso só acontece uma vez.' },
+    starting: { label: 'Conectando', tone: 'wait', msg: 'Criando o endereço do PC. Pode levar até um minuto.' },
+    on: { label: 'Ligado', tone: 'on', msg: 'Pronto. O celular já alcança este PC de qualquer lugar.' },
+    retrying: { label: 'Tentando de novo', tone: 'wait', msg: 'A conexão caiu. O PC está tentando de novo sozinho.' },
+    error: { label: 'Erro', tone: 'bad', msg: 'Não foi possível ligar o acesso de fora de casa.' },
+};
+
+function renderMobileRemoteBox(state) {
+    const running = Boolean(state?.running);
+    $('mobileRemoteBox')?.classList.toggle('hidden', !running);
+    const remote = state?.remote || {};
+    const status = REMOTE_STATUS_VIEW[remote.status] ? remote.status : 'off';
+    const view = REMOTE_STATUS_VIEW[status];
+    const pill = $('mobileRemotePill');
+    if (pill) {
+        setText(pill, status === 'installing' && remote.percent ? `Baixando ${remote.percent}%` : view.label);
+        for (const tone of ['on', 'wait', 'bad']) pill.classList.toggle(tone, view.tone === tone);
+    }
+    setText($('mobileRemoteMsg'), remote.error || view.msg);
+    const enabled = Boolean(remote.enabled);
+    const toggle = $('btnMobileRemoteToggle');
+    if (toggle) {
+        setText(toggle, enabled ? 'Desligar fora de casa' : 'Ligar fora de casa');
+        toggle.classList.toggle('danger', enabled);
+        toggle.classList.toggle('primary', !enabled);
+    }
+    $('btnMobileRemoteRetry')?.classList.toggle('hidden', !(enabled && (status === 'error' || status === 'off')));
+    const showPair = running && status === 'on' && Boolean(state?.remoteQrSvg);
+    $('mobileRemotePair')?.classList.toggle('hidden', !showPair);
+    setQrImage($('mobileRemoteQr'), showPair ? state.remoteQrSvg : '');
+    setText($('mobileRemoteUrlVal'), showPair ? state.remotePairUrl : '');
+}
+
+async function startRemoteAccessFromUi() {
+    const remote = mobileSyncState?.remote || {};
+    if (!remote.installed) {
+        const ok = await nexoConfirm({
+            title: 'Usar fora de casa',
+            message: [
+                'O Nexo vai baixar o cloudflared, o programa oficial da Cloudflare que cria um endereço protegido para este PC.',
+                `Tamanho: ${remote.downloadMB || 56} MB. Origem: github.com/cloudflare.`,
+                'Só o painel passa pela Cloudflare. O jogo continua usando a internet da sua casa.',
+            ],
+            confirmLabel: 'Baixar e ligar',
+        });
+        if (!ok) return;
+    }
+    const res = await window.pokeHub.startRemoteAccess();
+    renderMobileSyncModal(res?.state || await window.pokeHub.getMobileSyncState());
+    if (res?.ok === false) showToast({ kind: 'error', title: 'Celular', text: res.error || 'Não foi possível ligar o acesso de fora de casa.' });
+}
+
 function renderMobileSyncModal(state = mobileSyncState) {
     mobileSyncState = state || null;
     const running = Boolean(state?.running);
@@ -7921,14 +7985,8 @@ function renderMobileSyncModal(state = mobileSyncState) {
     $('btnMobileRegenPin')?.classList.toggle('hidden', !running);
     $('mobilePairBox')?.classList.toggle('hidden', !running);
 
-    const qrImg = $('mobileQrImg');
-    if (qrImg) {
-        if (running && state?.qrSvg) {
-            qrImg.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(state.qrSvg)}`;
-        } else {
-            qrImg.removeAttribute('src');
-        }
-    }
+    setQrImage($('mobileQrImg'), running ? state?.qrSvg : '');
+    renderMobileRemoteBox(state);
 
     setText($('mobilePinVal'), running ? (state?.pin || '------') : '------');
     setText($('mobilePairUrlVal'), running ? (state?.setupUrl || state?.pairUrl || '') : '');
@@ -7980,11 +8038,23 @@ async function refreshMobileSyncState() {
     }
 }
 
+// Com a janela aberta: mostra o download e a conexão andando e troca o QR Code quando ele vence.
+let mobileSyncPollTimer = null;
+function pollMobileSyncState() {
+    clearTimeout(mobileSyncPollTimer);
+    mobileSyncPollTimer = setTimeout(async () => {
+        if (!$('mobileSyncModal')?.open) return;
+        await refreshMobileSyncState();
+        pollMobileSyncState();
+    }, 2000);
+}
+
 async function openMobileSyncModal() {
     const modal = $('mobileSyncModal');
     if (!modal) return;
     showInfoDialog(modal);
     await refreshMobileSyncState();
+    pollMobileSyncState();
 }
 
 function closeMobileSyncModal() {
@@ -9798,6 +9868,45 @@ function wireEvents() {
             showToast({ kind: 'ok', title: 'Celular', text: 'Novo código gerado. O anterior não vale mais.' });
         } catch (err) {
             showToast({ kind: 'error', title: 'Celular', text: err?.message || 'Não foi possível gerar um novo código.' });
+        }
+    });
+    $('btnMobileRemoteToggle')?.addEventListener('click', async () => {
+        const btn = $('btnMobileRemoteToggle');
+        btn.disabled = true;
+        try {
+            if (!mobileSyncState?.remote?.enabled) {
+                await startRemoteAccessFromUi();
+                return;
+            }
+            const res = await window.pokeHub.stopRemoteAccess();
+            renderMobileSyncModal(res?.state || await window.pokeHub.getMobileSyncState());
+            showToast({ kind: 'ok', title: 'Celular', text: 'Acesso de fora de casa desligado. No Wi-Fi de casa continua funcionando.' });
+        } catch (err) {
+            showToast({ kind: 'error', title: 'Celular', text: err?.message || 'Não foi possível ligar ou desligar o acesso de fora de casa.' });
+        } finally {
+            btn.disabled = false;
+        }
+    });
+    $('btnMobileRemoteRetry')?.addEventListener('click', () => {
+        void startRemoteAccessFromUi().catch((err) => {
+            showToast({ kind: 'error', title: 'Celular', text: err?.message || 'Não foi possível ligar o acesso de fora de casa.' });
+        });
+    });
+    $('btnCopyRemoteUrl')?.addEventListener('click', () => {
+        void copyMobileText($('mobileRemoteUrlVal')?.textContent, 'Link copiado.');
+    });
+    $('btnMobilePushTest')?.addEventListener('click', async () => {
+        const btn = $('btnMobilePushTest');
+        btn.disabled = true;
+        try {
+            const res = await window.pokeHub.testMobilePush();
+            showToast(res?.ok
+                ? { kind: 'ok', title: 'Celular', text: 'Aviso enviado. Ele chega no celular em alguns segundos.' }
+                : { kind: 'error', title: 'Celular', text: 'O aviso não saiu. Confira a internet do PC e tente de novo.' });
+        } catch {
+            showToast({ kind: 'error', title: 'Celular', text: 'O aviso não saiu. Confira a internet do PC e tente de novo.' });
+        } finally {
+            btn.disabled = false;
         }
     });
     $('btnCopyMobileUrl')?.addEventListener('click', () => {
