@@ -11,6 +11,7 @@ import {
     resolveChannelRewardKinds,
     extractRewardHours,
     needsBuffRedeem,
+    normalizeBuffPriority,
     orderBuffsForRedeem,
     resolveEffectiveThresholdMin,
     resolveCrossPlatformBlocker,
@@ -1397,4 +1398,25 @@ test('live: stepKickChannel consulta /me para status de follow e recheckKickFoll
     } finally {
         liveRewards.dispose(ctx);
     }
+});
+
+test('ordem dos buffs: a escolhida vale na compra, no próximo da fila e na espera entre plataformas', () => {
+    assert.deepEqual(normalizeBuffPriority(undefined), ['shiny', 'captura', 'xp']);
+    assert.deepEqual(normalizeBuffPriority(['xp']), ['xp', 'shiny', 'captura'], 'completa o que faltar');
+    assert.deepEqual(normalizeBuffPriority('captura,lixo,xp'), ['captura', 'xp', 'shiny']);
+
+    const now = Date.now();
+    const zero = { bonus: { xp: 0, captura: 0, shiny: 0 } };
+    const cfg = { smartBalance: true, targetHours: 24, guardThresholdMin: 30, buffPriority: ['shiny', 'captura', 'xp'] };
+    const todos = ['xp', 'captura', 'shiny'];
+    assert.deepEqual(orderBuffsForRedeem(todos, zero, cfg, now), ['shiny', 'captura', 'xp']);
+    assert.deepEqual(orderBuffsForRedeem(todos, zero, { ...cfg, smartBalance: false }, now), ['shiny', 'captura', 'xp']);
+    assert.deepEqual(orderBuffsForRedeem(todos, zero, { ...cfg, buffPriority: ['xp', 'shiny', 'captura'] }, now), ['xp', 'shiny', 'captura']);
+    assert.equal(computeSmartBuffStatus(todos, zero, cfg, now).nextKind, 'shiny');
+
+    const espera = (kind) => resolveCrossPlatformBlocker({
+        platform: 'twitch', kind, configuredKinds: todos, otherKinds: todos, liveConfig: { ...cfg, syncPlatforms: true, hasKickToken: true }, otherBonusState: zero, now,
+    });
+    assert.equal(espera('shiny').blocked, false);
+    assert.equal(espera('xp').waitKind, 'shiny');
 });

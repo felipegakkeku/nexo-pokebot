@@ -175,14 +175,44 @@ export function shouldOptimizePotion(config = null) {
 const PVP_RETRY_MS = 15_000;
 const PVP_AFTER_MATCH_MS = 5_000;
 
+// Queda por inatividade do PvP ranqueado: só atinge quem está em 1500 PR ou mais e já passou das 5 partidas
+// de posicionamento. O servidor manda o prazo exato em `rank.decaiEm` na resposta completa de `pvp.info`.
+export const PVP_ELITE_PR = 1500;
+const PVP_PLACEMENT_MATCHES = 5;
+const PVP_DECAY_WINDOW_MS = 24 * 3_600_000;
+const PVP_INFO_EVERY_MS = 60 * 60_000;
+const PVP_INFO_NEAR_MS = 5 * 60_000;
+const PVP_INFO_RETRY_MS = 60_000;
+export const PVP_KEEP_ALIVE_HOURS = Object.freeze([1, 2, 3, 6, 12]);
+
+/** Horas de folga antes do prazo das 24h em que a conta entra na fila (padrão 6: com 6 h de espera o jogo já aceita qualquer rival). */
+export const normalizePvpKeepAliveHours = (value) => (PVP_KEEP_ALIVE_HOURS.includes(Number(value)) ? Number(value) : 6);
+
+const toEpochMs = (value) => {
+    if (value == null || value === '') return null;
+    const n = typeof value === 'number' ? value : (Number(value) || Date.parse(String(value)));
+    return Number.isFinite(n) && n > 0 ? n : null;
+};
+
+/** O que sobra do estado do PvP quando a fila é reiniciada: a escalação e o prazo das 24h. */
+export function keepPvpBasics(pvp) {
+    if (!pvp) return {};
+    const out = {};
+    for (const k of ['time', 'pendingSaveIds', 'pr', 'escudo', 'decayAt', 'rankAt']) {
+        if (pvp[k] !== undefined) out[k] = pvp[k];
+    }
+    return out;
+}
+
 /**
  * Aplica uma mensagem `pvp` do servidor ao estado da fila e devolve o texto para o registro (ou null).
  * @param {object} pvp Estado da fila (mutado): na, waitUntil, wins, losses.
  * @param {object} m Mensagem { t: 'pvp', fila?, filaRecusa?, partida? }.
  * @param {number} nowMs Agora.
+ * @param {number} serverNowMs Agora no relógio do servidor (o prazo das 24h é medido nele).
  * @returns {string|null}
  */
-export function applyPvpMessage(pvp, m, nowMs = Date.now()) {
+export function applyPvpMessage(pvp, m, nowMs = Date.now(), serverNowMs = nowMs) {
     if (!pvp || !m) return null;
     let note = null;
     if (Array.isArray(m.time)) {
@@ -191,6 +221,14 @@ export function applyPvpMessage(pvp, m, nowMs = Date.now()) {
     }
     if (m.casas && typeof m.casas === 'object') {
         pvp.casas = { ...m.casas };
+    }
+    if (m.rank !== undefined) {
+        const r = m.rank && typeof m.rank === 'object' ? m.rank : null;
+        const placing = r != null && r.partidas != null && Number(r.partidas) < PVP_PLACEMENT_MATCHES;
+        pvp.rankAt = nowMs;
+        pvp.pr = Number(r?.pontos) || 0;
+        pvp.escudo = Number(r?.escudo) || 0;
+        pvp.decayAt = pvp.pr >= PVP_ELITE_PR && !placing ? toEpochMs(r?.decaiEm) : null;
     }
     if (Array.isArray(m.timeSalvo)) {
         pvp.time = m.timeSalvo.map(Number).filter(Number.isFinite);
@@ -207,6 +245,8 @@ export function applyPvpMessage(pvp, m, nowMs = Date.now()) {
     }
     if (m.filaRecusa) {
         pvp.na = false;
+        pvp.keepAliveIn = false;
+        pvp.refusal = String(m.filaRecusa.msg || '').slice(0, 160) || null;
         const rest = Number(m.filaRecusa.restaMs) || 0;
         pvp.waitUntil = Math.max(Number(pvp.waitUntil || 0), nowMs + (rest > 0 ? rest : PVP_RETRY_MS));
         // recusa temporária da fila também não vira evento (a espera já é respeitada acima)
@@ -214,6 +254,18 @@ export function applyPvpMessage(pvp, m, nowMs = Date.now()) {
     if (m.partida && typeof m.partida === 'object') {
         const p = m.partida;
         pvp.na = false;
+        pvp.keepAliveIn = false;
+        pvp.refusal = null;
+        if (Number.isFinite(Number(p.pontos)) && p.pontos != null) {
+            pvp.pr = Number(p.pontos);
+            if (p.escudo != null) pvp.escudo = Number(p.escudo) || 0;
+            const placing = p.partidas != null && Number(p.partidas) < PVP_PLACEMENT_MATCHES;
+            pvp.decayAt = pvp.pr >= PVP_ELITE_PR && !placing
+                ? (toEpochMs(p.criadoEm) ?? serverNowMs) + PVP_DECAY_WINDOW_MS : null;
+        } else {
+            pvp.rankAt = 0; // sem os pontos novos, pergunta o prazo de novo
+            pvp.decayAt = null;
+        }
         if (p.venci) pvp.wins = Number(pvp.wins || 0) + 1;
         else pvp.losses = Number(pvp.losses || 0) + 1;
         recordPvpMatch(pvp, p, nowMs);
@@ -244,6 +296,53 @@ export function evaluatePvpQueue(pvp, config, nowMs = Date.now()) {
     if (pvp.na || nowMs < Number(pvp.waitUntil || 0) || nowMs - Number(pvp.lastTry || 0) < PVP_RETRY_MS) return [];
     pvp.lastTry = nowMs;
     return [{ t: 'pvp.fila.entrar' }];
+}
+
+/**
+ * Joga uma partida ranqueada antes de completar 24h sem jogar, para a conta não perder PR por inatividade.
+ * Independe de "Ficar na fila": entra quando falta menos que a folga escolhida, joga uma e para.
+ * Vale também com a fila parada pelo monitor de derrotas: perder uma partida custa bem menos que a queda.
+ * @param {object} pvp Estado da fila (mutado).
+ * @param {object} config Config (pvpKeepAlive, pvpKeepAliveHours, pvpQueue, pvpAutoTeam).
+ * @param {number} nowMs Agora.
+ * @param {number} serverNowMs Agora no relógio do servidor.
+ * @returns {{actions: Array<object>, note: string|null}}
+ */
+export function evaluatePvpKeepAlive(pvp, config, nowMs = Date.now(), serverNowMs = nowMs) {
+    const none = { actions: [], note: null };
+    if (!pvp || config?.pvpKeepAlive !== true) return none;
+    if (config.pvpQueue && !pvp.halted && pvp.na) return none; // a fila normal já vai jogar
+
+    const marginMs = normalizePvpKeepAliveHours(config.pvpKeepAliveHours) * 3_600_000;
+    const left = pvp.decayAt != null ? pvp.decayAt - serverNowMs : null;
+    const near = left != null && left <= marginMs;
+    const age = pvp.rankAt ? nowMs - pvp.rankAt : Infinity;
+    // Confere o prazo com o servidor antes de entrar: a pessoa pode ter jogado pelo celular ou navegador.
+    if (!pvp.na && age > (near ? PVP_INFO_NEAR_MS : PVP_INFO_EVERY_MS)) {
+        if (nowMs - Number(pvp.rankAskedAt || 0) < PVP_INFO_RETRY_MS) return none;
+        pvp.rankAskedAt = nowMs;
+        pvp.asked = true;
+        return { actions: [{ t: 'pvp.info' }], note: null };
+    }
+    if (!near) {
+        if (!pvp.keepAliveIn || !pvp.na) return none;
+        pvp.keepAliveIn = false;
+        pvp.na = false;
+        return { actions: [{ t: 'pvp.fila.sair' }], note: null };
+    }
+    if (config.pvpQueue && !pvp.halted) return none; // a fila normal entra sozinha
+    // Espera a escalação automática, mas não a ponto de perder o prazo: na metade final da folga entra com o time atual.
+    if (config.pvpAutoTeam && !config.economyPingOnly && pvp.autoTeamReady !== true && left > marginMs / 2) return none;
+    if (pvp.na || nowMs < Number(pvp.waitUntil || 0) || nowMs - Number(pvp.lastTry || 0) < PVP_RETRY_MS) return none;
+    pvp.lastTry = nowMs;
+    pvp.keepAliveIn = true;
+    const first = pvp.keepAliveFor !== pvp.decayAt;
+    pvp.keepAliveFor = pvp.decayAt;
+    const min = Math.max(0, Math.ceil(left / 60_000));
+    return {
+        actions: [{ t: 'pvp.fila.entrar' }],
+        note: first ? `PvP: faltam ${min} min para completar 24h sem jogar. Entrando na fila para uma partida.` : null,
+    };
 }
 
 /**

@@ -42,7 +42,28 @@ const MAX_GUARD_PROBES_KICK = 2;
 export const LIVE_REWARD_KINDS = Object.freeze(['xp', 'captura', 'shiny']);
 export const LIVE_REWARD_TIERS = Object.freeze(['smart', 'cheapest', 'largest', '1h', '3h', '5h', '10h']);
 
+/** Ordem padrão de compra: o que ajuda a pegar shiny e capturar vem antes do XP. */
+export const DEFAULT_LIVE_BUFF_PRIORITY = Object.freeze(['shiny', 'captura', 'xp']);
+
 // --- Funções puras ---
+
+/**
+ * Ordem de prioridade dos buffs escolhida pela pessoa. Aceita lista ou texto ("shiny,captura,xp"),
+ * ignora o que não conhece e completa com o que faltar na ordem padrão.
+ */
+export const normalizeBuffPriority = (value) => {
+    const given = parseRewardKinds(value ?? [], []);
+    return [...given, ...DEFAULT_LIVE_BUFF_PRIORITY.filter((k) => !given.includes(k))];
+};
+
+/** Posição de cada buff na ordem; sem ordem definida, vale a sequência da própria lista. */
+const buffRankOf = (liveConfig, list) => {
+    const order = Array.isArray(liveConfig?.buffPriority) ? normalizeBuffPriority(liveConfig.buffPriority) : list;
+    return (kind) => {
+        const i = order.indexOf(kind);
+        return i < 0 ? order.length : i;
+    };
+};
 
 export const parseRewardKinds = (value, fallback = ['xp']) => {
     if (value == null) return [...fallback];
@@ -275,19 +296,20 @@ export const orderBuffsForRedeem = (
     _lastRedeemByKind = null
 ) => {
     const list = Array.isArray(kinds) ? [...kinds] : [];
-    if (list.length <= 1 || liveConfig?.smartBalance !== true) return list;
-    const indexMap = new Map(list.map((k, idx) => [k, idx]));
+    if (list.length <= 1) return list;
+    const rank = buffRankOf(liveConfig, [...list]);
+    if (liveConfig?.smartBalance !== true) return list.sort((a, b) => rank(a) - rank(b));
     return list.sort((a, b) => {
         const needA = needsBuffRedeem(getBonusRemainingMin(bonusState, a, now), liveConfig) ? 0 : 1;
         const needB = needsBuffRedeem(getBonusRemainingMin(bonusState, b, now), liveConfig) ? 0 : 1;
         if (needA !== needB) return needA - needB;
-        return (indexMap.get(a) ?? 0) - (indexMap.get(b) ?? 0);
+        return rank(a) - rank(b);
     });
 };
 
 /**
  * Quando syncPlatforms esta ligado explicitamente junto com smartBalance, so libera o proximo buff
- * (ex: Captura) depois que os buffs de prioridade maior (ex: XP) baterem a meta nas duas plataformas.
+ * depois que os buffs de prioridade maior (`buffPriority`) baterem a meta nas duas plataformas.
  * Por padrao (syncPlatforms = false), Kick e Twitch funcionam de forma independente.
  */
 export const resolveCrossPlatformBlocker = ({
@@ -317,11 +339,12 @@ export const resolveCrossPlatformBlocker = ({
 
     const thisList = Array.isArray(configuredKinds) ? configuredKinds : resolvePlatformConfiguredKinds(liveConfig, platform);
     const otherList = Array.isArray(otherKinds) ? otherKinds : resolvePlatformConfiguredKinds(liveConfig, otherPlatform);
-    const kindIdx = LIVE_REWARD_KINDS.indexOf(kind);
+    const order = Array.isArray(liveConfig?.buffPriority) ? normalizeBuffPriority(liveConfig.buffPriority) : LIVE_REWARD_KINDS;
+    const kindIdx = order.indexOf(kind);
     if (kindIdx <= 0) return { blocked: false, waitKind: null, waitPlatform: null, reason: null };
 
     for (let i = 0; i < kindIdx; i++) {
-        const hi = LIVE_REWARD_KINDS[i];
+        const hi = order[i];
         if (!thisList.includes(hi) || !otherList.includes(hi)) continue;
         const otherRem = getBonusRemainingMin(otherBonusState, hi, now);
         if (otherRem < buffPriorityThresholdMin(liveConfig)) {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { recordPvpMatch, computePvpMonitor, evaluatePvpMonitor, normalizePvpMonitorLevel } from '../src/headless/pvp-monitor.mjs';
-import { applyPvpMessage, checkPvpMonitor, evaluatePvpQueue } from '../src/headless/protocol-engine.mjs';
+import { applyPvpMessage, checkPvpMonitor, evaluatePvpKeepAlive, evaluatePvpQueue, keepPvpBasics, normalizePvpKeepAliveHours } from '../src/headless/protocol-engine.mjs';
 
 /** 'W' vence (+13), 'L' perde (-9), como o jogo manda hoje. */
 function play(seq, { win = 13, loss = -9 } = {}) {
@@ -120,4 +120,65 @@ test('fila de PvP com monitor desligado ou fila desligada: não interfere', () =
     assert.equal(checkPvpMonitor(pvp, { pvpQueue: false, pvpMonitor: true }, 1), null);
     assert.equal(pvp.halted, undefined);
     assert.equal(evaluatePvpQueue(pvp, { pvpQueue: true, pvpMonitor: false }, 0)[0].t, 'pvp.info');
+});
+
+const H = 3_600_000;
+const NOW = 1_800_000_000_000;
+const CFG = { pvpKeepAlive: true, pvpKeepAliveHours: 3 };
+const comRank = (rank, extra = {}) => {
+    const pvp = { ...extra };
+    applyPvpMessage(pvp, { t: 'pvp', rank }, NOW, NOW);
+    return pvp;
+};
+const tipos = (r) => r.actions.map((a) => a.t);
+
+test('PvP antes das 24h: entra dentro da folga, joga uma e não volta para a fila', () => {
+    const pvp = comRank({ pontos: 1800, partidas: 40, decaiEm: NOW + 5 * H });
+    assert.equal(pvp.decayAt, NOW + 5 * H);
+    assert.deepEqual(tipos(evaluatePvpKeepAlive(pvp, CFG, NOW + 1000)), [], 'fora da folga não faz nada');
+
+    const t = NOW + 2.5 * H;
+    assert.deepEqual(evaluatePvpKeepAlive(pvp, CFG, t).actions, [{ t: 'pvp.info' }], 'confere o prazo antes de entrar');
+    applyPvpMessage(pvp, { t: 'pvp', rank: { pontos: 1800, partidas: 40, decaiEm: NOW + 5 * H } }, t, t);
+    const entra = evaluatePvpKeepAlive(pvp, CFG, t + 1000);
+    assert.deepEqual(tipos(entra), ['pvp.fila.entrar']);
+    assert.match(entra.note, /faltam 150 min/);
+
+    applyPvpMessage(pvp, { t: 'pvp', fila: { na: true } }, t + 2000, t + 2000);
+    assert.deepEqual(tipos(evaluatePvpKeepAlive(pvp, CFG, t + H / 2)), [], 'na fila só espera');
+
+    const fim = t + H / 2;
+    applyPvpMessage(pvp, { t: 'pvp', partida: { venci: false, delta: -9, pontos: 1791, partidas: 41, criadoEm: fim } }, fim, fim);
+    assert.equal(pvp.decayAt, fim + 24 * H);
+    assert.equal(tipos(evaluatePvpKeepAlive(pvp, CFG, fim + 30_000)).includes('pvp.fila.entrar'), false, 'uma partida basta');
+});
+
+test('PvP antes das 24h: não entra abaixo de 1500 PR, em posicionamento ou desligado', () => {
+    for (const rank of [{ pontos: 1499, partidas: 40, decaiEm: NOW + H }, { pontos: 1600, partidas: 3, decaiEm: NOW + H }, null]) {
+        assert.deepEqual(tipos(evaluatePvpKeepAlive(comRank(rank), CFG, NOW + 1000)), []);
+    }
+    const alto = { pontos: 1800, partidas: 40, decaiEm: NOW + H };
+    assert.deepEqual(tipos(evaluatePvpKeepAlive(comRank(alto), { pvpKeepAlive: false }, NOW + 1000)), []);
+});
+
+test('PvP antes das 24h: já jogou por fora sai da fila; recusa do jogo é respeitada', () => {
+    const pvp = comRank({ pontos: 1800, partidas: 40, decaiEm: NOW + H });
+    assert.deepEqual(tipos(evaluatePvpKeepAlive(pvp, CFG, NOW + 1000)), ['pvp.fila.entrar']);
+    applyPvpMessage(pvp, { t: 'pvp', fila: { na: true } }, NOW + 1500, NOW + 1500);
+    applyPvpMessage(pvp, { t: 'pvp', rank: { pontos: 1810, partidas: 41, decaiEm: NOW + 24 * H } }, NOW + 2000, NOW + 2000);
+    assert.deepEqual(tipos(evaluatePvpKeepAlive(pvp, CFG, NOW + 3000)), ['pvp.fila.sair']);
+
+    const rec = comRank({ pontos: 1800, partidas: 40, decaiEm: NOW + H });
+    applyPvpMessage(rec, { t: 'pvp', filaRecusa: { msg: 'Escale 6 Pokémon', restaMs: 120_000 } }, NOW, NOW);
+    assert.equal(rec.refusal, 'Escale 6 Pokémon');
+    assert.deepEqual(tipos(evaluatePvpKeepAlive(rec, CFG, NOW + 60_000)), []);
+    assert.deepEqual(tipos(evaluatePvpKeepAlive(rec, CFG, NOW + 130_000)), ['pvp.fila.entrar']);
+});
+
+test('PvP antes das 24h: fila parada pelo monitor ainda joga a partida que segura os pontos', () => {
+    const rank = { pontos: 1800, partidas: 40, decaiEm: NOW + H };
+    assert.deepEqual(tipos(evaluatePvpKeepAlive(comRank(rank), { ...CFG, pvpQueue: true }, NOW + 1000)), [], 'fila normal cuida');
+    assert.deepEqual(tipos(evaluatePvpKeepAlive(comRank(rank, { halted: { rule: 'janela' } }), { ...CFG, pvpQueue: true }, NOW + 1000)), ['pvp.fila.entrar']);
+    assert.deepEqual(Object.keys(keepPvpBasics({ time: [1], decayAt: 5, halted: {}, na: true })), ['time', 'decayAt']);
+    assert.equal(normalizePvpKeepAliveHours(99), 6);
 });

@@ -2955,6 +2955,7 @@ function readConfigForm() {
         liveStreakWatch: $('cLiveStreak').checked,
         liveAutoFollow: $('cLiveFollow').checked,
         liveSmartBalance: $('cLiveSmart').checked,
+        liveBuffPriority: readLivePriority(),
         liveSyncPlatforms: Boolean($('cLiveSyncPlatforms')?.checked),
         liveTargetHours: Number($('cLiveTargetHours').value) || 24,
         economyMode: $('cEconomy').checked ? 'on' : 'auto',
@@ -2971,6 +2972,8 @@ function readConfigForm() {
         pvpQueue: $('cPvpQueue').checked,
         pvpAutoTeam: Boolean($('cPvpAutoTeam')?.checked),
         pvpMonitor: $('cPvpMonitor').checked,
+        pvpKeepAlive: Boolean($('cPvpKeepAlive')?.checked),
+        pvpKeepAliveHours: Number($('cPvpKeepAliveHours')?.value || 6),
         pvpMonitorLevel: $('cPvpMonitorLevel').value,
         targetRevives,
         restockRevive: targetRevives > 0,
@@ -3166,7 +3169,33 @@ function renderModeWarningsBanner(data) {
     host.replaceChildren(frag);
 }
 
+const LIVE_PRIO_IDS = ['cLivePrio1', 'cLivePrio2', 'cLivePrio3'];
+let lastLivePrio = ['shiny', 'captura', 'xp'];
+const readLivePriority = () => LIVE_PRIO_IDS.map((id, i) => $(id)?.value || lastLivePrio[i]);
+function writeLivePriority(order) {
+    lastLivePrio = Array.isArray(order) && order.length === 3 ? [...order] : ['shiny', 'captura', 'xp'];
+    LIVE_PRIO_IDS.forEach((id, i) => { if ($(id)) $(id).value = lastLivePrio[i]; });
+}
+/** Escolher um buff que já está em outra posição troca os dois de lugar: a ordem nunca repete. */
+function onLivePriorityChange(ev) {
+    const pos = LIVE_PRIO_IDS.indexOf(ev.target?.id);
+    if (pos < 0) return;
+    const next = [...lastLivePrio];
+    const from = next.indexOf(ev.target.value);
+    if (from >= 0) next[from] = next[pos];
+    next[pos] = ev.target.value;
+    writeLivePriority(next);
+}
+function renderLivePrioNote() {
+    const note = $('livePrioNote');
+    if (!note) return;
+    note.textContent = $('cLiveSmart')?.checked
+        ? 'Os pontos ficam guardados para o primeiro da fila até ele bater a meta; só depois passam para o próximo.'
+        : 'Com a opção acima desligada, a ordem só decide quem é comprado antes quando dois buffs acabam juntos.';
+}
+
 function renderConfigModePreview() {
+    renderLivePrioNote();
     const box = $('cfgModeWarnBox');
     if (!box) return;
     const pingOnly = Boolean($('cEconomyPingOnly')?.checked);
@@ -3529,6 +3558,7 @@ function renderAccountSettings() {
             $('cLiveStreak').checked = values.liveStreakWatch !== false;
             $('cLiveFollow').checked = values.liveAutoFollow !== false;
             $('cLiveSmart').checked = values.liveSmartBalance !== false;
+            writeLivePriority(values.liveBuffPriority);
             if ($('cLiveSyncPlatforms')) $('cLiveSyncPlatforms').checked = Boolean(values.liveSyncPlatforms);
             $('cLiveTargetHours').value = String(values.liveTargetHours ?? 24);
             $('cEconomy').checked = values.economyMode === 'on';
@@ -3543,6 +3573,8 @@ function renderAccountSettings() {
             $('cPvpQueue').checked = Boolean(values.pvpQueue);
             if ($('cPvpAutoTeam')) $('cPvpAutoTeam').checked = Boolean(values.pvpAutoTeam);
             $('cPvpMonitor').checked = values.pvpMonitor !== false;
+            if ($('cPvpKeepAlive')) $('cPvpKeepAlive').checked = Boolean(values.pvpKeepAlive);
+            if ($('cPvpKeepAliveHours')) $('cPvpKeepAliveHours').value = String(values.pvpKeepAliveHours || 6);
             $('cPvpMonitorLevel').value = values.pvpMonitorLevel || 'equilibrado';
             $('cTargetRevives').value = values.restockRevive === false ? 0 : (values.targetRevives ?? 20);
             $('cReserve').value = values.minGoldReserve ?? 0;
@@ -4704,6 +4736,12 @@ function buildWatchChip(ch) {
 }
 
 const BUFF_KINDS = [['xp', 'XP', '#60a5fa'], ['captura', 'Captura', '#34d399'], ['shiny', 'Shiny', '#facc15']];
+/** Os buffs na ordem de compra da conta. */
+const buffKindsFor = (lv) => {
+    const order = Array.isArray(lv?.buffPriority) ? lv.buffPriority : [];
+    return order.length === BUFF_KINDS.length
+        ? [...BUFF_KINDS].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])) : BUFF_KINDS;
+};
 let lastBuffSig = '';
 
 // Gestor inteligente: uma barra por buff mostrando quanto tempo falta em relacao a meta
@@ -4722,7 +4760,7 @@ function buffManagerHtml(lv, { head = true } = {}) {
     if (head) html.push(`<div class="bm-head"><div class="bm-title"><b>Gestor inteligente de buffs</b><span>${smartOn
         ? (syncOn
             ? `Meta de <b>${targetH}h</b> na Kick e <b>${targetH}h</b> na Twitch (sincronizadas): completa cada buff nas duas plataformas antes de avançar para o próximo.`
-            : `Meta independente de <b>${targetH}h</b> por buff na Kick e <b>${targetH}h</b> na Twitch: cada plataforma completa os próprios buffs na ordem (XP, Captura, Shiny) sem travar a outra.`)
+            : `Meta independente de <b>${targetH}h</b> por buff na Kick e <b>${targetH}h</b> na Twitch: cada plataforma completa os próprios buffs na ordem (${buffKindsFor(lv).map(([, l]) => l).join(', ')}) sem travar a outra.`)
         : `Desligado: só resgata um buff quando faltam ${guardMin} min ou menos.`}</span></div>`
         + `<span class="bm-state ${smartOn ? 'on' : 'off'}">${smartOn ? 'Ligado' : 'Desligado'}</span></div>`);
     for (const [plat, label, cls, kindsRaw] of platforms) {
@@ -4742,7 +4780,7 @@ function buffManagerHtml(lv, { head = true } = {}) {
             summary = `<span class="bm-sum next"><span>Meta do gestor</span> · <b>${escapeHtml(nk ? nk[1] : st.nextKind)}</b></span>`;
         }
         html.push(`<div class="bm-plat"><div class="bm-plat-head"><span class="plat-badge ${cls}">${label}</span>${summary}</div>`);
-        for (const [kind, kLabel, color] of BUFF_KINDS) {
+        for (const [kind, kLabel, color] of buffKindsFor(lv)) {
             const on = kinds.includes(kind);
             const m = Math.max(0, Number(mins[kind]) || 0);
             const pct = Math.max(0, Math.min(100, (m / scaleMin) * 100));
@@ -7425,7 +7463,8 @@ function renderEventsMetaCard(data) {
         if (ri) {
             const decTxt = ri.decayActive
                 ? 'Decaimento 24h: Ativo!'
-                : (ri.decayRemainingMs != null ? `Decaimento 24h: ${fmtEventCountdown(ri.decayRemainingMs)}` : 'Decaimento 24h: Sem dados');
+                : (ri.decayRemainingMs != null ? `Decaimento 24h: ${fmtEventCountdown(ri.decayRemainingMs)}`
+                    : (ri.pr > 0 && ri.pr < 1500 ? 'Decaimento 24h: só acima de 1500 PR' : 'Decaimento 24h: Sem dados'));
             const prTxt = String(ri.prWindowLabel || '+-25').replace('+-', '±');
             const pvpMo = pvp.monthly || null;
             let monthlyTxt = '';
@@ -9016,6 +9055,7 @@ function wireEvents() {
         }
     };
     document.querySelectorAll('.cfg-zone').forEach((zone) => {
+        zone.addEventListener('change', onLivePriorityChange);
         zone.addEventListener('change', onCfgZoneChange);
         zone.addEventListener('input', () => setConfigDirty(true));
     });

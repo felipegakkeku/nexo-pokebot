@@ -1268,6 +1268,18 @@
                       </div>
                     </div>
                   </div>
+                  <label class="toggle-item with-sub"><input type="checkbox" id="cPvpKeepAlive" /><span class="toggle-copy"><span>Jogar 1 partida antes das 24h sem PvP</span><span class="toggle-sub">Quem tem 1500 PR ou mais perde pontos ao ficar 24h sem jogar. O Nexo entra na fila antes do prazo, joga uma e para. Não precisa da fila ligada.</span></span></label>
+                  <div class="dep-block">
+                    <div class="field"><label for="cPvpKeepAliveHours">Entrar na fila quando faltar</label>
+                      <select id="cPvpKeepAliveHours">
+                        <option value="1">1 hora</option>
+                        <option value="2">2 horas</option>
+                        <option value="3">3 horas</option>
+                        <option value="6" selected>6 horas (mais seguro)</option>
+                        <option value="12">12 horas</option>
+                      </select>
+                    </div>
+                  </div>
                   <label class="toggle-item with-sub"><input type="checkbox" id="cPvpAutoTeam" /><span class="toggle-copy"><span>Atualizar time de PvP automaticamente</span><span class="toggle-sub">Mantém sempre os 5 Pokémon mais fortes da conta salvos na escalação do PvP, preservando as casas do tabuleiro.</span></span></label>
                   <div class="pvp-auto-team-host" id="pvpAutoTeamHost" hidden></div>
                 </div>
@@ -1318,10 +1330,16 @@
                 </div>
                 <div class="cfg-group-title" data-resumo="hide">Buffs</div>
                 <div class="toggle-list">
-                  <label class="toggle-item"><input type="checkbox" id="cLiveSmart" /> Completar buffs das lives até a meta (XP &gt; Captura &gt; Shiny)</label>
+                  <label class="toggle-item"><input type="checkbox" id="cLiveSmart" /> Completar os buffs das lives até a meta, na ordem abaixo</label>
                   <div class="dep-block">
                     <label class="toggle-item"><input type="checkbox" id="cLiveSyncPlatforms" /> Esperar a outra plataforma bater a meta</label>
                   </div>
+                </div>
+                <div class="form-grid cfg-block live-prio" data-resumo="hide" role="group" aria-label="Ordem de compra dos buffs">
+                  <div class="field"><label for="cLivePrio1">Comprar primeiro</label><select id="cLivePrio1"><option value="shiny" selected>Shiny</option><option value="captura">Captura</option><option value="xp">XP</option></select></div>
+                  <div class="field"><label for="cLivePrio2">Depois</label><select id="cLivePrio2"><option value="shiny">Shiny</option><option value="captura" selected>Captura</option><option value="xp">XP</option></select></div>
+                  <div class="field"><label for="cLivePrio3">Por último</label><select id="cLivePrio3"><option value="shiny">Shiny</option><option value="captura">Captura</option><option value="xp" selected>XP</option></select></div>
+                  <p class="hint-text" id="livePrioNote"></p>
                 </div>
                 <div class="chip-section" data-resumo="hide">
                   <div class="chip-group">

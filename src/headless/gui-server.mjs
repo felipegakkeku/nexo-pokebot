@@ -68,7 +68,10 @@ import {
     evaluateShinyBuffHunt,
     shinyBuffWindows,
     getSeasonalDayKey,
+    evaluatePvpKeepAlive,
     evaluatePvpQueue,
+    keepPvpBasics,
+    normalizePvpKeepAliveHours,
     applyPvpMessage,
     checkPvpMonitor,
     computeModeWarnings,
@@ -160,6 +163,7 @@ import {
     DEFAULT_KICK_OFFICIALS,
     LIVE_REWARD_KINDS,
     LIVE_REWARD_TIERS,
+    normalizeBuffPriority,
     parseRewardKinds,
     resolveChannelRewardKinds,
     computeSmartBuffStatus,
@@ -278,6 +282,8 @@ const EDITABLE_CONFIG_KEYS = new Set([
     'pvpAutoTeam',
     'pvpMonitor',
     'pvpMonitorLevel',
+    'pvpKeepAlive',
+    'pvpKeepAliveHours',
     'minRevives',
     'targetRevives',
     'restockRevive',
@@ -339,6 +345,7 @@ const EDITABLE_CONFIG_KEYS = new Set([
     'liveKickRewards',
     'liveRewardTier',
     'liveSmartBalance',
+    'liveBuffPriority',
     'liveSyncPlatforms',
     'liveTargetHours',
     'liveChannelRewards',
@@ -590,6 +597,8 @@ function buildConfig(prefs = {}, saved = {}, overrides = {}, isolatedAccount = f
         pvpAutoTeam: p.pvpAutoTeam === true,
         pvpMonitor: p.pvpMonitor !== false,
         pvpMonitorLevel: normalizePvpMonitorLevel(p.pvpMonitorLevel),
+        pvpKeepAlive: p.pvpKeepAlive === true,
+        pvpKeepAliveHours: normalizePvpKeepAliveHours(p.pvpKeepAliveHours),
         minRevives: undefined,
         targetRevives: typeof p.targetRevives === 'number' ? p.targetRevives : 20,
         restockRevive: p.restockRevive ?? true,
@@ -653,6 +662,7 @@ function buildConfig(prefs = {}, saved = {}, overrides = {}, isolatedAccount = f
         liveKickRewards: Array.isArray(p.liveKickRewards) ? parseRewardKinds(p.liveKickRewards, []) : null,
         liveRewardTier: LIVE_REWARD_TIERS.includes(p.liveRewardTier) ? p.liveRewardTier : 'smart',
         liveSmartBalance: p.liveSmartBalance ?? true,
+        liveBuffPriority: normalizeBuffPriority(p.liveBuffPriority),
         liveSyncPlatforms: Boolean(p.liveSyncPlatforms ?? false),
         liveTargetHours: typeof p.liveTargetHours === 'number' ? p.liveTargetHours : 24,
         liveChannelRewards: p.liveChannelRewards && typeof p.liveChannelRewards === 'object' ? { ...p.liveChannelRewards } : {},
@@ -783,6 +793,8 @@ function normalizeConfigPatch(current, rawPatch = {}) {
     if (patch.pvpAutoTeam !== undefined) next.pvpAutoTeam = Boolean(patch.pvpAutoTeam);
     if (patch.pvpMonitor !== undefined) next.pvpMonitor = Boolean(patch.pvpMonitor);
     if (patch.pvpMonitorLevel !== undefined) next.pvpMonitorLevel = normalizePvpMonitorLevel(patch.pvpMonitorLevel);
+    if (patch.pvpKeepAlive !== undefined) next.pvpKeepAlive = Boolean(patch.pvpKeepAlive);
+    if (patch.pvpKeepAliveHours !== undefined) next.pvpKeepAliveHours = normalizePvpKeepAliveHours(patch.pvpKeepAliveHours);
     if (patch.minPotions != null) {
         const n = Number(patch.minPotions);
         if (Number.isFinite(n)) next.minPotions = next.targetPotions > 0 ? Math.max(1, Math.min(next.targetPotions, Math.round(n))) : 0;
@@ -891,6 +903,9 @@ function normalizeConfigPatch(current, rawPatch = {}) {
     }
     if (patch.liveSmartBalance !== undefined) {
         next.liveSmartBalance = Boolean(patch.liveSmartBalance);
+    }
+    if (patch.liveBuffPriority !== undefined) {
+        next.liveBuffPriority = normalizeBuffPriority(patch.liveBuffPriority);
     }
     if (patch.liveSyncPlatforms !== undefined) {
         next.liveSyncPlatforms = Boolean(patch.liveSyncPlatforms);
@@ -2701,6 +2716,7 @@ export function createLiveRewardsBridge({
                     kickRewards: Array.isArray(c.liveKickRewards) ? c.liveKickRewards : null,
                     rewardTier: c.liveRewardTier || 'smart',
                     smartBalance: c.liveSmartBalance ?? true,
+                    buffPriority: normalizeBuffPriority(c.liveBuffPriority),
                     syncPlatforms: Boolean(c.liveSyncPlatforms ?? false),
                     targetHours: Number(c.liveTargetHours ?? 24),
                     channelRewards: c.liveChannelRewards && typeof c.liveChannelRewards === 'object' ? c.liveChannelRewards : {},
@@ -2938,6 +2954,7 @@ export function createLiveRewardsBridge({
 
         const smartCfgView = {
             smartBalance: cfg.liveSmartBalance ?? true,
+            buffPriority: normalizeBuffPriority(cfg.liveBuffPriority),
             syncPlatforms: Boolean(cfg.liveSyncPlatforms ?? false),
             targetHours: Number(cfg.liveTargetHours ?? 24),
             guardThresholdMin: Number(cfg.liveGuardThresholdMin ?? 30),
@@ -2956,6 +2973,7 @@ export function createLiveRewardsBridge({
             kickRewards,
             rewardTier: cfg.liveRewardTier || 'smart',
             smartBalance: Boolean(cfg.liveSmartBalance ?? true),
+            buffPriority: normalizeBuffPriority(cfg.liveBuffPriority),
             syncPlatforms: Boolean(cfg.liveSyncPlatforms ?? false),
             targetHours: Number(cfg.liveTargetHours ?? 24),
             smartStatus: {
@@ -6488,6 +6506,8 @@ export function createHeadlessController(options = {}) {
         }
         const pvpActions = evaluatePvpQueue(tracker.pvp, config, nowFn());
         if (pvpActions.length) sendActions(pvpActions);
+        const keepAlive = evaluatePvpKeepAlive(tracker.pvp, config, nowFn(), syncedNow);
+        if (keepAlive.actions.length && sendActions(keepAlive.actions) > 0 && keepAlive.note) pushLog('info', keepAlive.note);
         if (!config.economyPingOnly && config.trainerEnabled) {
             const trRes = evaluateTrainerPlan({
                 state,
@@ -7439,6 +7459,9 @@ export function createHeadlessController(options = {}) {
                 tracker.pvp.asked = false;
                 tracker.pvp.autoTeamReady = false;
                 tracker.pvp.na = false;
+                tracker.pvp.keepAliveIn = false;
+                tracker.pvp.rankAt = 0;
+                tracker.pvp.rankAskedAt = 0;
                 tracker.pvp.dropInfoRequestedAt = null;
                 trainerTracker.lastPvpAutoTeamInfoAt = 0;
             }
@@ -7657,11 +7680,11 @@ export function createHeadlessController(options = {}) {
         if (m.t === 'pvp') {
             tracker.pvp ??= {};
             const prevLoaded = Boolean(tracker.pvp.timeLoaded);
-            const note = applyPvpMessage(tracker.pvp, m, nowFn());
+            const note = applyPvpMessage(tracker.pvp, m, nowFn(), getSyncedNowMs());
             if (Array.isArray(m.timeSalvo) || (!prevLoaded && Array.isArray(m.time))) {
                 tracker.pvp.pendingSaveIds = null;
             }
-            if (note && config.pvpQueue) pushLog(m.partida ? (m.partida.venci ? 'ok' : 'info') : (m.filaRecusa ? 'warn' : 'info'), note);
+            if (note && (config.pvpQueue || config.pvpKeepAlive)) pushLog(m.partida ? (m.partida.venci ? 'ok' : 'info') : (m.filaRecusa ? 'warn' : 'info'), note);
             if (m.partida) {
                 tracker.arenaAt = nowFn();
                 const stop = checkPvpMonitor(tracker.pvp, config, nowFn());
@@ -8893,6 +8916,7 @@ export function createHeadlessController(options = {}) {
         const prevPotionsKey = JSON.stringify(config.preferredPotionIds || []);
         const prevPvpQueue = Boolean(config.pvpQueue);
         const prevPvpAutoTeam = Boolean(config.pvpAutoTeam);
+        const prevPvpKeepAlive = Boolean(config.pvpKeepAlive);
         const prevPvpMonitorLevel = config.pvpMonitorLevel;
         const prevSniperEnabled = Boolean(config.sniperEnabled);
         const prevSniperInterval = Number(config.sniperIntervalSec || 30);
@@ -8925,11 +8949,19 @@ export function createHeadlessController(options = {}) {
         }
         if (prevPvpQueue !== Boolean(config.pvpQueue)) {
             const wasInQueue = Boolean(tracker.pvp?.na);
-            tracker.pvp = { time: tracker.pvp?.time, pendingSaveIds: tracker.pvp?.pendingSaveIds };
+            tracker.pvp = keepPvpBasics(tracker.pvp);
             if (config.pvpQueue) pushLog('info', 'Fila de PvP ligada: a conta entra na fila e volta depois de cada partida.');
             else {
                 if (wasInQueue) sendActions([{ t: 'pvp.fila.sair' }]);
                 pushLog('info', 'Fila de PvP desligada.');
+            }
+        }
+        if (prevPvpKeepAlive !== Boolean(config.pvpKeepAlive)) {
+            if (config.pvpKeepAlive) pushLog('info', 'PvP: partida antes das 24h ligada.');
+            else {
+                if (tracker.pvp?.keepAliveIn && tracker.pvp.na && !config.pvpQueue) sendActions([{ t: 'pvp.fila.sair' }]);
+                if (tracker.pvp) tracker.pvp.keepAliveIn = false;
+                pushLog('info', 'PvP: partida antes das 24h desligada.');
             }
         }
         if (prevPvpAutoTeam !== Boolean(config.pvpAutoTeam)) {
@@ -9096,7 +9128,7 @@ export function createHeadlessController(options = {}) {
         );
         if (name === 'resume-pvp') {
             if (!isOnline || !config.pvpQueue || !tracker.pvp?.halted) return false;
-            tracker.pvp = { time: tracker.pvp?.time, pendingSaveIds: tracker.pvp?.pendingSaveIds };
+            tracker.pvp = keepPvpBasics(tracker.pvp);
             const sent = sendActions(evaluatePvpQueue(tracker.pvp, config, nowFn()));
             pushLog('info', 'Monitor de PvP: sessão de avaliação reiniciada.');
             return sent > 0;
@@ -10552,12 +10584,16 @@ export function createHeadlessController(options = {}) {
                 detail: `${h.reason} Desligue e ligue a fila para recomeçar.`,
             });
         }
-        if (pvpRankIntel.decayWarning) {
+        const pvpKeepAliveOk = config.pvpKeepAlive && !pvpRankIntel.decayActive
+            && !tracker.pvp?.refusal && (pvpRankIntel.decayRemainingMs || 0) > 45 * 60_000;
+        if (pvpRankIntel.decayWarning && !pvpKeepAliveOk) {
             probAlerts.push({
                 id: 'pvp-decay',
                 level: pvpRankIntel.decayActive ? 'danger' : 'warn',
                 title: pvpRankIntel.decayActive ? 'Seu PR de PvP está caindo' : 'Seu PR de PvP vai começar a cair',
-                detail: pvpRankIntel.decayActive
+                detail: (config.pvpKeepAlive && tracker.pvp?.refusal)
+                    ? `O jogo recusou a entrada na fila: ${tracker.pvp.refusal}`
+                    : pvpRankIntel.decayActive
                     ? 'Faz mais de 24h sem partida ranqueada. Jogue uma para parar a queda.'
                     : `Faltam ${Math.ceil((pvpRankIntel.decayRemainingMs || 0) / 60_000)} min para completar 24h sem partida ranqueada.`,
             });
@@ -10713,6 +10749,7 @@ export function createHeadlessController(options = {}) {
                 pvpMeta: {
                     monitor: pvpMonitorIntel,
                     rankIntel: pvpRankIntel,
+                    keepAlive: { enabled: config.pvpKeepAlive === true, hours: config.pvpKeepAliveHours, queued: Boolean(tracker.pvp?.keepAliveIn && tracker.pvp?.na) },
                     monthly: pvpMonthly,
                     autoTeamStatus: config.pvpAutoTeam && !config.economyPingOnly
                         ? tracker.pvp?.autoTeamStatus ?? { phase: 'loading', members: [] } : null,
@@ -10816,6 +10853,7 @@ export function createHeadlessController(options = {}) {
                         ? tracker.pvp?.autoTeamStatus ?? { phase: 'loading', members: [] } : null,
                     casas: tracker.pvp?.casas ?? state?.pvp?.casas ?? state?.pvpFormacao?.casas ?? {},
                     rankIntel: pvpRankIntel,
+                    keepAlive: { enabled: config.pvpKeepAlive === true, hours: config.pvpKeepAliveHours, queued: Boolean(tracker.pvp?.keepAliveIn && tracker.pvp?.na) },
                     monthly: pvpMonthly,
                     monitor: pvpMonitorIntel,
                     modeFormations: {

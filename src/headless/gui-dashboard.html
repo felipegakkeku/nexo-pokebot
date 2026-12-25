@@ -321,6 +321,7 @@
             <label class="chk"><input type="checkbox" id="cPass" /> Passe diário</label>
             <label class="chk"><input type="checkbox" id="cPrey" /> Prey diária</label>
             <label class="chk"><input type="checkbox" id="cPvpQueue" /> Fila de PvP ranqueado</label>
+            <label class="chk"><input type="checkbox" id="cPvpKeepAlive" /> Jogar 1 partida de PvP antes das 24h (1500 PR ou mais)</label>
             <label class="chk"><input type="checkbox" id="cPvpMonitor" checked /> Monitor de PvP (para a fila se perder demais)</label>
             <label class="chk"><input type="checkbox" id="cNativeHeal" /> Cura e Revive do jogo</label>
             <label class="chk"><input type="checkbox" id="cLives" /> Assistir lives (Twitch &amp; Kick)</label>
@@ -392,6 +393,13 @@
                 <option value="otimizado">Otimizado: XP + captura</option>
                 <option value="fast">Mais rápido (menor nível)</option>
               </select>
+            </div>
+            <div class="field"><label for="cLivePrio1">Ordem dos buffs das lives</label>
+              <div style="display:flex;gap:6px">
+                <select id="cLivePrio1" aria-label="Comprar primeiro"><option value="shiny" selected>Shiny</option><option value="captura">Captura</option><option value="xp">XP</option></select>
+                <select id="cLivePrio2" aria-label="Depois"><option value="shiny">Shiny</option><option value="captura" selected>Captura</option><option value="xp">XP</option></select>
+                <select id="cLivePrio3" aria-label="Por último"><option value="shiny">Shiny</option><option value="captura">Captura</option><option value="xp" selected>XP</option></select>
+              </div>
             </div>
             <div class="field"><label for="cLiveTargetHours">Meta por bônus</label>
               <select id="cLiveTargetHours">
@@ -525,6 +533,21 @@
       disconnected: 'DESCONECTADA',
     };
 
+    // Ordem dos buffs das lives: escolher um que já está em outra posição troca os dois de lugar.
+    const LIVE_PRIO_IDS = ['cLivePrio1', 'cLivePrio2', 'cLivePrio3'];
+    let livePrio = ['shiny', 'captura', 'xp'];
+    function setLivePrio(order) {
+      if (Array.isArray(order) && order.length === 3) livePrio = [...order];
+      LIVE_PRIO_IDS.forEach((id, i) => { document.getElementById(id).value = livePrio[i]; });
+    }
+    LIVE_PRIO_IDS.forEach((id, pos) => document.getElementById(id).addEventListener('change', (ev) => {
+      const next = [...livePrio];
+      const from = next.indexOf(ev.target.value);
+      if (from >= 0) next[from] = next[pos];
+      next[pos] = ev.target.value;
+      setLivePrio(next);
+      cfgDirty = true;
+    }));
     document.getElementById('cfgPanel').addEventListener('change', () => { cfgDirty = true; });
     document.getElementById('cfgChips').addEventListener('change', () => { cfgDirty = true; });
     for (const id of ['cEco', 'cBall', 'cTargetBalls', 'cTargetPotions', 'cRestockPotion', 'cTargetRevives', 'cReserve', 'cLiveTargetHours', 'cLiveTier', 'cLiveMaxTw', 'cLiveMaxKk', 'cLiveCustomTw', 'cLiveCustomKk', 'cGuideMode', 'cGuideMetric', 'cFarmObjective', 'cFarmObjectiveFocus']) {
@@ -798,6 +821,7 @@
         ensureNativeAutoHeal: document.getElementById('cNativeHeal').checked,
         liveEnabled: document.getElementById('cLives').checked,
         liveSmartBalance: document.getElementById('cLiveSmart').checked,
+        liveBuffPriority: [...livePrio],
         liveSyncPlatforms: Boolean(document.getElementById('cLiveSyncPlatforms')?.checked),
         liveTargetHours: Number(document.getElementById('cLiveTargetHours').value) || 24,
         economyMode: document.getElementById('cEco').value,
@@ -808,6 +832,7 @@
         ballEconomy: document.getElementById('cBallEconomy').checked,
         pvpQueue: document.getElementById('cPvpQueue').checked,
         pvpMonitor: document.getElementById('cPvpMonitor').checked,
+        pvpKeepAlive: document.getElementById('cPvpKeepAlive').checked,
         liveRewardType: liveTwitchRewards[0] || liveKickRewards[0] || 'xp',
         liveTwitchRewards,
         liveKickRewards,
@@ -1198,6 +1223,7 @@
         document.getElementById('cNativeHeal').checked = !!c.ensureNativeAutoHeal;
         document.getElementById('cLives').checked = !!c.liveEnabled;
         document.getElementById('cLiveSmart').checked = c.liveSmartBalance !== false;
+        setLivePrio(c.liveBuffPriority);
         const syncEl = document.getElementById('cLiveSyncPlatforms');
         if (syncEl) syncEl.checked = Boolean(c.liveSyncPlatforms);
         document.getElementById('cLiveTargetHours').value = String(c.liveTargetHours ?? 24);
@@ -1207,6 +1233,7 @@
         document.getElementById('cBallEconomy').checked = !!c.ballEconomy;
         document.getElementById('cPvpQueue').checked = !!c.pvpQueue;
         document.getElementById('cPvpMonitor').checked = c.pvpMonitor !== false;
+        document.getElementById('cPvpKeepAlive').checked = !!c.pvpKeepAlive;
         document.getElementById('cLiveTier').value = c.liveRewardTier || 'smart';
         document.getElementById('cGuideMode').value = c.huntGuideMode || 'off';
         document.getElementById('cGuideMetric').value = c.huntGuideMetric || 'xp';
