@@ -158,6 +158,9 @@ export function buildDesktopExecutable(options = {}) {
     const distExePath = join(distDir, 'Nexo PokeBot.exe');
     const rootExePath = join(rootDir, 'Nexo PokeBot.exe');
     const cscExe = findCscExe();
+    // Fonte pixel dos títulos do Hub em negrito, só com as letras de "Nexo PokeBot" (derivada de Pixelify Sans,
+    // OFL em src/electron/fonts/OFL.txt)
+    const titleFont = join(rootDir, 'assets', 'launcher-title.ttf');
 
     try {
         execFileSync(
@@ -169,6 +172,7 @@ export function buildDesktopExecutable(options = {}) {
                 '/codepage:65001',
                 `/win32icon:${icoPath}`,
                 `/out:${distExePath}`,
+                ...(existsSync(titleFont) ? [`/resource:${titleFont},launcher-title.ttf`] : []),
                 '/r:System.dll',
                 '/r:System.Core.dll',
                 '/r:System.Drawing.dll',

@@ -2562,7 +2562,7 @@ namespace PokeBotDesktop
 
         // Dados de execução ficam fora da pasta do app (que costuma estar no OneDrive): %LOCALAPPDATA%\Nexo PokeBot.
         // Espelha src/headless/data-dir.mjs; NEXO_DATA_DIR sobrescreve.
-        private static string DataRoot()
+        internal static string DataRoot()
         {
             string forced = Environment.GetEnvironmentVariable("NEXO_DATA_DIR");
             if (!string.IsNullOrWhiteSpace(forced)) return Path.GetFullPath(forced.Trim());
@@ -3103,8 +3103,1084 @@ namespace PokeBotDesktop
         }
     }
 
+    /// <summary>Chamadas do Windows usadas só pelas janelas do launcher (DPI, cantos, ícone nítido, texto GDI).</summary>
+    internal static class SplashNative
+    {
+        [StructLayout(LayoutKind.Sequential)] internal struct POINT { public int X, Y; }
+        [StructLayout(LayoutKind.Sequential)] internal struct RECT { public int Left, Top, Right, Bottom; }
+
+        [DllImport("user32.dll")] private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+        [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(POINT pt, uint flags);
+        [DllImport("shcore.dll")] private static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint dpiX, out uint dpiY);
+        [DllImport("user32.dll")] private static extern bool SystemParametersInfo(uint action, uint param, ref int value, uint winIni);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern uint PrivateExtractIcons(string file, int index, int cx, int cy, IntPtr[] icons, uint[] ids, uint count, uint flags);
+        [DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr icon);
+        [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+        [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr CreateFont(int height, int width, int escapement, int orientation, int weight, uint italic, uint underline, uint strike, uint charset, uint outPrecision, uint clipPrecision, uint quality, uint pitch, string face);
+        [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr hdc, IntPtr obj);
+        [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr obj);
+        [DllImport("gdi32.dll")] private static extern int SetBkMode(IntPtr hdc, int mode);
+        [DllImport("gdi32.dll")] private static extern int SetTextColor(IntPtr hdc, int color);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int DrawText(IntPtr hdc, string text, int count, ref RECT rect, uint format);
+
+        private const uint DT_WORDBREAK = 0x10, DT_VCENTER = 0x4, DT_CENTER = 0x1, DT_SINGLELINE = 0x20, DT_CALCRECT = 0x400, DT_NOPREFIX = 0x800, DT_EDITCONTROL = 0x2000, DT_END_ELLIPSIS = 0x8000;
+
+        /// <summary>
+        /// O .exe não declara DPI e o Windows ampliava a janela como imagem (borrada) acima de 100%.
+        /// Vale só para esta thread e as janelas criadas depois: o painel clássico (--legacy) não muda.
+        /// </summary>
+        public static void EnableSharpDpi()
+        {
+            try
+            {
+                if (SetThreadDpiAwarenessContext(new IntPtr(-4)) == IntPtr.Zero) SetThreadDpiAwarenessContext(new IntPtr(-3));
+            }
+            catch { }
+        }
+
+        public static float ScaleAt(Point p)
+        {
+            try
+            {
+                POINT pt; pt.X = p.X; pt.Y = p.Y;
+                uint x, y;
+                if (GetDpiForMonitor(MonitorFromPoint(pt, 2), 0, out x, out y) == 0 && x > 0) return x / 96f;
+            }
+            catch { }
+            return 1f;
+        }
+
+        /// <summary>Opção "Efeitos de animação" do Windows.</summary>
+        public static bool AnimationsOn()
+        {
+            int on = 1;
+            try { if (!SystemParametersInfo(0x1042, 0, ref on, 0)) return true; }
+            catch { return true; }
+            return on != 0;
+        }
+
+        /// <summary>Cantos arredondados, sombra e borda pelo próprio Windows 11. Devolve false no Windows 10.</summary>
+        public static bool RoundWithDwm(IntPtr hwnd, Color border)
+        {
+            try
+            {
+                int round = 2;
+                if (DwmSetWindowAttribute(hwnd, 33, ref round, 4) != 0) return false;
+                int bgr = border.R | (border.G << 8) | (border.B << 16);
+                DwmSetWindowAttribute(hwnd, 34, ref bgr, 4);
+                return true;
+            }
+            catch { return false; }
+        }
+
+        public static bool IsWindows11()
+        {
+            try
+            {
+                using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion"))
+                {
+                    int build;
+                    return k != null && int.TryParse(Convert.ToString(k.GetValue("CurrentBuildNumber")), out build) && build >= 22000;
+                }
+            }
+            catch { return false; }
+        }
+
+        /// <summary>Logo do Hub no maior quadro do ícone deste .exe (ExtractAssociatedIcon só entrega 32 px).</summary>
+        public static Bitmap LoadLogo()
+        {
+            IntPtr[] h = new IntPtr[1];
+            try
+            {
+                if (PrivateExtractIcons(Application.ExecutablePath, 0, 256, 256, h, new uint[1], 1, 0) == 0 || h[0] == IntPtr.Zero) return null;
+                using (Icon ico = Icon.FromHandle(h[0])) return ico.ToBitmap();
+            }
+            catch { return null; }
+            finally { if (h[0] != IntPtr.Zero) DestroyIcon(h[0]); }
+        }
+
+        /// <summary>Texto por GDI com altura em pixels reais: nítido e do mesmo tamanho em qualquer DPI.</summary>
+        public static void Text(Graphics g, string text, int px, bool strong, Rectangle r, Color c, bool wrap, bool center)
+        {
+            uint fmt = DT_NOPREFIX | (wrap ? DT_WORDBREAK | DT_EDITCONTROL : DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS) | (center ? DT_CENTER : 0);
+            Run(g, text, px, strong, ref r, c, fmt);
+        }
+
+        public static int WrappedHeight(Graphics g, string text, int px, bool strong, int width)
+        {
+            Rectangle r = new Rectangle(0, 0, width, 10);
+            Run(g, text, px, strong, ref r, Color.White, DT_NOPREFIX | DT_WORDBREAK | DT_EDITCONTROL | DT_CALCRECT);
+            return r.Height;
+        }
+
+        private static void Run(Graphics g, string text, int px, bool strong, ref Rectangle r, Color c, uint fmt)
+        {
+            if (string.IsNullOrEmpty(text)) { r.Height = 0; return; }
+            IntPtr dc = g.GetHdc();
+            IntPtr font = IntPtr.Zero, old = IntPtr.Zero;
+            try
+            {
+                font = CreateFont(-px, 0, 0, 0, strong ? 600 : 400, 0, 0, 0, 1, 0, 0, 5, 0, strong ? "Segoe UI Semibold" : "Segoe UI");
+                old = SelectObject(dc, font);
+                SetBkMode(dc, 1);
+                SetTextColor(dc, c.R | (c.G << 8) | (c.B << 16));
+                RECT rc; rc.Left = r.Left; rc.Top = r.Top; rc.Right = r.Right; rc.Bottom = r.Bottom;
+                DrawText(dc, text, text.Length, ref rc, fmt);
+                r = Rectangle.FromLTRB(rc.Left, rc.Top, rc.Right, rc.Bottom);
+            }
+            finally
+            {
+                if (old != IntPtr.Zero) SelectObject(dc, old);
+                if (font != IntPtr.Zero) DeleteObject(font);
+                g.ReleaseHdc(dc);
+            }
+        }
+    }
+
+    /// <summary>Superfícies do launcher: os mesmos temas do Hub (styles.css), lidos da preferência salva.</summary>
+    internal sealed class SplashPalette
+    {
+        public Color Bg, Deep, Card, Border, BorderHi, Text, Muted, Tint;
+
+        // tema: --bg, --bg-deep, --card, --border, --border-hi, --text, --muted, --frame-tint
+        private static readonly string[][] Themes =
+        {
+            new[] { "marinho", "07131b", "040b10", "0c1e27", "1b4651", "255a68", "f1f5f9", "94a3b8", "4b9fc9" },
+            new[] { "grafite", "0b0d10", "060709", "151719", "394047", "4b545d", "f1f5f9", "a1a1aa", "b7c0c7" },
+            new[] { "oled", "000000", "000000", "050505", "242424", "38383d", "f1f5f9", "a1a1aa", "e4e4e7" },
+            new[] { "contraste", "000000", "000000", "0d0d0d", "69717d", "8791a0", "ffffff", "d4d8e0", "ffe14a" },
+            new[] { "indigo", "0a0717", "05040d", "151027", "473365", "5c4382", "f1f5f9", "a5a8c8", "b58aff" },
+            new[] { "floresta", "08100a", "040905", "111b11", "344a31", "446240", "f1f5f9", "9fb8ab", "a3c85a" },
+            new[] { "cobre", "100b09", "090605", "1b1411", "583a2c", "734c3a", "fff5ef", "c3aaa1", "d1824e" },
+            new[] { "meia-noite", "060915", "03050c", "101628", "35415d", "46577c", "f3f6ff", "98a7ce", "a6b5d8" },
+            new[] { "vulcao", "100708", "090404", "201012", "693127", "873f33", "fff2ee", "c8a69f", "f06a36" },
+            new[] { "abissal", "020a0a", "010606", "071615", "18534b", "216e64", "ecfaf9", "94b9bf", "49c4a5" },
+            new[] { "eclipse", "0d0711", "07040a", "19101c", "4e304f", "663f67", "fff1fb", "c1a1be", "d67c94" },
+        };
+
+        private static Color Hex(string h) { return Color.FromArgb(unchecked((int)0xff000000) | Convert.ToInt32(h, 16)); }
+
+        public static SplashPalette Load()
+        {
+            string[] t = Themes[0];
+            try
+            {
+                string prefs = File.ReadAllText(Path.Combine(PokeBotMainForm.DataRoot(), ".pokebot-ui-prefs.json"), Encoding.UTF8);
+                var m = System.Text.RegularExpressions.Regex.Match(prefs, "\"theme\"\\s*:\\s*\"([^\"]+)\"");
+                foreach (string[] k in Themes) if (m.Success && k[0] == m.Groups[1].Value) t = k;
+            }
+            catch { }
+            return new SplashPalette
+            {
+                Bg = Hex(t[1]), Deep = Hex(t[2]), Card = Hex(t[3]), Border = Hex(t[4]),
+                BorderHi = Hex(t[5]), Text = Hex(t[6]), Muted = Hex(t[7]), Tint = Hex(t[8]),
+            };
+        }
+    }
+
+    /// <summary>GIF de um shiny já decodificado: um bitmap por quadro, com contorno dourado de 1 pixel.</summary>
+    internal sealed class ShinySprite : IDisposable
+    {
+        private readonly Bitmap[] frames;
+        private readonly int[] ends; // fim de cada quadro, em ms acumulados
+        private bool facesRight;
+        public readonly int Width, Height;
+
+        private ShinySprite(Bitmap[] frames, int[] ends)
+        {
+            this.frames = frames;
+            this.ends = ends;
+            Width = frames[0].Width;
+            Height = frames[0].Height;
+        }
+
+        public Bitmap At(double seconds)
+        {
+            int ms = (int)((long)(seconds * 1000) % ends[ends.Length - 1]);
+            int i = 0;
+            while (i < ends.Length - 1 && ms >= ends[i]) i++;
+            return frames[i];
+        }
+
+        /// <summary>Os sprites da lista olham para a esquerda; vira todos os quadros quando preciso.</summary>
+        public void Face(bool right)
+        {
+            if (facesRight == right) return;
+            foreach (Bitmap b in frames) b.RotateFlip(RotateFlipType.RotateNoneFlipX);
+            facesRight = right;
+        }
+
+        public void Dispose() { foreach (Bitmap b in frames) if (b != null) b.Dispose(); }
+
+        /// <summary>Devolve null se os bytes não forem um GIF que abre por inteiro.</summary>
+        public static ShinySprite Decode(byte[] data)
+        {
+            if (data == null || data.Length < 32 || data[0] != 'G' || data[1] != 'I' || data[2] != 'F' || data[3] != '8') return null;
+            Bitmap[] made = null;
+            try
+            {
+                using (var ms = new MemoryStream(data))
+                using (Image gif = Image.FromStream(ms))
+                {
+                    if (!gif.RawFormat.Equals(System.Drawing.Imaging.ImageFormat.Gif) || gif.Width > 256 || gif.Height > 256) return null;
+                    var time = new System.Drawing.Imaging.FrameDimension(gif.FrameDimensionsList[0]);
+                    int count = Math.Min(200, gif.GetFrameCount(time));
+                    byte[] delays = Array.IndexOf(gif.PropertyIdList, 0x5100) >= 0 ? gif.GetPropertyItem(0x5100).Value : new byte[0];
+                    made = new Bitmap[count];
+                    int[] ends = new int[count];
+                    for (int i = 0, sum = 0; i < count; i++)
+                    {
+                        gif.SelectActiveFrame(time, i);
+                        made[i] = Outline(gif);
+                        int d = i * 4 + 4 <= delays.Length ? BitConverter.ToInt32(delays, i * 4) * 10 : 0;
+                        ends[i] = sum += d < 20 || d > 5000 ? 100 : d;
+                    }
+                    return new ShinySprite(made, ends);
+                }
+            }
+            catch
+            {
+                if (made != null) foreach (Bitmap b in made) if (b != null) b.Dispose();
+                return null;
+            }
+        }
+
+        // Contorno claro: Charizard, Umbreon e Rayquaza shiny são quase pretos e sumiriam no fundo escuro
+        private static Bitmap Outline(Image frame)
+        {
+            int w = frame.Width + 2, h = frame.Height + 2;
+            using (var raw = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+            {
+                using (Graphics g = Graphics.FromImage(raw))
+                {
+                    g.InterpolationMode = InterpolationMode.NearestNeighbor;
+                    g.PixelOffsetMode = PixelOffsetMode.Half;
+                    g.DrawImage(frame, new Rectangle(1, 1, w - 2, h - 2), 0, 0, w - 2, h - 2, GraphicsUnit.Pixel);
+                }
+                var all = new Rectangle(0, 0, w, h);
+                var bits = raw.LockBits(all, System.Drawing.Imaging.ImageLockMode.ReadWrite, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                int[] src = new int[w * h];
+                Marshal.Copy(bits.Scan0, src, 0, src.Length);
+                int[] dst = (int[])src.Clone();
+                int rim = Color.FromArgb(150, 250, 204, 21).ToArgb();
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        int i = y * w + x;
+                        if (Solid(src[i])) continue;
+                        if ((x > 0 && Solid(src[i - 1])) || (x < w - 1 && Solid(src[i + 1])) || (y > 0 && Solid(src[i - w])) || (y < h - 1 && Solid(src[i + w]))) dst[i] = rim;
+                    }
+                Marshal.Copy(dst, 0, bits.Scan0, dst.Length);
+                raw.UnlockBits(bits);
+                return raw.Clone(all, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            }
+        }
+
+        private static bool Solid(int argb) { return ((argb >> 24) & 0xff) > 127; }
+    }
+
+    /// <summary>
+    /// Sprites shiny do launcher, da mesma fonte que o app usa. Baixa uma vez em segundo plano, guarda na pasta
+    /// de dados e nunca segura a abertura: sem rede e sem cache, a janela desenha só as estrelas.
+    /// </summary>
+    internal static class ShinySprites
+    {
+        private const string Source = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/animated/shiny/";
+        private const int MaxBytes = 512 * 1024;
+        private const int TimeoutMs = 4000;
+
+        // Charizard, Gyarados, Gengar, Umbreon, Rayquaza, Metagross, Lucario, Ho-Oh
+        private static readonly int[] Heroes = { 6, 130, 94, 197, 384, 376, 448, 250 };
+        // Na barra só entram os baixos o bastante para a faixa: Gengar, Umbreon, Metagross, Lucario
+        private static readonly int[] Runners = { 94, 197, 376, 448 };
+        private static int heroId, runnerId; // um par por abertura; a janela de erro repete o mesmo
+
+        static ShinySprites()
+        {
+            var rnd = new Random();
+            heroId = Heroes[rnd.Next(Heroes.Length)];
+            do runnerId = Runners[rnd.Next(Runners.Length)]; while (runnerId == heroId);
+        }
+
+        /// <summary>Bloqueia (rede e disco): chamar só em thread de fundo. Devolve null se não houver sprite nenhum.</summary>
+        public static ShinySprite Load(bool runner)
+        {
+            try
+            {
+                int id = runner ? runnerId : heroId, other = runner ? heroId : runnerId;
+                string dir = Path.Combine(PokeBotMainForm.DataRoot(), "launcher-sprites");
+                ShinySprite s = FromCache(dir, id) ?? FromNet(dir, id);
+                // Sem rede: serve qualquer outro shiny da lista que já esteja guardado
+                foreach (int alt in runner ? Runners : Heroes) if (s == null && alt != id && alt != other) s = FromCache(dir, alt);
+                return s;
+            }
+            catch { return null; }
+        }
+
+        private static ShinySprite FromCache(string dir, int id)
+        {
+            string file = Path.Combine(dir, id + ".gif");
+            try
+            {
+                var fi = new FileInfo(file);
+                if (!fi.Exists) return null;
+                ShinySprite s = fi.Length <= MaxBytes ? ShinySprite.Decode(File.ReadAllBytes(file)) : null;
+                if (s == null) File.Delete(file); // corrompido: baixa de novo
+                return s;
+            }
+            catch { return null; }
+        }
+
+        private static ShinySprite FromNet(string dir, int id)
+        {
+            byte[] data = Download(Source + id + ".gif");
+            ShinySprite s = ShinySprite.Decode(data);
+            if (s == null) return null;
+            string tmp = Path.Combine(dir, id + "." + Guid.NewGuid().ToString("N") + ".tmp");
+            try
+            {
+                Directory.CreateDirectory(dir);
+                File.WriteAllBytes(tmp, data);
+                File.Move(tmp, Path.Combine(dir, id + ".gif"));
+            }
+            catch { try { File.Delete(tmp); } catch { } }
+            return s;
+        }
+
+        private static byte[] Download(string url)
+        {
+            try
+            {
+                ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; // TLS 1.2
+                var req = (HttpWebRequest)WebRequest.Create(url);
+                req.Timeout = req.ReadWriteTimeout = TimeoutMs;
+                req.AllowAutoRedirect = false;
+                req.UserAgent = "NexoPokeBot";
+                // Timeout cobre só a conexão e cada leitura; o relógio abaixo limita o total
+                using (new System.Threading.Timer(delegate { try { req.Abort(); } catch { } }, null, TimeoutMs, Timeout.Infinite))
+                using (var res = (HttpWebResponse)req.GetResponse())
+                using (Stream s = res.GetResponseStream())
+                using (var ms = new MemoryStream())
+                {
+                    if (res.StatusCode != HttpStatusCode.OK || res.ContentLength > MaxBytes) return null;
+                    byte[] buf = new byte[16384];
+                    int n;
+                    while ((n = s.Read(buf, 0, buf.Length)) > 0)
+                    {
+                        if (ms.Length + n > MaxBytes) { req.Abort(); return null; }
+                        ms.Write(buf, 0, n);
+                    }
+                    return res.ContentLength >= 0 && ms.Length != res.ContentLength ? null : ms.ToArray();
+                }
+            }
+            catch { return null; }
+        }
+    }
+
+    internal enum SplashState { Open, Update, Rollback, Error }
+
+    /// <summary>
+    /// Base visual das janelas do launcher. O que não se mexe fica num bitmap pronto; a animação desenha por cima o
+    /// shiny do cabeçalho, as estrelas e a barra. Medidas em pixels de 96 DPI, multiplicadas pela escala do monitor.
+    /// </summary>
+    internal class SplashWindow : Form
+    {
+        protected const int BaseWidth = 640, Pad = 28, TextLeft = 72, TextWidthBase = 312;
+        private const int HeroHeight = 204, BrandTop = 28, StatusTop = 118, LaneHeight = 76, BarSpace = 20;
+        private const double DashSeconds = 0.7;
+        private static readonly System.Drawing.Text.PrivateFontCollection PixelFonts = LoadPixelFont();
+        private static readonly Color Gold = Color.FromArgb(250, 204, 21), GoldHi = Color.FromArgb(255, 247, 194), GoldDeep = Color.FromArgb(202, 138, 4); // --shiny, -hi, -deep
+        private static double lastTip; // a janela de erro para o corredor onde a barra estava
+
+        protected readonly SplashPalette Pal = SplashPalette.Load();
+        protected float Ui = 1f;
+        private readonly bool motion = SplashNative.AnimationsOn();
+        private readonly bool win11 = SplashNative.IsWindows11();
+        private readonly Bitmap logo = SplashNative.LoadLogo();
+        private readonly Stopwatch clock = Stopwatch.StartNew();
+        private readonly System.Windows.Forms.Timer anim;
+        private Bitmap still;
+        private string version = "", headline = "", detail = "";
+        protected SplashState State = SplashState.Open;
+
+        // Barra por etapas que o launcher conhece: a ponta só anda quando uma etapa termina de verdade
+        private int steps = 3;
+        private double tipFrom, tipTo, tipSince, finishAt = -1;
+
+        private ShinySprite hero, runner;
+        private double heroAt = -1;
+        private bool loading;
+        private const double StarAfter = 0.35; // sem sprite até aqui (baixando ou sem rede), a estrela de shiny ocupa o lugar
+
+        protected SplashWindow(string version)
+        {
+            this.version = version ?? "";
+            SplashNative.EnableSharpDpi();
+            AutoScaleMode = AutoScaleMode.None;
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            BackColor = Pal.Bg;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.Opaque, true);
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            Ui = SplashNative.ScaleAt(Cursor.Position);
+            anim = new System.Windows.Forms.Timer { Interval = 33 };
+            anim.Tick += delegate { Invalidate(HeroArea()); Invalidate(LaneArea()); };
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                if (!win11) cp.ClassStyle |= 0x20000; // CS_DROPSHADOW: no Windows 11 a sombra vem com os cantos do DWM
+                return cp;
+            }
+        }
+
+        protected int S(double v) { return (int)Math.Round(v * Ui); }
+        protected Rectangle R(double x, double y, double w, double h) { return new Rectangle(S(x), S(y), S(w), S(h)); }
+
+        /// <summary>Parado: erro ou "Efeitos de animação" desligado no Windows.</summary>
+        private bool Frozen { get { return !motion || State == SplashState.Error; } }
+        private double Now { get { return clock.Elapsed.TotalSeconds; } }
+
+        // ---- medidas ----
+
+        /// <summary>Um "pixel" da arte: 2 px em 100%, 3 em 125% e 150%, 4 em 200%.</summary>
+        private int Dot { get { return Math.Max(1, (int)Math.Round(2 * Ui, MidpointRounding.AwayFromZero)); } }
+        protected virtual int HeroPx() { return S(HeroHeight); }
+        protected virtual int BodyPx() { return 0; }
+        protected virtual int BarRight() { return ClientSize.Width - S(Pad); }
+        protected int WindowHeight() { return HeroPx() + BodyPx() + S(LaneHeight + BarSpace + 22); }
+        private Rectangle LaneArea() { int y = HeroPx() + BodyPx(); return new Rectangle(0, y, ClientSize.Width, ClientSize.Height - y); }
+        protected Rectangle BarRect()
+        {
+            int d = Dot;
+            return new Rectangle(S(Pad), HeroPx() + BodyPx() + S(LaneHeight), (BarRight() - S(Pad)) / d * d, 8 * d);
+        }
+        private Rectangle HeroBox() { return R(392, 10, 224, 182); }
+        private Rectangle HeroArea() { return new Rectangle(S(TextLeft + TextWidthBase), 0, ClientSize.Width - S(TextLeft + TextWidthBase), S(HeroHeight)); }
+
+        /// <summary>Ajusta o tamanho à escala e centraliza no monitor do ponteiro, como o CenterScreen fazia.</summary>
+        protected void Place()
+        {
+            Rectangle area = Screen.FromPoint(Cursor.Position).WorkingArea;
+            Size size = new Size(S(BaseWidth), WindowHeight());
+            Bounds = new Rectangle(area.X + Math.Max(0, (area.Width - size.Width) / 2), area.Y + Math.Max(0, (area.Height - size.Height) / 2), size.Width, size.Height);
+        }
+
+        // ---- estado ----
+
+        protected void SetVersion(string v) { version = v ?? ""; Redraw(); }
+
+        protected void SetView(SplashState state, string head, string sub)
+        {
+            State = state;
+            headline = head ?? "";
+            detail = sub ?? "";
+            AccessibleDescription = headline + ". " + detail;
+            Redraw();
+        }
+
+        protected void StartSteps(int count, int done)
+        {
+            steps = count;
+            tipFrom = tipTo = 0;
+            Reach(done);
+        }
+
+        /// <summary>Etapas concluídas até agora. O corredor dispara até a marca e segue correndo no lugar.</summary>
+        protected void Reach(int done)
+        {
+            double target = Math.Min(1, (double)done / steps);
+            tipFrom = Tip();
+            tipTo = Math.Max(tipFrom, target);
+            tipSince = Now;
+            lastTip = tipTo;
+            Invalidate();
+        }
+
+        private double Tip()
+        {
+            if (Frozen) return tipTo;
+            double t = Math.Min(1, (Now - tipSince) / DashSeconds);
+            return tipFrom + (tipTo - tipFrom) * (1 - Math.Pow(1 - t, 3));
+        }
+
+        /// <summary>Barra cheia, clarão de estrelas e só então <paramref name="done"/>. Menos de 1 s; o Hub já está aberto.</summary>
+        protected void Celebrate(Action done)
+        {
+            Reach(steps);
+            if (Frozen) { done(); return; }
+            finishAt = Now + 0.45;
+            var wait = new System.Windows.Forms.Timer { Interval = 950 };
+            wait.Tick += delegate { wait.Stop(); wait.Dispose(); done(); };
+            wait.Start();
+        }
+
+        protected void ShowStopped() { State = SplashState.Error; tipFrom = tipTo = lastTip; }
+
+        protected void Redraw()
+        {
+            if (still != null) { still.Dispose(); still = null; }
+            Invalidate();
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            if (win11) SplashNative.RoundWithDwm(Handle, Pal.BorderHi);
+            if (!Frozen) anim.Start();
+            if (loading) return;
+            loading = true;
+            LoadSprite(false);
+            LoadSprite(true);
+        }
+
+        private void LoadSprite(bool forRunner)
+        {
+            Thread t = new Thread(delegate ()
+            {
+                ShinySprite s = ShinySprites.Load(forRunner);
+                try { BeginInvoke(new MethodInvoker(delegate { Deliver(s, forRunner); })); }
+                catch { if (s != null) s.Dispose(); } // a janela já fechou
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+
+        private void Deliver(ShinySprite s, bool forRunner)
+        {
+            if (IsDisposed) { if (s != null) s.Dispose(); return; }
+            if (forRunner) runner = s;
+            else { hero = s; heroAt = Now; }
+            Invalidate();
+        }
+
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            base.OnSizeChanged(e);
+            if (!win11 && Width > 0 && Height > 0)
+            {
+                Region old = Region;
+                using (GraphicsPath p = Theme.RoundedRect(new Rectangle(0, 0, Width, Height), S(8))) Region = new Region(p);
+                if (old != null) old.Dispose();
+            }
+            Redraw();
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == 0x02E0) // WM_DPICHANGED: foi para um monitor com outra escala
+            {
+                Ui = (m.WParam.ToInt64() & 0xffff) / 96f;
+                var r = (SplashNative.RECT)Marshal.PtrToStructure(m.LParam, typeof(SplashNative.RECT));
+                Bounds = new Rectangle(r.Left, r.Top, S(BaseWidth), WindowHeight());
+                OnScaleChanged();
+                Redraw();
+                m.Result = IntPtr.Zero;
+                return;
+            }
+            base.WndProc(ref m);
+        }
+
+        protected virtual void OnScaleChanged() { }
+
+        // ---- cores ----
+
+        private static Color Accent(SplashState s)
+        {
+            switch (s)
+            {
+                case SplashState.Update: return Color.FromArgb(20, 184, 166);   // --teal
+                case SplashState.Rollback: return Color.FromArgb(245, 158, 11); // --amber
+                case SplashState.Error: return Color.FromArgb(239, 68, 68);     // --red
+                default: return Color.FromArgb(59, 130, 246);                   // --accent-hi
+            }
+        }
+
+        private static Color AccentDeep(SplashState s)
+        {
+            switch (s)
+            {
+                case SplashState.Update: return Color.FromArgb(15, 118, 110);
+                case SplashState.Rollback: return Color.FromArgb(180, 83, 9);
+                case SplashState.Error: return Color.FromArgb(185, 28, 28);
+                default: return Color.FromArgb(29, 78, 216);                    // --accent-deep
+            }
+        }
+
+        private Color HeadColor()
+        {
+            if (State == SplashState.Rollback) return Color.FromArgb(252, 211, 77); // --warn-text
+            if (State == SplashState.Error) return Color.FromArgb(252, 165, 165);   // --err-text
+            return Pal.Text;
+        }
+
+        // ---- desenho ----
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if (ClientSize.Width <= 0 || ClientSize.Height <= 0) return;
+            if (still == null) still = DrawStill();
+            Graphics g = e.Graphics;
+            Rectangle clip = Rectangle.Intersect(e.ClipRectangle, ClientRectangle);
+            g.CompositingMode = CompositingMode.SourceCopy;
+            g.InterpolationMode = InterpolationMode.NearestNeighbor;
+            g.PixelOffsetMode = PixelOffsetMode.Half;
+            g.DrawImage(still, clip, clip, GraphicsUnit.Pixel);
+            g.CompositingMode = CompositingMode.SourceOver;
+            g.SmoothingMode = SmoothingMode.None;
+            if (clip.IntersectsWith(HeroArea())) DrawHero(g);
+            if (clip.IntersectsWith(LaneArea())) DrawLane(g);
+        }
+
+        private Bitmap DrawStill()
+        {
+            int w = ClientSize.Width, h = ClientSize.Height, hero = HeroPx();
+            Bitmap bmp = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.Clear(Pal.Deep);
+                Rectangle top = new Rectangle(0, 0, w, hero);
+                using (var br = new LinearGradientBrush(new Rectangle(0, -1, w, hero + 2), Pal.Card, Pal.Bg, 90f)) g.FillRectangle(br, top);
+                DrawHalo(g, top);
+                using (var line = new SolidBrush(Pal.Border)) g.FillRectangle(line, 0, hero, w, Math.Max(1, S(1)));
+                DrawBrand(g);
+                DrawStatus(g);
+
+                // Trilho da barra: moldura de pixel sem os cantos
+                Rectangle bar = BarRect();
+                int d = Dot;
+                g.SmoothingMode = SmoothingMode.None;
+                using (var frame = new SolidBrush(Pal.BorderHi))
+                using (var inner = new SolidBrush(Pal.Bg))
+                using (var shade = new SolidBrush(Pal.Deep))
+                {
+                    g.FillRectangle(frame, bar.X + d, bar.Y, bar.Width - 2 * d, bar.Height);
+                    g.FillRectangle(frame, bar.X, bar.Y + d, bar.Width, bar.Height - 2 * d);
+                    g.FillRectangle(inner, bar.X + d, bar.Y + d, bar.Width - 2 * d, bar.Height - 2 * d);
+                    g.FillRectangle(shade, bar.X + d, bar.Y + d, bar.Width - 2 * d, d);
+                }
+                if (!win11)
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    using (GraphicsPath p = Theme.RoundedRect(new Rectangle(0, 0, w - 1, h - 1), S(8))) using (Pen pen = new Pen(Pal.BorderHi)) g.DrawPath(pen, p);
+                }
+            }
+            return bmp;
+        }
+
+        // Halo em blocos com pontilhado ordenado, como degradê de 16 bits, e a sombra no chão
+        private static readonly int[] Bayer = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
+        private void DrawHalo(Graphics g, Rectangle top)
+        {
+            Rectangle box = HeroBox();
+            int c = 2 * Dot;
+            double cx = box.X + box.Width / 2.0, cy = box.Y + box.Height * 0.5, rad = S(150);
+            int peak = State == SplashState.Error ? 11 : 22;
+            for (int row = 0; row * c < top.Height; row++)
+                for (int col = (int)Math.Max(0, (cx - rad) / c); col * c < Math.Min(top.Width, cx + rad); col++)
+                {
+                    double dx = col * c + c / 2.0 - cx, dy = row * c + c / 2.0 - cy;
+                    double v = 1 - Math.Sqrt(dx * dx + dy * dy) / rad;
+                    if (v <= 0) continue;
+                    int level = (int)(v * 6 + Bayer[(row & 3) * 4 + (col & 3)] / 16.0);
+                    if (level <= 0) continue;
+                    using (var br = new SolidBrush(Color.FromArgb(level * peak / 2, Gold)))
+                        g.FillRectangle(br, col * c, row * c, c, Math.Min(c, top.Height - row * c));
+                }
+            using (var br = new SolidBrush(Color.FromArgb(105, Pal.Deep)))
+                for (int i = -2; i <= 2; i++)
+                {
+                    int half = S(78) / c * c - Math.Abs(i) * Math.Abs(i) * 3 * c;
+                    g.FillRectangle(br, (int)cx - half, box.Bottom - c + i * c, half * 2, c);
+                }
+        }
+
+        private void DrawBrand(Graphics g)
+        {
+            Rectangle mark = R(Pad, BrandTop, 64, 64);
+            if (logo != null)
+            {
+                GraphicsState saved = g.Save();
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.DrawImage(logo, mark);
+                g.Restore(saved);
+            }
+
+            int x = mark.Right + S(18), px = S(30);
+            DrawTitle(g, "Nexo", "PokeBot", x, S(BrandTop + 29) - (int)Math.Round(px * 0.92), px); // linha de base (ascendente 0,92)
+            SplashNative.Text(g, version.Length == 0 ? "Hub multi-contas" : "v" + version + "  ·  Hub multi-contas", S(13), false,
+                new Rectangle(x, S(BrandTop + 38), S(TextLeft + TextWidthBase) - x, S(20)), Pal.Muted, false, false);
+        }
+
+        private void DrawTitle(Graphics g, string a, string b, int x, int y, int px)
+        {
+            GraphicsState saved = g.Save();
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
+            bool pixel = PixelFonts != null;
+            using (Font f = pixel ? new Font(PixelFonts.Families[0], px, FontStyle.Regular, GraphicsUnit.Pixel) : new Font("Segoe UI Semibold", px, FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var fmt = new StringFormat(StringFormat.GenericTypographic))
+            using (var white = new SolidBrush(Pal.Text))
+            using (var blue = new SolidBrush(Color.FromArgb(59, 130, 246)))
+            {
+                float wa = g.MeasureString(a, f, PointF.Empty, fmt).Width;
+                g.DrawString(a, f, white, x, y, fmt);
+                g.DrawString(b, f, blue, x + (int)Math.Round(wa + px * 0.24), y, fmt);
+            }
+            g.Restore(saved);
+        }
+
+        private static System.Drawing.Text.PrivateFontCollection LoadPixelFont()
+        {
+            try
+            {
+                using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("launcher-title.ttf"))
+                {
+                    if (s == null) return null;
+                    byte[] data = new byte[s.Length];
+                    int got = 0, n;
+                    while (got < data.Length && (n = s.Read(data, got, data.Length - got)) > 0) got += n;
+                    IntPtr mem = Marshal.AllocCoTaskMem(data.Length); // a coleção usa esta memória até o processo sair
+                    Marshal.Copy(data, 0, mem, data.Length);
+                    var fonts = new System.Drawing.Text.PrivateFontCollection();
+                    fonts.AddMemoryFont(mem, data.Length);
+                    return fonts.Families.Length > 0 ? fonts : null;
+                }
+            }
+            catch { return null; }
+        }
+
+        protected virtual void DrawStatus(Graphics g)
+        {
+            DrawBadge(g, R(Pad, StatusTop + 3, 30, 30));
+            int w = S(TextWidthBase), y = S(StatusTop);
+            int hh = Math.Min(S(44), SplashNative.WrappedHeight(g, headline, S(16), true, w));
+            SplashNative.Text(g, headline, S(16), true, new Rectangle(S(TextLeft), y, w, hh), HeadColor(), true, false);
+            y += hh + S(2);
+            SplashNative.Text(g, detail, S(13), false, new Rectangle(S(TextLeft), y, w, HeroPx() - y - S(4)), Pal.Muted, true, false);
+        }
+
+        protected void DrawBadge(Graphics g, Rectangle r)
+        {
+            Color c = Accent(State);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            using (var br = new SolidBrush(Color.FromArgb(44, c))) g.FillEllipse(br, r);
+            float u = r.Width / 30f, cx = r.X + r.Width / 2f, cy = r.Y + r.Height / 2f;
+            Color ink = Color.FromArgb(Math.Min(255, c.R + 50), Math.Min(255, c.G + 50), Math.Min(255, c.B + 50));
+            using (Pen p = new Pen(ink, 2.2f * u) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+            using (Brush b = new SolidBrush(ink))
+            {
+                if (State == SplashState.Update)
+                {
+                    g.DrawLine(p, cx, cy + 6 * u, cx, cy - 5.5f * u);
+                    g.DrawLines(p, new[] { new PointF(cx - 5 * u, cy - 1 * u), new PointF(cx, cy - 6 * u), new PointF(cx + 5 * u, cy - 1 * u) });
+                }
+                else if (State == SplashState.Rollback)
+                {
+                    g.DrawArc(p, cx - 6 * u, cy - 6 * u, 12 * u, 12 * u, 205, 290);
+                    g.DrawLines(p, new[] { new PointF(cx - 6.5f * u, cy - 7.5f * u), new PointF(cx - 6 * u, cy - 2.6f * u), new PointF(cx - 1.2f * u, cy - 3.2f * u) });
+                }
+                else if (State == SplashState.Error)
+                {
+                    g.DrawLine(p, cx, cy - 6.5f * u, cx, cy + 1.5f * u);
+                    g.FillEllipse(b, cx - 1.5f * u, cy + 4.6f * u, 3 * u, 3 * u);
+                }
+                else
+                {
+                    PointF[] tri = { new PointF(cx - 3.4f * u, cy - 5 * u), new PointF(cx + 5 * u, cy), new PointF(cx - 3.4f * u, cy + 5 * u) };
+                    g.FillPolygon(b, tri);
+                    g.DrawPolygon(p, tri);
+                }
+            }
+            g.PixelOffsetMode = PixelOffsetMode.Default;
+        }
+
+        /// <summary>Estrela de shiny: 4 pontas em blocos, dourada com miolo claro.</summary>
+        private static void DrawStar(Graphics g, double x, double y, int radius, int cell, int alpha)
+        {
+            if (radius < 1 || alpha <= 4) return;
+            int cx = (int)Math.Round(x / cell) * cell, cy = (int)Math.Round(y / cell) * cell;
+            Color[] tone = { radius > 3 ? GoldDeep : Gold, Gold, GoldHi };
+            for (int layer = radius > 3 ? 0 : 1; layer < 3; layer++)
+            {
+                double r = layer == 0 ? radius : layer == 1 ? (radius > 3 ? radius * 0.8 : radius) : radius * 0.5;
+                using (var br = new SolidBrush(Color.FromArgb(alpha, tone[layer])))
+                    for (int row = -(int)r; row <= (int)r; row++)
+                    {
+                        double k = Math.Sqrt(r) - Math.Sqrt(Math.Abs(row));
+                        int half = (int)(k * k + 1e-6);
+                        g.FillRectangle(br, cx - half * cell, cy + row * cell, (2 * half + 1) * cell, cell);
+                    }
+            }
+        }
+
+        private static void DrawBurst(Graphics g, double x, double y, double reach, int cell, double t)
+        {
+            if (t < 0 || t >= 1) return;
+            double far = 1 - Math.Pow(1 - t, 2);
+            for (int i = 0; i < 10; i++)
+            {
+                double a = Math.PI * 2 * i / 10 - Math.PI / 2, r = reach * far * (i % 2 == 0 ? 1 : 0.68);
+                DrawStar(g, x + Math.Cos(a) * r, y + Math.Sin(a) * r, t < 0.55 ? 3 : t < 0.8 ? 2 : 1, cell, (int)(255 * (1 - t * t)));
+            }
+        }
+
+        // Brilhos em volta do shiny: posição (fração da caixa), raio máximo, período e fase
+        private static readonly double[][] Twinkles =
+        {
+            new[] { 0.06, 0.20, 5, 2.6, 0.0 }, new[] { 0.93, 0.12, 4, 2.2, 0.35 }, new[] { 0.02, 0.66, 3, 1.9, 0.6 }, new[] { 0.98, 0.58, 5, 2.9, 0.75 },
+            new[] { 0.30, 0.03, 3, 2.1, 0.5 }, new[] { 0.72, 0.02, 2, 1.7, 0.15 }, new[] { 0.14, 0.93, 2, 2.0, 0.85 }, new[] { 0.88, 0.90, 3, 2.4, 0.2 },
+        };
+
+        private void DrawHero(Graphics g)
+        {
+            Rectangle box = HeroBox();
+            double cx = box.X + box.Width / 2.0, cy = box.Y + box.Height / 2.0, now = Now;
+            if (hero != null)
+            {
+                int k = Math.Max(1, Math.Min(box.Width / (hero.Width - 2), box.Height / (hero.Height - 2)));
+                int w = hero.Width * k, h = hero.Height * k;
+                g.DrawImage(hero.At(Frozen ? 0 : now), new Rectangle((int)cx - w / 2, box.Bottom - h + k, w, h), 0, 0, hero.Width, hero.Height, GraphicsUnit.Pixel);
+            }
+            else if (now > StarAfter || Frozen)
+            {
+                double pulse = Frozen ? 1 : 0.5 + 0.5 * Math.Sin(now * 2.4);
+                DrawStar(g, cx, cy - S(6), 8, S(9), 205 + (int)(50 * pulse));
+            }
+            if (State == SplashState.Error) return;
+            foreach (double[] t in Twinkles)
+            {
+                double phase = Frozen ? 0.5 : (now / t[3] + t[4]) % 1;
+                double grow = Math.Sin(Math.PI * Math.Min(1, phase / 0.6)); // acende, some e descansa
+                if (phase < 0.6) DrawStar(g, box.X + box.Width * t[0], box.Y + box.Height * t[1], (int)Math.Round(t[2] * grow), Dot, 120 + (int)(135 * grow));
+            }
+            if (hero != null && !Frozen) DrawBurst(g, cx, cy, S(100), Dot, (now - heroAt) / 0.9);
+        }
+
+        private void DrawLane(Graphics g)
+        {
+            int d = Dot;
+            double now = Now;
+            Rectangle bar = BarRect();
+            Rectangle inner = new Rectangle(bar.X + d, bar.Y + d, bar.Width - 2 * d, bar.Height - 2 * d);
+            bool back = State == SplashState.Rollback;
+            double tip = Tip();
+            int left = inner.X, right = inner.X + (int)(inner.Width * tip) / d * d;
+            double nose = right;
+            if (back)
+            {
+                // Voltar a versão não tem etapas conhecidas: um trecho atravessa a barra para a esquerda, sem fim
+                double u = Frozen ? 0.5 : now / 2.8 % 1;
+                nose = inner.Right + S(70) - u * (inner.Width + S(260));
+                left = Math.Max(inner.X, (int)nose / d * d);
+                right = Math.Min(inner.Right, ((int)nose + S(190)) / d * d);
+            }
+            else
+            {
+                using (var mark = new SolidBrush(Pal.Border))
+                    for (int i = 1; i < steps; i++) g.FillRectangle(mark, inner.X + inner.Width * i / steps / d * d - d, inner.Y, d, inner.Height);
+                if (!Frozen && tipTo < 1)
+                {
+                    // Etapa em andamento, sem porcentagem: um pulso corre da ponta até a próxima marca
+                    int ahead = inner.Width / steps;
+                    int px = right + (int)(ahead * (now / 1.3 % 1));
+                    for (int i = 0; i < 3; i++)
+                    {
+                        int x = (px - i * 5 * d) / d * d;
+                        if (x < right || x + 3 * d > right + ahead) continue;
+                        using (var br = new SolidBrush(Color.FromArgb(110 - i * 34, Accent(State)))) g.FillRectangle(br, x, inner.Y + 2 * d, 3 * d, inner.Height - 4 * d);
+                    }
+                }
+            }
+            if (right > left) DrawFill(g, new Rectangle(left, inner.Y, right - left, inner.Height), back, now);
+
+            // Corredor
+            int room = S(LaneHeight - 6);
+            int k = runner == null ? 1 : Math.Max(1, Math.Min(room / (runner.Height - 2), S(100) / (runner.Width - 2)));
+            int w = runner == null ? 11 * d : runner.Width * k, h = runner == null ? 11 * d : runner.Height * k;
+            int rx = (int)(back ? nose - w * 0.45 : nose - w * 0.55);
+            if (!back) rx = Math.Max(bar.X, Math.Min(bar.Right - w + S(4), rx));
+            int hop = Frozen ? 0 : (int)(Math.Abs(Math.Sin(Math.PI * now / 0.34)) * S(6));
+            int ry = bar.Y - h + k - hop;
+            if (!Frozen) DrawTrail(g, back ? rx + w * 0.75 : rx + w * 0.25, bar.Y, h, back, now);
+            if (runner != null)
+            {
+                runner.Face(!back);
+                g.DrawImage(runner.At(Frozen ? 0 : now), new Rectangle(rx, ry, w, h), 0, 0, runner.Width, runner.Height, GraphicsUnit.Pixel);
+            }
+            else if (State != SplashState.Error && (Frozen || now > StarAfter)) DrawStar(g, rx + w / 2.0, ry + h / 2.0, 5, d, 255);
+
+            if (finishAt >= 0 && now >= finishAt)
+            {
+                double t = (now - finishAt) / 0.5;
+                if (t < 0.6) using (var br = new SolidBrush(Color.FromArgb((int)(190 * (1 - t / 0.6)), GoldHi))) g.FillRectangle(br, inner);
+                DrawBurst(g, rx + w / 2.0, bar.Y - h / 2.0, S(72), d, t);
+                DrawBurst(g, bar.X + bar.Width * 0.62, bar.Y - S(6), S(38), d, t * 1.15);
+                DrawBurst(g, bar.X + bar.Width * 0.3, bar.Y - S(6), S(38), d, t * 1.3);
+            }
+        }
+
+        private void DrawFill(Graphics g, Rectangle f, bool back, double now)
+        {
+            int d = Dot;
+            Color hi = Accent(State);
+            using (var body = new SolidBrush(hi)) g.FillRectangle(body, f);
+            using (var low = new SolidBrush(AccentDeep(State))) g.FillRectangle(low, f.X, f.Bottom - 2 * d, f.Width, 2 * d);
+            GraphicsState saved = g.Save();
+            g.SetClip(f, CombineMode.Intersect);
+            // Listras em degrau passando para trás: é o chão correndo
+            int period = 12 * d, move = Frozen ? 0 : (int)(now * 46 * Ui) / d * d % period;
+            using (var stripe = new SolidBrush(Color.FromArgb(46, 255, 255, 255)))
+                for (int x = f.X - 2 * period + (back ? move : period - move); x < f.Right + period; x += period)
+                    for (int row = 1; row < 6; row++) g.FillRectangle(stripe, x + (back ? row : 5 - row) * d, f.Y + row * d, 5 * d, d);
+            using (var shine = new SolidBrush(Color.FromArgb(120, 255, 255, 255))) g.FillRectangle(shine, f.X, f.Y, f.Width, d);
+            if (State != SplashState.Error)
+                using (var edge = new SolidBrush(Gold)) using (var pale = new SolidBrush(GoldHi))
+                {
+                    int x = back ? f.X : f.Right - 2 * d;
+                    g.FillRectangle(edge, x, f.Y, 2 * d, f.Height);
+                    g.FillRectangle(pale, x, f.Y, 2 * d, d);
+                }
+            g.Restore(saved);
+        }
+
+        // Estrelas que ficam para trás: cada uma nasce no corredor, recua, encolhe e some. Tudo sai do relógio.
+        private void DrawTrail(Graphics g, double x, int ground, int height, bool back, double now)
+        {
+            const double every = 0.085, life = 0.95;
+            int newest = (int)(now / every);
+            for (int i = 0; i < (int)(life / every); i++)
+            {
+                int id = newest - i;
+                double age = (now - id * every) / life;
+                if (id < 0 || age >= 1) continue;
+                int seed = (id * 7919 + 13) % 97;
+                double sx = age * S(118) + seed % 9 * S(1);
+                double sy = ground - S(5) - (seed / 97.0) * height * 0.72 + age * S(5);
+                DrawStar(g, back ? x + sx : x - sx, sy, age < 0.35 ? 2 + seed % 2 : age < 0.7 ? 2 : 1, Dot, (int)(255 * (1 - age * age)));
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                anim.Dispose();
+                if (still != null) { still.Dispose(); still = null; }
+                if (hero != null) { hero.Dispose(); hero = null; }
+                if (runner != null) { runner.Dispose(); runner = null; }
+                if (logo != null) logo.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+    }
+
+    /// <summary>Erro do launcher no mesmo visual (o texto é o mesmo de antes; a primeira parte vira o título).</summary>
+    internal sealed class SplashError : SplashWindow
+    {
+        private readonly string head, body, full;
+        private readonly SplashButton ok;
+
+        private SplashError(string message, string title, string version) : base(version)
+        {
+            ShowStopped();
+            Text = title;
+            ShowInTaskbar = true;
+            KeyPreview = true;
+            full = message ?? "";
+            string norm = full.Replace("\r\n", "\n");
+            int cut = norm.IndexOf("\n\n", StringComparison.Ordinal);
+            head = cut > 0 ? norm.Substring(0, cut) : norm;
+            body = cut > 0 ? norm.Substring(cut + 2) : "";
+            AccessibleDescription = full;
+            AccessibleRole = AccessibleRole.Alert;
+            ok = new SplashButton { Text = "OK", DialogResult = DialogResult.OK, BackColor = Pal.Deep };
+            Controls.Add(ok);
+            AcceptButton = ok;
+            CancelButton = ok;
+            // Ctrl+C copia o texto, como na caixa de mensagem do Windows
+            KeyDown += delegate (object s, KeyEventArgs e) { if (e.Control && e.KeyCode == Keys.C) { try { Clipboard.SetText(full); } catch { } } };
+            Shown += delegate { Activate(); ok.Focus(); };
+            Place();
+            PlaceButton();
+        }
+
+        /// <summary>Mostra e espera o OK. Se o desenho falhar, vale a caixa de mensagem comum.</summary>
+        public static void Show(string message, string title, string version)
+        {
+            try
+            {
+                using (var f = new SplashError(message, title, version)) f.ShowDialog();
+            }
+            catch
+            {
+                MessageBox.Show(message, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        protected override void OnScaleChanged() { PlaceButton(); }
+        protected override int BarRight() { return ClientSize.Width - S(Pad + 104 + 20); }
+
+        private int Wrapped(string text, int px, bool strong, int width)
+        {
+            using (var bmp = new Bitmap(1, 1))
+            using (Graphics g = Graphics.FromImage(bmp)) return SplashNative.WrappedHeight(g, text, px, strong, width);
+        }
+
+        private int HeadPx() { return Wrapped(head, S(16), true, S(TextWidthBase)); }
+        private int TextPx() { return Wrapped(body, S(13), false, S(BaseWidth - 2 * Pad)); }
+        protected override int HeroPx() { return Math.Max(base.HeroPx(), S(118 + 14) + HeadPx()); }
+        protected override int BodyPx() { int h = TextPx(); return h > 0 ? S(16) + h : 0; }
+
+        private void PlaceButton()
+        {
+            ok.Ui = Ui;
+            Rectangle bar = BarRect();
+            ok.Bounds = new Rectangle(ClientSize.Width - S(Pad + 104), bar.Y + bar.Height / 2 - S(17), S(104), S(34));
+        }
+
+        protected override void DrawStatus(Graphics g)
+        {
+            DrawBadge(g, R(Pad, 121, 30, 30));
+            SplashNative.Text(g, head, S(16), true, new Rectangle(S(TextLeft), S(118), S(TextWidthBase), HeadPx()), Color.FromArgb(252, 165, 165), true, false);
+            SplashNative.Text(g, body, S(13), false, new Rectangle(S(Pad), HeroPx() + S(16), S(BaseWidth - 2 * Pad), TextPx()), Pal.Muted, true, false);
+        }
+    }
+
+    /// <summary>Botão do erro: teclado, foco e acessibilidade do Button comum, só o desenho é próprio.</summary>
+    internal sealed class SplashButton : Button
+    {
+        public float Ui = 1f;
+        private bool hover;
+
+        public SplashButton() { SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true); Cursor = Cursors.Hand; }
+        protected override void OnMouseEnter(EventArgs e) { hover = true; base.OnMouseEnter(e); Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; base.OnMouseLeave(e); Invalidate(); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(BackColor);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            int focus = Math.Max(1, (int)Math.Round(2 * Ui));
+            Rectangle r = new Rectangle(focus, focus, Width - 2 * focus - 1, Height - 2 * focus - 1);
+            Color fill = hover ? Color.FromArgb(59, 130, 246) : Color.FromArgb(37, 99, 235);
+            using (GraphicsPath p = Theme.RoundedRect(r, (int)Math.Round(6 * Ui)))
+            using (var br = new SolidBrush(fill))
+            {
+                g.FillPath(br, p);
+                if (Focused && ShowFocusCues) using (Pen pen = new Pen(Color.FromArgb(191, 219, 254), focus)) g.DrawPath(pen, p);
+            }
+            SplashNative.Text(g, Text, (int)Math.Round(14 * Ui), true, ClientRectangle, Color.White, false, true);
+        }
+    }
+
     /// <summary>Splash do launcher: aparece enquanto o Hub sobe e conduz o período de teste depois de um update.</summary>
-    internal sealed class LaunchSplash : Form
+    internal sealed class LaunchSplash : SplashWindow
     {
         private const long ReadyTimeoutMs = 60 * 1000;     // versão em teste sem 'ready' em 1 min: não subiu
         private const long HubTimeoutMs = 3 * 60 * 1000;   // subiu mas o Hub não falou com o main em 3 min
@@ -3112,43 +4188,40 @@ namespace PokeBotDesktop
 
         private readonly string root;
         private readonly System.Windows.Forms.Timer timer;
-        private readonly Icon appIcon;
-        private readonly string appVersion;
         private Process proc;
         private long launchAt;
         private BootGuard.Probation probation;
         private bool readySeen;
         private long readyAt;
         private bool busy;
-        private bool warn;
-        private int tick;
-        private string status;
 
-        public LaunchSplash(string root, Process proc, long launchAt, BootGuard.Probation pending)
+        public LaunchSplash(string root, Process proc, long launchAt, BootGuard.Probation pending) : base(ReadVersion(root))
         {
             this.root = root;
             this.proc = proc;
             this.launchAt = launchAt;
             probation = pending ?? BootGuard.ReadProbation(root);
-            appVersion = ReadVersion(root);
 
             Text = "Nexo PokeBot";
-            FormBorderStyle = FormBorderStyle.None;
-            StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(440, 190);
-            BackColor = Theme.BgWindow;
             ShowInTaskbar = true;
-            DoubleBuffered = true;
-            try { appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); Icon = appIcon; } catch { }
-
-            status = probation != null
-                ? "Abrindo a v" + probation.To + " pela primeira vez"
-                : "Abrindo o Hub";
+            Place();
+            if (probation != null)
+            {
+                SetView(SplashState.Update, "Abrindo a " + Ver(probation.To, "versão nova") + " pela primeira vez", "Atualização aplicada. Se ela não abrir, a anterior volta sozinha.");
+                StartSteps(3, proc == null ? 0 : 1);
+            }
+            else
+            {
+                SetView(SplashState.Open, "Abrindo o Hub", "Preparando o painel e as suas contas.");
+                StartSteps(3, 1); // 1: processo do Hub iniciado, 2: sinal 'ready', 3: sinal 'hub'
+            }
 
             timer = new System.Windows.Forms.Timer { Interval = 200 };
             timer.Tick += delegate { OnTick(); };
             timer.Start();
         }
+
+        private static string Ver(string v, string unknown) { return string.IsNullOrEmpty(v) ? unknown : "v" + v; }
 
         private static string ReadVersion(string root)
         {
@@ -3159,13 +4232,6 @@ namespace PokeBotDesktop
                 return m.Success ? m.Groups[1].Value : "";
             }
             catch { return ""; }
-        }
-
-        private void SetStatus(string text, bool isWarn)
-        {
-            status = text;
-            warn = isWarn;
-            Invalidate();
         }
 
         private static bool Exited(Process p)
@@ -3191,8 +4257,6 @@ namespace PokeBotDesktop
 
         private void OnTick()
         {
-            tick++;
-            Invalidate();
             if (busy || string.IsNullOrEmpty(root)) return;
             long now = BootGuard.NowMs();
             long elapsed = now - launchAt;
@@ -3200,14 +4264,16 @@ namespace PokeBotDesktop
             if (stage == "hub")
             {
                 if (probation != null) BootGuard.Clear(root);
-                Finish();
+                timer.Stop();
+                Celebrate(Finish);
                 return;
             }
             if (stage == "ready" && !readySeen)
             {
                 readySeen = true;
                 readyAt = now;
-                if (probation != null) SetStatus("Conferindo a v" + probation.To, false);
+                if (probation != null) SetView(SplashState.Update, "Conferindo a " + Ver(probation.To, "versão nova"), "O programa abriu. Falta o Hub responder.");
+                Reach(2);
             }
             bool exited = Exited(proc);
             if (probation == null)
@@ -3216,15 +4282,17 @@ namespace PokeBotDesktop
                 if ((exited && elapsed > 1500) || elapsed > NormalMaxMs)
                 {
                     int code = exited ? ExitCodeOf(proc) : 0;
-                    Finish();
                     if (code != 0 && code != StartupFailedExit && !readySeen)
                     {
-                        MessageBox.Show(
+                        timer.Stop();
+                        Hide();
+                        SplashError.Show(
                             "O Nexo PokeBot fechou antes de abrir (código " + code + ").\n\n" +
                             "O antivírus pode ter bloqueado algum arquivo. Se continuar, baixe de novo em " +
                             "github.com/felipegakkeku/nexo-pokebot/releases. Suas contas e sessões ficam preservadas.",
-                            "Nexo PokeBot", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            "Nexo PokeBot", ReadVersion(root));
                     }
+                    Finish();
                 }
                 return;
             }
@@ -3245,7 +4313,8 @@ namespace PokeBotDesktop
             busy = true;
             BootGuard.Probation p = probation;
             string back = string.IsNullOrEmpty(p.From) ? "a versão anterior" : "a v" + p.From;
-            SetStatus("A v" + p.To + " não abriu. Voltando para " + back, true);
+            SetView(SplashState.Rollback, "Voltando para " + back, "A " + Ver(p.To, "versão nova") + " não abriu. Suas contas e sessões ficam preservadas.");
+            StartSteps(3, 0);
             Thread worker = new Thread(delegate ()
             {
                 string err;
@@ -3263,72 +4332,32 @@ namespace PokeBotDesktop
             if (!ok)
             {
                 timer.Stop();
-                MessageBox.Show(
+                Hide();
+                SplashError.Show(
                     "A v" + to + " não abriu neste computador e não deu para voltar sozinho (" + err + ").\n\n" +
                     "Baixe o ZIP da versão mais recente em github.com/felipegakkeku/nexo-pokebot/releases e extraia " +
                     "por cima da pasta do Nexo PokeBot. Suas contas e sessões ficam preservadas.",
-                    "Nexo PokeBot", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    "Nexo PokeBot", ReadVersion(root));
                 Close();
                 return;
             }
-            SetStatus("Voltou para " + back + ". Abrindo o Hub", false);
+            SetVersion(ReadVersion(root));
+            SetView(SplashState.Open, "Abrindo o Hub", "Voltou para " + back + ".");
+            StartSteps(3, 0);
             string launchErr;
             launchAt = BootGuard.NowMs();
             readySeen = false;
             if (PokeBotMainForm.TryLaunchElectronHub(out launchErr))
             {
                 proc = PokeBotMainForm.LastHubProcess;
+                Reach(1);
                 busy = false;
                 return;
             }
             timer.Stop();
-            MessageBox.Show(launchErr ?? "Não deu para abrir o Nexo PokeBot.", "Nexo PokeBot", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            Hide();
+            SplashError.Show(launchErr ?? "Não deu para abrir o Nexo PokeBot.", "Nexo PokeBot", ReadVersion(root));
             Close();
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            Graphics g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.None;
-            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-            int w = ClientSize.Width, h = ClientSize.Height;
-            Color accent = warn ? Theme.Amber : Theme.BlueLight;
-
-            // Moldura de caixa de diálogo: borda de 2 px e realce de 1 px por dentro
-            using (Pen border = new Pen(Theme.BorderInput, 2)) g.DrawRectangle(border, 1, 1, w - 2, h - 2);
-            using (Pen hl = new Pen(Color.FromArgb(90, accent), 1)) g.DrawRectangle(hl, 3, 3, w - 7, h - 7);
-
-            if (appIcon != null)
-            {
-                try { using (Icon big = new Icon(appIcon, 48, 48)) g.DrawIcon(big, new Rectangle(26, 26, 48, 48)); } catch { }
-            }
-            using (Font title = new Font("Segoe UI", 15f, FontStyle.Bold))
-            using (Brush fg = new SolidBrush(Theme.TextPrimary))
-                g.DrawString("Nexo PokeBot", title, fg, 88, 26);
-            using (Font small = new Font("Segoe UI", 9.5f))
-            using (Brush muted = new SolidBrush(Theme.TextMuted))
-                g.DrawString(string.IsNullOrEmpty(appVersion) ? "Hub multi-contas" : "v" + appVersion, small, muted, 90, 56);
-
-            using (Font body = new Font("Segoe UI", 10.5f))
-            using (Brush fg = new SolidBrush(warn ? Theme.Amber : Theme.TextPrimary))
-                g.DrawString(status, body, fg, new RectangleF(26, 100, w - 52, 40));
-
-            // Barra em blocos (pixel), anda em degraus
-            const int blocks = 14, bw = 22, bh = 8, gap = 6;
-            int total = blocks * bw + (blocks - 1) * gap;
-            int x0 = (w - total) / 2, y0 = h - 34;
-            int lit = (tick / 2) % (blocks + 4);
-            for (int i = 0; i < blocks; i++)
-            {
-                bool on = i < lit;
-                using (Brush b = new SolidBrush(on ? accent : Theme.BgTile))
-                    g.FillRectangle(b, x0 + i * (bw + gap), y0, bw, bh);
-                if (on)
-                {
-                    using (Brush shine = new SolidBrush(Color.FromArgb(120, Color.White)))
-                        g.FillRectangle(shine, x0 + i * (bw + gap), y0, bw, 2);
-                }
-            }
         }
 
         protected override void Dispose(bool disposing)
@@ -3450,16 +4479,14 @@ namespace PokeBotDesktop
         {
             if (string.IsNullOrEmpty(source))
             {
-                MessageBox.Show("Não achei os arquivos do Nexo PokeBot ao lado deste .exe. Extraia o ZIP inteiro e tente de novo.",
-                    "Nexo PokeBot", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                SplashError.Show("Não achei os arquivos do Nexo PokeBot ao lado deste .exe. Extraia o ZIP inteiro e tente de novo.", "Nexo PokeBot", "");
                 return true;
             }
             InstallForm form = new InstallForm(source);
             Application.Run(form);
             if (form.Error != null)
             {
-                MessageBox.Show("A instalação não terminou: " + form.Error + "\n\nVocê pode abrir o Nexo PokeBot direto da pasta extraída.",
-                    "Nexo PokeBot", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                SplashError.Show("A instalação não terminou: " + form.Error + "\n\nVocê pode abrir o Nexo PokeBot direto da pasta extraída.", "Nexo PokeBot", ReadVersion(source));
                 return false;
             }
             try
@@ -3468,7 +4495,7 @@ namespace PokeBotDesktop
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Instalado, mas não abriu: " + ex.Message, "Nexo PokeBot", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                SplashError.Show("Instalado, mas não abriu: " + ex.Message, "Nexo PokeBot", ReadVersion(source));
             }
             return true;
         }
@@ -3724,68 +4751,31 @@ namespace PokeBotDesktop
     }
 
     /// <summary>Janela de progresso da instalação, no mesmo visual do splash.</summary>
-    internal sealed class InstallForm : Form
+    internal sealed class InstallForm : SplashWindow
     {
-        private readonly string source;
-        private readonly System.Windows.Forms.Timer timer;
-        private string status = "Preparando a instalação";
-        private int tick;
+        private const string Detail = "Instalando o Nexo PokeBot neste computador.";
         public string Error;
 
-        public InstallForm(string source)
+        public InstallForm(string source) : base(Installer.ReadVersion(source))
         {
-            this.source = source;
             Text = "Instalando o Nexo PokeBot";
-            FormBorderStyle = FormBorderStyle.None;
-            StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(440, 160);
-            BackColor = Theme.BgWindow;
-            DoubleBuffered = true;
-            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
-            timer = new System.Windows.Forms.Timer { Interval = 200 };
-            timer.Tick += delegate { tick++; Invalidate(); };
-            timer.Start();
+            Place();
+            SetView(SplashState.Open, "Preparando a instalação", Detail);
+            StartSteps(5, 0); // fechar a cópia aberta, copiar, atalhos, registro, pronto
+            int started = 0;
             Shown += delegate
             {
                 Thread worker = new Thread(delegate ()
                 {
                     string err = Installer.DoInstall(source, delegate (string s)
                     {
-                        try { BeginInvoke(new MethodInvoker(delegate { status = s; Invalidate(); })); } catch { }
+                        try { BeginInvoke(new MethodInvoker(delegate { SetView(SplashState.Open, s, Detail); Reach(s.StartsWith("Pronto", StringComparison.Ordinal) ? 5 : started++); })); } catch { }
                     });
-                    try { BeginInvoke(new MethodInvoker(delegate { Error = err; timer.Stop(); Close(); })); } catch { }
+                    try { BeginInvoke(new MethodInvoker(delegate { Error = err; Close(); })); } catch { }
                 });
                 worker.IsBackground = true;
                 worker.Start();
             };
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            Graphics g = e.Graphics;
-            int w = ClientSize.Width, h = ClientSize.Height;
-            using (Pen border = new Pen(Theme.BorderInput, 2)) g.DrawRectangle(border, 1, 1, w - 2, h - 2);
-            using (Pen hl = new Pen(Color.FromArgb(90, Theme.BlueLight), 1)) g.DrawRectangle(hl, 3, 3, w - 7, h - 7);
-            using (Font title = new Font("Segoe UI", 14f, FontStyle.Bold))
-            using (Brush fg = new SolidBrush(Theme.TextPrimary))
-                g.DrawString("Instalando o Nexo PokeBot", title, fg, 24, 22);
-            using (Font body = new Font("Segoe UI", 10.5f))
-            using (Brush muted = new SolidBrush(Theme.TextMuted))
-                g.DrawString(status, body, muted, new RectangleF(26, 64, w - 52, 40));
-            const int blocks = 14, bw = 22, bh = 8, gap = 6;
-            int x0 = (w - (blocks * bw + (blocks - 1) * gap)) / 2, y0 = h - 34;
-            int lit = (tick / 2) % (blocks + 4);
-            for (int i = 0; i < blocks; i++)
-            {
-                using (Brush b = new SolidBrush(i < lit ? Theme.BlueLight : Theme.BgTile))
-                    g.FillRectangle(b, x0 + i * (bw + gap), y0, bw, bh);
-            }
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing) { try { timer.Dispose(); } catch { } }
-            base.Dispose(disposing);
         }
     }
 
@@ -3828,7 +4818,7 @@ namespace PokeBotDesktop
                 string updErr;
                 if (!PokeBotMainForm.TryRunSelfUpdate(out updErr) && !string.IsNullOrEmpty(updErr))
                 {
-                    MessageBox.Show(updErr, "Nexo PokeBot - Atualização", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    SplashError.Show(updErr, "Nexo PokeBot - Atualização", Installer.ReadVersion(PokeBotMainForm.FindProjectRoot() ?? ""));
                 }
                 return;
             }
@@ -3864,12 +4854,7 @@ namespace PokeBotDesktop
                 }
                 if (!string.IsNullOrEmpty(hubError))
                 {
-                    MessageBox.Show(
-                        hubError + "\n\n(Para abrir o painel clássico antigo, use --legacy.)",
-                        "Nexo PokeBot",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Warning
-                    );
+                    SplashError.Show(hubError + "\n\n(Para abrir o painel clássico antigo, use --legacy.)", "Nexo PokeBot", Installer.ReadVersion(bootRoot));
                     return;
                 }
             }
