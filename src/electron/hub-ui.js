@@ -3405,7 +3405,7 @@
     }
     // Cards de configuração da conta, na ordem em que aparecem. O grupo de cada um vem do
     // data-config-group no HTML (fonte única), então renomear um título não quebra o filtro.
-    const CONFIG_CARDS = ['presets', 'huntControl', 'hunt', 'capture', 'prey', 'buy', 'daily', 'autoEvents', 'team', 'trainer', 'econ', 'utilities', 'auction', 'sniper', 'advisor', 'lives', 'link'];
+    const CONFIG_CARDS = ['presets', 'huntControl', 'hunt', 'capture', 'prey', 'buy', 'daily', 'autoEvents', 'team', 'trainer', 'econ', 'utilities', 'auction', 'sniper', 'prices', 'advisor', 'lives', 'link'];
     const SETTINGS_SECTIONS = {
         appearance: { label: 'Aparência', account: 'Cor e brasão da conta', selectors: ['#settingsTheme', '#settingsAccent', '#settingsBackdrop'] },
         display: { label: 'Exibição', selectors: ['#settingsDisplay', '#settingsLayouts'] },
@@ -5215,7 +5215,7 @@
         team: 'Equipe e PvP', econ: 'Otimização e economia', lives: 'Lives', link: 'Internet e sessão',
         prey: 'Prey e Auto-Coleção', utilities: 'Sacrifício, Refino e Utilidades',
         trainer: 'Treinador (Exp. Share e Casas)', sniper: 'Sniper do Mercado', auction: 'Leilão dos Banidos',
-        advisor: 'Consultor de Economia',
+        prices: 'Preços por nome', advisor: 'Consultor de Economia',
         alerts: 'Tipos de aviso', conn: 'Contas vinculadas', liveWatching: 'Lives assistidas agora', liveStats: 'Recompensas da conta',
         channels: 'Canais e chat', activityLog: 'Registro de eventos', shinyFeed: 'Shinies do servidor',
     };
@@ -5773,7 +5773,7 @@
             hunt: new Set(['huntControl', 'hunt', 'prey', 'capture']),
             farm: new Set(['presets', 'huntControl', 'hunt', 'capture', 'prey', 'buy', 'daily', 'autoEvents']),
             team: new Set(['team', 'trainer']),
-            economy: new Set(['econ', 'utilities', 'auction', 'sniper', 'advisor']),
+            economy: new Set(['econ', 'utilities', 'auction', 'sniper', 'prices', 'advisor']),
             lives: new Set(['lives', 'alerts', 'link']),
         };
         const applyAutoCat = (cat = 'all') => {

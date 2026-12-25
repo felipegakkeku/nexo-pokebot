@@ -3548,6 +3548,8 @@ function registerIpcHandlers() {
     ipcHandle('hub:compare-pokemon', (_ev, { account, candidate } = {}) => servers.get(Number(account))?.instance?.controller?.comparePokemon?.(candidate) || null);
     ipcHandle('hub:guide-pvp-sim', (_ev, { account, query } = {}) => servers.get(Number(account))?.instance?.controller?.simulatePvpLevel?.(query) || null);
     ipcHandle('hub:get-item-market', (_ev, { account, days } = {}) => servers.get(Number(account))?.instance?.controller?.getItemMarket?.({ days }) || null);
+    ipcHandle('hub:get-price-list', (_ev, { account } = {}) => servers.get(Number(account))?.instance?.controller?.getPriceList?.() || null);
+    ipcHandle('hub:set-pokemon-price', (_ev, { account, key, price } = {}) => servers.get(Number(account))?.instance?.controller?.setPokemonPrice?.({ key, price }) || { ok: false, error: 'Conta ainda não carregou' });
     ipcHandle('hub:get-demand-radar', (_ev, { account } = {}) => servers.get(Number(account))?.instance?.controller?.getDemandRadar?.() || null);
     ipcHandle('hub:auto-col-preview', (_ev, { account, rule } = {}) => servers.get(Number(account))?.instance?.controller?.previewAutoCollection?.(rule) ?? null);
 

@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { prepareDataRoot } from './data-dir.mjs';
 import { writeFileAtomic } from './atomic-write.mjs';
+import { createPriceBook, priceKeyOf } from './price-book.mjs';
 import { FEATURE_TIPS_TTL_MS, buildFeatureTips } from './feature-tips.mjs';
 import { SPEND_LEDGER_FILE, checkListingRenewal, createSpendLedger, purchaseAmount } from './spend-ledger.mjs';
 import { connectionFailureReason, prepareNodeNetwork } from './network-setup.mjs';
@@ -26,7 +27,7 @@ import { fetchSpeciesCatalog, getSharedMarketBase, SPECIES_CACHE_VERSION } from 
 import { createAuctionMonitor } from './auction.mjs';
 import { createRuntimeStateStore, runtimeIdentity, RUNTIME_STATE_FILE, SHINY_RETURN_MAX_AGE_MS } from './runtime-state.mjs';
 import { adviseItems, advisePokemons, buildSpeciesIndex, capturedRollParts, estimatePokemonPrice, isLegendary, MERCADO_POKEMON_MIN, notaOf } from './economy-advisor.mjs';
-import { compareCandidatePokemon, computeDemandRadar, computeItemMarket, computeXpGoalProjection, pricePokemonDetailed } from './guide-tools.mjs';
+import { compareCandidatePokemon, computeDemandRadar, computePriceList, computeItemMarket, computeXpGoalProjection, pricePokemonDetailed } from './guide-tools.mjs';
 import { comparePokemonPvpAtLevel, simulatePokemonAtLevel } from './pvp-simulator.mjs';
 import { sanitizeAutoCollectionRule } from './auto-collection.mjs';
 import { findPokedexEvolutions, planFinalEvolution, resolveShinyStone, stoneTypeFor } from './evolution-plan.mjs';
@@ -3801,6 +3802,7 @@ export function createHeadlessController(options = {}) {
     const ADVISOR_MAX_PAGES = 12;
     const ADVISOR_SPECIES_TTL_MS = 24 * 3_600_000;
     const marketBase = options.marketBase || getSharedMarketBase({ cwd, nowFn });
+    const priceBook = createPriceBook({ cwd });
     let marketBaseLoaded = false;
     let advisorSpecies = null;
     let advisorItemNames = {};
@@ -4347,6 +4349,8 @@ export function createHeadlessController(options = {}) {
         } else {
             rows.push(['Mercado', 'Sem vendas de shiny desta espécie nos últimos 30 dias']);
         }
+        const myPrice = priceBook.all()[priceKeyOf(esp?.pokeId || spId, 'shiny')];
+        if (myPrice) rows.push(['Seu preço', `${fmtBR(myPrice)} gemas`]);
         let hint = '';
         if (!pk) {
             if (mine && !entry.pokemonId) hint = 'Não achei este shiny entre os Pokémon da conta (pode ter sido vendido ou ainda não sincronizou).';
@@ -11428,6 +11432,26 @@ export function createHeadlessController(options = {}) {
             ensureMarketBase();
             return computeDemandRadar(marketBase.salesBySpecies(), advisorSpecies, { nowMs: getSyncedNowMs(), limit: 20 });
         },
+        /** Lista de preços só com nomes: vendas por espécie e os Pokémon da Coleção e do Depot desta conta. */
+        getPriceList: () => {
+            if (!advisorSpecies) {
+                try {
+                    const cached = marketBase.readSpeciesCache();
+                    if (cached) applySpeciesCatalog(cached);
+                } catch { /* sem cache */ }
+            }
+            ensureMarketBase();
+            const state = merger.getState();
+            return {
+                ...computePriceList({
+                    salesBySpecies: marketBase.salesBySpecies(), speciesIndex: advisorSpecies, pokemons: state?.pokemons || [],
+                    locationOf: (pk) => getPokemonLocation(pk, state), busyIds: advisorBusyIds(state),
+                    prices: priceBook.all(), nowMs: getSyncedNowMs(), netOf: advisorNetOf(),
+                }),
+                base: marketBase.stats(),
+            };
+        },
+        setPokemonPrice: ({ key, price } = {}) => priceBook.set(key, price),
         getItemMarket: ({ days = 7 } = {}) => {
             ensureMarketBase();
             const names = { ...advisorItemNames, ...(catalog.itemNames || {}) };

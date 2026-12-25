@@ -1760,6 +1760,31 @@
               </details>
             </div>
 
+            <div class="card" id="pricesCard" data-card="prices" data-config-group="economy">
+              <div class="card-head-row">
+                <h3>Preços por nome</h3>
+                <span class="scope-badge" id="plCount"></span>
+              </div>
+              <p class="hint-text">Por quanto cada Pokémon vendeu nos últimos 30 dias. Anote em "Meu preço" quanto você quer pedir: vale para todas as contas e aparece na ficha quando cair um shiny.</p>
+              <div class="guide-tools-tabs" id="plViews" role="group" aria-label="O que mostrar">
+                <button type="button" class="btn sm active" data-pl-view="mine" aria-pressed="true">Coleção e Depot</button>
+                <button type="button" class="btn sm" data-pl-view="table" aria-pressed="false">Todas as espécies</button>
+              </div>
+              <div class="form-grid gt-grid">
+                <div class="field"><label for="plSearch">Nome</label><input type="search" id="plSearch" autocomplete="off" spellcheck="false" placeholder="Filtrar pelo nome" /></div>
+                <div class="field"><label for="plKind">Tipo</label><select id="plKind"><option value="">Todos</option><option value="shiny">Shiny</option><option value="p5">P5</option><option value="normal">Normal</option></select></div>
+                <div class="field"><label for="plShow">Mostrar</label><select id="plShow"><option value="orb">Vendidos por gemas</option><option value="priced">Com meu preço</option><option value="all">Tudo</option></select></div>
+              </div>
+              <div class="pl-scroll" tabindex="0" role="region" aria-label="Lista de preços">
+                <table class="pl-table">
+                  <thead><tr><th>Nome</th><th>Tipo</th><th class="num">Nível</th><th class="num" data-pl-mine>Nota</th><th data-pl-mine>Onde</th><th class="num">Vende por</th><th class="num">Faixa comum</th><th class="num">Vendas</th><th class="num">Meu preço (gemas)</th></tr></thead>
+                  <tbody id="plRows"></tbody>
+                </table>
+              </div>
+              <p class="hint-text" id="plEmpty"></p>
+              <div class="sniper-top-row"><button type="button" class="btn sm hidden" id="btnPlMore">Mostrar mais</button><button type="button" class="btn sm" id="btnPlRefresh">Atualizar</button></div>
+            </div>
+
             <div class="card" id="advisorCard" data-card="advisor" data-config-group="economy">
               <div class="card-head-row">
                 <h3>Consultor de Economia</h3>

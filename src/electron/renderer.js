@@ -3958,6 +3958,7 @@ function renderConfigCards() {
     if (isPanelVisible($('trainerCard'))) renderTrainerCard(data, acc);
     if (isPanelVisible($('sniperCard'))) renderSniperCard(data, acc);
     if (isPanelVisible($('advisorCard'))) renderAdvisorCard(data, acc);
+    if (isPanelVisible($('pricesCard')) && !$('pricesCard').classList.contains('is-collapsed')) refreshPriceList();
     if (isPanelVisible($('auctionCard') || $('auctionLot')?.closest('.card') || $('tab-automation'))) {
         renderAuctionCard(data.auction, acc);
     }
@@ -4329,6 +4330,88 @@ const ADVISOR_ACTIONS = {
 };
 const ADVISOR_ITEM_ACTIONS = { vender: ['Vender', 'market'], 'aos-poucos': ['Aos poucos', 'sacrifice'], manter: ['Manter', 'keep'] };
 const ADVISOR_PAGE = 25;
+
+// ===== Preços por nome: Coleção, Depot e espécies em texto, com o preço que a pessoa quer pedir =====
+const PL_PAGE = 100;
+const PL_STALE_MS = 120_000;
+const PL_KIND = { shiny: 'Shiny', p5: 'P5', normal: 'Normal' };
+const priceList = { account: null, at: 0, data: null, busy: false, view: 'mine', limit: PL_PAGE };
+const plFold = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/** Gemas primeiro: a tabela por espécie guarda as duas moedas, a linha do Pokémon já vem com a dele. */
+const plMarket = (r) => (r.market !== undefined ? r.market
+    : (r.orb ? { currency: 'orb', ...r.orb } : (r.gold ? { currency: 'gold', ...r.gold } : null)));
+
+function refreshPriceList({ force = false } = {}) {
+    if (priceList.busy || !window.pokeHub?.getPriceList) return;
+    const acc = configAccount();
+    if (!force && priceList.account === acc && Date.now() - priceList.at < PL_STALE_MS) return;
+    if (!force && priceList.account === acc && $('pricesCard')?.contains(document.activeElement)) return;
+    priceList.busy = true;
+    window.pokeHub.getPriceList(acc).catch(() => null).then((data) => {
+        Object.assign(priceList, { account: acc, at: Date.now(), data, busy: false });
+        if (acc === configAccount()) renderPriceList();
+    });
+}
+
+function renderPriceList() {
+    const body = $('plRows');
+    if (!body) return;
+    const { data, view } = priceList;
+    const mine = view === 'mine';
+    const q = plFold($('plSearch')?.value).trim();
+    const kind = $('plKind')?.value || '';
+    const show = $('plShow')?.value || 'orb';
+    const all = data?.[view] || [];
+    const list = all.filter((r) => (!kind || r.kind === kind) && (!q || plFold(r.name).includes(q))
+        && (show === 'all' || (show === 'priced' ? r.price != null : (r.price != null || plMarket(r)?.currency === 'orb'))));
+    document.querySelectorAll('#pricesCard [data-pl-mine]').forEach((el) => el.classList.toggle('hidden', !mine));
+    const unit = (m) => (m.currency === 'orb' ? 'gemas' : 'gold');
+    body.innerHTML = list.slice(0, priceList.limit).map((r) => {
+        const m = plMarket(r);
+        const tag = `${r.name} ${PL_KIND[r.kind]}`;
+        return `<tr><td class="pl-name">${escapeHtml(r.name)}</td><td><span class="pl-kind ${r.kind}">${PL_KIND[r.kind]}</span></td>`
+            + `<td class="num">${r.level ? fmtNum(r.level) : '-'}</td>`
+            + (mine ? `<td class="num">${r.nota != null ? r.nota.toFixed(1).replace('.', ',') : '-'}</td><td>${r.location === 'colecao' ? 'Coleção' : 'Depot'}</td>` : '')
+            + (m ? `<td class="num"><b>${fmtNum(m.mid)}</b> ${unit(m)}</td><td class="num">${fmtNum(m.low)} a ${fmtNum(m.high)}</td><td class="num">${fmtNum(m.n)}</td>`
+                : '<td class="num">sem venda</td><td class="num">-</td><td class="num">0</td>')
+            + `<td class="num"><input type="number" min="0" step="1" inputmode="numeric" data-pl-key="${escapeHtml(r.key)}" value="${r.price ?? ''}" aria-label="Meu preço: ${escapeHtml(tag)}" /></td></tr>`;
+    }).join('');
+    setText($('plCount'), data ? `${fmtNum(list.length)} na lista` : '');
+    setText($('plEmpty'), !data ? 'Abra a conta para carregar os preços.'
+        : (list.length ? '' : (all.length ? 'Nada com esse filtro. Escolha "Tudo" para ver o resto.' : (mine ? 'Nenhum Pokémon livre para vender na Coleção ou no Depot.' : 'A base de vendas ainda está vazia.'))));
+    $('btnPlMore')?.classList.toggle('hidden', list.length <= priceList.limit);
+}
+
+async function savePokemonPrice(input) {
+    const key = input.dataset.plKey;
+    const r = await window.pokeHub.setPokemonPrice(configAccount(), key, input.value).catch(() => null);
+    const rows = [...(priceList.data?.mine || []), ...(priceList.data?.table || [])].filter((x) => x.key === key);
+    if (r?.ok) rows.forEach((x) => { x.price = r.price; });
+    else showToast({ kind: 'error', title: 'Preços por nome', text: r?.error || 'Não foi possível salvar o preço' });
+    // O mesmo preço vale para todos iguais: atualiza as outras linhas sem redesenhar a lista.
+    document.querySelectorAll('#plRows [data-pl-key]').forEach((el) => { if (el.dataset.plKey === key) el.value = rows[0]?.price ?? ''; });
+}
+
+function initPriceList() {
+    if (!$('pricesCard')) return;
+    const restart = () => { priceList.limit = PL_PAGE; renderPriceList(); };
+    $('plViews').addEventListener('click', (ev) => {
+        const btn = ev.target.closest('[data-pl-view]');
+        if (!btn) return;
+        priceList.view = btn.dataset.plView;
+        document.querySelectorAll('#plViews [data-pl-view]').forEach((b) => {
+            b.classList.toggle('active', b === btn);
+            b.setAttribute('aria-pressed', String(b === btn));
+        });
+        restart();
+    });
+    $('plSearch').addEventListener('input', restart);
+    $('plKind').addEventListener('change', restart);
+    $('plShow').addEventListener('change', restart);
+    $('btnPlMore').addEventListener('click', () => { priceList.limit += PL_PAGE; renderPriceList(); });
+    $('btnPlRefresh').addEventListener('click', () => refreshPriceList({ force: true }));
+    $('plRows').addEventListener('change', (ev) => { if (ev.target.matches('[data-pl-key]')) void savePokemonPrice(ev.target); });
+}
 
 function advisorCardVisible() {
     const card = $('advisorCard');
@@ -9174,6 +9257,7 @@ function wireEvents() {
         }
     };
 
+    initPriceList();
     $('gtTabs')?.addEventListener('click', (ev) => {
         const btn = ev.target.closest('[data-gt-tab]');
         if (btn) setGuideToolsTab(btn.dataset.gtTab);

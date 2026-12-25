@@ -18,6 +18,7 @@ import { marketRulesOf, netOfListing } from './drop-router.mjs';
 import { planFinalEvolution } from './evolution-plan.mjs';
 import { analyzeNativeHunts } from './native-hunt-analyser.mjs';
 import { isMegaSpeciesId, ehOuTemMega } from './pvp-meta.mjs';
+import { priceKeyOf, priceKindOf } from './price-book.mjs';
 
 const DAY_MS = 86_400_000;
 const DEFAULT_XP_K = 61.24;
@@ -201,7 +202,7 @@ function resolveCurrencyStats(sales, { nowMs, netOf, preferOrb = false }) {
  * @param {object} pk Ficha do Pokemon.
  * @param {Map<number, Array>} salesBySpecies Indice `marketBase.salesBySpecies()`.
  * @param {object|null} speciesIndex Resultado de `buildSpeciesIndex()`.
- * @param {object} [options] Opcoes adicionais (`nowMs`, `windowDays`, `netOf`).
+ * @param {object} [options] Opcoes adicionais (`nowMs`, `windowDays`, `netOf`; `light` pula evolucao e vendas parecidas).
  * @returns {object}
  */
 export function pricePokemonDetailed(pk, salesBySpecies, speciesIndex = null, options = {}) {
@@ -266,7 +267,7 @@ export function pricePokemonDetailed(pk, salesBySpecies, speciesIndex = null, op
     }
 
     const stats = resolveCurrencyStats(comparable, { nowMs, netOf: options.netOf, preferOrb: shiny });
-    const similarSales = stats ? closestSales(comparable, stats.currency, { level, iv, quality, nota }) : [];
+    const similarSales = stats && !options.light ? closestSales(comparable, stats.currency, { level, iv, quality, nota }) : [];
     let vsDepotPct = null;
     if (stats && stats.currency === 'gold' && depotValue > 0) {
         vsDepotPct = Math.round(((stats.netMedian - depotValue) / depotValue) * 100);
@@ -274,7 +275,7 @@ export function pricePokemonDetailed(pk, salesBySpecies, speciesIndex = null, op
 
     let finalForm = null;
     let megaForm = null;
-    if (esp && speciesIndex) {
+    if (esp && speciesIndex && !options.light) {
         try {
             const plan = planFinalEvolution({ ...pk, speciesId: spId, level, shiny, potencia: potencia || 1 }, speciesIndex, {});
             if (plan?.best && plan.best.speciesId !== spId) {
@@ -768,4 +769,74 @@ export function computeItemMarket(eachSale, { nowMs = Date.now(), days = 7, limi
     rows.sort((a, c) => (c.sales - a.sales) || (c.volume - a.volume));
     const safeLimit = clamp(Math.floor(Number(limit)) || 30, 1, 200);
     return { days: d, sales: total, rows: rows.slice(0, safeLimit) };
+}
+
+const PRICE_LIST_MINE_MAX = 500;
+
+/**
+ * Lista de preços só com nomes. `table`: vendas por espécie e categoria (shiny, P5, normal), com gemas e gold
+ * separados. `mine`: Pokémon da Coleção e do Depot que têm venda na categoria deles ou preço anotado.
+ * Mega, golpe Z, golpe em área e refino ficam fora da mediana: o preço é do extra, não do Pokémon.
+ * @param {object} input `salesBySpecies`, `speciesIndex`, `pokemons`, `locationOf`, `busyIds`, `prices`, `nowMs`, `windowDays`, `netOf`.
+ * @returns {{ table: Array<object>, mine: Array<object>, mineTotal: number }}
+ */
+export function computePriceList({
+    salesBySpecies = null, speciesIndex = null, pokemons = [], locationOf = () => 'depot', busyIds = new Set(),
+    prices = {}, nowMs = Date.now(), windowDays = 30, netOf = null,
+} = {}) {
+    const cutoff = nowMs - windowDays * DAY_MS;
+    const rows = new Map();
+    const nameOf = (id) => speciesIndex?.byId?.get(id)?.name || `#${id}`;
+    const rowOf = (speciesId, kind) => {
+        const key = priceKeyOf(speciesId, kind);
+        if (!rows.has(key)) rows.set(key, { key, speciesId, name: nameOf(speciesId), kind, orb: [], gold: [], lv: [] });
+        return rows.get(key);
+    };
+    for (const [rawId, sales] of salesBySpecies?.entries?.() || []) {
+        const speciesId = Number(rawId);
+        for (const s of sales || []) {
+            const price = Number(s?.pr);
+            if (!s || !(Number(s.em) >= cutoff) || !(price > 0) || s.mg || s.zm || s.aoe || s.rf) continue;
+            const row = rowOf(speciesId, priceKindOf({ shiny: s.sh, pot: s.pot }));
+            (s.m === 'orb' ? row.orb : row.gold).push(price);
+            if (Number(s.lv) > 0) row.lv.push(Number(s.lv));
+        }
+    }
+    for (const [id] of speciesIndex?.byId || []) rowOf(Number(id), 'shiny'); // shiny sem venda também pode receber preço
+    for (const key of Object.keys(prices)) {
+        const [id, kind] = key.split(':');
+        rowOf(Number(id), kind);
+    }
+    const band = (list) => {
+        if (!list.length) return null;
+        const sorted = [...list].sort((a, b) => a - b);
+        return { n: sorted.length, low: Math.round(percentile(sorted, 0.25)), mid: Math.round(percentile(sorted, 0.5)), high: Math.round(percentile(sorted, 0.75)) };
+    };
+    const byKey = new Map();
+    for (const r of rows.values()) {
+        const lv = band(r.lv);
+        byKey.set(r.key, { key: r.key, speciesId: r.speciesId, name: r.name, kind: r.kind, orb: band(r.orb), gold: band(r.gold), level: lv?.mid ?? null, price: prices[r.key] ?? null });
+    }
+    const worth = (r) => r.price ?? r.orb?.mid ?? 0;
+    const table = [...byKey.values()].sort((a, b) => worth(b) - worth(a) || (b.gold?.mid || 0) - (a.gold?.mid || 0) || a.name.localeCompare(b.name));
+
+    const candidates = [];
+    for (const pk of pokemons) {
+        const speciesId = Number(pk?.speciesId ?? pk?.pokeId) || 0;
+        const location = locationOf(pk);
+        if (!speciesId || location === 'equipe' || pk.starter || busyIds.has(String(pk.id))) continue;
+        const row = byKey.get(priceKeyOf(speciesId, priceKindOf(pk)));
+        if (!row || !(row.orb || row.gold || row.price != null || pk.shiny)) continue;
+        candidates.push({ pk, row, location });
+    }
+    candidates.sort((a, b) => worth(b.row) - worth(a.row) || (b.row.gold?.mid || 0) - (a.row.gold?.mid || 0));
+    const mine = candidates.slice(0, PRICE_LIST_MINE_MAX).map(({ pk, row, location }) => {
+        const d = pricePokemonDetailed(pk, salesBySpecies, speciesIndex, { nowMs, windowDays, netOf, light: true });
+        const m = d.market;
+        return {
+            id: String(pk.id), key: row.key, name: d.name, kind: row.kind, level: d.level, potencia: d.potencia, nota: d.nota, location, price: row.price,
+            market: m ? { currency: m.currency, n: m.sampleCount, low: Math.round(m.quickSell), mid: Math.round(m.fairMedian), high: Math.round(m.maxProfit) } : null,
+        };
+    });
+    return { table, mine, mineTotal: candidates.length };
 }
