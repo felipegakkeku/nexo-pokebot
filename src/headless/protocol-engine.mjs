@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 import { duracaoDoSafariMs, SAFARI_BONUS_A_CADA, selectBestAutoBoss } from './pvp-meta.mjs';
 import { recordPvpMatch, evaluatePvpMonitor } from './pvp-monitor.mjs';
-import { evaluateTowerTeamSwap } from './tower-engine.mjs';
+import { TORRE_TOKEN_ID, evaluateTowerTeamSwap } from './tower-engine.mjs';
 import { OUTLAND_TIERS } from './native-hunt-analyser.mjs';
 import { DEFAULT_BALL_PRICES, pickHeadlessBallForCorpse } from './ball-selection.mjs';
 
@@ -275,6 +275,42 @@ export function applyPvpMessage(pvp, m, nowMs = Date.now(), serverNowMs = nowMs)
         note = `PvP: ${p.venci ? 'venceu' : 'perdeu'} contra ${rival} (${delta >= 0 ? '+' : ''}${delta}). Placar da sessão: ${pvp.wins || 0}V ${pvp.losses || 0}D.`;
     }
     return note;
+}
+
+/** Inscrições da Raid abertas: pela janela da edição ou, sem ela, segunda antes das 16h (Brasília). */
+export function isRaidEnrollmentOpen(raid, nowMs = Date.now()) {
+    const opensAt = raid?.edicao?.inscricoesDe;
+    const closesAt = raid?.edicao?.inscricoesAte;
+    if (opensAt == null && closesAt == null) {
+        const brtNow = new Date(Number(nowMs) - FUSO_BRASILIA_MS);
+        return brtNow.getUTCDay() === 1 && brtNow.getUTCHours() < 16;
+    }
+    return opensAt != null && closesAt != null && nowMs >= Number(opensAt) && nowMs < Number(closesAt);
+}
+
+/**
+ * Inscrição automática da Raid parada por falta de Boss Token. A própria inscrição gasta o token, então a falta
+ * só conta depois que o jogo confirma, com ela já acontecendo, que a conta segue fora da edição.
+ * @param {object} tracker Estado da sessão (mutado): raidTokenGoneAt, raidTokenMissing, raidTokenWarnedFor.
+ * @param {object} ctx raid (com updatedAt), state, config, nowMs (local) e serverNowMs.
+ * @returns {{refresh: boolean, warn: boolean}} refresh = perguntar o estado da Raid; warn = primeira vez nesta edição.
+ */
+export function checkRaidTokenMissing(tracker, { raid = null, state = null, config = {}, nowMs = Date.now(), serverNowMs = nowMs } = {}) {
+    tracker.raidTokenMissing = false;
+    const missing = config.autoRaidEnroll === true && raid?.edicao && isRaidEnrollmentOpen(raid, serverNowMs)
+        && !(raid.eu?.inscrito ?? raid.inscrito) && state?.items && !(Number(state.items[TORRE_TOKEN_ID]) >= 1);
+    if (!missing) {
+        tracker.raidTokenGoneAt = null;
+        return { refresh: false, warn: false };
+    }
+    const first = tracker.raidTokenGoneAt == null;
+    if (first) tracker.raidTokenGoneAt = nowMs;
+    if (!(Number(raid.updatedAt) >= tracker.raidTokenGoneAt)) return { refresh: first, warn: false };
+    tracker.raidTokenMissing = true;
+    const edition = String(raid.edicao.id ?? raid.edicao.inscricoesAte);
+    const warn = tracker.raidTokenWarnedFor !== edition;
+    tracker.raidTokenWarnedFor = edition;
+    return { refresh: false, warn };
 }
 
 /**
@@ -1700,16 +1736,9 @@ export function evaluateHeadlessTick({
     }
 
     const brtNow = new Date(Number(nowMs) - FUSO_BRASILIA_MS);
-    const raidEdition = state.raid?.edicao;
-    const raidOpensAt = raidEdition?.inscricoesDe;
-    const raidClosesAt = raidEdition?.inscricoesAte;
-    const raidEnrollmentOpen = raidOpensAt == null && raidClosesAt == null
-        ? (brtNow.getUTCDay() === 1 && brtNow.getUTCHours() < 16)
-        : (raidOpensAt != null && raidClosesAt != null &&
-            nowMs >= Number(raidOpensAt) && nowMs < Number(raidClosesAt));
     if (
         config.autoRaidEnroll === true &&
-        raidEnrollmentOpen &&
+        isRaidEnrollmentOpen(state.raid, nowMs) &&
         !state.raid?.eu?.inscrito &&
         !state.raid?.inscrito &&
         Number(state.items?.[70000] || 0) >= 1 &&

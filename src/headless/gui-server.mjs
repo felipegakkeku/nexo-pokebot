@@ -69,6 +69,7 @@ import {
     evaluateShinyBuffHunt,
     shinyBuffWindows,
     getSeasonalDayKey,
+    checkRaidTokenMissing,
     evaluatePvpKeepAlive,
     evaluatePvpQueue,
     keepPvpBasics,
@@ -194,9 +195,11 @@ import {
     normalizeTowerInfo,
     computeTowerElapsedMs,
     suggestSafeTowerTarget,
+    raidTokenReserve,
     evaluateAutoTowerEntry,
     evaluateTowerChoice,
 } from './tower-engine.mjs';
+import { applyGymMessage, createGymAuto, evaluateGymAuto } from './gym-auto.mjs';
 
 const TERMOS_VERSAO_ATUAL = '2026-12-03';
 
@@ -285,6 +288,7 @@ const EDITABLE_CONFIG_KEYS = new Set([
     'pvpMonitorLevel',
     'pvpKeepAlive',
     'pvpKeepAliveHours',
+    'autoGymChallenge',
     'minRevives',
     'targetRevives',
     'restockRevive',
@@ -600,6 +604,7 @@ function buildConfig(prefs = {}, saved = {}, overrides = {}, isolatedAccount = f
         pvpMonitorLevel: normalizePvpMonitorLevel(p.pvpMonitorLevel),
         pvpKeepAlive: p.pvpKeepAlive === true,
         pvpKeepAliveHours: normalizePvpKeepAliveHours(p.pvpKeepAliveHours),
+        autoGymChallenge: p.autoGymChallenge === true,
         minRevives: undefined,
         targetRevives: typeof p.targetRevives === 'number' ? p.targetRevives : 20,
         restockRevive: p.restockRevive ?? true,
@@ -796,6 +801,7 @@ function normalizeConfigPatch(current, rawPatch = {}) {
     if (patch.pvpMonitorLevel !== undefined) next.pvpMonitorLevel = normalizePvpMonitorLevel(patch.pvpMonitorLevel);
     if (patch.pvpKeepAlive !== undefined) next.pvpKeepAlive = Boolean(patch.pvpKeepAlive);
     if (patch.pvpKeepAliveHours !== undefined) next.pvpKeepAliveHours = normalizePvpKeepAliveHours(patch.pvpKeepAliveHours);
+    if (patch.autoGymChallenge !== undefined) next.autoGymChallenge = patch.autoGymChallenge === true;
     if (patch.minPotions != null) {
         const n = Number(patch.minPotions);
         if (Number.isFinite(n)) next.minPotions = next.targetPotions > 0 ? Math.max(1, Math.min(next.targetPotions, Math.round(n))) : 0;
@@ -5545,6 +5551,7 @@ export function createHeadlessController(options = {}) {
         sessionHighlights.topCatch = 0;
         sessionHighlights.bestiaryTiers = 0;
         gymState = null;
+        tracker.gym = null;
         prevGymPodiumCount = null;
         prevGymBuffPct = null;
         gymLastLoss = null;
@@ -6362,6 +6369,9 @@ export function createHeadlessController(options = {}) {
         const syncedNow = getSyncedNowMs();
         const raid = eventStatus.raid && !eventStatus.raid.recusa ? eventStatus.raid : state?.raid;
         const showdown = eventStatus.showdown?.campeonato ? eventStatus.showdown : state?.showdown;
+        const raidToken = checkRaidTokenMissing(tracker, { raid, state, config, nowMs: nowFn(), serverNowMs: syncedNow });
+        if (raidToken.refresh) tracker.lastRaidInfoAt = 0;
+        if (raidToken.warn) pushLog('warn', 'Raid: as inscrições estão abertas, mas falta 1 Boss Token. A conta entra sozinha se o token aparecer antes do fim do prazo.');
         if ((config.autoRaidEnroll || config.autoRaidTeam) && syncedNow - (tracker.lastRaidInfoAt || 0) >= 600_000) {
             if (sendFrame({ t: 'raid.info' })) tracker.lastRaidInfoAt = syncedNow;
         }
@@ -6454,6 +6464,7 @@ export function createHeadlessController(options = {}) {
         }
         const towerActions = evaluateAutoTowerEntry(state, {
             towerInfo,
+            raid,
             config,
             tracker,
             nowMs: syncedNow,
@@ -6518,6 +6529,19 @@ export function createHeadlessController(options = {}) {
         if (pvpActions.length) sendActions(pvpActions);
         const keepAlive = evaluatePvpKeepAlive(tracker.pvp, config, nowFn(), syncedNow);
         if (keepAlive.actions.length && sendActions(keepAlive.actions) > 0 && keepAlive.note) pushLog('info', keepAlive.note);
+        if (config.autoGymChallenge) {
+            const raidLock = (raid?.eu?.inscrito ?? raid?.inscrito) ? Number(raid?.edicao?.equipeAte) || 0 : 0;
+            const gymStep = evaluateGymAuto(tracker.gym ??= createGymAuto(), {
+                config,
+                state,
+                busy: Boolean(config.economyPingOnly || isInTimedActivity(state, syncedNow) || tracker.pvp?.na
+                    || (raidLock && Math.abs(syncedNow - raidLock) < 3_600_000)),
+                nowMs: nowFn(),
+            });
+            // Pedido que não saiu não conta como tentativa: recomeça pela lista.
+            if (gymStep.actions.length && sendActions(gymStep.actions) === 0) tracker.gym = null;
+            else if (gymStep.note) pushLog(gymStep.note.kind, gymStep.note.text);
+        }
         if (!config.economyPingOnly && config.trainerEnabled) {
             const trRes = evaluateTrainerPlan({
                 state,
@@ -7123,7 +7147,10 @@ export function createHeadlessController(options = {}) {
         }
 
         if (m.t === 'ginasio') {
-            gymState = { ...gymState, ...m, updatedAt: lastMsgAt };
+            const { desafio, ...rest } = m; // o desafio traz o replay inteiro da luta: não fica na memória
+            gymState = { ...gymState, ...rest, updatedAt: lastMsgAt };
+            const gymNote = applyGymMessage(tracker.gym ??= createGymAuto(), { ...rest, desafio }, nowFn());
+            if (gymNote) pushLog(gymNote.kind, gymNote.text);
             checkGymPodiumLoss(m.podios ?? m.podiums, m.bonusPct ?? m.buffPct, lastMsgAt);
             return;
         }
@@ -9530,7 +9557,8 @@ export function createHeadlessController(options = {}) {
             }
             const tokensAvail = Math.max(0, Math.floor(Number(state?.items?.[TORRE_TOKEN_ID] ?? towerInfo?.tokens ?? 0)));
             const alvo = payload?.alvo === 'auto' || payload?.alvo == null
-                ? suggestSafeTowerTarget(state, tokensAvail)
+                ? suggestSafeTowerTarget(state, tokensAvail - raidTokenReserve(config, eventStatus.raid || state?.raid, getSyncedNowMs()))
+                    ?? suggestSafeTowerTarget(state, tokensAvail)
                 : Number(payload.alvo);
             if (!alvoTorreValido(alvo)) {
                 pushLog('warn', 'Andar da Torre inválido.');
@@ -9578,7 +9606,7 @@ export function createHeadlessController(options = {}) {
         }
         if (name === 'gym-challenge') {
             tracker.arenaAt = nowFn();
-            return sendFrame({ t: 'ginasio.desafiar', tipo: payload?.tipo });
+            return sendFrame({ t: 'ginasio.desafiar', tipo: String(payload?.tipo || '').toUpperCase() });
         }
         if (name === 'bike-equip') {
             return sendFrame({ t: 'bicicleta.equipar', bicicletaId: payload?.bicicletaId ?? null });
@@ -10616,6 +10644,14 @@ export function createHeadlessController(options = {}) {
                 detail: lootLeverage.summary,
             });
         }
+        if (tracker.raidTokenMissing && config.autoRaidEnroll && Number(raidRaw?.edicao?.inscricoesAte) > serverNowSnap) {
+            probAlerts.push({
+                id: 'raid-token-missing',
+                level: 'warn',
+                title: 'Falta 1 Boss Token para a Raid',
+                detail: 'As inscrições estão abertas. A conta entra sozinha se o token aparecer antes do fim do prazo.',
+            });
+        }
         const closingCandidates = [
             upcomingEvents?.raid && !upcomingEvents.raid.inscrito && upcomingEvents.raid.unlocked && Number.isFinite(upcomingEvents.raid.inMs) && upcomingEvents.raid.inMs > 0 && upcomingEvents.raid.inMs <= 1_800_000
                 ? { label: 'Raid Gigantamax', inMs: upcomingEvents.raid.inMs }
@@ -10690,7 +10726,7 @@ export function createHeadlessController(options = {}) {
                 ...baseTower,
                 rotationToday: getTowerRotationSummary(rotToday),
                 rotationTomorrow: getTowerRotationSummary(rotTomorrow),
-                suggestedTarget: suggestSafeTowerTarget(state, towerTokens),
+                suggestedTarget: suggestSafeTowerTarget(state, towerTokens - raidTokenReserve(config, raidRaw, serverNowSnap)),
                 targets: CUSTOS_TORRE,
                 today: towerInfo?.hoje || null,
                 weeklyRecord: towerInfo?.recordeSemana || null,

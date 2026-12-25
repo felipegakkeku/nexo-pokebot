@@ -2975,6 +2975,7 @@ function readConfigForm() {
         pvpMonitor: $('cPvpMonitor').checked,
         pvpKeepAlive: Boolean($('cPvpKeepAlive')?.checked),
         pvpKeepAliveHours: Number($('cPvpKeepAliveHours')?.value || 6),
+        autoGymChallenge: Boolean($('cAutoGymChallenge')?.checked),
         pvpMonitorLevel: $('cPvpMonitorLevel').value,
         targetRevives,
         restockRevive: targetRevives > 0,
@@ -3580,6 +3581,7 @@ function renderAccountSettings() {
             $('cPvpMonitor').checked = values.pvpMonitor !== false;
             if ($('cPvpKeepAlive')) $('cPvpKeepAlive').checked = Boolean(values.pvpKeepAlive);
             if ($('cPvpKeepAliveHours')) $('cPvpKeepAliveHours').value = String(values.pvpKeepAliveHours || 6);
+            if ($('cAutoGymChallenge')) $('cAutoGymChallenge').checked = Boolean(values.autoGymChallenge);
             $('cPvpMonitorLevel').value = values.pvpMonitorLevel || 'equilibrado';
             $('cTargetRevives').value = values.restockRevive === false ? 0 : (values.targetRevives ?? 20);
             $('cReserve').value = values.minGoldReserve ?? 0;

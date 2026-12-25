@@ -5,7 +5,7 @@
 import { DEFAULT_ITEM_PRICES, POTION_HEAL, ITEM_IDS, computeIncubatorStatus, getSeasonalDayKey } from './protocol-engine.mjs';
 import { XP_SHARE_HELD_ID, evaluateGearOptimization, evaluateOwnListingsExtension } from './trainer-sniper.mjs';
 import { checkListingRenewal } from './spend-ledger.mjs';
-import { TORRE_TOKEN_ID, suggestSafeTowerTarget } from './tower-engine.mjs';
+import { TORRE_TOKEN_ID, suggestSafeTowerTarget, towerTokenReserve } from './tower-engine.mjs';
 
 export const FEATURE_TIPS_MAX = 5;
 export const FEATURE_TIPS_TTL_MS = 60_000;
@@ -73,11 +73,11 @@ const TIPS = [
         id: 'tower-daily', target: 'cAutoTowerEnabled', cost: '',
         title: 'A Torre Eterna de hoje está livre',
         text: 'Você tem Boss Tokens para subir. O bot pode fazer a subida diária e gasta esses tokens na entrada.',
-        when: ({ config, state, tower }) => {
+        when: ({ config, state, tower, raid, now }) => {
             if (config.autoTowerEnabled !== false || !tower?.ligada || tower.ativa || tower.usadaHoje !== false) return false;
             const tokens = countOf(state.items, [TORRE_TOKEN_ID]);
             if (tokens == null || !state.pokemons?.some((p) => p?.slot != null)) return false;
-            return suggestSafeTowerTarget(state, tokens - (Number(config.autoTowerReserveTokens) || 0)) != null;
+            return suggestSafeTowerTarget(state, tokens - towerTokenReserve(config, raid, now)) != null;
         },
     },
     {
