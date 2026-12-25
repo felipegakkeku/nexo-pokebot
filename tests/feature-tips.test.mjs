@@ -67,6 +67,7 @@ const CASES = {
             { config: { autoTowerEnabled: false }, state: { items: { 70000: 50 }, pokemons: team, level: 300 }, tower: { ligada: true, ativa: false, usadaHoje: true } },
             { config: { autoTowerEnabled: false }, state: { items: { 70000: 0 }, pokemons: team, level: 300 }, tower: { ligada: true, ativa: false, usadaHoje: false } },
             { config: { autoTowerEnabled: false, autoTowerReserveTokens: 50 }, state: { items: { 70000: 50 }, pokemons: team, level: 300 }, tower: { ligada: true, ativa: false, usadaHoje: false } },
+            { config: { autoTowerEnabled: false, autoRaidEnroll: true }, state: { items: { 70000: 1 }, pokemons: team, level: 300 }, tower: { ligada: true, ativa: false, usadaHoje: false } },
         ],
         { config: { autoTowerEnabled: false }, state: { items: { 70000: 50 }, pokemons: team, level: 300 }, tower: null },
     ],

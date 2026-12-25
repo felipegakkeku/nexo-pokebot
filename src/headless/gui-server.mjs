@@ -69,6 +69,7 @@ import {
     evaluateShinyBuffHunt,
     shinyBuffWindows,
     getSeasonalDayKey,
+    checkRaidTokenMissing,
     evaluatePvpKeepAlive,
     evaluatePvpQueue,
     keepPvpBasics,
@@ -194,6 +195,7 @@ import {
     normalizeTowerInfo,
     computeTowerElapsedMs,
     suggestSafeTowerTarget,
+    raidTokenReserve,
     evaluateAutoTowerEntry,
     evaluateTowerChoice,
 } from './tower-engine.mjs';
@@ -6356,6 +6358,9 @@ export function createHeadlessController(options = {}) {
         const syncedNow = getSyncedNowMs();
         const raid = eventStatus.raid && !eventStatus.raid.recusa ? eventStatus.raid : state?.raid;
         const showdown = eventStatus.showdown?.campeonato ? eventStatus.showdown : state?.showdown;
+        const raidToken = checkRaidTokenMissing(tracker, { raid, state, config, nowMs: nowFn(), serverNowMs: syncedNow });
+        if (raidToken.refresh) tracker.lastRaidInfoAt = 0;
+        if (raidToken.warn) pushLog('warn', 'Raid: as inscrições estão abertas, mas falta 1 Boss Token. A conta entra sozinha se o token aparecer antes do fim do prazo.');
         if ((config.autoRaidEnroll || config.autoRaidTeam) && syncedNow - (tracker.lastRaidInfoAt || 0) >= 600_000) {
             if (sendFrame({ t: 'raid.info' })) tracker.lastRaidInfoAt = syncedNow;
         }
@@ -6448,6 +6453,7 @@ export function createHeadlessController(options = {}) {
         }
         const towerActions = evaluateAutoTowerEntry(state, {
             towerInfo,
+            raid,
             config,
             tracker,
             nowMs: syncedNow,
@@ -9524,7 +9530,8 @@ export function createHeadlessController(options = {}) {
             }
             const tokensAvail = Math.max(0, Math.floor(Number(state?.items?.[TORRE_TOKEN_ID] ?? towerInfo?.tokens ?? 0)));
             const alvo = payload?.alvo === 'auto' || payload?.alvo == null
-                ? suggestSafeTowerTarget(state, tokensAvail)
+                ? suggestSafeTowerTarget(state, tokensAvail - raidTokenReserve(config, eventStatus.raid || state?.raid, getSyncedNowMs()))
+                    ?? suggestSafeTowerTarget(state, tokensAvail)
                 : Number(payload.alvo);
             if (!alvoTorreValido(alvo)) {
                 pushLog('warn', 'Andar da Torre inválido.');
@@ -10610,6 +10617,14 @@ export function createHeadlessController(options = {}) {
                 detail: lootLeverage.summary,
             });
         }
+        if (tracker.raidTokenMissing && config.autoRaidEnroll && Number(raidRaw?.edicao?.inscricoesAte) > serverNowSnap) {
+            probAlerts.push({
+                id: 'raid-token-missing',
+                level: 'warn',
+                title: 'Falta 1 Boss Token para a Raid',
+                detail: 'As inscrições estão abertas. A conta entra sozinha se o token aparecer antes do fim do prazo.',
+            });
+        }
         const closingCandidates = [
             upcomingEvents?.raid && !upcomingEvents.raid.inscrito && upcomingEvents.raid.unlocked && Number.isFinite(upcomingEvents.raid.inMs) && upcomingEvents.raid.inMs > 0 && upcomingEvents.raid.inMs <= 1_800_000
                 ? { label: 'Raid Gigantamax', inMs: upcomingEvents.raid.inMs }
@@ -10684,7 +10699,7 @@ export function createHeadlessController(options = {}) {
                 ...baseTower,
                 rotationToday: getTowerRotationSummary(rotToday),
                 rotationTomorrow: getTowerRotationSummary(rotTomorrow),
-                suggestedTarget: suggestSafeTowerTarget(state, towerTokens),
+                suggestedTarget: suggestSafeTowerTarget(state, towerTokens - raidTokenReserve(config, raidRaw, serverNowSnap)),
                 targets: CUSTOS_TORRE,
                 today: towerInfo?.hoje || null,
                 weeklyRecord: towerInfo?.recordeSemana || null,

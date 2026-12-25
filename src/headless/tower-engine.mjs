@@ -605,16 +605,38 @@ export function evaluateTowerTeamSwap(state, { towerInfo = null, catalog = {}, c
 }
 
 /**
+ * Boss Token guardado para a Raid: a inscrição custa 1 do mesmo item que paga a Torre.
+ * Vale com a inscrição automática ligada enquanto a conta não está inscrita. Depois que as inscrições
+ * fecham, o token volta a ficar guardado, agora para a próxima edição. Sem dado da Raid, guarda.
+ * @param {object} [config] Config (autoRaidEnroll).
+ * @param {object|null} [raid] Estado da Raid enviado pelo jogo.
+ * @param {number} [nowMs] Agora no relógio do servidor.
+ * @returns {number} 1 ou 0.
+ */
+export function raidTokenReserve(config = {}, raid = null, nowMs = Date.now()) {
+    if (config?.autoRaidEnroll !== true) return 0;
+    const closesAt = Number(raid?.edicao?.inscricoesAte) || 0;
+    const enrolled = Boolean(raid?.eu?.inscrito ?? raid?.inscrito);
+    return enrolled && !(closesAt > 0 && nowMs >= closesAt) ? 0 : 1;
+}
+
+/** Boss Tokens que a Torre automática não gasta: a maior entre a reserva escolhida e a da Raid. */
+export function towerTokenReserve(config = {}, raid = null, nowMs = Date.now()) {
+    return Math.max(0, Math.floor(Number(config?.autoTowerReserveTokens) || 0), raidTokenReserve(config, raid, nowMs));
+}
+
+/**
  * Orquestra o fluxo de entrada em 2 passos na Torre (ir ao Centro -> entrar com `torre.entrar`),
  * suportando pedido manual (`tracker.towerPendingEntry`) e automacao diaria (`config.autoTowerEnabled`).
  * @param {object} state Estado do jogador.
- * @param {object} [opts={}] towerInfo, config, tracker, nowMs, combatLockMs e hasCatchPriority.
+ * @param {object} [opts={}] towerInfo, raid, config, tracker, nowMs, combatLockMs e hasCatchPriority.
  * @returns {Array<object>} Acoes WS (`centro.ir` ou `torre.entrar`).
  */
 export function evaluateAutoTowerEntry(
     state,
     {
         towerInfo = null,
+        raid = state?.raid ?? null,
         config = {},
         tracker = {},
         nowMs = Date.now(),
@@ -677,9 +699,7 @@ export function evaluateAutoTowerEntry(
 
     const rawTokensNum = Number(state.items?.[TORRE_TOKEN_ID] ?? towerInfo.tokens ?? 0);
     const rawTokens = Math.max(0, Math.floor(Number.isFinite(rawTokensNum) ? rawTokensNum : 0));
-    const reserveNum = Number(config.autoTowerReserveTokens ?? 0);
-    const reserve = Math.max(0, Math.floor(Number.isFinite(reserveNum) ? reserveNum : 0));
-    const usable = Math.max(0, rawTokens - reserve);
+    const usable = Math.max(0, rawTokens - towerTokenReserve(config, raid, nowMs));
 
     const target = config.autoTowerTarget === 'auto' || !config.autoTowerTarget
         ? suggestSafeTowerTarget(state, usable)
