@@ -5801,7 +5801,7 @@ function showToast({
     if (overDialog) stack.showPopover?.();
 
     while (stack.children.length >= 4) {
-        stack.firstElementChild?.remove();
+        (stack.querySelector(':scope > :not(.support)') || stack.firstElementChild).remove();
     }
 
     const accNum = Number(account);
@@ -8808,6 +8808,13 @@ function wireEvents() {
             const tabBtn = ev.target.closest('[data-support-tab]');
             if (tabBtn) selectSupportTab(tabBtn.dataset.supportTab);
         });
+        if (!hubHook('isPopout')) {
+            window.nexoSupport?.start({
+                stack: $('toastStack'),
+                openSupport: () => { if (pop.classList.contains('hidden')) toggleBtn.click(); },
+                ready: () => toastsEnabled && hubOnScreen && !document.hidden && readObDone() && !document.querySelector('dialog[open]'),
+            });
+        }
         $('copyPix').onclick = async () => {
             try {
                 await navigator.clipboard.writeText(pixKey);

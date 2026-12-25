@@ -1648,6 +1648,64 @@ body:has(#activityDock) .toast-stack.pos-top-center {
   pointer-events: none;
 }
 
+/* Convite para apoiar: coração batendo e corações pequenos subindo */
+.toast-item.support {
+  --tc: var(--red);
+  --tc-soft: color-mix(in srgb, var(--red) 20%, transparent);
+}
+.support-art { position: relative; height: 100%; min-height: 84px; color: var(--red); }
+.support-art svg { display: block; width: 100%; height: 100%; }
+.support-art .h-r { fill: var(--red); }
+.support-art .h-d { fill: color-mix(in srgb, var(--red) 62%, black); }
+.support-art .h-k { fill: color-mix(in srgb, var(--red) 34%, black); }
+.support-art .h-w { fill: color-mix(in srgb, var(--red) 15%, white); }
+.support-heart {
+  position: absolute;
+  left: 2px;
+  top: 40px;
+  width: 52px;
+  height: 48px;
+  filter: drop-shadow(0 0 9px color-mix(in srgb, var(--red) 60%, transparent));
+  animation: support-beat 1.5s ease-in-out infinite;
+  animation-play-state: var(--fx-play, running);
+}
+.support-mini {
+  position: absolute;
+  top: 38px;
+  width: 12px;
+  height: 12px;
+  opacity: 0;
+  animation: support-rise 3s ease-out infinite;
+  animation-play-state: var(--fx-play, running);
+}
+.support-mini.m1 { left: 4px; }
+.support-mini.m2 { left: 38px; width: 13px; height: 10px; animation-delay: 0.6s; }
+.support-mini.m3 { left: 22px; width: 14px; height: 14px; animation-delay: 1.2s; }
+.support-mini.m4 { left: 42px; width: 11px; height: 11px; animation-delay: 1.8s; }
+.support-mini.m5 { left: 12px; width: 11px; height: 9px; animation-delay: 2.4s; }
+.support-title { margin-bottom: 4px; font-size: var(--fs-lg); font-weight: 700; line-height: 1.25; color: var(--text-strong); }
+.support-game { margin-top: 5px; font-size: var(--fs-md); font-weight: 600; color: var(--text-strong); }
+.support-actions { display: flex; gap: 8px; margin-top: 10px; }
+.support-actions .support-go { flex: 1; color: var(--text-strong); border-color: var(--red); background: color-mix(in srgb, var(--red) 38%, var(--bg)); }
+.support-actions .support-go:hover { background: color-mix(in srgb, var(--red) 52%, var(--bg)); }
+.support-links { display: flex; gap: 14px; margin-top: 8px; }
+.support-link { padding: 2px 0; border: 0; border-image: none; box-shadow: none !important; background: none; color: var(--muted); font-size: var(--fs-sm); text-decoration: underline; cursor: pointer; }
+.support-link:hover { color: var(--text-strong); }
+@keyframes support-beat {
+  0%, 40%, 100% { transform: scale(1); }
+  12% { transform: scale(1.16); }
+  24% { transform: scale(1.02); }
+  32% { transform: scale(1.1); }
+}
+@keyframes support-rise {
+  0% { opacity: 0; transform: translateY(0) scale(0.6); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-38px) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .support-heart, .support-mini { animation: none; }
+}
+
 .toast-icon {
   width: 30px;
   height: 30px;

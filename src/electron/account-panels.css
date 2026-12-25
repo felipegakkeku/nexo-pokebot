@@ -161,6 +161,10 @@ body:has(#activityDock) .toast-stack {
   box-shadow: 0 9px 24px color-mix(in srgb, var(--shadow) 65%, transparent),
     inset 0 0 0 1px color-mix(in srgb, var(--tc) 10%, transparent);
 }
+:root .toast-stack > .toast-item.support {
+  grid-template-columns: 58px minmax(0, 1fr) 32px;
+  box-shadow: var(--shadow-2), 0 0 26px color-mix(in srgb, var(--red) 24%, transparent);
+}
 .toast-stack > .toast-item.shiny { --toast-frame: color-mix(in srgb, var(--shiny) 67%, var(--border-hi)); }
 .toast-stack > .toast-item.actionable:is(:hover, :focus-within) {
   border-color: color-mix(in srgb, var(--tc) 66%, var(--border-hi));
