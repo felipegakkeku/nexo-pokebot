@@ -4,7 +4,7 @@
 // @homepageURL  https://github.com/felipegakkeku/nexo-pokebot
 // @author       Felipe (gake)
 // @license      AGPL-3.0-only
-// @version      1.0.60
+// @version      1.0.61
 // @description  Automação desenvolvida especificamente para o PokeIdle (pokeidle.io): captura, restock, equipe, auto-evoluir, bosses, mapa/hunt, lives e HUD flutuante
 // @match        https://pokeidle.io/app*
 // @run-at       document-idle
@@ -2742,6 +2742,18 @@
   var MAX_GUARD_PROBES_KICK = 2;
   var LIVE_REWARD_KINDS = Object.freeze(["xp", "captura", "shiny"]);
   var LIVE_REWARD_TIERS = Object.freeze(["smart", "cheapest", "largest", "1h", "3h", "5h", "10h"]);
+  var DEFAULT_LIVE_BUFF_PRIORITY = Object.freeze(["shiny", "captura", "xp"]);
+  var normalizeBuffPriority = (value) => {
+    const given = parseRewardKinds(value ?? [], []);
+    return [...given, ...DEFAULT_LIVE_BUFF_PRIORITY.filter((k) => !given.includes(k))];
+  };
+  var buffRankOf = (liveConfig, list) => {
+    const order = Array.isArray(liveConfig?.buffPriority) ? normalizeBuffPriority(liveConfig.buffPriority) : list;
+    return (kind) => {
+      const i = order.indexOf(kind);
+      return i < 0 ? order.length : i;
+    };
+  };
   var parseRewardKinds = (value, fallback = ["xp"]) => {
     if (value == null) return [...fallback];
     if (Array.isArray(value)) {
@@ -2933,13 +2945,14 @@
   };
   var orderBuffsForRedeem = (kinds = [], bonusState = null, liveConfig = {}, now = Date.now(), _lastRedeemByKind = null) => {
     const list = Array.isArray(kinds) ? [...kinds] : [];
-    if (list.length <= 1 || liveConfig?.smartBalance !== true) return list;
-    const indexMap = new Map(list.map((k, idx) => [k, idx]));
+    if (list.length <= 1) return list;
+    const rank = buffRankOf(liveConfig, [...list]);
+    if (liveConfig?.smartBalance !== true) return list.sort((a, b) => rank(a) - rank(b));
     return list.sort((a, b) => {
       const needA = needsBuffRedeem(getBonusRemainingMin(bonusState, a, now), liveConfig) ? 0 : 1;
       const needB = needsBuffRedeem(getBonusRemainingMin(bonusState, b, now), liveConfig) ? 0 : 1;
       if (needA !== needB) return needA - needB;
-      return (indexMap.get(a) ?? 0) - (indexMap.get(b) ?? 0);
+      return rank(a) - rank(b);
     });
   };
   var resolveCrossPlatformBlocker = ({
@@ -2964,10 +2977,11 @@
     }
     const thisList = Array.isArray(configuredKinds) ? configuredKinds : resolvePlatformConfiguredKinds(liveConfig, platform);
     const otherList = Array.isArray(otherKinds) ? otherKinds : resolvePlatformConfiguredKinds(liveConfig, otherPlatform);
-    const kindIdx = LIVE_REWARD_KINDS.indexOf(kind);
+    const order = Array.isArray(liveConfig?.buffPriority) ? normalizeBuffPriority(liveConfig.buffPriority) : LIVE_REWARD_KINDS;
+    const kindIdx = order.indexOf(kind);
     if (kindIdx <= 0) return { blocked: false, waitKind: null, waitPlatform: null, reason: null };
     for (let i = 0; i < kindIdx; i++) {
-      const hi = LIVE_REWARD_KINDS[i];
+      const hi = order[i];
       if (!thisList.includes(hi) || !otherList.includes(hi)) continue;
       const otherRem = getBonusRemainingMin(otherBonusState, hi, now);
       if (otherRem < buffPriorityThresholdMin(liveConfig)) {
@@ -4732,7 +4746,7 @@
         // instância antiga já encerrada
     }
 
-    const VERSION = '1.0.60'; // preenchido no build a partir do package.json
+    const VERSION = '1.0.61'; // preenchido no build a partir do package.json
     const HUD_ID = 'pokebot-hud';
     const STYLE_ID = 'pokebot-hud-style';
     // Mantém chaves v60 para preservar Pokédex importada, alertas e preferências

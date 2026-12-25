@@ -4,11 +4,18 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.61
+
 - Novo: "Jogar 1 partida antes das 24h sem PvP". Quem tem 1500 PR ou mais perde pontos ao ficar 24h sem jogar: o Nexo entra na fila antes do prazo, joga uma e para. Vem desligado, em Equipe e PvP.
 - Lives: escolha a ordem de compra dos buffs. O padrão agora é Shiny, Captura e XP; antes era sempre XP primeiro. A tela avisa quando um buff da ordem não está marcado para compra.
 - Novo: "Preços por nome", em Mercado e economia. Coleção, Depot e todas as espécies em texto, com o preço em que venderam nos últimos 30 dias e um campo para anotar quanto você quer pedir em gemas. O seu preço aparece na ficha do shiny.
 - Convite para apoiar o projeto: aparece no máximo uma vez por semana, com atalho para o Pix ou para copiar o nick "gake" e enviar pelo jogo. "Não mostrar mais" desliga de vez.
 - Tela de abertura nova: um Pokémon shiny animado em destaque, sorteado a cada abertura, e outro correndo na barra com rastro de estrelas. A barra só avança quando uma etapa termina de verdade, e a janela não fica mais borrada com a escala do Windows acima de 100%.
+- Celular: agora também avisa quando a Coleção está quase cheia, quando a Raid ou o Showdown vai fechar sem a conta inscrita e quando você perde um ginásio. Segue a opção "Windows" de cada aviso.
+- Novo: aviso quando uma conta para sozinha, no PC e no celular, com o motivo. Pausa feita por você não avisa.
+- Novo: "Resumo do dia no celular", com tempo farmando, ouro, capturas, shinies e o que ficou pendente. Vem desligado, em Contas e conexões, no cartão Celular.
+- Raid: com a inscrição automática ligada, a Torre automática sempre deixa 1 Boss Token guardado. O Nexo avisa se faltar token com as inscrições abertas.
+- Novo: desafio automático de Ginásio. Usa só o time que você salvou no ginásio, só com poder pelo menos 10% acima do líder, no máximo uma vez a cada 24 horas em cada um. Vem desligado, em Eventos automáticos.
 
 ## 1.0.60
 
