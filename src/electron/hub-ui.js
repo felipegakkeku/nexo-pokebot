@@ -3002,6 +3002,7 @@
         cPvpQueue: 'Entra na fila do PvP ranqueado e volta para ela depois de cada partida. Funciona sem VIP. O placar da sessão aparece no registro.',
         cPvpMonitor: 'Vitória rende mais PR do que a derrota tira, então perder de vez em quando não dá prejuízo: o equilíbrio fica perto de 41% de vitórias. O monitor estima a taxa de vitória da sessão e para a fila quando as derrotas seguidas passam do que a sorte explica, quando as últimas 10 partidas dão saldo negativo ou quando o PR cai muito do melhor ponto da sessão. A conta continua jogando normalmente fora da fila.',
         cPvpKeepAlive: 'Usa o prazo exato que o jogo informa. Só entra na fila se você ainda não jogou no dia, e vale mesmo com a fila parada pelo monitor: uma derrota custa bem menos que a queda por inatividade.',
+        cAutoGymChallenge: 'Desafia um ginásio por vez, no máximo uma vez por prazo de 24 horas em cada um, e espera se a conta estiver na Torre, em Boss, no Safari, no Místico, na Casa, na fila de PvP ou perto da Raid. Não muda sua equipe nem o time salvo no ginásio.',
         cPvpAutoTeam: 'Salva na escalação do PvP os 5 Pokémon mais fortes sempre que a conta tiver um time melhor.',
         cRestock: 'Compra bolas, poções e revives no mercado quando ficam abaixo dos alvos, sem passar da reserva mínima de gold.',
         cPass: 'Pega a recompensa do passe assim que ela libera, uma vez por dia.',

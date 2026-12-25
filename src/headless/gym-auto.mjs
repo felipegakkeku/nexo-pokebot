@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
+// Desafio automático de Ginásio. Usa os mesmos pedidos do painel do jogo (ginasio.info, ginasio.painel e
+// ginasio.desafiar) e só o time que a pessoa já salvou naquele ginásio: nunca salva time nem troca a equipe.
+
+const DAY_MS = 24 * 3_600_000;
+/** O poder do nosso time precisa passar o do líder por esta folga. */
+export const GYM_MIN_EDGE = 1.1;
+const GYM_MIN_LEVEL = 150;
+const INFO_EVERY_MS = 30 * 60_000;
+const NEXT_GYM_MS = 10 * 60_000;
+const REPLY_WAIT_MS = 60_000;
+// Mesma espera do cliente do jogo pela simulação da luta.
+const CHALLENGE_WAIT_MS = 120_000;
+const NO_PANEL_RETRY_MS = 3_600_000;
+
+export const createGymAuto = () => ({ info: null, infoFresh: false, askedAt: 0, nextInfoAt: 0, blocked: {}, panel: null, sent: null });
+
+/**
+ * Melhor ginásio para desafiar: com líder que não somos nós, com time nosso salvo e completo na conta,
+ * e com poder pelo menos 10% acima do líder.
+ * @param {object} info Resposta de `ginasio.info`.
+ * @param {Array<object>} pokemons Pokémon da conta.
+ * @param {object} [blocked] Tipo -> horário em que volta a poder ser tentado.
+ * @param {number} [nowMs] Agora.
+ * @returns {{tipo:string, poder:number, lider:number}|null}
+ */
+export function pickGymToChallenge(info, pokemons, blocked = {}, nowMs = Date.now()) {
+    if (!info?.podeRegistrar || !Array.isArray(info.ginasios)) return null;
+    const owned = new Set((pokemons || []).map((p) => String(p?.id)));
+    return info.ginasios
+        .map((g) => ({ g, tipo: String(g?.tipo || ''), poder: Number(g?.meuTime?.poder) || 0, lider: Number(g?.lider?.poder) || 0 }))
+        .filter(({ g, tipo, poder, lider }) => {
+            const ids = g?.meuTime?.pokemonIds;
+            return tipo && g.lider && !g.souLider && lider > 0 && poder >= lider * GYM_MIN_EDGE
+                && Array.isArray(ids) && ids.length > 0 && ids.every((id) => owned.has(String(id)))
+                && !(Number(blocked[tipo]) > nowMs);
+        })
+        .sort((a, b) => b.poder / b.lider - a.poder / a.lider)
+        .map(({ tipo, poder, lider }) => ({ tipo, poder, lider }))[0] || null;
+}
+
+/**
+ * Aplica uma mensagem `ginasio` do servidor e devolve o texto para o registro (ou null).
+ * @param {object} gym Estado (mutado).
+ * @param {object} m Mensagem { t: 'ginasio', info?, painel?, desafio?, recusado? }.
+ * @param {number} [nowMs] Agora.
+ * @returns {{kind:string, text:string}|null}
+ */
+export function applyGymMessage(gym, m, nowMs = Date.now()) {
+    if (m.info && typeof m.info === 'object') {
+        gym.info = m.info;
+        gym.infoFresh = true;
+    }
+    if (m.painel && gym.panel && m.painel.tipo === gym.panel.tipo) {
+        gym.panel.cooldownMs = Math.max(0, Number(m.painel.desafioCooldownMs) || 0);
+    }
+    if (m.desafio && typeof m.desafio === 'object') {
+        const { tipo, venci, tomouLideranca } = m.desafio;
+        gym.blocked[tipo] = nowMs + DAY_MS;
+        if (gym.sent?.tipo === tipo) gym.sent = null;
+        if (venci) {
+            return { kind: 'ok', text: tomouLideranca
+                ? `Ginásio ${tipo}: venceu o desafio e assumiu a liderança.`
+                : `Ginásio ${tipo}: venceu o desafio, mas não assumiu a liderança.` };
+        }
+        return { kind: 'info', text: `Ginásio ${tipo}: perdeu o desafio. A próxima tentativa nele abre em 24 horas.` };
+    }
+    if (m.recusado && gym.sent) {
+        const { tipo } = gym.sent;
+        gym.sent = null;
+        return { kind: 'warn', text: `Ginásio ${tipo}: o jogo recusou o desafio. O Nexo só tenta de novo nele em 24 horas.` };
+    }
+    return null;
+}
+
+/**
+ * Próximo passo do desafio automático: pergunta a lista, confere o prazo no painel do ginásio escolhido e desafia.
+ * Um ginásio por vez e no máximo uma tentativa por prazo: o tipo fica bloqueado por 24h já no envio.
+ * @param {object} gym Estado (mutado).
+ * @param {object} ctx config, state, busy (outra atividade em andamento) e nowMs.
+ * @returns {{actions: Array<object>, note: {kind:string, text:string}|null}}
+ */
+export function evaluateGymAuto(gym, { config = {}, state = null, busy = false, nowMs = Date.now() } = {}) {
+    const step = (actions = [], note = null) => ({ actions, note });
+    if (config.autoGymChallenge !== true || !state) return step();
+    if (gym.sent) {
+        if (nowMs - gym.sent.at < CHALLENGE_WAIT_MS) return step();
+        const { tipo } = gym.sent;
+        gym.sent = null;
+        return step([], { kind: 'warn', text: `Ginásio ${tipo}: o jogo não respondeu ao desafio. O Nexo só tenta de novo nele em 24 horas.` });
+    }
+    if (busy || Number(state.level || 0) < (Number(gym.info?.nivelMin) || GYM_MIN_LEVEL)) {
+        gym.panel = null;
+        return step();
+    }
+    if (gym.panel && gym.panel.cooldownMs === undefined) {
+        if (nowMs - gym.panel.at < REPLY_WAIT_MS) return step();
+        gym.blocked[gym.panel.tipo] = nowMs + NO_PANEL_RETRY_MS;
+        gym.panel = null;
+    }
+    // A lista é pedida de novo a cada rodada: o líder pode ter mudado desde a última.
+    if (nowMs >= gym.nextInfoAt) {
+        gym.nextInfoAt = nowMs + INFO_EVERY_MS;
+        gym.askedAt = nowMs;
+        gym.infoFresh = false;
+        gym.panel = null;
+        return step([{ t: 'ginasio.info' }]);
+    }
+    if (!gym.infoFresh || nowMs - gym.askedAt > REPLY_WAIT_MS * 5) return step();
+    if (gym.panel?.cooldownMs > 0) {
+        gym.blocked[gym.panel.tipo] = nowMs + gym.panel.cooldownMs;
+        gym.panel = null;
+    }
+    const pick = pickGymToChallenge(gym.info, state.pokemons, gym.blocked, nowMs);
+    if (!pick) {
+        gym.panel = null;
+        return step();
+    }
+    if (gym.panel?.tipo !== pick.tipo) {
+        gym.panel = { tipo: pick.tipo, at: nowMs };
+        return step([{ t: 'ginasio.painel', tipo: pick.tipo }]);
+    }
+    gym.panel = null;
+    gym.infoFresh = false;
+    gym.blocked[pick.tipo] = nowMs + DAY_MS;
+    gym.sent = { tipo: pick.tipo, at: nowMs };
+    gym.nextInfoAt = nowMs + NEXT_GYM_MS;
+    return step([{ t: 'ginasio.desafiar', tipo: pick.tipo }], {
+        kind: 'info',
+        text: `Ginásio automático: desafiando ${pick.tipo} (poder ${Math.round(pick.poder)} contra ${Math.round(pick.lider)} do líder).`,
+    });
+}
