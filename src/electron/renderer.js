@@ -264,8 +264,9 @@ async function recoverCrashedGame(acc, wv) {
     }
     gameCrashes.delete(acc);
     const startHeadless = !accountConnectionAction(snapshots[acc]) && snapshots[acc]?.status !== 'paused';
-    const res = await closeEmbeddedForAccount(acc, { startHeadless }).catch(() => null);
+    const res = await closeEmbeddedForAccount(acc, { startHeadless, crashed: true }).catch(() => null);
     renderTopTabsAndSlots();
+    if (res?.ok && !startHeadless) return; // a conta parou: quem avisa é o Hub, no PC e no celular
     showToast({
         kind: 'warn', event: 'accWarn', account: acc, title: `Conta ${acc}`,
         text: res?.ok ? 'O jogo caiu 3 vezes em 10 minutos e passou para o Modo Eco.' : 'O jogo caiu 3 vezes em 10 minutos. Abra o jogo de novo.',
@@ -600,12 +601,12 @@ async function openEmbeddedForAccount(acc) {
     await pollSnapshots();
 }
 
-async function closeEmbeddedForAccount(acc, { startHeadless = false } = {}) {
+async function closeEmbeddedForAccount(acc, { startHeadless = false, crashed = false } = {}) {
     webviewEpoch.set(acc, (webviewEpoch.get(acc) || 0) + 1);
     const wv = webviews.get(acc);
     const prev = snapshots;
     const scope = snapshotScope();
-    const res = await window.pokeHub.detachWebview(acc, { startHeadless }, { ...scope, have: snapshotsHave(prev) });
+    const res = await window.pokeHub.detachWebview(acc, { startHeadless, ...(crashed && { crashed }) }, { ...scope, have: snapshotsHave(prev) });
     if (!res?.ok) return res;
     if (startHeadless && res.headlessStarted === false) {
         showToast({ kind: 'error', title: `Conta ${acc}`, text: 'Não foi possível iniciar o farm. Reconecte a conta e tente de novo.', account: acc });

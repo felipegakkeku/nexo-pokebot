@@ -17,6 +17,14 @@ const IDLE_TEXT = {
     noKills: 'Na hunt, mas sem abates',
 };
 
+const AUTO_PAUSE_HOLD_MS = 15_000;
+const AUTO_PAUSE_TEXT = {
+    'other-place': 'O jogo foi aberto em outro lugar. Clique em Retomar farm para continuar.',
+    'game-closed': 'A janela do jogo foi fechada. Clique em Retomar farm para continuar.',
+    'link-failed': 'O bot não conseguiu se ligar à janela do jogo. Clique em Retomar farm para continuar.',
+    'game-crashed': 'O jogo caiu 3 vezes em 10 minutos. Abra o jogo de novo.',
+};
+
 export function normalizeFarmAlerts(value = {}) {
     value ??= {};
     const limit = (key, fallback, min, max) => {
@@ -71,6 +79,22 @@ function trackIdle(idle, snap, pref, now) {
     if (idle.fired || idle.ms < pref.idleMinutes * 60_000) return null;
     idle.fired = true;
     return { title: 'Farm parado', text: `${text} · sem abates há ${pref.idleMinutes} min`, section: 'overview' };
+}
+
+/**
+ * Conta que parou sem a pessoa pedir: um aviso por parada. A espera curta deixa passar quem
+ * já está clicando em Iniciar. Pausa pedida pela pessoa chega sem motivo e nunca avisa.
+ */
+export function createAutoPauseWatch({ holdMs = AUTO_PAUSE_HOLD_MS } = {}) {
+    const warned = new Map(); // conta -> instante da parada já avisada
+    return (account, snap, now = Date.now()) => {
+        const text = AUTO_PAUSE_TEXT[snap?.autoPause?.reason];
+        if (snap?.status !== 'paused' || !text) return null;
+        const { at } = snap.autoPause;
+        if (now - at < holdMs || warned.get(account) === at) return null;
+        warned.set(account, at);
+        return { title: 'A conta parou sozinha', text, section: 'connections' };
+    };
 }
 
 export function createFarmAlertMonitor() {

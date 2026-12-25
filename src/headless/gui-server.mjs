@@ -3326,6 +3326,12 @@ export function createHeadlessController(options = {}) {
     };
     let session = null;
     let status = 'disconnected';
+    let autoPause = null;
+    // Com motivo, foi o app que parou (o Hub avisa). Sem motivo, foi a pessoa.
+    const setPaused = (reason = '') => {
+        status = 'paused';
+        autoPause = reason ? { reason, at: nowFn() } : null;
+    };
     let connectionMode = 'headless';
     let lastError = null;
     let economyActive = false;
@@ -8083,7 +8089,7 @@ export function createHeadlessController(options = {}) {
                 } else if (clean === 'pokeidle' && result?.token && result?.nick) {
                     adoptGameSession(result);
                     if (result.keepBrowserOpen || activeExistingProfile) {
-                        status = 'paused';
+                        setPaused();
                         pushLog('ok', `Sessão de ${result.nick} salva. Feche a aba do jogo e clique em Iniciar para farmar.`);
                     } else {
                         pushLog('ok', `PokeIdle conectado como ${result.nick}! Iniciando farm...`);
@@ -8249,7 +8255,7 @@ export function createHeadlessController(options = {}) {
                         pushLog('warn', `Sessao assumida no navegador (4001). Standby de ${standbySec}s${consecutive4001 > 1 ? ` (${consecutive4001}ª vez seguida, espera maior para não derrubar sua sessão)` : ''}...`);
                         scheduleReconnect(standbySec * 1000, 'Sessão aberta no navegador');
                     } else {
-                        status = 'paused';
+                        setPaused('other-place');
                         pushLog('warn', 'Sessão assumida no navegador (4001). Farm pausado.');
                     }
                     return;
@@ -8305,7 +8311,7 @@ export function createHeadlessController(options = {}) {
             try { loadSession(false); } catch { /* openConnection abaixo registra o motivo */ }
         }
         if (!runtimeStore.get(session?.nick).pausedByUser) return openConnection();
-        status = 'paused';
+        setPaused();
         pushLog('info', 'A conta segue pausada: você pausou antes de fechar o app. Clique em Iniciar para voltar ao farm.');
         liveBridge.setPaused(false);
         if (config.liveEnabled) {
@@ -8325,7 +8331,7 @@ export function createHeadlessController(options = {}) {
         closeBridgeQuietly();
         closeSocketQuietly(1000, 'paused by user');
         connectionMode = 'headless';
-        status = 'paused';
+        setPaused();
         pushLog('info', byUser
             ? 'Farm pausado pelo usuário (conta livre no navegador; Auto-Lives segue ativo).'
             : 'Farm pausado (conta livre no navegador; Auto-Lives segue ativo).');
@@ -8383,7 +8389,7 @@ export function createHeadlessController(options = {}) {
                 auction.interrupt('o jogo foi fechado');
                 closeBridgeQuietly();
                 if (status === 'bridge' || status === 'connecting') {
-                    status = 'paused';
+                    setPaused('game-closed');
                     pushLog('info', 'Janela do jogo fechada. Clique em Iniciar para farmar no Modo Eco.');
                 }
             },
@@ -8410,7 +8416,7 @@ export function createHeadlessController(options = {}) {
             })
             .catch((err) => {
                 if (disposed || ctrl.signal.aborted || connectionMode !== 'browser-bridge') return;
-                status = 'paused';
+                setPaused('link-failed');
                 lastError = err?.message || 'Falha ao acoplar no navegador';
                 pushLog('warn', `Não foi possível ligar o bot à janela do jogo (${lastError}). Farm pausado.`);
             });
@@ -10955,6 +10961,7 @@ export function createHeadlessController(options = {}) {
             version: APP_VERSION,
             auction: auction.snapshot(),
             status,
+            autoPause: status === 'paused' ? autoPause : null,
             lastGameDataAt: lastMsgAt || null,
             farmAlertData,
             farmIdle,
@@ -11179,13 +11186,14 @@ export function createHeadlessController(options = {}) {
                     // protege ipcOn contra frame malformado
                 }
             },
-            onDetach: () => {
+            // Aqui quem fecha é o Hub, a pedido da pessoa; só a queda repetida do jogo conta como parada sozinha.
+            onDetach: ({ crashed = false } = {}) => {
                 if (disposed || activeBridge !== bridge) return;
                 auction.interrupt('o jogo foi fechado');
                 closeBridgeQuietly();
                 connectionMode = 'headless';
                 if (status === 'bridge' || status === 'connecting') {
-                    status = 'paused';
+                    setPaused(crashed ? 'game-crashed' : '');
                     pushLog('info', 'Navegador embutido desconectado.');
                 }
             },

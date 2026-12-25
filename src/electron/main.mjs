@@ -13,7 +13,7 @@ import { readJsonRecovering, writeFileAtomic } from '../headless/atomic-write.mj
 import { execFile, spawn as spawnChild } from 'node:child_process';
 import { createDetachedSoundPlayer, detachedSoundVolume } from './detached-sound.mjs';
 const warnStateRecovered = (file) => console.warn(`[estado] ${file} estava ilegível; restaurado da última cópia boa (.bak).`);
-import { createFarmAlertMonitor } from '../modules/farm-alerts.mjs';
+import { createAutoPauseWatch, createFarmAlertMonitor } from '../modules/farm-alerts.mjs';
 import { createMobileSyncServer, exportSyncBundle, importSyncBundle } from '../headless/mobile-sync.mjs';
 import { createAccountDownWatch, createCapacityWatch, createRemotePushNotifier, createRemotePushTopic, shouldPushToPhone } from '../headless/mobile-push.mjs';
 import { controlTopicFor, createRemoteKey } from '../headless/remote-beacon.mjs';
@@ -2955,6 +2955,7 @@ function pushToPhone(event, acc, title, body, section = '') {
 // Queda de conta só para o celular: no PC a tela e a bandeja já mostram.
 const watchAccountDown = createAccountDownWatch();
 const watchCapacity = createCapacityWatch();
+const watchAutoPause = createAutoPauseWatch();
 function pushAccountDown(acc, nick, snap, nowMs) {
     const change = watchAccountDown(acc, snap, nowMs);
     if (!change) return;
@@ -3002,6 +3003,8 @@ function alertTick() {
             // A queda chega ao celular por pushAccountDown, que espera e não repete quando a conexão oscila
             fireAlert('accWarn', acc, `Conta ${acc} · ${nick}`, body, { farmAlert: { section }, phone: title !== 'Falha de conexão' });
         }
+        const stopped = watchAutoPause(acc, snap, nowMs);
+        if (stopped) fireAlert('accWarn', acc, `Conta ${acc} · ${nick}`, `${stopped.title} · ${stopped.text}`, { farmAlert: { section: stopped.section } });
         pushAccountDown(acc, nick, snap, nowMs);
         const missed = Array.isArray(snap.missedShinies) ? snap.missedShinies : [];
         const own = Array.isArray(snap.ownShinies) ? snap.ownShinies : [];
@@ -3788,7 +3791,7 @@ function registerIpcHandlers() {
         return { ok: true, bridgeId, seedSession };
     });
 
-    ipcHandle('hub:webview-detach', (_ev, { account, startHeadless = false, snapshotScope } = {}) => {
+    ipcHandle('hub:webview-detach', (_ev, { account, startHeadless = false, crashed = false, snapshotScope } = {}) => {
         const acc = Number(account);
         const entry = servers.get(acc);
         if (!entry) return { ok: false };
@@ -3799,7 +3802,7 @@ function registerIpcHandlers() {
             const { onDetach } = entry.attached;
             entry.attached = null;
             clearPendingHuntQueries(acc);
-            onDetach();
+            onDetach({ crashed: crashed === true });
         }
         const headlessStarted = startHeadless ? entry.instance.controller.start() !== false : false;
         invalidateAccountSnapCache(acc);
