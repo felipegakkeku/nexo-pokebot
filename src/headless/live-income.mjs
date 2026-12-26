@@ -19,6 +19,10 @@ const SETTLE_MS = 15_000;
 const CREDIT_LAG_MS = 8 * 60_000;
 /** Aviso de caixinha clicada fora do ciclo: vale para o ganho recem-lido ou para o proximo. */
 const CHEST_NOTE_MS = 10 * 60_000;
+/** Bonus da Twitch por assistir a varias transmissoes seguidas: vem de uma vez e nao e ritmo de assistir. */
+const TWITCH_STREAKS = [450, 400, 350, 300];
+/** O maximo que assistir renderia entre duas leituras, com folga: 20 pontos a cada 5 min, mais dois creditos. */
+const watchCeiling = (ms) => 40 + Math.ceil(Math.max(0, ms) / 300_000) * 20;
 /** Antes disso a media por hora ainda balanca demais para mostrar. */
 export const MIN_RATE_MS = 3_600_000;
 
@@ -126,6 +130,9 @@ export function createLiveIncome({ filePath = null, now = Date.now } = {}) {
             gain -= fromChest;
         }
         c.pendingChest = 0;
+        const streak = platform === 'twitch' && gain > watchCeiling(askedAt - previousReadAt) ? TWITCH_STREAKS.find((v) => v <= gain) || 0 : 0;
+        row.other += streak;
+        gain -= streak;
         if (gain > 0) {
             // So conta como assistir quando o intervalo inteiro entre as duas leituras foi assistido: ponto que
             // entrou com o canal fechado aparece na primeira leitura depois de reabrir e nao e do Nexo.

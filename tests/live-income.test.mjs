@@ -89,6 +89,21 @@ test('ponto que entrou com a live fechada não vira assistir quando ela reabre',
     }
 });
 
+test('bônus de sequência da Twitch não conta como ritmo de assistir', () => {
+    const { income, watch } = setup();
+    for (const p of ['twitch', 'kick']) { income.watching(p, 'a'); income.balance(p, 'a', 1000); }
+    watch(5);
+    income.balance('twitch', 'a', 1460);
+    watch(5, ['a'], 'kick');
+    income.balance('kick', 'a', 1460);
+    const s = income.summary();
+    assert.deepEqual([s.twitch.watch, s.kick.watch], [10, 460]);
+    // Leitura rara com ganho grande, mas possível só assistindo: continua sendo assistir
+    watch(120);
+    income.balance('twitch', 'a', 1460 + 330);
+    assert.equal(income.summary().twitch.watch, 340);
+});
+
 test('caixinha clicada no chat é descontada da leitura anterior ou da seguinte', () => {
     const { income, watch } = setup();
     income.watching('twitch', 'a');
