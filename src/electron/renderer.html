@@ -11,6 +11,7 @@
   <script src="i18n.js"></script>
   <script src="metrics-format.js"></script>
   <script src="support-notice.js"></script>
+  <script src="chat-hello.js"></script>
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="pixel-backdrops.css" />
   <link rel="stylesheet" href="account-panels.css" />
@@ -2379,6 +2380,18 @@
                 <button type="button" class="btn sm" id="btnOpenLives">Abrir lives oficiais</button>
                 <span class="hint-text">Escolha abaixo o buff de cada live. A escolha é salva na hora.</span>
               </div>
+              <section class="chat-hello" aria-labelledby="helloTitle">
+                <div class="cfg-group-title" id="helloTitle">Salve nas lives</div>
+                <textarea id="helloText" rows="2" maxlength="500" aria-labelledby="helloTitle" aria-describedby="helloNote" placeholder="Escreva uma vez, para Twitch e Kick"></textarea>
+                <div class="u-row u-wrap u-gap-xs">
+                  <button type="button" class="btn sm" id="btnHelloGo" title="Copia o texto e abre o chat oficial da live no navegador. Quem cola e envia é você." disabled>Copiar e abrir o primeiro chat</button>
+                  <button type="button" class="btn sm" id="btnHelloSkip" hidden>Pular</button>
+                  <button type="button" class="btn sm" id="btnHelloStop" hidden>Parar</button>
+                </div>
+                <div id="helloNote" role="status" class="hint-text"></div>
+                <label class="toggle-item"><input type="checkbox" id="cHelloRemind" disabled> Lembrar do salve a cada 4 horas</label>
+                <div id="helloNext" class="hint-text" data-resumo="hide"></div>
+              </section>
               <div class="live-chan-list" id="liveChannelList"></div>
               <label class="toggle-item"><input type="checkbox" id="chatReminder"> Lembrar de visitar o chat a cada 20 min</label>
               <div id="chatReminderNote" role="status" class="hint-text" data-resumo="hide"></div>

@@ -1019,6 +1019,9 @@ select:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
 .live-income span, .live-income small { color: var(--muted); }
 .live-income strong { font-variant-numeric: tabular-nums; }
 .live-income small { font-size: var(--fs-sm); }
+.chat-hello { display: grid; gap: 6px; margin: 10px 0 12px; }
+.chat-hello textarea { width: 100%; resize: vertical; min-height: 44px; }
+.chat-hello .hint-text:empty { display: none; }
 .live-chan-rate { font-size: var(--fs-xs); color: var(--ok-text); white-space: nowrap; flex-shrink: 0; }
 .live-metrics > div { display: grid; gap: 4px; padding: 12px; border-radius: var(--r-md); background: var(--tile); border: 1px solid var(--border); }
 .live-metrics strong { font-size: var(--fs-2xl); font-variant-numeric: tabular-nums; }

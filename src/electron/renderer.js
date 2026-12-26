@@ -5061,6 +5061,7 @@ function renderLives(lv) {
         : 'Coleta desativada';
     renderLiveIncome(lv);
     renderBuffManager(lv);
+    window.nexoHello?.render();
 
     // Lista de lives com seletor individual de buff por canal
     const chanListEl = $('liveChannelList');
@@ -9188,6 +9189,19 @@ function wireEvents() {
     $('btnPreyNow').addEventListener('click', () => void runGameAction('roll-prey'));
     $('btnLivesNow').addEventListener('click', () => void runGameAction('run-lives'));
     $('btnOpenLives').addEventListener('click', () => void runGameAction('open-lives'));
+    window.nexoHello?.start({
+        account: () => activeAccount,
+        lives: (acc) => snapshots[acc]?.lives || {},
+        openChat: async (url, acc) => Boolean((await runGameAction('open-live-chat', { url }, '', acc))?.ok),
+        remind: hubHook('isPopout') ? null : (accounts) => {
+            const t = (s) => window.nexoI18n?.t(s) || s;
+            const body = `${t('Hora do salve. O texto já está pronto na caixa.')} ${accounts.map((acc) => `#${acc} ${accountNick(acc)}`).join(', ')}`;
+            const goTo = () => { window.focus(); selectAccount(accounts[0]); setSubtab('lives'); };
+            if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                new Notification(t('Salve nas lives'), { body }).onclick = goTo;
+            } else showToast({ kind: 'info', title: 'Salve nas lives', text: body, account: accounts[0] });
+        },
+    });
     $('chatReminder')?.addEventListener('change', event => {
         clearInterval(chatReminderTimer);
         chatReminderTimer = null;
