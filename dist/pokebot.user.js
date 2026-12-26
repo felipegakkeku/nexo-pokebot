@@ -2736,6 +2736,8 @@
   var KICK_FOLLOW_FALSE_TTL_MS = 10 * 60 * 1e3;
   var TWITCH_PROBE_CACHE_MS = 90 * 1e3;
   var TWITCH_HLS_PLAYLIST_TTL_MS = 5 * 60 * 1e3;
+  var TWITCH_PING_MIN_MS = 48e3;
+  var TWITCH_WATCH_INFO_MS = 10 * 60 * 1e3;
   var RATE_LIMIT_BASE_MS = 60 * 1e3;
   var RATE_LIMIT_MAX_MS = 10 * 60 * 1e3;
   var MAX_GUARD_PROBES_TWITCH = 3;
@@ -3183,6 +3185,10 @@
   };
   var createRuntimeState = () => ({
     twitchLastPingAt: /* @__PURE__ */ new Map(),
+    twitchWatch: /* @__PURE__ */ new Map(),
+    // login -> dados do sinal de assistindo, da última visita ao canal
+    twitchPinging: /* @__PURE__ */ new Set(),
+    twitchKeepInFlight: false,
     twitchSeenSegments: /* @__PURE__ */ new Map(),
     twitchHlsPlaylistCache: /* @__PURE__ */ new Map(),
     // login -> { at, uri }
@@ -3229,6 +3235,7 @@
     }
     rt.kickSockets.clear();
     rt.twitchLastPingAt.clear();
+    rt.twitchWatch.clear();
     rt.twitchSeenSegments.clear();
     rt.twitchHlsPlaylistCache?.clear();
     rt.kickPointsCheckAt.clear();
@@ -3655,6 +3662,34 @@
       return false;
     }
   };
+  var pingTwitchWatching = async (ctx, login, { force = false } = {}) => {
+    const { state } = ctx;
+    const rt = getRuntimeState(ctx);
+    const info = rt.twitchWatch.get(login);
+    if (!info || rt.twitchPinging.has(login)) return false;
+    if (!force && Date.now() - (rt.twitchLastPingAt.get(login) || 0) < TWITCH_PING_MIN_MS) return false;
+    rt.twitchPinging.add(login);
+    try {
+      const spadeUrl = await discoverSpadeUrl(ctx, login);
+      const { channelId, broadcastId, userId, game, gameId } = info;
+      const encoded = encodeSpadePayload({ channelId, broadcastId, userId, login, game, gameId });
+      const pingRes = await netFetch(ctx, spadeUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: `data=${encodeURIComponent(encoded)}`
+      });
+      if (!pingRes.ok) return false;
+      const at = Date.now();
+      rt.twitchLastPingAt.set(login, at);
+      const status = state.liveStatus?.twitch?.[login];
+      if (status) status.lastPingAt = at;
+      state.stats.liveMinutesWatched = (state.stats.liveMinutesWatched || 0) + 1;
+      state.liveIncome?.watching("twitch", login);
+      return true;
+    } finally {
+      rt.twitchPinging.delete(login);
+    }
+  };
   var stepTwitchChannel = async (ctx, login, { token = "", deviceId = "", force = false, guardOnly = false, onlyKind = null, probeOnly = false } = {}) => {
     var _a;
     const { CONFIG, state } = ctx;
@@ -3765,22 +3800,14 @@
         }
       }
     }
-    const lastPing = rt.twitchLastPingAt.get(login) || 0;
-    if (!guardOnly && CONFIG.live?.watchTwitch && broadcastId && userId && (force || now - lastPing >= 48e3)) {
-      const spadeUrl = await discoverSpadeUrl(ctx, login);
-      const encoded = encodeSpadePayload({ channelId, broadcastId, userId, login, game, gameId });
-      const pingRes = await netFetch(ctx, spadeUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: `data=${encodeURIComponent(encoded)}`
-      });
-      if (pingRes.ok) {
-        rt.twitchLastPingAt.set(login, now);
-        status.lastPingAt = now;
-        state.stats.liveMinutesWatched = (state.stats.liveMinutesWatched || 0) + 1;
-        state.liveIncome?.watching("twitch", login);
+    if (!guardOnly) {
+      if (CONFIG.live?.watchTwitch && broadcastId && userId) {
+        rt.twitchWatch.set(login, { channelId, broadcastId, userId, game, gameId, token, at: now });
+        await pingTwitchWatching(ctx, login, { force });
+        await touchTwitchHlsSegment(ctx, { token, deviceId }, login);
+      } else {
+        rt.twitchWatch.delete(login);
       }
-      await touchTwitchHlsSegment(ctx, { token, deviceId }, login);
     }
     const canRetryRedeem = force || now >= (rt.redeemRetryAt.twitch.get(channelKey) || 0);
     const hasTwitchGameData = state.liveGameData?.twitch != null || Object.keys(rt.optimisticBonusUntil?.twitch || {}).length > 0;

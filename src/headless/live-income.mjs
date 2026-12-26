@@ -11,12 +11,12 @@ export const LIVE_INCOME_FILE = '.pokebot-live-income.json';
 const VERSION = 1;
 const KEEP_DAYS = 14;
 const SAVE_EVERY_MS = 5 * 60_000;
-/** Sinais de "assistindo" chegam a cada ~55 s; um buraco maior que isto nao conta como tempo assistido. */
-const WATCH_GAP_MS = 4 * 60_000;
+/** Com muitas lives a volta da Kick da um sinal a cada ~4 min; um buraco maior que isto nao conta como assistido. */
+const WATCH_GAP_MS = 8 * 60_000;
 /** Logo depois de caixinha ou compra o servidor ainda pode responder o saldo antigo: essa leitura nao vale. */
 const SETTLE_MS = 15_000;
 /** A Twitch credita com atraso: ganho visto ate este tempo depois do ultimo sinal ainda e de assistir. */
-const CREDIT_LAG_MS = 6 * 60_000;
+const CREDIT_LAG_MS = 8 * 60_000;
 /** Aviso de caixinha clicada fora do ciclo: vale para o ganho recem-lido ou para o proximo. */
 const CHEST_NOTE_MS = 10 * 60_000;
 /** Antes disso a media por hora ainda balanca demais para mostrar. */

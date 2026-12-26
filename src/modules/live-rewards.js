@@ -34,6 +34,9 @@ const KICK_FOLLOW_TRUE_TTL_MS = 6 * 60 * 60 * 1000;
 const KICK_FOLLOW_FALSE_TTL_MS = 10 * 60 * 1000;
 const TWITCH_PROBE_CACHE_MS = 90 * 1000;
 const TWITCH_HLS_PLAYLIST_TTL_MS = 5 * 60 * 1000;
+const TWITCH_PING_MIN_MS = 48_000;
+/** Sem visita completa ao canal por este tempo, o sinal para: a live pode ter acabado. */
+const TWITCH_WATCH_INFO_MS = 10 * 60 * 1000;
 const RATE_LIMIT_BASE_MS = 60 * 1000;
 const RATE_LIMIT_MAX_MS = 10 * 60 * 1000;
 const MAX_GUARD_PROBES_TWITCH = 3;
@@ -626,6 +629,9 @@ const enqueuePlatformRequest = (ctx, platform, fn, { affectRateLimit = true } = 
 
 const createRuntimeState = () => ({
     twitchLastPingAt: new Map(),
+    twitchWatch: new Map(), // login -> dados do sinal de assistindo, da última visita ao canal
+    twitchPinging: new Set(),
+    twitchKeepInFlight: false,
     twitchSeenSegments: new Map(),
     twitchHlsPlaylistCache: new Map(), // login -> { at, uri }
     kickSockets: new Map(),
@@ -675,6 +681,7 @@ const clearRuntimeState = (rt) => {
     }
     rt.kickSockets.clear();
     rt.twitchLastPingAt.clear();
+    rt.twitchWatch.clear();
     rt.twitchSeenSegments.clear();
     rt.twitchHlsPlaylistCache?.clear();
     rt.kickPointsCheckAt.clear();
@@ -1222,6 +1229,61 @@ const touchTwitchHlsSegment = async (ctx, { token, deviceId }, login) => {
     }
 };
 
+/** Manda o sinal de "assistindo" de uma live da Twitch, no máximo um a cada 48 s por canal. */
+const pingTwitchWatching = async (ctx, login, { force = false } = {}) => {
+    const { state } = ctx;
+    const rt = getRuntimeState(ctx);
+    const info = rt.twitchWatch.get(login);
+    if (!info || rt.twitchPinging.has(login)) return false;
+    if (!force && Date.now() - (rt.twitchLastPingAt.get(login) || 0) < TWITCH_PING_MIN_MS) return false;
+    rt.twitchPinging.add(login);
+    try {
+        const spadeUrl = await discoverSpadeUrl(ctx, login);
+        const { channelId, broadcastId, userId, game, gameId } = info;
+        const encoded = encodeSpadePayload({ channelId, broadcastId, userId, login, game, gameId });
+        const pingRes = await netFetch(ctx, spadeUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: `data=${encodeURIComponent(encoded)}`,
+        });
+        if (!pingRes.ok) return false;
+        const at = Date.now();
+        rt.twitchLastPingAt.set(login, at);
+        const status = state.liveStatus?.twitch?.[login];
+        if (status) status.lastPingAt = at;
+        state.stats.liveMinutesWatched = (state.stats.liveMinutesWatched || 0) + 1;
+        state.liveIncome?.watching('twitch', login);
+        return true;
+    } finally {
+        rt.twitchPinging.delete(login);
+    }
+};
+
+/**
+ * Mantém o sinal de assistindo das lives da Twitch em dia enquanto a volta completa (saldo, caixinha e
+ * compras, com pausa entre os pedidos) ainda está andando. Com muitas lives a volta leva minutos.
+ */
+export const keepTwitchWatching = async (ctx) => {
+    const { CONFIG, state } = ctx;
+    const rt = getRuntimeState(ctx);
+    if (!state.running || !CONFIG.live?.enabled || !CONFIG.live?.watchTwitch || rt.twitchKeepInFlight) return;
+    rt.twitchKeepInFlight = true;
+    try {
+        for (const [login, info] of [...rt.twitchWatch]) {
+            if (!state.running || !CONFIG.live?.watchTwitch || getPlatformRateLimit('twitch').blocked) break;
+            // Canal que saiu da lista, conta trocada ou visita velha demais: espera a próxima visita
+            if (!state.liveStatus?.twitch?.[login] || info.token !== (CONFIG.live?.twitchToken || info.token)
+                || Date.now() - info.at > TWITCH_WATCH_INFO_MS) {
+                rt.twitchWatch.delete(login);
+                continue;
+            }
+            await pingTwitchWatching(ctx, login).catch(() => false);
+        }
+    } finally {
+        rt.twitchKeepInFlight = false;
+    }
+};
+
 export const stepTwitchChannel = async (ctx, login, { token = '', deviceId = '', force = false, guardOnly = false, onlyKind = null, probeOnly = false } = {}) => {
     const { CONFIG, state } = ctx;
     const rt = getRuntimeState(ctx);
@@ -1349,22 +1411,14 @@ export const stepTwitchChannel = async (ctx, login, { token = '', deviceId = '',
         }
     }
 
-    const lastPing = rt.twitchLastPingAt.get(login) || 0;
-    if (!guardOnly && CONFIG.live?.watchTwitch && broadcastId && userId && (force || now - lastPing >= 48_000)) {
-        const spadeUrl = await discoverSpadeUrl(ctx, login);
-        const encoded = encodeSpadePayload({ channelId, broadcastId, userId, login, game, gameId });
-        const pingRes = await netFetch(ctx, spadeUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: `data=${encodeURIComponent(encoded)}`,
-        });
-        if (pingRes.ok) {
-            rt.twitchLastPingAt.set(login, now);
-            status.lastPingAt = now;
-            state.stats.liveMinutesWatched = (state.stats.liveMinutesWatched || 0) + 1;
-            state.liveIncome?.watching('twitch', login);
+    if (!guardOnly) {
+        if (CONFIG.live?.watchTwitch && broadcastId && userId) {
+            rt.twitchWatch.set(login, { channelId, broadcastId, userId, game, gameId, token, at: now });
+            await pingTwitchWatching(ctx, login, { force });
+            await touchTwitchHlsSegment(ctx, { token, deviceId }, login);
+        } else {
+            rt.twitchWatch.delete(login);
         }
-        await touchTwitchHlsSegment(ctx, { token, deviceId }, login);
     }
 
     const canRetryRedeem = force || now >= (rt.redeemRetryAt.twitch.get(channelKey) || 0);

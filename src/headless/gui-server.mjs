@@ -173,6 +173,7 @@ import {
     getEffectiveBonusStateForCtx,
     mergeGameWsMessage,
     runLiveCycle,
+    keepTwitchWatching,
     refreshTwitchBalances,
     recheckKickFollow,
     selectChannelsToWatch,
@@ -2838,6 +2839,8 @@ export function createLiveRewardsBridge({
     };
     const tick = () => {
         nextCycleAt = Date.now() + intervalMs;
+        // A volta completa pode levar minutos com muitas lives; o sinal de assistindo não espera por ela
+        if (!liveState.paused) void keepTwitchWatching(liveCtx).catch(() => {});
         void runOnce();
     };
 
