@@ -127,17 +127,12 @@ export const rewardRegexForKind = (kind) => {
     return /\bxp\b/i;
 };
 
-export const pickRewardForChannel = (
-    rewards,
-    kind = 'xp',
-    platform = 'twitch',
-    { tier = 'cheapest', balance = null, deficitMin = null, preferQuickTurnOn = false } = {}
-) => {
-    if (!Array.isArray(rewards) || rewards.length === 0) return null;
+/** Recompensas ligadas do PokeIdle para um buff, da mais barata a mais cara. */
+const matchingRewards = (rewards, kind, platform) => {
+    if (!Array.isArray(rewards)) return [];
     const word = rewardRegexForKind(kind);
-
     const isTwitch = platform === 'twitch';
-    const matching = rewards
+    return rewards
         .filter((r) => {
             if (!r || typeof r !== 'object') return false;
             const enabled = isTwitch ? r.isEnabled !== false : r.is_enabled !== false;
@@ -149,7 +144,26 @@ export const pickRewardForChannel = (
             return typeof r.cost === 'number' && r.cost > 0;
         })
         .sort((a, b) => a.cost - b.cost);
+};
 
+/** Pacotes a venda no canal, por buff. So alimenta a medicao das lives. */
+export const listRewardPackages = (rewards, platform = 'twitch') => {
+    const out = {};
+    for (const kind of LIVE_REWARD_KINDS) {
+        const list = matchingRewards(rewards, kind, platform).map((r) => ({ hours: extractRewardHours(r), cost: r.cost }));
+        if (list.length) out[kind] = list;
+    }
+    return out;
+};
+
+export const pickRewardForChannel = (
+    rewards,
+    kind = 'xp',
+    platform = 'twitch',
+    { tier = 'cheapest', balance = null, deficitMin = null, preferQuickTurnOn = false } = {}
+) => {
+    const isTwitch = platform === 'twitch';
+    const matching = matchingRewards(rewards, kind, platform);
     if (matching.length === 0) return null;
 
     const isUnavailable = (r) =>
@@ -1061,6 +1075,7 @@ export const refreshTwitchBalances = async (ctx, logins = []) => {
         .map((l) => String(l || '').trim().toLowerCase())
         .filter((l) => /^[a-z0-9_]{1,40}$/.test(l)))].slice(0, 30);
     if (!token || list.length === 0) return { ok: false, updated: 0, error: token ? null : 'sem token' };
+    const askedAt = Date.now();
     const res = await twitchGqlCall(ctx, { token, deviceId: String(CONFIG.live?.twitchDeviceId || '') }, {
         query: 'query($l:[String!]){users(logins:$l){login stream{id} channel{self{communityPoints{balance}}}}}',
         variables: { l: list },
@@ -1084,6 +1099,7 @@ export const refreshTwitchBalances = async (ctx, logins = []) => {
         const bal = u?.channel?.self?.communityPoints?.balance;
         if (typeof bal === 'number') {
             recordChannelBalance(state, 'twitch', login, bal);
+            state.liveIncome?.balance('twitch', login, bal, askedAt);
             if (st) {
                 st.balance = bal;
                 st.balanceAt = now;
@@ -1222,6 +1238,7 @@ export const stepTwitchChannel = async (ctx, login, { token = '', deviceId = '',
         'communityPointsSettings{customRewards{id title prompt cost isEnabled isPaused isInStock cooldownExpiresAt}}}}}';
 
     const credentials = { token, deviceId };
+    const askedAt = Date.now();
     let res = await twitchGqlCall(ctx, credentials, { query, variables: { login } });
     if (!res?.data?.user && res?.errors?.length && !guardOnly && CONFIG.live?.autoClaimChest) {
         // A consulta de recompensas personalizadas pode falhar sem invalidar o baú.
@@ -1264,6 +1281,8 @@ export const stepTwitchChannel = async (ctx, login, { token = '', deviceId = '',
 
     if (balance !== null) {
         recordChannelBalance(state, 'twitch', login, balance);
+        state.liveIncome?.balance('twitch', login, balance, askedAt);
+        state.liveIncome?.prices('twitch', login, listRewardPackages(rewards, 'twitch'));
         status.balanceAt = now;
         for (const k of LIVE_REWARD_KINDS) {
             if (!configuredKinds.includes(k)) {
@@ -1311,6 +1330,7 @@ export const stepTwitchChannel = async (ctx, login, { token = '', deviceId = '',
             state.stats.liveChestsClaimed = (state.stats.liveChestsClaimed || 0) + 1;
             balance = typeof claimData.currentPoints === 'number' ? claimData.currentPoints : (balance ?? 0) + 50;
             recordChannelBalance(state, 'twitch', login, balance);
+            state.liveIncome?.chest('twitch', login, 50);
             state.lastActionNote = `Twitch baú +50 (${login})`;
             pushLiveStepEvent(state, `Lives: caixinha +50 resgatada em ${login}.`);
         } else {
@@ -1342,6 +1362,7 @@ export const stepTwitchChannel = async (ctx, login, { token = '', deviceId = '',
             rt.twitchLastPingAt.set(login, now);
             status.lastPingAt = now;
             state.stats.liveMinutesWatched = (state.stats.liveMinutesWatched || 0) + 1;
+            state.liveIncome?.watching('twitch', login);
         }
         await touchTwitchHlsSegment(ctx, { token, deviceId }, login);
     }
@@ -1441,6 +1462,7 @@ export const stepTwitchChannel = async (ctx, login, { token = '', deviceId = '',
                 balance -= reward.cost;
                 criticalPending.delete(kind);
                 recordChannelBalance(state, 'twitch', login, balance);
+                state.liveIncome?.redeem('twitch', login, reward.cost);
                 recordOptimisticRedeem(rt, 'twitch', kind, reward, serverNow, state.liveGameData?.twitch);
                 if (meta) {
                     const updatedBonus = buildEffectiveBonusState(rt, state.liveGameData?.twitch, 'twitch');
@@ -1818,7 +1840,10 @@ export const stepKickChannel = async (ctx, slug, { token = '', force = false, gu
         } else if (CONFIG.live?.watchKick && token && channelId && livestreamId) {
             const ok = await ensureKickViewerSocket(ctx, slug, { token, channelId, livestreamId, vodId, force });
             status.wsOpen = ok;
-            if (ok) status.lastPingAt = Date.now();
+            if (ok) {
+                status.lastPingAt = Date.now();
+                state.liveIncome?.watching('kick', slug);
+            }
             else if (getPlatformRateLimit('kick').blocked) {
                 status.error = formatRateLimitError('kick', getPlatformRateLimit('kick').remainingMs);
                 return status;
@@ -1852,6 +1877,7 @@ export const stepKickChannel = async (ctx, slug, { token = '', force = false, gu
         now - lastCheck >= 60_000
     );
     if (token && (force || guardOnly || kickNeedEarly || now - lastCheck >= 290000)) {
+        const askedAt = Date.now();
         const data = await readKickPointsAndRewards(ctx, slug, headers, { force });
         if (data?.rateLimited && data.points == null) {
             status.error = formatRateLimitError('kick', getPlatformRateLimit('kick').remainingMs);
@@ -1862,6 +1888,8 @@ export const stepKickChannel = async (ctx, slug, { token = '', force = false, gu
             let { points, rewards } = data;
             status.balance = points;
             recordChannelBalance(state, 'kick', slug, points);
+            state.liveIncome?.balance('kick', slug, points, askedAt);
+            state.liveIncome?.prices('kick', slug, listRewardPackages(rewards, 'kick'));
             for (const k of LIVE_REWARD_KINDS) {
                 if (!configuredKinds.includes(k)) {
                     rt.guardReads.kick.delete(guardKey(channelKey, k));
@@ -1970,6 +1998,7 @@ export const stepKickChannel = async (ctx, slug, { token = '', force = false, gu
                         criticalPending.delete(kind);
                         status.balance = points;
                         recordChannelBalance(state, 'kick', slug, points);
+                        state.liveIncome?.redeem('kick', slug, reward.cost);
                         recordOptimisticRedeem(rt, 'kick', kind, reward, serverNow, state.liveGameData?.kick);
                         if (meta) {
                             const updatedBonus = buildEffectiveBonusState(rt, state.liveGameData?.kick, 'kick');
@@ -2072,10 +2101,12 @@ const runBonusGuard = async (ctx, platform, { token, deviceId = '', watched = []
         if (platform === 'twitch') {
             await stepTwitchChannel(ctx, ch, { token, deviceId, force: false, guardOnly: true, probeOnly: true });
         } else {
+            const askedAt = Date.now();
             const data = await readKickPointsAndRewards(ctx, ch, kickHeaders(token), { force: false });
             if (data?.rateLimited && data.points == null) break;
             if (data && typeof data.points === 'number') {
                 recordChannelBalance(state, 'kick', ch, data.points);
+                state.liveIncome?.balance('kick', ch, data.points, askedAt);
                 for (const k of chKinds) {
                     const cheapestRew = pickRewardForChannel(data.rewards, k, 'kick', { tier: 'cheapest', balance: data.points });
                     const rew = pickRewardForChannel(data.rewards, k, 'kick', { tier, balance: data.points });

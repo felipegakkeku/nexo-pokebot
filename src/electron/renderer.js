@@ -4970,6 +4970,55 @@ function renderLiveWatchingSummary() {
     }
 }
 
+const fmtIncomeTime = (min) => (min >= 60 ? `${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}` : `${min} min`);
+const INCOME_KIND_LABELS = [['shiny', 'Shiny'], ['captura', 'Captura'], ['xp', 'XP']];
+
+/** Quanto as lives estão rendendo, medido pelo próprio Nexo: só informa, não muda compra. */
+function renderLiveIncome(lv) {
+    const box = $('liveIncome');
+    if (!box) return;
+    const rows = [];
+    for (const [platform, label] of [['twitch', 'Twitch'], ['kick', 'Kick']]) {
+        const m = lv.income?.[platform];
+        if (!m || (!m.onMin && !m.watch && !m.chest)) continue;
+        rows.push([label, m.perHour === null ? `medindo há ${fmtIncomeTime(m.onMin)}` : `${fmtNum(m.perHour)} pts por hora`,
+            [`Assistir ${fmtNum(m.watch)}`, platform === 'twitch' ? `caixinhas ${fmtNum(m.chest)}` : '', `gasto ${fmtNum(m.spent)}`, `${fmtIncomeTime(m.onMin)} de live`].filter(Boolean).join(' · '),
+            m.activePct ? `Buffs ativos: ${INCOME_KIND_LABELS.map(([k, name]) => `${name} ${m.activePct[k]}%`).join(' · ')}` : '',
+            m.byOpen?.length > 1 ? `Só de assistir: ${m.byOpen.map((o) => `${o.open} abertas ${fmtNum(o.perHour)}/h`).join(' · ')}` : '']);
+    }
+    box.hidden = rows.length === 0;
+    const sig = JSON.stringify(rows);
+    if (box.dataset.sig === sig) return;
+    box.dataset.sig = sig;
+    box.replaceChildren(...rows.map(([label, rate, ...lines]) => {
+        const row = document.createElement('div');
+        const head = document.createElement('div');
+        const name = document.createElement('span');
+        setText(name, label);
+        const value = document.createElement('strong');
+        setText(value, rate);
+        head.append(name, value);
+        row.append(head, ...lines.filter(Boolean).map((text) => {
+            const small = document.createElement('small');
+            setText(small, text);
+            return small;
+        }));
+        return row;
+    }));
+}
+
+/** Rendimento e preços medidos de um canal, para a linha dele na lista. */
+function channelIncomeView(lv, key) {
+    const m = lv.income?.channels?.[key];
+    if (!m || m.perHour === null) return null;
+    const packs = INCOME_KIND_LABELS.filter(([k]) => m.prices?.[k]?.length)
+        .map(([k, name]) => `Pacotes de ${name}: ${m.prices[k].map((p) => `${p.hours}h por ${fmtNum(p.cost)}`).join(', ')}`);
+    return {
+        text: `${fmtNum(m.perHour)}/h`,
+        title: [`Assistir ${fmtNum(m.watch)} · caixinhas ${fmtNum(m.chest)} · ${fmtIncomeTime(m.watchMin)} de live`, ...packs].join('\n'),
+    };
+}
+
 function renderLives(lv) {
     renderLiveWatchingSummary();
     const acc = activeAccount;
@@ -5010,6 +5059,7 @@ function renderLives(lv) {
     $('livesHead').textContent = lv.enabled
         ? `Coleta ativa · Twitch ${twSummary} · Kick ${kkSummary}${fresh}`
         : 'Coleta desativada';
+    renderLiveIncome(lv);
     renderBuffManager(lv);
 
     // Lista de lives com seletor individual de buff por canal
@@ -5034,7 +5084,8 @@ function renderLives(lv) {
         return null;
     });
     const changingReward = liveRewardChanges.has(acc);
-    const chanSig = JSON.stringify([acc, lv.officialUrls, channels, channelNotes, changingReward]);
+    const channelIncome = channels.map((ch) => channelIncomeView(lv, ch.key));
+    const chanSig = JSON.stringify([acc, lv.officialUrls, channels, channelNotes, channelIncome.map((v) => v?.text), changingReward]);
     const focusedChannel = chanListEl.querySelector('select:focus');
     if (chanSig !== lastLiveChanSig && (!focusedChannel || Number(focusedChannel.dataset.account) !== acc || changingReward)) {
         lastLiveChanSig = chanSig;
@@ -5072,6 +5123,13 @@ function renderLives(lv) {
                 setClass(ptsEl, 'live-chan-pts');
                 setText(ptsEl, `${fmtNum(ch.balance)} pts`);
                 info.appendChild(ptsEl);
+            }
+            if (channelIncome[index]) {
+                const rateEl = document.createElement('span');
+                setClass(rateEl, 'live-chan-rate');
+                setText(rateEl, channelIncome[index].text);
+                rateEl.title = channelIncome[index].title;
+                info.appendChild(rateEl);
             }
 
             const sel = document.createElement('select');

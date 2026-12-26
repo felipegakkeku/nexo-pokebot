@@ -1012,6 +1012,14 @@ select:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
 }
 .live-overview { border-top: 2px solid var(--purple-text); }
 .live-metrics { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin: 10px 0; }
+.live-income { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 8px; margin: 0 0 10px; }
+.live-income[hidden] { display: none; }
+.live-income > div { display: grid; align-content: start; gap: 3px; padding: 10px 12px; border-radius: var(--r-md); background: var(--tile); border: 1px solid var(--border); }
+.live-income > div > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; font-size: var(--fs-md); }
+.live-income span, .live-income small { color: var(--muted); }
+.live-income strong { font-variant-numeric: tabular-nums; }
+.live-income small { font-size: var(--fs-sm); }
+.live-chan-rate { font-size: var(--fs-xs); color: var(--ok-text); white-space: nowrap; flex-shrink: 0; }
 .live-metrics > div { display: grid; gap: 4px; padding: 12px; border-radius: var(--r-md); background: var(--tile); border: 1px solid var(--border); }
 .live-metrics strong { font-size: var(--fs-2xl); font-variant-numeric: tabular-nums; }
 .live-metrics span, .shiny-feed { font-size: var(--fs-md); color: var(--muted); }

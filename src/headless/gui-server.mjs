@@ -179,6 +179,7 @@ import {
     getPlatformRateLimit,
 } from '../modules/live-rewards.js';
 import { createHeadlessHuntGuideEvaluator, describeHuntGuide, readHuntGuideInPage, applyOptimizedRanking, enrichRankedWithNative, OPTIMIZED_METRIC } from './hunt-guide.mjs';
+import { createLiveIncome, LIVE_INCOME_FILE } from './live-income.mjs';
 import { createHuntHistoryStore, blendHuntRowWithMeasured } from './hunt-history.mjs';
 import {
     TORRE_TOKEN_ID,
@@ -2686,7 +2687,10 @@ export function createLiveRewardsBridge({
     liveRunner = runLiveCycle,
     liveDisposer = liveRewards.dispose,
     intervalMs = LIVE_CYCLE_INTERVAL_MS,
+    incomeFile = null,
 } = {}) {
+    const income = createLiveIncome({ filePath: incomeFile });
+    const incomeTokens = {};
     let liveTimer = null;
     let liveStartDelayTimer = null;
     let runInFlight = null;
@@ -2706,6 +2710,7 @@ export function createLiveRewardsBridge({
         },
         stepEvents: [],
         lastActionNote: '',
+        liveIncome: income,
     };
 
     const liveCtx = {
@@ -2771,11 +2776,28 @@ export function createLiveRewardsBridge({
                 .map((channel) => base + channel.toLowerCase()));
     };
 
+    /** Minutos restantes de cada buff na plataforma. */
+    const activeBonusMinutes = (platform) => {
+        const serverNow = Date.now() - (liveState.liveGameData?.skew || 0);
+        const b = getEffectiveBonusStateForCtx(liveCtx, platform)?.bonus || {};
+        const out = {};
+        for (const kind of LIVE_REWARD_KINDS) {
+            const until = Number(b[kind]) || 0;
+            out[kind] = until > serverNow ? Math.ceil((until - serverNow) / 60_000) : 0;
+        }
+        return out;
+    };
+
     const runCycle = async (force) => {
         const cfg = getConfig?.() || {};
         if (!liveState.running || (liveState.paused && !force)) return false;
         if (!cfg.liveEnabled && !force) return false;
 
+        for (const [platform, token] of [['twitch', cfg.liveTwitchToken || ''], ['kick', cfg.liveKickToken || '']]) {
+            if (incomeTokens[platform] !== undefined && incomeTokens[platform] !== token) income.forget(platform);
+            incomeTokens[platform] = token;
+            if (liveState.liveGameData?.[platform]) income.buffs(platform, activeBonusMinutes(platform));
+        }
         const prevChests = liveState.stats.liveChestsClaimed;
         const prevRedeems = liveState.stats.liveRewardsRedeemed;
         const prevNote = liveState.lastActionNote;
@@ -2857,6 +2879,7 @@ export function createLiveRewardsBridge({
     const dispose = () => {
         liveState.running = false;
         stopTimer();
+        income.flush();
         try {
             liveDisposer?.(liveCtx);
         } catch {
@@ -2881,16 +2904,6 @@ export function createLiveRewardsBridge({
         const serverNow = Date.now() - (liveState.liveGameData?.skew || 0);
         const effTwBonus = getEffectiveBonusStateForCtx(liveCtx, 'twitch');
         const effKkBonus = getEffectiveBonusStateForCtx(liveCtx, 'kick');
-        const calcBonusMins = (platform) => {
-            const eff = platform === 'twitch' ? effTwBonus : effKkBonus;
-            const b = eff?.bonus || {};
-            const out = {};
-            for (const kind of LIVE_REWARD_KINDS) {
-                const until = Number(b[kind]) || 0;
-                out[kind] = until > serverNow ? Math.ceil((until - serverNow) / 60_000) : 0;
-            }
-            return out;
-        };
 
         const buildPlatformChannels = (platform) => {
             const seen = new Map();
@@ -2997,8 +3010,8 @@ export function createLiveRewardsBridge({
             },
             channelRewards,
             activeBonuses: {
-                twitch: calcBonusMins('twitch'),
-                kick: calcBonusMins('kick'),
+                twitch: activeBonusMinutes('twitch'),
+                kick: activeBonusMinutes('kick'),
             },
             channels,
             maxTwitchSlots: Number(cfg.liveMaxTwitchSlots ?? 4),
@@ -3011,6 +3024,7 @@ export function createLiveRewardsBridge({
                 const limit = getPlatformRateLimit(platform, now);
                 return [platform, limit.blocked ? now + limit.remainingMs : null];
             })),
+            income: income.summary(),
             minutesWatched: Number(liveState.stats.liveMinutesWatched || 0),
             balancesAt: Number(liveState.liveBalancesAt || 0),
             guardThresholdMin: Number(cfg.liveGuardThresholdMin ?? 30),
@@ -3026,6 +3040,7 @@ export function createLiveRewardsBridge({
     const noteChestClaimed = (channel, source = 'hud') => {
         const low = String(channel || '').trim().toLowerCase();
         liveState.stats.liveChestsClaimed = (liveState.stats.liveChestsClaimed || 0) + 1;
+        if (low) income.chestSeen('twitch', low);
         const twMap = liveState.liveStatus?.twitch || {};
         for (const [k, st] of Object.entries(twMap)) {
             if (k.toLowerCase() === low && st) {
@@ -5254,6 +5269,7 @@ export function createHeadlessController(options = {}) {
         liveRunner: options.liveRunner,
         liveDisposer: options.liveDisposer,
         intervalMs: options.liveIntervalMs ?? LIVE_CYCLE_INTERVAL_MS,
+        incomeFile: (options.persistRuntimeState ?? !process.env.NODE_TEST_CONTEXT) ? resolve(cwd, LIVE_INCOME_FILE) : null,
     });
 
     const clearSocketTimers = () => {
