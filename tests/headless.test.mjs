@@ -3044,7 +3044,8 @@ test('updater: semver, selecao de ZIP, checkForUpdate, script seguro e staging d
         writeFileSync(join(pkgSrc, 'package.json'), JSON.stringify({ name: 'nexo-pokebot', version: '1.1.0' }), 'utf8');
         writeFileSync(join(pkgSrc, 'src', 'electron', 'main.mjs'), '// updated main\n', 'utf8');
         const zipFile = join(dir, 'Nexo-PokeBot-v1.1.zip');
-        execFileSync('tar.exe', ['-a', '-c', '-f', zipFile, '-C', join(dir, 'pkg-src'), 'Nexo-PokeBot-v1.1'], { stdio: 'pipe' });
+        // O tar do Windows, pelo caminho: no Git Bash o primeiro do PATH é o GNU tar, que não aceita C:\
+        execFileSync(join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe'), ['-a', '-c', '-f', zipFile, '-C', join(dir, 'pkg-src'), 'Nexo-PokeBot-v1.1'], { stdio: 'pipe' });
         const zipBuf = readFileSync(zipFile);
 
         // O pacote só é instalado se o dono assinou: aqui o "dono" é um par de chaves de teste.

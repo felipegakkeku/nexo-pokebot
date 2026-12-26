@@ -520,7 +520,7 @@ function computeXpAndLootMultipliers(trainer, nowMs) {
         : 1;
     const bonusLootPct = (lootBoostMult - 1) * 100
         + (Number(trainer.guildBonusPct) || 0)
-        + ((Number(trainer.evento?.terminaEm) || 0) > nowMs ? (Number(trainer.evento?.lootPct) || 0) : 0)
+        + ((Number(trainer.evento?.terminaEm) || 0) > nowMs ? (Number(trainer.evento?.farmPct) || 0) : 0)
         + (sacShinyOn ? 10 : 0);
 
     const shinyAte = Number(loja.boosts?.shiny) || 0;

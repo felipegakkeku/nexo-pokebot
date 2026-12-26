@@ -86,7 +86,7 @@ export function createLiveIncome({ filePath = null, now = Date.now } = {}) {
     const track = (platform, channel) => {
         const key = `${platform}:${String(channel || '').trim().toLowerCase()}`;
         if (!live.has(key)) {
-            live.set(key, { platform, points: null, readAt: 0, settledAt: 0, watchedAt: 0, pendingChest: 0, pendingAt: 0, lastGain: null });
+            live.set(key, { platform, points: null, readAt: 0, settledAt: 0, watchedAt: 0, watchStart: 0, pendingChest: 0, pendingAt: 0, lastGain: null });
         }
         return [key, live.get(key)];
     };
@@ -127,7 +127,9 @@ export function createLiveIncome({ filePath = null, now = Date.now } = {}) {
         }
         c.pendingChest = 0;
         if (gain > 0) {
-            const watched = c.watchedAt > 0 && c.watchedAt >= previousReadAt - CREDIT_LAG_MS;
+            // So conta como assistir quando o intervalo inteiro entre as duas leituras foi assistido: ponto que
+            // entrou com o canal fechado aparece na primeira leitura depois de reabrir e nao e do Nexo.
+            const watched = c.watchedAt > 0 && at - c.watchedAt <= CREDIT_LAG_MS && previousReadAt >= c.watchStart - CREDIT_LAG_MS;
             row[watched ? 'watch' : 'other'] += gain;
             c.lastGain = watched ? { amount: gain, at, row } : null;
             const open = openNow(platform, at);
@@ -182,7 +184,8 @@ export function createLiveIncome({ filePath = null, now = Date.now } = {}) {
         const at = now();
         const [key, c] = track(platform, channel);
         const gap = c.watchedAt ? at - c.watchedAt : 0;
-        if (gap > 0 && gap <= WATCH_GAP_MS) channelDay(key, at).watchMs += gap;
+        if (!c.watchedAt || gap > WATCH_GAP_MS) c.watchStart = at;
+        else if (gap > 0) channelDay(key, at).watchMs += gap;
         c.watchedAt = at;
         const since = platformSeen[platform] ? at - platformSeen[platform] : 0;
         if (since > 0 && since <= WATCH_GAP_MS) {

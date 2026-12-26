@@ -71,6 +71,24 @@ test('ponto que entra sem o Nexo assistir fica fora da média', () => {
     assert.deepEqual([income.summary().twitch.watch, income.summary().twitch.other], [0, 300]);
 });
 
+test('ponto que entrou com a live fechada não vira assistir quando ela reabre', () => {
+    for (const platform of ['twitch', 'kick']) {
+        const { income, clock, watch } = setup();
+        income.watching(platform, 'a');
+        income.balance(platform, 'a', 100);
+        watch(5, ['a'], platform);
+        income.balance(platform, 'a', 110);
+        clock.t += 10 * 60 * MIN;
+        // Na Kick o sinal de assistindo chega antes da leitura do saldo; na Twitch, depois.
+        if (platform === 'kick') income.watching(platform, 'a');
+        income.balance(platform, 'a', 900);
+        watch(5, ['a'], platform);
+        income.balance(platform, 'a', 920);
+        const s = income.summary()[platform];
+        assert.deepEqual([platform, s.watch, s.other], [platform, 30, 790]);
+    }
+});
+
 test('caixinha clicada no chat é descontada da leitura anterior ou da seguinte', () => {
     const { income, watch } = setup();
     income.watching('twitch', 'a');

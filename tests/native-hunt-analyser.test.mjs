@@ -304,3 +304,23 @@ test('Hoenn ID fallback, Ao2 do inicial (150k) fora da Outland e Boost dos Atras
         > noMultMid.ranked.find((h) => h.slug === 'lucario-old').xpTreinadorH * 40,
     );
 });
+
+test('bônus de farm do evento entra no ouro da hunt só enquanto o evento dura', () => {
+    const nowMs = 1_800_000_000_000;
+    const species = { pokeId: 1, name: 'Bulbasaur', type1: 'GRASS', evolvesToId: null, baseHp: 45, baseAtk: 49, baseDef: 49, baseSpAtk: 65, baseSpDef: 65, baseSpeed: 45, catchRate: 45 };
+    const gold = (evento) => {
+        const res = analyzeNativeHunts({
+            hunts: [{ slug: 'h', nome: 'Hunt', nivel: 100, area: 'kanto', especies: [{ pokeId: 1, pontos: 10 }] }],
+            activePokemon: { id: 9, speciesId: 1, level: 5000, stats: { hp: 300, atk: 2_500_000, def: 200, spAtk: 2_500_000, spDef: 200, speed: 250 } },
+            trainer: { level: 5000, loja: { boosts: {} }, evento },
+            speciesById: new Map([[1, species]]),
+            nowMs,
+        });
+        const [row] = Object.values(res).flatMap((v) => (Array.isArray(v) ? v : Object.values(v ?? {}).flat())).filter((r) => r?.ouroH);
+        return row?.ouroH;
+    };
+    const base = gold(null);
+    assert.ok(base > 0, `sem ouro na hunt de teste: ${base}`);
+    assert.ok(gold({ terminaEm: nowMs + 60_000, farmPct: 50 }) > base);
+    assert.equal(gold({ terminaEm: nowMs - 1, farmPct: 50 }), base);
+});
