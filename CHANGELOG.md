@@ -4,6 +4,8 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.62
+
 - Novo: caixa de salve, em Lives, no cartão "Canais e chat". Escreva uma vez e o Nexo abre o chat de cada live ao vivo, da Twitch e da Kick, com o texto já copiado: você cola e envia. Depois do primeiro envio dá para ligar um lembrete a cada 4 horas. Nada é enviado sozinho.
 - Novo: rendimento das lives. Mostra quantos pontos por hora cada canal rende, separando assistir de caixinha, e por quanto tempo cada buff ficou ativo. Aparece depois de 1 hora medida.
 - Lives da Twitch: cada canal volta a receber o sinal de "assistindo" a cada minuto. Com muitas lives abertas ele saía só a cada 3 ou 4 minutos.
