@@ -7,9 +7,9 @@
 </p>
 
 <p align="center">
-  <a href="https://discord.gg/YQTKwbn5QY"><img src="assets/botao-discord-en.webp" alt="Join the Nexo Discord" width="47%" /></a>
+  <a href="https://discord.gg/YQTKwbn5QY"><img src="assets/botao-discord-en.webp" alt="Join the Nexo Discord" width="35%" /></a>
   &nbsp;
-  <a href="#support-the-project"><img src="assets/botao-apoiar-en.webp" alt="Support the project" width="47%" /></a>
+  <a href="#support-the-project"><img src="assets/botao-apoiar-en.webp" alt="Support the project" width="35%" /></a>
 </p>
 
 <p align="center">
