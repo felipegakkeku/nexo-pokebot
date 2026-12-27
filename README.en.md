@@ -7,13 +7,18 @@
 </p>
 
 <p align="center">
+  <a href="https://discord.gg/YQTKwbn5QY"><img src="https://img.shields.io/badge/Join%20our%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join the Nexo Discord" height="56" /></a>
+  &nbsp;
+  <a href="#support-the-project"><img src="https://img.shields.io/badge/Support-Card%20%7C%20Pix-ffb86b?style=for-the-badge&logo=mercadopago&logoColor=111" alt="Support the project" height="56" /></a>
+</p>
+
+<p align="center">
   <a href="https://github.com/felipegakkeku/nexo-pokebot/releases/latest"><img src="https://img.shields.io/github/v/release/felipegakkeku/nexo-pokebot?label=Release&color=0ea5e9&style=for-the-badge&logo=github" alt="Latest Release" /></a>
   <a href="README.md"><img src="https://img.shields.io/badge/Language-PT--BR%20%7C%20English-42e8d1?style=for-the-badge" alt="PT-BR & English" /></a>
   <a href="https://github.com/felipegakkeku/nexo-pokebot/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/felipegakkeku/nexo-pokebot/ci.yml?branch=main&label=Tests&style=for-the-badge&logo=githubactions&logoColor=white" alt="Automated tests status" /></a>
   <img src="https://img.shields.io/badge/Ultra--Eco-~60%20MB%20RAM-10b981?style=for-the-badge" alt="Ultra-Eco Mode 60 MB RAM" />
   <img src="https://img.shields.io/badge/Platform-Windows%20%2B%20Android%20%2B%20iOS-181919?style=for-the-badge&logo=windows&logoColor=white" alt="Windows, Android and iOS" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-64748b?style=for-the-badge" alt="AGPL-3.0 License" /></a>
-  <a href="#support-the-project"><img src="https://img.shields.io/badge/Support-Card%20%7C%20Pix-ffb86b?style=for-the-badge&logo=mercadopago&logoColor=111" alt="Support the project" /></a>
 </p>
 
 <p align="center">
@@ -29,6 +34,7 @@
   <a href="#mobile-android--ios">Mobile (Android &amp; iOS)</a> ·
   <a href="#guided-onboarding-7-step-wizard">Onboarding</a> ·
   <a href="#architecture">Architecture</a> ·
+  <a href="https://discord.gg/YQTKwbn5QY">Discord</a> ·
   <a href="#support-the-project">Support</a>
 </p>
 

@@ -7,13 +7,18 @@
 </p>
 
 <p align="center">
+  <a href="https://discord.gg/YQTKwbn5QY"><img src="https://img.shields.io/badge/Entrar%20no%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Entrar no Discord do Nexo" height="56" /></a>
+  &nbsp;
+  <a href="#apoiar-o-projeto"><img src="https://img.shields.io/badge/Apoiar-Pix%20%7C%20Card-ffb86b?style=for-the-badge&logo=mercadopago&logoColor=111" alt="Apoiar o projeto" height="56" /></a>
+</p>
+
+<p align="center">
   <a href="https://github.com/felipegakkeku/nexo-pokebot/releases/latest"><img src="https://img.shields.io/github/v/release/felipegakkeku/nexo-pokebot?label=Release&color=0ea5e9&style=for-the-badge&logo=github" alt="Última Release" /></a>
   <a href="README.en.md"><img src="https://img.shields.io/badge/Idioma-PT--BR%20%7C%20English-42e8d1?style=for-the-badge" alt="PT-BR e English" /></a>
   <a href="https://github.com/felipegakkeku/nexo-pokebot/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/felipegakkeku/nexo-pokebot/ci.yml?branch=main&label=Testes&style=for-the-badge&logo=githubactions&logoColor=white" alt="Situação dos testes automatizados" /></a>
   <img src="https://img.shields.io/badge/Ultra--Eco-~60%20MB%20RAM-10b981?style=for-the-badge" alt="Modo Ultra-Eco 60 MB RAM" />
   <img src="https://img.shields.io/badge/Plataforma-Windows%20%2B%20Android%20%2B%20iOS-181919?style=for-the-badge&logo=windows&logoColor=white" alt="Windows, Android e iOS" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/Licença-AGPL--3.0-64748b?style=for-the-badge" alt="Licença AGPL-3.0" /></a>
-  <a href="#apoiar-o-projeto"><img src="https://img.shields.io/badge/Apoiar-Pix%20%7C%20Card-ffb86b?style=for-the-badge&logo=mercadopago&logoColor=111" alt="Apoiar o projeto" /></a>
 </p>
 
 <p align="center">
@@ -29,6 +34,7 @@
   <a href="#celular-android--ios">Celular (Android &amp; iOS)</a> ·
   <a href="#guia-inicial-onboarding-em-7-passos">Guia Inicial</a> ·
   <a href="#arquitetura-do-projeto">Arquitetura</a> ·
+  <a href="https://discord.gg/YQTKwbn5QY">Discord</a> ·
   <a href="#apoiar-o-projeto">Apoiar</a>
 </p>
 
@@ -331,6 +337,7 @@ O Nexo PokeBot é 100% gratuito, sem anúncios e mantido de jogador para jogador
       <hr />
       <h3>🎮 In-Game &amp; Comunidade</h3>
       <ul>
+        <li>Entre no <a href="https://discord.gg/YQTKwbn5QY"><b>Discord do Nexo</b></a> para tirar dúvidas e mandar suas capturas.</li>
         <li>Envie gold para <b><code>"gake"</code></b> dentro do PokeIdle 😄</li>
         <li>Deixe uma ⭐ <b>Star</b> aqui no repositório!</li>
         <li>Abra uma Issue com bugs ou sugestões de melhoria.</li>
