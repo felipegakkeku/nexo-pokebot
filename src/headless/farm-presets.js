@@ -2,13 +2,13 @@
 (() => {
     const common = {
         economyMode: 'auto', economyPingOnly: false,
-        ensureNativeAutoHeal: true, revivePotionCombo: true, potionOptimize: true,
+        ensureNativeAutoHeal: true, potionOptimize: true,
         restockEnabled: true, restockSmallPotion: true, restockRevive: true,
         minBalls: null, minPotions: null, minRevives: null,
         restockPotionId: 0, preferredPotionIds: Object.freeze([]), standbyOn4001: true,
         huntGuideSource: 'hub', huntGuideMetric: 'xp', huntGuideMode: 'auto', farmObjective: 'off',
         caidosEnabled: true, preferredBall: 'auto', ballEconomy: true,
-        dropRouteMode: 'sugerir', autoOferendaOnFull: false, autoSacrificeRedeem: false,
+        dropRouteMode: 'sugerir', autoSacrificeRedeem: false,
         autoSafariSmart: false, autoMisticoEnter: false, autoOptimizeGear: false,
     };
 

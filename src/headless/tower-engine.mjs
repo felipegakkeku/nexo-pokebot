@@ -671,7 +671,7 @@ export function evaluateAutoTowerEntry(
             tracker.lastTowerEnterSentAt = nowMs;
             const target = Number(pending.target);
             tracker.towerPendingEntry = null;
-            return alvoTorreValido(target) ? [{ t: 'torre.entrar', alvo: target }] : [];
+            return alvoTorreValido(target) ? [{ t: 'torre.entrar', alvo: target, auto: false }] : [];
         }
         if (combatLockMs > 0 || hasCatchPriority) return [];
         if (nowMs - Number(tracker.lastTowerCenterAt || 0) < 5_000) return [];
@@ -711,7 +711,7 @@ export function evaluateAutoTowerEntry(
         if (nowMs < Number(state.centroLivreEm || 0)) return [];
         tracker.lastAutoTowerTryAt = nowMs;
         tracker.lastTowerEnterSentAt = nowMs;
-        return [{ t: 'torre.entrar', alvo: target }];
+        return [{ t: 'torre.entrar', alvo: target, auto: false }];
     }
 
     if (combatLockMs > 0 || hasCatchPriority) return [];
@@ -725,10 +725,10 @@ export function evaluateAutoTowerEntry(
  * Seleciona e confirma automaticamente a vantagem apos limpar um andar da Torre Eterna.
  * Em andares comuns escolhe entre +10% dano ou -10% dano recebido; apos chefes entre cura, reviver ou AoE 3x3.
  * @param {object|null} state Estado atual do jogador.
- * @param {object} [opts={}] config, tracker e nowMs.
+ * @param {object} [opts={}] config, tracker, nowMs e waitMs (tempo minimo com a escolha aberta antes de responder).
  * @returns {Array<object>} Acao WS (`torre.escolher`) ou lista vazia.
  */
-export function evaluateTowerChoice(state, { config = {}, tracker = {}, nowMs = Date.now() } = {}) {
+export function evaluateTowerChoice(state, { config = {}, tracker = {}, nowMs = Date.now(), waitMs = 0 } = {}) {
     if (!state?.torre?.escolha || state.noCentro === true || config?.autoTowerChoice === false) return [];
     const esc = state.torre.escolha;
     if (!esc || (esc.tipo !== 'comum' && esc.tipo !== 'chefe')) return [];
@@ -738,6 +738,11 @@ export function evaluateTowerChoice(state, { config = {}, tracker = {}, nowMs = 
     if (ate > 0 && Number.isFinite(Number(nowMs)) && Number(nowMs) >= ate) return [];
     const key = `${andar}:${ate}`;
     if (tracker && tracker.lastTowerChoiceKey === key) return [];
+    if (tracker && waitMs > 0) {
+        if (tracker.towerChoiceSeen?.key !== key) tracker.towerChoiceSeen = { key, at: nowMs };
+        const closing = ate > 0 && ate - nowMs <= waitMs;
+        if (!closing && nowMs - tracker.towerChoiceSeen.at < waitMs) return [];
+    }
 
     const team = (Array.isArray(state.pokemons) ? state.pokemons : [])
         .filter((p) => p && p.id != null && p.slot != null);

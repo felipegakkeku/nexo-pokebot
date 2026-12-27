@@ -20,7 +20,7 @@ import { createHeadlessController } from '../src/headless/gui-server.mjs';
 import { applyPvpMessage, evaluatePvpQueue, evaluateAutoPokedexEvolve } from '../src/headless/protocol-engine.mjs';
 import { advisePokemons, buildSpeciesIndex } from '../src/headless/economy-advisor.mjs';
 import { planFinalEvolution, findPokedexEvolutions } from '../src/headless/evolution-plan.mjs';
-import { buildDropOffering, decideDrop, frameForDecision } from '../src/headless/drop-router.mjs';
+import { decideDrop } from '../src/headless/drop-router.mjs';
 import { selectBestRaidTeam } from '../src/headless/pvp-meta.mjs';
 
 test('destino dos drops: só guarda potencial que atinge o Mercado antes da Mega', () => {
@@ -40,20 +40,6 @@ test('destino dos drops: só guarda potencial que atinge o Mercado antes da Mega
     })[0];
     assert.equal(advice(3.49).action, 'depot');
     assert.equal(advice(3.5).action, 'guardar');
-});
-
-test('destino dos drops: monta somente lotes de cinco elegíveis e prefere um único tipo', () => {
-    const candidate = (id, nota = 1, fields = {}) => ({ nota, pokemon: { id, level: 40, type1: 'FIRE', ...fields } });
-    const four = [1, 2, 3, 4].map((id) => candidate(id));
-    const blocked = [candidate(5, null), candidate(6, 3.5), candidate(7, 1, { shiny: true }), candidate(8, 1, { potencia: 4 })];
-    assert.equal(buildDropOffering([...four, ...blocked, candidate(4)]), null);
-    assert.equal(frameForDecision([1, 2, 3, 4, 4], { action: 'oferenda' }), null);
-    assert.deepEqual(buildDropOffering([...four, ...blocked, candidate(9, 0.5, { type1: 'WATER' }), candidate(10, 2)]), {
-        t: 'oferenda.girar', pokemonIds: [1, 2, 3, 4, 10],
-    });
-    assert.deepEqual(buildDropOffering([...four, candidate(9, 0.5, { type1: 'WATER' })]), {
-        t: 'oferenda.girar', pokemonIds: [9, 1, 2, 3, 4],
-    });
 });
 
 test('trainer: escadinha (50 em 50) rotaciona Exp. Share respeitando cooldown de 60s', () => {
@@ -246,7 +232,7 @@ test('sniper: consulta somente itens abaixo do teto, respeita reservas, retencao
     // Disponivel = 80k -> 80k / 35k = max 2 unidades (mesmo faltando 3 na regra e tendo 10 no anuncio)
     assert.deepEqual(res.actions, [{ t: 'market.comprar', id: 'a_ok', qtd: 2, preco: 35_000, moeda: 'gold', sorteioUi: 1 }]);
     assert.equal(res.purchases[0].qty, 2);
-    assert.equal(res.recheckAtMs, syncedNowMs + 5_150);
+    assert.equal(res.moreToBuy, false);
 });
 
 test('gui: bridge WS integra Treinador Exp. Share e Sniper de Itens ponta a ponta', async () => {
@@ -258,6 +244,8 @@ test('gui: bridge WS integra Treinador Exp. Share e Sniper de Itens ponta a pont
             cwd: dir,
             autoLoginOnMissingSession: false,
             disableBrowserProfileSync: true,
+            marketQueryGapMs: 0,
+            marketBuyWaitMs: 0,
             liveRunner: async () => {},
             liveDisposer: () => {},
             resolveSession: () => ({
@@ -430,8 +418,7 @@ test('sniper pokemon: filtra por nivel, especie, shiny, retencao, reserva e anun
     assert.equal(res.purchases.length, 1);
     assert.equal(res.purchases[0].itemName, 'Tyranitar');
     assert.equal(res.purchases[0].level, 320);
-    assert.equal(res.recheckAtMs, syncedNowMs + 6_150);
-    assert.equal(res.recheckRule?.id, 'pk1');
+    assert.equal(res.moreRule, null);
     // p_mew_shiny disparou alerta (autoBuy: false)
     assert.ok(res.hits.some((h) => h.listingId === 'p_mew_shiny' && h.bought === false && h.shiny === true));
 });
@@ -467,6 +454,8 @@ test('gui: bridge WS integra Sniper de Pokemon por nivel ponta a ponta', async (
             cwd: dir,
             autoLoginOnMissingSession: false,
             disableBrowserProfileSync: true,
+            marketQueryGapMs: 0,
+            marketBuyWaitMs: 0,
             liveRunner: async () => {},
             liveDisposer: () => {},
             resolveSession: () => ({

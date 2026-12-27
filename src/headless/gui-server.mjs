@@ -31,7 +31,10 @@ import { compareCandidatePokemon, computeDemandRadar, computePriceList, computeI
 import { comparePokemonPvpAtLevel, simulatePokemonAtLevel } from './pvp-simulator.mjs';
 import { sanitizeAutoCollectionRule } from './auto-collection.mjs';
 import { findPokedexEvolutions, planFinalEvolution, resolveShinyStone, stoneTypeFor } from './evolution-plan.mjs';
-import { DROP_DEFAULTS, buildDropOffering, decideDrop, frameForDecision, isDropOfferingCandidate, marketRulesOf, netOfListing, normalizeDropPatch } from './drop-router.mjs';
+import {
+    MARKET_BUY_WAIT_MS, MARKET_CANCEL_GAP_MS, MARKET_QUERY_GAP_MS, TOWER_CHOICE_WAIT_MS, noteScreenAction, screenRefusal,
+} from './screen-rules.mjs';
+import { DROP_DEFAULTS, decideDrop, frameForDecision, marketRulesOf, netOfListing, normalizeDropPatch } from './drop-router.mjs';
 import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { farmIdleReason, normalizeFarmAlerts } from '../modules/farm-alerts.mjs';
@@ -123,7 +126,6 @@ import {
     findCraftableSets,
     MAX_CASAS_EM_USO,
     computeCapStatus,
-    selectOferendaBatches,
     isBlackFridayActive,
     BLACK_FRIDAY,
     BICICLETA_VELOCIDADE,
@@ -303,7 +305,6 @@ const EDITABLE_CONFIG_KEYS = new Set([
     'autoCraftShinyEgg',
     'autoSacrificeRedeem',
     'autoSacrificeMinPts',
-    'autoOferendaOnFull',
     'autoRaidEnroll',
     'autoShowdownEnroll',
     'autoMisticoEnter',
@@ -314,7 +315,6 @@ const EDITABLE_CONFIG_KEYS = new Set([
     'useGameAutomations',
     'autoSeasonalSwap',
     'autoTeamManage',
-    'revivePotionCombo',
     'autoPokedexEvolve',
     'autoBossEnabled',
     'autoBossPrize',
@@ -621,7 +621,6 @@ function buildConfig(prefs = {}, saved = {}, overrides = {}, isolatedAccount = f
         autoCraftShinyEgg: p.autoCraftShinyEgg ?? true,
         autoSacrificeRedeem: Boolean(p.autoSacrificeRedeem ?? false),
         autoSacrificeMinPts: [50, 125, 250, 500, 1000].includes(Number(p.autoSacrificeMinPts)) ? Number(p.autoSacrificeMinPts) : 50,
-        autoOferendaOnFull: Boolean(p.autoOferendaOnFull ?? false),
         autoRaidEnroll: Boolean(p.autoRaidEnroll ?? false),
         autoShowdownEnroll: Boolean(p.autoShowdownEnroll ?? false),
         autoMisticoEnter: Boolean(p.autoMisticoEnter ?? false),
@@ -632,7 +631,6 @@ function buildConfig(prefs = {}, saved = {}, overrides = {}, isolatedAccount = f
         useGameAutomations: Boolean(p.useGameAutomations ?? false),
         autoSeasonalSwap: Boolean(p.autoSeasonalSwap ?? false),
         autoTeamManage: Boolean(p.autoTeamManage ?? false),
-        revivePotionCombo: p.revivePotionCombo ?? true,
         autoPokedexEvolve: Boolean(p.autoPokedexEvolve ?? false),
         autoBossEnabled: Boolean(p.autoBossEnabled ?? false),
         autoBossPrize: ['mega', 'tm', 'tickets', 'any'].includes(p.autoBossPrize) ? p.autoBossPrize : 'mega',
@@ -838,7 +836,6 @@ function normalizeConfigPatch(current, rawPatch = {}) {
     if (patch.autoSacrificeMinPts !== undefined && [50, 125, 250, 500, 1000].includes(Number(patch.autoSacrificeMinPts))) {
         next.autoSacrificeMinPts = Number(patch.autoSacrificeMinPts);
     }
-    if (patch.autoOferendaOnFull !== undefined) next.autoOferendaOnFull = Boolean(patch.autoOferendaOnFull);
     if (patch.autoRaidEnroll !== undefined) next.autoRaidEnroll = Boolean(patch.autoRaidEnroll);
     if (patch.autoShowdownEnroll !== undefined) next.autoShowdownEnroll = Boolean(patch.autoShowdownEnroll);
     if (patch.autoMisticoEnter !== undefined) next.autoMisticoEnter = Boolean(patch.autoMisticoEnter);
@@ -851,7 +848,6 @@ function normalizeConfigPatch(current, rawPatch = {}) {
     if (patch.useGameAutomations !== undefined) next.useGameAutomations = Boolean(patch.useGameAutomations);
     if (patch.autoSeasonalSwap !== undefined) next.autoSeasonalSwap = Boolean(patch.autoSeasonalSwap);
     if (patch.autoTeamManage !== undefined) next.autoTeamManage = Boolean(patch.autoTeamManage);
-    if (patch.revivePotionCombo !== undefined) next.revivePotionCombo = Boolean(patch.revivePotionCombo);
     if (patch.autoPokedexEvolve !== undefined) next.autoPokedexEvolve = Boolean(patch.autoPokedexEvolve);
     if (patch.autoBossEnabled !== undefined) next.autoBossEnabled = Boolean(patch.autoBossEnabled);
     if (typeof patch.autoBossPrize === 'string') {
@@ -2389,7 +2385,6 @@ export async function trySilentProfileCookieSync(options = {}) {
 const BROWSER_BRIDGE_HOOK_SCRIPT = `(() => {
     if (!window.__pbBridgeTap) {
         window.__pbBridgeTap = true;
-        window.__pbNeedCampoFeed = true;
         const origSend = WebSocket.prototype.send;
         const capture = (sock) => {
             try {
@@ -2400,20 +2395,6 @@ const BROWSER_BRIDGE_HOOK_SCRIPT = `(() => {
         };
         WebSocket.prototype.send = function(data) {
             capture(this);
-            try {
-                if (
-                    window.__pbNeedCampoFeed !== false &&
-                    /pokeidle\\.io/i.test(String(this?.url || '')) &&
-                    typeof data === 'string' &&
-                    data.includes('"cliente.economia"') &&
-                    data.includes('true')
-                ) {
-                    const parsed = JSON.parse(data);
-                    if (parsed && parsed.t === 'cliente.economia' && parsed.ativo === true) {
-                        return origSend.call(this, JSON.stringify({ t: 'cliente.economia', ativo: false }));
-                    }
-                }
-            } catch {}
             return origSend.apply(this, arguments);
         };
         const NativeWS = window.WebSocket;
@@ -3459,7 +3440,6 @@ export function createHeadlessController(options = {}) {
     const sniperPokemonStats = {};
     const sniperRecentHits = [];
     let sniperTimer = null;
-    const sniperRetentionTimers = new Map();
     // Compra no Mercado da Comunidade entra num sorteio: só conta como comprada quando o resultado chega.
     // Mora no livro de gastos (em disco): a reserva sobrevive ao reinicio.
     const sniperPending = spendLedger.pending;
@@ -3557,11 +3537,6 @@ export function createHeadlessController(options = {}) {
     const automaticGoldReserve = () => Math.max(Number(config.minGoldReserve || 0), Number(config.sniperMinGoldReserve || 0));
     const reconcileAutomationRequests = (patch, state, full = false) => {
         if (!patch || !state) return;
-        if (tracker.awaitingPostReviveHp && String(state.activeId) === tracker.postRevivePokemonId) {
-            const hpUpdate = (patch.pokemons ?? patch.pkMud)?.find((pk) =>
-                pk && String(pk.id) === tracker.postRevivePokemonId && Object.hasOwn(pk, 'hp'));
-            if (hpUpdate && Number(hpUpdate.hp) > 0 && hpUpdate.morto !== true) tracker.awaitingPostReviveHp = false;
-        }
         if (pendingEvolution) {
             const { id, speciesId, needsStone, stoneKey, before, at } = pendingEvolution;
             const roster = patch.pokemons ?? patch.pkMud;
@@ -3964,7 +3939,7 @@ export function createHeadlessController(options = {}) {
             advisorSync.tipo = next;
             advisorSync.pagina = 0;
         }
-        const t = setTimeout(requestAdvisorPage, 1_500);
+        const t = setTimeout(requestAdvisorPage, MARKET_QUERY_GAP_MS);
         t.unref?.();
         advisorSync.waitTimer = t;
     };
@@ -4128,57 +4103,22 @@ export function createHeadlessController(options = {}) {
         const busy = advisorBusyIds(st);
         const locked = new Set((st?.automation?.pokemonTravado || []).map(String));
         const byId = new Map((st?.pokemons || []).filter(Boolean).map((pk) => [String(pk.id), pk]));
-        dropQueue = dropQueue.filter(({ entry, d }) => {
+        dropQueue = dropQueue.filter(({ entry }) => {
             const pk = byId.get(entry.id);
-            const eligible = pk && pk.slot == null && !pk.anunciado && !pk.ehTeste && !busy.has(entry.id) && !locked.has(entry.id)
-                && (d.action !== 'oferenda' || config.dropRest === 'oferenda');
+            const eligible = pk && pk.slot == null && !pk.anunciado && !pk.ehTeste && !busy.has(entry.id) && !locked.has(entry.id);
             if (!eligible) entry.skipped = true;
             return eligible;
         });
-        const nextIndex = dropQueue.findIndex(({ d }) => d.action !== 'oferenda');
-        if (nextIndex >= 0) {
-            const [{ entry, d }] = dropQueue.splice(nextIndex, 1);
-            const frame = frameForDecision(entry.id, d, { pokemon: byId.get(entry.id) });
-            const fee = d.action === 'anunciar' ? marketRulesOf(lastWelcome).diaria * d.dias : 0;
-            entry.sent = sendPokemonDisposition(frame, st, fee);
-            if (entry.sent) {
-                if (d.action === 'anunciar') dropListTimes.push(nowFn());
-                pushLog('info', `Destino dos drops: pedido enviado para ${DROP_VERB[d.action]} ${entry.name} Nv ${entry.level} · ${d.reason}`);
-            } else {
-                entry.skipped = true;
-            }
+        if (!dropQueue.length) return;
+        const [{ entry, d }] = dropQueue.splice(0, 1);
+        const frame = frameForDecision(entry.id, d, { pokemon: byId.get(entry.id) });
+        const fee = d.action === 'anunciar' ? marketRulesOf(lastWelcome).diaria * d.dias : 0;
+        entry.sent = sendPokemonDisposition(frame, st, fee);
+        if (entry.sent) {
+            if (d.action === 'anunciar') dropListTimes.push(nowFn());
+            pushLog('info', `Destino dos drops: pedido enviado para ${DROP_VERB[d.action]} ${entry.name} Nv ${entry.level} · ${d.reason}`);
         } else {
-            const now = getSyncedNowMs();
-            const rule = sanitizeAutoCollectionRule(st?.automation?.autoColecao ?? st?.autoColecao);
-            const maxNota = Math.min(3.5, config.dropKeepNota, rule?.nota?.on || rule?.potencial?.on ? rule.nota.min : 3.5);
-            const candidates = [];
-            dropQueue = dropQueue.filter(({ entry }) => {
-                const pk = byId.get(entry.id);
-                const id = Number(pk.speciesId ?? pk.pokeId);
-                const species = advisorSpecies?.byId.get(id);
-                const nota = notaOf(pk, species, advisorSpecies?.ancestorsOf(id));
-                const candidate = {
-                    pokemon: { type1: species?.type1, type2: species?.type2, ...pk },
-                    nota: nota == null ? null : Math.max(nota, entry.potential?.nota ?? -1),
-                };
-                if (isDropOfferingCandidate(candidate, maxNota)) {
-                    candidates.push(candidate);
-                    return true;
-                }
-                entry.skipped = true;
-                return false;
-            });
-            if (candidates.length < 5 || now - (tracker.lastAutoOferendaAt || 0) < 15_000) return;
-            const frame = buildDropOffering(candidates, maxNota);
-            if (!sendPokemonDisposition(frame, st)) return;
-            const offered = new Set(frame.pokemonIds.map(String));
-            dropQueue = dropQueue.filter(({ entry }) => {
-                if (!offered.has(entry.id)) return true;
-                entry.sent = true;
-                return false;
-            });
-            tracker.lastAutoOferendaAt = now;
-            pushLog('info', `Destino dos drops: lote enviado para Oferenda · 5 Pokémon elegíveis com nota abaixo de ${formatIntBR(maxNota)}. Lotes de um só tipo têm prioridade.`);
+            entry.skipped = true;
         }
         dropPumpTimer = setTimeout(() => { dropPumpTimer = null; pumpDropQueue(); }, DROP_STEP_MS);
         dropPumpTimer.unref?.();
@@ -4478,17 +4418,77 @@ export function createHeadlessController(options = {}) {
         return { ...value, drops: dropSnapshot(state) };
     };
 
+    const marketQueryGapMs = options.marketQueryGapMs ?? MARKET_QUERY_GAP_MS;
+    const marketBuyWaitMs = options.marketBuyWaitMs ?? MARKET_BUY_WAIT_MS;
+    const marketQueue = [];
+    let marketQueueTimer = null;
+    let lastMarketQueryAt = -Infinity;
+    let sniperBuyTimer = null;
     const clearSniperTimers = () => {
         if (sniperTimer) {
             clearInterval(sniperTimer);
             sniperTimer = null;
         }
-        for (const t of sniperRetentionTimers.values()) clearTimeout(t);
-        sniperRetentionTimers.clear();
+        clearTimeout(marketQueueTimer);
+        marketQueueTimer = null;
+        marketQueue.length = 0;
+        clearTimeout(sniperBuyTimer);
+        sniperBuyTimer = null;
+    };
+    const marketOnline = () => !disposed && (status === 'connected' || status === 'bridge');
+    // Fila das buscas do Mercado: uma por vez, no passo do botão Atualizar do jogo, para não mandar rajada ao servidor.
+    const pumpMarketQueue = () => {
+        if (marketQueueTimer) return;
+        while (marketQueue.length) {
+            if (!marketOnline()) {
+                marketQueue.length = 0;
+                return;
+            }
+            const wait = lastMarketQueryAt + marketQueryGapMs - nowFn();
+            if (wait > 0) {
+                marketQueueTimer = setTimeout(() => {
+                    marketQueueTimer = null;
+                    pumpMarketQueue();
+                }, Math.min(wait, marketQueryGapMs));
+                marketQueueTimer.unref?.();
+                return;
+            }
+            lastMarketQueryAt = nowFn();
+            sendFrame(marketQueue.shift().frame);
+        }
+    };
+    const queueMarketQueries = (frames) => {
+        if (config.useGameAutomations || !marketOnline()) return false;
+        for (const frame of frames) {
+            const key = JSON.stringify(frame);
+            if (!marketQueue.some((entry) => entry.key === key)) marketQueue.push({ key, frame });
+        }
+        pumpMarketQueue();
+        return frames.length > 0;
+    };
+    // Resultado de uma busca do Sniper. A compra sai depois do tempo de ler e confirmar; se a regra mudar nesse
+    // meio tempo, clearSniperTimers cancela. Sobrando anúncio, a mesma busca volta para a fila.
+    const deliverSniperResult = (evalRes, nextQuery) => {
+        const deliver = () => {
+            const unsent = sendSniperActions(evalRes);
+            for (const lg of evalRes.logs) if (!unsent.has(lg.operationId)) pushLog(lg.kind || 'reward', lg.text, lg.operationId);
+            for (const hit of evalRes.hits) {
+                sniperRecentHits.unshift(hit);
+                if (sniperRecentHits.length > 25) sniperRecentHits.pop();
+            }
+            if (nextQuery && evalRes.actions.length > unsent.size) queueMarketQueries([nextQuery]);
+        };
+        if (!evalRes.actions.length || marketBuyWaitMs <= 0) return deliver();
+        sniperBuyTimer = setTimeout(() => {
+            sniperBuyTimer = null;
+            if (marketOnline() && config.sniperEnabled && !config.economyPingOnly) deliver();
+        }, marketBuyWaitMs);
+        sniperBuyTimer.unref?.();
     };
     const requestSniperSummary = ({ force = false } = {}) => {
         const isOnline = status === 'connected' || status === 'bridge';
         if (!isOnline || config.economyPingOnly) return false;
+        if (!force && marketQueue.length) return false; // a rodada anterior ainda não terminou
         const activeRules = (config.sniperRules || []).filter(
             (r) => r && r.enabled !== false && (Number(r.maxQty || 0) === 0 || Number(r.boughtQty || 0) < Number(r.maxQty))
         );
@@ -4502,7 +4502,7 @@ export function createHeadlessController(options = {}) {
             const effectiveCooldown = Math.max(1_000, intervalMs - 500);
             if (force || now - (sniperTracker.lastSummaryReqAt || 0) >= effectiveCooldown) {
                 sniperTracker.lastSummaryReqAt = now;
-                if (sendFrame({ t: 'market.itens', elementos: [], categoria: '' })) sentAny = true;
+                if (queueMarketQueries([{ t: 'market.itens', elementos: [], categoria: '' }])) sentAny = true;
             }
         }
         if (hasPokemonRule) {
@@ -4516,7 +4516,7 @@ export function createHeadlessController(options = {}) {
                 intervalMs,
                 force,
             });
-            if (pokeQueries.length && sendActions(pokeQueries) > 0) sentAny = true;
+            if (pokeQueries.length && queueMarketQueries(pokeQueries)) sentAny = true;
         }
         return sentAny;
     };
@@ -4627,7 +4627,7 @@ export function createHeadlessController(options = {}) {
         if (!state || state.noCentro || (!state.huntSlug && !state.safari?.dentro) || state.casa?.dentro || state.boss?.arena || state.torre) {
             return 0;
         }
-        if (!economyActive && fieldInitialized && (!hasLiveMobInField() || combateOndaSeq < ondaSeq)) {
+        if (!economyActive && !campoFeedDegraded && fieldInitialized && (!hasLiveMobInField() || combateOndaSeq < ondaSeq)) {
             return 0;
         }
         return Math.max(0, Math.round(centroLivreEm - getSyncedNowMs()));
@@ -5368,16 +5368,45 @@ export function createHeadlessController(options = {}) {
     };
 
     // Única saída de comandos para o jogo. Com as automações do jogo em uso, nada passa daqui.
+    // E nada que a tela do jogo recusaria também passa (screen-rules.mjs).
+    const screenMarks = {};
+    const codeNeeded = new Set(); // ações que o jogo passou a pedir com código de verificação
+    let cancelBatchTimer = null;
+    let towerChoiceTimer = null;
+    const towerChoiceWaitMs = options.towerChoiceWaitMs ?? TOWER_CHOICE_WAIT_MS;
+    const screenNoticeAt = new Map();
+    const huntWaitMs = (state) => Math.max(getCombatLockMs(state), getHuntSwapLockMs());
     const sendFrame = (frame) => {
         if (!frame || config.useGameAutomations) return false;
+        const state = merger.getState();
+        const nowMs = getSyncedNowMs();
+        const refusal = screenRefusal(frame, {
+            state,
+            nowMs,
+            huntWaitMs: frame.t === 'hunt.select' ? huntWaitMs(state) : 0,
+            huntLevel: catalog.huntsBySlug?.[frame.slug]?.nivel,
+            marks: screenMarks,
+            pvp: tracker.pvp,
+            codeNeeded,
+        });
+        if (refusal) {
+            // PvP e código dependem da pessoa resolver no jogo: repetir a cada minuto só encheria a Atividade.
+            const quietMs = /^(pvp-|codigo$)/.test(refusal.code) ? 30 * 60_000 : 60_000;
+            if (refusal.text && nowFn() - (screenNoticeAt.get(refusal.code) ?? -Infinity) >= quietMs) {
+                screenNoticeAt.set(refusal.code, nowFn());
+                pushLog('warn', refusal.text);
+            }
+            return false;
+        }
+        let sent = false;
         if (connectionMode === 'browser-bridge' && activeBridge && activeBridge.isReady()) {
-            return activeBridge.send(frame);
-        }
-        if (ws && ws.readyState === 1) {
+            sent = activeBridge.send(frame);
+        } else if (ws && ws.readyState === 1) {
             ws.send(JSON.stringify(frame));
-            return true;
+            sent = true;
         }
-        return false;
+        if (sent) noteScreenAction(frame, { state, nowMs, marks: screenMarks });
+        return sent;
     };
 
     const savePvpTeam = (frame) => {
@@ -5520,11 +5549,6 @@ export function createHeadlessController(options = {}) {
         inventoryRequests.clear();
         pokemonRequests.clear();
         pendingEvolution = null;
-        tracker.lastNormalReviveAt = 0;
-        tracker.lastPostReviveHealAt = 0;
-        tracker.lastPostReviveHealedForAt = 0;
-        tracker.awaitingPostReviveHp = false;
-        tracker.postRevivePokemonId = null;
         confirmedMarketSpend.gold = 0;
         confirmedMarketSpend.orbs = 0;
         sniperRecentHits.length = 0;
@@ -6197,14 +6221,16 @@ export function createHeadlessController(options = {}) {
         let sentCount = 0;
         for (const a of actions) {
             let sent;
-            if (a.t === 'shop.buy' || a.t === 'item.use') sent = sendInventoryAction(a);
+            if (a.t === 'shop.buy') sent = sendInventoryAction(a);
             else if (a.t === 'pvp.time.salvar') sent = savePvpTeam(a);
             else if (a.t === 'pokemon.evoluir') sent = sendPokemonEvolution(a);
             else sent = sendFrame(a);
             if (!sent) {
-                if (a.t === 'item.use' && tracker.postRevivePotionDecision?.id === a.itemId) {
-                    tracker.lastPostReviveHealAt = 0;
-                    tracker.lastPostReviveHealedForAt = 0;
+                // A volta para a hunt espera a trava do jogo em vez de se perder.
+                if (a.t === 'hunt.select' && !pendingHuntSlug && huntWaitMs(merger.getState()) > 0) {
+                    pendingHuntSlug = a.slug;
+                    pendingGuideHunt = null;
+                    schedulePendingHuntFlush();
                 }
                 continue;
             }
@@ -6229,8 +6255,6 @@ export function createHeadlessController(options = {}) {
                 } else {
                     pushLog('shop', `Reposição enviada: ${describeShopBuy(a)} x${a.qty}`);
                 }
-            } else if (a?.t === 'item.use' && tracker.postRevivePotionDecision?.id === a.itemId) {
-                pushLog('info', `Poções · Uso de ${POTION_NAMES[a.itemId]} solicitado após Revive · HP abaixo de 40% e ${tracker.postRevivePotionDecision.reason}.`);
             } else if (a?.t === 'passe.resgatar') {
                 pushLog('reward', 'Passe Diário: resgate automático pedido.');
             } else if (a?.t === 'chocadeira.colocar') {
@@ -6268,6 +6292,7 @@ export function createHeadlessController(options = {}) {
         return Boolean(state?.loja?.vip && (state?.automation?.autoBallSemParar || state?.automation?.autoBallAteCapturar));
     };
 
+    let lastListingExtensionAt = -Infinity;
     const extendExpiringListings = (state, listings, ts) => {
         if (!config.autoExtendListings || config.economyPingOnly || !Array.isArray(listings)) return;
         const byId = new Map(listings.map((listing) => [String(listing.id), listing]));
@@ -6282,6 +6307,7 @@ export function createHeadlessController(options = {}) {
         const dailyFee = marketRulesOf(lastWelcome).diaria;
         let available = Number(automaticBudgetState(state)?.gold || 0) - automaticGoldReserve();
         for (const action of evaluateOwnListingsExtension(listings, ts, { autoExtend: true })) {
+            if (nowFn() - lastListingExtensionAt < MARKET_CANCEL_GAP_MS) break; // uma por vez; o resto sai nos próximos ciclos
             const id = String(action.id);
             if (listingExtensionRequests.has(id)) continue;
             const listing = byId.get(id);
@@ -6311,6 +6337,7 @@ export function createHeadlessController(options = {}) {
                 saveSpendLedger();
                 continue;
             }
+            lastListingExtensionAt = nowFn();
             listingExtensionRequests.set(id, { at: nowFn(), cost: dailyFee, expiry });
             available -= dailyFee;
             pushLog('info', `Renovação de anúncio #${id} enviada por 1 dia (diária de ${marketMoney(dailyFee, 'gold')}).`);
@@ -6482,7 +6509,6 @@ export function createHeadlessController(options = {}) {
         saveRuntimeTracker();
         const sentActions = forceRestock ? [] : null;
         sendActions(actions, sentActions);
-        tracker.postRevivePotionDecision = null;
         requestPvpMonthly(state);
         if (towerLigada && !towerInfo && nowFn() - lastTowerInfoReqAt >= 15_000) {
             requestTowerSync();
@@ -6501,6 +6527,7 @@ export function createHeadlessController(options = {}) {
             config,
             tracker,
             nowMs: syncedNow,
+            waitMs: towerChoiceWaitMs,
         });
         if (towerChoiceActions.length > 0) sendActions(towerChoiceActions);
         if (config.autoRaidTeam === true && state) {
@@ -6718,6 +6745,16 @@ export function createHeadlessController(options = {}) {
             }
             const kind = e.k || (e.t !== 'batalha' ? e.t : undefined) || e.tipo || e.acao || e.evento;
             auction.onEvent(kind, e);
+            if (kind === 'tfaPedir' && e.acao) {
+                codeNeeded.add(String(e.acao));
+                if (e.acao === 'compra') {
+                    for (const [key, entry] of [...sniperPending]) {
+                        if (entry.purchase.status === 'pendente') settleSniperPending(key, 'failed');
+                    }
+                }
+                pushLog('warn', 'O jogo pede o código de verificação para esta ação. Ela só sai pela tela do jogo.');
+                continue;
+            }
             if (kind === 'mktSorteio' || kind === 'marketComprado' || kind === 'marketVendido') {
                 handleSniperMarketEvent(kind, e);
                 continue;
@@ -6758,12 +6795,6 @@ export function createHeadlessController(options = {}) {
             } else if (kind === 'revive') {
                 stats.revivesUsed += 1;
                 const revId = Number(e.itemId || ITEM_IDS.REVIVE);
-                if (revId === ITEM_IDS.REVIVE) {
-                    tracker.lastNormalReviveAt = syncedTs;
-                    const revivedId = e.pokemonId ?? e.pokemon?.id ?? merger.getState()?.activeId;
-                    tracker.postRevivePokemonId = revivedId == null ? null : String(revivedId);
-                    tracker.awaitingPostReviveHp = true;
-                }
                 const revCost = Number(catalog.itemPrices?.[revId] ?? DEFAULT_ITEM_PRICES[revId] ?? DEFAULT_ITEM_PRICES[ITEM_IDS.REVIVE] ?? 0);
                 if (Number.isFinite(revCost) && revCost > 0) stats.spentGold += revCost;
             } else if (kind === 'morte' && e.quem === 'jogador') {
@@ -7040,8 +7071,20 @@ export function createHeadlessController(options = {}) {
                     const stNow = merger.getState();
                     if (stNow?.torre) {
                         const escolhaState = { ...stNow, torre: { ...stNow.torre, andar: e.andar ?? stNow.torre.andar, escolha: e.escolha } };
-                        const instantChoice = evaluateTowerChoice(escolhaState, { config, tracker, nowMs: getSyncedNowMs() });
-                        if (instantChoice.length > 0) sendActions(instantChoice);
+                        // A tela abre a janela de escolha e a pessoa lê antes de clicar: aqui também há uma espera mínima.
+                        const choose = () => {
+                            const live = merger.getState();
+                            if (disposed || !live?.torre) return;
+                            const actions = evaluateTowerChoice(
+                                { ...escolhaState, noCentro: live.noCentro, pokemons: live.pokemons },
+                                { config, tracker, nowMs: getSyncedNowMs(), waitMs: towerChoiceWaitMs },
+                            );
+                            if (actions.length > 0) sendActions(actions);
+                        };
+                        choose();
+                        clearTimeout(towerChoiceTimer);
+                        towerChoiceTimer = setTimeout(choose, towerChoiceWaitMs + 50);
+                        towerChoiceTimer.unref?.();
                     }
                 }
             } else if (kind === 'torreEscolha') {
@@ -7106,7 +7149,8 @@ export function createHeadlessController(options = {}) {
             const campoStale = lastCampoAt === 0 || ts - lastCampoAt >= 8_000;
             if (campoStale) {
                 battleKillsWithoutCampo += 1;
-                const shouldKeepCampo = connectionMode === 'browser-bridge' || config.economyMode !== 'on';
+                // Com o jogo aberto, a economia é um botão do jogo: quem liga e desliga é a pessoa.
+                const shouldKeepCampo = connectionMode !== 'browser-bridge' && config.economyMode !== 'on';
                 if (shouldKeepCampo && battleKillsWithoutCampo >= 2 && ts - lastCampoHealAt >= 15_000) {
                     lastCampoHealAt = ts;
                     if (sendFrame({ t: 'cliente.economia', ativo: false })) {
@@ -7499,6 +7543,7 @@ export function createHeadlessController(options = {}) {
             sessionInvalidRetries = 0;
             reconnectAttempt = 0; // só aqui: servidor que aceita e fecha em seguida faz a espera crescer
             lastWelcome = m;
+            codeNeeded.clear();
             field.reset();
             seenShinySlots.clear();
             const previousNick = merger.getState()?.nick;
@@ -7788,11 +7833,11 @@ export function createHeadlessController(options = {}) {
                         nowMs: nowFn(),
                         tracker: sniperTracker,
                     });
-                    if (cmds.length) sendActions(cmds);
+                    if (cmds.length) queueMarketQueries(cmds);
                 }
             } else if (m.aba === 'item' && m.itemId != null) {
                 const stateNow = merger.getState();
-                if (config.sniperEnabled && !config.economyPingOnly) {
+                if (config.sniperEnabled && !config.economyPingOnly && !sniperBuyTimer) {
                     const evalRes = evaluateSniperItemListings({
                         itemId: m.itemId,
                         moeda: m.moeda === 'orb' ? 'orb' : 'gold',
@@ -7804,30 +7849,13 @@ export function createHeadlessController(options = {}) {
                         syncedNowMs: getSyncedNowMs(),
                         dailyLeft: sniperDailyLeft(),
                     });
-                    const unsent = sendSniperActions(evalRes);
-                    for (const lg of evalRes.logs) if (!unsent.has(lg.operationId)) pushLog(lg.kind || 'reward', lg.text, lg.operationId);
-                    for (const hit of evalRes.hits) {
-                        sniperRecentHits.unshift(hit);
-                        if (sniperRecentHits.length > 25) sniperRecentHits.pop();
-                    }
-                    if (evalRes.recheckAtMs != null) {
-                        const pairKey = `${m.itemId}:${m.moeda === 'orb' ? 'orb' : 'gold'}`;
-                        const oldTimer = sniperRetentionTimers.get(pairKey);
-                        if (oldTimer) clearTimeout(oldTimer);
-                        const delayMs = Math.max(250, Math.min(60_000, evalRes.recheckAtMs - getSyncedNowMs()));
-                        const rtTimer = setTimeout(() => {
-                            sniperRetentionTimers.delete(pairKey);
-                            if (!disposed && (status === 'connected' || status === 'bridge')) {
-                                sendFrame({ t: 'market.item', itemId: Number(m.itemId), moeda: m.moeda === 'orb' ? 'orb' : 'gold' });
-                            }
-                        }, delayMs);
-                        rtTimer.unref?.();
-                        sniperRetentionTimers.set(pairKey, rtTimer);
-                    }
+                    deliverSniperResult(evalRes, evalRes.moreToBuy
+                        ? { t: 'market.item', itemId: Number(m.itemId), moeda: m.moeda === 'orb' ? 'orb' : 'gold' }
+                        : null);
                 }
             } else if (m.aba === 'vitrine' && Array.isArray(m.linhas)) {
                 const stateNow = merger.getState();
-                if (config.sniperEnabled && !config.economyPingOnly) {
+                if (config.sniperEnabled && !config.economyPingOnly && !sniperBuyTimer) {
                     const evalRes = evaluateSniperPokemonListings({
                         linhas: m.linhas,
                         rules: sniperRulesWithPending(),
@@ -7841,27 +7869,7 @@ export function createHeadlessController(options = {}) {
                     for (const [rId, st] of Object.entries(evalRes.matchedRuleStats || {})) {
                         sniperPokemonStats[rId] = st;
                     }
-                    const unsent = sendSniperActions(evalRes);
-                    for (const lg of evalRes.logs) if (!unsent.has(lg.operationId)) pushLog(lg.kind || 'reward', lg.text, lg.operationId);
-                    for (const hit of evalRes.hits) {
-                        sniperRecentHits.unshift(hit);
-                        if (sniperRecentHits.length > 25) sniperRecentHits.pop();
-                    }
-                    if (evalRes.recheckAtMs != null && evalRes.recheckRule) {
-                        const pkKey = `pk:${evalRes.recheckRule.id}`;
-                        const oldTimer = sniperRetentionTimers.get(pkKey);
-                        if (oldTimer) clearTimeout(oldTimer);
-                        const delayMs = Math.max(250, Math.min(60_000, evalRes.recheckAtMs - getSyncedNowMs()));
-                        const recheckRuleSnapshot = evalRes.recheckRule;
-                        const rtTimer = setTimeout(() => {
-                            sniperRetentionTimers.delete(pkKey);
-                            if (!disposed && (status === 'connected' || status === 'bridge')) {
-                                sendFrame(buildPokemonListingFrame(recheckRuleSnapshot));
-                            }
-                        }, delayMs);
-                        rtTimer.unref?.();
-                        sniperRetentionTimers.set(pkKey, rtTimer);
-                    }
+                    deliverSniperResult(evalRes, evalRes.moreRule ? buildPokemonListingFrame(evalRes.moreRule) : null);
                 }
             } else if ((m.aba === 'meus' || m.aba === 'meusAnuncios') && Array.isArray(m.linhas)) {
                 setOwnListings(m.linhas);
@@ -8877,6 +8885,8 @@ export function createHeadlessController(options = {}) {
             pushLog('ok', `Troca de hunt enviada: ${huntLabel}`);
             return true;
         }
+        // Nível abaixo do exigido não se resolve esperando: a troca é descartada.
+        if (Number(state?.level) < Number(catalog.huntsBySlug?.[slug]?.nivel)) return false;
         pendingHuntSlug = slug;
         pendingGuideHunt = guide;
         return false;
@@ -9445,7 +9455,7 @@ export function createHeadlessController(options = {}) {
             }
             return sentAny;
         }
-        if (name === 'sacrifice-run' || name === 'oferenda-run') {
+        if (name === 'sacrifice-run') {
             if (!isOnline || !state) return false;
             if (!refreshDispositionPvpTeam()) {
                 pushLog('warn', 'Aguardando a escalação salva do PvP. Tente novamente após a sincronização.');
@@ -9521,62 +9531,6 @@ export function createHeadlessController(options = {}) {
         }
         if (name === 'sacrifice-bone') {
             return sendFrame({ t: 'sacrificio.osso', qtd: Math.max(1, Math.floor(Number(payload?.qtd) || 1)) });
-        }
-        if (name === 'oferenda-run') {
-            const pokes = Array.isArray(state.pokemons) ? state.pokemons : [];
-            const pkById = new Map(pokes.filter((p) => p && p.id != null).map((p) => [String(p.id), p]));
-            const busy = advisorBusyIds(state);
-            const travados = new Set((Array.isArray(state.automation?.pokemonTravado) ? state.automation.pokemonTravado : []).map(String));
-            const protectedSet = new Set([...busy, ...travados]);
-            const isSafeForOferenda = (pk) => Boolean(
-                pk &&
-                pk.id != null &&
-                pk.slot == null &&
-                !pk.starter &&
-                !pk.anunciado &&
-                !pk.ehTeste &&
-                !protectedSet.has(String(pk.id)) &&
-                !isProtectedSpecial(pk)
-            );
-            if (Array.isArray(payload?.pokemonIds) && payload.pokemonIds.length > 0) {
-                const safeIds = [];
-                for (const rawId of payload.pokemonIds) {
-                    const pk = pkById.get(String(rawId));
-                    if (isSafeForOferenda(pk)) safeIds.push(pk.id);
-                }
-                const uniqueIds = [...new Set(safeIds)];
-                const batchSize = Math.min(50, Math.floor(uniqueIds.length / 5) * 5);
-                if (batchSize < 5) {
-                    pushLog('warn', 'A Oferenda usa grupos de 5 Pokémon sem proteção. Faltam Pokémon na seleção.');
-                    return false;
-                }
-                const chosenIds = uniqueIds.slice(0, batchSize);
-                if (sendPokemonDisposition({ t: 'oferenda.girar', pokemonIds: chosenIds }, state)) {
-                    pushLog('info', `Oferenda enviada com ${chosenIds.length} Pokémon.`);
-                    return true;
-                }
-                return false;
-            }
-            const depotPokes = pokes.filter(isSafeForOferenda).map((pk) => {
-                const esp = advisorSpecies?.byId?.get(Number(pk.speciesId ?? pk.pokeId));
-                return esp ? { type1: esp.type1, type2: esp.type2, ...pk } : pk;
-            });
-            const batches = selectOferendaBatches(depotPokes, protectedSet, { monoTypeOnly: payload?.monoTypeOnly !== false })
-                .filter((b) => Array.isArray(b.pokemonIds) && b.pokemonIds.length === 5 && b.pokemonIds.every((id) => isSafeForOferenda(pkById.get(String(id)))));
-            if (batches.length === 0) {
-                pushLog('warn', 'Oferenda: não há 5 Pokémon do Depósito que atendam às regras.');
-                return false;
-            }
-            const toSend = payload?.allBatches ? batches.slice(0, 10) : [batches[0]];
-            let sentCount = 0;
-            for (const batch of toSend) {
-                if (sendPokemonDisposition({ t: 'oferenda.girar', pokemonIds: batch.pokemonIds }, state)) sentCount += 1;
-            }
-            if (sentCount > 0) {
-                pushLog('info', `Oferenda enviada: ${sentCount * 5} Pokémon em grupos de 5.`);
-                return true;
-            }
-            return false;
         }
         if (name === 'auto-colecao') {
             const regra = sanitizeAutoCollectionRule(payload?.regra);
@@ -9658,7 +9612,7 @@ export function createHeadlessController(options = {}) {
                 return false;
             }
             if (state?.noCentro === true) {
-                if (sendFrame({ t: 'torre.entrar', alvo })) {
+                if (sendFrame({ t: 'torre.entrar', alvo, auto: false })) {
                     pushLog('ok', `Torre Eterna: entrando rumo ao Andar ${alvo} (${custo} Boss Tokens).`);
                     return true;
                 }
@@ -9869,11 +9823,16 @@ export function createHeadlessController(options = {}) {
         if (name === 'market-cancel-batch') {
             const ids = Array.isArray(payload?.ids) ? payload.ids.slice(0, 50) : [];
             if (ids.length === 0) return false;
-            let sentAny = false;
-            for (const id of ids) {
-                if (sendFrame({ t: 'market.cancelar', id })) sentAny = true;
-            }
-            return sentAny;
+            clearTimeout(cancelBatchTimer);
+            const step = () => {
+                cancelBatchTimer = null;
+                const sent = !disposed && sendFrame({ t: 'market.cancelar', id: ids.shift() });
+                if (!sent || !ids.length) return sent;
+                cancelBatchTimer = setTimeout(step, options.marketCancelGapMs ?? MARKET_CANCEL_GAP_MS);
+                cancelBatchTimer.unref?.();
+                return true;
+            };
+            return step();
         }
         if (name === 'market-quote-batch') {
             if (Array.isArray(payload?.listings) && payload.listings.length > 0 && payload?.itemId == null) {
@@ -9894,12 +9853,6 @@ export function createHeadlessController(options = {}) {
         }
         if (name === 'wiki-economy') {
             return sendFrame({ t: 'wiki.economia' });
-        }
-        if (name === 'oferenda-all') {
-            return sendFrame({ t: 'oferenda.tudo' });
-        }
-        if (name === 'oferenda-protected') {
-            return sendFrame({ t: 'oferenda.protegidos' });
         }
         if (name === 'bag-discard') {
             const id = Number(payload?.id ?? payload?.itemId);
@@ -10205,9 +10158,6 @@ export function createHeadlessController(options = {}) {
             && getSyncedNowMs() - Number(restock.at || 0) < 30_000
             && restock.reserveGold === reserve && Number(state?.gold || 0) <= Number(restock.currentGold || 0)
             ? `Reposição parada: esperando gold acima da reserva de ${fmtBR(reserve)} gold.` : '';
-        const offeringQueued = dropQueue.filter(({ d }) => d.action === 'oferenda').length;
-        const offeringWait = isOnlineSnap && dropOn() && config.dropRouteMode === 'auto' && config.dropRest === 'oferenda'
-            ? (offeringQueued < 5 ? `Oferenda aguardando ${offeringQueued}/5 Pokémon na fila.` : 'Lote de Oferenda aguardando envio.') : '';
         if (config.useGameAutomations) {
             // Avisos das opções do Nexo não valem aqui; só o de Depot cheio continua fazendo sentido.
             const kept = modeWarnings.filter((warning) => String(warning.code).startsWith('depot-cap'));
@@ -11125,14 +11075,13 @@ export function createHeadlessController(options = {}) {
                 expShareReadyAt: trainerTracker.lastExpShareAt ? trainerTracker.lastExpShareAt + 60_000 : null,
                 availablePokemons,
             },
-            automationWait: { capture: captureWait, restock: restockWait, offering: offeringWait },
+            automationWait: { capture: captureWait, restock: restockWait },
             restockActivity: tracker.lastRestockReport ? {
                 at: tracker.lastRestockReport.at,
                 blockedByGold: tracker.lastRestockReport.blockedByGold,
                 reserveGold: tracker.lastRestockReport.reserveGold,
                 requests: tracker.lastRestockReport.requests?.map((action) => ({ name: describeShopBuy(action), qty: action.qty })) || [],
             } : null,
-            autoOferendaNote: 'O Depot é ilimitado. Para lotes de cinco, use Destino dos drops.',
             sniper: {
                 enabled: Boolean(config.sniperEnabled),
                 hideLotteryPopup: config.sniperHideLotteryPopup !== false,
@@ -11447,6 +11396,8 @@ export function createHeadlessController(options = {}) {
         clearCampoDrainTimer();
         clearTrainerCenterReturnTimer();
         clearSniperTimers();
+        clearTimeout(cancelBatchTimer);
+        clearTimeout(towerChoiceTimer);
         clearInterval(sniperPendingTimer);
         sniperPendingTimer = null;
         clearAdvisorTimers();

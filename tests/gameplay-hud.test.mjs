@@ -8,7 +8,6 @@ import { createHeadlessController } from '../src/headless/gui-server.mjs';
 import {
     createFieldTracker,
     evaluateHeadlessTick,
-    evaluatePostReviveHeal,
     evaluateTeamAutoManage,
     getSeasonalDayKey,
     resolveRestockBallId,
@@ -150,55 +149,6 @@ test('gameplay: auto-Prey reconhece especie secundaria da hunt atual mesmo com p
         const pick = actions.find((a) => a.t === 'prey.escolher');
         assert.deepEqual(pick, { t: 'prey.escolher', cartela: 0, dia, pk: 150 });
     }
-});
-
-test('gameplay: evaluatePostReviveHeal escolhe pocao economica com potionOptimize e mantem maior no modo padrao', () => {
-    const now = 500_000;
-    const lowHpState = {
-        activeId: 1,
-        pokemons: [{ id: 1, hp: 10, maxHp: 100 }],
-        items: {
-            [ITEM_IDS.SMALL_POTION]: 5,
-            [ITEM_IDS.HYPER_POTION]: 2,
-        },
-    };
-
-    // Modo padrao: maior pocao primeiro (preserva contrato legado)
-    assert.deepEqual(
-        evaluatePostReviveHeal(lowHpState, { potionOptimize: false }, { lastNormalReviveAt: now - 1000 }, now),
-        [{ t: 'item.use', itemId: ITEM_IDS.HYPER_POTION }]
-    );
-
-    // Modo otimizado em Pokemon de 100 HP: Small Potion (60 HP / 50g) ja atinge >= 50% do HP maximo
-    assert.deepEqual(
-        evaluatePostReviveHeal(lowHpState, { potionOptimize: true }, { lastNormalReviveAt: now - 1000 }, now),
-        [{ t: 'item.use', itemId: ITEM_IDS.SMALL_POTION }]
-    );
-
-    // Modo otimizado em Pokemon de 2000 HP: precisa >= 1000 HP, escolhe Hyper Potion (1000 HP / 800g)
-    const highHpState = {
-        activeId: 1,
-        pokemons: [{ id: 1, hp: 200, maxHp: 2000 }],
-        items: {
-            [ITEM_IDS.SMALL_POTION]: 5,
-            [ITEM_IDS.GREAT_POTION]: 5,
-            [ITEM_IDS.HYPER_POTION]: 2,
-            [ITEM_IDS.ULTIMATE_POTION]: 1,
-        },
-    };
-    assert.deepEqual(
-        evaluatePostReviveHeal(highHpState, { potionOptimize: true }, { lastNormalReviveAt: now - 1000 }, now),
-        [{ t: 'item.use', itemId: ITEM_IDS.HYPER_POTION }]
-    );
-    const goldenState = {
-        ...highHpState,
-        pokemons: [{ id: 1, hp: 300, maxHp: 3200 }],
-        items: { ...highHpState.items, [ITEM_IDS.GOLDEN_POTION]: 1 },
-    };
-    assert.deepEqual(
-        evaluatePostReviveHeal(goldenState, {}, { lastNormalReviveAt: now - 1000 }, now),
-        [{ t: 'item.use', itemId: ITEM_IDS.GOLDEN_POTION }]
-    );
 });
 
 test('hudv1: barra sobre o jogo, Mini-HUD e renderer estao conformes CSP e sem travessao', () => {

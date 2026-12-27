@@ -212,7 +212,7 @@ test('PvP antes das 24h no motor: lê o prazo do servidor e entra na fila', asyn
             };
             queueMicrotask(() => {
                 ws.onopen?.();
-                rx({ t: 'welcome', hunts: [], catalogoBolas: [], estado: { cheio: true, nick: 'Teste', level: 100, gold: 1, activeId: 1, balls: {}, items: {}, pokemons: [{ id: 1, speciesId: 6, nome: 'Charizard', level: 100, slot: 0 }] } });
+                rx({ t: 'welcome', hunts: [], catalogoBolas: [], estado: { cheio: true, nick: 'Teste', level: 150, gold: 1, activeId: 1, balls: {}, items: {}, pokemons: [{ id: 1, speciesId: 6, nome: 'Charizard', level: 100, slot: 0 }] } });
             });
             return ws;
         },

@@ -1728,7 +1728,6 @@
             <button type="button" class="btn" data-quick-action="roll-prey">Prey</button>
             <button type="button" class="btn" data-quick-action="run-lives">Lives</button>
             <button type="button" class="btn" data-quick-action="sacrifice-run">Sacrifício</button>
-            <button type="button" class="btn" data-quick-action="oferenda-run">Oferenda</button>
             <button type="button" class="btn" data-quick-action="sniper-scan-now">Buscar no Sniper</button>
             <button type="button" class="btn" data-quick-action="heal-now">Curar no Centro</button>
           </div>
@@ -1800,7 +1799,7 @@
             </div>
             <div class="field"><label for="cfgDropRest">Destino dos demais Pokémon</label>
               <select id="cfgDropRest" class="select" data-auto-select="dropRest">
-                <option value="deixar">Deixar no Depósito</option><option value="vender">Vender no Depósito</option><option value="sacrifice">Sacrificar elegíveis</option><option value="oferenda">Oferenda, de 5 em 5</option>
+                <option value="deixar">Deixar no Depósito</option><option value="vender">Vender no Depósito</option><option value="sacrifice">Sacrificar elegíveis</option>
               </select>
             </div>
           </details>
@@ -2139,7 +2138,6 @@
         { key: 'autoOptimizeGear', label: 'Auto-Bike/Casas', sub: 'Equipa melhor Bicicleta e otimiza Casas' },
         { key: 'autoSeasonalSwap', label: 'Pokémon do dia', sub: 'Usa o Pokémon favorecido pelo dia' },
         { key: 'autoTeamManage', label: 'Cuidar da equipe', sub: 'Protege equipe por HP, nível e fraqueza' },
-        { key: 'revivePotionCombo', label: 'Combo Revive+Poção', sub: 'Usa Poção logo após Revive normal', defaultTrue: true },
         { key: 'autoPokedexEvolve', label: 'Auto-Evolução Pokédex', sub: 'Evolui espécies pendentes na Pokédex' },
         { key: 'autoBossEnabled', label: 'Auto-Boss', sub: 'Entra na rotação diária de Boss das 18h' },
         { key: 'autoSafariSmart', label: 'Auto-Safari 6x', sub: 'Entra com 6 tickets quando os bônus estão ativos' },
@@ -4403,7 +4401,6 @@
         const reserves = snap?.xpTrainer?.teamPreview?.farmReserves || [];
         const notes = [
           ...Object.values(snap?.automationWait || {}),
-          cfg.autoOferendaOnFull ? snap?.autoOferendaNote : '',
           training.length ? `Em treino · ${training.map((pk) => `${pk.name} Nv ${pk.level} → ${pk.targetLevel}`).join(', ')}` : '',
           reserves.length ? `Reservas previstas para o farm · ${reserves.map((pk) => pk.name).join(', ')}` : '',
         ].filter(Boolean);

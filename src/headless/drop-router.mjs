@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Destino dos drops: para cada Pokémon novo que cai no depot, decide entre guardar na coleção,
-// anunciar no mercado pela média ou seguir o resto (deixar, vender no depot, sacrificar ou oferenda), conforme a config.
+// anunciar no mercado pela média ou seguir o resto (deixar, vender no depot ou sacrificar), conforme a config.
 // Taxas e diária do anúncio seguem o jogo (shared/taxa-mercado.mjs e o diálogo de dias do mercado).
-import { isProtectedSpecial, motivosEspecial, liquidoVenda, selectOferendaBatches } from './pvp-meta.mjs';
+import { isProtectedSpecial, motivosEspecial, liquidoVenda } from './pvp-meta.mjs';
 import { AUTO_COLLECTION_NOTA_DEFAULT } from './auto-collection.mjs';
 import { formatIntBR } from './format-br.mjs';
 
@@ -108,7 +108,7 @@ function getSpecialBlockReasons(row) {
 
 /**
  * Decide o destino de um Pokémon já avaliado pelo consultor (uma linha de advisePokemons).
- * @returns {{action:'guardar'|'anunciar'|'vender'|'sacrifice'|'oferenda'|'deixar', reason:string, price?:number, dias?:number, net?:number, dailyFeeGold?:number, protectedSpecial?:boolean, motivosEspecial?:string[]}}
+ * @returns {{action:'guardar'|'anunciar'|'vender'|'sacrifice'|'deixar', reason:string, price?:number, dias?:number, net?:number, dailyFeeGold?:number, protectedSpecial?:boolean, motivosEspecial?:string[]}}
  */
 export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
     const c = { ...DROP_DEFAULTS, ...cfg };
@@ -204,38 +204,16 @@ export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
         }
         return { action: 'sacrifice', reason: `Segue para sacrifício (depot pagaria ${fmt(depot)} gold).` };
     }
-    if (c.dropRest === 'oferenda') {
-        if (maxNota < 0 || maxNota >= AUTO_COLLECTION_NOTA_DEFAULT) {
-            return { action: 'deixar', reason: 'Oferenda automática exige nota conhecida abaixo de 3,5.' };
-        }
-        return { action: 'oferenda', reason: `Aguarda lote 5/5 para oferenda (depot pagaria ${fmt(depot)} gold).` };
-    }
     const reason = maxNota < 0 ? 'Ainda não há nota suficiente para avaliar a captura.'
         : !reachesMarket ? 'A nota atual e a evolução normal ficam abaixo de 3,5.'
         : `Não atingiu o critério configurado para a Coleção e não há anúncio mais vantajoso (Depósito: ${fmt(depot)} gold).`;
     return { action: 'deixar', reason };
 }
 
-export function isDropOfferingCandidate({ pokemon, nota }, maxNota = AUTO_COLLECTION_NOTA_DEFAULT) {
-    return pokemon?.id != null && Number.isFinite(nota) && nota >= 0 && nota < maxNota
-        && Number(pokemon.potencia ?? 1) < 4 && getSpecialBlockReasons(pokemon).length === 0;
-}
-
-export function buildDropOffering(candidates, maxNota = AUTO_COLLECTION_NOTA_DEFAULT) {
-    if (!Array.isArray(candidates) || candidates.length === 0) return null;
-    const ordered = candidates
-        .filter((candidate) => isDropOfferingCandidate(candidate, maxNota))
-        .sort((a, b) => a.nota - b.nota)
-        .map(({ pokemon }) => pokemon);
-    const distinct = [...new Map(ordered.map((pk) => [String(pk.id), pk])).values()];
-    const batch = selectOferendaBatches(distinct)[0] ?? selectOferendaBatches(distinct, null, { monoTypeOnly: false })[0];
-    return batch ? frameForDecision(batch.pokemonIds, { action: 'oferenda' }, { pokemons: batch.pokemons }) : null;
-}
-
 /** Frame do jogo para executar a decisão (sempre bloqueando ações destrutivas em especiais). */
 export function frameForDecision(id, d, extra = {}) {
     if (!d) return null;
-    const isDestructive = d.action === 'vender' || d.action === 'sacrifice' || d.action === 'sacrificar' || d.action === 'oferenda';
+    const isDestructive = d.action === 'vender' || d.action === 'sacrifice' || d.action === 'sacrificar';
     if (isDestructive) {
         if (d.protectedSpecial || d.anunciado || d.ehTeste) return null;
         if (extra?.pokemon && (extra.pokemon.anunciado || extra.pokemon.ehTeste || getSpecialBlockReasons(extra.pokemon).length > 0)) return null;
@@ -258,16 +236,6 @@ export function frameForDecision(id, d, extra = {}) {
         const ids = rawIds.map(Number).filter((x) => Number.isInteger(x) && x > 0);
         if (ids.length === 0) return null;
         return { t: 'sacrificio.sacrificar', pokemonIds: ids };
-    }
-    if (d.action === 'oferenda') {
-        const ids = Array.isArray(d.pokemonIds)
-            ? d.pokemonIds.map(Number).filter(Number.isFinite)
-            : (Array.isArray(id)
-                ? id.map(Number).filter(Number.isFinite)
-                : (Array.isArray(extra?.oferendaBatch) ? extra.oferendaBatch.map(Number).filter(Number.isFinite) : []));
-        const distinctIds = [...new Set(ids.map(Number).filter((id) => Number.isInteger(id) && id > 0))];
-        if (distinctIds.length < 5) return null;
-        return { t: 'oferenda.girar', pokemonIds: distinctIds.slice(0, 5) };
     }
     if (d.action === 'anunciar') {
         if (!Number.isInteger(pokemonId) || pokemonId <= 0) return null;
@@ -298,7 +266,7 @@ export function normalizeDropPatch(patch, next) {
     if (patch.dropSellMarket !== undefined) next.dropSellMarket = Boolean(patch.dropSellMarket);
     if (patch.dropRouteMode !== undefined) next.dropRouteMode = patch.dropRouteMode === 'auto' ? 'auto' : 'sugerir';
     if (patch.dropRest !== undefined) {
-        const allowed = ['deixar', 'vender', 'sacrifice', 'sacrificar', 'oferenda'];
+        const allowed = ['deixar', 'vender', 'sacrifice', 'sacrificar'];
         next.dropRest = allowed.includes(patch.dropRest) ? patch.dropRest : 'deixar';
     }
     if (patch.dropMinConfidence !== undefined) {

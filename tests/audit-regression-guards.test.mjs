@@ -9,7 +9,6 @@ import { join } from 'node:path';
 
 import { decideDrop } from '../src/headless/drop-router.mjs';
 import { evaluateTrainerTeamRotation } from '../src/headless/trainer-sniper.mjs';
-import { selectOferendaBatches } from '../src/headless/pvp-meta.mjs';
 import { depotValueOf, estimatePokemonPrice } from '../src/headless/economy-advisor.mjs';
 import { NodeWebSocket } from '../src/headless/ws-polyfill.mjs';
 import { createMobileSyncServer } from '../src/headless/mobile-sync.mjs';
@@ -186,27 +185,6 @@ test('trainer-sniper: shouldReturnToDepot retorna false para potencia >= 4', () 
         p1Result.actions.some((a) => a.t === 'colecao.mover' && a.pokemonId === 2 && a.para === 'depot'),
         true,
     );
-});
-
-test('pvp-meta: selectOferendaBatches ignora anunciado/ehTeste e tipos vazios em monoTypeOnly', () => {
-    const valid = [1, 2, 3, 4, 5].map((id) => ({ id, type1: 'FIRE', potencia: 1, level: 10 }));
-    assert.equal(selectOferendaBatches(valid).length, 1);
-
-    const withAnunciado = [
-        { ...valid[0], anunciado: true },
-        ...valid.slice(1),
-    ];
-    assert.equal(selectOferendaBatches(withAnunciado).length, 0);
-
-    const withTeste = [
-        { ...valid[0], ehTeste: true },
-        ...valid.slice(1),
-    ];
-    assert.equal(selectOferendaBatches(withTeste).length, 0);
-
-    const emptyTypes = [10, 11, 12, 13, 14].map((id) => ({ id, potencia: 1, level: 10 }));
-    assert.equal(selectOferendaBatches(emptyTypes, null, { monoTypeOnly: true }).length, 0);
-    assert.equal(selectOferendaBatches(emptyTypes, null, { monoTypeOnly: false }).length, 1);
 });
 
 test('economy-advisor: estimatePokemonPrice e depotValueOf aceitam speciesId/pokeId e level/nivel', () => {

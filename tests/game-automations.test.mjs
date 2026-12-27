@@ -37,6 +37,7 @@ function account(t, initialConfig = {}) {
         cwd: dir,
         configPath: join(dir, 'cfg.json'),
         nowFn: () => NOW,
+        marketQueryGapMs: 0, // relógio parado: sem isto a fila do Mercado nunca andaria
         disableHeadlessHuntGuide: true,
         disableBrowserProfileSync: true,
         autoApplySupportReferral: true,
@@ -200,8 +201,6 @@ test('página do jogo: em só leitura não envia, não reescreve e não clica', 
     const ws = new window.WebSocket('wss://pokeidle.io/ws');
     const eco = JSON.stringify({ t: 'cliente.economia', ativo: true });
     ws.send(eco);
-    window.__pbSetNeedCampoFeed(false);
-    window.__pbSetNeedCampoFeed(true);
     assert.equal(window.__pbHubSend('{"t":"ball.throw"}'), false);
     assert.equal(await window.__pbHubReadHunt('xp'), null);
     assert.equal(window.__pbHubResetGameSession().ok, false);
@@ -218,7 +217,7 @@ test('página do jogo: sem a opção continua como era', async (t) => {
     const { window, sent } = page;
     const ws = new window.WebSocket('wss://pokeidle.io/ws');
     ws.send(JSON.stringify({ t: 'cliente.economia', ativo: true }));
-    assert.ok(sent.length >= 1 && sent.every((raw) => JSON.parse(raw).ativo === false));
+    assert.deepEqual(sent, [JSON.stringify({ t: 'cliente.economia', ativo: true })], 'a economia do jogo passa sem alteração');
     assert.equal(window.__pbHubSend('{"t":"ball.throw"}'), true);
     ws.receive(JSON.stringify({ t: 'mktSorteio', fase: 'fim' }));
     await new Promise((resolve) => setTimeout(resolve, 1_300));

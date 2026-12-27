@@ -485,8 +485,6 @@ async function openEmbeddedForAccount(acc) {
         applyWebviewZoom(acc);
         // Lê o XP logo depois de o jogo carregar, sem esperar o próximo ciclo de 2,5 s.
         setTimeout(() => { void pollPokemonXp(); }, 1_200);
-        const needCampo = snapshots[acc]?.config?.caidosEnabled !== false;
-        wv.executeJavaScript(`window.__pbSetNeedCampoFeed && window.__pbSetNeedCampoFeed(${JSON.stringify(needCampo)})`).catch(() => {});
         const hideLottery = snapshots[acc]?.config?.sniperHideLotteryPopup !== false;
         wv.executeJavaScript(`window.__pbSetHideMarketLottery && window.__pbSetHideMarketLottery(${JSON.stringify(hideLottery)})`).catch(() => {});
         applyGameVolumeToWebview(wv);
@@ -565,9 +563,9 @@ async function openEmbeddedForAccount(acc) {
             window.pokeHub.syncWebviewSession(acc, ev.args[0]);
         } else if (ev.channel === 'pb-game-eco') {
             showToast({
-                kind: 'ok',
+                kind: 'warn',
                 title: `Modo Economia do jogo · Conta ${acc}`,
-                text: 'O jogo continua aberto com menos animação, e a captura automática segue igual.',
+                text: 'Com a economia ligada, o jogo não mostra os Pokémon caídos e a captura do Nexo pode perder alguns. Para pegar todos, desligue a economia no jogo.',
                 account: acc,
             });
         }
@@ -2953,7 +2951,6 @@ function readConfigForm() {
         incubatorFirst: $('cIncubatorFirst').value,
         autoSeasonalSwap: Boolean($('cAutoSeasonalSwap')?.checked),
         autoTeamManage: Boolean($('cAutoTeamManage')?.checked),
-        revivePotionCombo: $('cRevivePotionCombo') ? Boolean($('cRevivePotionCombo').checked) : true,
         autoPokedexEvolve: Boolean($('cAutoPokedexEvolve')?.checked),
         topCatchPreferEasyStage: $('cTopCatchPreferEasyStage') ? Boolean($('cTopCatchPreferEasyStage').checked) : true,
         liveEnabled: $('cLives').checked,
@@ -3032,9 +3029,6 @@ function readConfigForm() {
 async function applyConfigTo(acc, config) {
     const res = await sendAction('set-config', { config }, acc);
     const wv = webviews.get(acc);
-    if (res?.ok && wv && 'caidosEnabled' in config) {
-        wv.executeJavaScript(`window.__pbSetNeedCampoFeed && window.__pbSetNeedCampoFeed(${JSON.stringify(Boolean(config.caidosEnabled))})`).catch(() => {});
-    }
     if (res?.ok && wv && 'sniperHideLotteryPopup' in config) {
         wv.executeJavaScript(`window.__pbSetHideMarketLottery && window.__pbSetHideMarketLottery(${JSON.stringify(Boolean(config.sniperHideLotteryPopup))})`).catch(() => {});
     }
@@ -3561,7 +3555,6 @@ function renderAccountSettings() {
             if (accountChanged || document.activeElement !== $('cIncubatorFirst')) $('cIncubatorFirst').value = values.incubatorFirst || 'shiny';
             if ($('cAutoSeasonalSwap')) $('cAutoSeasonalSwap').checked = Boolean(values.autoSeasonalSwap);
             if ($('cAutoTeamManage')) $('cAutoTeamManage').checked = Boolean(values.autoTeamManage);
-            if ($('cRevivePotionCombo')) $('cRevivePotionCombo').checked = values.revivePotionCombo !== false;
             if ($('cAutoPokedexEvolve')) $('cAutoPokedexEvolve').checked = Boolean(values.autoPokedexEvolve);
             if ($('cTopCatchPreferEasyStage')) $('cTopCatchPreferEasyStage').checked = values.topCatchPreferEasyStage !== false;
             $('cLives').checked = Boolean(values.liveEnabled);
@@ -4724,7 +4717,7 @@ function renderAdvisorCard(data, acc) {
 
 const DROP_ACTIONS = {
     guardar: ['Guardar', 'collect'], anunciar: ['Anunciar', 'market'], vender: ['Vender', 'depot'], deixar: ['Depot', 'keep'],
-    sacrifice: ['Sacrifício', 'sacrifice'], sacrificar: ['Sacrifício', 'sacrifice'], oferenda: ['Oferenda', 'sacrifice'],
+    sacrifice: ['Sacrifício', 'sacrifice'], sacrificar: ['Sacrifício', 'sacrifice'],
 };
 const DROP_FIELDS = [
     ['cDropKeepNota', 'dropKeepNota', 3.5],
@@ -6897,12 +6890,10 @@ function renderAutomationWait(data) {
         ? `Último pedido: ${restock.requests.map(({ name, qty }) => `${name} ×${fmtNum(qty)}`).join(' · ')}`
         : 'Com saldo limitado, a reposição prioriza poções, revives e bolas, nessa ordem.');
     setText($('restockActivity'), restockText);
-    setText($('autoOferendaActivity'), data?.autoOferendaNote || '');
-    for (const [id, message] of [['captureWait', waits.capture], ['dropOfferingWait', waits.offering]]) {
-        const el = $(id);
-        if (!el) continue;
-        el.hidden = !message;
-        setText(el, message || '');
+    const captureWait = $('captureWait');
+    if (captureWait) {
+        captureWait.hidden = !waits.capture;
+        setText(captureWait, waits.capture || '');
     }
     if ($('btnRestockNow')) $('btnRestockNow').title = restockText;
 }
@@ -10591,21 +10582,10 @@ function wireEvents() {
         const qtd = Math.max(1, Math.floor(Number($('boneQty')?.value || 1) || 1));
         void runConfigAction('sacrifice-bone', { qtd }, `Osso (+20% XP) x${qtd}`);
     });
-    $('btnOferendaRun')?.addEventListener('click', () => {
-        const monoTypeOnly = Boolean($('chkOferendaMono')?.checked);
-        void runConfigAction('oferenda-run', { monoTypeOnly }, 'Oferenda 5/5');
-    });
-    $('btnOferendaAll')?.addEventListener('click', () => {
-        const monoTypeOnly = Boolean($('chkOferendaMono')?.checked);
-        void runConfigAction('oferenda-all', { monoTypeOnly }, 'Oferenda Tudo');
-    });
-    $('btnOferendaProtected')?.addEventListener('click', () => {
-        void runConfigAction('oferenda-protected', {}, 'Oferenda Protegidos');
-    });
     $('btnEscapeRope')?.addEventListener('click', () => {
         const cat = getSniperCatalogs(configAccount()).marketItems;
         const rope = cat.find((it) => /escape\s*rope|corda\s*de\s*fuga/i.test(String(it?.name || '')));
-        void runConfigAction('use-item', rope?.id ? { itemId: Number(rope.id), name: rope.name } : { name: 'Escape Rope' }, 'Escape Rope');
+        void runConfigAction('use-item', rope?.id ? { itemId: Number(rope.id), name: rope.name } : { itemId: 70010, name: 'Escape Rope' }, 'Escape Rope');
     });
     $('btnBagDiscard')?.addEventListener('click', () => {
         const rawId = String($('bagDiscardId')?.value || '').trim();

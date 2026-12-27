@@ -1105,10 +1105,9 @@
               <p class="hint-text" id="captureWait" hidden></p>
               <div class="cfg-zone">
                 <div class="toggle-list">
-                  <label class="toggle-item with-sub"><input type="checkbox" id="cCaidos" /><span class="toggle-copy"><span>Capturar Pokémon caídos</span><span class="toggle-sub">O shiny é sorteado no arremesso: toda bola jogada é uma chance (funciona também no Modo Economia do jogo com 0% GPU)</span></span></label>
+                  <label class="toggle-item with-sub"><input type="checkbox" id="cCaidos" /><span class="toggle-copy"><span>Capturar Pokémon caídos</span><span class="toggle-sub">O shiny é sorteado no arremesso: toda bola jogada é uma chance. Com a economia do jogo ligada, pode perder alguns.</span></span></label>
                   <label class="toggle-item with-sub"><input type="checkbox" id="cBallEconomy" /><span class="toggle-copy"><span>Economizar Pokébolas</span><span class="toggle-sub warn">Pode deixar escapar shiny: o shiny é sorteado no arremesso e bola mais fraca segura menos. Desligado, todo Pokémon de nível alto recebe Ultra Ball.</span></span></label>
                   <label class="toggle-item"><input type="checkbox" id="cNativeHeal" /> Usar cura e Revive do jogo</label>
-                  <label class="toggle-item"><input type="checkbox" id="cRevivePotionCombo" checked /> Poção após Revive comum</label>
                 </div>
                 <div class="form-grid cfg-block" data-resumo="hide">
                   <div class="field"><label for="cBall">Bola dos arremessos</label>
@@ -1509,7 +1508,7 @@
             <div class="card" id="utilitiesCard" data-card="utilities" data-config-group="economy">
               <h3>Sacrifício, Refino &amp; Utilidades</h3>
               <details class="util-acc" open>
-                <summary>Sacrifício &amp; Oferenda (5/5)</summary>
+                <summary>Sacrifício</summary>
                 <div class="util-acc-body">
                   <div class="util-btn-row">
                     <button type="button" class="btn sm primary" id="btnSacrificeRun">Sacrificar elegíveis</button>
@@ -1518,11 +1517,6 @@
                       <button type="button" class="btn sm" id="btnSacrificeBone">Usar Osso (+20% XP)</button>
                     </div>
                   </div>
-                  <div class="util-btn-row u-mt-xs">
-                    <label class="pill-chk"><input type="checkbox" id="chkOferendaMono" /> Só monotipo</label>
-                    <button type="button" class="btn sm teal" id="btnOferendaRun">Girar Oferenda (5/5)</button>
-                  </div>
-                  <p class="hint-text" id="autoOferendaActivity"></p>
                 </div>
               </details>
 
@@ -1577,8 +1571,6 @@
                 <summary>Limpeza Rápida de Emergência</summary>
                 <div class="util-acc-body">
                   <div class="util-btn-row">
-                    <button type="button" class="btn sm teal" id="btnOferendaAll">Oferenda Tudo</button>
-                    <button type="button" class="btn sm" id="btnOferendaProtected">Oferenda Protegidos</button>
                     <button type="button" class="btn sm" id="btnEscapeRope">Escape Rope</button>
                   </div>
                 </div>
@@ -1818,7 +1810,6 @@
               <ul class="adv-list" id="advisorItemList"></ul>
 
               <div class="adv-section-head"><b>Destino dos drops</b><span class="hint-text" id="dropStatus"></span></div>
-              <p class="hint-text" id="dropOfferingWait" hidden></p>
               <div class="sniper-top-row">
                 <label class="toggle-item"><input type="checkbox" id="cDropRoute" /> Decidir o destino dos Pokémon que dropam</label>
                 <select id="cDropMode" aria-label="Como agir">
@@ -1831,7 +1822,7 @@
               <div class="form-grid adv-drop-grid" data-resumo="hide">
                 <div class="field" data-needs="cDropRoute"><label for="cDropKeepNota">Nota mínima para guardar (evolução normal)</label><input type="number" id="cDropKeepNota" min="3.5" max="10" step="0.1" /></div>
                 <div class="field" data-needs="cDropRoute"><label for="cDropKeepMult">Guardar se a evolução final valer (vezes, 0 desliga)</label><input type="number" id="cDropKeepMult" min="0" max="50" step="0.5" /></div>
-                <div class="field" data-needs="cDropRoute"><label for="cDropRest">Destino dos demais Pokémon</label><select id="cDropRest"><option value="deixar">Deixar no depot</option><option value="vender">Vender no depot</option><option value="sacrifice">Sacrificar elegíveis</option><option value="oferenda">Oferenda em lotes de 5</option></select></div>
+                <div class="field" data-needs="cDropRoute"><label for="cDropRest">Destino dos demais Pokémon</label><select id="cDropRest"><option value="deixar">Deixar no depot</option><option value="vender">Vender no depot</option><option value="sacrifice">Sacrificar elegíveis</option></select></div>
               </div>
               <section class="cfg-subsection" data-needs="cDropRoute" data-resumo="hide" aria-label="Regras de anúncio no mercado">
                 <div class="cfg-subsection-head">

@@ -21,7 +21,6 @@ import {
     computeIncubatorStatus,
     evaluateSeasonalTeamSwap,
     evaluateTeamAutoManage,
-    evaluatePostReviveHeal,
     evaluateAutoPokedexEvolve,
     evaluateAutoBossRotation,
     evaluateAutoSafariSmart,
@@ -368,20 +367,6 @@ test('evaluateTeamAutoManage: troca ao bater trainerLevel+5, mas NUNCA troca sta
         evaluateTeamAutoManage(lowHpState, {}, { autoTeamManage: true }, {}, now + 5000),
         [{ t: 'team.active', pokemonId: 2 }]
     );
-});
-
-test('evaluatePostReviveHeal: usa melhor pocao apos revive normal (10% HP) uma vez por revive', () => {
-    const now = 300_000;
-    const state = {
-        activeId: 1,
-        pokemons: [{ id: 1, hp: 10, maxHp: 100 }],
-        items: { [ITEM_IDS.SMALL_POTION]: 5, [ITEM_IDS.HYPER_POTION]: 2 },
-    };
-    const tracker = { lastNormalReviveAt: now - 2000 };
-    const first = evaluatePostReviveHeal(state, {}, tracker, now);
-    assert.deepEqual(first, [{ t: 'item.use', itemId: ITEM_IDS.HYPER_POTION }]);
-    // Nao repete para o mesmo revive
-    assert.deepEqual(evaluatePostReviveHeal(state, {}, tracker, now + 5000), []);
 });
 
 test('evaluateAutoPokedexEvolve, evaluateAutoBossRotation e evaluateAutoSafariSmart', () => {

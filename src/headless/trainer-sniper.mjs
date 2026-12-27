@@ -1441,7 +1441,7 @@ function isOwnMarketListing(listing, state) {
  * Avalia os anuncios detalhados de um item no Mercado da Comunidade e decide alertas/compras
  * respeitando preco maximo, saldo disponivel acima das reservas, retencao e posse do anuncio.
  * @param {object} params Contexto com itemId, moeda, linhas, rules, state, config, tracker, syncedNowMs.
- * @returns {{ actions: Array<object>, logs: Array<{kind: string, text: string}>, hits: Array<object>, purchases: Array<object>, recheckAtMs: number|null }}
+ * @returns {{ actions: Array<object>, logs: Array<{kind: string, text: string}>, hits: Array<object>, purchases: Array<object>, moreToBuy: boolean }}
  */
 export function evaluateSniperItemListings({
     itemId,
@@ -1472,7 +1472,7 @@ export function evaluateSniperItemListings({
     }).sort((a, b) => (b.autoBuy ? 1 : 0) - (a.autoBuy ? 1 : 0));
 
     if (activeRules.length === 0 || !Array.isArray(linhas) || linhas.length === 0) {
-        return { actions: [], logs: [], hits: [], purchases: [], recheckAtMs: null };
+        return { actions: [], logs: [], hits: [], purchases: [], moreToBuy: false };
     }
 
     const sortedListings = [...linhas].sort((a, b) => Number(a?.preco || 0) - Number(b?.preco || 0));
@@ -1491,7 +1491,7 @@ export function evaluateSniperItemListings({
     const logs = [];
     const hits = [];
     const purchases = [];
-    let recheckAtMs = null;
+    let moreToBuy = false; // sobrou anúncio para comprar: uma compra por consulta, como na tela
 
     // Evita crescimento infinito dos mapas de controle
     if (tracker.alertedListings.size > 200) {
@@ -1513,102 +1513,8 @@ export function evaluateSniperItemListings({
 
     const simulatedBought = new Map(activeRules.map((r) => [r, Math.max(0, Math.floor(Number(r.boughtQty || 0) || 0))]));
 
-    // Compra em lote (market.comprarLote) quando uma regra com autoBuy precisa de qty > 1
-    // e existem multiplos anuncios elegiveis disponiveis para compra imediata.
-    const batchSkipIds = new Set();
-    for (const rule of activeRules) {
-        if (!rule.autoBuy) continue;
-        const ruleMaxPrice = Number(rule.maxPrice);
-        if (!Number.isFinite(ruleMaxPrice) || ruleMaxPrice <= 0) continue;
-        const maxQty = Math.max(0, Math.floor(Number(rule.maxQty ?? rule.qty ?? 0) || 0));
-        const curBought = simulatedBought.get(rule) || 0;
-        const wanted = maxQty > 0 ? Math.max(0, maxQty - curBought) : Infinity;
-        if (wanted <= 1) continue;
-
-        const eligibleForRule = [];
-        for (const listing of sortedListings) {
-            if (!listing || listing.id == null || batchSkipIds.has(listing.id)) continue;
-            const price = Number(listing.preco);
-            const qtyAvail = Math.max(0, Math.floor(Number(listing.qtd || 0) || 0));
-            if (!Number.isFinite(price) || price <= 0 || qtyAvail <= 0) continue;
-            if (isOwnMarketListing(listing, state)) continue;
-            if (price > ruleMaxPrice) continue;
-            if (Number(listing.compravelEm || 0) > syncedNowMs) continue;
-            if (tracker.pendingListings?.has(String(listing.id))) continue;
-            const prevAttempt = tracker.attemptedListings.get(String(listing.id)) || 0;
-            if (syncedNowMs - prevAttempt < 30_000) continue;
-            eligibleForRule.push({ listing, price, qtyAvail });
-        }
-
-        if (eligibleForRule.length <= 1) continue;
-
-        let tempBalance = availableBalance;
-        let remNeed = wanted;
-        let totalQtd = 0;
-        let totalCost = 0;
-        let maxPriceSeen = 0;
-        const used = [];
-        for (const entry of eligibleForRule) {
-            if (remNeed <= 0) break;
-            const maxAfford = Math.floor(tempBalance / entry.price);
-            const take = Math.min(entry.qtyAvail, remNeed, maxAfford);
-            if (take < 1) break;
-            totalQtd += take;
-            totalCost += take * entry.price;
-            tempBalance -= take * entry.price;
-            remNeed -= take;
-            if (entry.price > maxPriceSeen) maxPriceSeen = entry.price;
-            used.push({ ...entry, take });
-        }
-
-        if (used.length > 1 && totalQtd > 1) {
-            availableBalance -= totalCost;
-            simulatedBought.set(rule, curBought + totalQtd);
-            for (const u of used) {
-                batchSkipIds.add(u.listing.id);
-                tracker.attemptedListings.set(String(u.listing.id), syncedNowMs);
-            }
-            const itemLabel = rule.itemName || `Item #${cleanId}`;
-            const avgPrice = Math.round(totalCost / totalQtd);
-            actions.push({
-                t: 'market.comprarLote',
-                tipo: 'item',
-                itemId: cleanId,
-                moeda: currency,
-                qtd: totalQtd,
-                precoMax: maxPriceSeen,
-                totalMax: totalCost,
-            });
-            const purchase = {
-                ts: syncedNowMs,
-                ruleId: rule.id,
-                listingId: used[0].listing.id,
-                listingIds: used.map(({ listing }) => listing.id),
-                listingQty: Object.fromEntries(used.map(({ listing, take }) => [String(listing.id), take])),
-                itemId: cleanId,
-                itemName: itemLabel,
-                qty: totalQtd,
-                price: avgPrice,
-                total: totalCost,
-                currency,
-                seller: `${used.length} vendedores`,
-                bought: false,
-                pending: true,
-                status: 'pendente',
-            };
-            purchase.operationId = `sniper:${purchase.listingId}:${syncedNowMs}`;
-            purchases.push(purchase);
-            hits.push(purchase);
-            logs.push({
-                kind: 'info',
-                operationId: purchase.operationId,
-                text: `Sniper pediu compra em lote: ${itemLabel} x${totalQtd} até ${formatIntBR(maxPriceSeen)} ${currencyLabel} (total ${formatIntBR(totalCost)}).`,
-            });
-        }
-    }
-
     for (const listing of sortedListings) {
-        if (!listing || listing.id == null || batchSkipIds.has(listing.id)) continue;
+        if (!listing || listing.id == null) continue;
         const price = Number(listing.preco);
         const qtyAvail = Math.max(0, Math.floor(Number(listing.qtd || 0) || 0));
         if (!Number.isFinite(price) || price <= 0 || qtyAvail <= 0) continue;
@@ -1628,10 +1534,6 @@ export function evaluateSniperItemListings({
         const itemLabel = rule.itemName || `Item #${cleanId}`;
         const compravelEm = Number(listing.compravelEm || 0);
         if (compravelEm > syncedNowMs) {
-            const candidateRecheck = compravelEm + 150;
-            if (recheckAtMs == null || candidateRecheck < recheckAtMs) {
-                recheckAtMs = candidateRecheck;
-            }
             if (tracker.retentionNotified.get(String(listing.id)) !== compravelEm) {
                 tracker.retentionNotified.set(String(listing.id), compravelEm);
                 const waitSec = Math.max(1, Math.ceil((compravelEm - syncedNowMs) / 1000));
@@ -1678,6 +1580,10 @@ export function evaluateSniperItemListings({
         const buyQty = Math.min(qtyAvail, remNeed, maxAfford);
         if (remNeed > 0 && maxAfford < 1 && availableBalance + heldByDailyCap >= price) dailyCapHit = currency;
 
+        if (buyQty >= 1 && purchases.length) {
+            moreToBuy = true;
+            continue;
+        }
         if (buyQty >= 1) {
             availableBalance -= buyQty * price;
             simulatedBought.set(rule, curBought + buyQty);
@@ -1716,7 +1622,7 @@ export function evaluateSniperItemListings({
         }
     }
 
-    return { actions, logs, hits, purchases, recheckAtMs, dailyCapHit };
+    return { actions, logs, hits, purchases, moreToBuy, dailyCapHit };
 }
 
 /**
@@ -1849,7 +1755,7 @@ function pokemonMatchesSniperRule(rule, { currency, price, level, speciesId, pok
  * Avalia anúncios de Pokémon retornados na vitrine (`aba === 'vitrine'`) contra as regras
  * configuradas por nível, espécie opcional, shiny opcional, reservas e retenção.
  * @param {object} params Contexto com linhas, rules, state, config, tracker e syncedNowMs.
- * @returns {{ actions: Array<object>, logs: Array<{kind: string, text: string}>, hits: Array<object>, purchases: Array<object>, recheckAtMs: number|null, recheckRule: object|null, matchedRuleStats: object }}
+ * @returns {{ actions: Array<object>, logs: Array<{kind: string, text: string}>, hits: Array<object>, purchases: Array<object>, moreRule: object|null, matchedRuleStats: object }}
  */
 export function evaluateSniperPokemonListings({
     linhas = [],
@@ -1878,8 +1784,7 @@ export function evaluateSniperPokemonListings({
             logs: [],
             hits: [],
             purchases: [],
-            recheckAtMs: null,
-            recheckRule: null,
+            moreRule: null,
             matchedRuleStats: {},
         };
     }
@@ -1924,8 +1829,7 @@ export function evaluateSniperPokemonListings({
     const hits = [];
     const purchases = [];
     const matchedRuleStats = {};
-    let recheckAtMs = null;
-    let recheckRule = null;
+    let moreRule = null; // sobrou anúncio para comprar: uma compra por consulta, como na tela
 
     const simulatedBought = new Map(activeRules.map((r) => [r, Math.max(0, Math.floor(Number(r.boughtQty || 0) || 0))]));
     const needsNota = activeRules.some((rule) => Number(rule.minNota) > 0);
@@ -1980,11 +1884,6 @@ export function evaluateSniperPokemonListings({
         const shinyTag = isShiny ? '★ ' : '';
         const compravelEm = Number(listing.compravelEm || 0);
         if (compravelEm > syncedNowMs) {
-            const candidateRecheck = compravelEm + 150;
-            if (recheckAtMs == null || candidateRecheck < recheckAtMs) {
-                recheckAtMs = candidateRecheck;
-                recheckRule = matchedRule;
-            }
             if (tracker.retentionNotified.get(String(listing.id)) !== compravelEm) {
                 tracker.retentionNotified.set(String(listing.id), compravelEm);
                 const waitSec = Math.max(1, Math.ceil((compravelEm - syncedNowMs) / 1000));
@@ -2032,6 +1931,10 @@ export function evaluateSniperPokemonListings({
             continue;
         }
 
+        if (purchases.length) {
+            moreRule ??= matchedRule;
+            continue;
+        }
         availableByCurrency[currency] -= price;
         freeByCurrency[currency] -= price;
         const curBought = simulatedBought.get(matchedRule) || 0;
@@ -2073,7 +1976,7 @@ export function evaluateSniperPokemonListings({
         });
     }
 
-    return { actions, logs, hits, purchases, recheckAtMs, recheckRule, matchedRuleStats, dailyCapHit };
+    return { actions, logs, hits, purchases, moreRule, matchedRuleStats, dailyCapHit };
 }
 
 /**

@@ -24,6 +24,8 @@ async function openGame(t, { config = {}, estado = {} } = {}) {
             cwd: dir,
             autoLoginOnMissingSession: false,
             disableBrowserProfileSync: true,
+            marketQueryGapMs: 0,
+            marketBuyWaitMs: 0,
             liveRunner: async () => {},
             liveDisposer: () => {},
             nowFn: () => clock.now,
@@ -59,7 +61,7 @@ async function openGame(t, { config = {}, estado = {} } = {}) {
             controller, frames, setReady: (ready) => { ws.readyState = ready ? 1 : 2; },
             emit: (message) => ws.onmessage?.({ data: JSON.stringify(message) }),
             offer: (linhas, moeda = 'gold') => ws.onmessage?.({ data: JSON.stringify({ t: 'market', aba: 'item', itemId: 70011, moeda, linhas }) }),
-            buys: () => frames.filter((f) => f.t === 'market.comprar' || f.t === 'market.comprarLote'),
+            buys: () => frames.filter((f) => f.t === 'market.comprar'),
             bought: (id, qtd) => ws.onmessage?.({ data: JSON.stringify({ t: 'batalha', ev: [{ k: 'marketComprado', id, qtd }] }) }),
             rule: (id = 'r1') => controller.getSnapshot({ includeHunts: false }).sniper.rules.find((r) => r.id === id),
             logs: () => controller.getSnapshot({ includeHunts: false }).logs.map((l) => l.message ?? l.text ?? l.msg),
@@ -122,12 +124,16 @@ test('liberar a regra devolve a reserva e ainda reconhece a confirmacao tardia',
     assert.equal(again.rule().boughtQty, 2);
 });
 
-test('lote: a resposta de um anuncio nao solta a reserva dos outros', async (t) => {
+test('varios anuncios: uma compra por busca e a busca se repete para o proximo', async (t) => {
     const env = await openGame(t);
+    const queries = () => env.game.frames.filter((f) => f.t === 'market.item').length;
     env.game.offer([listing('a1', 100, 2), listing('a2', 110, 3)]);
-    assert.equal(env.game.buys()[0].t, 'market.comprarLote');
+    assert.deepEqual(env.game.buys().map((f) => [f.id, f.qtd]), [['a1', 2]]);
+    assert.equal(queries(), 1, 'sobrou anuncio: pede a lista de novo');
+    env.game.offer([listing('a2', 110, 3)]);
+    assert.deepEqual(env.game.buys().map((f) => [f.id, f.qtd]), [['a1', 2], ['a2', 3]]);
+    assert.equal(queries(), 1, 'nada mais a comprar: nao repete');
     env.game.bought('a2', 3);
-    assert.deepEqual([env.game.rule().boughtQty, env.game.rule().pendingQty], [3, 2]);
     env.game.bought('a1', 2);
     assert.deepEqual([env.game.rule().boughtQty, env.game.rule().pendingQty], [5, 0]);
 });

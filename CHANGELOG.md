@@ -5,6 +5,14 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 ## Unreleased
 
 - Novo: "Usar automações do jogo (precisa de VIP)", em Automação, no cartão "Automações do jogo". Com ela ligada, o Nexo não manda nenhum comando ao jogo naquela conta e quem age é o próprio PokeIdle, com o jogo aberto. O cartão mostra se o VIP está ativo e quais das 16 automações do jogo estão ligadas. Vem desligada: sem mexer nela, tudo continua como antes.
+- Regras da tela: todo comando do Nexo passa por uma conferência antes de sair, com as mesmas travas da tela do jogo: espera entre trocas de Pokémon (3 s) e de ordem da equipe (10 s), combate e espera da hunt, nível, VIP, Pokémon desmaiado e verificação do Mercado. O que a tela não deixaria fazer não é enviado, e o motivo aparece na Atividade.
+- Mercado no ritmo da tela: o Sniper faz uma busca por vez, a cada 5 s (o mesmo passo do botão Atualizar do jogo), em vez de várias no mesmo instante. Ele compra um anúncio por busca, depois de 2 s, e não volta mais no exato momento em que um anúncio é liberado. A compra em lote sem cotação saiu. Cancelar vários anúncios e renovar também vai um por vez.
+- Torre: a vantagem do andar é escolhida depois de 3 s com a escolha aberta, e não no mesmo instante.
+- PvP: a fila só é pedida com o nível mínimo e a equipe montada, como no botão do jogo.
+- Código de verificação: se o jogo pedir o código para comprar, anunciar ou descartar, o Nexo para de tentar e avisa que a ação só sai pela tela do jogo.
+- Cura: o Nexo não usa mais poção depois do Revive. Quem cura é a poção automática do próprio jogo.
+- Economia do jogo: quando você liga a economia na tela do PokeIdle, o Nexo não interfere mais. Nesse modo o jogo não mostra os Pokémon caídos e a captura, que continua pelo que aparece nos combates, pode perder alguns; para pegar todos, desligue a economia.
+- Oferenda removida do Nexo, porque saiu do jogo. Quem usava Oferenda no destino dos drops passa a deixar os Pokémon no Depósito.
 
 ## 1.0.62
 

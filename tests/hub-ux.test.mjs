@@ -141,25 +141,24 @@ test('perfil Primeiros passos mostra a prévia, aplica na conta em edição e pe
     await waitFor(() => snapshots[1].config.potionOptimize, 'perfil aplicado');
     assert.equal(snapshots[1].config.ballMaxGoldPerThrow, 5);
     assert.equal(snapshots[1].config.dropRouteMode, 'sugerir');
-    assert.equal(snapshots[1].config.autoOferendaOnFull, false);
     assert.equal(snapshots[2].config.potionOptimize, undefined);
     await click('#btnCfgUndo');
     await waitFor(() => snapshots[1].config.minGoldReserve === 1000, 'reserva anterior restaurada');
 });
 
-test('configura Oferenda e reposição zerada somente na conta escolhida', async (t) => {
+test('configura o destino dos drops e a reposição zerada somente na conta escolhida', async (t) => {
     const accounts = savedAccounts();
     accounts[1].config.targetBalls = 50;
     accounts[2].config.targetBalls = 90;
-    accounts[2].config.dropRest = 'oferenda';
-    accounts[2].advisor = { enabled: true, drops: { enabled: true, recent: [{ id: 10, action: 'oferenda', name: 'Lote teste', level: 10 }] } };
+    accounts[2].config.dropRest = 'vender';
+    accounts[2].advisor = { enabled: true, drops: { enabled: true, recent: [{ id: 10, action: 'sacrifice', name: 'Lote teste', level: 10 }] } };
     const { click, change, element, snapshots, waitFor } = await mountHub(t, accounts);
 
     await click('#btnSettings');
     await change('#automationSettingsAccount', '2');
     await click('[data-settings-group="economy"]');
-    assert.equal(element('#cDropRest').value, 'oferenda');
-    assert.match(element('#dropRecentList').textContent, /Oferenda/);
+    assert.equal(element('#cDropRest').value, 'vender');
+    assert.match(element('#dropRecentList').textContent, /Sacrifício/);
     await change('#cDropRest', 'sacrifice');
     await click('[data-settings-group="purchases"]');
     await change('#cTargetBalls', '0');

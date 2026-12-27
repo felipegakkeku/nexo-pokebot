@@ -16,8 +16,6 @@ const MAIN_WORLD_HOOK = `(() => {
         }
     };
 
-    window.__pbNeedCampoFeed = true;
-
     const PB_WS_TYPES = new Set([
         'pong',
         'diaSazonal',
@@ -88,49 +86,17 @@ const MAIN_WORLD_HOOK = `(() => {
                     }
                 } catch {}
             });
-            if (!window.__pbGameAutomations && window.__pbNeedCampoFeed !== false && sock.readyState === 1) {
-                try {
-                    origSend.call(sock, JSON.stringify({ t: 'cliente.economia', ativo: false }));
-                } catch {}
-            }
         } catch {}
     };
 
     NativeWS.prototype.send = function (data) {
         bindSocket(this);
-        try {
-            if (
-                !window.__pbGameAutomations &&
-                window.__pbNeedCampoFeed !== false &&
-                isPokeWsUrl(this?.url) &&
-                typeof data === 'string' &&
-                data.includes('"cliente.economia"') &&
-                data.includes('true')
-            ) {
-                const parsed = JSON.parse(data);
-                if (parsed && parsed.t === 'cliente.economia' && parsed.ativo === true) {
-                    // Mantem o Modo Economia visual do jogo (canvas desligado / 0% GPU),
-                    // mas preserva o feed leve de caidos no servidor para o Auto-Catch lancar Pokebolas.
-                    if (!this.__pbEcoNotified) {
-                        this.__pbEcoNotified = true;
-                        window.postMessage({ __pbHub: 'game-eco-preserved' }, '*');
-                    }
-                    return origSend.call(this, JSON.stringify({ t: 'cliente.economia', ativo: false }));
-                }
-            }
-        } catch {}
-        return origSend.apply(this, arguments);
-    };
-
-    window.__pbSetNeedCampoFeed = (need) => {
-        const next = Boolean(need);
-        const prev = window.__pbNeedCampoFeed !== false;
-        window.__pbNeedCampoFeed = next;
-        if (next && !prev && !window.__pbGameAutomations && window.__pbGameWs && window.__pbGameWs.readyState === 1) {
-            try {
-                origSend.call(window.__pbGameWs, JSON.stringify({ t: 'cliente.economia', ativo: false }));
-            } catch {}
+        // Só avisa o Hub: a mensagem da tela segue para o jogo do jeito que ela mandou.
+        if (!window.__pbGameAutomations && isPokeWsUrl(this?.url) && !this.__pbEcoNotified && /"cliente\\.economia".*true/.test(String(data))) {
+            this.__pbEcoNotified = true;
+            window.postMessage({ __pbHub: 'game-eco' }, '*');
         }
+        return origSend.apply(this, arguments);
     };
 
     window.__pbHideMarketLottery = true;
@@ -164,11 +130,6 @@ const MAIN_WORLD_HOOK = `(() => {
         window.__pbGameAutomations = Boolean(on);
         if (prev === window.__pbGameAutomations) return;
         applyHideMarketLottery();
-        if (prev && window.__pbNeedCampoFeed !== false && window.__pbGameWs && window.__pbGameWs.readyState === 1) {
-            try {
-                origSend.call(window.__pbGameWs, JSON.stringify({ t: 'cliente.economia', ativo: false }));
-            } catch {}
-        }
     };
 
     let smkCloseTimer = null;
@@ -771,7 +732,7 @@ window.addEventListener('message', (ev) => {
             queryId: ev.data.queryId,
             result: ev.data.result ?? null,
         });
-    } else if (ev.data.__pbHub === 'game-eco-preserved') {
+    } else if (ev.data.__pbHub === 'game-eco') {
         ipcRenderer.sendToHost('pb-game-eco', true);
     }
 });

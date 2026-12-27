@@ -187,7 +187,6 @@ test('webview-preload.cjs protege todo o listener message com try/catch', () => 
             postMessage: () => {
                 throw new Error('postMessage failed');
             },
-            __pbNeedCampoFeed: false,
         },
         document: {
             querySelector: () => null,

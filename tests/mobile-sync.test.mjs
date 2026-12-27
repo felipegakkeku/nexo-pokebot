@@ -762,7 +762,6 @@ test('mobile-sync acoes avancadas, bulk start-all/pause-all e accountsSummary co
         'tower-info',
         'sniper-scan-now',
         'trainer-step-now',
-        'oferenda-run',
     ]);
     const ctrl1 = createMockController(1, {
         nick: 'Red',
@@ -878,7 +877,6 @@ test('mobile-sync acoes avancadas, bulk start-all/pause-all e accountsSummary co
             ['tower-info', {}],
             ['sniper-scan-now', {}],
             ['trainer-step-now', {}],
-            ['oferenda-run', { monoTypeOnly: false }],
         ]) {
             const resp = await fetch(`${srv.url}/api/action`, {
                 method: 'POST',
@@ -902,10 +900,9 @@ test('mobile-sync acoes avancadas, bulk start-all/pause-all e accountsSummary co
 
         assert.deepEqual(
             ctrl1.actionLog.map((e) => e.name),
-            ['tower-info', 'sniper-scan-now', 'trainer-step-now', 'oferenda-run', 'sacrifice-run'],
+            ['tower-info', 'sniper-scan-now', 'trainer-step-now', 'sacrifice-run'],
         );
-        assert.deepEqual(ctrl1.actionLog[3].payload, { monoTypeOnly: false });
-        assert.deepEqual(ctrl1.actionLog[4].payload, { pokemonIds: [99] });
+        assert.deepEqual(ctrl1.actionLog[3].payload, { pokemonIds: [99] });
 
         // 3) Bulk start-all e pause-all
         const startAll = await fetch(`${srv.url}/api/action`, {

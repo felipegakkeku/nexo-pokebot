@@ -47,7 +47,6 @@ import {
     findCraftableSets,
     TETO_COLECAO,
     computeCapStatus,
-    selectOferendaBatches,
     BLACK_FRIDAY,
     isBlackFridayActive,
 } from '../src/headless/pvp-meta.mjs';
@@ -280,7 +279,7 @@ test('Raid e Showdown sao semanais (segunda 16h e quarta 20h BRT), nao diarios',
     assert.equal(during.find((e) => e.type === 'raid').active, true);
 });
 
-test('bicicletas, casas, craft, teto de depot/colecao, oferenda e Black Friday', () => {
+test('bicicletas, casas, craft, teto de depot/colecao e Black Friday', () => {
     assert.equal(MAX_CASAS_EM_USO, 5);
     assert.ok(BICICLETA_VELOCIDADE.lendaria > BICICLETA_VELOCIDADE.mitica);
     assert.ok(BICICLETA_VELOCIDADE.mitica > BICICLETA_VELOCIDADE.comum);
@@ -315,21 +314,6 @@ test('bicicletas, casas, craft, teto de depot/colecao, oferenda e Black Friday',
     assert.equal(cap.depot.danger, false);
     assert.equal(cap.colecao.danger, true);
     assert.equal(cap.anyDanger, true);
-
-    const ofrPool = [
-        ...Array.from({ length: 6 }, (_, i) => ({ id: i + 1, tipos: ['FIRE'] })),
-        ...Array.from({ length: 5 }, (_, i) => ({ id: 100 + i, tipos: ['WATER', 'GROUND'] })),
-        ...Array.from({ length: 5 }, (_, i) => ({ id: 200 + i, tipos: ['GRASS'], shiny: true })),
-        { id: 300, tipos: ['FIRE'], level: 120 },
-        { id: 301, tipos: ['FIRE'], potencia: 5 },
-    ];
-    const batchesMono = selectOferendaBatches(ofrPool, new Set([6]), { monoTypeOnly: true });
-    assert.equal(batchesMono.length, 1);
-    assert.deepEqual(batchesMono[0].pokemonIds, [1, 2, 3, 4, 5]);
-
-    const batchesAny = selectOferendaBatches(ofrPool, null, { monoTypeOnly: false, allowShiny: true });
-    assert.equal(batchesAny.filter((b) => b.shiny).length, 1);
-    assert.equal(batchesAny.filter((b) => !b.shiny).length, 2);
 
     assert.equal(BLACK_FRIDAY.pct, 50);
     assert.equal(isBlackFridayActive(BLACK_FRIDAY.vitrineDesde), false);

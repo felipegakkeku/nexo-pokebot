@@ -10,7 +10,6 @@ import {
 import {
     DEFAULT_WS_URL,
     DEFAULT_ORIGIN,
-    ITEM_IDS,
     chavePokedex,
     renovaOVigia,
     computeReconnectDelay,
@@ -23,6 +22,7 @@ import { createLiveRewardsBridge, trySilentProfileCookieSync } from './gui-serve
 import { installWebSocketPolyfill } from './ws-polyfill.mjs';
 import { prepareNodeNetwork } from './network-setup.mjs';
 import { formatIntBR } from './format-br.mjs';
+import { noteScreenAction, screenRefusal } from './screen-rules.mjs';
 
 const USER_AGENT = 'Nexo-PokeBot-Headless/1.0';
 const PING_INTERVAL_MS = 25_000;
@@ -173,7 +173,6 @@ function buildHeadlessConfig(prefs, targetHunt) {
         minRevives: typeof p.minRevives === 'number' ? p.minRevives : 5,
         targetRevives: typeof p.targetRevives === 'number' ? p.targetRevives : 20,
         restockRevive: p.restockRevive ?? true,
-        revivePotionCombo: p.revivePotionCombo ?? true,
         ensureNativeAutoHeal: p.ensureNativeAutoHeal ?? true,
         dailyPassEnabled: p.dailyPassEnabled ?? true,
         preyEnabled: p.preyEnabled ?? true,
@@ -417,13 +416,6 @@ export function applyCliBattleEvents({
                 stats.heals += 1;
             } else if (kind === 'revive') {
                 stats.revivesUsed = (stats.revivesUsed || 0) + 1;
-                const revId = Number(e.itemId || ITEM_IDS.REVIVE);
-                if (revId === ITEM_IDS.REVIVE) {
-                    tracker.lastNormalReviveAt = ts;
-                    const revivedId = e.pokemonId ?? e.pokemon?.id ?? merger?.getState?.()?.activeId;
-                    tracker.postRevivePokemonId = revivedId == null ? null : String(revivedId);
-                    tracker.awaitingPostReviveHp = true;
-                }
             } else if (kind === 'morte' && e.quem === 'jogador') {
                 stats.playerDeaths = (stats.playerDeaths || 0) + 1;
                 tracker.lastPlayerDeathAt = ts;
@@ -531,9 +523,6 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
     const tracker = {
         lastHuntSlug: config.targetHuntSlug || null,
         lastPlayerDeathAt: 0,
-        lastNormalReviveAt: 0,
-        postRevivePokemonId: null,
-        awaitingPostReviveHp: false,
     };
     const stats = {
         attacks: 0,
@@ -610,10 +599,18 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
             resolveDone(code);
         };
 
+        const screenMarks = {};
         const sendFrame = (frame) => {
             if (ws && ws.readyState === 1 && frame) {
+                const state = merger.getState();
+                const refusal = screenRefusal(frame, { state, huntLevel: catalog.huntsBySlug?.[frame.slug]?.nivel, marks: screenMarks });
+                if (refusal) {
+                    if (refusal.text) console.warn(`[Headless] ${refusal.text}`);
+                    return;
+                }
                 try {
                     ws.send(JSON.stringify(frame));
+                    noteScreenAction(frame, { state, marks: screenMarks });
                 } catch (err) {
                     console.warn(`[Headless] Falha ao enviar frame (${frame.t || '?'}): ${err?.message || err}`);
                 }
@@ -716,17 +713,6 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
             }
         };
 
-        const reconcilePostReviveHp = (patch, state) => {
-            if (!tracker.awaitingPostReviveHp || !patch || !state) return;
-            const targetId = tracker.postRevivePokemonId ?? (state.activeId != null ? String(state.activeId) : null);
-            if (targetId == null || (state.activeId != null && String(state.activeId) !== targetId)) return;
-            const hpUpdate = (patch.pokemons ?? patch.pkMud)?.find((pk) =>
-                pk && String(pk.id) === targetId && Object.hasOwn(pk, 'hp'));
-            if (hpUpdate && Number(hpUpdate.hp) > 0 && hpUpdate.morto !== true) {
-                tracker.awaitingPostReviveHp = false;
-            }
-        };
-
         const handleMessage = (rawData) => {
             let m;
             try {
@@ -772,7 +758,6 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                     ingestWelcomeCatalog(m, catalog);
                     if (m.estado) merger.merge(m.estado);
                     const state = merger.getState();
-                    reconcilePostReviveHp(m.estado, state);
                     if (state?.noCentro === true) field.reset();
                     tracker.lastHuntSlug = state?.huntSlug || tracker.lastHuntSlug;
 
@@ -801,7 +786,6 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                     liveBridge.ingestWsMessage(m);
                     if (m.estado) merger.merge(m.estado);
                     const state = merger.getState();
-                    reconcilePostReviveHp(m.estado, state);
                     if (state?.noCentro === true) field.reset();
                     tracker.lastHuntSlug = state?.huntSlug || tracker.lastHuntSlug;
                     runTickForState(state);

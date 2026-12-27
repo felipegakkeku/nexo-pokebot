@@ -12,7 +12,6 @@ import {
     motivosEspecial,
     isProtectedSpecial,
     findBestBikeUpgrade,
-    selectOferendaBatches,
 } from '../src/headless/pvp-meta.mjs';
 import {
     evaluateSniperItemListings,
@@ -85,19 +84,6 @@ test('audit-fixes: motivosEspecial protege starter (inicial) e heldItemId 70050 
     assert.deepEqual(motivosEspecial({ id: 2, speciesId: 10, level: 5, heldItemId: 70050 }), ['xpshare']);
     assert.equal(isProtectedSpecial({ starter: true }), true);
     assert.equal(isProtectedSpecial({ heldItemId: 70050 }), true);
-
-    const pool = [
-        { id: 1, tipos: ['FIRE'], starter: true },
-        { id: 2, tipos: ['FIRE'], heldItemId: 70050 },
-        { id: 3, tipos: ['FIRE'] },
-        { id: 4, tipos: ['FIRE'] },
-        { id: 5, tipos: ['FIRE'] },
-        { id: 6, tipos: ['FIRE'] },
-        { id: 7, tipos: ['FIRE'] },
-    ];
-    const batches = selectOferendaBatches(pool, null, { monoTypeOnly: true });
-    assert.equal(batches.length, 1);
-    assert.deepEqual(batches[0].pokemonIds, [3, 4, 5, 6, 7]);
 });
 
 test('audit-fixes: evaluateGearOptimization ranqueia casas por slots*xpPct e troca casa vazia inferior', () => {

@@ -65,7 +65,7 @@ const REMOTE_ROUTES = new Set([
 export const REMOTE_ACTIONS = new Set([
     'start', 'pause', 'reconnect', 'start-all', 'pause-all',
     'set-hunt', 'go-center', 'cancel-pending-hunt', 'set-config', 'reset-stats',
-    'claim-all', 'claim-pass', 'heal-now', 'restock-now', 'roll-prey', 'oferenda-run', 'sacrifice-run', 'incubator-run', 'craft-shiny-egg',
+    'claim-all', 'claim-pass', 'heal-now', 'restock-now', 'roll-prey', 'sacrifice-run', 'incubator-run', 'craft-shiny-egg',
     'refresh-topcatch', 'refresh-vote', 'refresh-lives', 'run-lives', 'trainer-step-now',
     'sniper-scan-now', 'sniper-rule-release',
     'tower-info', 'tower-enter', 'tower-leave', 'tower-ranking', 'outland-tier', 'safari-enter', 'mistico-enter',
@@ -863,7 +863,6 @@ const CONTROLLER_TRIGGER_ACTIONS = new Set([
     'sniper-scan-now',
     'sniper-rule-release',
     'trainer-step-now',
-    'oferenda-run',
     'sacrifice-run',
     'raid-team-auto',
     'resume-pvp',

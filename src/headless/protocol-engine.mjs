@@ -219,6 +219,7 @@ export function applyPvpMessage(pvp, m, nowMs = Date.now(), serverNowMs = nowMs)
         pvp.time = m.time.map(Number).filter(Number.isFinite);
         pvp.timeLoaded = true;
     }
+    if (Number(m.regras?.nivelMin) > 0) pvp.nivelMin = Number(m.regras.nivelMin);
     if (m.casas && typeof m.casas === 'object') {
         pvp.casas = { ...m.casas };
     }
@@ -876,9 +877,13 @@ export function computeModeWarnings({
             code: 'campo-feed-missing',
             severity: 'warn',
             title: 'Pokémon caídos não aparecem',
-            detail: 'O bot continua capturando pelo que vê nos combates, mas pode perder alguns nesta hunt.',
-            fixLabel: 'Pedir a lista de novo',
-            fixConfig: { economyMode: 'auto', economyPingOnly: false, caidosEnabled: true },
+            ...(mode === 'browser-bridge'
+                ? { detail: 'A captura continua pelo que aparece nos combates e pode perder alguns. Se a economia estiver ligada no jogo, desligue para pegar todos.' }
+                : {
+                    detail: 'O bot continua capturando pelo que vê nos combates, mas pode perder alguns nesta hunt.',
+                    fixLabel: 'Pedir a lista de novo',
+                    fixConfig: { economyMode: 'auto', economyPingOnly: false, caidosEnabled: true },
+                }),
         });
     }
 
@@ -1768,12 +1773,10 @@ export function evaluateHeadlessTick({
         actions.push({ t: 'showdown.inscrever', id: showdownId });
     }
 
-    // Combo pos-revive (205 devolve apenas 10% HP) e troca de equipe
+    // Troca de equipe
     if (inTower) {
         actions.push(...evaluateTowerTeamSwap(state, { towerInfo, catalog, config, tracker, nowMs }));
     } else {
-        actions.push(...evaluatePostReviveHeal(state, config, tracker, nowMs, catalog));
-
         const seasonalActions = evaluateSeasonalTeamSwap(state, catalog, config, tracker, nowMs);
         if (seasonalActions.length > 0) {
             actions.push(...seasonalActions);
@@ -2168,68 +2171,6 @@ export function evaluateTeamAutoManage(state, catalog = {}, config = {}, tracker
 
     if (tracker) tracker.lastTeamSwapAt = nowMs;
     return [{ t: 'team.active', pokemonId: best.id }];
-}
-
-/**
- * Usa uma pocao imediatamente apos um Revive normal (que devolve apenas 10% do HP),
- * quando HP ativo < 40% e ha pocao disponivel na mochila (1 vez por revive, cooldown 3s).
- * @param {object} state Estado do jogador.
- * @param {object} [config={}] Configuracao headless (revivePotionCombo).
- * @param {object} [tracker={}] Rastreador com lastNormalReviveAt.
- * @param {number} [nowMs=Date.now()] Timestamp atual em ms.
- * @returns {Array<object>} Acoes WS (`item.use`).
- */
-export function evaluatePostReviveHeal(state, config = {}, tracker = {}, nowMs = Date.now(), catalog = {}) {
-    if (config?.revivePotionCombo === false || !state || !tracker) return [];
-    const reviveAt = Number(tracker.lastNormalReviveAt || 0);
-    if (!(reviveAt > 0) || nowMs - reviveAt > 15_000) return [];
-    if (tracker.lastPostReviveHealedForAt === reviveAt) return [];
-    if (nowMs - Number(tracker.lastPostReviveHealAt || 0) < 3000) return [];
-
-    const active = (state.pokemons || []).find((p) => p && String(p.id) === String(state.activeId));
-    if (!active || tracker.awaitingPostReviveHp ||
-        (tracker.postRevivePokemonId != null && String(active.id) !== tracker.postRevivePokemonId)) return [];
-    const maxHp = Number(active.maxHp ?? active.hpMax ?? 0);
-    if (!(maxHp > 0)) return [];
-    const hp = Number(active.hp ?? 0);
-    if (!Number.isFinite(hp) || hp <= 0 || active.morto === true || hp / maxHp >= 0.40) return [];
-
-    const items = state.items && typeof state.items === 'object' ? state.items : {};
-    const ownedPotions = HEALING_POTION_ORDER.filter((id) => Number(items[id] ?? items[String(id)] ?? 0) > 0);
-    if (ownedPotions.length === 0) return [];
-
-    let potionId = ownedPotions[0];
-    let reason = 'maior cura em estoque na ordem padrão';
-    if (config?.potionOptimize === true || (maxHp > GOLDEN_RECOMMENDED_ABOVE_HP && shouldOptimizePotion(config))) {
-        const missingHp = Math.max(1, maxHp - hp);
-        const minUseful = Math.min(missingHp, maxHp * 0.5);
-        const candidates = ownedPotions.map((id) => ({
-            id,
-            heal: potionHealFor(id, maxHp, catalog),
-            price: Number(catalog?.itemPrices?.[id] ?? DEFAULT_ITEM_PRICES[id] ?? Infinity),
-        }));
-        const enough = candidates.filter((c) => c.heal >= minUseful);
-        const golden = maxHp > GOLDEN_RECOMMENDED_ABOVE_HP
-            ? candidates.find((c) => c.id === ITEM_IDS.GOLDEN_POTION && c.heal >= maxHp * 0.1)
-            : null;
-        if (golden) {
-            potionId = golden.id;
-            reason = 'Golden disponível e Pokémon acima de 3.000 HP máximo';
-        } else if (enough.length > 0) {
-            enough.sort((a, b) => (a.price - b.price) || (a.heal - b.heal));
-            potionId = enough[0].id;
-            reason = 'menor custo entre as poções em estoque com cura suficiente';
-        } else {
-            candidates.sort((a, b) => (b.heal - a.heal) || (a.price - b.price));
-            potionId = candidates[0].id;
-            reason = 'maior cura em estoque porque todas ficaram abaixo do mínimo';
-        }
-    }
-
-    tracker.lastPostReviveHealAt = nowMs;
-    tracker.lastPostReviveHealedForAt = reviveAt;
-    tracker.postRevivePotionDecision = { id: potionId, reason };
-    return [{ t: 'item.use', itemId: potionId }];
 }
 
 /**

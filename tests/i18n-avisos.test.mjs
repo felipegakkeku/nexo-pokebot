@@ -39,8 +39,6 @@ test('i18n: avisos de crash.log, config ilegivel e sessao tem traducao EN', () =
         ['A conta segue pausada: você pausou antes de fechar o app. Clique em Iniciar para voltar ao farm.',
             'The account is still paused: you paused it before closing the app. Click Start to go back to farming.'],
         ['Outland: subindo para Elite (3x).', 'Outland: moving up to Elite (3x).'],
-        ['Destino dos drops: lote enviado para Oferenda · 5 Pokémon elegíveis com nota abaixo de 1.200. Lotes de um só tipo têm prioridade.',
-            'Drop routing: batch sent to Offering · 5 eligible Pokémon rated below 1.200. Single-type batches have priority.'],
     ];
     for (const [pt, en] of cases) assert.equal(nexoI18n.t(pt), en);
     dom.window.close();
@@ -124,7 +122,6 @@ test('i18n: frase com "Título: detalhe" usa a tradução da frase inteira, e o 
     const cases = [
         ['Destino dos drops', 'Drop routing'],
         ['Destino dos drops: Gyarados Nv 40 ficou no Depósito · Sacrifício exige nota atual >= 3,5.', 'Drop routing: Gyarados Lv 40 stayed in the Depot · Sacrifice needs a current score >= 3.5.'],
-        ['Destino dos drops: lote enviado para Oferenda · 5 Pokémon elegíveis com nota abaixo de 3,5. Lotes de um só tipo têm prioridade.', 'Drop routing: batch sent to Offering · 5 eligible Pokémon rated below 3,5. Single-type batches have priority.'],
         ['Chocadeira: colocando Magikarp no slot 2.', 'Incubator: placing Magikarp in slot 2.'],
         ['Fechar o quadro Gold', 'Close Gold tile'],
         ['Treinador: Eevee entrou na Casa #2 (Nv 10 -> alvo Nv 100).', 'Trainer: Eevee entered House #2 (Lv 10 -> target Lv 100).'],

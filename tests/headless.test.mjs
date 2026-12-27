@@ -2080,7 +2080,7 @@ test('hunt guide: escolhe melhor hunt segura quando #1 tem risco de morte e acei
         await until(() => frame);
         frame(JSON.stringify({
             t: 'welcome', hunts: [{ slug: 'segura', nome: 'Segura', nivel: 12 }],
-            estado: { cheio: true, nick: 'Treinador', level: 11, activeId: 2, huntSlug: 'atual', pokemons: [{ id: 2, level: 11 }] },
+            estado: { cheio: true, nick: 'Treinador', level: 12, activeId: 2, huntSlug: 'atual', pokemons: [{ id: 2, level: 11 }] },
         }));
         await until(() => sent.some((action) => action.t === 'hunt.select' && action.slug === 'segura'));
         assert.equal(controller.getSnapshot().config.targetHuntSlug, 'segura');
@@ -3205,7 +3205,7 @@ test('modo economia: Auto-Catch lanca pokebola via eventos batalha no headless e
         rmSync(dir, { recursive: true, force: true });
     }
 
-    // 3) webview-preload.cjs: preserva cliente.economia=false no fio quando Auto-Catch ativo e libera quando desligado
+    // 3) webview-preload.cjs: a economia que a pessoa liga na tela do jogo chega ao jogo sem alteração
     const preloadSrc = readFileSync(join(process.cwd(), 'src', 'electron', 'webview-preload.cjs'), 'utf8');
     const hookMatch = preloadSrc.match(/const MAIN_WORLD_HOOK = `([\s\S]*?)`;/);
     assert.ok(hookMatch, 'MAIN_WORLD_HOOK deve existir em webview-preload.cjs');
@@ -3233,18 +3233,9 @@ test('modo economia: Auto-Catch lanca pokebola via eventos batalha no headless e
 
     const gameWs = new sandboxWindow.WebSocket('wss://pokeidle.io/ws');
     gameWs.readyState = 1;
-    // Jogo ativa Modo Economia com Auto-Catch ligado -> envia ativo: false no fio
     gameWs.send(JSON.stringify({ t: 'cliente.economia', ativo: true }));
-    assert.deepEqual(wireSent[0], { t: 'cliente.economia', ativo: false });
-
-    // Usuario desliga Capturar caidos -> jogo consegue enviar ativo: true normalmente
-    sandboxWindow.__pbSetNeedCampoFeed(false);
-    gameWs.send(JSON.stringify({ t: 'cliente.economia', ativo: true }));
-    assert.deepEqual(wireSent[1], { t: 'cliente.economia', ativo: true });
-
-    // Usuario religa Capturar caidos -> preload reenvia ativo: false imediatamente
-    sandboxWindow.__pbSetNeedCampoFeed(true);
-    assert.deepEqual(wireSent[2], { t: 'cliente.economia', ativo: false });
+    gameWs.send(JSON.stringify({ t: 'cliente.economia', ativo: false }));
+    assert.deepEqual(wireSent, [{ t: 'cliente.economia', ativo: true }, { t: 'cliente.economia', ativo: false }]);
 });
 
 test('garantia de captura e avisos: AoE multi-kill, VIP preserva campo, watchdog auto-recupera e computeModeWarnings alerta limitacoes', async () => {
@@ -4357,6 +4348,7 @@ test('Sniper reserva a quantidade sem confirmação e usa o saldo atualizado ap�
         disableBrowserProfileSync: true,
         disableHeadlessHuntGuide: true,
         disableVotePolling: true,
+        marketBuyWaitMs: 0,
         disableAdvisor: true,
         nowFn: () => now,
         initialConfig: {
@@ -4404,7 +4396,7 @@ test('Sniper reserva a quantidade sem confirmação e usa o saldo atualizado ap�
     }
 });
 
-test('fase1: triggerAction claim-all, sacrifice-run, oferenda-run e prey-regions respeitam protecoes e multiplos de 5', () => {
+test('fase1: triggerAction claim-all, sacrifice-run e prey-regions respeitam protecoes', () => {
     const t0 = Date.UTC(2026, 10, 27, 12, 0, 0);
     const sent = [];
     const controller = createHeadlessController({
@@ -4475,21 +4467,6 @@ test('fase1: triggerAction claim-all, sacrifice-run, oferenda-run e prey-regions
         }), true);
         const sacFrame = sent.find((f) => f.t === 'sacrificio.sacrificar');
         assert.deepEqual(sacFrame, { t: 'sacrificio.sacrificar', pokemonIds: [10, 11] });
-
-        // Oferenda bloqueia IDs ainda pendentes de sacrificio (10 e 11) e exige multiplos de 5 validos
-        sent.length = 0;
-        assert.equal(controller.triggerAction('oferenda-run', {
-            pokemonIds: [10, 11, 12, 13, 14, 15, 21, 22, 23],
-        }), false);
-        assert.equal(sent.some((f) => f.t === 'oferenda.girar'), false);
-
-        // Oferenda com cinco válidos e o Pokémon salvo no PvP deixa a escalação intacta.
-        assert.equal(controller.triggerAction('oferenda-run', {
-            pokemonIds: [12, 13, 14, 15, 16, 17, 21, 24, 28],
-        }), true);
-        const ofFrame = sent.find((f) => f.t === 'oferenda.girar');
-        assert.equal(ofFrame?.pokemonIds.length, 5);
-        assert.deepEqual(ofFrame?.pokemonIds, [12, 13, 14, 15, 17]);
 
         // prey-regions exige >= 2 regioes
         assert.equal(controller.triggerAction('prey-regions', { regioes: ['kanto'] }), false);
@@ -4806,7 +4783,6 @@ test('wave2: persistencia de novas chaves de config no controlador', () => {
             const def = c1.getSnapshot({ includeHunts: false }).config;
             assert.equal(def.autoSeasonalSwap, false);
             assert.equal(def.autoTeamManage, false);
-            assert.equal(def.revivePotionCombo, true);
             assert.equal(def.autoPokedexEvolve, false);
             assert.equal(def.autoBossEnabled, false);
             assert.equal(def.autoBossPrize, 'mega');
@@ -4817,7 +4793,6 @@ test('wave2: persistencia de novas chaves de config no controlador', () => {
             c1.updateConfig({
                 autoSeasonalSwap: true,
                 autoTeamManage: true,
-                revivePotionCombo: false,
                 autoPokedexEvolve: true,
                 autoBossEnabled: true,
                 autoBossPrize: 'tickets',
@@ -4841,7 +4816,6 @@ test('wave2: persistencia de novas chaves de config no controlador', () => {
             const reloaded = c2.getSnapshot({ includeHunts: false }).config;
             assert.equal(reloaded.autoSeasonalSwap, true);
             assert.equal(reloaded.autoTeamManage, true);
-            assert.equal(reloaded.revivePotionCombo, false);
             assert.equal(reloaded.autoPokedexEvolve, true);
             assert.equal(reloaded.autoBossEnabled, true);
             assert.equal(reloaded.autoBossPrize, 'tickets');
@@ -4856,7 +4830,7 @@ test('wave2: persistencia de novas chaves de config no controlador', () => {
     }
 });
 
-test('wave2: novos handlers triggerAction, clamp prey-regions e autoRaidTeam/revive-combo', () => {
+test('wave2: novos handlers triggerAction, clamp prey-regions e autoRaidTeam sem poção depois do Revive', () => {
     // Segunda-feira 14:00 BRT = 17:00 UTC (Monday BRT < 16h)
     const mon14Brt = Date.UTC(2026, 10, 30, 17, 0, 0);
     const sent = [];
@@ -4876,7 +4850,6 @@ test('wave2: novos handlers triggerAction, clamp prey-regions e autoRaidTeam/rev
             incubatorEnabled: false,
             liveEnabled: false,
             autoRaidTeam: true,
-            revivePotionCombo: true,
         },
     });
     try {
@@ -4905,16 +4878,13 @@ test('wave2: novos handlers triggerAction, clamp prey-regions e autoRaidTeam/rev
         // autoRaidTeam dispara na segunda < 16h BRT quando inscrito
         assert.ok(sent.some((f) => f.t === 'raid.equipe' && Array.isArray(f.pokemonIds) && f.pokemonIds.includes(1)));
 
-        // Revive 205 seguido de estado aciona combo pos-revive (item.use 204)
+        // Depois do Revive a cura é da automação do jogo: o Nexo não envia poção
         sent.length = 0;
         hooks.onFrame(JSON.stringify({ t: 'batalha', ev: [{ k: 'revive', itemId: ITEM_IDS.REVIVE }] }));
         hooks.onFrame(JSON.stringify({ t: 'estado', estado: { gold: 1000 } }));
-        assert.ok(!sent.some((f) => f.t === 'item.use'), 'HP baixo anterior ao Revive não confirma o novo estado');
         hooks.onFrame(JSON.stringify({ t: 'estado', estado: { pkMud: [{ id: 1, hp: 0, maxHp: 500, morto: true }] } }));
-        assert.ok(!sent.some((f) => f.t === 'item.use'), 'aguarda confirmação de que o Pokémon está vivo');
         hooks.onFrame(JSON.stringify({ t: 'estado', estado: { pokemons: [{ id: 1, speciesId: 6, nome: 'Charizard', level: 200, slot: 0, hp: 50, maxHp: 500 }] } }));
-        assert.ok(sent.some((f) => f.t === 'item.use' && f.itemId === 204));
-        assert.ok(controller.getSnapshot().logs.some((log) => /Poções · Uso de Ultimate Potion solicitado.*HP abaixo de 40%/.test(log.text)));
+        assert.ok(!sent.some((f) => f.t === 'item.use'));
 
         // Novos triggerAction handlers
         sent.length = 0;
@@ -4952,7 +4922,7 @@ test('wave2: novos handlers triggerAction, clamp prey-regions e autoRaidTeam/rev
         sent.length = 0;
         const batchIds = Array.from({ length: 60 }, (_, i) => i + 1);
         assert.equal(controller.triggerAction('market-cancel-batch', { ids: batchIds }), true);
-        assert.equal(sent.filter((f) => f.t === 'market.cancelar').length, 50);
+        assert.equal(sent.filter((f) => f.t === 'market.cancelar').length, 1, 'os outros saem um por vez');
 
         assert.equal(controller.triggerAction('market-quote-batch', { itens: [70017] }), true);
         assert.deepEqual(sent.at(-1), { t: 'market.cotarLote', itens: [70017] });
@@ -4960,17 +4930,12 @@ test('wave2: novos handlers triggerAction, clamp prey-regions e autoRaidTeam/rev
         assert.equal(controller.triggerAction('wiki-economy'), true);
         assert.deepEqual(sent.at(-1), { t: 'wiki.economia' });
 
-        assert.equal(controller.triggerAction('oferenda-all'), true);
-        assert.deepEqual(sent.at(-1), { t: 'oferenda.tudo' });
-
-        assert.equal(controller.triggerAction('oferenda-protected'), true);
-        assert.deepEqual(sent.at(-1), { t: 'oferenda.protegidos' });
-
         assert.equal(controller.triggerAction('bag-discard', { tipo: 'item', id: 200, qtd: 3 }), true);
         assert.deepEqual(sent.at(-1), { t: 'bolsa.descartar', tipo: 'item', id: 200, qtd: 3 });
 
-        assert.equal(controller.triggerAction('use-item', { itemId: 204 }), true);
-        assert.deepEqual(sent.at(-1), { t: 'item.use', itemId: 204 });
+        assert.equal(controller.triggerAction('use-item', { itemId: 204 }), false, 'poção não tem botão de uso no jogo');
+        assert.equal(controller.triggerAction('use-item', { itemId: 70010 }), true);
+        assert.deepEqual(sent.at(-1), { t: 'item.use', itemId: 70010 });
 
         assert.equal(controller.triggerAction('guild-boss-raid', { pagina: 2 }), true);
         assert.deepEqual(sent.at(-1), { t: 'guild.bossRaid', pagina: 2 });
@@ -4998,7 +4963,7 @@ test('wave2: frames recebidos, gameIntel completo, gym-lost, sessionRolls e prob
         disableVotePolling: true,
         disableAdvisor: true,
         nowFn: () => nowMs,
-        initialConfig: { restockEnabled: false, ensureNativeAutoHeal: false, caidosEnabled: true, ballMaxGoldPerThrow: 5, autoOferendaOnFull: true, dailyPassEnabled: false, preyEnabled: false, incubatorEnabled: false, liveEnabled: false },
+        initialConfig: { restockEnabled: false, ensureNativeAutoHeal: false, caidosEnabled: true, ballMaxGoldPerThrow: 5, dailyPassEnabled: false, preyEnabled: false, incubatorEnabled: false, liveEnabled: false },
     });
     try {
         const hooks = controller.attachExternalBridge({

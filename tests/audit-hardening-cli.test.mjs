@@ -24,9 +24,6 @@ function makeTracker() {
     return {
         lastHuntSlug: null,
         lastPlayerDeathAt: 0,
-        lastNormalReviveAt: 0,
-        postRevivePokemonId: null,
-        awaitingPostReviveHp: false,
     };
 }
 
@@ -89,9 +86,6 @@ test('applyCliBattleEvents: revive normal e max revive atualizam stats e tracker
     });
 
     assert.equal(stats.revivesUsed, 1);
-    assert.equal(tracker.lastNormalReviveAt, 0);
-    assert.equal(tracker.awaitingPostReviveHp, false);
-    assert.equal(tracker.postRevivePokemonId, null);
 
     applyCliBattleEvents({
         msg: { ev: [{ k: 'revive', itemId: ITEM_IDS.REVIVE, pokemon: { id: 42 } }] },
@@ -103,9 +97,6 @@ test('applyCliBattleEvents: revive normal e max revive atualizam stats e tracker
     });
 
     assert.equal(stats.revivesUsed, 2);
-    assert.equal(tracker.lastNormalReviveAt, 60_000);
-    assert.equal(tracker.postRevivePokemonId, '42');
-    assert.equal(tracker.awaitingPostReviveHp, true);
 
     const trackerFallback = makeTracker();
     applyCliBattleEvents({
@@ -118,9 +109,6 @@ test('applyCliBattleEvents: revive normal e max revive atualizam stats e tracker
     });
 
     assert.equal(stats.revivesUsed, 3);
-    assert.equal(trackerFallback.lastNormalReviveAt, 70_000);
-    assert.equal(trackerFallback.postRevivePokemonId, '999');
-    assert.equal(trackerFallback.awaitingPostReviveHp, true);
 });
 
 test('applyCliBattleEvents: isola erro por iteracao sem abortar eventos seguintes', () => {

@@ -215,7 +215,7 @@ test('evaluateAutoTowerEntry executa fluxo seguro em 2 passos (centro.ir -> torr
         tracker,
         nowMs: safeNow + 2000,
     });
-    assert.deepEqual(step2, [{ t: 'torre.entrar', alvo: 20 }]);
+    assert.deepEqual(step2, [{ t: 'torre.entrar', alvo: 20, auto: false }]);
     assert.equal(tracker.towerPendingEntry, null);
 });
 
@@ -297,7 +297,7 @@ test('desligar Auto-Torre cancela a entrada pendente e preserva um pedido manual
 
     tracker.towerPendingEntry = { ...pending, manual: true };
     assert.deepEqual(evaluateAutoTowerEntry(state, { tracker, nowMs, config: { autoTowerEnabled: false } }),
-        [{ t: 'torre.entrar', alvo: 20 }]);
+        [{ t: 'torre.entrar', alvo: 20, auto: false }]);
 });
 
 test('gui-server ingere mensagens da Torre, normaliza config e expoe snapshot completo', async () => {
