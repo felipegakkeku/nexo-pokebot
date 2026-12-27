@@ -4,6 +4,8 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.65
+
 - Botão do Discord do Nexo no topo do Hub, ao lado de Apoiar: abre o convite do servidor no navegador.
 
 ## 1.0.64
