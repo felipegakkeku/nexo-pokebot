@@ -875,11 +875,16 @@ export function computeModeWarnings({
     } else if (isOnline && cfg.caidosEnabled !== false && (campoFeedDegraded || (economyActive && mode !== 'browser-bridge'))) {
         warnings.push({
             code: 'campo-feed-missing',
-            severity: 'warn',
-            title: 'Pokémon caídos não aparecem',
+            // Com o jogo aberto, quem liga e desliga a economia é a pessoa: o aviso precisa ficar bem à vista.
             ...(mode === 'browser-bridge'
-                ? { detail: 'A captura continua pelo que aparece nos combates e pode perder alguns. Se a economia estiver ligada no jogo, desligue para pegar todos.' }
+                ? {
+                    severity: 'danger',
+                    title: 'Desligue o Eco do jogo e ligue só o Eco do Nexo',
+                    detail: 'O jogo não está mostrando os Pokémon caídos, e o Nexo pode perder capturas e shinies. Se o Modo Economia estiver ligado na tela do jogo, desligue. Para gastar menos memória, use só o Modo Eco do Nexo.',
+                }
                 : {
+                    severity: 'warn',
+                    title: 'Pokémon caídos não aparecem',
                     detail: 'O bot continua capturando pelo que vê nos combates, mas pode perder alguns nesta hunt.',
                     fixLabel: 'Pedir a lista de novo',
                     fixConfig: { economyMode: 'auto', economyPingOnly: false, caidosEnabled: true },

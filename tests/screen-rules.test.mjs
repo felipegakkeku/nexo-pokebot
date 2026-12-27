@@ -111,7 +111,8 @@ test('controlador: comando recusado não sai, avisa uma vez e a economia fica co
             now += 9_000;
             hooks.onFrame(JSON.stringify({ t: 'batalha', ev: [{ k: 'morte', quem: 'selvagem', slot: k, nome: 'Pidgey', nivel: 5 }] }));
         }
-        assert.ok(controller.getSnapshot().modeWarnings.some((w) => w.code === 'campo-feed-missing' && /economia/.test(w.detail) && !w.fixConfig));
+        assert.ok(controller.getSnapshot().modeWarnings.some((w) => w.code === 'campo-feed-missing' && w.severity === 'danger'
+            && w.title === 'Desligue o Eco do jogo e ligue só o Eco do Nexo' && /Modo Economia/.test(w.detail) && !w.fixConfig));
         sent.length = 0;
         now += 9_000;
         hooks.onFrame(JSON.stringify({ t: 'batalha', ev: [{ k: 'morte', quem: 'selvagem', slot: 5, nome: 'Pidgey', nivel: 5 }] }));

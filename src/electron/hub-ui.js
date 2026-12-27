@@ -2999,7 +2999,7 @@
 
     // ===== S21: dicas ⓘ no lugar do guia longo =====
     const TIPS = {
-        cCaidos: 'Joga a Pokébola em Pokémon caídos. O jogo só sorteia o shiny na hora do arremesso, então não dá para saber antes: toda bola jogada é uma chance, e um shiny que escapa vai embora com o corpo. Com a economia do jogo ligada, pode perder alguns.',
+        cCaidos: 'Joga a Pokébola em Pokémon caídos. O jogo só sorteia o shiny na hora do arremesso, então não dá para saber antes: toda bola jogada é uma chance, e um shiny que escapa vai embora com o corpo. Desligue o Eco do jogo e ligue só o Eco do Nexo para não perder caídos.',
         cNativeHeal: 'Liga a cura automática e o Revive do próprio jogo, com as poções marcadas mais abaixo.',
         cPvpQueue: 'Entra na fila do PvP ranqueado e volta para ela depois de cada partida. Funciona sem VIP. O placar da sessão aparece no registro.',
         cPvpMonitor: 'Vitória rende mais PR do que a derrota tira, então perder de vez em quando não dá prejuízo: o equilíbrio fica perto de 41% de vitórias. O monitor estima a taxa de vitória da sessão e para a fila quando as derrotas seguidas passam do que a sorte explica, quando as últimas 10 partidas dão saldo negativo ou quando o PR cai muito do melhor ponto da sessão. A conta continua jogando normalmente fora da fila.',
@@ -3020,7 +3020,7 @@
         cLiveFollow: 'Segue os canais na Twitch por você e mostra os da Kick que faltam, para seguir com 1 clique.',
         cLiveSmart: 'Compra os buffs que faltam até a meta de horas, um de cada vez, na ordem que você escolher. Twitch e Kick seguem cada uma no seu ritmo.',
         cLiveSyncPlatforms: 'Uma plataforma só passa para o próximo buff quando a outra também bater a meta do atual.',
-        cEconomy: 'Recebe menos dados do jogo no Modo Eco para gastar menos internet, mas pode perder alguns Pokémon caídos. Com o jogo aberto, prefira o Modo Economia do próprio jogo.',
+        cEconomy: 'Recebe menos dados do jogo no Modo Eco para gastar menos internet, mas pode perder alguns Pokémon caídos. Para capturar mais, deixe desligado e use só o Modo Eco do Nexo.',
         cEconomyPingOnly: 'Mantém só a conta conectada e as lives: pausa captura, reposição, passe, Prey e /hunt.',
         cStandby: 'Se você entrar no jogo por outro lugar, o bot espera em vez de disputar a sessão.',
         cBall: 'Bola de todo arremesso. Como o shiny é sorteado no próprio arremesso, é esta bola que tenta segurar o shiny: bola melhor segura mais shinies e custa mais. "Automática" escolhe pelo gold que você tem.',

@@ -7,6 +7,7 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 ## 1.0.65
 
 - Botão do Discord do Nexo no topo do Hub, ao lado de Apoiar: abre o convite do servidor no navegador.
+- Aviso novo, em destaque: "Desligue o Eco do jogo e ligue só o Eco do Nexo". Aparece quando o Modo Economia é ligado na tela do jogo ou quando os Pokémon caídos param de aparecer com o jogo aberto, porque nesse caso o Nexo pode perder capturas.
 
 ## 1.0.64
 

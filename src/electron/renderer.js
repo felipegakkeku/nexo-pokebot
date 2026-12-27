@@ -564,8 +564,8 @@ async function openEmbeddedForAccount(acc) {
         } else if (ev.channel === 'pb-game-eco') {
             showToast({
                 kind: 'warn',
-                title: `Modo Economia do jogo · Conta ${acc}`,
-                text: 'Com a economia ligada, o jogo não mostra os Pokémon caídos e a captura do Nexo pode perder alguns. Para pegar todos, desligue a economia no jogo.',
+                title: `Desligue o Eco do jogo e ligue só o Eco do Nexo · Conta ${acc}`,
+                text: 'Com o Modo Economia do jogo ligado, ele não mostra os Pokémon caídos e o Nexo pode perder capturas e shinies. Para gastar menos memória, use só o Modo Eco do Nexo.',
                 account: acc,
             });
         }
