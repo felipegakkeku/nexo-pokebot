@@ -1269,6 +1269,7 @@ function refreshTrayMenu(snapsArg = null) {
                     if (!entry || entry.attached) continue;
                     // start() refaz a conexão: em quem já farma, derrubaria a conta e o lance de leilão
                     if (isFarmingStatus(accountStatus(acc))) continue;
+                    if (entry.instance.controller.usesGameAutomations()) continue; // só roda com o jogo aberto
                     if (entry.instance.controller.getRawSession()) {
                         entry.instance.controller.start();
                     }
@@ -3625,7 +3626,9 @@ function registerIpcHandlers() {
         const act = String(action || '');
         let ok = true;
 
-        if (act === 'start' || act === 'reconnect') {
+        if ((act === 'start' || act === 'reconnect') && controller.usesGameAutomations()) {
+            return { ok: false, error: 'Esta conta usa as automações do jogo, que precisam do jogo aberto. Clique em "Abrir jogo".' };
+        } else if (act === 'start' || act === 'reconnect') {
             if (entry.attached) {
                 entry.attached.onDetach();
                 entry.attached = null;
@@ -3742,6 +3745,12 @@ function registerIpcHandlers() {
         return { ok, snapshots };
     });
 
+    // Resposta síncrona: a página do jogo precisa saber disso antes de abrir a conexão dela.
+    ipcMain.on('hub:webview-game-automations', (event) => {
+        const entry = servers.get(webviewAccByWcId.get(event.sender?.id));
+        event.returnValue = entry ? entry.instance.controller.usesGameAutomations() : true;
+    });
+
     ipcHandle('hub:webview-attach', (_ev, req = {}) => {
         const { account } = (req && typeof req === 'object') ? req : {};
         const acc = Number(account);
@@ -3770,6 +3779,10 @@ function registerIpcHandlers() {
                 }
                 mainWindow.webContents.send('hub:webview-send', { account: acc, rawJson });
                 return true;
+            },
+            setGameAutomations: (on) => {
+                const wc = webviewContentsByAcc.get(acc);
+                if (wc && !wc.isDestroyed()) wc.send('pb-direct-game-automations', on === true);
             },
             readHuntGuide: (metric) => new Promise((resolveQuery) => {
                 if (!bridge.isReady()) {
@@ -3823,7 +3836,7 @@ function registerIpcHandlers() {
             clearPendingHuntQueries(acc);
             onDetach({ crashed: crashed === true });
         }
-        const headlessStarted = startHeadless ? entry.instance.controller.start() !== false : false;
+        const headlessStarted = startHeadless && !entry.instance.controller.usesGameAutomations() ? entry.instance.controller.start() !== false : false;
         invalidateAccountSnapCache(acc);
         const snaps = getAllSnapshots({
             activeAccount: snapshotScope?.activeAccount ?? acc,

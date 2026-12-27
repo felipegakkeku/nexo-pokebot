@@ -2866,6 +2866,8 @@
         if (!dialog || dialog.open) return;
         const mode = modeOrEvent === 'sniper' ? 'sniper' : 'general';
         const generalConfig = readGeneralConfigFor(sourceAcc);
+        // Quem age em cada conta (Nexo ou jogo) se decide conta a conta, nunca por cópia
+        delete generalConfig?.useGameAutomations;
         const trainerConfig = readTrainerConfigFor(sourceAcc);
         const dropsConfig = readDropsConfigFor(sourceAcc);
         const sniperConfig = readSniperConfigFor(sourceAcc);
@@ -3406,7 +3408,7 @@
     }
     // Cards de configuração da conta, na ordem em que aparecem. O grupo de cada um vem do
     // data-config-group no HTML (fonte única), então renomear um título não quebra o filtro.
-    const CONFIG_CARDS = ['presets', 'huntControl', 'hunt', 'capture', 'prey', 'buy', 'daily', 'autoEvents', 'team', 'trainer', 'econ', 'utilities', 'auction', 'sniper', 'prices', 'advisor', 'lives', 'link'];
+    const CONFIG_CARDS = ['presets', 'gameAutos', 'huntControl', 'hunt', 'capture', 'prey', 'buy', 'daily', 'autoEvents', 'team', 'trainer', 'econ', 'utilities', 'auction', 'sniper', 'prices', 'advisor', 'lives', 'link'];
     const SETTINGS_SECTIONS = {
         appearance: { label: 'Aparência', account: 'Cor e brasão da conta', selectors: ['#settingsTheme', '#settingsAccent', '#settingsBackdrop'] },
         display: { label: 'Exibição', selectors: ['#settingsDisplay', '#settingsLayouts'] },
@@ -5212,7 +5214,7 @@
         poke: 'Pokémon ativo', buffs: 'Buffs das lives', collection: 'Pokédex e Top Catch', perf: 'Desempenho',
         events: 'Eventos, Bosses e PvP',
         drops: 'Drops', inv: 'Mochila', quick: 'Ações rápidas',
-        presets: 'Perfis de farm', huntControl: 'Controle de Hunt', hunt: 'Hunt e objetivo', capture: 'Captura e cura',
+        presets: 'Perfis de farm', gameAutos: 'Automações do jogo', huntControl: 'Controle de Hunt', hunt: 'Hunt e objetivo', capture: 'Captura e cura',
         buy: 'Compras e reservas', daily: 'Rotinas diárias e ovos', autoEvents: 'Eventos automáticos',
         team: 'Equipe e PvP', econ: 'Otimização e economia', lives: 'Lives', link: 'Internet e sessão',
         prey: 'Prey e Auto-Coleção', utilities: 'Sacrifício, Refino e Utilidades',
@@ -5240,7 +5242,7 @@
     }
     const DEFAULT_ORDER = {};
     // Cards com versão resumida: o CSS esconde o que é detalhe em .card.is-resumo.
-    const RESUMO_CARDS = new Set(['poke', 'buffs', 'collection', 'perf', 'events', 'drops', 'inv', 'presets', 'huntControl', 'hunt', 'capture', 'buy', 'daily', 'autoEvents', 'team', 'econ', 'lives', 'prey', 'utilities', 'trainer', 'auction', 'sniper', 'advisor', 'alerts', 'conn', 'liveWatching', 'liveStats', 'channels', 'activityLog', 'shinyFeed']);
+    const RESUMO_CARDS = new Set(['poke', 'buffs', 'collection', 'perf', 'events', 'drops', 'inv', 'presets', 'gameAutos', 'huntControl', 'hunt', 'capture', 'buy', 'daily', 'autoEvents', 'team', 'econ', 'lives', 'prey', 'utilities', 'trainer', 'auction', 'sniper', 'advisor', 'alerts', 'conn', 'liveWatching', 'liveStats', 'channels', 'activityLog', 'shinyFeed']);
     const dockCardAnchors = new Map();
     const cardAtAnchor = new Map();
     function panelCards(panel) {
@@ -5772,8 +5774,8 @@
         }
         const AUTO_CAT_CARDS = {
             all: null,
-            hunt: new Set(['huntControl', 'hunt', 'prey', 'capture']),
-            farm: new Set(['presets', 'huntControl', 'hunt', 'capture', 'prey', 'buy', 'daily', 'autoEvents']),
+            hunt: new Set(['gameAutos', 'huntControl', 'hunt', 'prey', 'capture']),
+            farm: new Set(['presets', 'gameAutos', 'huntControl', 'hunt', 'capture', 'prey', 'buy', 'daily', 'autoEvents']),
             team: new Set(['team', 'trainer']),
             economy: new Set(['econ', 'utilities', 'auction', 'sniper', 'prices', 'advisor']),
             lives: new Set(['lives', 'alerts', 'link']),

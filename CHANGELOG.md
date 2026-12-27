@@ -4,6 +4,8 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+- Novo: "Usar automações do jogo (precisa de VIP)", em Automação, no cartão "Automações do jogo". Com ela ligada, o Nexo não manda nenhum comando ao jogo naquela conta e quem age é o próprio PokeIdle, com o jogo aberto. O cartão mostra se o VIP está ativo e quais das 16 automações do jogo estão ligadas. Vem desligada: sem mexer nela, tudo continua como antes.
+
 ## 1.0.62
 
 - Novo: caixa de salve, em Lives, no cartão "Canais e chat". Escreva uma vez e o Nexo abre o chat de cada live ao vivo, da Twitch e da Kick, com o texto já copiado: você cola e envia. Depois do primeiro envio dá para ligar um lembrete a cada 4 horas. Nada é enviado sozinho.

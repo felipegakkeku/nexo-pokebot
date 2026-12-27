@@ -8644,6 +8644,14 @@ body.is-popout .monitor-display,
 .u-mt-6 { margin-top: 6px; }
 .u-mb-6 { margin-bottom: 6px; }
 .u-fs-xs { font-size: var(--fs-xs); }
+.game-autos { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0 18px; }
+.game-autos[hidden] { display: none; }
+.game-autos li { display: flex; align-items: baseline; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--border); font-size: var(--fs-sm); }
+.game-autos small { color: var(--muted); font-size: var(--fs-xs); }
+.game-autos b { margin-left: auto; font-weight: 500; color: var(--muted); }
+.game-autos .is-on b { color: var(--green); font-weight: 600; }
+.game-autos .is-blocked b { color: var(--warn-text); }
+#btnGameAutosOpen { margin-top: 10px; }
 .hint-text.hint-warn { color: var(--warn-text, #f59e0b); }
 .u-row { display: flex; align-items: center; gap: 6px; }
 .u-row-between { display: flex; align-items: center; justify-content: space-between; gap: 6px; }

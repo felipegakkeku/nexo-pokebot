@@ -179,6 +179,7 @@ import {
     selectChannelsToWatch,
     getPlatformRateLimit,
 } from '../modules/live-rewards.js';
+import { LOCAL_ONLY_ACTIONS, describeGameAutomations, gameAutomationWarnings } from './game-automations.mjs';
 import { createHeadlessHuntGuideEvaluator, describeHuntGuide, readHuntGuideInPage, applyOptimizedRanking, enrichRankedWithNative, OPTIMIZED_METRIC } from './hunt-guide.mjs';
 import { createLiveIncome, LIVE_INCOME_FILE } from './live-income.mjs';
 import { createHuntHistoryStore, blendHuntRowWithMeasured } from './hunt-history.mjs';
@@ -310,6 +311,7 @@ const EDITABLE_CONFIG_KEYS = new Set([
     'autoExtendMaxFeePct',
     'autoOptimizeGear',
     'autoOutlandTier',
+    'useGameAutomations',
     'autoSeasonalSwap',
     'autoTeamManage',
     'revivePotionCombo',
@@ -627,6 +629,7 @@ function buildConfig(prefs = {}, saved = {}, overrides = {}, isolatedAccount = f
         autoExtendMaxFeePct: Math.max(1, Math.min(100, Math.round(Number(p.autoExtendMaxFeePct ?? 25) || 25))),
         autoOptimizeGear: Boolean(p.autoOptimizeGear ?? false),
         autoOutlandTier: Boolean(p.autoOutlandTier ?? false),
+        useGameAutomations: Boolean(p.useGameAutomations ?? false),
         autoSeasonalSwap: Boolean(p.autoSeasonalSwap ?? false),
         autoTeamManage: Boolean(p.autoTeamManage ?? false),
         revivePotionCombo: p.revivePotionCombo ?? true,
@@ -845,6 +848,7 @@ function normalizeConfigPatch(current, rawPatch = {}) {
     }
     if (patch.autoOptimizeGear !== undefined) next.autoOptimizeGear = Boolean(patch.autoOptimizeGear);
     if (patch.autoOutlandTier !== undefined) next.autoOutlandTier = Boolean(patch.autoOutlandTier);
+    if (patch.useGameAutomations !== undefined) next.useGameAutomations = Boolean(patch.useGameAutomations);
     if (patch.autoSeasonalSwap !== undefined) next.autoSeasonalSwap = Boolean(patch.autoSeasonalSwap);
     if (patch.autoTeamManage !== undefined) next.autoTeamManage = Boolean(patch.autoTeamManage);
     if (patch.revivePotionCombo !== undefined) next.revivePotionCombo = Boolean(patch.revivePotionCombo);
@@ -5363,8 +5367,9 @@ export function createHeadlessController(options = {}) {
         }
     };
 
+    // Única saída de comandos para o jogo. Com as automações do jogo em uso, nada passa daqui.
     const sendFrame = (frame) => {
-        if (!frame) return false;
+        if (!frame || config.useGameAutomations) return false;
         if (connectionMode === 'browser-bridge' && activeBridge && activeBridge.isReady()) {
             return activeBridge.send(frame);
         }
@@ -5627,7 +5632,7 @@ export function createHeadlessController(options = {}) {
         || Number(tracker?.pendingTimedEntryUntil || 0) > nowMs,
     );
 
-    const canSendAutomaticHunt = (origin) => !config.economyPingOnly && (origin?.source === 'shinybuff'
+    const canSendAutomaticHunt = (origin) => !config.economyPingOnly && !config.useGameAutomations && (origin?.source === 'shinybuff'
         ? config.shinyBuffHuntEnabled === true || Boolean(tracker.shinyBuffReturnSlug)
         : (tracker.shinyBuffReturnSlug
             ? false // durante o buff de Shiny o Guia e o Objetivo nao tiram a conta da hunt escolhida
@@ -5888,7 +5893,7 @@ export function createHeadlessController(options = {}) {
             return;
         }
 
-        const canUseBridge = sourcePreference !== 'hub' && activeStatus === 'bridge' && typeof bridge?.readHuntGuide === 'function';
+        const canUseBridge = !config.useGameAutomations && sourcePreference !== 'hub' && activeStatus === 'bridge' && typeof bridge?.readHuntGuide === 'function';
         const canUseHeadless = Boolean(headlessHuntGuide?.evaluate && lastWelcome && merger.getState());
         if (!canUseBridge && !canUseHeadless) {
             if (activeStatus === 'connected' && headlessHuntGuide && !headlessHuntGuide.isAvailable?.()) {
@@ -6367,6 +6372,7 @@ export function createHeadlessController(options = {}) {
         if (connectionMode === 'browser-bridge' && !activeBridge?.isReady()) return [];
         syncHuntSampleWindow(state, nowFn());
         restoreRuntimeTracker(state);
+        if (config.useGameAutomations) return [];
         const evalCatalog = {
             ...catalog,
             huntSpeciesId: catalog.huntSpeciesBySlug?.[state?.huntSlug] ?? null,
@@ -8200,8 +8206,44 @@ export function createHeadlessController(options = {}) {
         return { ok: true, twitch: Boolean(rawTw), kick: Boolean(rawKk) };
     };
 
+    const GAME_AUTOMATIONS_REFUSAL = 'Esta conta usa as automações do jogo: o Nexo não manda comandos. Faça pela tela do jogo ou desligue a opção em Automações do jogo.';
+    const refuseForGameAutomations = () => {
+        if (!config.useGameAutomations) return false;
+        pushLog('warn', GAME_AUTOMATIONS_REFUSAL);
+        return true;
+    };
+    const resumeLives = () => {
+        liveBridge.setPaused(false);
+        if (!config.liveEnabled) return;
+        liveBridge.startTimer();
+        liveBridge.runOnce({ force: false });
+    };
+    // Fecha a conexão própria do Nexo e tudo o que ficou agendado para mandar ao jogo.
+    const enterGameAutomations = () => {
+        auction.interrupt('a conta passou a usar as automações do jogo', { alert: false });
+        cancelPendingHunt();
+        clearSniperTimers();
+        clearReconnectTimer();
+        clearTrainerCenterReturnTimer();
+        dropQueue = [];
+        trainerTracker.trainerTeamSwapPending = null;
+        tracker.trainerTeamSwapPending = null;
+        activeBridge?.setGameAutomations?.(true);
+        // A janela externa do navegador tem ganchos próprios; só o jogo aberto dentro do Hub sabe ficar em leitura.
+        if (connectionMode === 'browser-bridge' && activeBridge?.setGameAutomations) return;
+        closeBridgeQuietly();
+        closeSocketQuietly(1000, 'game automations');
+        connectionMode = 'headless';
+        setPaused();
+    };
+
     const openConnection = () => {
         if (disposed) return;
+        if (config.useGameAutomations) {
+            if (connectionMode !== 'browser-bridge' || !activeBridge) enterGameAutomations();
+            pushLog('warn', 'Esta conta usa as automações do jogo, que precisam do jogo aberto. Clique em "Abrir jogo".');
+            return false;
+        }
         clearReconnectTimer();
         closeBridgeQuietly();
         closeSocketQuietly();
@@ -8356,14 +8398,16 @@ export function createHeadlessController(options = {}) {
         if (!session) {
             try { loadSession(false); } catch { /* openConnection abaixo registra o motivo */ }
         }
+        if (config.useGameAutomations) {
+            setPaused();
+            pushLog('info', 'Esta conta usa as automações do jogo. Abra o jogo para elas funcionarem.');
+            resumeLives();
+            return false;
+        }
         if (!runtimeStore.get(session?.nick).pausedByUser) return openConnection();
         setPaused();
         pushLog('info', 'A conta segue pausada: você pausou antes de fechar o app. Clique em Iniciar para voltar ao farm.');
-        liveBridge.setPaused(false);
-        if (config.liveEnabled) {
-            liveBridge.startTimer();
-            liveBridge.runOnce({ force: false });
-        }
+        resumeLives();
         return false;
     };
 
@@ -8385,6 +8429,10 @@ export function createHeadlessController(options = {}) {
 
     const attachBrowser = (opts = {}) => {
         if (disposed) return false;
+        if (config.useGameAutomations) {
+            pushLog('warn', 'Esta conta usa as automações do jogo. Abra o jogo dentro do Nexo, sem ligar o bot à janela do navegador.');
+            return false;
+        }
         runtimeStore.clearPause();
         clearReconnectTimer();
         closeBridgeQuietly();
@@ -8561,7 +8609,7 @@ export function createHeadlessController(options = {}) {
     };
 
     const refreshVoteStatus = async ({ force = false } = {}) => {
-        if (disposed) return voteState;
+        if (disposed || config.useGameAutomations) return voteState;
         if (voteInFlightPromise) return voteInFlightPromise;
         const fetcher = voteFetch || (force ? fetch : null);
         if (!fetcher) return voteState;
@@ -8645,7 +8693,7 @@ export function createHeadlessController(options = {}) {
     };
 
     const openVote = async () => {
-        if (disposed) return false;
+        if (disposed || refuseForGameAutomations()) return false;
         if (!voteState.url || !voteState.checkedAt) {
             await refreshVoteStatus({ force: true });
         }
@@ -8748,6 +8796,10 @@ export function createHeadlessController(options = {}) {
     const flushPendingHunt = (validatedGuide = null) => {
         clearHuntFlushTimer();
         if (disposed || !pendingHuntSlug) return false;
+        if (config.useGameAutomations) {
+            cancelPendingHunt();
+            return false;
+        }
         const isOnline = status === 'connected' || status === 'bridge';
         if (!isOnline) return false;
         if (pendingGuideHunt && !canSendAutomaticHunt(pendingGuideHunt)) {
@@ -8860,6 +8912,7 @@ export function createHeadlessController(options = {}) {
     };
 
     const goCenter = () => {
+        if (refuseForGameAutomations()) return false;
         const isOnline = status === 'connected' || status === 'bridge';
         if (!isOnline) {
             pushLog('warn', 'Centro Médico requer a conta conectada.');
@@ -8903,7 +8956,7 @@ export function createHeadlessController(options = {}) {
 
     const setHunt = (slug) => {
         const cleanSlug = typeof slug === 'string' && slug.trim() ? slug.trim() : null;
-        if (!cleanSlug) return false;
+        if (!cleanSlug || refuseForGameAutomations()) return false;
         const huntLabel = catalog.huntNames?.[cleanSlug] || cleanSlug;
         const isOnline = status === 'connected' || status === 'bridge';
         if (isOnline) {
@@ -8977,12 +9030,20 @@ export function createHeadlessController(options = {}) {
         const prevSniperEnabled = Boolean(config.sniperEnabled);
         const prevSniperInterval = Number(config.sniperIntervalSec || 30);
         const prevTrainerEnabled = Boolean(config.trainerEnabled);
+        const prevGameAutomations = config.useGameAutomations === true;
         const nextConfig = normalizeConfigPatch(config, patch);
         persistConfig(configPath, nextConfig);
         config = nextConfig;
         boughtCountUnsaved = false;
+        const gameAutomationsChanged = prevGameAutomations !== config.useGameAutomations;
+        if (gameAutomationsChanged && config.useGameAutomations) {
+            enterGameAutomations();
+            pushLog('info', status === 'bridge' || status === 'connecting'
+                ? 'Automações do jogo em uso: o Nexo parou de mandar comandos nesta conta. Ligue as que quiser em Automações, na tela do jogo.'
+                : 'Automações do jogo em uso: o Nexo parou de mandar comandos e fechou a conexão. Abra o jogo desta conta para elas funcionarem.');
+        }
         if (prevSniperEnabled !== Boolean(config.sniperEnabled) || prevSniperInterval !== Number(config.sniperIntervalSec || 30) || patch.sniperRules !== undefined) {
-            if (config.sniperEnabled && (status === 'connected' || status === 'bridge')) {
+            if (config.sniperEnabled && !config.useGameAutomations && (status === 'connected' || status === 'bridge')) {
                 scheduleSniperTimer();
             } else if (!config.sniperEnabled) {
                 clearSniperTimers();
@@ -9163,6 +9224,13 @@ export function createHeadlessController(options = {}) {
                 liveBridge.stopTimer();
             }
         }
+        if (gameAutomationsChanged && !config.useGameAutomations) {
+            activeBridge?.setGameAutomations?.(false);
+            if (isLiveOnline) scheduleSniperTimer();
+            pushLog('info', isLiveOnline
+                ? 'Automações do Nexo de volta nesta conta.'
+                : 'Automações do Nexo de volta nesta conta. Clique em Iniciar ou abra o jogo.');
+        }
         if (state && isLiveOnline) {
             runTickForState(state);
         }
@@ -9171,6 +9239,7 @@ export function createHeadlessController(options = {}) {
     };
 
     const triggerAction = (name, payload = {}) => {
+        if (!LOCAL_ONLY_ACTIONS.has(name) && refuseForGameAutomations()) return false;
         if (name === 'auction-list') return auction.list(payload);
         if (name === 'auction-arm') return auction.arm(payload);
         if (name === 'auction-stop') {
@@ -10107,6 +10176,11 @@ export function createHeadlessController(options = {}) {
             colecaoPct: capStatus.colecao.pct,
         };
 
+        const gameAutomations = describeGameAutomations({
+            enabled: config.useGameAutomations,
+            open: status === 'bridge',
+            state,
+        });
         const modeWarnings = computeModeWarnings({
             config,
             status,
@@ -10119,7 +10193,7 @@ export function createHeadlessController(options = {}) {
 
         const ballCap = Number(config.ballMaxGoldPerThrow) || 0;
         const nativeCapturing = Boolean(state?.loja?.vip && state?.automation?.autoBallSemParar);
-        const captureWait = isOnlineSnap && !config.economyPingOnly && config.caidosEnabled !== false && state?.balls && !nativeCapturing
+        const captureWait = isOnlineSnap && !config.useGameAutomations && !config.economyPingOnly && config.caidosEnabled !== false && state?.balls && !nativeCapturing
             && pickHeadlessBallForCorpse({ level: catalog.huntsBySlug?.[currentSlug]?.nivel }, state.balls, config, state.gold, catalog.ballPrices) == null
             ? (ballCap > 0 && Object.values(state.balls).some((qty) => Number(qty) > 0)
                 ? `Captura aguardando bolas permitidas até ${fmtBR(ballCap)} gold por arremesso.`
@@ -10127,13 +10201,18 @@ export function createHeadlessController(options = {}) {
             : '';
         const restock = tracker.lastRestockReport;
         const reserve = automaticGoldReserve();
-        const restockWait = isOnlineSnap && !config.economyPingOnly && config.restockEnabled && restock?.blockedByGold
+        const restockWait = isOnlineSnap && !config.useGameAutomations && !config.economyPingOnly && config.restockEnabled && restock?.blockedByGold
             && getSyncedNowMs() - Number(restock.at || 0) < 30_000
             && restock.reserveGold === reserve && Number(state?.gold || 0) <= Number(restock.currentGold || 0)
             ? `Reposição parada: esperando gold acima da reserva de ${fmtBR(reserve)} gold.` : '';
         const offeringQueued = dropQueue.filter(({ d }) => d.action === 'oferenda').length;
         const offeringWait = isOnlineSnap && dropOn() && config.dropRouteMode === 'auto' && config.dropRest === 'oferenda'
             ? (offeringQueued < 5 ? `Oferenda aguardando ${offeringQueued}/5 Pokémon na fila.` : 'Lote de Oferenda aguardando envio.') : '';
+        if (config.useGameAutomations) {
+            // Avisos das opções do Nexo não valem aqui; só o de Depot cheio continua fazendo sentido.
+            const kept = modeWarnings.filter((warning) => String(warning.code).startsWith('depot-cap'));
+            modeWarnings.splice(0, modeWarnings.length, ...gameAutomationWarnings({ ...gameAutomations, open: gameAutomations.open || status === 'connecting' }), ...kept);
+        }
         const sessionWarning = buildSessionWarning();
         if (sessionWarning) modeWarnings.unshift(sessionWarning);
         // Config ilegivel no boot: aviso no sino por 30 min (o log da conta guarda o caminho de vez).
@@ -11023,6 +11102,7 @@ export function createHeadlessController(options = {}) {
             mode: connectionMode,
             lastError,
             modeWarnings,
+            gameAutomations,
             campoFeedDegraded,
             loginInProgress,
             browserProfile: activeExistingProfile?.name || null,
@@ -11225,12 +11305,9 @@ export function createHeadlessController(options = {}) {
         lastError = null;
         if (!stats.startedAt) stats.startedAt = nowFn();
         activeBridge = bridge;
+        bridge.setGameAutomations?.(config.useGameAutomations === true);
         ensureHuntGuideTimer();
-        liveBridge.setPaused(false);
-        if (config.liveEnabled) {
-            liveBridge.startTimer();
-            liveBridge.runOnce({ force: false });
-        }
+        resumeLives();
         pushLog('info', 'Navegador embutido conectado. Aguardando jogo carregar...');
         return {
             onFrame: (raw) => {
@@ -11277,7 +11354,7 @@ export function createHeadlessController(options = {}) {
 
     const applySupportReferral = async (expectedNick) => {
         const token = session?.token;
-        if (!token || !expectedNick || session.nick !== expectedNick || disposed || loginInProgress) {
+        if (config.useGameAutomations || !token || !expectedNick || session.nick !== expectedNick || disposed || loginInProgress) {
             return { ok: false, outcome: 'unavailable' };
         }
         const request = (path, body = {}) => (options.fetch || globalThis.fetch)(`https://pokeidle.io/affiliate/${path}`, {
@@ -11417,6 +11494,7 @@ export function createHeadlessController(options = {}) {
         cancelPendingHunt,
         setHunt,
         updateConfig,
+        usesGameAutomations: () => config.useGameAutomations === true,
         triggerAction,
         startLogin,
         importSession,

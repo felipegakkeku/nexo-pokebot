@@ -188,6 +188,8 @@ function resolveController(controllersMap, account) {
     return raw;
 }
 
+const GAME_AUTOMATIONS_NEEDS_PC = 'Esta conta usa as automações do jogo, que precisam do jogo aberto no PC.';
+
 function sanitizeConfig(cfg) {
     if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return null;
     const clean = {};
@@ -297,6 +299,8 @@ export function importSyncBundle(controllersMap, bundle, { accounts = DEFAULT_AC
         }
 
         const safePatch = overwriteConfig ? sanitizeConfig(entry.config) : null;
+        // Cópia antiga não devolve os comandos do Nexo a uma conta que usa as automações do jogo
+        if (safePatch && safePatch.useGameAutomations !== true) delete safePatch.useGameAutomations;
         const hasConfig = Boolean(safePatch && Object.keys(safePatch).length);
         const live = entry.liveCredentials;
         const hasLive = Boolean(live && typeof live === 'object' && (live.twitchToken || live.kickToken));
@@ -327,6 +331,7 @@ export function importSyncBundle(controllersMap, bundle, { accounts = DEFAULT_AC
             if (autoStart && (hasSession || ctrl.getRawSession?.()?.token)) {
                 stage = 'start';
                 const startedOk = typeof ctrl.reconnect === 'function' ? ctrl.reconnect() : ctrl.start?.();
+                if (startedOk !== true && ctrl.usesGameAutomations?.()) throw new Error(GAME_AUTOMATIONS_NEEDS_PC);
                 if (startedOk !== true) throw new Error('O destino não conseguiu iniciar a conexão.');
                 started.push(acc);
             }
@@ -879,6 +884,7 @@ const CONTROLLER_TRIGGER_ACTIONS = new Set([
 async function executeControllerAction(ctrl, action, body = {}) {
     const runTrigger = async (name, payload) => ({ ok: Boolean(await ctrl.triggerAction?.(name, payload)) });
     if (action === 'start' || action === 'reconnect') {
+        if (ctrl.usesGameAutomations?.()) return { ok: false, statusCode: 409, error: GAME_AUTOMATIONS_NEEDS_PC };
         const res = typeof ctrl.reconnect === 'function' ? ctrl.reconnect() : ctrl.start?.();
         return { ok: Boolean(res) };
     }
@@ -1281,6 +1287,12 @@ export async function createMobileSyncServer({
             skipped,
             accountsSummary: buildAccountsSummary(accounts),
         };
+    };
+
+    // Quem usa as automações do jogo fica onde o jogo está aberto: não passa para o outro aparelho.
+    const transferableAccounts = (requested) => {
+        const map = resolveMap();
+        return parseAccountsParam(requested).filter((acc) => !resolveController(map, acc)?.usesGameAutomations?.());
     };
 
     const confirmConnections = async (started) => {
@@ -1969,8 +1981,12 @@ export async function createMobileSyncServer({
                 sendJson(res, 400, { ok: false, error: err?.message || 'Pedido inválido.' });
                 return;
             }
-            const accounts = parseAccountsParam(body.accounts);
             const pauseSource = body.pauseSource !== false;
+            const accounts = pauseSource ? transferableAccounts(body.accounts) : parseAccountsParam(body.accounts);
+            if (!accounts.length) {
+                sendJson(res, 409, { ok: false, error: GAME_AUTOMATIONS_NEEDS_PC });
+                return;
+            }
             let pausedAccounts = [];
             if (pauseSource) {
                 await onBeforeHandoffOut?.(accounts);
@@ -2222,7 +2238,11 @@ export async function createMobileSyncServer({
                 return;
             }
             const handoff = body.handoff !== false;
-            const accounts = parseAccountsParam(body.accounts);
+            const accounts = handoff ? transferableAccounts(body.accounts) : parseAccountsParam(body.accounts);
+            if (!accounts.length) {
+                sendJson(res, 409, { ok: false, error: GAME_AUTOMATIONS_NEEDS_PC });
+                return;
+            }
 
             const pausedLocal = handoff ? await pauseActiveAccounts(accounts) : [];
             // Envio falhou (PC desligado, rede caiu): as contas daqui voltam a farmar em vez de ficarem paradas

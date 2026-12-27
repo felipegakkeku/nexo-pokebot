@@ -263,7 +263,7 @@ async function recoverCrashedGame(acc, wv) {
         return;
     }
     gameCrashes.delete(acc);
-    const startHeadless = !accountConnectionAction(snapshots[acc]) && snapshots[acc]?.status !== 'paused';
+    const startHeadless = !accountConnectionAction(snapshots[acc]) && snapshots[acc]?.status !== 'paused' && !usesGameAutomations(acc);
     const res = await closeEmbeddedForAccount(acc, { startHeadless, crashed: true }).catch(() => null);
     renderTopTabsAndSlots();
     if (res?.ok && !startHeadless) return; // a conta parou: quem avisa é o Hub, no PC e no celular
@@ -659,7 +659,8 @@ function setEcoTotal(on) {
 }
 
 function ecoAccounts() {
-    return [...webviews.keys()].map((acc) => ({
+    // Quem usa as automações do jogo fica com ele aberto
+    return [...webviews.keys()].filter((acc) => !usesGameAutomations(acc)).map((acc) => ({
         acc, startHeadless: !accountConnectionAction(snapshots[acc]) && snapshots[acc]?.status !== 'paused',
     }));
 }
@@ -2007,8 +2008,11 @@ async function runAccountAction(acc, action, { forceBrowser = false } = {}) {
             return;
         }
         if ((action === 'game' || action === 'start') && !webviews.has(acc) && accountConnectionAction(snapshots[acc])) action = 'login-pokeidle';
+        // As automações do jogo só rodam com ele aberto: Iniciar abre o jogo e o Modo Eco não vale.
+        if (action === 'start' && usesGameAutomations(acc)) action = 'game';
         if (action === 'game') return await openEmbeddedForAccount(acc);
         if (action === 'eco') {
+            if (usesGameAutomations(acc)) throw new Error('Esta conta usa as automações do jogo, que precisam do jogo aberto. Desligue a opção para usar o Modo Eco.');
             const result = await closeEmbeddedForAccount(acc, { startHeadless: true });
             if (!result?.ok) throw new Error(result?.error || 'Não foi possível ligar o Modo Eco. Tente de novo.');
             return;
@@ -3957,6 +3961,7 @@ function renderConfigCards() {
     const data = snapshots[acc];
     if (!data) return;
     renderAutomationWait(data);
+    renderGameAutomations(data);
     if (acc !== configCardsAccount) {
         configCardsAccount = acc;
         if (sniperRuleEdit) setSniperRuleEditor();
@@ -6838,6 +6843,53 @@ async function runGameAction(action, payload = {}, label = '', acc = activeAccou
     return res;
 }
 
+const usesGameAutomations = (acc) => snapshots[acc]?.config?.useGameAutomations === true;
+
+/** Só mostra o que o jogo informa: ligar e desligar é na tela do jogo. */
+function renderGameAutomations(data) {
+    const list = $('gameAutosList');
+    const status = $('gameAutosStatus');
+    if (!list || !status) return;
+    const info = data?.gameAutomations || {};
+    const box = $('cUseGameAutomations');
+    if (box && !box.disabled) box.checked = info.enabled === true;
+    const items = Array.isArray(info.items) ? info.items : [];
+    const ready = items.some((item) => item.on !== null);
+    let text = '';
+    if (info.enabled) {
+        if (!ready) text = 'Abra o jogo desta conta para as automações funcionarem e aparecerem aqui.';
+        else {
+            const on = items.filter((item) => item.on === true).length;
+            const vip = info.vip === false
+                ? 'Conta sem VIP ativo: só as 4 livres funcionam.'
+                : (info.vip ? 'VIP ativo.' : '');
+            text = `${on} de ${items.length} ligadas. ${vip} Para mudar, use o painel Automações, à direita na tela do jogo.`.replace('  ', ' ');
+        }
+    }
+    status.hidden = !text;
+    setText(status, text);
+    status.classList.toggle('hint-warn', Boolean(info.enabled && ready && info.vip === false));
+    $('btnGameAutosOpen').hidden = !info.enabled || webviews.has(configAccount());
+    list.hidden = !info.enabled || !ready;
+    const sig = list.hidden ? '' : JSON.stringify([info.vip, items]);
+    if (list.dataset.sig === sig) return;
+    list.dataset.sig = sig;
+    list.replaceChildren(...(sig ? items : []).map((item) => {
+        const row = document.createElement('li');
+        const blocked = item.vip && info.vip === false;
+        const state = item.on === null ? 'Veja no jogo' : (item.on ? (blocked ? 'Ligada, sem VIP' : 'Ligada') : 'Desligada');
+        row.className = item.on ? (blocked ? 'is-blocked' : 'is-on') : '';
+        const name = document.createElement('span');
+        name.textContent = item.name;
+        const tag = document.createElement('small');
+        tag.textContent = item.vip ? 'VIP' : 'Livre';
+        const value = document.createElement('b');
+        value.textContent = state;
+        row.append(name, tag, value);
+        return row;
+    }));
+}
+
 function renderAutomationWait(data) {
     const waits = data?.automationWait || {};
     const restock = data?.restockActivity;
@@ -9035,7 +9087,9 @@ function wireEvents() {
             selection = ecoAccounts();
             setText($('ecoConfirmSummary'), selection.length
                 ? 'O jogo fecha e a conta continua farmando sem ele, com menos memória.'
-                : 'Nenhum jogo está aberto. Para farmar no Modo Eco, use Iniciar na conta.');
+                : (webviews.size
+                    ? 'As contas com jogo aberto usam as automações do jogo e precisam dele. Desligue a opção para usar o Modo Eco.'
+                    : 'Nenhum jogo está aberto. Para farmar no Modo Eco, use Iniciar na conta.'));
             $('ecoConfirmAccounts').replaceChildren(...selection.map(({ acc, startHeadless }) => {
                 const entry = document.createElement('li');
                 const state = startHeadless ? 'continua farmando no Modo Eco'
@@ -9256,6 +9310,18 @@ function wireEvents() {
     $('btnSaveCfg').addEventListener('click', saveConfig);
 
     // Treinador (Exp. Share + Casas)
+    $('cUseGameAutomations')?.addEventListener('change', async (ev) => {
+        const box = ev.target;
+        const on = box.checked;
+        box.disabled = true;
+        try {
+            const res = await sendConfigAction('set-config', { config: { useGameAutomations: on } });
+            if (!res?.ok) box.checked = !on;
+        } finally {
+            box.disabled = false;
+        }
+    });
+    $('btnGameAutosOpen')?.addEventListener('click', () => void runAccountAction(configAccount(), 'game'));
     $('cTrainerEnabled')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { trainerEnabled: ev.target.checked } }));
     $('cTrainerUseExpShare')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { trainerUseExpShare: ev.target.checked } }));
     $('cTrainerUseHouses')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { trainerUseHouses: ev.target.checked } }));

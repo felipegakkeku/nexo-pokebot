@@ -950,6 +950,15 @@
               </div>
               <div class="preset-custom-list" id="presetCustomList" data-resumo="hide"></div>
             </div>
+            <div class="card" id="gameAutosCard" data-card="gameAutos" data-config-group="farm">
+              <h3><span data-icon="zap" aria-hidden="true"></span>Automações do jogo</h3>
+              <div class="toggle-list">
+                <label class="toggle-item with-sub"><input type="checkbox" id="cUseGameAutomations" /><span class="toggle-copy"><span>Usar automações do jogo (precisa de VIP)</span><span class="toggle-sub">O Nexo para de mandar comandos ao jogo nesta conta e quem age é o próprio PokeIdle. Precisa do jogo aberto: o Modo Eco fica desligado. As lives continuam.</span></span></label>
+              </div>
+              <p class="hint-text" id="gameAutosStatus" role="status" hidden></p>
+              <ul class="game-autos" id="gameAutosList" aria-label="Automações do jogo" data-resumo="hide" hidden></ul>
+              <button type="button" class="btn sm primary" id="btnGameAutosOpen" hidden>Abrir jogo</button>
+            </div>
             <div class="card" id="huntControlCard" data-card="huntControl" data-config-group="farm">
               <h3>Controle de Hunt</h3>
               <div class="form-grid hunt-quick" data-resumo="hide">

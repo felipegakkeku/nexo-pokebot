@@ -88,7 +88,7 @@ const MAIN_WORLD_HOOK = `(() => {
                     }
                 } catch {}
             });
-            if (window.__pbNeedCampoFeed !== false && sock.readyState === 1) {
+            if (!window.__pbGameAutomations && window.__pbNeedCampoFeed !== false && sock.readyState === 1) {
                 try {
                     origSend.call(sock, JSON.stringify({ t: 'cliente.economia', ativo: false }));
                 } catch {}
@@ -100,6 +100,7 @@ const MAIN_WORLD_HOOK = `(() => {
         bindSocket(this);
         try {
             if (
+                !window.__pbGameAutomations &&
                 window.__pbNeedCampoFeed !== false &&
                 isPokeWsUrl(this?.url) &&
                 typeof data === 'string' &&
@@ -125,7 +126,7 @@ const MAIN_WORLD_HOOK = `(() => {
         const next = Boolean(need);
         const prev = window.__pbNeedCampoFeed !== false;
         window.__pbNeedCampoFeed = next;
-        if (next && !prev && window.__pbGameWs && window.__pbGameWs.readyState === 1) {
+        if (next && !prev && !window.__pbGameAutomations && window.__pbGameWs && window.__pbGameWs.readyState === 1) {
             try {
                 origSend.call(window.__pbGameWs, JSON.stringify({ t: 'cliente.economia', ativo: false }));
             } catch {}
@@ -135,7 +136,7 @@ const MAIN_WORLD_HOOK = `(() => {
     window.__pbHideMarketLottery = true;
     const applyHideMarketLottery = () => {
         try {
-            const hide = window.__pbHideMarketLottery !== false;
+            const hide = !window.__pbGameAutomations && window.__pbHideMarketLottery !== false;
             let style = document.getElementById('pb-hide-smk-style');
             if (hide) {
                 if (!style) {
@@ -157,8 +158,22 @@ const MAIN_WORLD_HOOK = `(() => {
     };
     applyHideMarketLottery();
 
+    // Conta usando as automações do próprio jogo: o Nexo só lê, não envia, não altera nem clica em nada.
+    window.__pbSetGameAutomations = (on) => {
+        const prev = Boolean(window.__pbGameAutomations);
+        window.__pbGameAutomations = Boolean(on);
+        if (prev === window.__pbGameAutomations) return;
+        applyHideMarketLottery();
+        if (prev && window.__pbNeedCampoFeed !== false && window.__pbGameWs && window.__pbGameWs.readyState === 1) {
+            try {
+                origSend.call(window.__pbGameWs, JSON.stringify({ t: 'cliente.economia', ativo: false }));
+            } catch {}
+        }
+    };
+
     let smkCloseTimer = null;
     const closeMarketLotteryWindow = () => {
+        if (window.__pbGameAutomations) return;
         try {
             const nodes = document.querySelectorAll('#smk, .smk, .smk-janela');
             for (const root of nodes) {
@@ -298,6 +313,7 @@ const MAIN_WORLD_HOOK = `(() => {
     }
 
     window.__pbHubSend = (rawJson) => {
+        if (window.__pbGameAutomations) return false;
         try {
             const ws = window.__pbGameWs;
             if (!ws || ws.readyState !== 1) return false;
@@ -309,6 +325,7 @@ const MAIN_WORLD_HOOK = `(() => {
     };
 
     window.__pbHubReadHunt = async (metric) => {
+        if (window.__pbGameAutomations) return null;
         try {
             const guide = globalThis.__pokeidleHunt;
             const calc = guide?.calculo;
@@ -383,12 +400,14 @@ const MAIN_WORLD_HOOK = `(() => {
     };
 
     window.__pbHubClearGameStorageOnly = () => {
+        if (window.__pbGameAutomations) return { ok: false, removed: [] };
         const removed = clearGameStoragePrefixes(['sessao-hunt:', 'capturas-hist:']);
         return { ok: true, removed };
     };
 
     window.__pbHubResetGameSession = () => {
         try {
+            if (window.__pbGameAutomations) return { ok: false, sessionReset: false, capturesReset: false, storageCleared: [] };
             if (!/pokeidle\\.io/i.test(location.hostname || '')) {
                 return { ok: false, sessionReset: false, capturesReset: false, storageCleared: [] };
             }
@@ -679,6 +698,8 @@ const MAIN_WORLD_HOOK = `(() => {
             const cmd = ev.data.__pbHubCmd;
             if (cmd === 'send') {
                 window.__pbHubSend(ev.data.rawJson);
+            } else if (cmd === 'game-automations') {
+                window.__pbSetGameAutomations(ev.data.on);
             } else if (cmd === 'read-hunt') {
                 Promise.resolve(window.__pbHubReadHunt(ev.data.metric))
                     .then((result) => window.postMessage({
@@ -703,9 +724,21 @@ const MAIN_WORLD_HOOK = `(() => {
     }
 })();`;
 
+// Pergunta antes de a página abrir a conexão. Sem resposta clara fica em só leitura, que é o lado seguro.
+const readGameAutomations = () => {
+    try {
+        return ipcRenderer.sendSync('hub:webview-game-automations') !== false;
+    } catch {
+        return true;
+    }
+};
 const injectMainWorldHook = () => {
     try {
-        webFrame.executeJavaScript(MAIN_WORLD_HOOK, false);
+        const on = readGameAutomations();
+        webFrame.executeJavaScript(
+            `if (!window.__pbHubHooked) window.__pbGameAutomations = ${on};\n${MAIN_WORLD_HOOK}\nwindow.__pbSetGameAutomations?.(${on});`,
+            false,
+        );
     } catch {
         // Re-injetado no DOMContentLoaded caso falhe antes da carga inicial
     }
@@ -746,6 +779,10 @@ window.addEventListener('message', (ev) => {
 ipcRenderer.on('pb-direct-ws-send', (_ev, rawJson) => {
     if (window.location.origin !== GAME_ORIGIN) return;
     window.postMessage({ __pbHubCmd: 'send', rawJson }, GAME_ORIGIN);
+});
+ipcRenderer.on('pb-direct-game-automations', (_ev, on) => {
+    if (window.location.origin !== GAME_ORIGIN) return;
+    window.postMessage({ __pbHubCmd: 'game-automations', on: Boolean(on) }, GAME_ORIGIN);
 });
 ipcRenderer.on('pb-direct-read-hunt', (_ev, payload) => {
     if (window.location.origin !== GAME_ORIGIN) return;
