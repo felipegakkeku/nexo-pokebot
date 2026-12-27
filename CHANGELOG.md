@@ -4,6 +4,9 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+- Top Catch: depois da captura que conta na semana, o Nexo espera 5 s antes de trocar de hunt, em vez de trocar no mesmo instante. Trocar de hunt pelo painel continua na hora. O script do navegador também espera 5 s.
+- Troca de hunt automática: o mesmo pedido não sai mais duas vezes seguidas enquanto o jogo ainda não confirmou a troca.
+
 ## 1.0.63
 
 - Termos do PokeIdle: o texto mudou em 27/12/2026 e agora só permite a automação do próprio jogo. O README explica o que isso muda. Para não usar automação de fora, ligue "Usar automações do jogo" em cada conta. Quem segue com as automações do Nexo deve ler os Termos antes: o risco é da conta.

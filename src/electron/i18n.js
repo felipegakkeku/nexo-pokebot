@@ -3167,6 +3167,7 @@
         [/^Top Catch: marco de (\d+) espécies atingido!$/, "Top Catch: $1 species milestone reached!"],
         [/^Top Catch: nova espécie na semana \((\d+) no total\)!$/, "Top Catch: new species this week ($1 in total)!"],
         [/^Troca de hunt enviada: (.+)$/, "Hunt change sent: $1"],
+        [/^(.+): troca para (.+) agendada \(([\d.,]+)s depois da captura\)\.$/, "$1: change to $2 scheduled ($3s after the catch)."],
         [/^Troca para (.+) agendada \(aguardando ([\d.,]+)s fora de combate\)\.$/, "Change to $1 scheduled (waiting $2s out of combat)."],
         [/^A configuração salva estava ilegível e voltou ao padrão\. Cópia guardada em (.+)\.$/, 'The saved settings were unreadable and went back to defaults. Copy kept at $1.'],
         [/^A configuração salva estava ilegível e foi recuperada da última cópia boa\. O arquivo estragado ficou em (.+)\.$/, 'The saved settings were unreadable and were restored from the last good copy. The broken file was kept at $1.'],

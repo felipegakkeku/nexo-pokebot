@@ -3943,6 +3943,64 @@ test('topcatch: usa o /hunt assim que há ranking e permite rotacionar para úni
     }).targetSlug, 'alto');
 });
 
+test('topcatch: espera 5 s depois da captura nova antes de trocar de hunt, e a troca manual vai na hora', async () => {
+    const run = async (body) => {
+        const dir = mkdtempSync(join(tmpdir(), 'pokebot-tc-wait-'));
+        const clock = { now: 1_700_000_200_000 };
+        const sent = [];
+        const controller = createHeadlessController({
+            cwd: dir, configPath: join(dir, 'cfg.json'), sessionPath: join(dir, 'sess.json'),
+            autoLoadSession: false, disableHeadlessHuntGuide: true, disableVotePolling: true, nowFn: () => clock.now,
+        });
+        try {
+            controller.updateConfig({ farmObjective: 'topcatch', farmObjectiveFocus: 'fast', caidosEnabled: true, restockEnabled: false });
+            const hooks = controller.attachExternalBridge({
+                send: (raw) => { sent.push(typeof raw === 'string' ? JSON.parse(raw) : raw); return true; },
+                close: () => {}, isReady: () => true,
+            }, { waitForWelcome: true });
+            const week = getTopCatchWeekKey(clock.now);
+            const push = (frame) => hooks.onFrame(JSON.stringify(frame));
+            const hunt = (slug, nivel, pokeId, nome) => ({ slug, nome: slug, area: 'kanto', nivel, especies: [{ pokeId, nome }] });
+            push({
+                t: 'welcome',
+                hunts: [hunt('hunt-a', 10, 10, 'Caterpie'), hunt('hunt-b', 12, 13, 'Weedle')],
+                estado: {
+                    cheio: true, nick: 'EsperaTester', level: 50, activeId: 1, huntSlug: 'hunt-a', noCentro: false,
+                    servidorAgora: clock.now, centroLivreEm: 0, balls: { 1: 50 }, topCatch: { semana: week, ini: true, n: 0 },
+                    pokemons: [{ id: 1, level: 50, hp: 100, maxHp: 100 }],
+                },
+            });
+            push({ t: 'topCatch', s: week, ini: true, e: [], n: 0 });
+            sent.length = 0;
+            push({ t: 'batalha', eventos: [{ k: 'capturado', pokemon: { speciesId: 10, nome: 'Caterpie', level: 10 } }] });
+            await body({
+                controller, clock,
+                hunts: () => sent.filter((m) => m.t === 'hunt.select').map((m) => m.slug),
+                pending: () => controller.getSnapshot({ includeHunts: false }).trainer.pendingHuntSlug,
+                tick: () => push({ t: 'estado', estado: { servidorAgora: clock.now } }),
+            });
+        } finally {
+            controller.stop();
+            rmSync(dir, { recursive: true, force: true });
+        }
+    };
+    await run(({ clock, hunts, pending, tick }) => {
+        assert.deepEqual(hunts(), []);
+        assert.equal(pending(), 'hunt-b');
+        clock.now += 4_900;
+        tick();
+        assert.deepEqual(hunts(), [], 'antes dos 5 s nada sai');
+        clock.now += 200;
+        tick();
+        assert.deepEqual(hunts(), ['hunt-b'], 'troca uma vez depois dos 5 s');
+        assert.equal(pending(), null);
+    });
+    await run(({ controller, hunts }) => {
+        controller.setHunt('hunt-b');
+        assert.deepEqual(hunts(), ['hunt-b']);
+    });
+});
+
 test('topcatch troca direto quando o campo só tem caídos já capturados na semana', () => {
     const dir = mkdtempSync(join(tmpdir(), 'pokebot-tc-corpse-'));
     try {

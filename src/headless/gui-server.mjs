@@ -32,7 +32,7 @@ import { comparePokemonPvpAtLevel, simulatePokemonAtLevel } from './pvp-simulato
 import { sanitizeAutoCollectionRule } from './auto-collection.mjs';
 import { findPokedexEvolutions, planFinalEvolution, resolveShinyStone, stoneTypeFor } from './evolution-plan.mjs';
 import {
-    MARKET_BUY_WAIT_MS, MARKET_CANCEL_GAP_MS, MARKET_QUERY_GAP_MS, TOWER_CHOICE_WAIT_MS, noteScreenAction, screenRefusal,
+    MARKET_BUY_WAIT_MS, MARKET_CANCEL_GAP_MS, MARKET_QUERY_GAP_MS, TOP_CATCH_SWAP_WAIT_MS, TOWER_CHOICE_WAIT_MS, noteScreenAction, screenRefusal,
 } from './screen-rules.mjs';
 import { DROP_DEFAULTS, decideDrop, frameForDecision, marketRulesOf, netOfListing, normalizeDropPatch } from './drop-router.mjs';
 import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -3359,6 +3359,7 @@ export function createHeadlessController(options = {}) {
     let lastExtensionRegion = '';
     let objectiveTargetSlug = null;
     let objectiveRotateFromSlug = null;
+    let topCatchCaughtAt = -Infinity; // última captura nova da semana
     let objectiveLastDecision = null;
     let objectiveLastLogKey = '';
     let objectiveStaySlug = null;
@@ -3398,6 +3399,7 @@ export function createHeadlessController(options = {}) {
     let campoFeedDegraded = false;
     let pendingHuntSlug = null;
     let manualHuntRequest = null;
+    let huntSent = { slug: null, at: -Infinity }; // última troca enviada, ainda sem resposta do jogo
     let pendingGuideHunt = null;
     let pendingGuideCheck = null;
     let huntFlushTimer = null;
@@ -5376,6 +5378,10 @@ export function createHeadlessController(options = {}) {
     const towerChoiceWaitMs = options.towerChoiceWaitMs ?? TOWER_CHOICE_WAIT_MS;
     const screenNoticeAt = new Map();
     const huntWaitMs = (state) => Math.max(getCombatLockMs(state), getHuntSwapLockMs());
+    // Só a troca automática (com origem) espera; a hunt que a pessoa escolhe vai na hora.
+    const topCatchSwapWaitMs = (origin) => (origin && config.farmObjective === 'topcatch'
+        ? Math.max(0, topCatchCaughtAt + TOP_CATCH_SWAP_WAIT_MS - nowFn())
+        : 0);
     const sendFrame = (frame) => {
         if (!frame || config.useGameAutomations) return false;
         const state = merger.getState();
@@ -5672,19 +5678,25 @@ export function createHeadlessController(options = {}) {
         if (state?.noCentro === true && tracker.manualCenter === true) return false;
         if (state?.huntSlug === slug) return false;
         if (pendingHuntSlug === slug) return false;
-        const waitMs = Math.max(getCombatLockMs(state), getHuntSwapLockMs());
+        const lockMs = huntWaitMs(state);
+        const waitMs = Math.max(lockMs, topCatchSwapWaitMs(origin));
         const huntLabel = catalog.huntNames?.[slug] || slug;
         if (waitMs > 0 || hasFieldCatchPriority(state, { nextSlug: slug })) {
             pendingHuntSlug = slug;
             pendingGuideHunt = origin;
             schedulePendingHuntFlush();
-            if (waitMs > 0) {
+            if (waitMs > lockMs) {
+                pushLog('info', `${reasonLabel}: troca para ${huntLabel} agendada (${(waitMs / 1000).toFixed(1)}s depois da captura).`);
+            } else if (waitMs > 0) {
                 pushLog('info', `${reasonLabel}: troca para ${huntLabel} agendada (${(waitMs / 1000).toFixed(1)}s fora de combate).`);
             }
             return true;
         }
+        // Já pedida: espera o jogo confirmar em vez de mandar a mesma troca de novo.
+        if (huntSent.slug === slug && nowFn() - huntSent.at < 3_000) return false;
         if (sendFrame({ t: 'hunt.select', slug })) {
             tracker.manualCenter = false;
+            huntSent = { slug, at: nowFn() };
             pushLog('ok', `${reasonLabel}: trocando para ${huntLabel}.`);
             return true;
         }
@@ -6910,6 +6922,7 @@ export function createHeadlessController(options = {}) {
                         topCatchState.count = Math.max(topCatchState.count + 1, topCatchState.keys.size);
                         if (config.farmObjective === 'topcatch') {
                             objectiveRotateFromSlug = merger.getState()?.huntSlug || null;
+                            topCatchCaughtAt = nowFn();
                         }
                     }
                     if (config.farmObjective === 'pokedex' || config.farmObjective === 'topcatch' || config.farmObjective === 'team-pvp') {
@@ -7028,6 +7041,7 @@ export function createHeadlessController(options = {}) {
                         sessionHighlights.topCatch += 1;
                         if (config.farmObjective === 'topcatch') {
                             objectiveRotateFromSlug = merger.getState()?.huntSlug || null;
+                            topCatchCaughtAt = nowFn();
                         }
                         pushLog('reward', `Top Catch: nova espécie na semana (${topCatchState.count} no total)!`);
                     }
@@ -8834,7 +8848,7 @@ export function createHeadlessController(options = {}) {
             pendingGuideHunt = null;
             return true;
         }
-        const waitMs = Math.max(getCombatLockMs(state), getHuntSwapLockMs());
+        const waitMs = Math.max(huntWaitMs(state), topCatchSwapWaitMs(pendingGuideHunt));
         if (waitMs > 0 || hasFieldCatchPriority(state, { nextSlug: pendingHuntSlug })) {
             schedulePendingHuntFlush();
             return false;
@@ -8873,6 +8887,7 @@ export function createHeadlessController(options = {}) {
         pendingGuideHunt = null;
         if (sendFrame({ t: 'hunt.select', slug })) {
             tracker.manualCenter = false;
+            huntSent = { slug, at: nowFn() };
             if (!guide) manualHuntRequest = { slug, expiresAt: nowFn() + 12_000 };
             if (guide && guide.source !== 'objective' && config.huntGuideMode === 'auto' && huntGuideStatus?.slug === slug) {
                 huntGuideSwapAt = nowFn();
@@ -8896,7 +8911,7 @@ export function createHeadlessController(options = {}) {
         clearHuntFlushTimer();
         if (disposed || !pendingHuntSlug) return;
         const stNow = merger.getState();
-        const waitMs = Math.max(getCombatLockMs(stNow), getHuntSwapLockMs());
+        const waitMs = Math.max(huntWaitMs(stNow), topCatchSwapWaitMs(pendingGuideHunt));
         const fieldBusy = hasFieldCatchPriority(stNow, { nextSlug: pendingHuntSlug });
         const activityBusy = Boolean(defer) || isInTimedActivity(stNow);
         if (waitMs <= 0 && !fieldBusy && !activityBusy) {

@@ -256,7 +256,7 @@ test('tick: com a farm desligada ou o bot parado não faz nada', () => {
     assert.equal(ctx.state.session, null);
 });
 
-test('tick: captura nova dispara o hop do Top Catch depois de 1s, uma vez por cooldown', () => {
+test('tick: captura nova dispara o hop do Top Catch depois de 5s, uma vez por cooldown', () => {
     mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_700_000_000_000 });
     try {
         const panel = { current: snap({ capturas: 1 }) };
@@ -265,13 +265,14 @@ test('tick: captura nova dispara o hop do Top Catch depois de 1s, uma vez por co
         panel.current = snap({ capturas: 2 });
         updateFarmTelemetry(ctx);
         assert.equal(ctx.state.lastHopAt, 1_700_000_000_000);
-        assert.deepEqual(log.locks, [], 'ainda não rodou: espera 1s');
-        mock.timers.tick(1000);
+        mock.timers.tick(4900);
+        assert.deepEqual(log.locks, [], 'ainda não rodou: espera 5s');
+        mock.timers.tick(100);
         assert.deepEqual(log.locks, ['TopCatch Hop']);
 
         panel.current = snap({ capturas: 3 });
         updateFarmTelemetry(ctx); // dentro do cooldown de 30s
-        mock.timers.tick(1000);
+        mock.timers.tick(5000);
         assert.deepEqual(log.locks, ['TopCatch Hop']);
         assert.equal(ctx.state.stats.captures, 2);
     } finally {

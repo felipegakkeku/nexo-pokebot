@@ -12,6 +12,8 @@ export const MARKET_QUERY_GAP_MS = 5_000;
 export const MARKET_BUY_WAIT_MS = 2_000;
 export const MARKET_CANCEL_GAP_MS = 1_500;
 export const TOWER_CHOICE_WAIT_MS = 3_000;
+// Depois da captura que conta para o Top Catch, a troca de hunt espera: no mesmo instante ninguém trocaria pela tela.
+export const TOP_CATCH_SWAP_WAIT_MS = 5_000;
 const PVP_MIN_LEVEL = 150; // shared/pvp-rank.mjs do jogo
 const EXP_SHARE_ID = 70050;
 

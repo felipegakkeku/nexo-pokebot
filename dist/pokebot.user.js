@@ -2000,7 +2000,7 @@
             state.topCatchHopTimer = null;
             if (state.running && !state.paused && !state.shinyAlertActive) void hopNextTopCatchArea(ctx, false).catch(() => {
             });
-          }, 1e3);
+          }, 5e3);
         }
       }
     }
