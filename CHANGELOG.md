@@ -4,6 +4,8 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.63
+
 - Termos do PokeIdle: o texto mudou em 27/12/2026 e agora só permite a automação do próprio jogo. O README explica o que isso muda. Para não usar automação de fora, ligue "Usar automações do jogo" em cada conta. Quem segue com as automações do Nexo deve ler os Termos antes: o risco é da conta.
 - Novo: "Usar automações do jogo (precisa de VIP)", em Automação, no cartão "Automações do jogo". Com ela ligada, o Nexo não manda nenhum comando ao jogo naquela conta e quem age é o próprio PokeIdle, com o jogo aberto. O cartão mostra se o VIP está ativo e quais das 16 automações do jogo estão ligadas. Vem desligada: sem mexer nela, tudo continua como antes.
 - Regras da tela: todo comando do Nexo passa por uma conferência antes de sair, com as mesmas travas da tela do jogo: espera entre trocas de Pokémon (3 s) e de ordem da equipe (10 s), combate e espera da hunt, nível, VIP, Pokémon desmaiado e verificação do Mercado. O que a tela não deixaria fazer não é enviado, e o motivo aparece na Atividade.
