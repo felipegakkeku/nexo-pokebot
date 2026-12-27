@@ -23,7 +23,7 @@
 <p align="center">
   <a href="#screenshots">Screenshots</a> ·
   <a href="#key-features">Features</a> ·
-  <a href="#pokeidle-terms-compliance">PokeIdle Rules</a> ·
+  <a href="#pokeidle-terms">PokeIdle Rules</a> ·
   <a href="#performance--ram-footprint">Performance</a> ·
   <a href="#installation--usage">Installation</a> ·
   <a href="#mobile-android--ios">Mobile (Android &amp; iOS)</a> ·
@@ -110,16 +110,23 @@
 
 ---
 
-## PokeIdle Terms Compliance
+## PokeIdle Terms
 
-[PokeIdle's Terms of Service](https://pokeidle.io/terms) (Section 5, "Automation") **permit game and Market automation** as long as tools follow the same rules as manual players: no exploiting bugs, no bypassing game limits and no overloading servers. **Nexo PokeBot** is built around these principles:
+> [!WARNING]
+> **The Terms changed on 27 December 2026.** The current [PokeIdle Terms](https://pokeidle.io/terms) (Section 5, "Automation") say the only automation allowed is the game's own, and forbid automation from outside the game, with suspension and possible bans. Nexo PokeBot's automations are from outside the game. Read the Terms and decide whether to use them: the account and the risk are yours.
 
-| Terms Rule | How Nexo PokeBot Complies |
+**To avoid outside automation:** turn on "Use the game's own automations (VIP required)", under Automation, for each account. With it on, Nexo sends no commands to the game for that account: PokeIdle itself does the work, with the game open, and Nexo only shows the data. It is off by default.
+
+With Nexo's own automations on, version 1.0.63 limits every command to what the game screen allows:
+
+| Limit | How Nexo PokeBot does it |
 | --- | --- |
-| **Up to 4 accounts per person &amp; network** | Hard-capped at 4 accounts (`conta1..4`). There is no option or mode to exceed this limit. |
-| **Respect Market holds &amp; limits** | Market Sniper and Advisor strictly follow in-game trade holds, gold/gem reserves and hourly listing limits. |
-| **No exploits or game tampering** | Uses the same WebSocket protocol as the official web app. Never reads/edits process memory or alters server RNG. |
-| **No server flooding** | Respects combat timers, Pokémon Center cooldowns, `/hunt` switch delays and Twitch/Kick `Retry-After` rate limits. |
+| **Up to 4 accounts per person &amp; network** | Hard-capped at 4 accounts (`conta1..4`). There is no option to exceed it. |
+| **Same locks as the screen** | Every command is checked before it is sent: delays between Pokémon, team and hunt changes, combat, level, VIP and fainted Pokémon. What the game's button would refuse is not sent. |
+| **No Market bursts** | The Sniper runs one search every 5 s and one purchase per search, after 2 s. It does not return at the exact moment a listing is released. Cancelling and renewing go one at a time. |
+| **PvP and Tower** | The PvP queue requires the minimum level and a team. The Tower bonus is only picked after 3 s. |
+| **Codes and verification** | If the game asks for a code or a human check, you answer it. Nexo does not bypass it. |
+| **No exploits** | Never alters memory or results. XP, gold, captures, shinies and drops are decided by the server. |
 
 > [!IMPORTANT]
 > **Two rules depend on you:**

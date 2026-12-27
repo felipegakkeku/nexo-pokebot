@@ -23,7 +23,7 @@
 <p align="center">
   <a href="#visual-em-ação">Telas</a> ·
   <a href="#recursos-principais">Recursos</a> ·
-  <a href="#dentro-das-regras-do-pokeidle">Regras do PokeIdle</a> ·
+  <a href="#regras-do-pokeidle">Regras do PokeIdle</a> ·
   <a href="#performance-e-consumo-de-ram">Performance</a> ·
   <a href="#instalação-e-execução">Instalação</a> ·
   <a href="#celular-android--ios">Celular (Android &amp; iOS)</a> ·
@@ -111,16 +111,23 @@
 
 ---
 
-## Dentro das regras do PokeIdle
+## Regras do PokeIdle
 
-Os [Termos do PokeIdle](https://pokeidle.io/terms) (seção 5, "Automação") **permitem automações no jogo e no Mercado**, desde que sigam as mesmas regras de quem joga manualmente: sem explorar falhas, sem burlar limites do jogo e sem sobrecarregar o servidor. O **Nexo PokeBot** foi arquitetado em cima desses limites:
+> [!WARNING]
+> **Os Termos mudaram em 27/12/2026.** O texto atual dos [Termos do PokeIdle](https://pokeidle.io/terms) (seção 5, "Automação") diz que a única automação permitida é a do próprio jogo e proíbe a de fora, com suspensão e possível banimento. As automações do Nexo PokeBot são de fora do jogo. Leia os Termos e decida se quer usá-las: a conta e o risco são seus.
 
-| Regra dos Termos | Como o Nexo PokeBot cumpre |
+**Para não usar automação de fora:** ligue "Usar automações do jogo (precisa de VIP)", em Automação, em cada conta. Com ela ligada, o Nexo não manda nenhum comando ao jogo naquela conta: quem age é o próprio PokeIdle, com o jogo aberto, e o Nexo só mostra os dados. Ela vem desligada.
+
+Com as automações do Nexo ligadas, a versão 1.0.63 limita cada comando ao que a tela do jogo permite:
+
+| Limite | Como o Nexo PokeBot faz |
 | --- | --- |
-| **Até 4 contas por pessoa e por rede** | O Hub e o Modo Eco possuem teto fixo de 4 contas (`conta1..4`). Não existe opção para exceder esse limite. |
-| **Respeitar travas e retenções do Mercado** | Sniper e Consultor só operam no que o jogo libera, respeitando retenção de moedas, reserva mínima e limite de anúncios/hora. |
-| **Não explorar falhas nem modificar o jogo** | Comunica-se pelo mesmo protocolo WebSocket da página oficial. Não altera memória, não injeta resultados e não lê pacotes privados. |
-| **Não sobrecarregar o servidor** | Respeita tempo de combate, cooldown do Centro Médico e troca de `/hunt`, além de `Retry-After` e limites da Twitch e da Kick. |
+| **Até 4 contas por pessoa e por rede** | O Hub e o Modo Eco têm teto fixo de 4 contas (`conta1..4`). Não existe opção para passar disso. |
+| **Mesmas travas da tela** | Todo comando é conferido antes de sair: espera entre trocas de Pokémon, de equipe e de hunt, combate, nível, VIP e Pokémon desmaiado. O que o botão do jogo recusaria não é enviado. |
+| **Mercado sem rajada** | O Sniper faz uma busca a cada 5 s e uma compra por busca, depois de 2 s. Não volta no instante exato em que um anúncio é liberado. Cancelar e renovar vai um por vez. |
+| **PvP e Torre** | A fila de PvP exige nível mínimo e equipe montada. A vantagem da Torre só é escolhida depois de 3 s. |
+| **Código e verificação** | Se o jogo pedir código ou verificação, quem responde é você. O Nexo não contorna. |
+| **Não explorar falhas** | Não altera memória nem resultados. XP, gold, captura, shiny e drops são decididos pelo servidor. |
 
 > [!IMPORTANT]
 > **Boas práticas que dependem de você ao usar:**
