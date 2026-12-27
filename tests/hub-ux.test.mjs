@@ -1144,6 +1144,16 @@ test('Apoiar não exibe mais a seção de Indique & Ganhe no popover', async (t)
     assert.equal(window.document.querySelector('#btnCopySupportReferral'), null);
 });
 
+test('Botão do Discord fica ao lado do Apoiar e abre o convite do Nexo', async (t) => {
+    const { window, click } = await mountHub(t);
+    const opened = [];
+    window.pokeHub.openExternal = async (url) => { opened.push(url); return true; };
+    const button = window.document.querySelector('#btnDiscord');
+    assert.equal(button.previousElementSibling.id, 'pixSupport');
+    await click('#btnDiscord');
+    assert.deepEqual(opened, ['https://discord.gg/YQTKwbn5QY']);
+});
+
 test('Desligar a troca de hunt salva imediatamente apenas na conta em edição', async (t) => {
     const fixture = savedAccounts();
     for (const { config } of Object.values(fixture)) {

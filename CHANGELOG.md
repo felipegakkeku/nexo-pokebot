@@ -4,6 +4,8 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+- Botão do Discord do Nexo no topo do Hub, ao lado de Apoiar: abre o convite do servidor no navegador.
+
 ## 1.0.64
 
 - Top Catch: depois da captura que conta na semana, o Nexo espera 5 s antes de trocar de hunt, em vez de trocar no mesmo instante. Trocar de hunt pelo painel continua na hora. O script do navegador também espera 5 s.

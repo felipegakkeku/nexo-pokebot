@@ -317,6 +317,7 @@
         'Baixar e atualizar': 'Download and update',
         'Verificar': 'Check',
         'Apoiar': 'Support',
+        'Entrar no Discord do Nexo': 'Join the Nexo Discord',
         'Apoiar o desenvolvimento': 'Support development',
         'Apoiar o desenvolvimento do Nexo PokeBot': 'Support Nexo PokeBot development',
         'Apoiar o Nexo PokeBot': 'Support Nexo PokeBot',

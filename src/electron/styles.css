@@ -75,6 +75,10 @@
   --pix-text: #ffe4e6;
   --pix-accent: #fb7185;
   --pix-deep: #f43f5e;
+  --discord: #5865f2;
+  --discord-hover: #4752c4;
+  --discord-hi: #8b95ff;
+  --discord-text: #ffffff;
   --col-pokedex: #0f766e;
   --col-topcatch: #6d28d9;
   --col-bestiary: #b45309;
@@ -2836,6 +2840,24 @@ kbd {
   .top-icon.pix-btn { padding: 0 8px; }
   .top-icon.pix-btn .pix-label { display: none; }
 }
+/* Discord do Nexo: o botão mais visível do topo, ao lado do Apoiar */
+.discord-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 9px; flex: none;
+  height: 40px; padding: 0 18px; border-radius: 3px; cursor: pointer;
+  border: 1px solid var(--discord-hi); background: var(--discord); color: var(--discord-text);
+  font: 700 16px var(--font-ui, var(--font));
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--discord) 45%, transparent);
+  transition: background var(--t-fast) ease, border-color var(--t-fast) ease;
+}
+.discord-btn:is(:hover, :focus-visible) { background: var(--discord-hover); border-color: var(--discord-text); }
+.discord-btn:focus-visible { outline: 2px solid var(--discord-text); outline-offset: 2px; }
+.discord-btn .discord-mark { flex: none; width: 24px; height: 24px; }
+@media (max-width: 1400px) {
+  .discord-btn { padding: 0 10px; }
+  .discord-btn .discord-label { display: none; }
+}
+#hubTopbar[data-compact] .discord-btn { height: 32px; padding: 0 10px; }
+#hubTopbar[data-compact] .discord-label { display: none; }
 .bell-wrap, .more-wrap { position: relative; display: inline-flex; }
 .top-icon.has-alerts { color: var(--warn-text); border-color: color-mix(in srgb, var(--amber) 45%, transparent); }
 .top-icon.has-alerts.danger { color: var(--err-text); border-color: color-mix(in srgb, var(--red) 55%, transparent); }

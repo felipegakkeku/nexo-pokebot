@@ -8892,6 +8892,11 @@ function wireEvents() {
         updToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
     };
 
+    $('btnDiscord')?.addEventListener('click', (ev) => {
+        const url = ev.currentTarget.dataset.url;
+        if (url) void window.pokeHub.openExternal?.(url, activeAccount);
+    });
+
     const support = $('pixSupport');
     const pixKey = support?.dataset?.pixKey?.trim() || '';
     const intlUrl = support?.dataset?.intlUrl?.trim() || '';
