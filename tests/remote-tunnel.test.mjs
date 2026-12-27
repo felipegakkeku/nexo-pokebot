@@ -109,7 +109,7 @@ test('liga com os parâmetros certos e só fica ligado depois de o endereço res
     t.after(() => { delete process.env.TUNNEL_TESTE_NEXO; });
     let tries = 0;
     const urls = [];
-    const { tunnel, children, states, exe, binDir } = harness(t, {
+    const { tunnel, children, states, exe, binDir } = harness(t, { timings: { verifyWaitMs: 3000 },
         fetchImpl: async (url) => {
             urls.push(url);
             tries += 1;
