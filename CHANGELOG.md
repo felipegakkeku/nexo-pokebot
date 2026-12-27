@@ -4,6 +4,8 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.64
+
 - Top Catch: depois da captura que conta na semana, o Nexo espera 5 s antes de trocar de hunt, em vez de trocar no mesmo instante. Trocar de hunt pelo painel continua na hora. O script do navegador também espera 5 s.
 - Troca de hunt automática: o mesmo pedido não sai mais duas vezes seguidas enquanto o jogo ainda não confirmou a troca.
 
