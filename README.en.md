@@ -7,9 +7,9 @@
 </p>
 
 <p align="center">
-  <a href="https://discord.gg/YQTKwbn5QY"><img src="https://img.shields.io/badge/Join%20our%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join the Nexo Discord" height="56" /></a>
+  <a href="https://discord.gg/YQTKwbn5QY"><img src="assets/botao-discord-en.webp" alt="Join the Nexo Discord" width="47%" /></a>
   &nbsp;
-  <a href="#support-the-project"><img src="https://img.shields.io/badge/Support-Card%20%7C%20Pix-ffb86b?style=for-the-badge&logo=mercadopago&logoColor=111" alt="Support the project" height="56" /></a>
+  <a href="#support-the-project"><img src="assets/botao-apoiar-en.webp" alt="Support the project" width="47%" /></a>
 </p>
 
 <p align="center">

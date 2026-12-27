@@ -7,9 +7,9 @@
 </p>
 
 <p align="center">
-  <a href="https://discord.gg/YQTKwbn5QY"><img src="https://img.shields.io/badge/Entrar%20no%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Entrar no Discord do Nexo" height="56" /></a>
+  <a href="https://discord.gg/YQTKwbn5QY"><img src="assets/botao-discord.webp" alt="Entrar no Discord do Nexo" width="47%" /></a>
   &nbsp;
-  <a href="#apoiar-o-projeto"><img src="https://img.shields.io/badge/Apoiar-Pix%20%7C%20Card-ffb86b?style=for-the-badge&logo=mercadopago&logoColor=111" alt="Apoiar o projeto" height="56" /></a>
+  <a href="#apoiar-o-projeto"><img src="assets/botao-apoiar.webp" alt="Apoiar o projeto" width="47%" /></a>
 </p>
 
 <p align="center">
