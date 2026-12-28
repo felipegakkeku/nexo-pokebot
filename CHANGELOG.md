@@ -4,6 +4,8 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.66
+
 - Lives: cada buff tem o próprio tempo guardado. Dá para escolher, por exemplo, 1 h de XP, 12 h de captura e 24 h de shiny. Quem já usava um tempo único continua com ele nos três até mudar. Vale no Hub e no painel web, e as barras mostram a meta de cada um.
 - Lives: previsão dos buffs no cartão. Para cada buff marcado, mostra quando sai a próxima compra e quantas horas por dia os pontos sustentam, com aviso quando a meta não cabe na renda. Aparece depois de 24 h medidas.
 - Lives: até 30 ao mesmo tempo em cada plataforma (antes 12). A tela mostra o custo somando as contas e avisa acima de 12.
