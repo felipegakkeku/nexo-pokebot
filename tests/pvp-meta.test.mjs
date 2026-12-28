@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 import {
     PASSIVAS_DESDE_MS,
     BST_MAX_PASSIVA,
@@ -46,10 +48,15 @@ import {
     findBestBikeUpgrade,
     findCraftableSets,
     TETO_COLECAO,
+    TETO_DEPOT,
+    EVOLUCOES_RAMIFICADAS,
+    raidBossFor,
+    selectBestRaidTeam,
     computeCapStatus,
     BLACK_FRIDAY,
     isBlackFridayActive,
 } from '../src/headless/pvp-meta.mjs';
+import { ESPECIES_DA_PASSIVA, RAID_BOSSES, TYPE_CHART } from '../src/headless/game-data.mjs';
 
 test('passivas PvP: 18 tipos reais v1.492.0 e filtro por BST <= 500', () => {
     assert.equal(PASSIVAS_DESDE_MS, Date.UTC(2026, 10, 29, 3, 0, 0));
@@ -105,10 +112,19 @@ test('passivas PvP: 18 tipos reais v1.492.0 e filtro por BST <= 500', () => {
     assert.equal(recebeDoAliado(alakazam), false);
     assert.equal(recebeDoAliado(megaBeedrill), false);
     assert.equal(recebeDoAliado(alolanRaichu), true);
-    const dragonPassiva = passivaParaEspecie({ type1: 'DRAGON', bst: 500 });
+    const dragonPassiva = passivaParaEspecie({ pokeId: 621 });
     assert.equal(dragonPassiva?.nome, 'Intimidate');
     assert.equal(dragonPassiva?.reducaoDanoInimigoPct, 10);
-    assert.equal(passivaParaEspecie({ type1: 'DRAGON', bst: 501 }), null);
+    // Lista fixa por espécie: nem tipo nem BST decidem
+    assert.equal(passivaParaEspecie({ pokeId: 147, type1: 'DRAGON', bst: 300 }), null);
+    assert.equal(passivaParaEspecie({ pokeId: 25, type1: 'ELECTRIC', bst: 320 }), null);
+    assert.equal(passivaParaEspecie({ pokeId: 1, type1: 'GRASS', bst: 318 }), null);
+    assert.equal(passivaParaEspecie({ pokeId: 83, type1: 'NORMAL', type2: 'FLYING' })?.nome, 'Whirlwind');
+    assert.equal(passivaParaEspecie({ speciesId: 521 })?.nome, 'Whirlwind');
+    assert.equal(passivaParaEspecie({ pokeId: 13277 })?.nome, 'Whirlwind');
+    const ids = Object.values(ESPECIES_DA_PASSIVA).flat();
+    assert.equal(ids.length, 304);
+    assert.equal(new Set(ids).size, 304);
 });
 
 test('arena e guerra de guilda: escalonamento de nivel e pontuacao', () => {
@@ -301,23 +317,86 @@ test('bicicletas, casas, craft, teto de depot/colecao e Black Friday', () => {
     assert.equal(craft.find((c) => c.id === 70013)?.sets, 1);
     assert.equal(craft.find((c) => c.id === 70017)?.sets, 2);
 
-    assert.equal(TETO_COLECAO, 3000);
-    const pokes = [
-        ...Array.from({ length: 3100 }, (_, i) => ({ id: i + 1 })),
-        ...Array.from({ length: 2850 }, (_, i) => ({ id: 10000 + i })),
-    ];
-    const colSet = new Set(Array.from({ length: 2850 }, (_, i) => 10000 + i));
-    const cap = computeCapStatus(pokes, colSet);
-    assert.equal(cap.depot.count, 3100);
-    assert.equal(cap.depot.cap, null);
-    assert.equal(cap.depot.warn, false);
-    assert.equal(cap.depot.danger, false);
-    assert.equal(cap.colecao.danger, true);
+    assert.equal(TETO_COLECAO, 5000);
+    assert.equal(TETO_DEPOT, 5000);
+    const guardar = (n, base, extra = {}) => Array.from({ length: n }, (_, i) => ({ id: base + i, ...extra }));
+    const colSet = new Set(Array.from({ length: 4750 }, (_, i) => 10000 + i));
+    const cap = computeCapStatus([...guardar(4500, 1), ...guardar(4750, 10000)], colSet);
+    assert.equal(cap.depot.count, 4500);
+    assert.equal(cap.depot.cap, 5000);
+    assert.equal(cap.depot.level, 'warn');
+    assert.equal(cap.colecao.level, 'danger');
     assert.equal(cap.anyDanger, true);
+    assert.equal(computeCapStatus(guardar(4499, 1)).depot.level, 'ok');
+    assert.equal(computeCapStatus(guardar(4750, 1)).depot.level, 'danger');
+    assert.equal(computeCapStatus(guardar(5000, 1)).depot.full, true);
+
+    // Quem está na equipe não ocupa vaga; anunciados e lances vencendo no Leilão ocupam
+    const lista = [{ id: 1, slot: 0 }, { id: 2, slot: 1 }, { id: 3 }, { id: 4 }];
+    const semTeto = computeCapStatus(lista, [2, 4]);
+    assert.deepEqual([semTeto.depot.count, semTeto.colecao.count], [1, 1]);
+    const comTeto = computeCapStatus(lista, [2, 4], {
+        maxDepot: 6000, maxColecao: 5000, anunciadosDepot: 3, anunciadosColecao: 2, leilaoColecao: 1,
+    });
+    assert.deepEqual([comTeto.depot.count, comTeto.depot.cap, comTeto.colecao.count], [4, 6000, 4]);
 
     assert.equal(BLACK_FRIDAY.pct, 50);
     assert.equal(isBlackFridayActive(BLACK_FRIDAY.vitrineDesde), false);
     assert.equal(isBlackFridayActive(BLACK_FRIDAY.inicio), true);
     assert.equal(isBlackFridayActive(BLACK_FRIDAY.fim - 1), true);
     assert.equal(isBlackFridayActive(BLACK_FRIDAY.fim), false);
+});
+
+test('evoluções ramificadas: Rotom e Darmanitan no nível 100', () => {
+    const destinos = (id) => EVOLUCOES_RAMIFICADAS[id].map((e) => [e.para, e.nivel]);
+    assert.deepEqual(destinos(479), [[1479, 100], [8479, 100], [9479, 100], [11479, 100], [12479, 100]]);
+    assert.deepEqual(destinos(554), [[555, 100], [8555, 100]]);
+    assert.deepEqual(destinos(5554), [[5555, 100], [9555, 100]]);
+});
+
+test('tabela de tipos do headless é igual à do userscript', () => {
+    const core = readFileSync(new URL('../src/00-core.js', import.meta.url), 'utf8');
+    const corpo = core.match(/const TYPE_CHART = (\{[\s\S]*?\n {4}\});/)[1];
+    assert.deepEqual({ ...TYPE_CHART }, JSON.parse(JSON.stringify(vm.runInNewContext(`(${corpo})`))));
+});
+
+test('raidBossFor: chefe da semana vira na terça ao meio-dia de Brasília', () => {
+    const dersin = raidBossFor(Date.UTC(2026, 11, 28, 23, 0, 0));
+    assert.deepEqual(dersin, {
+        nome: 'Dersin Antamax', dia: '2026-12-28', tipos: ['NORMAL'], golpes: [{ tipo: 'NORMAL' }, { tipo: 'DARK' }],
+    });
+    const virada = Date.UTC(2026, 11, 29, 15, 0, 0);
+    assert.equal(raidBossFor(virada - 1).dia, '2026-12-28');
+    assert.equal(raidBossFor(virada).dia, '2027-01-04');
+    assert.equal(raidBossFor(Date.UTC(2026, 11, 22, 15, 0, 0)).dia, '2026-12-28');
+    assert.equal(raidBossFor(Date.UTC(2026, 11, 22, 15, 0, 0) - 1), null);
+    assert.equal(raidBossFor(Date.UTC(2030, 0, 1)), null);
+    assert.equal(raidBossFor(NaN), null);
+    for (const [dia, boss] of Object.entries(RAID_BOSSES)) {
+        assert.equal(new Date(`${dia}T00:00:00Z`).getUTCDay(), 1, dia);
+        for (const tipo of [...boss.tipos, ...boss.golpes]) assert.ok(TYPE_CHART[tipo], `${dia}: ${tipo}`);
+    }
+});
+
+test('selectBestRaidTeam: o chefe pesa os tipos sem atropelar nível, potência nem fixados', () => {
+    const catalog = new Map([
+        [68, { pokeId: 68, type1: 'FIGHTING', bst: 500 }],
+        [94, { pokeId: 94, type1: 'GHOST', type2: 'POISON', bst: 500 }],
+        [65, { pokeId: 65, type1: 'PSYCHIC', bst: 500 }],
+    ]);
+    const pk = (id, speciesId, level, extra = {}) => ({ id, speciesId, level, potencia: 3, quality: 1.2, iv: 120, ...extra });
+    const boss = raidBossFor(Date.UTC(2026, 11, 28, 23, 0, 0));
+    const ids = (lista, pinned, chefe) => selectBestRaidTeam(lista, catalog, 5, pinned, chefe).pokemonIds;
+
+    // Níveis parecidos: Lutador (resiste a DARK e bate forte em NORMAL) sobe, Psíquico (fraco a DARK) desce
+    const parecidos = [pk(1, 65, 1000), pk(2, 94, 980), pk(3, 68, 950)];
+    assert.deepEqual(ids(parecidos, [], null), [1, 2, 3]);
+    assert.deepEqual(ids(parecidos, [], boss), [3, 2, 1]);
+    assert.deepEqual(selectBestRaidTeam(parecidos, catalog, 5, []), selectBestRaidTeam(parecidos, catalog, 5, [], null));
+    // Diferença grande de nível: o tipo não vira o jogo
+    assert.deepEqual(ids([pk(1, 65, 3000), pk(3, 68, 1000)], [], boss), [1, 3]);
+    // Fixado continua primeiro; sem tipo conhecido não muda nada
+    assert.equal(ids(parecidos, [2], boss)[0], 2);
+    const semTipo = [pk(7, 9999, 500)];
+    assert.deepEqual(selectBestRaidTeam(semTipo, catalog, 5, [], boss), selectBestRaidTeam(semTipo, catalog, 5));
 });

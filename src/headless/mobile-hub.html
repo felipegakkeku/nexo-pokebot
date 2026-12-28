@@ -1011,7 +1011,7 @@
 
     .live-bar-row {
       display: grid;
-      grid-template-columns: 76px 1fr 56px;
+      grid-template-columns: 76px 1fr 96px;
       align-items: center;
       gap: 8px;
       font-size: 12px;
@@ -1582,7 +1582,7 @@
             </div>
             <div class="intel-box">
               <small>Depósito e Coleção</small>
-              <b id="capMain">0 / 3.000</b>
+              <b id="capMain">0 / 5.000</b>
               <small id="capSub">-</small>
             </div>
             <div class="intel-box">
@@ -4163,14 +4163,14 @@
         const cap = gi.cap;
         if (cap && (cap.depot != null || cap.colecao != null)) {
           const dCount = safeNum(cap.depot?.count ?? cap.depot, 0);
-          const dMax = safeNum(cap.depot?.max ?? cap.max, 3000);
+          const dMax = safeNum(cap.depot?.cap ?? cap.depot?.max ?? cap.max, 5000);
           const cCount = safeNum(cap.colecao?.count ?? cap.colecao, 0);
-          const cMax = safeNum(cap.colecao?.max ?? cap.max, 3000);
+          const cMax = safeNum(cap.colecao?.cap ?? cap.colecao?.max ?? cap.max, 5000);
           $('capMain').textContent = `Depósito ${fmtNum(dCount)}/${fmtNum(dMax)}`;
-          $('capMain').style.color = dCount >= 2850 ? 'var(--red)' : dCount >= 2700 ? 'var(--amber)' : '';
+          $('capMain').style.color = dCount >= dMax * 0.95 ? 'var(--red)' : dCount >= dMax * 0.9 ? 'var(--amber)' : '';
           $('capSub').textContent = `Coleção ${fmtNum(cCount)}/${fmtNum(cMax)}`;
         } else {
-          $('capMain').textContent = '0 / 3.000';
+          $('capMain').textContent = '0 / 5.000';
           $('capSub').textContent = '-';
         }
 
@@ -4265,9 +4265,17 @@
           ['Kick Captura', ab.kick?.captura, true, targetMinsOf('captura')],
           ['Kick Shiny', ab.kick?.shiny, true, targetMinsOf('shiny')],
         ];
+        // Meta à vista só no buff que a conta junta: "1h de 12h". Fora disso, só o tempo que resta.
+        const liveBarText = (label, m, targetMins) => {
+          const [plat, kind] = label.toLowerCase().split(' ');
+          const kinds = lv[`${plat}Rewards`];
+          const short = (v) => fmtBonusMins(v).replace('h00m', 'h');
+          if (lv.smartBalance === false || (Array.isArray(kinds) && !kinds.includes(kind))) return short(m);
+          return `${m >= 1 ? short(m) : '0m'} de ${short(targetMins)}`;
+        };
         const livesEl = $('livesBars');
         if (livesEl) {
-          const livesSig = JSON.stringify([state.activeAccount, liveBars.map(([l, m, , t]) => [l, Math.floor(safeNum(m, 0)), t])]);
+          const livesSig = JSON.stringify([state.activeAccount, liveBars.map(([l, m, , t]) => [l, liveBarText(l, Math.max(0, safeNum(m, 0)), t), t])]);
           if (livesSig !== livesEl.dataset.sig) {
             livesEl.dataset.sig = livesSig;
             livesEl.innerHTML = liveBars.map(([label, mins, isKick, targetMins]) => {
@@ -4277,7 +4285,7 @@
                 <div class="live-bar-row">
                   <span class="muted">${escapeHtml(label)}</span>
                   <div class="bar-track"><div class="bar-fill${isKick ? ' kick' : ''}" style="width:${pct}%"></div></div>
-                  <span style="text-align:right;font-size:11px;font-weight:700;">${escapeHtml(fmtBonusMins(m))}</span>
+                  <span style="text-align:right;font-size:11px;font-weight:700;">${escapeHtml(liveBarText(label, m, targetMins))}</span>
                 </div>
               `;
             }).join('');

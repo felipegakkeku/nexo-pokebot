@@ -5,6 +5,19 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 ## Unreleased
 
 - Lives: cada buff tem o próprio tempo guardado. Dá para escolher, por exemplo, 1 h de XP, 12 h de captura e 24 h de shiny. Quem já usava um tempo único continua com ele nos três até mudar. Vale no Hub e no painel web, e as barras mostram a meta de cada um.
+- Lives: previsão dos buffs no cartão. Para cada buff marcado, mostra quando sai a próxima compra e quantas horas por dia os pontos sustentam, com aviso quando a meta não cabe na renda. Aparece depois de 24 h medidas.
+- Lives: até 30 ao mesmo tempo em cada plataforma (antes 12). A tela mostra o custo somando as contas e avisa acima de 12.
+- Captura: todo Pokémon caído leva bola, em qualquer modo, com as espécies que faltam primeiro. O jogo só decide se é shiny na hora do arremesso, então pular um caído era perder a chance. As bolas saem uma por vez, e a captura automática do VIP não é mais desligada pelo Nexo.
+- Intervalo de 5 s entre contas no que mexe com outros jogadores: compra do Sniper, anúncio e renovação no Mercado, lance no Leilão, fila de PvP, Ginásio e troca de hunt no Top Catch. O que você clica continua na hora. O PvP perto do prazo de 24 h passa na frente.
+- Compras, resgates e outras ações que podem esperar saem uma por vez em cada conta, com 0,7 s entre elas.
+- Correção: uma compra ou evolução sem resposta do jogo travava a reposição de bolas e as evoluções até reabrir o Nexo.
+- Correção: se a conexão caía durante uma atividade, a conta podia ficar parada no Centro em vez de voltar para a hunt.
+- Correção: passe, prey, ovos e Torre automática insistiam sem parar quando o jogo recusava. Agora esperam cada vez mais entre as tentativas.
+- Correção: a entrada na Torre pedida por você sumia sem aviso quando a conta estava em combate.
+- Depot e Coleção: o limite certo é 5.000. Os avisos aparecem com 90% e 95% das vagas ocupadas.
+- Raid: a equipe automática leva em conta o tipo do chefe do dia. Tabela do Sacrifício e passivas atualizadas com as do jogo.
+- Verificação de pessoa do jogo: o Nexo avisa e segura compras, resgates e entradas automáticas até você resolver na janela do jogo. Ele nunca responde por você.
+- Perfis: desfazer a troca de perfil devolve o tempo guardado de cada buff.
 
 ## 1.0.65
 

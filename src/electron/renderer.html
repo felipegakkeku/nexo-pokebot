@@ -943,7 +943,7 @@
               <p class="hint-text" data-resumo="hide">Um clique troca as opções de hunt, captura e compras desta conta pelas do perfil.</p>
               <div class="preset-bar" id="presetBar">
                 <button type="button" class="btn sm primary" data-farm-preset="beginner" title="XP, Poké Balls de 5 gold, cura e reposição automática">Primeiros passos</button>
-                <button type="button" class="btn sm" data-farm-preset="topcatch" title="Captura espécies que faltam na semana com limite de 50 gold por bola">Top Catch</button>
+                <button type="button" class="btn sm" data-farm-preset="topcatch" title="Joga bola em todo caído, começando pelas espécies que faltam na semana, com limite de 50 gold por bola">Top Catch</button>
                 <button type="button" class="btn sm" data-farm-preset="outland" title="Prioriza gold por hora e pausa a captura automática do Hub">Farm de Gold</button>
                 <button type="button" class="btn sm" data-farm-preset="shiny" title="Prioriza shiny capturado por hora e usa Ultra Ball quando disponível">Caça Shiny</button>
                 <button type="button" class="btn sm" data-farm-preset="afk" title="Mantém a hunt, reforça a reposição e reserva 250 mil gold">Madrugada AFK</button>
@@ -1446,8 +1446,9 @@
                   </div>
                   <div class="cfg-group-title">Canais</div>
                   <div class="form-grid cfg-block">
-                    <div class="field"><label for="cLiveMaxTw">Lives da Twitch ao mesmo tempo (1 a 12)</label><input type="number" id="cLiveMaxTw" min="1" max="12" /></div>
-                    <div class="field"><label for="cLiveMaxKk">Lives da Kick ao mesmo tempo (1 a 12)</label><input type="number" id="cLiveMaxKk" min="1" max="12" /></div>
+                    <div class="field"><label for="cLiveMaxTw">Lives da Twitch ao mesmo tempo (1 a 30)</label><input type="number" id="cLiveMaxTw" min="1" max="30" /></div>
+                    <div class="field"><label for="cLiveMaxKk">Lives da Kick ao mesmo tempo (1 a 30)</label><input type="number" id="cLiveMaxKk" min="1" max="30" /></div>
+                    <p class="hint-text" id="liveSlotsCost" role="status"></p>
                     <div class="field"><label for="cLiveCustomTw">Canais extras da Twitch (separe por vírgula)</label><input type="text" id="cLiveCustomTw" placeholder="ex.: canal1, canal2" /></div>
                     <div class="field"><label for="cLiveCustomKk">Canais extras da Kick (separe por vírgula)</label><input type="text" id="cLiveCustomKk" placeholder="ex.: canal1, canal2" /></div>
                   </div>
@@ -2398,7 +2399,7 @@
                 <div><strong id="liveChests">-</strong><span>Baús +50</span></div>
                 <div><strong id="liveRedeemed">-</strong><span>Resgates</span></div>
               </div>
-              <div class="live-income" id="liveIncome" data-resumo="hide" hidden title="Medido pelo Nexo enquanto as lives estão abertas. Assistir inclui bônus de sequência e de raid. Só informa: não muda as compras."></div>
+              <div class="live-income" id="liveIncome" data-resumo="hide" hidden title="Medido pelo Nexo enquanto as lives estão abertas. Só informa: não muda as compras."></div>
               <div class="hunt-note" id="livesHead" data-resumo="hide"></div>
               <div class="live-access">
                 <span class="hint-text" id="liveAccessNote"></span>

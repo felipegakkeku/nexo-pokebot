@@ -3906,7 +3906,7 @@
           balance -= reward.cost;
           criticalPending.delete(kind);
           recordChannelBalance(state, "twitch", login, balance);
-          state.liveIncome?.redeem("twitch", login, reward.cost);
+          state.liveIncome?.redeem("twitch", login, reward.cost, { kind, minutes: extractRewardHours(reward) * 60 });
           recordOptimisticRedeem(rt, "twitch", kind, reward, serverNow, state.liveGameData?.twitch);
           if (meta) {
             const updatedBonus = buildEffectiveBonusState(rt, state.liveGameData?.twitch, "twitch");
@@ -4400,7 +4400,7 @@
               criticalPending.delete(kind);
               status.balance = points;
               recordChannelBalance(state, "kick", slug, points);
-              state.liveIncome?.redeem("kick", slug, reward.cost);
+              state.liveIncome?.redeem("kick", slug, reward.cost, { kind, minutes: extractRewardHours(reward) * 60 });
               recordOptimisticRedeem(rt, "kick", kind, reward, serverNow, state.liveGameData?.kick);
               if (meta) {
                 const updatedBonus = buildEffectiveBonusState(rt, state.liveGameData?.kick, "kick");
@@ -4812,7 +4812,7 @@
     const STORAGE_PREY_DAY_KEY = 'pokeidle_prey_day_v67';
 
     const HUNT_GUIDE_URL = 'https://pokeidleguide.io/#hunt';
-    const TETO_DEPOT = 3000;
+    const TETO_DEPOT = 5000;
     const ESPERA_TROCA_ATIVO_MS = 3250;
 
     const BALL_TIERS = [
@@ -5006,17 +5006,17 @@
                     : 30,
             maxSlots:
                 typeof savedPrefs.liveMaxSlots === 'number' && Number.isFinite(savedPrefs.liveMaxSlots)
-                    ? Math.max(1, Math.min(12, savedPrefs.liveMaxSlots))
+                    ? Math.max(1, Math.min(30, savedPrefs.liveMaxSlots))
                     : 4,
             maxTwitchSlots:
                 typeof savedPrefs.liveMaxTwitchSlots === 'number' && Number.isFinite(savedPrefs.liveMaxTwitchSlots)
-                    ? Math.max(1, Math.min(12, savedPrefs.liveMaxTwitchSlots))
+                    ? Math.max(1, Math.min(30, savedPrefs.liveMaxTwitchSlots))
                     : (typeof savedPrefs.liveMaxSlots === 'number' && Number.isFinite(savedPrefs.liveMaxSlots)
-                        ? Math.max(1, Math.min(12, savedPrefs.liveMaxSlots))
+                        ? Math.max(1, Math.min(30, savedPrefs.liveMaxSlots))
                         : 4),
             maxKickSlots:
                 typeof savedPrefs.liveMaxKickSlots === 'number' && Number.isFinite(savedPrefs.liveMaxKickSlots)
-                    ? Math.max(1, Math.min(12, savedPrefs.liveMaxKickSlots))
+                    ? Math.max(1, Math.min(30, savedPrefs.liveMaxKickSlots))
                     : 2,
             twitchToken: typeof savedPrefs.liveTwitchToken === 'string' ? savedPrefs.liveTwitchToken : '',
             twitchDeviceId: typeof savedPrefs.liveTwitchDeviceId === 'string' ? savedPrefs.liveTwitchDeviceId : '',
@@ -6093,11 +6093,11 @@
                         </label>
                         <label class="pb-cfg-field">
                             <span class="pb-lbl">Lives Twitch</span>
-                            <input type="number" min="1" max="12" data-pb-cfg="liveMaxTwitchSlots" />
+                            <input type="number" min="1" max="30" data-pb-cfg="liveMaxTwitchSlots" />
                         </label>
                         <label class="pb-cfg-field">
                             <span class="pb-lbl">Lives Kick</span>
-                            <input type="number" min="1" max="12" data-pb-cfg="liveMaxKickSlots" />
+                            <input type="number" min="1" max="30" data-pb-cfg="liveMaxKickSlots" />
                         </label>
                         <label class="pb-cfg-field pb-span2">
                             <span class="pb-lbl">Token Twitch (auth-token)</span>
@@ -6366,10 +6366,10 @@
                 if (!Number.isNaN(v)) CONFIG.live.guardThresholdMin = Math.max(0, Math.min(600, v));
             } else if (key === 'liveMaxTwitchSlots') {
                 const v = parseInt(cfgEl.value, 10);
-                if (!Number.isNaN(v)) CONFIG.live.maxTwitchSlots = Math.max(1, Math.min(12, v));
+                if (!Number.isNaN(v)) CONFIG.live.maxTwitchSlots = Math.max(1, Math.min(30, v));
             } else if (key === 'liveMaxKickSlots') {
                 const v = parseInt(cfgEl.value, 10);
-                if (!Number.isNaN(v)) CONFIG.live.maxKickSlots = Math.max(1, Math.min(12, v));
+                if (!Number.isNaN(v)) CONFIG.live.maxKickSlots = Math.max(1, Math.min(30, v));
             } else if (key === 'liveTwitchToken') {
                 CONFIG.live.twitchToken = cfgEl.value.trim();
             } else if (key === 'liveKickToken') {

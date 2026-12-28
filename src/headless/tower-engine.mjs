@@ -625,6 +625,32 @@ export function towerTokenReserve(config = {}, raid = null, nowMs = Date.now()) 
     return Math.max(0, Math.floor(Number(config?.autoTowerReserveTokens) || 0), raidTokenReserve(config, raid, nowMs));
 }
 
+const TOWER_PENDING_MS = 60_000;
+const TOWER_PENDING_MAX_MS = 10 * 60_000;
+const AUTO_TOWER_REFUSAL_MS = 10_000; // sem entrar nesse tempo, o jogo recusou
+const AUTO_TOWER_MAX_REFUSALS = 2;
+const AUTO_TOWER_REST_MS = 30 * 60_000;
+
+/** Conta as recusas seguidas da entrada automática; zera quando a Torre abre ou vira o dia dela. */
+function autoTowerResting(tracker, nowMs) {
+    const day = chaveDoDiaTorre(nowMs);
+    if (tracker.autoTowerEntry?.day !== day) tracker.autoTowerEntry = { day, sentAt: 0, refusals: 0, until: 0, warned: false };
+    const auto = tracker.autoTowerEntry;
+    if (auto.sentAt && nowMs - auto.sentAt >= AUTO_TOWER_REFUSAL_MS) {
+        auto.sentAt = 0;
+        auto.refusals += 1;
+        if (auto.refusals >= AUTO_TOWER_MAX_REFUSALS) {
+            auto.until = nowMs + AUTO_TOWER_REST_MS;
+            tracker.towerInfoStale = true;
+            if (!auto.warned) {
+                auto.warned = true;
+                tracker.towerNotice = 'Torre automática: o jogo recusou a entrada 2 vezes seguidas. Nova tentativa a cada 30 minutos.';
+            }
+        }
+    }
+    return nowMs < auto.until;
+}
+
 /**
  * Orquestra o fluxo de entrada em 2 passos na Torre (ir ao Centro -> entrar com `torre.entrar`),
  * suportando pedido manual (`tracker.towerPendingEntry`) e automacao diaria (`config.autoTowerEnabled`).
@@ -648,11 +674,21 @@ export function evaluateAutoTowerEntry(
 
     if (state.torre) {
         tracker.towerPendingEntry = null;
+        tracker.autoTowerEntry = null;
         return [];
     }
 
-    if (tracker.towerPendingEntry && nowMs - Number(tracker.towerPendingEntry.requestedAt || 0) > 60_000) {
-        tracker.towerPendingEntry = null;
+    if (tracker.towerPendingEntry) {
+        const entry = tracker.towerPendingEntry;
+        const requestedAt = Number(entry.requestedAt || 0);
+        // O pedido da pessoa não vence enquanto a conta está presa em combate ou captura (até 10 min).
+        if (entry.manual === true && state.noCentro !== true && (combatLockMs > 0 || hasCatchPriority)) entry.idleSince = nowMs;
+        if (nowMs - Math.max(requestedAt, Number(entry.idleSince || 0)) > TOWER_PENDING_MS || nowMs - requestedAt > TOWER_PENDING_MAX_MS) {
+            tracker.towerPendingEntry = null;
+            if (entry.manual === true) {
+                tracker.towerNotice = `Torre Eterna: a entrada agendada no Andar ${entry.target} expirou. Peça a entrada de novo.`;
+            }
+        }
     }
     const pending = tracker.towerPendingEntry;
     if (pending && pending.manual !== true && (
@@ -671,6 +707,7 @@ export function evaluateAutoTowerEntry(
             tracker.lastTowerEnterSentAt = nowMs;
             const target = Number(pending.target);
             tracker.towerPendingEntry = null;
+            if (pending.manual !== true && tracker.autoTowerEntry) tracker.autoTowerEntry.sentAt = nowMs;
             return alvoTorreValido(target) ? [{ t: 'torre.entrar', alvo: target, auto: false }] : [];
         }
         if (combatLockMs > 0 || hasCatchPriority) return [];
@@ -692,6 +729,7 @@ export function evaluateAutoTowerEntry(
         return [];
     }
     if (config.autoTowerAvoidNearReset !== false && torrePedeConfirmacao(nowMs)) return [];
+    if (autoTowerResting(tracker, nowMs)) return [];
     if (nowMs - Number(tracker.lastAutoTowerTryAt || 0) < 60_000) return [];
 
     const hasTeam = Array.isArray(state.pokemons) && state.pokemons.some((p) => p && p.slot != null);
@@ -711,6 +749,7 @@ export function evaluateAutoTowerEntry(
         if (nowMs < Number(state.centroLivreEm || 0)) return [];
         tracker.lastAutoTowerTryAt = nowMs;
         tracker.lastTowerEnterSentAt = nowMs;
+        tracker.autoTowerEntry.sentAt = nowMs;
         return [{ t: 'torre.entrar', alvo: target, auto: false }];
     }
 

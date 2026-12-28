@@ -63,7 +63,7 @@ test('compra não vira ganho nem perda, mesmo com saldo antigo chegando depois',
     assert.deepEqual([s.spent, s.buys, s.watch, s.other], [3000, 1, 10, 0]);
 });
 
-test('ponto que entra sem o Nexo assistir fica fora da média', () => {
+test('ponto que entra sem o Nexo assistir fica separado de assistir', () => {
     const { income, clock } = setup();
     income.balance('twitch', 'a', 100);
     clock.t += 30 * MIN;
@@ -97,11 +97,14 @@ test('bônus de sequência da Twitch não conta como ritmo de assistir', () => {
     watch(5, ['a'], 'kick');
     income.balance('kick', 'a', 1460);
     const s = income.summary();
-    assert.deepEqual([s.twitch.watch, s.kick.watch], [10, 460]);
+    assert.deepEqual([s.twitch.watch, s.twitch.other, s.kick.watch], [10, 450, 460]);
     // Leitura rara com ganho grande, mas possível só assistindo: continua sendo assistir
     watch(120);
     income.balance('twitch', 'a', 1460 + 330);
-    assert.equal(income.summary().twitch.watch, 340);
+    const total = income.summary().twitch;
+    assert.equal(total.watch, 340);
+    // A renda por hora mostrada inclui o bônus
+    assert.equal(total.perHour, Math.round(790 / (total.onMin / 60)));
 });
 
 test('caixinha clicada no chat é descontada da leitura anterior ou da seguinte', () => {
@@ -172,6 +175,27 @@ test('grava, lê de volta e guarda só 14 dias; arquivo estragado não derruba',
         assert.deepEqual(again.channels['twitch:a'].prices, { shiny: [{ hours: 1, cost: 500 }] });
         writeFileSync(filePath, '{quebrado');
         assert.equal(createLiveIncome({ filePath }).summary().since, null);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('guarda as últimas 100 compras com o buff e lê arquivo antigo sem histórico', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nexo-income-'));
+    const filePath = join(dir, 'x.json');
+    try {
+        writeFileSync(filePath, JSON.stringify({ version: 1, days: { '2026-12-25': { channels: { 'kick:a': { watch: 5 } } } }, prices: {} }));
+        const { income, clock } = setup({ filePath });
+        assert.deepEqual([income.history(), income.summary().kick.watch], [[], 5]);
+        income.redeem('kick', 'A', 50);
+        for (let i = 1; i <= 105; i++) {
+            clock.t += MIN;
+            income.redeem('kick', 'A', 200 + i, { kind: 'xp', minutes: 60 });
+        }
+        income.flush();
+        const again = createLiveIncome({ filePath, now: () => clock.t }).history();
+        assert.equal(again.length, 100);
+        assert.deepEqual(again.at(-1), { at: clock.t, platform: 'kick', channel: 'a', kind: 'xp', minutes: 60, cost: 305 });
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }

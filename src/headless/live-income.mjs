@@ -10,6 +10,7 @@ import { writeFileAtomic } from './atomic-write.mjs';
 export const LIVE_INCOME_FILE = '.pokebot-live-income.json';
 const VERSION = 1;
 const KEEP_DAYS = 14;
+const KEEP_BUYS = 100;
 const SAVE_EVERY_MS = 5 * 60_000;
 /** Com muitas lives a volta da Kick da um sinal a cada ~4 min; um buraco maior que isto nao conta como assistido. */
 const WATCH_GAP_MS = 8 * 60_000;
@@ -58,7 +59,7 @@ function cleanDay(raw) {
 }
 
 function load(filePath) {
-    const data = { days: {}, prices: {} };
+    const data = { days: {}, prices: {}, buys: [] };
     if (!filePath) return data;
     try {
         const raw = JSON.parse(readFileSync(filePath, 'utf8'));
@@ -67,6 +68,7 @@ function load(filePath) {
             if (/^\d{4}-\d{2}-\d{2}$/.test(key)) data.days[key] = cleanDay(day);
         }
         if (raw.prices && typeof raw.prices === 'object') data.prices = raw.prices;
+        if (Array.isArray(raw.buys)) data.buys = raw.buys.filter((b) => b && PLATFORMS.includes(b.platform) && num(b.at) > 0).slice(-KEEP_BUYS);
     } catch { /* ausente ou corrompido: comeca a medir de novo */ }
     return data;
 }
@@ -174,13 +176,17 @@ export function createLiveIncome({ filePath = null, now = Date.now } = {}) {
         touch(at);
     }
 
-    /** Compra de buff confirmada. */
-    function redeem(platform, channel, cost) {
+    /** Compra de buff confirmada. `what` diz o buff e quantos minutos vieram, para o historico curto. */
+    function redeem(platform, channel, cost, what = null) {
         const at = now();
         const [key, c] = track(platform, channel);
         const row = channelDay(key, at);
         row.spent += num(cost);
         row.buys += 1;
+        if (KINDS.includes(what?.kind)) {
+            data.buys.push({ at, platform, channel: key.slice(platform.length + 1), kind: what.kind, minutes: num(what.minutes), cost: num(cost) });
+            data.buys.splice(0, data.buys.length - KEEP_BUYS);
+        }
         if (c.points !== null) c.points = Math.max(0, c.points - num(cost));
         c.settledAt = at;
         touch(at);
@@ -262,8 +268,9 @@ export function createLiveIncome({ filePath = null, now = Date.now } = {}) {
             const { onMs, seenMs, active, byOpen } = total;
             platforms[platform] = {
                 watch: total.watch, chest: total.chest, other: total.other, chests: total.chests, spent: total.spent, buys: total.buys,
-                onMin: Math.floor(onMs / 60_000),
-                perHour: onMs >= MIN_RATE_MS ? Math.round((total.watch + total.chest) / (onMs / 3_600_000)) : null,
+                onMin: Math.floor(onMs / 60_000), seenMin: Math.floor(seenMs / 60_000),
+                // Renda completa: o bonus (sequencia, raid) tambem paga buff
+                perHour: onMs >= MIN_RATE_MS ? Math.round((total.watch + total.chest + total.other) / (onMs / 3_600_000)) : null,
                 activePct: seenMs >= MIN_RATE_MS ? Object.fromEntries(KINDS.map((k) => [k, Math.round((active[k] / seenMs) * 100)])) : null,
                 byOpen: Object.entries(byOpen).filter(([, v]) => v.ms >= MIN_RATE_MS)
                     .map(([open, v]) => ({ open: Number(open), perHour: Math.round(v.points / (v.ms / 3_600_000)) })),
@@ -271,15 +278,24 @@ export function createLiveIncome({ filePath = null, now = Date.now } = {}) {
         }
         for (const [key, row] of Object.entries(channels)) {
             channels[key] = {
-                watch: row.watch, chest: row.chest, chests: row.chests, spent: row.spent,
+                watch: row.watch, chest: row.chest, other: row.other, chests: row.chests, spent: row.spent,
                 watchMin: Math.floor(row.watchMs / 60_000),
-                perHour: row.watchMs >= MIN_RATE_MS ? Math.round((row.watch + row.chest) / (row.watchMs / 3_600_000)) : null,
+                perHour: row.watchMs >= MIN_RATE_MS ? Math.round((row.watch + row.chest + row.other) / (row.watchMs / 3_600_000)) : null,
                 prices: data.prices[key] || null,
             };
         }
         cached = { since: days[0] || null, channels, ...platforms };
         return cached;
     }
+
+    /** Canais assistidos agora, como "plataforma:canal". */
+    function openChannels(platform) {
+        const at = now();
+        return new Set([...live].filter(([, c]) => c.platform === platform && c.watchedAt && at - c.watchedAt <= WATCH_GAP_MS).map(([key]) => key));
+    }
+
+    /** Ultimas compras, da mais antiga para a mais nova. */
+    const history = () => data.buys.map((b) => ({ ...b }));
 
     function flush() {
         if (!dirty || !filePath) return;
@@ -291,5 +307,5 @@ export function createLiveIncome({ filePath = null, now = Date.now } = {}) {
         } catch { /* tenta de novo na proxima gravacao; a medicao segue em memoria */ }
     }
 
-    return { balance, chest, chestSeen, redeem, watching, prices, buffs, forget, summary, flush };
+    return { balance, chest, chestSeen, redeem, watching, prices, buffs, forget, summary, openChannels, history, flush };
 }

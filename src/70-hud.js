@@ -305,11 +305,11 @@
                         </label>
                         <label class="pb-cfg-field">
                             <span class="pb-lbl">Lives Twitch</span>
-                            <input type="number" min="1" max="12" data-pb-cfg="liveMaxTwitchSlots" />
+                            <input type="number" min="1" max="30" data-pb-cfg="liveMaxTwitchSlots" />
                         </label>
                         <label class="pb-cfg-field">
                             <span class="pb-lbl">Lives Kick</span>
-                            <input type="number" min="1" max="12" data-pb-cfg="liveMaxKickSlots" />
+                            <input type="number" min="1" max="30" data-pb-cfg="liveMaxKickSlots" />
                         </label>
                         <label class="pb-cfg-field pb-span2">
                             <span class="pb-lbl">Token Twitch (auth-token)</span>
@@ -578,10 +578,10 @@
                 if (!Number.isNaN(v)) CONFIG.live.guardThresholdMin = Math.max(0, Math.min(600, v));
             } else if (key === 'liveMaxTwitchSlots') {
                 const v = parseInt(cfgEl.value, 10);
-                if (!Number.isNaN(v)) CONFIG.live.maxTwitchSlots = Math.max(1, Math.min(12, v));
+                if (!Number.isNaN(v)) CONFIG.live.maxTwitchSlots = Math.max(1, Math.min(30, v));
             } else if (key === 'liveMaxKickSlots') {
                 const v = parseInt(cfgEl.value, 10);
-                if (!Number.isNaN(v)) CONFIG.live.maxKickSlots = Math.max(1, Math.min(12, v));
+                if (!Number.isNaN(v)) CONFIG.live.maxKickSlots = Math.max(1, Math.min(30, v));
             } else if (key === 'liveTwitchToken') {
                 CONFIG.live.twitchToken = cfgEl.value.trim();
             } else if (key === 'liveKickToken') {

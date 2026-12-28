@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Mecanicas de meta PvP, economia avancada, eventos, bestiario, safari e gestao de conta
 // alinhadas a pokeidle.io v1.492.0.
+import { ESPECIES_DA_PASSIVA, RAID_BOSSES, TYPE_CHART } from './game-data.mjs';
 
 export const PASSIVAS_DESDE_MS = Date.UTC(2026, 10, 29, 3, 0, 0);
 export const BST_MAX_PASSIVA = 500;
@@ -185,6 +186,9 @@ export const PVP_PASSIVAS = Object.freeze([
 ]);
 
 const PASSIVA_POR_TIPO = new Map(PVP_PASSIVAS.map((p) => [p.tipo, p]));
+const PASSIVA_POR_ESPECIE = new Map(
+    PVP_PASSIVAS.flatMap((p) => ESPECIES_DA_PASSIVA[p.id].map((pokeId) => [pokeId, p])),
+);
 
 export const MEGA_CAPABLE_DEX = new Set([
     3, 6, 9, 15, 18, 26, 36, 65, 71, 80, 94, 115,
@@ -265,20 +269,14 @@ export function recebeDoAliado(esp, speciesCatalog = null) {
 }
 
 /**
- * Retorna a passiva PvP do tipo primario da especie quando seu BST <= 500
- * (Recover nao se aplica a Megas ou especies que possuem Mega).
- * @param {object|null} esp Especie do catalogo.
- * @param {Map|object|null} [speciesCatalog=null] Catalogo opcional.
- * @returns {object|null} Passiva ou null se BST > 500, invalido ou bloqueado por Mega.
+ * Retorna a passiva PvP da especie pela lista fixa do jogo (Hoenn antigo 13xxx vale como o numero atual).
+ * @param {object|null} esp Especie do catalogo ou Pokemon com speciesId.
+ * @returns {object|null} Passiva ou null se a especie nao tem.
  */
-export function passivaParaEspecie(esp, speciesCatalog = null) {
+export function passivaParaEspecie(esp) {
     if (!esp || typeof esp !== 'object') return null;
-    const bst = bstOfSpecies(esp);
-    if (!(bst > 0) || bst > BST_MAX_PASSIVA) return null;
-    const tipo = String(esp.type1 ?? esp.tipo1 ?? esp.tipos?.[0] ?? '').toUpperCase();
-    const passiva = PASSIVA_POR_TIPO.get(tipo) ?? null;
-    if (passiva && passiva.id === 'recover' && ehOuTemMega(esp, speciesCatalog)) return null;
-    return passiva;
+    const id = Number(esp.pokeId ?? esp.speciesId);
+    return PASSIVA_POR_ESPECIE.get(id >= 13000 && id < 14000 ? id - 13000 : id) ?? null;
 }
 
 // ---------- Arena e Guerra de Guilda ----------
@@ -455,6 +453,15 @@ export const EVOLUCOES_RAMIFICADAS = {
     217: [{ para: 901, nivel: 46_150 }, { para: 8901, nivel: 160_300 }],
     680: [{ para: 681, nivel: 16_000 }, { para: 8681, nivel: 21_200 }],
     800: [{ para: 8800, nivel: 35_150 }, { para: 9800, nivel: 35_150 }],
+    554: [{ para: 555, nivel: 100 }, { para: 8555, nivel: 100 }],
+    5554: [{ para: 5555, nivel: 100 }, { para: 9555, nivel: 100 }],
+    479: [
+        { para: 1479, nivel: 100 },
+        { para: 8479, nivel: 100 },
+        { para: 9479, nivel: 100 },
+        { para: 11479, nivel: 100 },
+        { para: 12479, nivel: 100 },
+    ],
 };
 
 export function baseDexFromSpeciesId(speciesId) {
@@ -795,6 +802,26 @@ export function getUpcomingEvents(nowMs = Date.now()) {
     return events;
 }
 
+const HORA_VIRADA_RAID = 12;
+
+/**
+ * Chefe da Raid semanal da vez. Como no jogo, a Raid vira na terca ao meio-dia (Brasilia) para a segunda seguinte.
+ * @param {number} [nowMs=Date.now()] Timestamp em ms.
+ * @returns {{ nome: string, dia: string, tipos: string[], golpes: Array<{ tipo: string }> }|null} Chefe ou null fora da tabela.
+ */
+export function raidBossFor(nowMs = Date.now()) {
+    const t = Number(nowMs);
+    if (!Number.isFinite(t)) return null;
+    // Deslocado para a virada: o dia UTC aqui e o "dia da Raid" em Brasilia
+    const diaMs = Math.floor((t - FUSO_BRASILIA_MS - HORA_VIRADA_RAID * 3600_000) / DIA_MS) * DIA_MS;
+    const segunda = new Date(diaMs + ((8 - new Date(diaMs).getUTCDay()) % 7) * DIA_MS);
+    if (Number.isNaN(segunda.getTime())) return null;
+    const dia = segunda.toISOString().slice(0, 10);
+    const boss = RAID_BOSSES[dia];
+    if (!boss) return null;
+    return { nome: boss.nome, dia, tipos: [...boss.tipos], golpes: boss.golpes.map((tipo) => ({ tipo })) };
+}
+
 // ---------- Bicicletas, Casas e Craft ----------
 export const BICICLETA_VELOCIDADE = Object.freeze({
     comum: 1.0,
@@ -921,7 +948,8 @@ export function findCraftableSets(items = {}, minQty = 5) {
 }
 
 // ---------- Ocupação de Depot e Coleção ----------
-export const TETO_COLECAO = 3000;
+export const TETO_COLECAO = 5000;
+export const TETO_DEPOT = 5000;
 
 function formatCapBucket(count, cap) {
     const ratio = count / cap;
@@ -939,31 +967,32 @@ function formatCapBucket(count, cap) {
 }
 
 /**
- * Conta o Depot sem teto e calcula a lotação da Coleção (alerta >= 90%, perigo >= 95%).
+ * Calcula a lotação do Depot e da Coleção (alerta >= 90%, perigo >= 95%). Como no jogo, quem está na
+ * equipe não ocupa vaga; o anunciado no Mercado e o lance vencendo no Leilão ocupam.
  * @param {Array<object>} pokemons Lista de Pokemon da conta.
  * @param {Set<number|string>|Array<number|string>|null} [colecaoSet] IDs na colecao.
+ * @param {object|null} [teto] Campo `teto` do estado do jogo (maxDepot, maxColecao, anunciadosDepot, anunciadosColecao, leilaoColecao).
  * @returns {{ depot: object, colecao: object, anyWarn: boolean, anyDanger: boolean }} Status de capacidade.
  */
-export function computeCapStatus(pokemons = [], colecaoSet = null) {
+export function computeCapStatus(pokemons = [], colecaoSet = null, teto = null) {
     const colIds = colecaoSet instanceof Set
         ? new Set([...colecaoSet].map(String))
         : (Array.isArray(colecaoSet) ? new Set(colecaoSet.map(String)) : null);
 
-    let depotCount = 0;
-    let colecaoCount = 0;
+    const vagas = (v) => Math.max(0, Math.floor(Number(v)) || 0);
+    let depotCount = vagas(teto?.anunciadosDepot);
+    let colecaoCount = vagas(teto?.anunciadosColecao) + vagas(teto?.leilaoColecao);
     for (const pk of pokemons || []) {
-        if (!pk || pk.id == null) continue;
+        if (!pk || pk.id == null || pk.slot != null) continue;
+        if (teto && pk.anunciado) continue;
         const idStr = String(pk.id);
         const inColecao = colIds ? colIds.has(idStr) : Boolean(pk.colecao || pk.travado || pk.location === 'colecao');
-        if (inColecao) {
-            colecaoCount++;
-        } else if (pk.slot == null) {
-            depotCount++;
-        }
+        if (inColecao) colecaoCount++;
+        else depotCount++;
     }
 
-    const depot = { count: depotCount, cap: null, pct: 0, level: 'ok', warn: false, danger: false, full: false };
-    const colecao = formatCapBucket(colecaoCount, TETO_COLECAO);
+    const depot = formatCapBucket(depotCount, vagas(teto?.maxDepot) || TETO_DEPOT);
+    const colecao = formatCapBucket(colecaoCount, vagas(teto?.maxColecao) || TETO_COLECAO);
     return {
         depot,
         colecao,
@@ -1608,14 +1637,31 @@ export function summarizeSessionRolls(capturedRecords = []) {
 // ---------- Selecao de Time de Raid (PvE) ----------
 const POTENCIA_MULTS = Object.freeze([1.0, 1.05, 1.10, 1.25, 2.0]);
 
+// Peso do tipo na Raid: raiz quarta do multiplicador (x2 vira 1,19), com imunidade contada como x0,25.
+const pesoDoTipo = (mult) => Math.max(0.25, mult) ** 0.25;
+const efetividade = (atk, tiposAlvo) => tiposAlvo.reduce((m, d) => m * (TYPE_CHART[atk]?.[d] ?? 1), 1);
+
+/** Vantagem moderada (0,5 a 2) contra o chefe: resistencia media aos golpes dele e melhor tipo proprio contra ele. */
+function raidBossMult(tipos, boss) {
+    if (!boss || tipos.length === 0) return 1;
+    const up = (v) => String(v || '').toUpperCase();
+    const golpes = (Array.isArray(boss.golpes) ? boss.golpes : []).map((g) => up(g?.tipo)).filter(Boolean);
+    const tiposChefe = (Array.isArray(boss.tipos) ? boss.tipos : []).map(up).filter(Boolean);
+    const recebido = golpes.length ? golpes.reduce((s, g) => s + efetividade(g, tipos), 0) / golpes.length : 1;
+    const causado = tiposChefe.length ? Math.max(...tipos.map((tp) => efetividade(tp, tiposChefe))) : 1;
+    return pesoDoTipo(causado) / pesoDoTipo(recebido);
+}
+
 /**
  * Pontua e seleciona os melhores Pokemons da conta para Raid PvE (nivel real, potencia, qualidade, IVs, Mega/Z-Move).
  * @param {Array<object>} [pokemons=[]] Lista de Pokemons da conta.
  * @param {Map|object|null} [speciesCatalog=null] Catalogo de especies opcional.
  * @param {number} [maxSlots=5] Maximo de slots na Raid.
+ * @param {Array<number|string>} [pinnedIds=[]] Fixados pelo usuario: entram primeiro, na ordem.
+ * @param {{ tipos: string[], golpes: Array<{ tipo: string }> }|null} [boss=null] Chefe (raidBossFor) para pesar os tipos.
  * @returns {{ pokemonIds: Array<number|string>, members: Array<object> }}
  */
-export function selectBestRaidTeam(pokemons = [], speciesCatalog = null, maxSlots = 5, pinnedIds = []) {
+export function selectBestRaidTeam(pokemons = [], speciesCatalog = null, maxSlots = 5, pinnedIds = [], boss = null) {
     const limit = Math.max(1, Math.floor(Number(maxSlots) || 5));
     const list = Array.isArray(pokemons) ? pokemons : [];
     const seen = new Set();
@@ -1650,7 +1696,8 @@ export function selectBestRaidTeam(pokemons = [], speciesCatalog = null, maxSlot
             * (1 + Math.min(192, Math.max(0, ivSum)) / 384)
             * (1 + bst / 2000)
             * (isMegaForRaid ? 1.25 : 1)
-            * (hasZMove ? 1.15 : 1);
+            * (hasZMove ? 1.15 : 1)
+            * (boss ? raidBossMult(extractPokemonTypes(pk, speciesCatalog), boss) : 1);
 
         scored.push({
             id: pk.id,

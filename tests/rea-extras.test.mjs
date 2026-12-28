@@ -442,14 +442,14 @@ test('Místico exige bola e bloqueia Safari enquanto aguarda confirmação ou es
     assert.deepEqual(run({ ...state, safari: { dentro: true }, balls: { 3: 1 } }, now + 61_000), []);
 });
 
-test('Desligar Caídos mantendo o objetivo restaura e confirma as opções de captura nativas', () => {
+test('Captura nativa: o objetivo não desliga, e o que ficou salvo volta mesmo com Caídos desligado', () => {
     const tracker = {};
     const config = { farmObjective: 'pokedex', restockEnabled: false, ensureNativeAutoHeal: false };
     const run = (automation, caidosEnabled, nowMs) => evaluateHeadlessTick({
         state: { automation }, config: { ...config, caidosEnabled }, tracker, nowMs,
     }).find((action) => action.t === 'auto.set');
-    assert.deepEqual(run({ autoBallAteCapturar: true }, true, 60_000),
-        { t: 'auto.set', autoBallAteCapturar: false, autoBallSemParar: false });
+    assert.equal(run({ autoBallAteCapturar: true }, true, 60_000), undefined);
+    tracker.savedAutoBall = { autoBallAteCapturar: true, autoBallSemParar: false };
     const restore = { t: 'auto.set', autoBallAteCapturar: true, autoBallSemParar: false };
     assert.deepEqual(run({ autoBallAteCapturar: false }, false, 65_000), restore);
     assert.deepEqual(run({ autoBallAteCapturar: false }, false, 70_000), restore);

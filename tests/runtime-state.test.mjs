@@ -259,25 +259,21 @@ const auto = (ate, sem) => ({ automation: { autoBallAteCapturar: ate, autoBallSe
 const TOPCATCH = { farmObjective: 'topcatch', caidosEnabled: true };
 const OFF = { farmObjective: 'off', caidosEnabled: true };
 
-function closeWithTopCatch(dir, clock) {
+// Versões anteriores desligavam a captura do jogo no Top Catch e guardavam a opção da pessoa no disco.
+function savedByOldVersion(dir, clock, file) {
     const app = open(dir, { clock, config: TOPCATCH });
     app.controller.start();
     app.welcome({ huntSlug: 'normal', ...auto(true, false) });
-    assert.equal(app.sent('auto.set').at(-1).autoBallAteCapturar, false);
-    app.estado(auto(false, false));
+    assert.equal(app.sent('auto.set').length, 0, 'o Top Catch não desliga mais a captura do jogo');
     app.close();
+    const saved = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { version: 1, nick: 'gakke' };
+    writeFileSync(file, JSON.stringify({ ...saved, savedAutoBall: { autoBallAteCapturar: true, autoBallSemParar: false } }));
 }
 
-test('Top Catch: ligar, reiniciar e desligar devolve a opcao original uma unica vez', withDir((dir, file) => {
+test('Top Catch: a opcao guardada por uma versao anterior volta uma unica vez', withDir((dir, file) => {
     const clock = { now: 1_800_000_000_000 };
-    closeWithTopCatch(dir, clock);
-    let app = open(dir, { clock, config: TOPCATCH });
-    app.controller.startOnBoot();
-    app.welcome({ huntSlug: 'normal', ...auto(false, false) });
-    assert.equal(JSON.parse(readFileSync(file, 'utf8')).savedAutoBall.autoBallAteCapturar, true);
-    app.close();
-
-    app = open(dir, { clock, config: OFF });
+    savedByOldVersion(dir, clock, file);
+    const app = open(dir, { clock, config: TOPCATCH });
     app.controller.startOnBoot();
     app.welcome({ huntSlug: 'normal', ...auto(false, false) });
     const restore = app.sent('auto.set').at(-1);
@@ -293,7 +289,7 @@ test('Top Catch: ligar, reiniciar e desligar devolve a opcao original uma unica 
 
 test('Top Catch: opcao religada pelo usuario com o app fechado nao e sobrescrita', withDir((dir, file) => {
     const clock = { now: 1_800_000_000_000 };
-    closeWithTopCatch(dir, clock);
+    savedByOldVersion(dir, clock, file);
     const app = open(dir, { clock, config: OFF });
     app.controller.startOnBoot();
     app.welcome({ huntSlug: 'normal', ...auto(false, true) });

@@ -1539,7 +1539,7 @@ export const stepTwitchChannel = async (ctx, login, { token = '', deviceId = '',
                 balance -= reward.cost;
                 criticalPending.delete(kind);
                 recordChannelBalance(state, 'twitch', login, balance);
-                state.liveIncome?.redeem('twitch', login, reward.cost);
+                state.liveIncome?.redeem('twitch', login, reward.cost, { kind, minutes: extractRewardHours(reward) * 60 });
                 recordOptimisticRedeem(rt, 'twitch', kind, reward, serverNow, state.liveGameData?.twitch);
                 if (meta) {
                     const updatedBonus = buildEffectiveBonusState(rt, state.liveGameData?.twitch, 'twitch');
@@ -2075,7 +2075,7 @@ export const stepKickChannel = async (ctx, slug, { token = '', force = false, gu
                         criticalPending.delete(kind);
                         status.balance = points;
                         recordChannelBalance(state, 'kick', slug, points);
-                        state.liveIncome?.redeem('kick', slug, reward.cost);
+                        state.liveIncome?.redeem('kick', slug, reward.cost, { kind, minutes: extractRewardHours(reward) * 60 });
                         recordOptimisticRedeem(rt, 'kick', kind, reward, serverNow, state.liveGameData?.kick);
                         if (meta) {
                             const updatedBonus = buildEffectiveBonusState(rt, state.liveGameData?.kick, 'kick');

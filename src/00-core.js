@@ -31,7 +31,7 @@
     const STORAGE_PREY_DAY_KEY = 'pokeidle_prey_day_v67';
 
     const HUNT_GUIDE_URL = 'https://pokeidleguide.io/#hunt';
-    const TETO_DEPOT = 3000;
+    const TETO_DEPOT = 5000;
     const ESPERA_TROCA_ATIVO_MS = 3250;
 
     const BALL_TIERS = [
@@ -225,17 +225,17 @@
                     : 30,
             maxSlots:
                 typeof savedPrefs.liveMaxSlots === 'number' && Number.isFinite(savedPrefs.liveMaxSlots)
-                    ? Math.max(1, Math.min(12, savedPrefs.liveMaxSlots))
+                    ? Math.max(1, Math.min(30, savedPrefs.liveMaxSlots))
                     : 4,
             maxTwitchSlots:
                 typeof savedPrefs.liveMaxTwitchSlots === 'number' && Number.isFinite(savedPrefs.liveMaxTwitchSlots)
-                    ? Math.max(1, Math.min(12, savedPrefs.liveMaxTwitchSlots))
+                    ? Math.max(1, Math.min(30, savedPrefs.liveMaxTwitchSlots))
                     : (typeof savedPrefs.liveMaxSlots === 'number' && Number.isFinite(savedPrefs.liveMaxSlots)
-                        ? Math.max(1, Math.min(12, savedPrefs.liveMaxSlots))
+                        ? Math.max(1, Math.min(30, savedPrefs.liveMaxSlots))
                         : 4),
             maxKickSlots:
                 typeof savedPrefs.liveMaxKickSlots === 'number' && Number.isFinite(savedPrefs.liveMaxKickSlots)
-                    ? Math.max(1, Math.min(12, savedPrefs.liveMaxKickSlots))
+                    ? Math.max(1, Math.min(30, savedPrefs.liveMaxKickSlots))
                     : 2,
             twitchToken: typeof savedPrefs.liveTwitchToken === 'string' ? savedPrefs.liveTwitchToken : '',
             twitchDeviceId: typeof savedPrefs.liveTwitchDeviceId === 'string' ? savedPrefs.liveTwitchDeviceId : '',

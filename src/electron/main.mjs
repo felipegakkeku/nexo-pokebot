@@ -3128,7 +3128,7 @@ function alertTick() {
             const depCount = Number(cap?.depot?.count || 0);
             const colCount = Number(cap?.colecao?.count || 0);
             const alvo = cap?.depot?.cap === null || Number(cap?.colecao?.pct || 0) > Number(cap?.depot?.pct || 0)
-                ? `Coleção (${colCount}/3000)` : `Depósito (${depCount}/3000)`;
+                ? `Coleção (${colCount}/${cap?.colecao?.cap || 5000})` : `Depósito (${depCount}/${cap?.depot?.cap || 5000})`;
             emitBell('depotCapDanger', acc, `${nick}: ${alvo} em ${Math.round(maxCapPct)}%. Venda, sacrifique ou limpe excedentes.`);
             notifyWindows('depotCapDanger', acc, `Capacidade crítica · Conta ${acc}`, `${nick}: ${alvo} em ${Math.round(maxCapPct)}%. Venda, sacrifique ou limpe excedentes.`);
             if (capRose) pushToPhone('depotCapDanger', acc, `Capacidade crítica · Conta ${acc}`, `${nick}: ${alvo} em ${Math.round(maxCapPct)}%. Venda, sacrifique ou limpe excedentes.`);

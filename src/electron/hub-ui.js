@@ -3532,8 +3532,11 @@
                     const parentToggle = hiddenSettingToggle(field);
                     if (section === 'notifications' && field.closest('#notifyPrefsBox')) continue;
                     const fieldLabel = Array.from(field.labels || []).map(settingLabelText).join(' ');
-                    const labelText = fieldLabel || field.getAttribute('aria-label') || field.textContent.trim() || field.getAttribute('title');
-                    if (!labelText) continue;
+                    const ownLabel = fieldLabel || field.getAttribute('aria-label') || field.textContent.trim() || field.getAttribute('title');
+                    if (!ownLabel) continue;
+                    // "Shiny" sozinho não diz do que se trata: o nome do grupo entra na busca e no resultado.
+                    const group = field.closest('[role="group"][aria-label]');
+                    const labelText = group && node.contains(group) ? `${group.getAttribute('aria-label')}: ${ownLabel}` : ownLabel;
                     const context = [label, field.closest('[data-sound-event]')?.querySelector('.alert-ev-name, b')?.textContent?.trim(), field.getAttribute('title'), field.closest('.toggle-item, .field, .col-focus-row')?.textContent, field.closest('.tip-row')?.querySelector('.tip')?.dataset.tip].filter(Boolean).join(' ');
                     entries.push({ section, label: labelText, context, target: parentToggle || field, needs: parentToggle && settingLabelText(parentToggle.labels[0]) });
                 }
@@ -5187,6 +5190,10 @@
             confirmLabel: 'Aplicar perfil',
         });
         if (!approved || !await flushSave(acc)) return;
+        // Perfil antigo traz só o tempo geral, que vale para os três buffs: os tempos próprios zeram e o Desfazer os devolve.
+        if (config.liveTargetHours !== undefined && config.liveTargetHoursByKind === undefined) {
+            config = { ...config, liveTargetHoursByKind: {} };
+        }
         const state = accountConfigState(acc);
         const current = snapshots[acc]?.config || state.base || {};
         const previous = Object.fromEntries(Object.keys(config)

@@ -146,6 +146,25 @@ test('perfil Primeiros passos mostra a prévia, aplica na conta em edição e pe
     await waitFor(() => snapshots[1].config.minGoldReserve === 1000, 'reserva anterior restaurada');
 });
 
+test('perfil salvo com o tempo geral das lives zera os tempos por buff e o Desfazer devolve os três', async (t) => {
+    const accounts = savedAccounts();
+    const own = { xp: 1, captura: 12, shiny: 72 };
+    Object.assign(accounts[1].config, { liveTargetHours: 24, liveTargetHoursByKind: own });
+    const { window, click, confirmDialog, waitFor, snapshots, element } = await mountHub(t, accounts);
+    window.localStorage.setItem('nexo.farmPresets.v1', JSON.stringify({ Antigo: { liveTargetHours: 6 } }));
+    element('#presetCustomList').innerHTML = '<button type="button" data-custom-preset="Antigo">Antigo</button>';
+    await click('[data-custom-preset="Antigo"]');
+    await confirmDialog();
+    await waitFor(() => snapshots[1].config.liveTargetHours === 6, 'perfil aplicado');
+    assert.deepEqual({ ...snapshots[1].config.liveTargetHoursByKind }, {});
+    element('#cLiveHoursShiny').focus();
+    await window.__hubTest.pollSnapshots();
+    assert.equal(element('#cLiveHoursShiny').value, '6', 'campo em foco mostra o valor da conta');
+    await click('#btnCfgUndo');
+    await waitFor(() => snapshots[1].config.liveTargetHours === 24, 'tempo geral restaurado');
+    assert.deepEqual({ ...snapshots[1].config.liveTargetHoursByKind }, own);
+});
+
 test('configura o destino dos drops e a reposição zerada somente na conta escolhida', async (t) => {
     const accounts = savedAccounts();
     accounts[1].config.targetBalls = 50;
@@ -679,6 +698,33 @@ test('busca de Configurações navega até o controle de limite', async (t) => {
     assert.equal(reserve.closest('[hidden], .hidden'), null);
     assert.equal(window.document.activeElement, reserve);
     assert.equal(element('#automationSettingsBody').dataset.configGroup, 'purchases');
+});
+
+test('busca de Configurações acha campos pelo nome do grupo', async (t) => {
+    const { window, click, change } = await mountHub(t);
+    // O .labels do jsdom varre a tela inteira a cada campo e levaria mais de um minuto por busca.
+    const labels = new Map();
+    for (const label of window.document.querySelectorAll('label')) {
+        if (label.control) labels.set(label.control, [...(labels.get(label.control) || []), label]);
+    }
+    for (const type of ['HTMLInputElement', 'HTMLSelectElement', 'HTMLButtonElement']) {
+        Object.defineProperty(window[type].prototype, 'labels', { get() { return labels.get(this) || []; } });
+    }
+    await click('#btnSettings');
+    const find = async (query) => {
+        await change('#settingsSearch', query, 'input');
+        return Array.from(window.document.querySelectorAll('[data-settings-result]'));
+    };
+    const named = (list, name) => list.find((button) => button.querySelector('strong').textContent === name);
+    assert.ok(named(await find('ordem de compra'), 'Ordem de compra dos buffs: Comprar primeiro'));
+    const shiny = named(await find('tempo guardado'), 'Tempo guardado de cada buff: Shiny');
+    assert.ok(shiny, 'busca por tempo guardado encontra o buff de shiny');
+    window.nexoI18n.setLang('en');
+    assert.equal(shiny.querySelector('strong').textContent, 'Time kept for each buff: Shiny');
+    window.nexoI18n.setLang('pt-BR');
+    shiny.click();
+    await setImmediate();
+    assert.equal(window.document.activeElement.id, 'cLiveHoursShiny');
 });
 
 test('Alertas do farm salvam sozinhos, sem perder mudança nem trocar de conta', async (t) => {

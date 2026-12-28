@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
-import { duracaoDoSafariMs, SAFARI_BONUS_A_CADA, selectBestAutoBoss } from './pvp-meta.mjs';
+import { duracaoDoSafariMs, SAFARI_BONUS_A_CADA, selectBestAutoBoss, TETO_COLECAO } from './pvp-meta.mjs';
 import { recordPvpMatch, evaluatePvpMonitor } from './pvp-monitor.mjs';
 import { TORRE_TOKEN_ID, evaluateTowerTeamSwap } from './tower-engine.mjs';
 import { OUTLAND_TIERS } from './native-hunt-analyser.mjs';
 import { DEFAULT_BALL_PRICES, pickHeadlessBallForCorpse } from './ball-selection.mjs';
+import { hasActiveVip } from './screen-rules.mjs';
 
 export { BALL_IDS, DEFAULT_BALL_PRICES, pickHeadlessBallForCorpse } from './ball-selection.mjs';
 
@@ -892,9 +893,9 @@ export function computeModeWarnings({
         });
     }
 
-    // Capacidade do depot / colecao (limite oficial: 3000 por compartimento)
+    // Capacidade do depot / colecao (limite oficial: 5000 por compartimento)
     let capCount = null;
-    let capMax = 3000;
+    let capMax = TETO_COLECAO;
     let capPct = null;
     let capWarn = false;
     let capDanger = false;
@@ -911,12 +912,12 @@ export function computeModeWarnings({
             const target = useCol ? col : dep;
             capLabel = useCol ? 'Coleção' : 'Depósito';
             capCount = Number(target.count ?? 0);
-            capMax = Number(target.cap ?? 3000) || 3000;
+            capMax = Number(target.cap ?? TETO_COLECAO) || TETO_COLECAO;
             capPct = Number(target.pct ?? (capMax > 0 ? (capCount / capMax) * 100 : 0));
             capDanger = Boolean(capStatus.anyDanger || dep.danger || col.danger);
             capWarn = Boolean(capStatus.anyWarn || dep.warn || col.warn);
         } else {
-            const rawMax = Number(capStatus.max ?? capStatus.limit ?? capStatus.cap ?? capStatus.totalCap ?? 3000);
+            const rawMax = Number(capStatus.max ?? capStatus.limit ?? capStatus.cap ?? capStatus.totalCap ?? TETO_COLECAO);
             if (Number.isFinite(rawMax) && rawMax > 0) capMax = rawMax;
             const rawCount = capStatus.count ?? capStatus.used ?? capStatus.total ?? capStatus.depotCount ?? capStatus.atual;
             if (rawCount != null && Number.isFinite(Number(rawCount))) capCount = Number(rawCount);
@@ -939,19 +940,19 @@ export function computeModeWarnings({
     if (capPct == null && capCount != null && capMax > 0) {
         capPct = (capCount / capMax) * 100;
     }
-    if (capDanger || (capPct != null && capPct >= 95) || (capCount != null && capCount >= 2850)) {
+    if (capDanger || (capPct != null && capPct >= 95)) {
         warnings.push({
             code: 'depot-cap-danger',
             severity: 'danger',
             title: `${capLabel} quase lotado (${capCount != null ? `${capCount}/${capMax}` : `${Math.round(capPct)}%`})`,
-            detail: 'Mais de 2.850 Pokémon guardados. Novas capturas podem ser bloqueadas: venda ou sacrifique os que sobram.',
+            detail: 'Mais de 95% das vagas ocupadas. Novas capturas podem ser bloqueadas: venda ou sacrifique os que sobram.',
         });
-    } else if (capWarn || (capPct != null && capPct >= 90) || (capCount != null && capCount >= 2700)) {
+    } else if (capWarn || (capPct != null && capPct >= 90)) {
         warnings.push({
             code: 'depot-cap-warn',
             severity: 'warn',
             title: `${capLabel} enchendo (${capCount != null ? `${capCount}/${capMax}` : `${Math.round(capPct)}%`})`,
-            detail: 'Mais de 2.700 Pokémon guardados. Libere espaço antes de chegar ao limite.',
+            detail: 'Mais de 90% das vagas ocupadas. Libere espaço antes de chegar ao limite.',
         });
     }
 
@@ -1332,6 +1333,68 @@ export function selectBestPreySpecies({
 }
 
 const AUTO_BALL_RESTORE_MAX_TRIES = 5;
+// Vários caídos juntos: uma bola por vez, no ritmo de quem clica um a um na lista.
+const BALL_THROW_GAP_MS = 700;
+
+// Espera extra entre tentativas iguais que o jogo não atendeu (a 1ª repetição segue no ritmo normal de cada ação).
+const RETRY_STEPS_MS = [0, 2 * 60_000, 10 * 60_000, 30 * 60_000];
+
+/** `mark` resume o que muda quando o jogo atende: com marca nova, a contagem recomeça. */
+function retryBlocked(tracker, kind, mark, nowMs) {
+    const last = tracker.retries?.[kind];
+    if (!last || last.mark !== mark) return false;
+    return nowMs - last.at < RETRY_STEPS_MS[Math.min(last.count, RETRY_STEPS_MS.length) - 1];
+}
+
+function noteTry(tracker, kind, mark, nowMs) {
+    tracker.retries ??= {};
+    const previous = tracker.retries[kind]?.mark === mark ? tracker.retries[kind] : null;
+    tracker.retries[kind] = { mark, at: nowMs, count: (previous?.count || 0) + 1, previous };
+    if (previous) previous.previous = null;
+}
+
+const RETRY_KIND = {
+    'passe.resgatar': () => 'pass',
+    'prey.roletar': (action) => `prey${action.cartela}`,
+    'prey.escolher': (action) => `prey${action.cartela}`,
+    'chocadeira.colocar': () => 'incubator',
+    'ovoShiny.fabricar': () => 'shinyEgg',
+};
+
+/**
+ * A ação foi decidida, mas não chegou a sair: não vale como tentativa nem como resposta dada.
+ * @param {object} tracker Tracker da conta.
+ * @param {object} action Ação que o envio recusou.
+ */
+export function forgetUnsentAction(tracker, action) {
+    if (action?.t === 'mistico.bola') tracker.lastMysticPrazo = null;
+    else if (action?.t === 'torre.escolher') tracker.lastTowerChoiceKey = null;
+    else if (action?.t === 'torre.entrar' && tracker.autoTowerEntry) tracker.autoTowerEntry.sentAt = 0;
+    const kind = RETRY_KIND[action?.t]?.(action);
+    const last = kind && tracker.retries?.[kind];
+    if (!last) return;
+    if (last.previous) tracker.retries[kind] = last.previous;
+    else delete tracker.retries[kind];
+}
+
+/**
+ * Voltou de uma queda: o que ainda está aberto no estado novo não foi respondido, então pode ser respondido de novo.
+ * Na Arena Mística, só se a bola não saiu da mochila.
+ */
+export function reopenUnanswered(tracker, state) {
+    if (state?.torre?.escolha) tracker.lastTowerChoiceKey = null;
+    const thrown = tracker.mysticThrow;
+    if (thrown && !thrown.accepted && tracker.lastMysticPrazo === state?.mistico?.prazo
+        && Number(state.balls?.[thrown.ballId] ?? 0) >= thrown.before) tracker.lastMysticPrazo = null;
+}
+
+/** Captura do próprio jogo que joga em todo caído: precisa de VIP e de alguma das bolas escolhidas na mochila. */
+export function nativeBallCoversAll(state, nowMs = Date.now()) {
+    if (!state?.loja?.vip || !hasActiveVip(state, nowMs) || !state.automation?.autoBallSemParar) return false;
+    const chosen = state.automation.ballIds;
+    if (!Array.isArray(chosen) || !chosen.length || !state.balls) return true;
+    return chosen.some((id) => Number(state.balls[id] ?? 0) > 0);
+}
 
 /**
  * O que impede gastar os pontos da barra de Sacrificio agora (minimo escolhido, boost ativo com mais de 60 s ou resgate recente).
@@ -1374,7 +1437,6 @@ export function evaluateHeadlessTick({
     const inTower = Boolean(state.torre);
     const pendingTowerEntry = Boolean(tracker?.towerPendingEntry);
     const pendingTrainerSwap = Boolean(tracker?.trainerTeamSwapPending);
-    const collectionMode = config.farmObjective === 'pokedex' || config.farmObjective === 'topcatch';
 
     const currentPotionIds = Array.isArray(state.automation?.potionIds)
         ? state.automation.potionIds.map((id) => Number(id))
@@ -1403,31 +1465,26 @@ export function evaluateHeadlessTick({
             preferredPotionIds.some((id, idx) => currentPotionIds[idx] !== id)
         )
     );
-    const managesCollection = collectionMode && config.caidosEnabled !== false;
+    // A captura do próprio jogo nunca é desligada. Quem teve a opção desligada por uma versão antiga recebe de volta
+    // exatamente o que estava salvo.
     const savedAutoBall = tracker.savedAutoBall;
-    if (managesCollection) {
-        tracker.autoBallRestoreSent = false;
-        tracker.autoBallRestoreTries = 0;
-    }
-    if (!managesCollection && savedAutoBall && tracker.autoBallRestoreSent && state.automation &&
+    if (savedAutoBall && tracker.autoBallRestoreSent && state.automation &&
         savedAutoBall.autoBallAteCapturar === Boolean(state.automation.autoBallAteCapturar) &&
         savedAutoBall.autoBallSemParar === Boolean(state.automation.autoBallSemParar)) {
         tracker.savedAutoBall = null;
         tracker.autoBallRestoreSent = false;
     }
     // O jogo pode recusar o valor antigo (VIP vencido): desiste em vez de reenviar para sempre.
-    if (!managesCollection && tracker.savedAutoBall && Number(tracker.autoBallRestoreTries || 0) >= AUTO_BALL_RESTORE_MAX_TRIES &&
+    if (tracker.savedAutoBall && Number(tracker.autoBallRestoreTries || 0) >= AUTO_BALL_RESTORE_MAX_TRIES &&
         nowMs - (tracker.lastAutoSetAt || 0) >= 5_000) {
         tracker.savedAutoBall = null;
         tracker.autoBallRestoreSent = false;
         tracker.autoBallRestoreTries = 0;
     }
-    const needsCollectionControl = managesCollection &&
-        Boolean(state.automation?.autoBallSemParar || state.automation?.autoBallAteCapturar);
-    const needsCollectionRestore = !managesCollection && Boolean(state.automation && tracker.savedAutoBall);
-    const autoSetCooldownMs = needsPotionSync || needsCollectionControl || needsCollectionRestore ? 5_000 : 30_000;
+    const needsAutoBallRestore = Boolean(state.automation && tracker.savedAutoBall);
+    const autoSetCooldownMs = needsPotionSync || needsAutoBallRestore ? 5_000 : 30_000;
 
-    if (!inTower && (needsNativeHeal || needsPotionSync || needsCollectionControl || needsCollectionRestore) &&
+    if (!inTower && (needsNativeHeal || needsPotionSync || needsAutoBallRestore) &&
         nowMs - (tracker.lastAutoSetAt || 0) >= autoSetCooldownMs) {
         const autoPayload = { t: 'auto.set' };
         for (const campo of CAMPOS_AUTO_SET) {
@@ -1443,14 +1500,7 @@ export function evaluateHeadlessTick({
         if (preferredPotionIds.length > 0) {
             autoPayload.potionIds = [...preferredPotionIds];
         }
-        if (needsCollectionControl) {
-            tracker.savedAutoBall ??= {
-                autoBallAteCapturar: Boolean(state.automation?.autoBallAteCapturar),
-                autoBallSemParar: Boolean(state.automation?.autoBallSemParar),
-            };
-            autoPayload.autoBallAteCapturar = false;
-            autoPayload.autoBallSemParar = false;
-        } else if (needsCollectionRestore) {
+        if (needsAutoBallRestore) {
             autoPayload.autoBallAteCapturar = tracker.savedAutoBall.autoBallAteCapturar;
             autoPayload.autoBallSemParar = tracker.savedAutoBall.autoBallSemParar;
             tracker.autoBallRestoreSent = true;
@@ -1460,12 +1510,13 @@ export function evaluateHeadlessTick({
         actions.push(autoPayload);
     }
 
+    const ballsOf = (id) => Number(state.balls?.[id] ?? state.balls?.[String(id)] ?? 0);
+    if (tracker.mysticThrow && ballsOf(tracker.mysticThrow.ballId) < tracker.mysticThrow.before) tracker.mysticThrow.accepted = true;
     if (Number(state.mistico?.prazo || 0) > nowMs && tracker.lastMysticPrazo !== state.mistico.prazo) {
-        const mysticBallId = MYSTIC_BALL_PRIORITY.find(
-            (id) => Number(state.balls?.[id] ?? state.balls?.[String(id)] ?? 0) > 0
-        );
+        const mysticBallId = MYSTIC_BALL_PRIORITY.find((id) => ballsOf(id) > 0);
         if (mysticBallId != null) {
             tracker.lastMysticPrazo = state.mistico.prazo;
+            tracker.mysticThrow = { ballId: mysticBallId, before: ballsOf(mysticBallId), accepted: false };
             actions.push({ t: 'mistico.bola', ballId: mysticBallId });
         }
     }
@@ -1498,12 +1549,8 @@ export function evaluateHeadlessTick({
         };
         // autoBallAteCapturar do servidor nao lanca em especies ja registradas na Pokedex;
         // so delegamos quando autoBallSemParar esta ativo para nao matar rolagens de Shiny.
-        const vipAutoBall = Boolean(
-            state.loja?.vip && state.automation?.autoBallSemParar
-        );
-        if (collectionMode && desiredMissingKeys instanceof Set && config.farmObjectiveFocus !== 'shiny') {
-            corpses = corpses.filter(isDesiredMissing);
-        } else if (vipAutoBall) {
+        // Em qualquer modo todo caído leva bola: o jogo não diz antes quais são Shiny.
+        if (nativeBallCoversAll(state, nowMs)) {
             corpses = corpses.filter((c) => c.shiny === true || isDesiredMissing(c));
         }
         const hasAnyBallStock = [1, 2, 3, 4, 5].some((id) => Number(state.balls?.[id] ?? state.balls?.[String(id)] ?? 0) > 0);
@@ -1520,7 +1567,8 @@ export function evaluateHeadlessTick({
                 return 0;
             });
         }
-        const target = corpses.find((c) => nowMs - (tracker.slotThrownAt[c.slot] || 0) >= 1200);
+        const throwReady = nowMs - (tracker.lastBallThrowAt ?? -Infinity) >= BALL_THROW_GAP_MS;
+        const target = throwReady && corpses.find((c) => nowMs - (tracker.slotThrownAt[c.slot] || 0) >= 1200);
         if (target) {
             const ballId = pickHeadlessBallForCorpse(target, state.balls, config, state.gold, catalog.ballPrices);
             if (ballId != null) {
@@ -1533,6 +1581,7 @@ export function evaluateHeadlessTick({
                     }
                 }
                 tracker.slotThrownAt[target.slot] = nowMs;
+                tracker.lastBallThrowAt = nowMs;
                 actions.push({ t: 'ball.throw', ballId, slot: target.slot });
             }
         }
@@ -1662,11 +1711,14 @@ export function evaluateHeadlessTick({
 
     if (config.dailyPassEnabled !== false && state.passe) {
         const passSt = computePassStatus(state.passe, state.level, nowMs);
+        const mark = JSON.stringify([getSeasonalDayKey(nowMs), state.passe.ultimo, state.passe.degrau, state.passe.vipAte, state.passe.ultimoVip]);
         if (
             passSt.canClaim &&
-            nowMs - (tracker.lastPassAttemptAt || 0) >= 30_000
+            nowMs - (tracker.lastPassAttemptAt || 0) >= 30_000 &&
+            !retryBlocked(tracker, 'pass', mark, nowMs)
         ) {
             tracker.lastPassAttemptAt = nowMs;
+            noteTry(tracker, 'pass', mark, nowMs);
             actions.push({ t: 'passe.resgatar' });
         }
     }
@@ -1678,8 +1730,12 @@ export function evaluateHeadlessTick({
 
         for (let i = 0; i < liberadas; i++) {
             const c = prey.cartelas?.[i] || null;
+            const retryKind = `prey${i}`;
+            const mark = JSON.stringify([dia, c]);
+            if (!forcePrey && retryBlocked(tracker, retryKind, mark, nowMs)) continue; // a outra cartela segue
             if (!c || (!c.bonus && !Array.isArray(c.lista))) {
                 tracker.lastPreyActionAt = nowMs;
+                noteTry(tracker, retryKind, mark, nowMs);
                 actions.push({ t: 'prey.roletar', cartela: i, categoria: 'tudo', dia });
                 break;
             }
@@ -1698,6 +1754,7 @@ export function evaluateHeadlessTick({
                 if (pick.pk == null) continue;
                 tracker.lastPreyDecision = { cartela: i, pk: pick.pk, reason: pick.reason, at: nowMs };
                 tracker.lastPreyActionAt = nowMs;
+                noteTry(tracker, retryKind, mark, nowMs);
                 actions.push({ t: 'prey.escolher', cartela: i, dia, pk: pick.pk });
                 break;
             }
@@ -1722,20 +1779,28 @@ export function evaluateHeadlessTick({
         if (freeSlot !== null) {
             const availableEggs = INCUBATOR_EGGS.filter((e) => Number(state.items[e.itemId] ?? state.items[String(e.itemId)] ?? 0) > 0);
             const egg = availableEggs.find((e) => e.id === config.incubatorFirst) || availableEggs[0];
-            if (egg) {
+            const mark = JSON.stringify([getSeasonalDayKey(nowMs), totalSlots, [...usedSlots].sort(), egg?.id]);
+            if (egg && !retryBlocked(tracker, 'incubator', mark, nowMs)) {
                 tracker.lastIncubatorAt = nowMs;
+                noteTry(tracker, 'incubator', mark, nowMs);
                 actions.push({ t: 'chocadeira.colocar', slot: freeSlot, ovo: egg.id });
             }
         }
     }
 
     // Fabricacao automatica de Ovo Shiny (10 fragmentos 70017)
+    const eggFragments = Number(state.items?.[70017] || 0);
+    const eggDay = getSeasonalDayKey(nowMs);
+    if (eggFragments < Number(tracker.retries?.shinyEgg?.fragments || 0)) delete tracker.retries.shinyEgg; // fabricou
     if (
         config.autoCraftShinyEgg !== false &&
-        Number(state.items?.[70017] || 0) >= 10 &&
-        nowMs - (tracker.lastShinyEggCraftAt || 0) >= 15_000
+        eggFragments >= 10 &&
+        nowMs - (tracker.lastShinyEggCraftAt || 0) >= 15_000 &&
+        !retryBlocked(tracker, 'shinyEgg', eggDay, nowMs)
     ) {
         tracker.lastShinyEggCraftAt = nowMs;
+        noteTry(tracker, 'shinyEgg', eggDay, nowMs);
+        tracker.retries.shinyEgg.fragments = eggFragments;
         actions.push({ t: 'ovoShiny.fabricar' });
     }
 

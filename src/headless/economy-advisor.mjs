@@ -259,8 +259,9 @@ export function capturedRollParts(pk, esp = null, ancestors = []) {
 }
 
 // ---------- sacrifício ----------
-const PONTOS_POR_NOTA = [10, 12, 14, 17, 20, 25, 30, 35, 42, 50, 60, 70, 80, 90, 100, 110, 125, 140, 155, 170,
-    190, 210, 235, 260, 290, 320, 360, 400, 450, 500, 560, 620, 700, 780, 870, 1000];
+// Um valor por décimo de nota, de 3,5 a 6,4 (dali em diante enche a barra).
+const PONTOS_POR_NOTA = [20, 24, 28, 34, 40, 50, 60, 70, 84, 100, 120, 140, 160, 180, 200,
+    220, 250, 280, 310, 340, 380, 420, 470, 520, 580, 640, 720, 800, 900, 1000];
 export const SACRIFICIO_TETO_PONTOS = 1000;
 
 export function sacrificePointsOf(nota) {

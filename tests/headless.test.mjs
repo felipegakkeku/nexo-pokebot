@@ -177,21 +177,26 @@ test('coleção: Pokédex e Top Catch usam conjuntos diferentes e o Top Catch tr
     assert.equal(rollover.remainingMs, 60_000);
 });
 
-test('coleção: lança bola só em espécies pendentes e desliga a captura VIP que ignora o objetivo', () => {
+test('coleção: lança bola em todo caído, com a espécie que falta na frente, e não mexe na captura VIP', () => {
     const state = { gold: 1000, balls: { 1: 10 }, automation: { autoBallSemParar: true }, loja: { vip: true } };
     const field = { getFallenCorpses: () => [
-        { slot: 'ja', speciesId: 1, shiny: true },
+        { slot: 'ja', speciesId: 1 },
         { slot: 'pendente', speciesId: 2 },
     ] };
     const config = { farmObjective: 'pokedex', ensureNativeAutoHeal: false, restockEnabled: false,
         dailyPassEnabled: false, preyEnabled: false, preferredBall: 'poke' };
     const actions = evaluateHeadlessTick({ state, field, config, desiredMissingKeys: new Set(['2']), nowMs: 60_000 });
     assert.deepEqual(actions.find((action) => action.t === 'ball.throw'), { t: 'ball.throw', slot: 'pendente', ballId: 1 });
-    const auto = actions.find((action) => action.t === 'auto.set');
-    assert.equal(auto.autoBallSemParar, false);
-    assert.equal(auto.autoBallAteCapturar, false);
-    const noTarget = evaluateHeadlessTick({ state, field, config, desiredMissingKeys: new Set(), nowMs: 60_000 });
-    assert.equal(noTarget.some((action) => action.t === 'ball.throw'), false);
+    assert.equal(actions.some((action) => action.t === 'auto.set'), false, 'a captura do próprio jogo continua como a pessoa deixou');
+    // Com a captura VIP em todo caído, o jogo já joga nos comuns: o Nexo só reforça shiny e espécie que falta.
+    const vip = evaluateHeadlessTick({ state, field, config, desiredMissingKeys: new Set(), nowMs: 60_000 });
+    assert.equal(vip.some((action) => action.t === 'ball.throw'), false);
+    // Sem VIP, todo caído recebe bola, mesmo sem espécie pendente.
+    const semVip = { ...state, automation: {}, loja: {} };
+    const comum = evaluateHeadlessTick({ state: semVip, field, config, desiredMissingKeys: new Set(), nowMs: 60_000 });
+    assert.equal(comum.filter((action) => action.t === 'ball.throw').length, 1);
+    const desligado = evaluateHeadlessTick({ state: semVip, field, config: { ...config, caidosEnabled: false }, desiredMissingKeys: new Set(['2']), nowMs: 60_000 });
+    assert.equal(desligado.some((action) => action.t === 'ball.throw'), false);
 });
 import { syncCookiesToConfig } from '../src/modules/live-rewards.js';
 import {
@@ -1859,6 +1864,18 @@ test('desktop: bridge CDP acopla na tela vinculada, recebe campo e dispara Auto-
             assert.ok(sentGameFrames.some((f) => f.t === 'ball.throw' && f.slot === 7), 'Auto-Catch deve enviar ball.throw pela ponte CDP');
             assert.equal(sentGameFrames.some((f) => f.t === 'cliente.economia'), false, 'Bridge nunca envia cliente.economia para nao congelar o mapa visual');
             assert.equal(browserClosed, false);
+
+            // A página perdeu a conexão com o jogo: nada mais conta como enviado, até ela abrir outra.
+            const created = (requestId) => sendWsJson(activeSocket, { method: 'Network.webSocketCreated', sessionId: 'sess-poke-1', params: { requestId, url: 'wss://pokeidle.io/ws' } });
+            created('req-1');
+            const listAuction = () => controller.triggerAction('auction-list', {});
+            assert.equal(listAuction(), true);
+            sendWsJson(activeSocket, { method: 'Network.webSocketClosed', sessionId: 'sess-poke-1', params: { requestId: 'req-1' } });
+            await new Promise((r) => setTimeout(r, 60));
+            assert.equal(listAuction(), false);
+            created('req-2');
+            await new Promise((r) => setTimeout(r, 60));
+            assert.equal(listAuction(), true);
         } finally {
             await srv.close();
         }
@@ -3861,7 +3878,7 @@ test('etapa1: modos pokedex/topcatch resolvem speciesId pelo nome, VIP autoBallA
         automation: { autoBallAteCapturar: true, autoBallSemParar: false, autoRevive: true, autoPotion: true, autoVoltarHunt: true },
     };
 
-    // 1. Pokedex faltando apenas Zubat (41) mesmo sem speciesId no frame -> lanca bola em s1 e desliga autoBallAteCapturar
+    // 1. Pokedex faltando apenas Zubat (41) mesmo sem speciesId no frame -> lanca bola em s1 primeiro, sem mexer na captura do jogo
     const act1 = evaluateHeadlessTick({
         state,
         field,
@@ -3873,10 +3890,10 @@ test('etapa1: modos pokedex/topcatch resolvem speciesId pelo nome, VIP autoBallA
     });
     const ball1 = act1.find((a) => a.t === 'ball.throw');
     assert.equal(ball1?.slot, 's1');
-    const autoOff = act1.find((a) => a.t === 'auto.set');
-    assert.equal(autoOff?.autoBallAteCapturar, false);
+    assert.equal(act1.some((a) => a.t === 'auto.set'), false);
 
-    // 2. Ao sair do modo colecao, restaura autoBallAteCapturar e conta VIP sem autoBallSemParar continua lancando normalmente
+    // 2. O que uma versao anterior desligou e deixou salvo volta em qualquer modo: restaura autoBallAteCapturar e conta VIP sem autoBallSemParar continua lancando normalmente
+    tracker.savedAutoBall = { autoBallAteCapturar: true, autoBallSemParar: false };
     const act2 = evaluateHeadlessTick({
         state: { ...state, automation: { ...state.automation, autoBallAteCapturar: false } },
         field,
@@ -5131,6 +5148,13 @@ test('wave2: frames recebidos, gameIntel completo, gym-lost, sessionRolls e prob
         assert.equal(intel.ownListings.undercutCount, 1);
         assert.equal(intel.ownListings.listings[0].name, 'Shiny Egg Fragment');
         assert.equal(intel.wikiEconomy.totalGold, 123456);
+        // O jogo de verdade responde com economia e tetosDoDia, em qualquer ordem.
+        hooks.onFrame(JSON.stringify({ t: 'tetosDoDia', faltaMs: 60_000, tetos: [{ itemId: 5, hoje: 3, teto: 10 }] }));
+        hooks.onFrame(JSON.stringify({ t: 'economia', em: 77, totalGold: 654321 }));
+        const wiki = controller.getSnapshot({ includeHunts: false }).gameIntel.wikiEconomy;
+        assert.equal(wiki.em, 77);
+        assert.equal(wiki.totalGold, 654321);
+        assert.deepEqual(wiki.tetosDoDia, { ate: nowMs + 60_000, tetos: [{ itemId: 5, hoje: 3, teto: 10 }] });
         assert.ok(intel.probGuide && intel.probGuide.tables);
         assert.equal(intel.sessionRolls.total, 1);
         assert.equal(intel.sessionRolls.p4, 1);
@@ -5149,8 +5173,8 @@ test('wave2: frames recebidos, gameIntel completo, gym-lost, sessionRolls e prob
         ]) {
             assert.ok(alertIds.has(reqId), `probAlerts faltando ${reqId}`);
         }
-        assert.equal(intel.cap.depot.cap, null);
-        assert.equal(alertIds.has('depot-cap'), false, 'Depot ilimitado não gera alerta de lotação');
+        assert.equal(intel.cap.depot.cap, 5000);
+        assert.equal(alertIds.has('depot-cap'), false, 'Depot com folga não gera alerta de lotação');
         assert.equal(alertIds.has('event-closing'), false, 'Raid de segunda 16h ja passou: nao deve avisar');
         assert.equal(intel.upcomingEvents.raid.dayLabel, 'Segunda 16h BRT');
 

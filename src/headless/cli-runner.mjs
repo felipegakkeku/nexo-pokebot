@@ -16,13 +16,15 @@ import {
     createStateMerger,
     createFieldTracker,
     evaluateHeadlessTick,
+    forgetUnsentAction,
+    reopenUnanswered,
     ingestItemHeal,
 } from './protocol-engine.mjs';
 import { createLiveRewardsBridge, trySilentProfileCookieSync } from './gui-server.mjs';
 import { installWebSocketPolyfill } from './ws-polyfill.mjs';
 import { prepareNodeNetwork } from './network-setup.mjs';
 import { formatIntBR } from './format-br.mjs';
-import { noteScreenAction, screenRefusal } from './screen-rules.mjs';
+import { createScreenContext } from './screen-context.mjs';
 
 const USER_AGENT = 'Nexo-PokeBot-Headless/1.0';
 const PING_INTERVAL_MS = 25_000;
@@ -386,7 +388,7 @@ function formatStatusLine(state, tracker, catalog, stats, livesSnap) {
 
 /**
  * Processa eventos de um frame `batalha` no runner CLI, isolando falhas por evento.
- * @param {object} params Parametros: msg, field, stats, tracker, catalog, merger e ts.
+ * @param {object} params Parametros: msg, field, stats, tracker, catalog, merger, screen e ts.
  * @returns {{ addedCorpse: boolean }} Indica se algum corpo foi adicionado ao campo.
  */
 export function applyCliBattleEvents({
@@ -396,6 +398,7 @@ export function applyCliBattleEvents({
     tracker,
     catalog = {},
     merger = null,
+    screen = null,
     ts = Date.now(),
 }) {
     const eventos = Array.isArray(msg?.ev)
@@ -415,6 +418,10 @@ export function applyCliBattleEvents({
             const kind = e.k || (e.t !== 'batalha' ? e.t : undefined) || e.tipo || e.acao || e.evento;
             if (kind === 'ataque') {
                 stats.attacks += 1;
+                screen?.noteAttack();
+            } else if (kind === 'tfaPedir' && e.acao) {
+                screen?.codeNeeded.add(String(e.acao));
+                console.warn('[Headless] O jogo pede o código de verificação para esta ação. Ela só sai pela tela do jogo.');
             } else if (kind === 'cura') {
                 stats.heals += 1;
             } else if (kind === 'revive') {
@@ -602,27 +609,48 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
             resolveDone(code);
         };
 
-        const screenMarks = {};
+        let ecoActive = false;
+        let pendingHuntSlug = null; // troca de hunt esperando a trava do combate
+        const screen = createScreenContext({
+            getState: () => merger.getState(),
+            field,
+            catalog,
+            feedReliable: () => !ecoActive,
+        });
         const sendFrame = (frame) => {
-            if (ws && ws.readyState === 1 && frame) {
-                const state = merger.getState();
-                const refusal = screenRefusal(frame, { state, huntLevel: catalog.huntsBySlug?.[frame.slug]?.nivel, marks: screenMarks });
-                if (refusal) {
-                    if (refusal.text) console.warn(`[Headless] ${refusal.text}`);
-                    return;
-                }
-                try {
-                    ws.send(JSON.stringify(frame));
-                    noteScreenAction(frame, { state, marks: screenMarks });
-                } catch (err) {
-                    console.warn(`[Headless] Falha ao enviar frame (${frame.t || '?'}): ${err?.message || err}`);
-                }
+            if (!ws || ws.readyState !== 1 || !frame) return false;
+            const refusal = screen.refusal(frame);
+            if (refusal) {
+                if (refusal.code === 'hunt-espera') pendingHuntSlug = frame.slug;
+                if (refusal.text) console.warn(`[Headless] ${refusal.text}`);
+                return false;
             }
+            try {
+                ws.send(JSON.stringify(frame));
+                screen.noteSent(frame);
+                if (frame.t === 'hunt.select') pendingHuntSlug = null;
+                return true;
+            } catch (err) {
+                console.warn(`[Headless] Falha ao enviar frame (${frame.t || '?'}): ${err?.message || err}`);
+                return false;
+            }
+        };
+        const flushPendingHunt = () => {
+            if (!pendingHuntSlug) return;
+            const state = merger.getState();
+            if (state?.huntSlug === pendingHuntSlug && !state.noCentro) {
+                pendingHuntSlug = null;
+                return;
+            }
+            if (screen.huntWaitMs() > 0) return;
+            const slug = pendingHuntSlug;
+            pendingHuntSlug = null;
+            sendFrame({ t: 'hunt.select', slug });
         };
 
         const sendActions = (actions) => {
             if (!Array.isArray(actions)) return;
-            for (const a of actions) sendFrame(a);
+            for (const a of actions) if (!sendFrame(a)) forgetUnsentAction(tracker, a);
         };
 
         const requestShutdown = (code = 0, reason = '') => {
@@ -686,16 +714,16 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                 catalog: evalCatalog,
                 config,
                 tracker,
-                nowMs: Date.now(),
+                nowMs: screen.nowMs(),
             });
             sendActions(actions);
-            if (actions.some((a) => a.t === 'ball.throw') && field.getFallenCorpses(Date.now()).length > 1) {
+            if (actions.some((a) => a.t === 'ball.throw') && field.getFallenCorpses(screen.nowMs()).length > 1) {
                 clearCampoDrainTimer();
                 campoDrainTimer = setTimeout(() => {
                     campoDrainTimer = null;
                     if (shuttingDown) return;
                     const cur = merger.getState();
-                    if (cur && field.getFallenCorpses(Date.now()).length > 0) runTickForState(cur);
+                    if (cur && field.getFallenCorpses(screen.nowMs()).length > 0) runTickForState(cur);
                 }, 1250);
                 campoDrainTimer.unref?.();
             }
@@ -709,7 +737,8 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                 tracker,
                 catalog,
                 merger,
-                ts: Date.now(),
+                screen,
+                ts: screen.nowMs(),
             });
             if (addedCorpse && config.caidosEnabled !== false) {
                 runTickForState(merger.getState());
@@ -757,11 +786,14 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                     reconnectAttempt = 0; // só aqui: servidor que aceita e fecha em seguida faz a espera crescer
                     sessionInvalidRetries = 0;
                     field.reset();
+                    screen.codeNeeded.clear();
                     liveBridge.ingestWsMessage(m);
                     ingestWelcomeCatalog(m, catalog);
                     if (m.estado) merger.merge(m.estado);
                     const state = merger.getState();
                     if (state?.noCentro === true) field.reset();
+                    screen.noteState(m.estado, state);
+                    reopenUnanswered(tracker, state);
                     tracker.lastHuntSlug = state?.huntSlug || tracker.lastHuntSlug;
 
                     if (args.hunt && state?.huntSlug !== args.hunt) {
@@ -769,7 +801,7 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                         sendFrame({ t: 'hunt.select', slug: args.hunt });
                     }
 
-                    const ecoActive = args.economy === 'on' || config.economyPingOnly === true
+                    ecoActive = args.economy === 'on' || config.economyPingOnly === true
                         ? true
                         : args.economy === 'off'
                             ? false
@@ -790,18 +822,23 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                     if (m.estado) merger.merge(m.estado);
                     const state = merger.getState();
                     if (state?.noCentro === true) field.reset();
+                    screen.noteState(m.estado, state);
+                    flushPendingHunt();
                     tracker.lastHuntSlug = state?.huntSlug || tracker.lastHuntSlug;
                     runTickForState(state);
                     return;
                 }
 
                 if (m.t === 'campo.init') {
-                    field.applyCampoInit(m, Date.now());
+                    screen.noteField(m.ts);
+                    field.applyCampoInit(m, screen.nowMs());
                     return;
                 }
 
                 if (m.t === 'campo') {
-                    field.applyCampo(m, Date.now());
+                    screen.noteField(m.ts);
+                    field.applyCampo(m, screen.nowMs());
+                    flushPendingHunt();
                     runTickForState(merger.getState());
                     return;
                 }

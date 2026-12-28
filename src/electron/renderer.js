@@ -3180,15 +3180,39 @@ const LIVE_HOURS_SELECTS = () => [...document.querySelectorAll('.cfg-zone select
 // Mesma ordem que o motor grava: a comparação do salvamento é pelo texto e não pode acusar mudança à toa.
 const readLiveHours = () => Object.fromEntries(BUFF_KINDS.map(([kind]) => [kind, Number(LIVE_HOURS_SELECTS().find((el) => el.dataset.liveHours === kind)?.value) || 24]));
 /** Cada buff mostra o próprio tempo; sem tempo próprio, mostra o tempo geral que a conta já usava. */
-function writeLiveHours(values, accountChanged) {
+function writeLiveHours(values) {
     for (const el of LIVE_HOURS_SELECTS()) {
-        if (!accountChanged && document.activeElement === el) continue;
         const value = String(values.liveTargetHoursByKind?.[el.dataset.liveHours] ?? values.liveTargetHours ?? 24);
         // Tempo fora da lista (vindo de um arquivo importado): entra como opção para não virar outro valor ao salvar.
         if (![...el.options].some((o) => o.value === value)) el.add(new Option(`${value} h`, value));
-        el.value = value;
+        // Vale também para o campo em foco: valor velho aqui seria gravado por cima no próximo salvamento.
+        if (el.value !== value) el.value = value;
     }
 }
+const LIVE_SLOTS_LIGHT = 12;
+/** Custo das lives somando as contas: a que está aberta usa o que está escrito nos campos. */
+function renderLiveSlotsCost() {
+    let tw = 0;
+    let kk = 0;
+    let heavy = false;
+    for (const acc of ACCOUNTS) {
+        const cfg = snapshots[acc]?.config;
+        const editing = acc === activeAccount;
+        if (!editing && !cfg?.liveEnabled) continue;
+        const read = (id, saved, base) => Math.max(1, Math.min(30, Math.round(Number(editing ? $(id).value : saved) || base)));
+        const a = read('cLiveMaxTw', cfg?.liveMaxTwitchSlots, 4);
+        const b = read('cLiveMaxKk', cfg?.liveMaxKickSlots, 2);
+        tw += a;
+        kk += b;
+        heavy ||= Math.max(a, b) > LIVE_SLOTS_LIGHT;
+    }
+    const cost = `Somando as contas: até ${tw} sinais por minuto na Twitch e ${kk} conexões abertas na Kick.`;
+    setText($('liveSlotsCost'), heavy
+        ? `${cost} Mais de 12 por conta usa mais internet e processador, e pode atrasar baús e compras. O ganho é pegar mais sequências na Twitch: os pontos de assistir quase não sobem.`
+        : cost);
+    $('liveSlotsCost').classList.toggle('hint-warn', heavy);
+}
+for (const id of ['cLiveMaxTw', 'cLiveMaxKk']) $(id)?.addEventListener('input', renderLiveSlotsCost);
 /** Escolher um buff que já está em outra posição troca os dois de lugar: a ordem nunca repete. */
 function onLivePriorityChange(ev) {
     const pos = LIVE_PRIO_IDS.indexOf(ev.target?.id);
@@ -3576,7 +3600,7 @@ function renderAccountSettings() {
             $('cLiveSmart').checked = values.liveSmartBalance !== false;
             writeLivePriority(values.liveBuffPriority);
             if ($('cLiveSyncPlatforms')) $('cLiveSyncPlatforms').checked = Boolean(values.liveSyncPlatforms);
-            writeLiveHours(values, accountChanged);
+            writeLiveHours(values);
             $('cEconomy').checked = values.economyMode === 'on';
             $('cEconomyPingOnly').checked = Boolean(values.economyPingOnly);
             $('cStandby').checked = Boolean(values.standbyOn4001);
@@ -3616,6 +3640,7 @@ function renderAccountSettings() {
             $('cLiveTier').value = values.liveRewardTier || 'smart';
             $('cLiveMaxTw').value = values.liveMaxTwitchSlots ?? 4;
             $('cLiveMaxKk').value = values.liveMaxKickSlots ?? 2;
+            renderLiveSlotsCost();
             $('cLiveCustomTw').value = values.liveCustomTwitch || '';
             $('cLiveCustomKk').value = values.liveCustomKick || '';
             if ($('cAutoCraftShinyEgg')) $('cAutoCraftShinyEgg').checked = values.autoCraftShinyEgg !== false;
@@ -4986,7 +5011,45 @@ function renderLiveWatchingSummary() {
 const fmtIncomeTime = (min) => (min >= 60 ? `${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}` : `${min} min`);
 const INCOME_KIND_LABELS = [['shiny', 'Shiny'], ['captura', 'Captura'], ['xp', 'XP']];
 
-/** Quanto as lives estão rendendo, medido pelo próprio Nexo: só informa, não muda compra. */
+/** Horas de estimativa em texto curto: "30 min", "1,5 h", "11 h". */
+const fmtAbout = (hours) => (hours < 11 / 12 ? `${Math.max(10, Math.round(hours * 6) * 10)} min`
+    : `${String(hours < 3 ? Math.round(hours * 2) / 2 : Math.round(hours)).replace('.', ',')} h`);
+const buffName = (kind) => INCOME_KIND_LABELS.find(([k]) => k === kind)?.[1] || kind;
+
+/** Linhas da previsão de uma plataforma: { text, title, tone }. */
+function forecastLines(f, platform) {
+    if (!f) return [];
+    if (f.status === 'measuring') return [{ text: `Previsão dos buffs: ainda medindo (${fmtIncomeTime(f.measuredMin)} de 24h)` }];
+    if (f.status === 'no-price') return [{ text: 'Previsão dos buffs: ainda lendo os preços' }];
+    const label = platform === 'kick' ? 'Kick' : 'Twitch';
+    const lines = f.rows.map((r) => {
+        const name = buffName(r.kind);
+        if (r.status === 'no-price') return { text: `${name}: ainda lendo o preço` };
+        const perDay = r.hoursPerDay >= 23.5 ? 'dá para o dia todo'
+            : r.hoursPerDay > 0 ? `cerca de ${fmtAbout(r.hoursPerDay)} por dia` : 'sem sobra de pontos';
+        const next = r.nextInMin !== null
+            ? (r.nextInMin < 10 ? 'próxima a qualquer momento' : `próxima em cerca de ${fmtAbout(r.nextInMin / 60)}`)
+            : r.hoursPerDay > 0 ? { far: 'próxima em mais de 2 dias', 'no-live': 'próxima quando abrir live' }[r.wait] || '' : '';
+        return { text: `${name}: ${[next, perDay].filter(Boolean).join(' · ')}`, title: r.channel ? `Próxima compra prevista em ${r.channel}` : '' };
+    });
+    const w = f.warning;
+    if (w) {
+        const without = w.without.map(buffName).join(' e ');
+        const hint = !w.hint ? '' : w.hint.type === 'cheaper'
+            ? `${buffName(w.hint.kind)} sai mais barato na ${w.hint.platform === 'kick' ? 'Kick' : 'Twitch'}.`
+            : `${buffName(w.hint.kind)} cabe o dia todo se vier primeiro na ordem.`;
+        lines.push({
+            tone: 'warn',
+            text: !w.kind ? `A renda da ${label} não cobre os buffs marcados.`
+                : `A renda da ${label} cobre ${w.hoursPerDay >= 23.5 ? 'o dia todo' : `só cerca de ${fmtAbout(w.hoursPerDay)} por dia`} de ${buffName(w.kind)}${without ? ` e não sobra para ${without}` : ''}.`,
+            title: `Todos os buffs marcados o dia inteiro custam cerca de ${fmtNum(w.needed)} pts por hora`,
+        });
+        if (hint) lines.push({ tone: 'hint', text: hint });
+    }
+    return lines;
+}
+
+/** Quanto as lives estão rendendo e o que isso paga, medido pelo próprio Nexo: só informa, não muda compra. */
 function renderLiveIncome(lv) {
     const box = $('liveIncome');
     if (!box) return;
@@ -4994,25 +5057,33 @@ function renderLiveIncome(lv) {
     for (const [platform, label] of [['twitch', 'Twitch'], ['kick', 'Kick']]) {
         const m = lv.income?.[platform];
         if (!m || (!m.onMin && !m.watch && !m.chest)) continue;
-        rows.push([label, m.perHour === null ? `medindo há ${fmtIncomeTime(m.onMin)}` : `${fmtNum(m.perHour)} pts por hora`,
-            [`Assistir ${fmtNum(m.watch)}`, platform === 'twitch' ? `caixinhas ${fmtNum(m.chest)}` : '', `gasto ${fmtNum(m.spent)}`, `${fmtIncomeTime(m.onMin)} de live`].filter(Boolean).join(' · '),
-            m.activePct ? `Buffs ativos: ${INCOME_KIND_LABELS.map(([k, name]) => `${name} ${m.activePct[k]}%`).join(' · ')}` : '',
-            m.byOpen?.length > 1 ? `Só de assistir: ${m.byOpen.map((o) => `${o.open} abertas ${fmtNum(o.perHour)}/h`).join(' · ')}` : '']);
+        const detail = [
+            [`Assistir ${fmtNum(m.watch)}`, platform === 'twitch' ? `caixinhas ${fmtNum(m.chest)}` : '', `bônus ${fmtNum(m.other || 0)}`].filter(Boolean).join(' · '),
+            [`gasto ${fmtNum(m.spent)}`, `${fmtIncomeTime(m.onMin)} de live`].join(' · '),
+            m.byOpen?.length > 1 ? `Só de assistir: ${m.byOpen.map((o) => `${o.open} abertas ${fmtNum(o.perHour)}/h`).join(' · ')}` : '',
+            'Bônus: sequência, raid e outros pontos que entraram de uma vez.',
+        ].filter(Boolean).join('\n');
+        rows.push([label, m.perHour === null ? `medindo há ${fmtIncomeTime(m.onMin)}` : `${fmtNum(m.perHour)} pts por hora`, detail,
+            ...forecastLines(lv.forecast?.[platform], platform),
+            m.activePct ? { text: `Buffs ativos: ${INCOME_KIND_LABELS.map(([k, name]) => `${name} ${m.activePct[k]}%`).join(' · ')}` } : null]);
     }
     box.hidden = rows.length === 0;
     const sig = JSON.stringify(rows);
     if (box.dataset.sig === sig) return;
     box.dataset.sig = sig;
-    box.replaceChildren(...rows.map(([label, rate, ...lines]) => {
+    box.replaceChildren(...rows.map(([label, rate, detail, ...lines]) => {
         const row = document.createElement('div');
+        row.title = detail;
         const head = document.createElement('div');
         const name = document.createElement('span');
         setText(name, label);
         const value = document.createElement('strong');
         setText(value, rate);
         head.append(name, value);
-        row.append(head, ...lines.filter(Boolean).map((text) => {
+        row.append(head, ...lines.filter(Boolean).map(({ text, title, tone }) => {
             const small = document.createElement('small');
+            if (tone) small.className = `li-${tone}`;
+            if (title) small.title = title;
             setText(small, text);
             return small;
         }));
@@ -5028,7 +5099,7 @@ function channelIncomeView(lv, key) {
         .map(([k, name]) => `Pacotes de ${name}: ${m.prices[k].map((p) => `${p.hours}h por ${fmtNum(p.cost)}`).join(', ')}`);
     return {
         text: `${fmtNum(m.perHour)}/h`,
-        title: [`Assistir ${fmtNum(m.watch)} · caixinhas ${fmtNum(m.chest)} · ${fmtIncomeTime(m.watchMin)} de live`, ...packs].join('\n'),
+        title: [`Assistir ${fmtNum(m.watch)} · caixinhas ${fmtNum(m.chest)} · bônus ${fmtNum(m.other || 0)} · ${fmtIncomeTime(m.watchMin)} de live`, ...packs].join('\n'),
     };
 }
 
@@ -6959,17 +7030,17 @@ function renderTopIntelBar(data) {
             const dObj = cap.depot && typeof cap.depot === 'object' ? cap.depot : null;
             const cObj = cap.colecao && typeof cap.colecao === 'object' ? cap.colecao : null;
             const dCount = Number(dObj ? dObj.count : cap.depot) || 0;
-            const dMax = dObj?.cap === null ? null : (Number(dObj?.cap ?? dObj?.max ?? cap.max) || 3000);
+            const dMax = Number(dObj?.cap ?? dObj?.max ?? cap.max) || 5000;
             const cCount = Number(cObj ? cObj.count : cap.colecao) || 0;
-            const cMax = Number(cObj?.cap ?? cObj?.max ?? cap.max) || 3000;
-            const dPct = dMax == null ? 0 : Math.round(Number(dObj?.pct ?? cap.depotPct ?? (dCount / dMax) * 100) || 0);
+            const cMax = Number(cObj?.cap ?? cObj?.max ?? cap.max) || 5000;
+            const dPct = Math.round(Number(dObj?.pct ?? cap.depotPct ?? (dCount / dMax) * 100) || 0);
             const cPct = Math.round(Number(cObj?.pct ?? cap.colecaoPct ?? (cCount / Math.max(1, cMax)) * 100) || 0);
             const warn = Boolean(cap.anyWarn || dObj?.warn || cObj?.warn || dPct >= 90 || cPct >= 90);
             const danger = Boolean(cap.anyDanger || dObj?.danger || cObj?.danger || dPct >= 95 || cPct >= 95);
-            setText(capEl, `Depot ${fmtNum(dCount)}${dMax == null ? '' : `/${fmtNum(dMax)}`} · Coleção ${fmtNum(cCount)}/${fmtNum(cMax)}`);
+            setText(capEl, `Depot ${fmtNum(dCount)}/${fmtNum(dMax)} · Coleção ${fmtNum(cCount)}/${fmtNum(cMax)}`);
             capEl.classList.toggle('is-warn', warn && !danger);
             capEl.classList.toggle('is-danger', danger);
-            capEl.title = dMax == null ? `O Depot não tem limite. Coleção ocupada: ${cPct}%` : `Espaço ocupado: Depot ${dPct}% · Coleção ${cPct}%`;
+            capEl.title = `Espaço ocupado: Depot ${dPct}% · Coleção ${cPct}%. Com o Depot cheio, a captura para.`;
         }
     }
 
@@ -7698,12 +7769,12 @@ function renderEventsMetaCard(data) {
         const rows = team.length
             ? team.map((m) => {
                 const passiveName = typeof m.passive === 'object' ? m.passive?.nome : m.passive;
-                const passiveOn = Number(m.bst || 999) <= 500 || Boolean(passiveName);
+                const passiveOn = Boolean(passiveName);
                 const gymStat = m.powerGym != null ? `Ginásio: <b>${fmtNum(m.powerGym)}</b>` : `Nv Ginásio: <b>${fmtNum(m.arenaLevel ?? m.level ?? 0)}</b>`;
                 const warStat = m.powerWar != null ? `Guerra: <b>${fmtNum(m.powerWar)}</b>` : `Nv Guerra: <b>${fmtNum(m.warLevel ?? m.level ?? 0)}</b>`;
                 return `<div class="pvp-row">` +
                     `<div class="pvp-row-top"><b>${escapeHtml(m.name)}</b> <small>Nv ${fmtNum(m.level)}${m.bst ? ` · BST ${fmtNum(m.bst)}` : ''}</small>` +
-                    `${passiveOn ? `<span class="pvp-passive-badge">${escapeHtml(passiveName || 'Passiva <=500')}</span>` : ''}</div>` +
+                    `${passiveOn ? `<span class="pvp-passive-badge">${escapeHtml(passiveName)}</span>` : ''}</div>` +
                     `<div class="pvp-row-sub">${gymStat} · ${warStat}` +
                     `${m.tmElemental ? ' · Z-Move' : ''}${m.tmFisico ? ' · Físico' : ''}</div>` +
                     `</div>`;

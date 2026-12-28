@@ -18,10 +18,10 @@ import {
 } from '../src/headless/trainer-sniper.mjs';
 import { createHeadlessController } from '../src/headless/gui-server.mjs';
 import { applyPvpMessage, evaluatePvpQueue, evaluateAutoPokedexEvolve } from '../src/headless/protocol-engine.mjs';
-import { advisePokemons, buildSpeciesIndex } from '../src/headless/economy-advisor.mjs';
+import { advisePokemons, buildSpeciesIndex, sacrificePointsOf } from '../src/headless/economy-advisor.mjs';
 import { planFinalEvolution, findPokedexEvolutions } from '../src/headless/evolution-plan.mjs';
 import { decideDrop } from '../src/headless/drop-router.mjs';
-import { selectBestRaidTeam } from '../src/headless/pvp-meta.mjs';
+import { selectBestRaidTeam, TETO_COLECAO } from '../src/headless/pvp-meta.mjs';
 
 test('destino dos drops: só guarda potencial que atinge o Mercado antes da Mega', () => {
     const pokemon = { nota: 2.1, level: 40, depot: 5000, maxNota: 6, potentialMega: { nota: 6 } };
@@ -1119,15 +1119,15 @@ test('trainer: troca sempre pelo mais fraco do time (mesmo fora de pokemonTravad
     const r2Skip = evaluateTrainerTeamRotation({ state: stUpgrade, config: cfg, tracker: tr2, nowMs: 31_000 });
     assert.equal(r2Skip.actions.some((a) => a.pokemonId === 13), false, 'apos 2 falhas nao insiste no mesmo reserva nao-travado');
 
-    // 2c) Se a Colecao estiver lotada (3000 travados), nao remove reserva nao-travado para o Depot
-    const fullTravados = Array.from({ length: 3000 }, (_, i) => 10_000 + i);
+    // 2c) Se a Colecao estiver lotada (5000 travados), nao remove reserva nao-travado para o Depot
+    const fullTravados = Array.from({ length: TETO_COLECAO }, (_, i) => 10_000 + i);
     fullTravados[0] = 99;
     const stFullCol = {
         ...stUpgrade,
         automation: { pokemonTravado: fullTravados },
     };
     const rFullCol = evaluateTrainerTeamRotation({ state: stFullCol, config: cfg, tracker: {}, nowMs: 25_000 });
-    assert.deepEqual(rFullCol.actions, [], 'com Colecao cheia (3000) nao remove reserva nao-travado para o Depot');
+    assert.deepEqual(rFullCol.actions, [], 'com Colecao cheia nao remove reserva nao-travado para o Depot');
 
     // 2d) Pokemon anunciado no mercado ou de teste e ignorado tanto na fila quanto na Colecao
     const stMarket = {
@@ -1578,4 +1578,10 @@ test('drop-router e raid: decideDrop rejeita sacrifice com nota < 3.5 e selectBe
         { id: 3, speciesId: 12, level: 150, potencia: 4 },
     ], { maxSlots: 2 });
     assert.deepEqual(raidTeam.pokemonIds, [3]);
+});
+
+test('sacrificePointsOf: tabela do jogo, de 3,5 (20 pts) a 6,4 (1000 pts)', () => {
+    const tabela = { 3.4: 0, 3.499: 0, 3.5: 20, 3.59: 20, 3.6: 24, 4: 50, 4.5: 120, 5: 220, 5.5: 380, 6: 640, 6.3: 900, 6.4: 1000, 9: 1000 };
+    for (const [nota, pontos] of Object.entries(tabela)) assert.equal(sacrificePointsOf(Number(nota)), pontos, `nota ${nota}`);
+    assert.equal(sacrificePointsOf(null), 0);
 });

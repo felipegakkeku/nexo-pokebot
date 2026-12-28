@@ -44,11 +44,11 @@ test('monta time completo de 5 slots com exemplares fortes e formacao tanque na 
     assert.equal(res.nextTargetHuntSlug, null);
     assert.deepEqual(res.targetSpeciesIds, []);
 
-    // Raichu e Alakazam possuem BST <= 500 e devem receber passiva PvP.
+    // Raichu e Alakazam tem Mega: fora da lista fixa do jogo, ficam sem passiva PvP.
     const raichuSlot = res.slots.find((s) => s.speciesId === 26);
     const alakazamSlot = res.slots.find((s) => s.speciesId === 65);
-    assert.equal(raichuSlot?.passive?.tipo, 'ELECTRIC');
-    assert.equal(alakazamSlot?.passive?.tipo, 'PSYCHIC');
+    assert.equal(raichuSlot?.passive, null);
+    assert.equal(alakazamSlot?.passive, null);
 
     // Todos os 5 slots tem tipos primarios distintos.
     const primaryTypes = new Set(res.slots.map((s) => s.types[0]));
