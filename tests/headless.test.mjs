@@ -2573,6 +2573,21 @@ test('potions e lives: escolhe pocoes para auto.set/restock e salva buff por can
             assert.deepEqual(snap.lives.twitchRewards, ['xp', 'shiny']);
             assert.deepEqual(snap.lives.kickRewards, ['captura']);
             assert.equal(snap.lives.rewardTier, 'largest');
+
+            // Tempo por buff: conta antiga mostra o tempo geral nos três; cada um muda sozinho e fica gravado.
+            controller.updateConfig({ liveTargetHours: 3 });
+            assert.deepEqual(controller.getSnapshot().lives.targetHoursByKind, { xp: 3, captura: 3, shiny: 3 });
+            const porBuff = controller.updateConfig({ liveTargetHoursByKind: { xp: 1, shiny: 500, lixo: 9 } });
+            assert.deepEqual(porBuff.liveTargetHoursByKind, { xp: 1, shiny: 168 });
+            controller.updateConfig({ liveTargetHoursByKind: { shiny: 168, captura: 12, xp: 1 } });
+            const lives = controller.getSnapshot().lives;
+            assert.deepEqual(lives.targetHoursByKind, { xp: 1, captura: 12, shiny: 168 });
+            assert.equal(lives.smartStatus.twitch.targets.xp, 60);
+            const gravado = JSON.parse(readFileSync(join(dir, 'cfg.json'), 'utf8'));
+            assert.deepEqual((gravado.liveTargetHoursByKind || gravado.config?.liveTargetHoursByKind), { xp: 1, captura: 12, shiny: 168 });
+            // Desfazer devolve o mapa vazio: os três voltam ao tempo geral.
+            controller.updateConfig({ liveTargetHoursByKind: {} });
+            assert.deepEqual(controller.getSnapshot().lives.targetHoursByKind, { xp: 3, captura: 3, shiny: 3 });
             const biscoitao = snap.lives.channels.find((c) => c.key === 'twitch:biscoitao');
             const yetz = snap.lives.channels.find((c) => c.key === 'kick:yetz');
             assert.equal(biscoitao?.override, 'shiny');

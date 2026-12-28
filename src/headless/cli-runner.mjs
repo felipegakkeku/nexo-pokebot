@@ -208,6 +208,9 @@ function buildHeadlessConfig(prefs, targetHunt) {
         liveBuffPriority: Array.isArray(p.liveBuffPriority) ? p.liveBuffPriority : undefined,
         liveSyncPlatforms: typeof p.liveSyncPlatforms === 'boolean' ? p.liveSyncPlatforms : undefined,
         liveTargetHours: typeof p.liveTargetHours === 'number' && Number.isFinite(p.liveTargetHours) ? p.liveTargetHours : undefined,
+        liveTargetHoursByKind: p.liveTargetHoursByKind && typeof p.liveTargetHoursByKind === 'object' && !Array.isArray(p.liveTargetHoursByKind)
+            ? p.liveTargetHoursByKind
+            : undefined,
         liveChannelRewards: p.liveChannelRewards && typeof p.liveChannelRewards === 'object' && !Array.isArray(p.liveChannelRewards)
             ? p.liveChannelRewards
             : undefined,

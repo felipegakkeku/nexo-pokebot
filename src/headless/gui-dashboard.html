@@ -401,13 +401,40 @@
                 <select id="cLivePrio3" aria-label="Por último"><option value="shiny">Shiny</option><option value="captura">Captura</option><option value="xp" selected>XP</option></select>
               </div>
             </div>
-            <div class="field"><label for="cLiveTargetHours">Meta por bônus</label>
-              <select id="cLiveTargetHours">
+            <div class="field"><label for="cLiveHoursShiny">Guardar de Shiny (lives)</label>
+              <select id="cLiveHoursShiny" data-live-hours="shiny">
                 <option value="0.5">30 min (só manter ligado)</option>
+                <option value="1">1 hora</option>
                 <option value="3">3 horas</option>
                 <option value="6">6 horas</option>
                 <option value="12">12 horas</option>
-                <option value="24">24 horas (1 dia)</option>
+                <option value="24" selected>24 horas (1 dia)</option>
+                <option value="48">48 horas (2 dias)</option>
+                <option value="72">72 horas (3 dias)</option>
+                <option value="168">168 horas (7 dias)</option>
+              </select>
+            </div>
+            <div class="field"><label for="cLiveHoursCaptura">Guardar de Captura (lives)</label>
+              <select id="cLiveHoursCaptura" data-live-hours="captura">
+                <option value="0.5">30 min (só manter ligado)</option>
+                <option value="1">1 hora</option>
+                <option value="3">3 horas</option>
+                <option value="6">6 horas</option>
+                <option value="12">12 horas</option>
+                <option value="24" selected>24 horas (1 dia)</option>
+                <option value="48">48 horas (2 dias)</option>
+                <option value="72">72 horas (3 dias)</option>
+                <option value="168">168 horas (7 dias)</option>
+              </select>
+            </div>
+            <div class="field"><label for="cLiveHoursXp">Guardar de XP (lives)</label>
+              <select id="cLiveHoursXp" data-live-hours="xp">
+                <option value="0.5">30 min (só manter ligado)</option>
+                <option value="1">1 hora</option>
+                <option value="3">3 horas</option>
+                <option value="6">6 horas</option>
+                <option value="12">12 horas</option>
+                <option value="24" selected>24 horas (1 dia)</option>
                 <option value="48">48 horas (2 dias)</option>
                 <option value="72">72 horas (3 dias)</option>
                 <option value="168">168 horas (7 dias)</option>
@@ -550,7 +577,7 @@
     }));
     document.getElementById('cfgPanel').addEventListener('change', () => { cfgDirty = true; });
     document.getElementById('cfgChips').addEventListener('change', () => { cfgDirty = true; });
-    for (const id of ['cEco', 'cBall', 'cTargetBalls', 'cTargetPotions', 'cRestockPotion', 'cTargetRevives', 'cReserve', 'cLiveTargetHours', 'cLiveTier', 'cLiveMaxTw', 'cLiveMaxKk', 'cLiveCustomTw', 'cLiveCustomKk', 'cGuideMode', 'cGuideMetric', 'cFarmObjective', 'cFarmObjectiveFocus']) {
+    for (const id of ['cEco', 'cBall', 'cTargetBalls', 'cTargetPotions', 'cRestockPotion', 'cTargetRevives', 'cReserve', 'cLiveHoursShiny', 'cLiveHoursCaptura', 'cLiveHoursXp', 'cLiveTier', 'cLiveMaxTw', 'cLiveMaxKk', 'cLiveCustomTw', 'cLiveCustomKk', 'cGuideMode', 'cGuideMetric', 'cFarmObjective', 'cFarmObjectiveFocus']) {
       document.getElementById(id).addEventListener('change', () => { cfgDirty = true; });
       document.getElementById(id).addEventListener('input', () => { cfgDirty = true; });
     }
@@ -823,7 +850,7 @@
         liveSmartBalance: document.getElementById('cLiveSmart').checked,
         liveBuffPriority: [...livePrio],
         liveSyncPlatforms: Boolean(document.getElementById('cLiveSyncPlatforms')?.checked),
-        liveTargetHours: Number(document.getElementById('cLiveTargetHours').value) || 24,
+        liveTargetHoursByKind: Object.fromEntries([...document.querySelectorAll('select[data-live-hours]')].map((el) => [el.dataset.liveHours, Number(el.value) || 24])),
         economyMode: document.getElementById('cEco').value,
         preferredBall: document.getElementById('cBall').value,
         preferredPotionIds,
@@ -1156,9 +1183,9 @@
       const ab = lv.activeBonuses || {};
       document.getElementById('livesBonusLine').textContent =
         `Bônus ativos na Twitch: XP ${fmtBonusMins(ab.twitch?.xp)} · Captura ${fmtBonusMins(ab.twitch?.captura)} · Shiny ${fmtBonusMins(ab.twitch?.shiny)} | Kick: XP ${fmtBonusMins(ab.kick?.xp)} · Captura ${fmtBonusMins(ab.kick?.captura)} · Shiny ${fmtBonusMins(ab.kick?.shiny)}`;
-      const fmtSmart = (lb, st) => !st ? '' : (st.allReached ? `${lb}: todos com ${fmtBonusMins(st.targetMin)} ✓` : `${lb}: próximo ${String(st.nextKind || '').toUpperCase()} (${fmtBonusMins(st.nextMin)}/${fmtBonusMins(st.targetMin)})`);
+      const fmtSmart = (lb, st) => !st ? '' : (st.allReached ? `${lb}: todos na meta ✓` : `${lb}: próximo ${String(st.nextKind || '').toUpperCase()} (${fmtBonusMins(st.nextMin)}/${fmtBonusMins(st.targetMin)})`);
       document.getElementById('livesSmartLine').textContent = lv.smartBalance
-        ? `Meta de bônus (${lv.targetHours || 24}h): ${fmtSmart('Twitch', lv.smartStatus?.twitch)} | ${fmtSmart('Kick', lv.smartStatus?.kick)}`
+        ? `Meta de bônus: ${fmtSmart('Twitch', lv.smartStatus?.twitch)} | ${fmtSmart('Kick', lv.smartStatus?.kick)}`
         : 'Meta de bônus desligada';
 
       const chanListEl = document.getElementById('liveChanList');
@@ -1226,7 +1253,11 @@
         setLivePrio(c.liveBuffPriority);
         const syncEl = document.getElementById('cLiveSyncPlatforms');
         if (syncEl) syncEl.checked = Boolean(c.liveSyncPlatforms);
-        document.getElementById('cLiveTargetHours').value = String(c.liveTargetHours ?? 24);
+        for (const el of document.querySelectorAll('select[data-live-hours]')) {
+          const h = String(c.liveTargetHoursByKind?.[el.dataset.liveHours] ?? c.liveTargetHours ?? 24);
+          if (![...el.options].some((o) => o.value === h)) el.add(new Option(`${h} h`, h));
+          el.value = h;
+        }
         document.getElementById('cEco').value = c.economyMode || 'auto';
         document.getElementById('cBall').value = c.preferredBall || 'auto';
         document.getElementById('cRestockPotion').value = c.potionOptimize ? 'opt' : String(c.restockPotionId || 0);

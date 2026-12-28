@@ -168,6 +168,8 @@ import {
     LIVE_REWARD_KINDS,
     LIVE_REWARD_TIERS,
     normalizeBuffPriority,
+    normalizeTargetHoursByKind,
+    resolveTargetHours,
     parseRewardKinds,
     resolveChannelRewardKinds,
     computeSmartBuffStatus,
@@ -357,6 +359,7 @@ const EDITABLE_CONFIG_KEYS = new Set([
     'liveBuffPriority',
     'liveSyncPlatforms',
     'liveTargetHours',
+    'liveTargetHoursByKind',
     'liveChannelRewards',
     'liveGuardThresholdMin',
     'liveMaxSlots',
@@ -674,6 +677,7 @@ function buildConfig(prefs = {}, saved = {}, overrides = {}, isolatedAccount = f
         liveBuffPriority: normalizeBuffPriority(p.liveBuffPriority),
         liveSyncPlatforms: Boolean(p.liveSyncPlatforms ?? false),
         liveTargetHours: typeof p.liveTargetHours === 'number' ? p.liveTargetHours : 24,
+        liveTargetHoursByKind: normalizeTargetHoursByKind(p.liveTargetHoursByKind),
         liveChannelRewards: p.liveChannelRewards && typeof p.liveChannelRewards === 'object' ? { ...p.liveChannelRewards } : {},
         liveGuardThresholdMin: typeof p.liveGuardThresholdMin === 'number' ? p.liveGuardThresholdMin : 30,
         liveMaxSlots: typeof p.liveMaxSlots === 'number' ? p.liveMaxSlots : 4,
@@ -923,7 +927,12 @@ function normalizeConfigPatch(current, rawPatch = {}) {
         const h = Number(patch.liveTargetHours);
         if (Number.isFinite(h)) {
             next.liveTargetHours = Math.max(0.5, Math.min(168, Math.round(h * 2) / 2));
+            // Tempo geral sozinho (painel antigo ainda aberto): vale para os três buffs.
+            if (patch.liveTargetHoursByKind === undefined) next.liveTargetHoursByKind = {};
         }
+    }
+    if (patch.liveTargetHoursByKind !== undefined) {
+        next.liveTargetHoursByKind = normalizeTargetHoursByKind(patch.liveTargetHoursByKind);
     }
     if (patch.liveChannelRewards !== undefined && patch.liveChannelRewards && typeof patch.liveChannelRewards === 'object' && !Array.isArray(patch.liveChannelRewards)) {
         const cleanMap = {};
@@ -2717,6 +2726,7 @@ export function createLiveRewardsBridge({
                     buffPriority: normalizeBuffPriority(c.liveBuffPriority),
                     syncPlatforms: Boolean(c.liveSyncPlatforms ?? false),
                     targetHours: Number(c.liveTargetHours ?? 24),
+                    targetHoursByKind: normalizeTargetHoursByKind(c.liveTargetHoursByKind),
                     channelRewards: c.liveChannelRewards && typeof c.liveChannelRewards === 'object' ? c.liveChannelRewards : {},
                     guardThresholdMin: c.liveGuardThresholdMin ?? 30,
                     maxSlots: c.liveMaxSlots ?? 4,
@@ -2965,6 +2975,7 @@ export function createLiveRewardsBridge({
             buffPriority: normalizeBuffPriority(cfg.liveBuffPriority),
             syncPlatforms: Boolean(cfg.liveSyncPlatforms ?? false),
             targetHours: Number(cfg.liveTargetHours ?? 24),
+            targetHoursByKind: normalizeTargetHoursByKind(cfg.liveTargetHoursByKind),
             guardThresholdMin: Number(cfg.liveGuardThresholdMin ?? 30),
             watchTwitch: cfg.liveWatchTwitch ?? true,
             watchKick: cfg.liveWatchKick ?? true,
@@ -2984,6 +2995,7 @@ export function createLiveRewardsBridge({
             buffPriority: normalizeBuffPriority(cfg.liveBuffPriority),
             syncPlatforms: Boolean(cfg.liveSyncPlatforms ?? false),
             targetHours: Number(cfg.liveTargetHours ?? 24),
+            targetHoursByKind: Object.fromEntries(LIVE_REWARD_KINDS.map((k) => [k, resolveTargetHours(smartCfgView, k)])),
             smartStatus: {
                 twitch: computeSmartBuffStatus(twitchRewards, effTwBonus, smartCfgView, serverNow, getLiveLastRedeemMap(liveCtx, 'twitch'), {
                     platform: 'twitch',

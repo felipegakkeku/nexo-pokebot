@@ -4253,24 +4253,24 @@
         // Lives
         const lv = snap?.lives || {};
         const ab = lv.activeBonuses || {};
-        const targetMins = Math.max(60, safeNum(lv.targetHours, 24) * 60);
+        const targetMinsOf = (kind) => Math.max(30, safeNum(lv.targetHoursByKind?.[kind], safeNum(lv.targetHours, 24)) * 60);
         $('livesMetaLine').textContent = lv.enabled
           ? `Assistido: ${fmtNum(lv.minutesWatched)}m · Baús: ${fmtNum(lv.chestsClaimed)} · Resgates: ${fmtNum(lv.rewardsRedeemed)}`
           : 'Automação de lives desligada nesta conta';
         const liveBars = [
-          ['Twitch XP', ab.twitch?.xp, false],
-          ['Twitch Captura', ab.twitch?.captura, false],
-          ['Twitch Shiny', ab.twitch?.shiny, false],
-          ['Kick XP', ab.kick?.xp, true],
-          ['Kick Captura', ab.kick?.captura, true],
-          ['Kick Shiny', ab.kick?.shiny, true],
+          ['Twitch XP', ab.twitch?.xp, false, targetMinsOf('xp')],
+          ['Twitch Captura', ab.twitch?.captura, false, targetMinsOf('captura')],
+          ['Twitch Shiny', ab.twitch?.shiny, false, targetMinsOf('shiny')],
+          ['Kick XP', ab.kick?.xp, true, targetMinsOf('xp')],
+          ['Kick Captura', ab.kick?.captura, true, targetMinsOf('captura')],
+          ['Kick Shiny', ab.kick?.shiny, true, targetMinsOf('shiny')],
         ];
         const livesEl = $('livesBars');
         if (livesEl) {
-          const livesSig = JSON.stringify([state.activeAccount, targetMins, liveBars.map(([l, m]) => [l, Math.floor(safeNum(m, 0))])]);
+          const livesSig = JSON.stringify([state.activeAccount, liveBars.map(([l, m, , t]) => [l, Math.floor(safeNum(m, 0)), t])]);
           if (livesSig !== livesEl.dataset.sig) {
             livesEl.dataset.sig = livesSig;
-            livesEl.innerHTML = liveBars.map(([label, mins, isKick]) => {
+            livesEl.innerHTML = liveBars.map(([label, mins, isKick, targetMins]) => {
               const m = Math.max(0, safeNum(mins, 0));
               const pct = Math.min(100, Math.round((m / targetMins) * 100));
               return `

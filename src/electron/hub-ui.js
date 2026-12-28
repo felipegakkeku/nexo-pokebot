@@ -1025,7 +1025,7 @@
         const slList = hist[acc] || [];
         const slLogs = s.logs || [];
         const slLivesSig = s.lives
-            ? `${s.lives.hasTwitchToken ? 1 : 0}:${s.lives.hasKickToken ? 1 : 0}:${s.lives.targetHours || 24}:${BUFF_KINDS.map(([k]) => `${Math.round(Number(s.lives.activeBonuses?.twitch?.[k] || 0))},${Math.round(Number(s.lives.activeBonuses?.kick?.[k] || 0))}`).join(';')}`
+            ? `${s.lives.hasTwitchToken ? 1 : 0}:${s.lives.hasKickToken ? 1 : 0}:${liveHoursSig(s.lives)}:${BUFF_KINDS.map(([k]) => `${Math.round(Number(s.lives.activeBonuses?.twitch?.[k] || 0))},${Math.round(Number(s.lives.activeBonuses?.kick?.[k] || 0))}`).join(';')}`
             : '';
         const slDropsSig = (s.drops?.featured || []).map((d) => `${d.key}:${d.qty}`).join(',');
         const slAccColor = window.nexoIcons?.accountUiAccent?.(acc) || window.nexoIcons?.accountAccent?.(acc) || 'azul';
@@ -3057,7 +3057,9 @@
         cAutoTowerAvoidNearReset: 'Espera a virada das 18h (horário de Brasília) quando faltam menos de 30 minutos.',
         cAutoTowerReserveTokens: 'Boss Tokens mínimos preservados para Raid antes de entrar na Torre (0 = sem reserva). Com a inscrição automática na Raid ligada, sempre sobra pelo menos 1.',
         cAutoTowerChoice: 'Escolhe as recompensas e melhorias por você durante a subida da Torre Eterna.',
-        cLiveTargetHours: 'Quantas horas guardar de cada buff das lives.',
+        cLiveHoursShiny: 'Quanto tempo guardar do buff de shiny.',
+        cLiveHoursCaptura: 'Quanto tempo guardar do buff de captura.',
+        cLiveHoursXp: 'Quanto tempo guardar do buff de XP.',
         cLiveTier: 'Qual pacote de recompensa comprar com os pontos das lives.',
         cTrainerEnabled: 'Distribui Exp. Share, ocupa as Casas livres e reveza as reservas da equipe para dividir a XP. As regras ficam logo abaixo.',
         cTrainerUseTeamSlots: 'Usa as 4 vagas reservas da equipe (5 no total, sem mexer no ativo) para dividir XP em 5% por abate. Não remove quem bateu a meta se não houver substituto melhor; mantém os mais fortes upando.',
@@ -4034,7 +4036,7 @@
             const accColor = window.nexoIcons?.accountUiAccent?.(acc) || window.nexoIcons?.accountAccent?.(acc) || 'azul';
             const pLogs = s.logs || [];
             const pLivesSig = !hiddenSections.includes('buffs') && s.lives
-                ? `${s.lives.hasTwitchToken ? 1 : 0}:${s.lives.hasKickToken ? 1 : 0}:${s.lives.targetHours || 24}:${BUFF_KINDS.map(([k]) => `${Math.round(Number(s.lives.activeBonuses?.twitch?.[k] || 0))},${Math.round(Number(s.lives.activeBonuses?.kick?.[k] || 0))}`).join(';')}`
+                ? `${s.lives.hasTwitchToken ? 1 : 0}:${s.lives.hasKickToken ? 1 : 0}:${liveHoursSig(s.lives)}:${BUFF_KINDS.map(([k]) => `${Math.round(Number(s.lives.activeBonuses?.twitch?.[k] || 0))},${Math.round(Number(s.lives.activeBonuses?.kick?.[k] || 0))}`).join(';')}`
                 : '';
             const extraSig = `${mh}|${sparkSig}|${pLivesSig}|${accColor}|${eventFilters[acc].join(',')}|${pLogs.length}|${pLogs[pLogs.length - 1]?.ts || 0}|${Math.floor(Date.now() / 30_000)}`;
             if (card.dataset.extraSig === extraSig) continue;
@@ -4638,7 +4640,7 @@
             }
 
             const fastLivesSig = density === 'full' && s.lives
-                ? `${s.lives.hasTwitchToken ? 1 : 0}:${s.lives.hasKickToken ? 1 : 0}:${s.lives.targetHours || 24}:${BUFF_KINDS.map(([k]) => `${Math.round(Number(s.lives.activeBonuses?.twitch?.[k] || 0))},${Math.round(Number(s.lives.activeBonuses?.kick?.[k] || 0))}`).join(';')}`
+                ? `${s.lives.hasTwitchToken ? 1 : 0}:${s.lives.hasKickToken ? 1 : 0}:${liveHoursSig(s.lives)}:${BUFF_KINDS.map(([k]) => `${Math.round(Number(s.lives.activeBonuses?.twitch?.[k] || 0))},${Math.round(Number(s.lives.activeBonuses?.kick?.[k] || 0))}`).join(';')}`
                 : '';
             const fastDropsSig = density === 'full'
                 ? (s.drops?.featured || []).map((d) => `${d.key}:${d.qty}`).join(',')
@@ -4985,17 +4987,24 @@
         if (v >= 1440) return `${Math.floor(v / 1440)}d ${Math.floor((v % 1440) / 60)}h`;
         return v >= 60 ? `${Math.floor(v / 60)}h ${String(v % 60).padStart(2, '0')}m` : `${v}m`;
     };
+    /** Minutos a guardar de um buff: o tempo próprio dele ou o tempo geral da conta. */
+    function liveTargetMin(lv, kind) {
+        return Math.max(30, Number(lv?.targetHoursByKind?.[kind] || lv?.targetHours || 24) * 60);
+    }
+    function liveHoursSig(lv) {
+        return BUFF_KINDS.map(([k]) => liveTargetMin(lv, k)).join('/');
+    }
     /** Barras flat dos buffs (uma por tipo, Kick + Twitch juntas) com o tempo de cada plataforma. */
     function flatBuffsHtml(acc, { foot = false, mini = false } = {}) {
         const lv = snapshots[acc]?.lives;
         if (!lv) return '';
         const bonus = lv.activeBonuses || {};
-        const target = Math.max(30, Number(lv.targetHours || 24) * 60);
         const twList = Array.isArray(lv.twitchRewards) ? lv.twitchRewards : [lv.rewardType || 'xp'];
         const kkList = Array.isArray(lv.kickRewards) ? lv.kickRewards : [lv.rewardType || 'xp'];
         const fmtMinShort = (m) => (m >= 60 ? `${Math.floor(m / 60)}h ${Math.round(m % 60)}m` : `${Math.round(m)}m`);
         const anyMiniActive = mini && BUFF_KINDS.some(([k]) => Number(bonus.twitch?.[k] || 0) > 0 || Number(bonus.kick?.[k] || 0) > 0);
         const rows = BUFF_KINDS.map(([k, label]) => {
+            const target = liveTargetMin(lv, k);
             const twOn = Boolean(lv.hasTwitchToken) && twList.includes(k);
             const kkOn = Boolean(lv.hasKickToken) && kkList.includes(k);
             const twMin = Number(bonus.twitch?.[k] || 0);
@@ -5045,7 +5054,7 @@
             const k = lv.smartStatus?.[p]?.nextKind;
             if (lv.smartBalance && k) next.push(`${LB_KIND_LABEL[k] || k} na ${pl}`);
         }
-        const f = [lv.enabled ? 'Coleta ligada' : 'Coleta desligada', `meta ${fmtMinShort(target)}`, next.length ? `próximo: ${next.join(', ')}` : ''].filter(Boolean).join(' · ');
+        const f = [lv.enabled ? 'Coleta ligada' : 'Coleta desligada', `meta ${BUFF_KINDS.map(([k, label]) => `${label} ${fmtMinShort(liveTargetMin(lv, k)).replace(' 0m', '')}`).join(', ')}`, next.length ? `próximo: ${next.join(', ')}` : ''].filter(Boolean).join(' · ');
         return `<div class="pcard-buffs pbuffs-wide">${rows}</div><div class="lb-foot">${escapeHtml(f)}</div>`;
     }
     function buffsHtml(acc, compact = false) {

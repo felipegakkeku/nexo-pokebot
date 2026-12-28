@@ -268,10 +268,29 @@ export const shouldRedeemBonus = (bonusState, kind = 'xp', guardThresholdMin = 3
     return minsLeft <= Math.max(0, Number(guardThresholdMin) || 0);
 };
 
-export const resolveEffectiveThresholdMin = (liveConfig = {}) => {
+/** Tempo a guardar de cada buff, em horas (0,5 a 168). Ignora o que não conhece ou não é número. */
+export const normalizeTargetHoursByKind = (value) => {
+    const out = {};
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return out;
+    for (const kind of LIVE_REWARD_KINDS) {
+        const raw = value[kind];
+        if (raw === null || raw === undefined || raw === '') continue;
+        const h = Number(raw);
+        if (Number.isFinite(h) && h > 0) out[kind] = Math.max(0.5, Math.min(168, Math.round(h * 2) / 2));
+    }
+    return out;
+};
+
+/** Horas a guardar de um buff: o tempo próprio dele ou, sem ele, o tempo geral da conta. */
+export const resolveTargetHours = (liveConfig = {}, kind = null) => {
+    const own = kind ? Number(liveConfig?.targetHoursByKind?.[kind]) : NaN;
+    return Number.isFinite(own) && own > 0 ? own : Number(liveConfig?.targetHours ?? 24);
+};
+
+export const resolveEffectiveThresholdMin = (liveConfig = {}, kind = null) => {
     const baseGuard = Math.max(0, Number(liveConfig?.guardThresholdMin ?? 30) || 0);
     if (liveConfig?.smartBalance === true) {
-        const targetHours = Number(liveConfig?.targetHours ?? 24);
+        const targetHours = resolveTargetHours(liveConfig, kind);
         if (Number.isFinite(targetHours) && targetHours > 0) {
             return Math.max(baseGuard, Math.round(targetHours * 60));
         }
@@ -279,9 +298,9 @@ export const resolveEffectiveThresholdMin = (liveConfig = {}) => {
     return baseGuard;
 };
 
-export const needsBuffRedeem = (remainingMin, liveConfig = {}) => {
+export const needsBuffRedeem = (remainingMin, liveConfig = {}, kind = null) => {
     const rem = Math.max(0, Number(remainingMin) || 0);
-    const targetMin = resolveEffectiveThresholdMin(liveConfig);
+    const targetMin = resolveEffectiveThresholdMin(liveConfig, kind);
     const baseGuard = Math.max(0, Number(liveConfig?.guardThresholdMin ?? 30) || 0);
     if (liveConfig?.smartBalance === true && targetMin > baseGuard) {
         return rem < targetMin - 0.5;
@@ -295,8 +314,8 @@ const resolvePlatformConfiguredKinds = (liveConfig = {}, platform = 'twitch') =>
     return parseRewardKinds(liveConfig?.rewardType, ['xp']);
 };
 
-const buffPriorityThresholdMin = (liveConfig = {}) => {
-    const targetMin = resolveEffectiveThresholdMin(liveConfig);
+const buffPriorityThresholdMin = (liveConfig = {}, kind = null) => {
+    const targetMin = resolveEffectiveThresholdMin(liveConfig, kind);
     const baseGuard = Math.max(0, Number(liveConfig?.guardThresholdMin ?? 30) || 0);
     if (liveConfig?.smartBalance === true && targetMin > baseGuard) {
         const hysteresis = Math.min(5, Math.max(1, Math.round(targetMin * 0.05)));
@@ -317,8 +336,8 @@ export const orderBuffsForRedeem = (
     const rank = buffRankOf(liveConfig, [...list]);
     if (liveConfig?.smartBalance !== true) return list.sort((a, b) => rank(a) - rank(b));
     return list.sort((a, b) => {
-        const needA = needsBuffRedeem(getBonusRemainingMin(bonusState, a, now), liveConfig) ? 0 : 1;
-        const needB = needsBuffRedeem(getBonusRemainingMin(bonusState, b, now), liveConfig) ? 0 : 1;
+        const needA = needsBuffRedeem(getBonusRemainingMin(bonusState, a, now), liveConfig, a) ? 0 : 1;
+        const needB = needsBuffRedeem(getBonusRemainingMin(bonusState, b, now), liveConfig, b) ? 0 : 1;
         if (needA !== needB) return needA - needB;
         return rank(a) - rank(b);
     });
@@ -364,7 +383,7 @@ export const resolveCrossPlatformBlocker = ({
         const hi = order[i];
         if (!thisList.includes(hi) || !otherList.includes(hi)) continue;
         const otherRem = getBonusRemainingMin(otherBonusState, hi, now);
-        if (otherRem < buffPriorityThresholdMin(liveConfig)) {
+        if (otherRem < buffPriorityThresholdMin(liveConfig, hi)) {
             const platLabel = otherPlatform === 'kick' ? 'Kick' : 'Twitch';
             return {
                 blocked: true,
@@ -386,11 +405,13 @@ export const computeSmartBuffStatus = (
     crossCtx = null
 ) => {
     const list = Array.isArray(kinds) ? kinds : [];
-    const targetMin = resolveEffectiveThresholdMin(liveConfig);
+    const targets = Object.fromEntries(LIVE_REWARD_KINDS.map((k) => [k, resolveEffectiveThresholdMin(liveConfig, k)]));
     if (list.length === 0) {
+        const targetMin = resolveEffectiveThresholdMin(liveConfig);
         return {
             enabled: Boolean(liveConfig?.smartBalance),
             targetMin,
+            targets,
             nextKind: null,
             nextMin: 0,
             allReached: true,
@@ -400,7 +421,8 @@ export const computeSmartBuffStatus = (
     }
     const smartView = { ...liveConfig, smartBalance: true };
     const ordered = orderBuffsForRedeem(list, bonusState, smartView, now, lastRedeemByKind);
-    const nextKind = ordered.find((k) => needsBuffRedeem(getBonusRemainingMin(bonusState, k, now), smartView)) || null;
+    const nextKind = ordered.find((k) => needsBuffRedeem(getBonusRemainingMin(bonusState, k, now), smartView, k)) || null;
+    const targetMin = nextKind ? targets[nextKind] : Math.max(...list.map((k) => targets[k] || 0));
     const nextMin = nextKind ? Math.round(getBonusRemainingMin(bonusState, nextKind, now)) : targetMin;
     const cross = nextKind && crossCtx?.platform && liveConfig?.smartBalance === true
         ? resolveCrossPlatformBlocker({
@@ -416,6 +438,7 @@ export const computeSmartBuffStatus = (
     return {
         enabled: Boolean(liveConfig?.smartBalance),
         targetMin,
+        targets,
         nextKind,
         nextMin,
         allReached: !nextKind,
@@ -1427,7 +1450,6 @@ export const stepTwitchChannel = async (ctx, login, { token = '', deviceId = '',
         const serverNow = Date.now() - (state.liveGameData?.skew || 0);
         const bonusState = buildEffectiveBonusState(rt, state.liveGameData?.twitch, 'twitch');
         const otherBonusState = buildEffectiveBonusState(rt, state.liveGameData?.kick, 'kick');
-        const thresholdMin = resolveEffectiveThresholdMin(CONFIG.live);
         const criticalMin = Math.max(15, Number(CONFIG.live?.guardThresholdMin ?? 30) || 30);
         const smartOn = CONFIG.live?.smartBalance === true;
         const lastRedeemMap = getLastRedeemMapForPlatform(rt, 'twitch');
@@ -1436,14 +1458,14 @@ export const stepTwitchChannel = async (ctx, login, { token = '', deviceId = '',
             orderedKinds.filter((k) => getBonusRemainingMin(bonusState, k, serverNow) <= criticalMin)
         );
         const candidateMeta = new Map();
-        const priorityFloor = buffPriorityThresholdMin(CONFIG.live);
         for (const k of orderedKinds) {
             const rem = getBonusRemainingMin(bonusState, k, serverNow);
             const minRew = pickRewardForChannel(rewards, k, 'twitch', { tier: 'cheapest', balance });
             const unavail = minRew ? Boolean(minRew.isPaused || minRew.isInStock === false || minRew.cooldownExpiresAt) : true;
             candidateMeta.set(k, {
                 remainingMin: rem,
-                needsRedeem: rem < priorityFloor || (thresholdMin <= criticalMin && needsBuffRedeem(rem, CONFIG.live)),
+                needsRedeem: rem < buffPriorityThresholdMin(CONFIG.live, k) ||
+                    (resolveEffectiveThresholdMin(CONFIG.live, k) <= criticalMin && needsBuffRedeem(rem, CONFIG.live, k)),
                 available: Boolean(minRew && !unavail),
                 minCost: minRew ? minRew.cost : Infinity,
                 minHours: minRew ? extractRewardHours(minRew) : 1,
@@ -1455,7 +1477,7 @@ export const stepTwitchChannel = async (ctx, login, { token = '', deviceId = '',
             if (!canRedeemPlatform(rt, 'twitch', kind, now, false)) continue;
             const meta = candidateMeta.get(kind);
             const remainingMin = meta?.remainingMin ?? getBonusRemainingMin(bonusState, kind, serverNow);
-            const needsRedeem = meta ? meta.needsRedeem : needsBuffRedeem(remainingMin, CONFIG.live);
+            const needsRedeem = meta ? meta.needsRedeem : needsBuffRedeem(remainingMin, CONFIG.live, kind);
             if (!needsRedeem) continue;
             const reserveCheck = shouldReservePointsForHigherPriority({
                 kind,
@@ -1479,6 +1501,7 @@ export const stepTwitchChannel = async (ctx, login, { token = '', deviceId = '',
                 if (!status.smartNote && crossCheck.reason) status.smartNote = crossCheck.reason;
                 continue;
             }
+            const thresholdMin = resolveEffectiveThresholdMin(CONFIG.live, kind);
             const deficitMin = Math.max(0, thresholdMin - remainingMin);
             const preferQuickTurnOn = smartOn && thresholdMin <= 60 && criticalPending.has(kind) && criticalPending.size > 1;
             const reward = pickRewardForChannel(rewards, kind, 'twitch', {
@@ -1522,7 +1545,7 @@ export const stepTwitchChannel = async (ctx, login, { token = '', deviceId = '',
                     const updatedBonus = buildEffectiveBonusState(rt, state.liveGameData?.twitch, 'twitch');
                     const nextRem = getBonusRemainingMin(updatedBonus, kind, serverNow);
                     meta.remainingMin = nextRem;
-                    meta.needsRedeem = needsBuffRedeem(nextRem, CONFIG.live);
+                    meta.needsRedeem = needsBuffRedeem(nextRem, CONFIG.live, kind);
                     meta.recentlyRedeemed = true;
                 }
                 status.lastRedeemAt = now;
@@ -1927,7 +1950,7 @@ export const stepKickChannel = async (ctx, slug, { token = '', force = false, gu
         hasKickGameData &&
         CONFIG.live?.autoRedeem &&
         typeof status.balance === 'number' &&
-        activeKinds.some((k) => needsBuffRedeem(getBonusRemainingMin(bonusKickNow, k, Date.now() - (state.liveGameData?.skew || 0)), CONFIG.live)) &&
+        activeKinds.some((k) => needsBuffRedeem(getBonusRemainingMin(bonusKickNow, k, Date.now() - (state.liveGameData?.skew || 0)), CONFIG.live, k)) &&
         now - lastCheck >= 60_000
     );
     if (token && (force || guardOnly || kickNeedEarly || now - lastCheck >= 290000)) {
@@ -1975,7 +1998,6 @@ export const stepKickChannel = async (ctx, slug, { token = '', force = false, gu
                 const serverNow = Date.now() - (state.liveGameData?.skew || 0);
                 const bonusState = buildEffectiveBonusState(rt, state.liveGameData?.kick, 'kick');
                 const otherBonusState = buildEffectiveBonusState(rt, state.liveGameData?.twitch, 'twitch');
-                const thresholdMin = resolveEffectiveThresholdMin(CONFIG.live);
                 const criticalMin = Math.max(15, Number(CONFIG.live?.guardThresholdMin ?? 30) || 30);
                 const smartOn = CONFIG.live?.smartBalance === true;
                 const lastRedeemMap = getLastRedeemMapForPlatform(rt, 'kick');
@@ -1984,13 +2006,13 @@ export const stepKickChannel = async (ctx, slug, { token = '', force = false, gu
                     orderedKinds.filter((k) => getBonusRemainingMin(bonusState, k, serverNow) <= criticalMin)
                 );
                 const candidateMeta = new Map();
-                const kickPriorityFloor = buffPriorityThresholdMin(CONFIG.live);
                 for (const k of orderedKinds) {
                     const rem = getBonusRemainingMin(bonusState, k, serverNow);
                     const minRew = pickRewardForChannel(rewards, k, 'kick', { tier: 'cheapest', balance: points });
                     candidateMeta.set(k, {
                         remainingMin: rem,
-                        needsRedeem: rem < kickPriorityFloor || (thresholdMin <= criticalMin && needsBuffRedeem(rem, CONFIG.live)),
+                        needsRedeem: rem < buffPriorityThresholdMin(CONFIG.live, k) ||
+                            (resolveEffectiveThresholdMin(CONFIG.live, k) <= criticalMin && needsBuffRedeem(rem, CONFIG.live, k)),
                         available: Boolean(minRew && !minRew.is_paused),
                         minCost: minRew ? minRew.cost : Infinity,
                         minHours: minRew ? extractRewardHours(minRew) : 1,
@@ -2002,7 +2024,7 @@ export const stepKickChannel = async (ctx, slug, { token = '', force = false, gu
                     if (!canRedeemPlatform(rt, 'kick', kind, now, false)) continue;
                     const meta = candidateMeta.get(kind);
                     const remainingMin = meta?.remainingMin ?? getBonusRemainingMin(bonusState, kind, serverNow);
-                    const needsRedeem = meta ? meta.needsRedeem : needsBuffRedeem(remainingMin, CONFIG.live);
+                    const needsRedeem = meta ? meta.needsRedeem : needsBuffRedeem(remainingMin, CONFIG.live, kind);
                     if (!needsRedeem) continue;
                     const reserveCheck = shouldReservePointsForHigherPriority({
                         kind,
@@ -2026,6 +2048,7 @@ export const stepKickChannel = async (ctx, slug, { token = '', force = false, gu
                         if (!status.smartNote && crossCheck.reason) status.smartNote = crossCheck.reason;
                         continue;
                     }
+                    const thresholdMin = resolveEffectiveThresholdMin(CONFIG.live, kind);
                     const deficitMin = Math.max(0, thresholdMin - remainingMin);
                     const preferQuickTurnOn = smartOn && thresholdMin <= 60 && criticalPending.has(kind) && criticalPending.size > 1;
                     const reward = pickRewardForChannel(rewards, kind, 'kick', {
@@ -2058,7 +2081,7 @@ export const stepKickChannel = async (ctx, slug, { token = '', force = false, gu
                             const updatedBonus = buildEffectiveBonusState(rt, state.liveGameData?.kick, 'kick');
                             const nextRem = getBonusRemainingMin(updatedBonus, kind, serverNow);
                             meta.remainingMin = nextRem;
-                            meta.needsRedeem = needsBuffRedeem(nextRem, CONFIG.live);
+                            meta.needsRedeem = needsBuffRedeem(nextRem, CONFIG.live, kind);
                             meta.recentlyRedeemed = true;
                         }
                         status.lastRedeemAt = now;
@@ -2128,7 +2151,7 @@ const runBonusGuard = async (ctx, platform, { token, deviceId = '', watched = []
     const otherPlatform = platform === 'twitch' ? 'kick' : 'twitch';
     const eligibleKinds = LIVE_REWARD_KINDS.filter((kind) =>
         canRedeemPlatform(rt, platform, kind, now, false) &&
-        needsBuffRedeem(getBonusRemainingMin(bonusState, kind, serverNow), CONFIG.live) &&
+        needsBuffRedeem(getBonusRemainingMin(bonusState, kind, serverNow), CONFIG.live, kind) &&
         candidates.some((ch) => resolveChannelRewardKinds(CONFIG.live, platform, ch).includes(kind))
     );
     const kindsToCheck = orderBuffsForRedeem(eligibleKinds, bonusState, CONFIG.live, serverNow, lastRedeemMap);
@@ -2206,13 +2229,12 @@ const runBonusGuard = async (ctx, platform, { token, deviceId = '', watched = []
             if (!entry) return false;
             const chOrdered = orderBuffsForRedeem(chKinds, curBonusState, CONFIG.live, serverNow, getLastRedeemMapForPlatform(rt, platform));
             const chMeta = new Map();
-            const chPriorityFloor = buffPriorityThresholdMin(CONFIG.live);
             for (const k of chOrdered) {
                 const r = readsMap.get(guardKey(ch, k));
                 const rem = getBonusRemainingMin(curBonusState, k, serverNow);
                 chMeta.set(k, {
                     remainingMin: rem,
-                    needsRedeem: rem < chPriorityFloor,
+                    needsRedeem: rem < buffPriorityThresholdMin(CONFIG.live, k),
                     available: Boolean(r && !r.paused),
                     minCost: r ? (r.minCost ?? r.cost) : Infinity,
                     lastRedeemAt: Number(rt.lastPlatformRedeemAt[`${platform}:${k}`] || 0),

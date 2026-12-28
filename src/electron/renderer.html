@@ -1360,6 +1360,48 @@
                   <div class="field"><label for="cLivePrio3">Por último</label><select id="cLivePrio3"><option value="shiny">Shiny</option><option value="captura">Captura</option><option value="xp" selected>XP</option></select></div>
                   <p class="hint-text" id="livePrioNote"></p>
                 </div>
+                <div class="cfg-group-title" data-resumo="hide">Tempo guardado de cada buff</div>
+                <div class="form-grid cfg-block live-hours" data-resumo="hide" role="group" aria-label="Tempo guardado de cada buff">
+                  <div class="field"><label for="cLiveHoursShiny">Shiny</label>
+                    <select id="cLiveHoursShiny" data-live-hours="shiny">
+                      <option value="0.5">30 min (só manter ligado)</option>
+                      <option value="1">1 hora</option>
+                      <option value="3">3 horas</option>
+                      <option value="6">6 horas</option>
+                      <option value="12">12 horas</option>
+                      <option value="24" selected>24 horas (1 dia)</option>
+                      <option value="48">48 horas (2 dias)</option>
+                      <option value="72">72 horas (3 dias)</option>
+                      <option value="168">168 horas (7 dias)</option>
+                    </select>
+                  </div>
+                  <div class="field"><label for="cLiveHoursCaptura">Captura</label>
+                    <select id="cLiveHoursCaptura" data-live-hours="captura">
+                      <option value="0.5">30 min (só manter ligado)</option>
+                      <option value="1">1 hora</option>
+                      <option value="3">3 horas</option>
+                      <option value="6">6 horas</option>
+                      <option value="12">12 horas</option>
+                      <option value="24" selected>24 horas (1 dia)</option>
+                      <option value="48">48 horas (2 dias)</option>
+                      <option value="72">72 horas (3 dias)</option>
+                      <option value="168">168 horas (7 dias)</option>
+                    </select>
+                  </div>
+                  <div class="field"><label for="cLiveHoursXp">XP</label>
+                    <select id="cLiveHoursXp" data-live-hours="xp">
+                      <option value="0.5">30 min (só manter ligado)</option>
+                      <option value="1">1 hora</option>
+                      <option value="3">3 horas</option>
+                      <option value="6">6 horas</option>
+                      <option value="12">12 horas</option>
+                      <option value="24" selected>24 horas (1 dia)</option>
+                      <option value="48">48 horas (2 dias)</option>
+                      <option value="72">72 horas (3 dias)</option>
+                      <option value="168">168 horas (7 dias)</option>
+                    </select>
+                  </div>
+                </div>
                 <div class="chip-section" data-resumo="hide">
                   <div class="chip-group">
                     <div class="chip-group-head">
@@ -1384,24 +1426,12 @@
                     </div>
                   </div>
                 </div>
-                <section class="cfg-subsection" data-resumo="hide" aria-label="Meta, pacotes e canais de lives">
+                <section class="cfg-subsection" data-resumo="hide" aria-label="Pacotes e canais de lives">
                   <div class="cfg-subsection-head">
-                    <span class="cfg-subsection-eyebrow">Meta, pacotes e canais</span>
-                    <span class="cfg-subsection-sub">Quanto tempo de buff guardar, qual pacote comprar e quais canais acompanhar.</span>
+                    <span class="cfg-subsection-eyebrow">Pacotes e canais</span>
+                    <span class="cfg-subsection-sub">Qual pacote comprar e quais canais acompanhar.</span>
                   </div>
                   <div class="form-grid cfg-block">
-                    <div class="field"><label for="cLiveTargetHours">Tempo guardado de cada buff</label>
-                      <select id="cLiveTargetHours">
-                        <option value="0.5">30 min (só manter ligado)</option>
-                        <option value="3">3 horas por buff</option>
-                        <option value="6">6 horas por buff</option>
-                        <option value="12">12 horas por buff</option>
-                        <option value="24">24 horas (1 dia por buff)</option>
-                        <option value="48">48 horas (2 dias por buff)</option>
-                        <option value="72">72 horas (3 dias por buff)</option>
-                        <option value="168">168 horas (7 dias por buff)</option>
-                      </select>
-                    </div>
                     <div class="field"><label for="cLiveTier">Pacote comprado com os pontos</label>
                       <select id="cLiveTier">
                         <option value="smart">Inteligente (preenche a meta)</option>

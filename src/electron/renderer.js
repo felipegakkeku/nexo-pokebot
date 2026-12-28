@@ -2959,7 +2959,7 @@ function readConfigForm() {
         liveSmartBalance: $('cLiveSmart').checked,
         liveBuffPriority: readLivePriority(),
         liveSyncPlatforms: Boolean($('cLiveSyncPlatforms')?.checked),
-        liveTargetHours: Number($('cLiveTargetHours').value) || 24,
+        liveTargetHoursByKind: readLiveHours(),
         economyMode: $('cEconomy').checked ? 'on' : 'auto',
         economyPingOnly: $('cEconomyPingOnly').checked,
         standbyOn4001: $('cStandby').checked,
@@ -3175,6 +3175,19 @@ const readLivePriority = () => LIVE_PRIO_IDS.map((id, i) => $(id)?.value || last
 function writeLivePriority(order) {
     lastLivePrio = Array.isArray(order) && order.length === 3 ? [...order] : ['shiny', 'captura', 'xp'];
     LIVE_PRIO_IDS.forEach((id, i) => { if ($(id)) $(id).value = lastLivePrio[i]; });
+}
+const LIVE_HOURS_SELECTS = () => [...document.querySelectorAll('.cfg-zone select[data-live-hours]')];
+// Mesma ordem que o motor grava: a comparação do salvamento é pelo texto e não pode acusar mudança à toa.
+const readLiveHours = () => Object.fromEntries(BUFF_KINDS.map(([kind]) => [kind, Number(LIVE_HOURS_SELECTS().find((el) => el.dataset.liveHours === kind)?.value) || 24]));
+/** Cada buff mostra o próprio tempo; sem tempo próprio, mostra o tempo geral que a conta já usava. */
+function writeLiveHours(values, accountChanged) {
+    for (const el of LIVE_HOURS_SELECTS()) {
+        if (!accountChanged && document.activeElement === el) continue;
+        const value = String(values.liveTargetHoursByKind?.[el.dataset.liveHours] ?? values.liveTargetHours ?? 24);
+        // Tempo fora da lista (vindo de um arquivo importado): entra como opção para não virar outro valor ao salvar.
+        if (![...el.options].some((o) => o.value === value)) el.add(new Option(`${value} h`, value));
+        el.value = value;
+    }
 }
 /** Escolher um buff que já está em outra posição troca os dois de lugar: a ordem nunca repete. */
 function onLivePriorityChange(ev) {
@@ -3563,7 +3576,7 @@ function renderAccountSettings() {
             $('cLiveSmart').checked = values.liveSmartBalance !== false;
             writeLivePriority(values.liveBuffPriority);
             if ($('cLiveSyncPlatforms')) $('cLiveSyncPlatforms').checked = Boolean(values.liveSyncPlatforms);
-            $('cLiveTargetHours').value = String(values.liveTargetHours ?? 24);
+            writeLiveHours(values, accountChanged);
             $('cEconomy').checked = values.economyMode === 'on';
             $('cEconomyPingOnly').checked = Boolean(values.economyPingOnly);
             $('cStandby').checked = Boolean(values.standbyOn4001);
@@ -4839,7 +4852,9 @@ let lastBuffSig = '';
 function buffManagerHtml(lv, { head = true } = {}) {
     if (!lv) return '';
     const smartOn = Boolean(lv.smartBalance);
-    const targetH = Number(lv.targetHours || 24);
+    const hoursOf = (kind) => Number(lv.targetHoursByKind?.[kind] || lv.targetHours || 24);
+    const fmtHours = (h) => (h < 1 ? `${Math.round(h * 60)} min` : `${h}h`);
+    const goals = buffKindsFor(lv).map(([k, l]) => `${l} ${fmtHours(hoursOf(k))}`).join(', ');
     const guardMin = Number(lv.guardThresholdMin || 30);
     const platforms = [
         ['kick', 'Kick', 'kk', lv.kickRewards],
@@ -4849,15 +4864,14 @@ function buffManagerHtml(lv, { head = true } = {}) {
     const syncOn = Boolean(lv.syncPlatforms);
     if (head) html.push(`<div class="bm-head"><div class="bm-title"><b>Gestor inteligente de buffs</b><span>${smartOn
         ? (syncOn
-            ? `Meta de <b>${targetH}h</b> na Kick e <b>${targetH}h</b> na Twitch (sincronizadas): completa cada buff nas duas plataformas antes de avançar para o próximo.`
-            : `Meta independente de <b>${targetH}h</b> por buff na Kick e <b>${targetH}h</b> na Twitch: cada plataforma completa os próprios buffs na ordem (${buffKindsFor(lv).map(([, l]) => l).join(', ')}) sem travar a outra.`)
+            ? `Guardar, nesta ordem: ${goals}. Completa cada buff na Kick e na Twitch antes de avançar para o próximo.`
+            : `Guardar, nesta ordem: ${goals}. Kick e Twitch completam os próprios buffs sem travar uma à outra.`)
         : `Desligado: só resgata um buff quando faltam ${guardMin} min ou menos.`}</span></div>`
         + `<span class="bm-state ${smartOn ? 'on' : 'off'}">${smartOn ? 'Ligado' : 'Desligado'}</span></div>`);
     for (const [plat, label, cls, kindsRaw] of platforms) {
         const mins = lv.activeBonuses?.[plat] || {};
         const st = lv.smartStatus?.[plat] || {};
         const kinds = Array.isArray(kindsRaw) ? kindsRaw : [lv.rewardType || 'xp'];
-        const scaleMin = smartOn ? Math.max(1, Number(st.targetMin) || targetH * 60) : 24 * 60;
         let summary = '';
         if (!kinds.length) summary = '<span class="bm-sum muted">Nenhum buff marcado</span>';
         else if (smartOn && st.allReached) summary = '<span class="bm-sum ok">✓ Todos na meta</span>';
@@ -4873,6 +4887,7 @@ function buffManagerHtml(lv, { head = true } = {}) {
         for (const [kind, kLabel, color] of buffKindsFor(lv)) {
             const on = kinds.includes(kind);
             const m = Math.max(0, Number(mins[kind]) || 0);
+            const scaleMin = smartOn ? Math.max(1, Number(st.targets?.[kind]) || hoursOf(kind) * 60) : 24 * 60;
             const pct = Math.max(0, Math.min(100, (m / scaleMin) * 100));
             let state = 'mid';
             if (!on) state = 'off';
@@ -4884,7 +4899,7 @@ function buffManagerHtml(lv, { head = true } = {}) {
                 ? (head ? 'não coletado' : 'off')
                 : m <= 0
                     ? (head ? 'sem buff' : 'sem')
-                    : `${formatBonusMins(m)}${smartOn ? ` <small>de ${targetH}h</small>` : ''}`;
+                    : `${formatBonusMins(m)}${smartOn ? ` <small>de ${fmtHours(hoursOf(kind))}</small>` : ''}`;
             html.push(`<div class="bm-row ${state}${isNext ? ' is-next' : ''}" title="${escapeHtml(kLabel)}: ${escapeHtml(on ? (m <= 0 ? 'sem buff' : formatBonusMins(m)) : 'não coletado')}">`
                 + `<span class="bm-kind"><i style="background:${color}"></i>${kLabel}${isNext ? '<em>próximo</em>' : ''}</span>`
                 + `<span class="bm-bar"><span style="width:${pct.toFixed(1)}%"></span></span>`

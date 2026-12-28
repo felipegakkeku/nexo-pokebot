@@ -4,6 +4,8 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+- Lives: cada buff tem o próprio tempo guardado. Dá para escolher, por exemplo, 1 h de XP, 12 h de captura e 24 h de shiny. Quem já usava um tempo único continua com ele nos três até mudar. Vale no Hub e no painel web, e as barras mostram a meta de cada um.
+
 ## 1.0.65
 
 - Botão do Discord do Nexo no topo do Hub, ao lado de Apoiar: abre o convite do servidor no navegador.

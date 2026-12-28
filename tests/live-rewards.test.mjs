@@ -12,6 +12,7 @@ import {
     extractRewardHours,
     needsBuffRedeem,
     normalizeBuffPriority,
+    normalizeTargetHoursByKind,
     orderBuffsForRedeem,
     resolveEffectiveThresholdMin,
     resolveCrossPlatformBlocker,
@@ -1419,4 +1420,29 @@ test('ordem dos buffs: a escolhida vale na compra, no próximo da fila e na espe
     });
     assert.equal(espera('shiny').blocked, false);
     assert.equal(espera('xp').waitKind, 'shiny');
+});
+
+test('tempo por buff: cada um segue a própria meta e, sem ela, a meta geral da conta', () => {
+    assert.deepEqual(normalizeTargetHoursByKind({ xp: 3.2, captura: '12', shiny: 999, outro: 5 }), { xp: 3, captura: 12, shiny: 168 });
+    assert.deepEqual(normalizeTargetHoursByKind({ xp: 0, captura: null, shiny: 'x' }), {});
+    assert.deepEqual(normalizeTargetHoursByKind(null), {});
+
+    const cfg = { smartBalance: true, targetHours: 3, guardThresholdMin: 30, buffPriority: ['xp', 'captura', 'shiny'], targetHoursByKind: { xp: 1, shiny: 24 } };
+    assert.equal(resolveEffectiveThresholdMin(cfg, 'xp'), 60);
+    assert.equal(resolveEffectiveThresholdMin(cfg, 'captura'), 180, 'sem tempo próprio usa o geral');
+    assert.equal(resolveEffectiveThresholdMin(cfg, 'shiny'), 1440);
+    assert.equal(resolveEffectiveThresholdMin({ ...cfg, targetHoursByKind: undefined }, 'xp'), 180, 'conta antiga continua igual');
+    assert.equal(resolveEffectiveThresholdMin({ ...cfg, smartBalance: false }, 'shiny'), 30);
+
+    const now = Date.now();
+    const com = (xp, captura, shiny) => ({ bonus: { xp: now + xp * 60000, captura: now + captura * 60000, shiny: now + shiny * 60000 } });
+    const todos = ['xp', 'captura', 'shiny'];
+    // XP com 90 min já passou da própria meta (60), então a fila anda para a captura; com meta única de 3h ela ficaria no XP.
+    const st = computeSmartBuffStatus(todos, com(90, 60, 0), cfg, now);
+    assert.equal(st.nextKind, 'captura');
+    assert.equal(st.targetMin, 180);
+    assert.deepEqual(st.targets, { xp: 60, captura: 180, shiny: 1440 });
+    assert.equal(computeSmartBuffStatus(todos, com(90, 60, 0), { ...cfg, targetHoursByKind: {} }, now).nextKind, 'xp');
+    assert.equal(computeSmartBuffStatus(todos, com(90, 200, 600), cfg, now).nextKind, 'shiny');
+    assert.equal(computeSmartBuffStatus(todos, com(90, 200, 1500), cfg, now).allReached, true);
 });
