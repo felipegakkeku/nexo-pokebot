@@ -1748,6 +1748,8 @@
               <option value="tm">TM</option>
               <option value="tickets">Tickets</option>
             </select>
+            <label for="cfgAutoBossReserve" class="muted" style="display:block;margin:8px 0 4px;">Boss Tokens que o Auto-Boss não gasta</label>
+            <input id="cfgAutoBossReserve" class="input" type="number" inputmode="numeric" min="0" max="999" value="10" />
           </div>
           </div>
         </div>
@@ -2139,7 +2141,7 @@
         { key: 'autoSeasonalSwap', label: 'Pokémon do dia', sub: 'Usa o Pokémon favorecido pelo dia' },
         { key: 'autoTeamManage', label: 'Cuidar da equipe', sub: 'Protege equipe por HP, nível e fraqueza' },
         { key: 'autoPokedexEvolve', label: 'Auto-Evolução Pokédex', sub: 'Evolui espécies pendentes na Pokédex' },
-        { key: 'autoBossEnabled', label: 'Auto-Boss', sub: 'Entra na rotação diária de Boss das 18h' },
+        { key: 'autoBossEnabled', label: 'Auto-Boss', sub: 'Desafia o boss do dia e gasta Boss Tokens até a reserva' },
         { key: 'autoSafariSmart', label: 'Auto-Safari 6x', sub: 'Entra com 6 tickets quando os bônus estão ativos' },
         { key: 'autoSafariRequireAllBuffs', label: 'Esperar três buffs no Safari', sub: 'Exige bônus de XP, Captura e Shiny antes de entrar' },
         { key: 'autoTowerEnabled', label: 'Auto-Torre Eterna', sub: 'Entra automaticamente na Torre, uma vez por dia' },
@@ -3388,6 +3390,9 @@
         $('cfgAutoBossPrize').addEventListener('change', (ev) => {
           void sendAction('set-config', { config: { autoBossPrize: ev.target.value } });
         });
+        $('cfgAutoBossReserve').addEventListener('change', (ev) => {
+          void sendAction('set-config', { config: { autoBossReserveTokens: Number(ev.target.value) || 0 } });
+        });
 
         document.querySelectorAll('[data-quick-action]').forEach((btn) => {
           btn.addEventListener('click', () => {
@@ -4435,6 +4440,7 @@
         if (document.activeElement !== bossPrizeSel) {
           bossPrizeSel.value = cfg.autoBossPrize || 'mega';
         }
+        if (document.activeElement !== $('cfgAutoBossReserve')) $('cfgAutoBossReserve').value = String(cfg.autoBossReserveTokens ?? 10);
 
         document.querySelectorAll('#switchesList input[data-cfg-key]').forEach((inp) => {
           const def = SWITCH_DEFS.find((d) => d.key === inp.dataset.cfgKey);

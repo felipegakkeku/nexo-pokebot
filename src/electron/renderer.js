@@ -3014,6 +3014,7 @@ function readConfigForm() {
         autoMisticoEnter: Boolean($('cAutoMisticoEnter')?.checked),
         autoBossEnabled: Boolean($('cAutoBossEnabled')?.checked),
         autoBossPrize: $('cAutoBossPrize')?.value || 'mega',
+        autoBossReserveTokens: Math.max(0, Math.min(999, Math.floor(Number($('cAutoBossReserveTokens')?.value ?? 10) || 0))),
         autoSafariSmart: Boolean($('cAutoSafariSmart')?.checked),
         autoSafariRequireAllBuffs: Boolean($('cAutoSafariRequireAllBuffs')?.checked),
         autoSafariReserveTickets: Math.max(0, Math.min(9999, Math.floor(Number($('cAutoSafariReserveTickets')?.value) || 0))),
@@ -3660,6 +3661,7 @@ function renderAccountSettings() {
             if ($('cAutoMisticoEnter')) $('cAutoMisticoEnter').checked = Boolean(values.autoMisticoEnter);
             if ($('cAutoBossEnabled')) $('cAutoBossEnabled').checked = Boolean(values.autoBossEnabled);
             if ($('cAutoBossPrize') && (accountChanged || document.activeElement !== $('cAutoBossPrize'))) $('cAutoBossPrize').value = values.autoBossPrize || 'mega';
+            if ($('cAutoBossReserveTokens') && (accountChanged || document.activeElement !== $('cAutoBossReserveTokens'))) $('cAutoBossReserveTokens').value = String(values.autoBossReserveTokens ?? 10);
             if ($('cAutoSafariSmart')) $('cAutoSafariSmart').checked = Boolean(values.autoSafariSmart);
             if ($('cAutoSafariRequireAllBuffs')) $('cAutoSafariRequireAllBuffs').checked = Boolean(values.autoSafariRequireAllBuffs);
             if ($('cAutoSafariReserveTickets') && (accountChanged || document.activeElement !== $('cAutoSafariReserveTickets'))) $('cAutoSafariReserveTickets').value = String(values.autoSafariReserveTickets ?? 0);
@@ -7640,7 +7642,7 @@ function renderEventsMetaCard(data) {
                 }
                 const bRows = bosses.map((b) => (
                     `<div class="boss-row">` +
-                    `<div class="boss-info"><b>${escapeHtml(b.key || `#${b.pokeId}`)}</b><span class="boss-prize">${escapeHtml(b.premio || prizeTxt)}${chProbTxt ? ` · ${escapeHtml(chProbTxt)}` : ''}</span></div>` +
+                    `<div class="boss-info"><b>${escapeHtml(b.nome || b.key)}</b><span class="boss-prize">${escapeHtml(b.premio || prizeTxt)}${chProbTxt ? ` · ${escapeHtml(chProbTxt)}` : ''}</span></div>` +
                     `<div class="boss-acts">` +
                     `<button type="button" class="btn sm primary" data-boss-enter="${escapeHtml(b.key || regKey)}" ${reg.unlocked === false ? 'disabled' : ''}>Entrar</button>` +
                     `<button type="button" class="btn sm" data-boss-leave="1">Sair</button>` +

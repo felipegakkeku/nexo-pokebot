@@ -242,9 +242,11 @@ test('rotacao de bosses vira as 18h BRT e chances por par escalam', () => {
     const dia0 = Date.UTC(2026, 10, 17, 12, 0, 0);
     const viradaDia1 = Date.UTC(2026, 10, 17, 21, 0, 0);
     assert.equal(premioDoBossNoInstante(0, dia0), 'tm');
-    assert.equal(premioDoBossNoInstante('johto', dia0), 'mega');
+    assert.equal(premioDoBossNoInstante(1, dia0), 'mega');
     assert.equal(premioDoBossNoInstante(2, dia0), 'tickets');
-    assert.equal(premioDoBossNoInstante(0, viradaDia1), 'mega');
+    assert.equal(premioDoBossNoInstante(0, viradaDia1), 'tickets');
+    assert.equal(premioDoBossNoInstante(1, viradaDia1), 'tm');
+    assert.equal(premioDoBossNoInstante(2, viradaDia1), 'mega');
 
     const c1 = chancesBossPorPar(1);
     const c4 = chancesBossPorPar(4);

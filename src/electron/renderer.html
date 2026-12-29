@@ -1225,7 +1225,7 @@
                 <div class="cfg-group-title" data-resumo="hide">Místico, Boss e Safari</div>
                 <div class="toggle-list">
                   <label class="toggle-item"><input type="checkbox" id="cAutoMisticoEnter" /> Entrar no Místico automaticamente quando disponível</label>
-                  <label class="toggle-item"><input type="checkbox" id="cAutoBossEnabled" /> Ligar o Auto-Boss todo dia às 18h</label>
+                  <label class="toggle-item"><input type="checkbox" id="cAutoBossEnabled" /> Desafiar o boss do dia sozinho, gastando Boss Tokens</label>
                   <div class="dep-block">
                     <label class="toggle-item">Prêmio do Auto-Boss
                       <select id="cAutoBossPrize" aria-label="Prêmio do Auto-Boss">
@@ -1234,6 +1234,7 @@
                         <option value="tickets">Tickets</option>
                       </select>
                     </label>
+                    <label class="toggle-item">Boss Tokens que o Auto-Boss não gasta <input type="number" id="cAutoBossReserveTokens" class="u-w-num" min="0" max="999" value="10" /></label>
                   </div>
                   <label class="toggle-item"><input type="checkbox" id="cAutoSafariSmart" /> Auto-Safari inteligente (6x tickets com buffs ativos)</label>
                   <div class="dep-block">

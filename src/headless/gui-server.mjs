@@ -7,6 +7,7 @@ import { prepareDataRoot } from './data-dir.mjs';
 import { writeFileAtomic } from './atomic-write.mjs';
 import { createPriceBook, priceKeyOf } from './price-book.mjs';
 import { FEATURE_TIPS_TTL_MS, buildFeatureTips } from './feature-tips.mjs';
+import { BOSS_TOKEN_RESERVE_DEFAULT, evaluateAutoBoss, pauseAutoBoss } from './boss-auto.mjs';
 import { SPEND_LEDGER_FILE, checkListingRenewal, createSpendLedger, purchaseAmount } from './spend-ledger.mjs';
 import { connectionFailureReason, prepareNodeNetwork } from './network-setup.mjs';
 import { CHROME_CACHE_ARGS, trimChromeProfileCaches } from './code-cache-trim.mjs';
@@ -123,6 +124,7 @@ import {
     orderBestiaryForHunt,
     summarizePvpMonthly,
     REGIOES_BOSS,
+    BOSSES_DA_REGIAO,
     premioDoBossNoInstante,
     chancesBossPorPar,
     MULT_SHINY_TUDO_NO_SAFARI,
@@ -230,7 +232,7 @@ const SPACED_ACTIONS = new Set([
     'pvp.quest.resgatarTudo',
 ]);
 // Com a verificação do jogo aberta, além dessas também esperam as entradas em atividades.
-const HELD_BY_CHECK = new Set([...SPACED_ACTIONS, 'boss.auto', 'mistico.entrar', 'safari.entrar', 'outland.tier']);
+const HELD_BY_CHECK = new Set([...SPACED_ACTIONS, 'boss.auto', 'boss.entrar', 'mistico.entrar', 'safari.entrar', 'outland.tier']);
 const CHECK_REMIND_MS = 30 * 60_000;
 // As versões são datas (AAAA-MM-DD). Sem data nenhuma, a conta ainda não aceitou.
 const isTermsVersionOld = (accepted) => accepted !== undefined && String(accepted ?? '') < TERMOS_VERSAO_ATUAL;
@@ -346,6 +348,7 @@ const EDITABLE_CONFIG_KEYS = new Set([
     'autoPokedexEvolve',
     'autoBossEnabled',
     'autoBossPrize',
+    'autoBossReserveTokens',
     'topCatchPreferEasyStage',
     'autoSafariSmart',
     'autoSafariRequireAllBuffs',
@@ -603,6 +606,8 @@ function createEmptyCatalog() {
     };
 }
 
+const needsBossConfirm = (cfg) => cfg.autoBossEnabled === true && cfg.autoBossReserveTokens === undefined;
+
 function buildConfig(prefs = {}, saved = {}, overrides = {}, isolatedAccount = false) {
     const p = prefs && typeof prefs === 'object' ? prefs : {};
     const s = saved && typeof saved === 'object' ? saved : {};
@@ -664,6 +669,7 @@ function buildConfig(prefs = {}, saved = {}, overrides = {}, isolatedAccount = f
         autoPokedexEvolve: Boolean(p.autoPokedexEvolve ?? false),
         autoBossEnabled: Boolean(p.autoBossEnabled ?? false),
         autoBossPrize: ['mega', 'tm', 'tickets', 'any'].includes(p.autoBossPrize) ? p.autoBossPrize : 'mega',
+        autoBossReserveTokens: Math.max(0, Math.min(999, Math.floor(Number(p.autoBossReserveTokens ?? BOSS_TOKEN_RESERVE_DEFAULT) || 0))),
         topCatchPreferEasyStage: p.topCatchPreferEasyStage ?? true,
         autoSafariSmart: Boolean(p.autoSafariSmart ?? false),
         autoSafariRequireAllBuffs: Boolean(p.autoSafariRequireAllBuffs ?? false),
@@ -759,6 +765,8 @@ function buildConfig(prefs = {}, saved = {}, overrides = {}, isolatedAccount = f
     for (const key of EDITABLE_CONFIG_KEYS) {
         if (s[key] !== undefined) merged[key] = s[key];
     }
+    // Antes o Auto-Boss não gastava nada. Quem já tinha ligado confirma de novo, agora com a reserva de Boss Tokens.
+    if (needsBossConfirm(s) || (s.autoBossEnabled === undefined && needsBossConfirm(p))) merged.autoBossEnabled = false;
     for (const key of EDITABLE_CONFIG_KEYS) {
         if (o[key] !== undefined) merged[key] = o[key];
     }
@@ -903,6 +911,9 @@ function normalizeConfigPatch(current, rawPatch = {}) {
     }
     if (patch.autoTowerChoice !== undefined) next.autoTowerChoice = Boolean(patch.autoTowerChoice);
     if (patch.autoTowerTeamSwap !== undefined) next.autoTowerTeamSwap = Boolean(patch.autoTowerTeamSwap);
+    if (patch.autoBossReserveTokens !== undefined && Number.isFinite(Number(patch.autoBossReserveTokens))) {
+        next.autoBossReserveTokens = Math.max(0, Math.min(999, Math.floor(Number(patch.autoBossReserveTokens))));
+    }
     if (patch.autoTowerReserveTokens !== undefined && Number.isFinite(Number(patch.autoTowerReserveTokens))) {
         next.autoTowerReserveTokens = Math.max(0, Math.min(999, Math.floor(Number(patch.autoTowerReserveTokens))));
     }
@@ -5180,46 +5191,34 @@ export function createHeadlessController(options = {}) {
     const buildBossRotation = (st, nowMs) => {
         const seasonalWin = getSeasonalTypeWindow(nowMs);
         const lv = Number(st?.level || 0);
-        const rawBosses = lastWelcome?.bosses ?? st?.bosses ?? null;
-        const bossList = Array.isArray(rawBosses)
-            ? rawBosses
-            : (rawBosses && typeof rawBosses === 'object'
-                ? Object.entries(rawBosses).map(([k, v]) => (v && typeof v === 'object' ? { key: k, ...v } : null)).filter(Boolean)
-                : []);
+        // Fichas que o jogo manda ao entrar. Sem elas, a tabela fixa serve só para mostrar.
+        const playable = Array.isArray(lastWelcome?.bossesJogaveis) ? lastWelcome.bossesJogaveis.filter((b) => b?.key) : [];
+        const names = new Map((Array.isArray(lastWelcome?.bossesCatalogo) ? lastWelcome.bossesCatalogo : []).map((b) => [b?.key, b?.name]));
         const regions = REGIOES_BOSS.map((reg, idx) => {
-            const nivelMin = 300 + 350 * (idx ** 3);
             const par = idx + 1;
-            const prize = premioDoBossNoInstante(reg, nowMs);
             const chances = chancesBossPorPar(par);
-            const matched = bossList
-                .filter((b) => {
-                    const bReg = String(b?.regiao ?? b?.region ?? '').toLowerCase();
-                    const bPar = Number(b?.par || 0);
-                    const bKey = String(b?.key ?? b?.id ?? '').toLowerCase();
-                    return bReg === reg || bPar === par || bKey === reg || bKey.startsWith(`${reg}_`) || bKey.startsWith(`${reg}-`);
-                })
-                .map((b) => {
-                    const bKey = String(b.key ?? b.id ?? reg);
-                    const bPremio = b.premio ?? b.prize ?? prize;
+            const bosses = BOSSES_DA_REGIAO[reg]
+                .map((key, pos) => {
+                    const ficha = playable.find((b) => b.key === key);
+                    if (playable.length && !ficha) return null;
                     return {
-                        key: bKey,
-                        nome: String(b.nome ?? b.name ?? `${reg.toUpperCase()} (${bPremio})`),
-                        premio: bPremio,
-                        auto: Boolean(st?.boss?.auto && (st?.boss?.key === bKey || st?.boss?.autoKey === bKey)),
+                        key,
+                        nome: String(names.get(key) ?? key),
+                        premio: premioDoBossNoInstante(ficha?.posicao ?? pos, nowMs),
+                        teamLevel: ficha?.teamLevel ?? null,
+                        equipeIdeal: ficha?.equipeIdeal ?? null,
+                        entrada: ficha?.entrada ?? null,
+                        nivelMin: Number(ficha?.minNivelTreinador) || 300 + 350 * (idx ** 3),
+                        auto: Boolean(st?.boss?.auto && st.boss.autoKey === key),
                     };
-                });
-            const bosses = matched.length > 0
-                ? matched
-                : [{
-                    key: reg,
-                    nome: `${reg.toUpperCase()} (${prize})`,
-                    premio: prize,
-                    auto: Boolean(st?.boss?.auto && (st?.boss?.key === reg || st?.boss?.autoKey === reg)),
-                }];
+                })
+                .filter(Boolean);
+            const nivelMin = bosses[0]?.nivelMin ?? 300 + 350 * (idx ** 3);
+            const prize = bosses[0]?.premio ?? null;
             return {
                 region: reg,
                 index: idx,
-                key: bosses[0]?.key ?? reg,
+                key: bosses[0]?.key ?? null,
                 unlocked: lv >= nivelMin,
                 nivelMin,
                 par,
@@ -5420,6 +5419,10 @@ export function createHeadlessController(options = {}) {
             logs.splice(0, logs.length - MAX_LOGS);
         }
     };
+    if (needsBossConfirm(savedConfig) && config.autoBossEnabled !== true) {
+        pushLog('warn', 'O Auto-Boss foi desligado nesta atualização: agora ele desafia de verdade e gasta Boss Tokens. Para usar, confira a reserva em Rotinas e ligue de novo.');
+        try { persistConfig(configPath, config); } catch { /* avisa de novo na próxima abertura */ }
+    }
     if (configUnreadable) {
         pushLog('warn', configUnreadable.recovered
             ? `A configuração salva estava ilegível e foi recuperada da última cópia boa. O arquivo estragado ficou em ${configUnreadable.backup}.`
@@ -5824,6 +5827,9 @@ export function createHeadlessController(options = {}) {
         clearCampoDrainTimer();
         clearTrainerCenterReturnTimer();
         tracker.towerPendingEntry = null;
+        tracker.bossPendingEntry = null;
+        tracker.bossFight = null;
+        tracker.autoBossDay = null;
         tracker.pendingTimedEntryUntil = 0;
         for (const k of Object.keys(trainerTracker)) delete trainerTracker[k];
         tracker.trainerTeamSwapPending = null;
@@ -5853,6 +5859,7 @@ export function createHeadlessController(options = {}) {
     const isInTimedActivity = (state, nowMs = getSyncedNowMs()) => Boolean(
         state?.torre
         || tracker.towerPendingEntry
+        || tracker.bossPendingEntry
         || trainerTracker.trainerTeamSwapPending
         || state?.boss?.arena
         || state?.casa?.dentro
@@ -6540,6 +6547,8 @@ export function createHeadlessController(options = {}) {
                     ? tracker.lastPreyDecision.reason
                     : '';
                 pushLog('prey', `Auto-Prey (Cartela ${Number(a.cartela) + 1}): ${pkName} (#${a.pk})${reason ? ` · ${reason}` : ''}`);
+            } else if (a?.t === 'boss.entrar') {
+                pushLog('ok', `Auto-Boss: desafiando ${lastWelcome?.bossesCatalogo?.find?.((b) => b?.key === a.key)?.name ?? a.key}.`);
             } else if (a?.t === 'torre.entrar') {
                 pushLog('ok', `Torre Eterna: entrando rumo ao Andar ${a.alvo}...`);
             } else if (a?.t === 'torre.sair') {
@@ -6742,7 +6751,7 @@ export function createHeadlessController(options = {}) {
                 pokemons: (Array.isArray(state.pokemons) ? state.pokemons : []).filter((pk) => pk && !pk.anunciado && !pk.ehTeste && !pokemonRequests.has(String(pk.id))),
             })
             : null;
-        const bossRotation = config.autoBossEnabled === true ? buildBossRotation(state, syncedNow) : null;
+        const bossRotation = config.autoBossEnabled === true && lastWelcome?.bossesJogaveis?.length ? buildBossRotation(state, syncedNow) : null;
         const liveBuffs = getLiveBuffsSnapshot();
         const shinyBuffBlocked = config.economyPingOnly || (state?.noCentro === true && tracker.manualCenter === true);
         if (!shinyBuffBlocked) {
@@ -6792,6 +6801,19 @@ export function createHeadlessController(options = {}) {
             if (!huntGuideRequest) void checkHuntGuide({ forPrey: true });
             return syncedNow - tracker.preyRankingWaitAt < 6_000;
         })();
+        const bossActions = config.economyPingOnly ? [] : evaluateAutoBoss(state, {
+            bossRotation,
+            raid,
+            config,
+            tracker,
+            nowMs: syncedNow,
+            combatLockMs: getCombatLockMs(state),
+            hasCatchPriority: hasFieldCatchPriority(state),
+        });
+        if (tracker.bossNotice) {
+            pushLog('warn', tracker.bossNotice);
+            tracker.bossNotice = null;
+        }
         const actions = evaluateHeadlessTick({
             state: budget && (raid || showdown) ? { ...budget, raid, showdown } : budget,
             field,
@@ -6808,13 +6830,13 @@ export function createHeadlessController(options = {}) {
             forcePrey,
             desiredMissingKeys: getDesiredMissingKeysForTick(state),
             evolutionReadyList,
-            bossRotation,
             liveBuffs,
             towerInfo,
         });
         saveRuntimeTracker();
         const sentActions = forceRestock ? [] : null;
         sendActions(actions, sentActions, { automatic: !forceRestock && !forcePrey });
+        sendActions(bossActions, null, { automatic: true });
         const moreFallen = actions.some((a) => a.t === 'ball.throw')
             && field.getFallenCorpses(syncedNow, config.prioritizeExpiring !== false).length > 1;
         if (moreFallen) {
@@ -6948,7 +6970,7 @@ export function createHeadlessController(options = {}) {
                 combatLockMs: getCombatLockMs(state),
                 hasCatchPriority: hasFieldCatchPriority(state),
                 manualCenter: tracker.manualCenter === true,
-                towerPendingEntry: Boolean(tracker.towerPendingEntry),
+                towerPendingEntry: Boolean(tracker.towerPendingEntry || tracker.bossPendingEntry),
                 lastHuntSlug: tracker.lastHuntSlug || null,
             });
             tracker.trainerTeamSwapPending = trainerTracker.trainerTeamSwapPending || null;
@@ -7157,6 +7179,7 @@ export function createHeadlessController(options = {}) {
                     for (const d of e.drops) recordSessionDrop(d);
                 }
             } else if (kind === 'bossMorto') {
+                tracker.bossWonAt = syncedTs;
                 const xpPk = Number(e.xpPokemon ?? e.xp ?? 0);
                 const xpTr = Number(e.xpTreinador ?? e.xp ?? 0);
                 const gold = Number(e.valor || e.ouro || 0);
@@ -7971,7 +7994,7 @@ export function createHeadlessController(options = {}) {
             checkGymPodiumLoss(m.estado?.ginasiosPodio ?? m.estado?.podio, m.estado?.ginasioBonusPct, lastMsgAt, { baseline: true });
             if (state?.noCentro === true) {
                 const recentDeath = nowFn() - Number(tracker.lastPlayerDeathAt || 0) <= 15_000;
-                if (!recentDeath && !droppedMidRun && !tracker.towerPendingEntry && !trainerTracker.trainerTeamSwapPending) {
+                if (!recentDeath && !droppedMidRun && !tracker.towerPendingEntry && !tracker.bossPendingEntry && !trainerTracker.trainerTeamSwapPending) {
                     // Conectou já no Centro: fica lá, mas ninguém viu a pessoa ir (o alerta de farm parado conta).
                     if (tracker.manualCenter !== true) tracker.centerAssumed = true;
                     tracker.manualCenter = true;
@@ -8068,7 +8091,7 @@ export function createHeadlessController(options = {}) {
             if (state?.noCentro === true && !prevNoCentro) {
                 const recentDeath = nowFn() - Number(tracker.lastPlayerDeathAt || 0) <= 15_000;
                 if (recentDeath) waitForCure(state);
-                if (!recentDeath && !prevInActivity && !tracker.towerPendingEntry && !trainerTracker.trainerTeamSwapPending) {
+                if (!recentDeath && !prevInActivity && !tracker.towerPendingEntry && !tracker.bossPendingEntry && !trainerTracker.trainerTeamSwapPending) {
                     tracker.centerAssumed = false;
                     tracker.manualCenter = true;
                     tracker.pendingTimedEntryUntil = 0;
@@ -9412,6 +9435,7 @@ export function createHeadlessController(options = {}) {
         if (!cleanSlug || refuseForGameAutomations()) return false;
         const huntLabel = catalog.huntNames?.[cleanSlug] || cleanSlug;
         const isOnline = status === 'connected' || status === 'bridge';
+        pauseAutoBoss(tracker, getSyncedNowMs());
         tracker.huntTooStrong = null; // escolher a hunt na mão recomeça a conta, como no Mapa do jogo
         if (isOnline) {
             const state = merger.getState();
@@ -11373,7 +11397,7 @@ export function createHeadlessController(options = {}) {
                     species: withCaptureOdds(orderBestiaryForHunt(bestiarySpecies, currentHuntInfo?.especies, killsPerMinSnap).slice(0, 50)),
                     nextPctTotal: Math.round(bestiaryPctTotal * 100) / 100,
                 },
-                bossRotation: { ...bossRotation, hubEnabled: config.autoBossEnabled, activeKey: state?.boss?.auto ? state.boss.key ?? state.boss.autoKey : state?.automation?.bossAuto },
+                bossRotation: { ...bossRotation, hubEnabled: config.autoBossEnabled, activeKey: state?.boss?.auto ? state.boss.autoKey ?? state.boss.key : state?.automation?.bossAuto },
                 upcomingEvents,
                 safari: {
                     tickets: safariTickets,

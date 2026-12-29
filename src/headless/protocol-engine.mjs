@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
-import { duracaoDoSafariMs, SAFARI_BONUS_A_CADA, selectBestAutoBoss, TETO_COLECAO } from './pvp-meta.mjs';
+import { duracaoDoSafariMs, SAFARI_BONUS_A_CADA, TETO_COLECAO } from './pvp-meta.mjs';
 import { recordPvpMatch, evaluatePvpMonitor } from './pvp-monitor.mjs';
 import { TORRE_TOKEN_ID, evaluateTowerTeamSwap } from './tower-engine.mjs';
 import { OUTLAND_TIERS } from './native-hunt-analyser.mjs';
@@ -1417,6 +1417,7 @@ export function forgetUnsentAction(tracker, action) {
     if (action?.t === 'mistico.bola') tracker.lastMysticPrazo = null;
     else if (action?.t === 'torre.escolher') tracker.lastTowerChoiceKey = null;
     else if (action?.t === 'torre.entrar' && tracker.autoTowerEntry) tracker.autoTowerEntry.sentAt = 0;
+    else if (action?.t === 'boss.entrar') tracker.bossFight = null;
     const kind = RETRY_KIND[action?.t]?.(action);
     const last = kind && tracker.retries?.[kind];
     if (!last) return;
@@ -1497,7 +1498,6 @@ export function evaluateHeadlessTick({
     forcePrey = false,
     desiredMissingKeys = null,
     evolutionReadyList = null,
-    bossRotation = null,
     liveBuffs = null,
     towerInfo = null,
 }) {
@@ -1772,7 +1772,7 @@ export function evaluateHeadlessTick({
             if (!tracker.centerHealSinceAt) tracker.centerHealSinceAt = nowMs;
             tracker.lastHealAt = nowMs;
             if (!teamFullyHealed(state)) actions.push({ t: 'centro.curar' });
-            if (!pendingTowerEntry && !pendingTrainerSwap && !tracker.manualCenter && config.ensureNativeAutoHeal !== false) {
+            if (!pendingTowerEntry && !tracker.bossPendingEntry && !pendingTrainerSwap && !tracker.manualCenter && config.ensureNativeAutoHeal !== false) {
                 const huntSlug = tracker.lastHuntSlug || config.targetHuntSlug;
                 const stuckInCenter = nowMs - tracker.centerHealSinceAt >= 4_000;
                 if (huntSlug && (!state.automation?.autoVoltarHunt || stuckInCenter) && !huntReturnBlock(state, tracker, huntSlug, nowMs)) {
@@ -1937,15 +1937,12 @@ export function evaluateHeadlessTick({
         }
     }
 
-    // Auto-evolucao de Pokedex, Auto-Boss e Safari Inteligente
+    // Auto-evolucao de Pokedex e Safari Inteligente
     if (Array.isArray(evolutionReadyList)) {
         actions.push(...evaluateAutoPokedexEvolve(state, evolutionReadyList, config, tracker, nowMs));
     }
     if (!inTower && !pendingTowerEntry) {
         actions.push(...evaluateAutoOutlandTier(state, config, tracker, nowMs, catalog));
-        if (bossRotation) {
-            actions.push(...evaluateAutoBossRotation(state, bossRotation, config, tracker, nowMs));
-        }
         const hasCatchPriority = hasFieldCatchPriorityLocal || actions.some((a) => a.t === 'ball.throw');
         const combatLocked = Boolean(
             state.huntSlug && !state.noCentro && !state.casa?.dentro && !state.boss?.arena &&
@@ -2350,33 +2347,6 @@ export function evaluateAutoPokedexEvolve(state, evolutionReadyList = [], config
 }
 
 /**
- * Seleciona e ativa automaticamente o melhor boss lendario desbloqueado conforme premio desejado
- * (cooldown de 60s por key).
- * @param {object} state Estado do jogador.
- * @param {object|Array<object>|null} bossRotation Rotacao de bosses.
- * @param {object} [config={}] Configuracao headless (autoBossEnabled, autoBossPrize).
- * @param {object} [tracker={}] Rastreador mutavel de cooldowns.
- * @param {number} [nowMs=Date.now()] Timestamp atual em ms.
- * @returns {Array<object>} Acoes WS (`boss.auto`).
- */
-export function evaluateAutoBossRotation(state, bossRotation, config = {}, tracker = {}, nowMs = Date.now()) {
-    if (config?.autoBossEnabled !== true || !state || !bossRotation) return [];
-    const best = selectBestAutoBoss(bossRotation, state.level ?? 0, config.autoBossPrize || 'mega');
-    if (!best || !best.key) return [];
-
-    const activeKey = state.boss?.auto ? (state.boss?.key ?? state.boss?.autoKey) : state.automation?.bossAuto;
-    if (activeKey && String(activeKey) === String(best.key)) return [];
-
-    if (tracker) {
-        tracker.lastBossAutoByKey ??= {};
-        if (nowMs - Number(tracker.lastBossAutoByKey[best.key] || 0) < 60_000) return [];
-        tracker.lastBossAutoByKey[best.key] = nowMs;
-    }
-
-    return [{ t: 'boss.auto', ativo: true, key: best.key }];
-}
-
-/**
  * Sobe automaticamente para o maior tier da Outland desbloqueado pelo nivel do treinador
  * quando em contexto de Outland e `config.autoOutlandTier === true` (cooldown de 30s).
  * @param {object} state Estado do jogador.
@@ -2411,7 +2381,7 @@ function teamFullyHealed(state) {
 }
 
 function canEnterTimedEvent(state, tracker, nowMs) {
-    return !state.torre && !tracker?.towerPendingEntry && !state.noCentro &&
+    return !state.torre && !tracker?.towerPendingEntry && !tracker?.bossPendingEntry && !state.noCentro &&
         !tracker?.manualCenter && !tracker?.trainerTeamSwapPending &&
         !state.boss?.arena && !state.casa?.dentro && !state.safari?.dentro &&
         !(state.huntSlug && Number(state.centroLivreEm || 0) > nowMs) &&

@@ -191,8 +191,6 @@ function buildHeadlessConfig(prefs, targetHunt) {
         autoSeasonalSwap: p.autoSeasonalSwap ?? false,
         autoTeamManage: p.autoTeamManage ?? false,
         autoPokedexEvolve: p.autoPokedexEvolve ?? false,
-        autoBossEnabled: p.autoBossEnabled ?? false,
-        autoBossPrize: p.autoBossPrize,
         autoSafariSmart: p.autoSafariSmart ?? false,
         autoSafariRequireAllBuffs: p.autoSafariRequireAllBuffs ?? false,
         autoSafariReserveTickets: p.autoSafariReserveTickets ?? 0,

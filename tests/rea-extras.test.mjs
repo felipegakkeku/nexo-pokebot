@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
     NIVEL_TETO_OURO,
     REGIOES_BOSS,
+    BOSSES_DA_REGIAO,
     premioDoBossNoInstante,
     evaluateLureFractionRisk,
     selectBestAutoBoss,
@@ -22,7 +23,6 @@ import {
     evaluateSeasonalTeamSwap,
     evaluateTeamAutoManage,
     evaluateAutoPokedexEvolve,
-    evaluateAutoBossRotation,
     evaluateAutoSafariSmart,
     evaluateHeadlessTick,
     selectObjectiveHunt,
@@ -55,19 +55,22 @@ test('selectBestAutoBoss: escolhe regiao mais alta desbloqueada para o premio de
     const regions = REGIOES_BOSS.map((region, index) => ({
         region,
         index,
-        prize: premioDoBossNoInstante(region, t),
+        bosses: BOSSES_DA_REGIAO[region].map((key, pos) => ({ key, premio: premioDoBossNoInstante(pos, t) })),
     }));
     const bossRotation = { regions };
 
-    // Johto (par0=1, nivelMin=650) tem 'mega' no dia 0; Alola (6) -> 75900; Unova (4) -> 22700 ('mega')
+    // Toda região tem os três prêmios: vale a mais alta liberada, no boss que dá o prêmio hoje.
     const lv1000 = selectBestAutoBoss(bossRotation, 1000, 'mega');
     assert.equal(lv1000?.region, 'johto');
     assert.equal(lv1000?.nivelMin, 650);
     assert.equal(lv1000?.prize, 'mega');
+    assert.equal(lv1000?.key, 'entei');
 
     const lv30000 = selectBestAutoBoss(bossRotation, 30000, 'mega');
     assert.equal(lv30000?.region, 'unova');
     assert.equal(lv30000?.nivelMin, 22700);
+    assert.equal(lv30000?.key, 'zekrom');
+    assert.equal(selectBestAutoBoss(bossRotation, 12_000, 'tm')?.key, 'dialga');
 
     assert.equal(selectBestAutoBoss(bossRotation, 100, 'mega'), null);
     assert.equal(selectBestAutoBoss(null, 50000, 'tm'), null);
@@ -369,7 +372,7 @@ test('evaluateTeamAutoManage: troca ao bater trainerLevel+5, mas NUNCA troca sta
     );
 });
 
-test('evaluateAutoPokedexEvolve, evaluateAutoBossRotation e evaluateAutoSafariSmart', () => {
+test('evaluateAutoPokedexEvolve e evaluateAutoSafariSmart', () => {
     const now = 500_000;
     const evolveTracker = {};
     const evoList = [{ pokemonId: 10, alvoId: 11, ready: true }, { pokemonId: 12, alvoId: 13, ready: false }];
@@ -381,15 +384,6 @@ test('evaluateAutoPokedexEvolve, evaluateAutoBossRotation e evaluateAutoSafariSm
         evaluateAutoPokedexEvolve({ nick: 'A' }, evoList, { autoPokedexEvolve: true }, evolveTracker, now + 3000),
         []
     );
-
-    const tBoss = Date.UTC(2026, 10, 17, 12, 0, 0);
-    const bossRotation = {
-        regions: REGIOES_BOSS.map((region, index) => ({ region, index, prize: premioDoBossNoInstante(region, tBoss) })),
-    };
-    const bossTracker = {};
-    const bossActions = evaluateAutoBossRotation({ level: 1000 }, bossRotation, { autoBossEnabled: true, autoBossPrize: 'mega' }, bossTracker, now);
-    assert.deepEqual(bossActions, [{ t: 'boss.auto', ativo: true, key: 'johto' }]);
-    assert.deepEqual(evaluateAutoBossRotation({ level: 1000 }, bossRotation, { autoBossEnabled: true, autoBossPrize: 'mega' }, bossTracker, now + 10_000), []);
 
     const safariTracker = {};
     const safariState = {

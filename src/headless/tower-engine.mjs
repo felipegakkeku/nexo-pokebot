@@ -718,7 +718,7 @@ export function evaluateAutoTowerEntry(
 
     if (config?.autoTowerEnabled !== true) return [];
     if (!towerInfo?.ligada || towerInfo.ativa || towerInfo.usadaHoje) return [];
-    if (Number(tracker.pendingTimedEntryUntil) > nowMs || tracker.trainerTeamSwapPending || tracker?.manualCenter === true) return [];
+    if (Number(tracker.pendingTimedEntryUntil) > nowMs || tracker.bossPendingEntry || tracker.trainerTeamSwapPending || tracker?.manualCenter === true) return [];
     if (
         state.boss?.arena
         || state.safari?.dentro

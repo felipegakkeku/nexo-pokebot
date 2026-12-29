@@ -668,6 +668,18 @@ export function bestiaryProgress(kills, killsPerMin = 0) {
 export const REGIOES_BOSS = Object.freeze([
     'kanto', 'johto', 'hoenn', 'sinnoh', 'unova', 'kalos', 'alola', 'galar', 'paldea',
 ]);
+// Os três bosses de cada região, na ordem de posição do jogo (shared/bosses-lendarios.mjs).
+export const BOSSES_DA_REGIAO = Object.freeze({
+    kanto: ['articuno', 'moltres', 'zapdos'],
+    johto: ['suicune', 'entei', 'raikou'],
+    hoenn: ['groudon', 'kyogre', 'rayquaza'],
+    sinnoh: ['dialga', 'palkia', 'dex487'],
+    unova: ['reshiram', 'zekrom', 'kyurem'],
+    kalos: ['xerneas', 'yveltal', 'zygarde'],
+    alola: ['solgaleo', 'lunala', 'necrozma'],
+    galar: ['zacian_crowned_sword', 'zamazenta_crowned_shield', 'eternatus'],
+    paldea: ['okidogi', 'munkidori', 'fezandipiti'],
+});
 export const PREMIOS_DA_TRINCA = Object.freeze(['tm', 'mega', 'tickets']);
 export const ROTACAO_BOSS_DIA_ZERO = '2026-11-17';
 
@@ -678,21 +690,19 @@ const DIA_MS = 86_400_000;
 const DIA_ZERO_UTC_MS = Date.parse(`${ROTACAO_BOSS_DIA_ZERO}T00:00:00Z`);
 
 /**
- * Retorna o premio da trinca ('tm', 'mega' ou 'tickets') para a posicao/regiao no instante dado.
+ * Retorna o premio ('tm', 'mega' ou 'tickets') do boss na posicao dada da trinca. Toda regiao tem os tres por dia.
  * A rotacao vira diariamente as 18h BRT (21:00 UTC).
- * @param {number|string} posicao Indice (0..8) ou nome da regiao.
+ * @param {number} posicao Posicao do boss dentro da regiao (0, 1 ou 2).
  * @param {number} [nowMs=Date.now()] Timestamp em ms.
  * @returns {'tm'|'mega'|'tickets'} Premio ativo na posicao.
  */
 export function premioDoBossNoInstante(posicao, nowMs = Date.now()) {
-    const pos = typeof posicao === 'string'
-        ? Math.max(0, REGIOES_BOSS.indexOf(posicao.toLowerCase()))
-        : Math.max(0, Math.floor(Number(posicao) || 0));
+    const pos = Math.max(0, Math.floor(Number(posicao) || 0));
     const t = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
     const dayKey = new Date(t - DESLOCAMENTO_SAZONAL_MS).toISOString().slice(0, 10);
     const dayUtcMs = Date.parse(`${dayKey}T00:00:00Z`);
     const dayOffset = Math.round((dayUtcMs - DIA_ZERO_UTC_MS) / DIA_MS);
-    const idx = ((pos + dayOffset) % PREMIOS_DA_TRINCA.length + PREMIOS_DA_TRINCA.length) % PREMIOS_DA_TRINCA.length;
+    const idx = ((pos - dayOffset) % PREMIOS_DA_TRINCA.length + PREMIOS_DA_TRINCA.length) % PREMIOS_DA_TRINCA.length;
     return PREMIOS_DA_TRINCA[idx];
 }
 
@@ -1183,12 +1193,15 @@ export function selectBestAutoBoss(bossRotation, trainerLevel = 0, desiredPrize 
             : 300 + 350 * (par0 ** 3);
         if (lv < nivelMin) continue;
 
-        const prize = String(entry.prize ?? entry.premio ?? '').trim().toLowerCase();
-        if (targetPrize !== 'any' && targetPrize !== 'qualquer' && prize !== targetPrize) continue;
+        const bosses = Array.isArray(entry.bosses) && entry.bosses.length ? entry.bosses : [entry];
+        const prizeOf = (b) => String(b?.premio ?? b?.prize ?? '').trim().toLowerCase();
+        const boss = bosses.find((b) => b?.key && (targetPrize === 'any' || targetPrize === 'qualquer' || prizeOf(b) === targetPrize));
+        if (!boss) continue;
+        const prize = prizeOf(boss);
 
         const par1 = par0 + 1;
         const chances = entry.chances || chancesBossPorPar(par1);
-        const key = String(entry.key ?? (region || `boss_${par0}`));
+        const key = String(boss.key);
         if (!best || par0 > best._par0) {
             best = {
                 key,

@@ -23,6 +23,8 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 - Mercado: a renovação automática de anúncios volta a agir sozinha, com uma consulta por hora a "Meus anúncios". Quem já tem a opção ligada passa a pagar as diárias, dentro do limite escolhido.
 - Mercado: a sincronização do Consultor respeita os 5 s entre buscas, e o Sniper não abre um item que a conta não tem como pagar.
 - Destino dos drops: com "Anunciar no mercado" ligado, o Pokémon que costuma vender em gemas fica no Depósito para você anunciar, em vez de ser vendido ao NPC ou sacrificado.
+- Auto-Boss refeito: antes ele pedia um boss que não existe no jogo e não tinha efeito. Agora leva a conta ao Centro, cura a equipe e usa o botão Desafiar no boss do dia que dá o prêmio escolhido, na maior região que a equipe aguenta. Para na reserva de Boss Tokens (10, dá para mudar) ou na primeira derrota do dia, e não usa a repetição VIP do jogo. Como passa a gastar tokens de verdade, ele vem desligado para todos nesta versão: quem quiser liga de novo em Rotinas.
+- Bosses do dia: o cartão mostra os três bosses de cada região com o prêmio certo de cada um.
 - Taxa em gemas: o valor líquido segue a conta do jogo, por faixa de preço (13% até 500, 10% até 5.000 e 7,5% acima).
 - Consultor mais leve em contas com milhares de Pokémon.
 - README: a seção de regras segue o texto dos Termos de 28/12/2026 e explica que cada ação depende do que você configurou.
