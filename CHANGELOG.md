@@ -4,6 +4,21 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.68
+
+- Ritmo das automações: as consultas de menu e as ações que podem esperar deixam de sair em horário fixo e coladas umas nas outras. Os intervalos variam por conta, e a cada 45 a 90 min os menus sem urgência fazem uma pausa de 2 a 5 min. Captura, poção e o que você clica continuam na hora.
+- Várias contas: menus e tarefas diárias (Torre, Boss, Raid) não começam todos no mesmo instante.
+- Sniper: o intervalo entre buscas se adapta ao movimento do mercado.
+- Torre automática: percebe a virada das 18h sem precisar reabrir a conta e entra na subida do dia novo.
+- Torre automática: espera até 30 s pela cura do Centro antes de entrar. A entrada pedida por você continua na hora.
+- Torre: depois do chefe, com os vivos de vida cheia e um caído, escolhe reviver. Antes escolhia uma cura sem efeito.
+- Torre: a consulta de informações não se repete mais enquanto espera a vez do ranking.
+- Treinador: a troca de equipe já começada no Centro termina antes da pausa, e a conta volta para a hunt.
+- Leilão: a vez entre contas fica guardada até o lance sair, e o plano não é abandonado se a conta ainda estiver sem nome logo depois de conectar.
+- Ginásio: um desafio que não chegou a sair não apaga mais os prazos de 24 h dos outros ginásios.
+- Auto-Boss: avisa quando a equipe não fica pronta no Centro em 3 minutos.
+- Evolução automática mais leve: sem ninguém pronto, a lista é refeita no máximo a cada 10 s.
+
 ## 1.0.67
 
 - PvP: a escalação automática e os botões de formação voltaram a funcionar com as cinco formações do jogo. O Nexo usa uma formação já montada quando ela serve e respeita os 30 min entre edições. Durante a espera, a fila segue com a equipe em campo.
