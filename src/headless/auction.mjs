@@ -44,15 +44,39 @@ function currentMinimum(lot) {
     return Math.max(MIN_BID, bid + 1);
 }
 
-export function createAuctionMonitor({ send, account, now = Date.now, log }) {
+export function createAuctionMonitor({
+    send,
+    account,
+    now = Date.now,
+    log,
+    humanPace = null,
+    setTimer = setTimeout,
+    clearTimer = clearTimeout,
+}) {
     let lots = [];
     let owner = '';
     let plan = null;
     let pending = null;
     let request = null;
     let timer = null;
+    let bidTimer = null;
     let note = '';
     let lastDrop = null; // lance desarmado sem o usuário pedir: o Hub avisa quando o id sobe
+
+    const clearBidTimer = () => {
+        if (bidTimer !== null) {
+            clearTimer(bidTimer);
+            bidTimer = null;
+        }
+    };
+
+    const clearTimers = () => {
+        if (timer !== null) {
+            clearTimer(timer);
+            timer = null;
+        }
+        clearBidTimer();
+    };
 
     const syncOwner = () => {
         const nick = account()?.nick || '';
@@ -67,8 +91,7 @@ export function createAuctionMonitor({ send, account, now = Date.now, log }) {
 
     function stop(message = '') {
         if (plan && !message) note = 'Lances automáticos desligados após desconexão ou pausa.';
-        clearInterval(timer);
-        timer = null;
+        clearTimers();
         request = null;
         plan = null;
         if (message) {
@@ -83,8 +106,7 @@ export function createAuctionMonitor({ send, account, now = Date.now, log }) {
         if (!plan) return stop();
         const lot = lots.find((entry) => entry.id === plan.id);
         const label = lot?.name || `#${plan.id}`;
-        clearInterval(timer);
-        timer = null;
+        clearTimers();
         request = null;
         plan = null;
         note = `O lance automático de ${label} no leilão foi desligado porque ${reason}. Confira Meus lances e reative se ainda quiser o lote.`;
@@ -92,9 +114,28 @@ export function createAuctionMonitor({ send, account, now = Date.now, log }) {
         if (alert) lastDrop = { id: (lastDrop?.id || 0) + 1, text: note };
     };
 
+    const scheduleNextPoll = () => {
+        if (timer !== null) {
+            clearTimer(timer);
+            timer = null;
+        }
+        if (!plan) return;
+        const delay = humanPace?.enabled
+            ? humanPace.auctionPollMs(POLL_MS, plan.endsAt - now())
+            : POLL_MS;
+        timer = setTimer(() => {
+            timer = null;
+            tick();
+        }, delay);
+        timer?.unref?.();
+    };
+
     const tick = () => {
         if (!syncOwner() || !plan) return;
-        if (pending && now() < pending.until) return;
+        if (pending && now() < pending.until) {
+            scheduleNextPoll();
+            return;
+        }
         if (pending) {
             pending = null;
             stop('Leilão: lance sem confirmação. Confira Meus lances antes de reativar.');
@@ -104,9 +145,14 @@ export function createAuctionMonitor({ send, account, now = Date.now, log }) {
             stop('Leilão: prazo do lote encerrado.');
             return;
         }
+        if (bidTimer !== null) {
+            scheduleNextPoll();
+            return;
+        }
         if (send({ t: 'leilao.lote', id: plan.id })) {
             request = { until: now() + REPLY_MS };
         }
+        scheduleNextPoll();
     };
 
     const list = ({ search = '', mine = false, page = 0 } = {}) => {
@@ -122,13 +168,32 @@ export function createAuctionMonitor({ send, account, now = Date.now, log }) {
         const lot = lots.find((entry) => entry.id === lotId);
         const ceiling = integer(cap);
         if (!lot || lot.endsAt <= now() || ceiling === null || ceiling < MIN_BID) return false;
+        clearTimers();
         pending = null;
         plan = { id: lot.id, cap: ceiling, endsAt: lot.endsAt };
         note = 'Aguardando cotação atual do lote.';
-        timer = setInterval(tick, POLL_MS);
-        timer.unref?.();
         tick();
         return true;
+    };
+
+    const submitBid = (lotId, minimum) => {
+        if (!syncOwner() || !plan || plan.id !== lotId || pending) return false;
+        if (now() >= plan.endsAt) {
+            stop('Leilão: prazo do lote encerrado.');
+            return false;
+        }
+        if (minimum > plan.cap || minimum <= (plan.lastConfirmed ?? 0)) return false;
+        const balance = integer(account()?.orbs);
+        if (balance === null || minimum > balance) {
+            note = 'Saldo insuficiente para o lance mínimo atual.';
+            return false;
+        }
+        if (send({ t: 'leilao.lance', id: plan.id, valor: minimum })) {
+            pending = { id: plan.id, value: minimum, until: now() + REPLY_MS };
+            note = `Lance de ${minimum} Gemas enviado. Aguardando confirmação.`;
+            return true;
+        }
+        return false;
     };
 
     const onMarket = (message) => {
@@ -155,6 +220,7 @@ export function createAuctionMonitor({ send, account, now = Date.now, log }) {
         if (!plan || !request || now() >= request.until || pending) return true;
         const lot = message.lote;
         if (integer(lot?.id ?? message.id) !== plan.id) return true;
+        clearBidTimer();
         request = null;
         const endsAt = integer(lot?.fechaEm);
         if (!endsAt || endsAt <= now() || endsAt !== plan.endsAt) {
@@ -184,9 +250,17 @@ export function createAuctionMonitor({ send, account, now = Date.now, log }) {
             note = 'Saldo insuficiente para o lance mínimo atual.';
             return true;
         }
-        if (send({ t: 'leilao.lance', id: plan.id, valor: minimum })) {
-            pending = { id: plan.id, value: minimum, until: now() + REPLY_MS };
-            note = `Lance de ${minimum} Gemas enviado. Aguardando confirmação.`;
+        const bidDelay = humanPace?.enabled ? humanPace.auctionBidDelay(endsAt - now()) : 0;
+        if (bidDelay > 0) {
+            const targetLotId = plan.id;
+            note = `Preparando lance de ${minimum} Gemas.`;
+            bidTimer = setTimer(() => {
+                bidTimer = null;
+                submitBid(targetLotId, minimum);
+            }, bidDelay);
+            bidTimer?.unref?.();
+        } else {
+            submitBid(plan.id, minimum);
         }
         return true;
     };
@@ -211,8 +285,12 @@ export function createAuctionMonitor({ send, account, now = Date.now, log }) {
         if (!result) return;
         log('info', `Leilão: ${result} ${String(ev.nome || '')}`.trim());
         if (plan && integer(ev.loteId ?? ev.id) === plan.id) {
-            if (kind === 'leilaoSuperado') note = 'Lance coberto. Aguardando nova cotação.';
-            else stop(`Leilão: ${result}`);
+            if (kind === 'leilaoSuperado') {
+                clearBidTimer();
+                note = 'Lance coberto. Aguardando nova cotação.';
+            } else {
+                stop(`Leilão: ${result}`);
+            }
         }
     };
 

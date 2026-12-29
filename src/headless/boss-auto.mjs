@@ -66,7 +66,7 @@ function busyElsewhere(state, tracker, nowMs) {
  * Enquanto `tracker.bossPendingEntry` existe, a volta automática à hunt espera.
  * @returns {Array<object>} Ações WS (`centro.ir` ou `boss.entrar`).
  */
-export function evaluateAutoBoss(state, { bossRotation = null, raid = null, config = {}, tracker = {}, nowMs = Date.now(), combatLockMs = 0, hasCatchPriority = false } = {}) {
+export function evaluateAutoBoss(state, { bossRotation = null, raid = null, config = {}, tracker = {}, nowMs = Date.now(), combatLockMs = 0, hasCatchPriority = false, humanPace = null } = {}) {
     if (!state) return [];
     // state.boss.auto é a repetição do próprio jogo, ligada pela pessoa: o Nexo não entra no meio.
     if (config.autoBossEnabled !== true || state.boss?.auto || !bossRotation) {
@@ -76,7 +76,7 @@ export function evaluateAutoBoss(state, { bossRotation = null, raid = null, conf
     }
 
     const day = bossRotation.dayKey;
-    if (tracker.autoBossDay?.day !== day) tracker.autoBossDay = { day, until: 0, refusals: 0, told: false };
+    if (!tracker.autoBossDay || tracker.autoBossDay.day !== day) tracker.autoBossDay = { day, until: 0, refusals: 0, told: false };
     const today = tracker.autoBossDay;
     const stop = (until, notice) => {
         tracker.bossPendingEntry = null;
@@ -107,9 +107,11 @@ export function evaluateAutoBoss(state, { bossRotation = null, raid = null, conf
     } else if (fight) {
         if (!fight.endedAt) {
             fight.endedAt = nowMs;
+            fight.waitMs = humanPace?.enabled ? humanPace.bossBetweenFights(BETWEEN_FIGHTS_MS) : BETWEEN_FIGHTS_MS;
             tracker.bossPendingEntry = { requestedAt: nowMs };
         }
-        if (nowMs - fight.endedAt < BETWEEN_FIGHTS_MS) return [];
+        const waitMs = Math.max(11_000, Number(fight.waitMs) || BETWEEN_FIGHTS_MS);
+        if (nowMs - fight.endedAt < waitMs) return [];
         const won = Number(tracker.bossWonAt || 0) >= fight.sentAt || winsOf(state, fight.key) > fight.wins;
         if (!won) return stop(Infinity, 'Auto-Boss: a luta terminou sem vitória. Ele só volta depois da troca das 18h, para não gastar mais Boss Tokens.');
         tracker.bossFight = null;
@@ -120,6 +122,17 @@ export function evaluateAutoBoss(state, { bossRotation = null, raid = null, conf
         return [];
     }
     const pending = tracker.bossPendingEntry;
+    if (!pending && !fight && humanPace?.enabled) {
+        const dayStartMs = Number(bossRotation.nextAt) > 0
+            ? Number(bossRotation.nextAt) - 86_400_000
+            : (typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day)
+                ? Date.parse(`${day}T00:00:00Z`) - 3 * 3_600_000
+                : NaN);
+        const offsetMs = humanPace.dailyWindowOffset('bossDay', String(day || 'default'));
+        if (Number.isFinite(dayStartMs) && nowMs >= dayStartMs && nowMs - dayStartMs < offsetMs) {
+            return [];
+        }
+    }
     if (tracker.manualCenter || busyElsewhere(state, tracker, nowMs)) {
         tracker.bossPendingEntry = null;
         return [];
@@ -143,12 +156,27 @@ export function evaluateAutoBoss(state, { bossRotation = null, raid = null, conf
 
     if (state.noCentro === true) {
         if (!pending) tracker.bossPendingEntry = { requestedAt: nowMs };
+        const curPending = tracker.bossPendingEntry;
         if (nowMs < Number(state.centroLivreEm || 0) || !teamReady(state)) return [];
+        if (humanPace?.enabled) {
+            if (!curPending.readyAt) {
+                curPending.readyAt = nowMs;
+                curPending.readyPauseMs = humanPace.centerReadyPause();
+            }
+            if (nowMs - curPending.readyAt < Number(curPending.readyPauseMs || 0)) return [];
+        }
+        curPending.readyAt = 0;
+        curPending.readyPauseMs = 0;
         tracker.bossFight = { key: boss.key, sentAt: nowMs, wins: winsOf(state, boss.key), inside: false, endedAt: 0 };
         return [{ t: 'boss.entrar', key: boss.key }];
     }
-    if (combatLockMs > 0 || hasCatchPriority || nowMs - Number(tracker.lastBossCenterAt || 0) < CENTER_RETRY_MS) return [];
+    const centerCooldownBlocked = nowMs - Number(tracker.lastBossCenterAt || 0) < CENTER_RETRY_MS
+        || (tracker.nextBossCenterAt != null && nowMs < Number(tracker.nextBossCenterAt));
+    if (combatLockMs > 0 || hasCatchPriority || centerCooldownBlocked) return [];
     tracker.lastBossCenterAt = nowMs;
+    tracker.nextBossCenterAt = nowMs + (humanPace?.enabled
+        ? humanPace.cooldown(CENTER_RETRY_MS, { maxExtra: 0.65 })
+        : CENTER_RETRY_MS);
     if (!pending) tracker.bossPendingEntry = { requestedAt: nowMs };
     return [{ t: 'centro.ir' }];
 }

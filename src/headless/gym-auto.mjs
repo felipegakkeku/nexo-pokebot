@@ -14,7 +14,7 @@ const REPLY_WAIT_MS = 60_000;
 const CHALLENGE_WAIT_MS = 120_000;
 const NO_PANEL_RETRY_MS = 3_600_000;
 
-export const createGymAuto = () => ({ info: null, infoFresh: false, askedAt: 0, nextInfoAt: 0, blocked: {}, panel: null, sent: null });
+export const createGymAuto = () => ({ info: null, infoFresh: false, infoArrivedAt: 0, infoReadDelayMs: null, askedAt: 0, nextInfoAt: 0, blocked: {}, panel: null, sent: null });
 
 /**
  * Melhor ginásio para desafiar: com líder que não somos nós, com time nosso salvo e completo na conta,
@@ -51,9 +51,13 @@ export function applyGymMessage(gym, m, nowMs = Date.now()) {
     if (m.info && typeof m.info === 'object') {
         gym.info = m.info;
         gym.infoFresh = true;
+        gym.infoArrivedAt = nowMs;
+        gym.infoReadDelayMs = null;
     }
     if (m.painel && gym.panel && m.painel.tipo === gym.panel.tipo) {
         gym.panel.cooldownMs = Math.max(0, Number(m.painel.desafioCooldownMs) || 0);
+        gym.panel.arrivedAt = nowMs;
+        gym.panel.readDelayMs = null;
     }
     if (m.desafio && typeof m.desafio === 'object') {
         const { tipo, venci, tomouLideranca } = m.desafio;
@@ -81,7 +85,7 @@ export function applyGymMessage(gym, m, nowMs = Date.now()) {
  * @param {object} ctx config, state, busy (outra atividade em andamento) e nowMs.
  * @returns {{actions: Array<object>, note: {kind:string, text:string}|null}}
  */
-export function evaluateGymAuto(gym, { config = {}, state = null, busy = false, nowMs = Date.now() } = {}) {
+export function evaluateGymAuto(gym, { config = {}, state = null, busy = false, nowMs = Date.now(), humanPace = null, canQueryInfo = true } = {}) {
     const step = (actions = [], note = null) => ({ actions, note });
     if (config.autoGymChallenge !== true || !state) return step();
     if (gym.sent) {
@@ -101,9 +105,14 @@ export function evaluateGymAuto(gym, { config = {}, state = null, busy = false, 
     }
     // A lista é pedida de novo a cada rodada: o líder pode ter mudado desde a última.
     if (nowMs >= gym.nextInfoAt) {
-        gym.nextInfoAt = nowMs + INFO_EVERY_MS;
+        if (!canQueryInfo) return step();
+        gym.nextInfoAt = nowMs + (humanPace?.enabled
+            ? humanPace.interval(INFO_EVERY_MS, { minFactor: 0.86, maxFactor: 1.4, floorMs: 24 * 60_000 })
+            : INFO_EVERY_MS);
         gym.askedAt = nowMs;
         gym.infoFresh = false;
+        gym.infoArrivedAt = 0;
+        gym.infoReadDelayMs = null;
         gym.panel = null;
         return step([{ t: 'ginasio.info' }]);
     }
@@ -111,6 +120,10 @@ export function evaluateGymAuto(gym, { config = {}, state = null, busy = false, 
     if (gym.panel?.cooldownMs > 0) {
         gym.blocked[gym.panel.tipo] = nowMs + gym.panel.cooldownMs;
         gym.panel = null;
+        if (humanPace?.enabled) {
+            gym.infoArrivedAt = nowMs;
+            gym.infoReadDelayMs = null;
+        }
     }
     const pick = pickGymToChallenge(gym.info, state.pokemons, gym.blocked, nowMs);
     if (!pick) {
@@ -118,14 +131,26 @@ export function evaluateGymAuto(gym, { config = {}, state = null, busy = false, 
         return step();
     }
     if (gym.panel?.tipo !== pick.tipo) {
+        if (humanPace?.enabled) {
+            const arrivedAt = Number(gym.infoArrivedAt || gym.askedAt || nowMs);
+            if (gym.infoReadDelayMs == null) gym.infoReadDelayMs = humanPace.gymStepDelay();
+            if (nowMs - arrivedAt < Number(gym.infoReadDelayMs || 0)) return step();
+        }
         gym.panel = { tipo: pick.tipo, at: nowMs };
         return step([{ t: 'ginasio.painel', tipo: pick.tipo }]);
+    }
+    if (humanPace?.enabled) {
+        const arrivedAt = Number(gym.panel.arrivedAt || gym.panel.at || nowMs);
+        if (gym.panel.readDelayMs == null) gym.panel.readDelayMs = humanPace.gymStepDelay();
+        if (nowMs - arrivedAt < Number(gym.panel.readDelayMs || 0)) return step();
     }
     gym.panel = null;
     gym.infoFresh = false;
     gym.blocked[pick.tipo] = nowMs + DAY_MS;
     gym.sent = { tipo: pick.tipo, at: nowMs };
-    gym.nextInfoAt = nowMs + NEXT_GYM_MS;
+    gym.nextInfoAt = nowMs + (humanPace?.enabled
+        ? humanPace.interval(NEXT_GYM_MS, { minFactor: 0.85, maxFactor: 1.65, floorMs: 8 * 60_000 })
+        : NEXT_GYM_MS);
     return step([{ t: 'ginasio.desafiar', tipo: pick.tipo }], {
         kind: 'info',
         text: `Ginásio automático: desafiando ${pick.tipo} (poder ${Math.round(pick.poder)} contra ${Math.round(pick.lider)} do líder).`,

@@ -174,6 +174,15 @@ export function shouldOptimizePotion(config = null) {
     return normalizePotionIds(config?.preferredPotionIds).length === 0;
 }
 
+const nextCooldownAt = (nowMs, baseMs, humanPace, opts) => (
+    nowMs + (humanPace?.enabled ? humanPace.cooldown(baseMs, opts) : baseMs)
+);
+const cooldownReady = (nowMs, lastAt, nextAt, baseMs) => {
+    if (nowMs - Number(lastAt || 0) < baseMs) return false;
+    if (nextAt != null && nowMs < Number(nextAt)) return false;
+    return true;
+};
+
 const PVP_RETRY_MS = 15_000;
 const PVP_AFTER_MATCH_MS = 20_000; // PVP_ENTRE_PARTIDAS_MS do jogo: o botão Procurar fica travado até lá
 
@@ -214,7 +223,7 @@ export function keepPvpBasics(pvp) {
  * @param {number} serverNowMs Agora no relógio do servidor (o prazo das 24h é medido nele).
  * @returns {string|null}
  */
-export function applyPvpMessage(pvp, m, nowMs = Date.now(), serverNowMs = nowMs) {
+export function applyPvpMessage(pvp, m, nowMs = Date.now(), serverNowMs = nowMs, { humanPace = null } = {}) {
     if (!pvp || !m) return null;
     let note = null;
     if (Array.isArray(m.time)) {
@@ -258,6 +267,11 @@ export function applyPvpMessage(pvp, m, nowMs = Date.now(), serverNowMs = nowMs)
             ? 'PvP: o jogo não aceitou a formação. Ela só pode ser editada de novo 30 min depois da última mudança.'
             : 'PvP: o jogo não aceitou a formação enviada.';
     }
+    if (humanPace?.enabled && (
+        m.time !== undefined || m.timeSalvo !== undefined || m.formacoes !== undefined || m.formacaoOk || m.rank !== undefined
+    )) {
+        pvp.screenReadUntil = Math.max(Number(pvp.screenReadUntil || 0), nowMs + humanPace.pvpScreenReadDelay());
+    }
     if (m.fila && typeof m.fila === 'object') {
         const was = Boolean(pvp.na);
         pvp.na = Boolean(m.fila.na);
@@ -269,7 +283,10 @@ export function applyPvpMessage(pvp, m, nowMs = Date.now(), serverNowMs = nowMs)
         pvp.keepAliveIn = false;
         pvp.refusal = String(m.filaRecusa.msg || '').slice(0, 160) || null;
         const rest = Number(m.filaRecusa.restaMs) || 0;
-        pvp.waitUntil = Math.max(Number(pvp.waitUntil || 0), nowMs + (rest > 0 ? rest : PVP_RETRY_MS));
+        const retryMs = rest > 0
+            ? (humanPace?.enabled ? humanPace.cooldown(rest, { minExtra: 0.03, maxExtra: 0.25 }) : rest)
+            : (humanPace?.enabled ? humanPace.cooldown(PVP_RETRY_MS, { maxExtra: 0.7 }) : PVP_RETRY_MS);
+        pvp.waitUntil = Math.max(Number(pvp.waitUntil || 0), nowMs + retryMs);
         // recusa temporária da fila também não vira evento (a espera já é respeitada acima)
     }
     if (m.partida && typeof m.partida === 'object') {
@@ -290,7 +307,8 @@ export function applyPvpMessage(pvp, m, nowMs = Date.now(), serverNowMs = nowMs)
         if (p.venci) pvp.wins = Number(pvp.wins || 0) + 1;
         else pvp.losses = Number(pvp.losses || 0) + 1;
         recordPvpMatch(pvp, p, nowMs);
-        pvp.waitUntil = Math.max(Number(pvp.waitUntil || 0), nowMs + PVP_AFTER_MATCH_MS);
+        const afterMs = humanPace?.enabled ? humanPace.pvpAfterMatch(PVP_AFTER_MATCH_MS) : PVP_AFTER_MATCH_MS;
+        pvp.waitUntil = Math.max(Number(pvp.waitUntil || 0), nowMs + afterMs);
         const rival = String((typeof p.oponente === 'object' ? p.oponente?.nick ?? p.oponente?.nome : p.oponente) ?? '?');
         const delta = Number(p.delta) || 0;
         note = `PvP: ${p.venci ? 'venceu' : 'perdeu'} contra ${rival} (${delta >= 0 ? '+' : ''}${delta}). Placar da sessão: ${pvp.wins || 0}V ${pvp.losses || 0}D.`;
@@ -342,16 +360,20 @@ export function checkRaidTokenMissing(tracker, { raid = null, state = null, conf
  * @param {number} nowMs Agora.
  * @returns {Array<object>} Acoes a enviar.
  */
-export function evaluatePvpQueue(pvp, config, nowMs = Date.now()) {
+export function evaluatePvpQueue(pvp, config, nowMs = Date.now(), { humanPace = null, canQueryInfo = true } = {}) {
     if (!pvp || !config?.pvpQueue || pvp.halted) return [];
     if (!pvp.asked) {
+        if (!canQueryInfo) return [];
         pvp.asked = true;
         pvp.lastTry = nowMs;
+        pvp.nextTryAt = nextCooldownAt(nowMs, PVP_RETRY_MS, humanPace, { maxExtra: 0.7 });
         return [{ t: 'pvp.info', semLadder: 1, soCaixa: 1 }];
     }
     if (config.pvpAutoTeam && !config.economyPingOnly && pvp.autoTeamReady !== true) return [];
-    if (pvp.na || nowMs < Number(pvp.waitUntil || 0) || nowMs - Number(pvp.lastTry || 0) < PVP_RETRY_MS) return [];
+    if (humanPace?.enabled && nowMs < Number(pvp.screenReadUntil || 0)) return [];
+    if (pvp.na || nowMs < Number(pvp.waitUntil || 0) || !cooldownReady(nowMs, pvp.lastTry, pvp.nextTryAt, PVP_RETRY_MS)) return [];
     pvp.lastTry = nowMs;
+    pvp.nextTryAt = nextCooldownAt(nowMs, PVP_RETRY_MS, humanPace, { maxExtra: 0.7 });
     return [{ t: 'pvp.fila.entrar' }];
 }
 
@@ -363,9 +385,10 @@ export function evaluatePvpQueue(pvp, config, nowMs = Date.now()) {
  * @param {object} config Config (pvpKeepAlive, pvpKeepAliveHours, pvpQueue, pvpAutoTeam).
  * @param {number} nowMs Agora.
  * @param {number} serverNowMs Agora no relógio do servidor.
+ * @param {{ humanPace?: object|null, canQueryInfo?: boolean }} [opts]
  * @returns {{actions: Array<object>, note: string|null}}
  */
-export function evaluatePvpKeepAlive(pvp, config, nowMs = Date.now(), serverNowMs = nowMs) {
+export function evaluatePvpKeepAlive(pvp, config, nowMs = Date.now(), serverNowMs = nowMs, { humanPace = null, canQueryInfo = true } = {}) {
     const none = { actions: [], note: null };
     if (!pvp || config?.pvpKeepAlive !== true) return none;
     if (config.pvpQueue && !pvp.halted && pvp.na) return none; // a fila normal já vai jogar
@@ -374,10 +397,22 @@ export function evaluatePvpKeepAlive(pvp, config, nowMs = Date.now(), serverNowM
     const left = pvp.decayAt != null ? pvp.decayAt - serverNowMs : null;
     const near = left != null && left <= marginMs;
     const age = pvp.rankAt ? nowMs - pvp.rankAt : Infinity;
+    let infoWindowMs = near ? PVP_INFO_NEAR_MS : PVP_INFO_EVERY_MS;
+    if (humanPace?.enabled && pvp.rankAt) {
+        if (pvp.infoWindowFor !== pvp.rankAt || pvp.infoWindowNear !== near || !(pvp.infoWindowMs > 0)) {
+            pvp.infoWindowFor = pvp.rankAt;
+            pvp.infoWindowNear = near;
+            pvp.infoWindowMs = near
+                ? humanPace.interval(PVP_INFO_NEAR_MS, { minFactor: 0.85, maxFactor: 1.4, floorMs: 4 * 60_000 })
+                : humanPace.interval(PVP_INFO_EVERY_MS, { minFactor: 0.88, maxFactor: 1.32, floorMs: 50 * 60_000 });
+        }
+        infoWindowMs = pvp.infoWindowMs;
+    }
     // Confere o prazo com o servidor antes de entrar: a pessoa pode ter jogado pelo celular ou navegador.
-    if (!pvp.na && age > (near ? PVP_INFO_NEAR_MS : PVP_INFO_EVERY_MS)) {
-        if (nowMs - Number(pvp.rankAskedAt || 0) < PVP_INFO_RETRY_MS) return none;
+    if (!pvp.na && age > infoWindowMs) {
+        if (!canQueryInfo || !cooldownReady(nowMs, pvp.rankAskedAt, pvp.nextRankAskAt, PVP_INFO_RETRY_MS)) return none;
         pvp.rankAskedAt = nowMs;
+        pvp.nextRankAskAt = nextCooldownAt(nowMs, PVP_INFO_RETRY_MS, humanPace, { maxExtra: 0.55 });
         pvp.asked = true;
         return { actions: [{ t: 'pvp.info' }], note: null };
     }
@@ -390,8 +425,10 @@ export function evaluatePvpKeepAlive(pvp, config, nowMs = Date.now(), serverNowM
     if (config.pvpQueue && !pvp.halted) return none; // a fila normal entra sozinha
     // Espera a escalação automática, mas não a ponto de perder o prazo: na metade final da folga entra com o time atual.
     if (config.pvpAutoTeam && !config.economyPingOnly && pvp.autoTeamReady !== true && left > marginMs / 2) return none;
-    if (pvp.na || nowMs < Number(pvp.waitUntil || 0) || nowMs - Number(pvp.lastTry || 0) < PVP_RETRY_MS) return none;
+    if (humanPace?.enabled && left > 5 * 60_000 && nowMs < Number(pvp.screenReadUntil || 0)) return none;
+    if (pvp.na || nowMs < Number(pvp.waitUntil || 0) || !cooldownReady(nowMs, pvp.lastTry, pvp.nextTryAt, PVP_RETRY_MS)) return none;
     pvp.lastTry = nowMs;
+    pvp.nextTryAt = nextCooldownAt(nowMs, PVP_RETRY_MS, humanPace, { maxExtra: 0.7 });
     pvp.keepAliveIn = true;
     const first = pvp.keepAliveFor !== pvp.decayAt;
     pvp.keepAliveFor = pvp.decayAt;
@@ -1478,13 +1515,13 @@ export function sacrificeRedeemBlock(state, config, tracker, nowMs) {
     const minPts = [50, 125, 250, 500, 1000].includes(chosen) ? chosen : 50;
     if (Number(state?.automation?.sacrificio?.pts || 0) < minPts) return 'pontos';
     const boostAte = Number(state?.automation?.sacrificio?.ate ?? state?.sacrificio?.boostAte ?? 0);
-    if (boostAte > nowMs + 60_000 || nowMs - (tracker?.lastSacrificeRedeemAt || 0) < 60_000) return 'boost';
+    if (boostAte > nowMs + 60_000 || !cooldownReady(nowMs, tracker?.lastSacrificeRedeemAt, tracker?.nextSacrificeRedeemAt, 60_000)) return 'boost';
     return null;
 }
 
 /**
  * Avalia um tick headless e retorna as acoes WebSocket a enviar sem mutar o state.
- * @param {object} params Contexto contendo state, field, catalog, config, tracker, nowMs e forceRestock.
+ * @param {object} params Contexto contendo state, field, catalog, config, tracker, nowMs, forceRestock e humanPace.
  * @returns {Array<object>} Lista ordenada de payloads WS a enviar.
  */
 export function evaluateHeadlessTick({
@@ -1500,6 +1537,7 @@ export function evaluateHeadlessTick({
     evolutionReadyList = null,
     liveBuffs = null,
     towerInfo = null,
+    humanPace = null,
 }) {
     if (!state) return [];
     tracker.slotThrownAt ??= {};
@@ -1554,9 +1592,10 @@ export function evaluateHeadlessTick({
     }
     const needsAutoBallRestore = Boolean(state.automation && tracker.savedAutoBall);
     const autoSetCooldownMs = needsPotionSync || needsAutoBallRestore ? 5_000 : 30_000;
+    const autoSetNextAt = tracker.lastAutoSetBaseMs === autoSetCooldownMs ? tracker.nextAutoSetAt : null;
 
     if (!inTower && (needsNativeHeal || needsPotionSync || needsAutoBallRestore) &&
-        nowMs - (tracker.lastAutoSetAt || 0) >= autoSetCooldownMs) {
+        cooldownReady(nowMs, tracker.lastAutoSetAt, autoSetNextAt, autoSetCooldownMs)) {
         const autoPayload = { t: 'auto.set' };
         for (const campo of CAMPOS_AUTO_SET) {
             if (state.automation[campo] !== undefined) {
@@ -1578,6 +1617,10 @@ export function evaluateHeadlessTick({
             tracker.autoBallRestoreTries = Number(tracker.autoBallRestoreTries || 0) + 1;
         }
         tracker.lastAutoSetAt = nowMs;
+        tracker.lastAutoSetBaseMs = autoSetCooldownMs;
+        tracker.nextAutoSetAt = nextCooldownAt(nowMs, autoSetCooldownMs, humanPace, {
+            maxExtra: autoSetCooldownMs <= 5_000 ? 0.65 : 0.45,
+        });
         actions.push(autoPayload);
     }
 
@@ -1640,7 +1683,8 @@ export function evaluateHeadlessTick({
                 return 0;
             });
         }
-        const throwReady = nowMs - (tracker.lastBallThrowAt ?? -Infinity) >= BALL_THROW_GAP_MS;
+        const throwReady = nowMs - (tracker.lastBallThrowAt ?? -Infinity) >= BALL_THROW_GAP_MS
+            && (tracker.nextBallThrowAt == null || nowMs >= Number(tracker.nextBallThrowAt));
         const target = throwReady && corpses.find((c) => nowMs - (tracker.slotThrownAt[c.slot] || 0) >= 1200);
         if (target) {
             const ballId = pickHeadlessBallForCorpse(target, state.balls, config, state.gold, catalog.ballPrices);
@@ -1655,6 +1699,9 @@ export function evaluateHeadlessTick({
                 }
                 tracker.slotThrownAt[target.slot] = nowMs;
                 tracker.lastBallThrowAt = nowMs;
+                tracker.nextBallThrowAt = nowMs + (humanPace?.enabled
+                    ? humanPace.range(820, 1_550, { floorMs: BALL_THROW_GAP_MS })
+                    : BALL_THROW_GAP_MS);
                 actions.push({ t: 'ball.throw', ballId, slot: target.slot });
             }
         }
@@ -1662,7 +1709,7 @@ export function evaluateHeadlessTick({
         hasFieldCatchPriorityLocal = Boolean(field.getMobs?.().some((m) => isWildCampoMob(m) && m.shiny));
     }
 
-    if ((forceRestock || config.restockEnabled !== false) && (forceRestock || nowMs - (tracker.lastRestockAt || 0) >= 10_000)) {
+    if ((forceRestock || config.restockEnabled !== false) && (forceRestock || cooldownReady(nowMs, tracker.lastRestockAt, tracker.nextRestockAt, 10_000))) {
         const rawReserve = Number(config.minGoldReserve ?? 50_000);
         const reserveGold = Number.isFinite(rawReserve) ? Math.max(0, rawReserve) : 50_000;
         const rawGold = Number(state.gold || 0);
@@ -1757,40 +1804,74 @@ export function evaluateHeadlessTick({
         };
         if (boughtAny || forceRestock) {
             tracker.lastRestockAt = nowMs;
+            tracker.nextRestockAt = nextCooldownAt(nowMs, 10_000, humanPace, { minExtra: 0.05, maxExtra: 0.7 });
         }
     }
 
     if (inTower || state.noCentro !== true) {
         tracker.centerHealSinceAt = 0;
+        tracker.centerReturnAfterAt = 0;
     } else {
         const rawCentroLivre = Number(state.centroLivreEm || 0);
         const centroLivreEm = Number.isFinite(rawCentroLivre) ? rawCentroLivre : 0;
+        const canAutoReturn = !pendingTowerEntry && !tracker.bossPendingEntry && !pendingTrainerSwap && !tracker.manualCenter && config.ensureNativeAutoHeal !== false;
+        const huntSlug = canAutoReturn ? (tracker.lastHuntSlug || config.targetHuntSlug) : null;
+
         if (
             nowMs >= centroLivreEm &&
-            nowMs - (tracker.lastHealAt || 0) >= 5000
+            cooldownReady(nowMs, tracker.lastHealAt, tracker.nextHealAt, 5_000)
         ) {
             if (!tracker.centerHealSinceAt) tracker.centerHealSinceAt = nowMs;
             tracker.lastHealAt = nowMs;
-            if (!teamFullyHealed(state)) actions.push({ t: 'centro.curar' });
-            if (!pendingTowerEntry && !tracker.bossPendingEntry && !pendingTrainerSwap && !tracker.manualCenter && config.ensureNativeAutoHeal !== false) {
-                const huntSlug = tracker.lastHuntSlug || config.targetHuntSlug;
+            tracker.nextHealAt = nextCooldownAt(nowMs, 5_000, humanPace, { minExtra: 0.06, maxExtra: 0.8 });
+            const needsHeal = !teamFullyHealed(state);
+            if (needsHeal) actions.push({ t: 'centro.curar' });
+            if (canAutoReturn && huntSlug) {
                 const stuckInCenter = nowMs - tracker.centerHealSinceAt >= 4_000;
-                if (huntSlug && (!state.automation?.autoVoltarHunt || stuckInCenter) && !huntReturnBlock(state, tracker, huntSlug, nowMs)) {
-                    actions.push({ t: 'hunt.select', slug: huntSlug });
+                if ((!state.automation?.autoVoltarHunt || stuckInCenter) && !huntReturnBlock(state, tracker, huntSlug, nowMs)) {
+                    if (humanPace?.enabled && needsHeal) {
+                        tracker.centerReturnAfterAt = nowMs + humanPace.centerReadyPause();
+                    } else {
+                        tracker.centerReturnAfterAt = 0;
+                        actions.push({ t: 'hunt.select', slug: huntSlug });
+                    }
                 }
+            }
+        } else if (
+            humanPace?.enabled
+            && nowMs >= centroLivreEm
+            && Number(tracker.centerReturnAfterAt || 0) > 0
+            && nowMs >= Number(tracker.centerReturnAfterAt)
+            && teamFullyHealed(state)
+            && canAutoReturn
+            && huntSlug
+            && !huntReturnBlock(state, tracker, huntSlug, nowMs)
+        ) {
+            const stuckInCenter = tracker.centerHealSinceAt > 0 && nowMs - tracker.centerHealSinceAt >= 4_000;
+            if (!state.automation?.autoVoltarHunt || stuckInCenter) {
+                tracker.centerReturnAfterAt = 0;
+                actions.push({ t: 'hunt.select', slug: huntSlug });
             }
         }
     }
 
     if (config.dailyPassEnabled !== false && state.passe) {
         const passSt = computePassStatus(state.passe, state.level, nowMs);
+        const passWindowStart = passSt.hoje * DIA_MS + PASSE_FUSO_MS;
+        const passWindowWaiting = Boolean(
+            humanPace?.enabled
+            && nowMs >= passWindowStart
+            && nowMs - passWindowStart < humanPace.dailyWindowOffset('pass', String(passSt.hoje)),
+        );
         const mark = JSON.stringify([getSeasonalDayKey(nowMs), state.passe.ultimo, state.passe.degrau, state.passe.vipAte, state.passe.ultimoVip]);
         if (
             passSt.canClaim &&
-            nowMs - (tracker.lastPassAttemptAt || 0) >= 30_000 &&
+            !passWindowWaiting &&
+            cooldownReady(nowMs, tracker.lastPassAttemptAt, tracker.nextPassAttemptAt, 30_000) &&
             !retryBlocked(tracker, 'pass', mark, nowMs)
         ) {
             tracker.lastPassAttemptAt = nowMs;
+            tracker.nextPassAttemptAt = nextCooldownAt(nowMs, 30_000, humanPace, { minExtra: 0.04, maxExtra: 0.6 });
             noteTry(tracker, 'pass', mark, nowMs);
             actions.push({ t: 'passe.resgatar' });
         }
@@ -1798,25 +1879,35 @@ export function evaluateHeadlessTick({
 
     if (config.pvpQueue && countClaimablePvpQuests(state.pvpQuests, nowMs) > 0) {
         const mark = JSON.stringify([state.pvpQuests.d?.k, state.pvpQuests.d?.r, state.pvpQuests.s?.k, state.pvpQuests.s?.r]);
-        if (nowMs - (tracker.lastPvpQuestClaimAt || 0) >= 30_000 && !retryBlocked(tracker, 'pvpQuests', mark, nowMs)) {
+        if (cooldownReady(nowMs, tracker.lastPvpQuestClaimAt, tracker.nextPvpQuestClaimAt, 30_000) && !retryBlocked(tracker, 'pvpQuests', mark, nowMs)) {
             tracker.lastPvpQuestClaimAt = nowMs;
+            tracker.nextPvpQuestClaimAt = nextCooldownAt(nowMs, 30_000, humanPace, { minExtra: 0.04, maxExtra: 0.6 });
             noteTry(tracker, 'pvpQuests', mark, nowMs);
             actions.push({ t: 'pvp.quest.resgatarTudo' });
         }
     }
 
-    if ((forcePrey || config.preyEnabled !== false) && state.automation && (forcePrey || nowMs - (tracker.lastPreyActionAt || 0) >= 15_000)) {
+    if ((forcePrey || config.preyEnabled !== false) && state.automation && (forcePrey || cooldownReady(nowMs, tracker.lastPreyActionAt, tracker.nextPreyActionAt, 15_000))) {
         const dia = getSeasonalDayKey(nowMs);
+        const preyWindowStart = Date.parse(`${dia}T00:00:00Z`) + DESLOCAMENTO_SAZONAL_MS;
+        const preyWindowWaiting = Boolean(
+            !forcePrey
+            && humanPace?.enabled
+            && Number.isFinite(preyWindowStart)
+            && nowMs >= preyWindowStart
+            && nowMs - preyWindowStart < humanPace.dailyWindowOffset('prey', dia),
+        );
         const liberadas = Number(state.automation.preyCartela2) > 0 ? 2 : 1;
         const prey = state.automation.prey?.dia === dia ? state.automation.prey : { dia, cartelas: [null, null] };
 
-        for (let i = 0; i < liberadas; i++) {
+        for (let i = 0; !preyWindowWaiting && i < liberadas; i++) {
             const c = prey.cartelas?.[i] || null;
             const retryKind = `prey${i}`;
             const mark = JSON.stringify([dia, c]);
             if (!forcePrey && retryBlocked(tracker, retryKind, mark, nowMs)) continue; // a outra cartela segue
             if (!c || (!c.bonus && !Array.isArray(c.lista))) {
                 tracker.lastPreyActionAt = nowMs;
+                tracker.nextPreyActionAt = nextCooldownAt(nowMs, 15_000, humanPace, { minExtra: 0.07, maxExtra: 0.73 });
                 noteTry(tracker, retryKind, mark, nowMs);
                 actions.push({ t: 'prey.roletar', cartela: i, categoria: 'tudo', dia });
                 break;
@@ -1836,6 +1927,7 @@ export function evaluateHeadlessTick({
                 if (pick.pk == null) continue;
                 tracker.lastPreyDecision = { cartela: i, pk: pick.pk, reason: pick.reason, at: nowMs };
                 tracker.lastPreyActionAt = nowMs;
+                tracker.nextPreyActionAt = nextCooldownAt(nowMs, 15_000, humanPace, { minExtra: 0.07, maxExtra: 0.73 });
                 noteTry(tracker, retryKind, mark, nowMs);
                 actions.push({ t: 'prey.escolher', cartela: i, dia, pk: pick.pk });
                 break;
@@ -1843,7 +1935,7 @@ export function evaluateHeadlessTick({
         }
     }
 
-    if (config.incubatorEnabled !== false && state.items && nowMs - (tracker.lastIncubatorAt || 0) >= 10_000) {
+    if (config.incubatorEnabled !== false && state.items && cooldownReady(nowMs, tracker.lastIncubatorAt, tracker.nextIncubatorAt, 10_000)) {
         const rawChc = state.chocadeira && typeof state.chocadeira === 'object' ? state.chocadeira : null;
         const totalSlots = Math.max(1, Math.min(6, Math.floor(Number(rawChc?.total)) || 1));
         const usedSlots = new Set(
@@ -1864,6 +1956,7 @@ export function evaluateHeadlessTick({
             const mark = JSON.stringify([getSeasonalDayKey(nowMs), totalSlots, [...usedSlots].sort(), egg?.id]);
             if (egg && !retryBlocked(tracker, 'incubator', mark, nowMs)) {
                 tracker.lastIncubatorAt = nowMs;
+                tracker.nextIncubatorAt = nextCooldownAt(nowMs, 10_000, humanPace, { minExtra: 0.1, maxExtra: 0.9 });
                 noteTry(tracker, 'incubator', mark, nowMs);
                 actions.push({ t: 'chocadeira.colocar', slot: freeSlot, ovo: egg.id });
             }
@@ -1877,10 +1970,11 @@ export function evaluateHeadlessTick({
     if (
         config.autoCraftShinyEgg !== false &&
         eggFragments >= 10 &&
-        nowMs - (tracker.lastShinyEggCraftAt || 0) >= 15_000 &&
+        cooldownReady(nowMs, tracker.lastShinyEggCraftAt, tracker.nextShinyEggCraftAt, 15_000) &&
         !retryBlocked(tracker, 'shinyEgg', eggDay, nowMs)
     ) {
         tracker.lastShinyEggCraftAt = nowMs;
+        tracker.nextShinyEggCraftAt = nextCooldownAt(nowMs, 15_000, humanPace, { minExtra: 0.07, maxExtra: 0.87 });
         noteTry(tracker, 'shinyEgg', eggDay, nowMs);
         tracker.retries.shinyEgg.fragments = eggFragments;
         actions.push({ t: 'ovoShiny.fabricar' });
@@ -1889,19 +1983,31 @@ export function evaluateHeadlessTick({
     // Resgate opt-in de boost de sacrificio (minPts configuravel e sem boost ativo com folga > 60s)
     if (config.autoSacrificeRedeem === true && sacrificeRedeemBlock(state, config, tracker, nowMs) === null) {
         tracker.lastSacrificeRedeemAt = nowMs;
+        tracker.nextSacrificeRedeemAt = nextCooldownAt(nowMs, 60_000, humanPace, { minExtra: 0.04, maxExtra: 0.4 });
         actions.push({ t: 'sacrificio.resgatar' });
     }
 
     const brtNow = new Date(Number(nowMs) - FUSO_BRASILIA_MS);
+    const brtDayStartMs = Date.UTC(brtNow.getUTCFullYear(), brtNow.getUTCMonth(), brtNow.getUTCDate()) + FUSO_BRASILIA_MS;
+    const raidOpensAt = Number(state.raid?.edicao?.inscricoesDe) || brtDayStartMs;
+    const raidClosesAt = Number(state.raid?.edicao?.inscricoesAte) || 0;
+    const raidWindowKey = String(state.raid?.edicao?.id ?? raidOpensAt);
+    const raidWindowOffset = humanPace?.enabled ? humanPace.dailyWindowOffset('raid', raidWindowKey) : 0;
+    const raidWindowWaiting = raidWindowOffset > 0
+        && nowMs >= raidOpensAt
+        && nowMs - raidOpensAt < raidWindowOffset
+        && !(raidClosesAt > 0 && raidClosesAt - nowMs <= raidWindowOffset + 60_000);
     if (
         config.autoRaidEnroll === true &&
         isRaidEnrollmentOpen(state.raid, nowMs) &&
+        !raidWindowWaiting &&
         !state.raid?.eu?.inscrito &&
         !state.raid?.inscrito &&
         Number(state.items?.[70000] || 0) >= 1 &&
-        nowMs - (tracker.lastRaidEnrollAt || 0) >= 600_000
+        cooldownReady(nowMs, tracker.lastRaidEnrollAt, tracker.nextRaidEnrollAt, 600_000)
     ) {
         tracker.lastRaidEnrollAt = nowMs;
+        tracker.nextRaidEnrollAt = nextCooldownAt(nowMs, 600_000, humanPace, { minExtra: 0.02, maxExtra: 0.4 });
         actions.push({ t: 'raid.inscrever' });
     }
 
@@ -1913,36 +2019,45 @@ export function evaluateHeadlessTick({
         ? showdownOpens > 0 && showdownCloses > showdownOpens && nowMs >= showdownOpens && nowMs < showdownCloses
         : brtNow.getUTCDay() === 3 && brtNow.getUTCHours() < 20;
     const showdownId = showdownEdition?.id ?? showdown?.abertoId;
+    const showdownOpensAt = showdownOpens > 0 ? showdownOpens : brtDayStartMs;
+    const showdownWindowKey = String(showdownId ?? showdownOpensAt);
+    const showdownWindowOffset = humanPace?.enabled ? humanPace.dailyWindowOffset('showdown', showdownWindowKey) : 0;
+    const showdownWindowWaiting = showdownWindowOffset > 0
+        && nowMs >= showdownOpensAt
+        && nowMs - showdownOpensAt < showdownWindowOffset
+        && !(showdownCloses > 0 && showdownCloses - nowMs <= showdownWindowOffset + 60_000);
     if (
         config.autoShowdownEnroll === true &&
         showdownWindow &&
+        !showdownWindowWaiting &&
         Number(state.level || 0) >= 100 &&
         showdownId &&
         !(showdown?.eu?.inscrito ?? showdown?.inscrito) &&
-        nowMs - (tracker.lastShowdownEnrollAt || 0) >= 600_000
+        cooldownReady(nowMs, tracker.lastShowdownEnrollAt, tracker.nextShowdownEnrollAt, 600_000)
     ) {
         tracker.lastShowdownEnrollAt = nowMs;
+        tracker.nextShowdownEnrollAt = nextCooldownAt(nowMs, 600_000, humanPace, { minExtra: 0.02, maxExtra: 0.4 });
         actions.push({ t: 'showdown.inscrever', id: showdownId });
     }
 
     // Troca de equipe
     if (inTower) {
-        actions.push(...evaluateTowerTeamSwap(state, { towerInfo, catalog, config, tracker, nowMs }));
+        actions.push(...evaluateTowerTeamSwap(state, { towerInfo, catalog, config, tracker, nowMs, humanPace }));
     } else {
-        const seasonalActions = evaluateSeasonalTeamSwap(state, catalog, config, tracker, nowMs);
+        const seasonalActions = evaluateSeasonalTeamSwap(state, catalog, config, tracker, nowMs, { humanPace });
         if (seasonalActions.length > 0) {
             actions.push(...seasonalActions);
         } else {
-            actions.push(...evaluateTeamAutoManage(state, catalog, config, tracker, nowMs));
+            actions.push(...evaluateTeamAutoManage(state, catalog, config, tracker, nowMs, { humanPace }));
         }
     }
 
     // Auto-evolucao de Pokedex e Safari Inteligente
     if (Array.isArray(evolutionReadyList)) {
-        actions.push(...evaluateAutoPokedexEvolve(state, evolutionReadyList, config, tracker, nowMs));
+        actions.push(...evaluateAutoPokedexEvolve(state, evolutionReadyList, config, tracker, nowMs, { humanPace }));
     }
     if (!inTower && !pendingTowerEntry) {
-        actions.push(...evaluateAutoOutlandTier(state, config, tracker, nowMs, catalog));
+        actions.push(...evaluateAutoOutlandTier(state, config, tracker, nowMs, catalog, { humanPace }));
         const hasCatchPriority = hasFieldCatchPriorityLocal || actions.some((a) => a.t === 'ball.throw');
         const combatLocked = Boolean(
             state.huntSlug && !state.noCentro && !state.casa?.dentro && !state.boss?.arena &&
@@ -1954,7 +2069,7 @@ export function evaluateHeadlessTick({
                 tracker.pendingTimedEntryUntil = nowMs + 30_000;
                 actions.push({ t: 'mistico.entrar' });
             } else {
-                actions.push(...evaluateAutoSafariSmart(state, liveBuffs, config, tracker, nowMs));
+                actions.push(...evaluateAutoSafariSmart(state, liveBuffs, config, tracker, nowMs, { humanPace }));
             }
         }
     }
@@ -2118,7 +2233,7 @@ export function computeIncubatorStatus(state, nowMs = Date.now()) {
  * @param {number} [nowMs=Date.now()] Timestamp atual em ms.
  * @returns {Array<object>} Acoes WS (`team.active`).
  */
-export function evaluateSeasonalTeamSwap(state, catalog = {}, config = {}, tracker = {}, nowMs = Date.now()) {
+export function evaluateSeasonalTeamSwap(state, catalog = {}, config = {}, tracker = {}, nowMs = Date.now(), { humanPace = null } = {}) {
     if (config?.autoSeasonalSwap !== true || !state || !Array.isArray(state.pokemons)) return [];
     if (!state.huntSlug || state.noCentro || state.casa?.dentro || state.safari?.dentro) return [];
     if (isOutlandContext(state, catalog)) return [];
@@ -2128,12 +2243,16 @@ export function evaluateSeasonalTeamSwap(state, catalog = {}, config = {}, track
     const tipoDia = String(tipoDiaRaw).toUpperCase();
 
     const lastSwap = Math.max(Number(tracker?.lastTeamSwapAt || 0), Number(tracker?.lastSeasonalSwapAt || 0));
-    if (nowMs - lastSwap < 3000) return [];
+    const nextSwap = Math.max(Number(tracker?.nextTeamSwapAt || 0), Number(tracker?.nextSeasonalSwapAt || 0));
+    if (!cooldownReady(nowMs, lastSwap, nextSwap || null, 3000)) return [];
 
     const active = state.pokemons.find((p) => p && String(p.id) === String(state.activeId));
     if (active) {
         const activeTypes = resolvePokemonTypesForSwap(active, catalog);
-        if (activeTypes.includes(tipoDia)) return [];
+        if (activeTypes.includes(tipoDia)) {
+            if (tracker) tracker.seasonalSwapPending = null;
+            return [];
+        }
     }
 
     const huntInfo = catalog?.huntsBySlug?.[state.huntSlug];
@@ -2184,7 +2303,10 @@ export function evaluateSeasonalTeamSwap(state, catalog = {}, config = {}, track
             + (p.tmAoe ? 50 : 0);
     };
 
-    if (candidates.length === 0) return [];
+    if (candidates.length === 0) {
+        if (tracker) tracker.seasonalSwapPending = null;
+        return [];
+    }
     candidates.sort((a, b) => {
         const diff = seasonalCombatScore(b) - seasonalCombatScore(a);
         if (diff !== 0) return diff;
@@ -2195,11 +2317,38 @@ export function evaluateSeasonalTeamSwap(state, catalog = {}, config = {}, track
 
     const chosen = candidates[0];
     if (active && seasonalCombatScore(chosen) * 1.5 < seasonalCombatScore(active)) {
+        if (tracker) tracker.seasonalSwapPending = null;
         return [];
+    }
+    if (humanPace?.enabled) {
+        const dsObj = state.diaSazonal ?? catalog?.diaSazonal ?? null;
+        const explicitStart = Number(dsObj?.startsAt ?? dsObj?.inicio);
+        const start18 = Math.floor((nowMs - DESLOCAMENTO_SAZONAL_MS) / DIA_MS) * DIA_MS + DESLOCAMENTO_SAZONAL_MS;
+        const start00 = Math.floor((nowMs - PASSE_FUSO_MS) / DIA_MS) * DIA_MS + PASSE_FUSO_MS;
+        const windowStart = Number.isFinite(explicitStart) && explicitStart > 0
+            ? explicitStart
+            : Math.max(start18, start00);
+        const seasonalKey = `${tipoDia}:${chosen.id}`;
+        const winOffset = humanPace.dailyWindowOffset('seasonalDay', `${getSeasonalDayKey(nowMs)}:${windowStart}`);
+        if (nowMs >= windowStart && nowMs - windowStart < winOffset) {
+            if (tracker) tracker.seasonalSwapPending = { key: seasonalKey, readyAt: windowStart + winOffset };
+            return [];
+        }
+        if (tracker) {
+            if (tracker.seasonalSwapPending?.key !== seasonalKey) {
+                tracker.seasonalSwapPending = { key: seasonalKey, readyAt: nowMs + humanPace.routineTeamSwapDelay() };
+                return [];
+            }
+            if (nowMs < Number(tracker.seasonalSwapPending.readyAt || 0)) return [];
+            tracker.seasonalSwapPending = null;
+        }
     }
     if (tracker) {
         tracker.lastTeamSwapAt = nowMs;
         tracker.lastSeasonalSwapAt = nowMs;
+        const nextAt = nextCooldownAt(nowMs, 3000, humanPace, { minExtra: 0.17, maxExtra: 1.65 });
+        tracker.nextTeamSwapAt = nextAt;
+        tracker.nextSeasonalSwapAt = nextAt;
     }
     return [{ t: 'team.active', pokemonId: chosen.id }];
 }
@@ -2212,9 +2361,10 @@ export function evaluateSeasonalTeamSwap(state, catalog = {}, config = {}, track
  * @param {object} [config={}] Configuracao headless (autoTeamManage).
  * @param {object} [tracker={}] Rastreador mutavel de cooldowns.
  * @param {number} [nowMs=Date.now()] Timestamp atual em ms.
+ * @param {{ humanPace?: object|null }} [opts]
  * @returns {Array<object>} Acoes WS (`team.active`).
  */
-export function evaluateTeamAutoManage(state, catalog = {}, config = {}, tracker = {}, nowMs = Date.now()) {
+export function evaluateTeamAutoManage(state, catalog = {}, config = {}, tracker = {}, nowMs = Date.now(), { humanPace = null } = {}) {
     if (config?.autoTeamManage !== true || !state || !Array.isArray(state.pokemons)) return [];
     if (nowMs - Number(tracker?.lastTeamSwapAt || 0) < 3000) return [];
 
@@ -2264,9 +2414,13 @@ export function evaluateTeamAutoManage(state, catalog = {}, config = {}, tracker
         strongDisadvantage = false;
     }
 
-    if (!hitLevelCap && !lowHpNoPotion && !deadNoRevive && !strongDisadvantage) return [];
+    if (!hitLevelCap && !lowHpNoPotion && !deadNoRevive && !strongDisadvantage) {
+        if (tracker) tracker.routineTeamSwapPending = null;
+        return [];
+    }
 
     const emergency = lowHpNoPotion || deadNoRevive;
+    if (!emergency && tracker?.nextTeamSwapAt != null && nowMs < Number(tracker.nextTeamSwapAt)) return [];
     const checkMatchup = Boolean(typeChart) && huntMobTypes.length > 0;
     const worstTakenBy = (types) => Math.max(...huntMobTypes.map((mt) => getTypeEffectiveness(mt, types[0], types[1], typeChart)));
 
@@ -2318,7 +2472,19 @@ export function evaluateTeamAutoManage(state, catalog = {}, config = {}, tracker
     candidates.sort((a, b) => scoreCandidate(b) - scoreCandidate(a));
     const best = candidates[0];
 
-    if (tracker) tracker.lastTeamSwapAt = nowMs;
+    if (!emergency && humanPace?.enabled && tracker) {
+        const routineKey = `${active.id}:${best.id}:${hitLevelCap ? 'cap' : 'match'}`;
+        if (tracker.routineTeamSwapPending?.key !== routineKey) {
+            tracker.routineTeamSwapPending = { key: routineKey, readyAt: nowMs + humanPace.routineTeamSwapDelay() };
+            return [];
+        }
+        if (nowMs < Number(tracker.routineTeamSwapPending.readyAt || 0)) return [];
+    }
+    if (tracker) {
+        tracker.routineTeamSwapPending = null;
+        tracker.lastTeamSwapAt = nowMs;
+        tracker.nextTeamSwapAt = nextCooldownAt(nowMs, 3000, humanPace, { minExtra: 0.17, maxExtra: 1.65 });
+    }
     return [{ t: 'team.active', pokemonId: best.id }];
 }
 
@@ -2329,12 +2495,13 @@ export function evaluateTeamAutoManage(state, catalog = {}, config = {}, tracker
  * @param {object} [config={}] Configuracao headless (autoPokedexEvolve).
  * @param {object} [tracker={}] Rastreador mutavel de cooldowns.
  * @param {number} [nowMs=Date.now()] Timestamp atual em ms.
+ * @param {{ humanPace?: object|null }} [opts]
  * @returns {Array<object>} Acoes WS (`pokemon.evoluir`).
  */
-export function evaluateAutoPokedexEvolve(state, evolutionReadyList = [], config = {}, tracker = {}, nowMs = Date.now()) {
+export function evaluateAutoPokedexEvolve(state, evolutionReadyList = [], config = {}, tracker = {}, nowMs = Date.now(), { humanPace = null } = {}) {
     if (config?.autoPokedexEvolve !== true || !state) return [];
     if (!Array.isArray(evolutionReadyList) || evolutionReadyList.length === 0) return [];
-    if (tracker && nowMs - Number(tracker.lastAutoEvolveAt || 0) < 10_000) return [];
+    if (tracker && !cooldownReady(nowMs, tracker.lastAutoEvolveAt, tracker.nextAutoEvolveAt, 10_000)) return [];
 
     const candidate = evolutionReadyList.find(
         (ev) => ev && ev.ready !== false && ev.shiny !== true && ev.pokemonId != null && ev.alvoId != null
@@ -2342,7 +2509,10 @@ export function evaluateAutoPokedexEvolve(state, evolutionReadyList = [], config
     );
     if (!candidate) return [];
 
-    if (tracker) tracker.lastAutoEvolveAt = nowMs;
+    if (tracker) {
+        tracker.lastAutoEvolveAt = nowMs;
+        tracker.nextAutoEvolveAt = nextCooldownAt(nowMs, 10_000, humanPace, { minExtra: 0.08, maxExtra: 0.85 });
+    }
     return [{ t: 'pokemon.evoluir', pokemonId: candidate.pokemonId, alvoId: Number(candidate.alvoId) }];
 }
 
@@ -2354,12 +2524,13 @@ export function evaluateAutoPokedexEvolve(state, evolutionReadyList = [], config
  * @param {object} [tracker={}] Rastreador mutavel de cooldowns.
  * @param {number} [nowMs=Date.now()] Timestamp atual em ms.
  * @param {object} [catalog={}] Catalogo opcional de hunts.
+ * @param {{ humanPace?: object|null }} [opts]
  * @returns {Array<object>} Acoes WS (`outland.tier`).
  */
-export function evaluateAutoOutlandTier(state, config = {}, tracker = {}, nowMs = Date.now(), catalog = {}) {
+export function evaluateAutoOutlandTier(state, config = {}, tracker = {}, nowMs = Date.now(), catalog = {}, { humanPace = null } = {}) {
     if (config?.autoOutlandTier !== true || !state) return [];
     if (!isOutlandContext(state, catalog)) return [];
-    if (tracker && nowMs - Number(tracker.lastOutlandTierAt || 0) < 30_000) return [];
+    if (tracker && !cooldownReady(nowMs, tracker.lastOutlandTierAt, tracker.nextOutlandTierAt, 30_000)) return [];
 
     const level = Number(state.level || 0);
     const unlocked = OUTLAND_TIERS.filter((t) => level >= t.nivel);
@@ -2370,7 +2541,10 @@ export function evaluateAutoOutlandTier(state, config = {}, tracker = {}, nowMs 
     const currentTier = (rawCurrent >= 1 && rawCurrent <= 40) ? (100 + rawCurrent) : (rawCurrent || 101);
     if (!(bestTier.tier > currentTier)) return [];
 
-    if (tracker) tracker.lastOutlandTierAt = nowMs;
+    if (tracker) {
+        tracker.lastOutlandTierAt = nowMs;
+        tracker.nextOutlandTierAt = nextCooldownAt(nowMs, 30_000, humanPace, { minExtra: 0.05, maxExtra: 0.65 });
+    }
     return [{ t: 'outland.tier', tier: bestTier.tier }];
 }
 
@@ -2441,7 +2615,7 @@ function clearShinyBuffReturn(tracker) {
  * @param {number} [params.nowMs] Timestamp atual em ms.
  * @returns {{slug: string, phase: 'buff'|'return'}|null} Hunt a selecionar, ou null.
  */
-export function evaluateShinyBuffHunt({ state = null, liveBuffs = null, config = {}, tracker = {}, nowMs = Date.now() } = {}) {
+export function evaluateShinyBuffHunt({ state = null, liveBuffs = null, config = {}, tracker = {}, nowMs = Date.now(), humanPace = null } = {}) {
     if (!state || !tracker) return null;
     const target = typeof config?.shinyBuffHuntSlug === 'string' ? config.shinyBuffHuntSlug : '';
     const enabled = config?.shinyBuffHuntEnabled === true && Boolean(target);
@@ -2461,7 +2635,7 @@ export function evaluateShinyBuffHunt({ state = null, liveBuffs = null, config =
         if (!buffActive) return null;
         returnSlug = null;
     }
-    if (nowMs - Number(tracker.shinyBuffHuntAt || 0) < SHINY_BUFF_HUNT_RETRY_MS) return null;
+    if (!cooldownReady(nowMs, tracker.shinyBuffHuntAt, tracker.nextShinyBuffHuntAt, SHINY_BUFF_HUNT_RETRY_MS)) return null;
 
     if (buffActive) {
         if (!current) return null;
@@ -2473,6 +2647,7 @@ export function evaluateShinyBuffHunt({ state = null, liveBuffs = null, config =
         if (Number(tracker.shinyBuffTries || 0) >= SHINY_BUFF_HUNT_MAX_TRIES) return null;
         tracker.shinyBuffTries = Number(tracker.shinyBuffTries || 0) + 1;
         tracker.shinyBuffHuntAt = nowMs;
+        tracker.nextShinyBuffHuntAt = nextCooldownAt(nowMs, SHINY_BUFF_HUNT_RETRY_MS, humanPace, { minExtra: 0.05, maxExtra: 0.6 });
         return { slug: target, phase: 'buff' };
     }
 
@@ -2489,6 +2664,7 @@ export function evaluateShinyBuffHunt({ state = null, liveBuffs = null, config =
     }
     tracker.shinyBuffTries = Number(tracker.shinyBuffTries || 0) + 1;
     tracker.shinyBuffHuntAt = nowMs;
+    tracker.nextShinyBuffHuntAt = nextCooldownAt(nowMs, SHINY_BUFF_HUNT_RETRY_MS, humanPace, { minExtra: 0.05, maxExtra: 0.6 });
     return { slug: returnSlug, phase: 'return' };
 }
 
@@ -2499,11 +2675,12 @@ export function evaluateShinyBuffHunt({ state = null, liveBuffs = null, config =
  * @param {object} [config={}] Configuracao headless (autoSafariSmart).
  * @param {object} [tracker={}] Rastreador mutavel de cooldowns.
  * @param {number} [nowMs=Date.now()] Timestamp atual em ms.
+ * @param {{ humanPace?: object|null }} [opts]
  * @returns {Array<object>} Acoes WS (`safari.entrar`).
  */
-export function evaluateAutoSafariSmart(state, liveBuffs = null, config = {}, tracker = {}, nowMs = Date.now()) {
+export function evaluateAutoSafariSmart(state, liveBuffs = null, config = {}, tracker = {}, nowMs = Date.now(), { humanPace = null } = {}) {
     if (config?.autoSafariSmart !== true || !state || !canEnterTimedEvent(state, tracker, nowMs)) return [];
-    if (tracker && nowMs - Number(tracker.lastAutoSafariAt || 0) < 300_000) return [];
+    if (tracker && !cooldownReady(nowMs, tracker.lastAutoSafariAt, tracker.nextAutoSafariAt, 300_000)) return [];
     const tickets = Math.max(0, Math.floor(Number(state.items?.[70095]) || 0));
     const reserve = Math.max(0, Math.floor(Number(config.autoSafariReserveTickets) || 0));
     let batch = Math.min(24, Math.floor((tickets - reserve) / SAFARI_BONUS_A_CADA) * SAFARI_BONUS_A_CADA);
@@ -2537,6 +2714,7 @@ export function evaluateAutoSafariSmart(state, liveBuffs = null, config = {}, tr
 
     if (tracker) {
         tracker.lastAutoSafariAt = nowMs;
+        tracker.nextAutoSafariAt = nextCooldownAt(nowMs, 300_000, humanPace, { minExtra: 0.04, maxExtra: 0.35 });
         tracker.pendingTimedEntryUntil = nowMs + 30_000;
     }
     return [{ t: 'safari.entrar', tickets: batch }];

@@ -3,8 +3,16 @@
 // Ritmo comum às contas abertas neste app, só para o que mexe com outros jogadores (Mercado, Leilão, PvP,
 // Ginásio e troca de hunt no Top Catch). Uma conta sozinha nunca espera por si mesma.
 
-/** Intervalo entre a ação de uma conta e a de outra conta. */
+import { sampleHumanUnit } from './human-timing.mjs';
+
+/** Intervalo minimo entre a ação de uma conta e a de outra conta. */
 export const ACCOUNT_GAP_MS = 5_000;
+/** Folga humana adicional sorteada acima do piso entre contas diferentes. */
+export const ACCOUNT_GAP_JITTER_MS = 3_800;
+/** Intervalo minimo entre cliques de menu/manutencao de contas diferentes (simula foco de aba unico). */
+export const MENU_ACCOUNT_GAP_MS = 1_500;
+/** Folga humana adicional para foco de menu entre contas diferentes (total 1.5s a 4.1s). */
+export const MENU_ACCOUNT_GAP_JITTER_MS = 2_600;
 // Tempo máximo que uma conta segura a vez enquanto confere no jogo se a ação ainda vale.
 const TURN_HOLD_MS = 12_000;
 
@@ -14,10 +22,17 @@ const TURN_HOLD_MS = 12_000;
  * depois disso o mesmo pedido (account + key) sai na hora, ou `release` devolve a vez.
  */
 export function createActionPace({
-    gapMs = ACCOUNT_GAP_MS, holdMs = TURN_HOLD_MS, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout,
+    gapMs = ACCOUNT_GAP_MS,
+    gapJitterMs = process.env.NODE_TEST_CONTEXT ? 0 : ACCOUNT_GAP_JITTER_MS,
+    holdMs = TURN_HOLD_MS,
+    now = Date.now,
+    setTimer = setTimeout,
+    clearTimer = clearTimeout,
+    rand = Math.random,
 } = {}) {
+    const jitter = Math.max(0, Number(gapJitterMs) || 0);
     let queue = [];
-    let last = null; // { account, at } da última ação enviada
+    let last = null; // { account, at, gapMs } da última ação enviada
     let held = null; // { account, key, until }
     let timer = null;
     let running = false;
@@ -25,9 +40,10 @@ export function createActionPace({
     const holds = (account, key) => Boolean(held && held.account === account && held.key === key);
     const waitMs = (account) => {
         if (held && now() >= held.until) held = null;
-        if (held) return held.account === account ? 0 : held.until - now();
+        if (held) return held.account === account ? 0 : Math.max(0, held.until - now());
         // O teto cobre o relógio do PC voltando no tempo.
-        return last && last.account !== account ? Math.min(gapMs, Math.max(0, last.at + gapMs - now())) : 0;
+        const currentGap = last?.gapMs ?? gapMs;
+        return last && last.account !== account ? Math.min(currentGap, Math.max(0, last.at + currentGap - now())) : 0;
     };
     const attempt = (entry, delayed) => {
         running = true;
@@ -42,7 +58,8 @@ export function createActionPace({
             entry.onDrop?.();
             return 'dropped';
         }
-        last = { account: entry.account, at: now() };
+        const nextGap = gapMs + (jitter > 0 ? Math.round(sampleHumanUnit(rand) * jitter) : 0);
+        last = { account: entry.account, at: now(), gapMs: nextGap };
         return 'sent';
     };
     const pump = () => {
@@ -96,4 +113,12 @@ export function createActionPace({
 }
 
 /** O ritmo de todas as contas deste processo. */
-export const sharedActionPace = createActionPace();
+export const sharedActionPace = createActionPace({
+    gapJitterMs: process.env.NODE_TEST_CONTEXT ? 0 : ACCOUNT_GAP_JITTER_MS,
+});
+
+/** Ritmo de foco de tela para menus/manutencao entre contas diferentes (uma conta sozinha nunca espera). */
+export const sharedMenuPace = createActionPace({
+    gapMs: MENU_ACCOUNT_GAP_MS,
+    gapJitterMs: process.env.NODE_TEST_CONTEXT ? 0 : MENU_ACCOUNT_GAP_JITTER_MS,
+});

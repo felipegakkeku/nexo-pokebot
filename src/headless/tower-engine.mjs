@@ -532,16 +532,26 @@ function getBossThemeTypesForFloor(andar, rotacao) {
     return chefe ? [...chefe.temaTipos] : [];
 }
 
+const nextCooldownAt = (nowMs, baseMs, humanPace, opts) => (
+    nowMs + (humanPace?.enabled ? humanPace.cooldown(baseMs, opts) : baseMs)
+);
+const cooldownReady = (nowMs, lastAt, nextAt, baseMs) => {
+    if (nowMs - Number(lastAt || 0) < baseMs) return false;
+    if (nextAt != null && nowMs < Number(nextAt)) return false;
+    return true;
+};
+
 /**
  * Gerencia trocas de Pokemon ativo dentro da Torre (onde pocoes e revives sao bloqueados):
  * preserva Pokemon em HP <= 22% antes de cair e prioriza resistencia contra chefes de andar 10..100.
  * @param {object} state Estado do jogador.
- * @param {object} [opts={}] towerInfo, catalog, config, tracker e nowMs.
+ * @param {object} [opts={}] towerInfo, catalog, config, tracker, nowMs e humanPace.
  * @returns {Array<object>} Acoes WS (`team.active`).
  */
-export function evaluateTowerTeamSwap(state, { towerInfo = null, catalog = {}, config = {}, tracker = {}, nowMs = Date.now() } = {}) {
+export function evaluateTowerTeamSwap(state, { towerInfo = null, catalog = {}, config = {}, tracker = {}, nowMs = Date.now(), humanPace = null } = {}) {
     if (!state?.torre || config?.autoTowerTeamSwap === false || !Array.isArray(state.pokemons)) return [];
-    if (nowMs - Number(tracker?.lastTeamSwapAt || 0) < 3000) return [];
+    const lastSwapAt = Number(tracker?.lastTeamSwapAt || 0);
+    if (nowMs - lastSwapAt < 3000) return [];
 
     const aliveTeam = state.pokemons.filter((p) => p && p.id != null && p.slot != null && hpRatioOf(p) > 0);
     if (aliveTeam.length === 0) return [];
@@ -561,6 +571,8 @@ export function evaluateTowerTeamSwap(state, { towerInfo = null, catalog = {}, c
 
     const activeHp = active ? hpRatioOf(active) : 0;
     const activeDown = !active || activeHp <= 0;
+    const nextSwapAt = Number(tracker?.nextTowerSwapAt || (lastSwapAt + 3000));
+    if (!activeDown && nowMs < nextSwapAt) return [];
     const activeLowHp = !activeDown && activeHp <= 0.22 && candidates.some((c) => hpRatioOf(c) >= 0.45);
 
     const worstTakenBy = (pk) => {
@@ -600,7 +612,10 @@ export function evaluateTowerTeamSwap(state, { towerInfo = null, catalog = {}, c
     const chosen = pool[0];
     if (!chosen) return [];
 
-    if (tracker) tracker.lastTeamSwapAt = nowMs;
+    if (tracker) {
+        tracker.lastTeamSwapAt = nowMs;
+        tracker.nextTowerSwapAt = nextCooldownAt(nowMs, 3000, humanPace, { minExtra: 0.08, maxExtra: 0.65 });
+    }
     return [{ t: 'team.active', pokemonId: chosen.id }];
 }
 
@@ -668,6 +683,7 @@ export function evaluateAutoTowerEntry(
         nowMs = Date.now(),
         combatLockMs = 0,
         hasCatchPriority = false,
+        humanPace = null,
     } = {},
 ) {
     if (!state || !tracker) return [];
@@ -701,23 +717,49 @@ export function evaluateAutoTowerEntry(
         return [];
     }
     if (pending) {
+        const isManual = pending.manual === true;
         if (state.noCentro === true) {
             if (nowMs < Number(state.centroLivreEm || 0)) return [];
-            if (nowMs - Number(tracker.lastTowerEnterSentAt || 0) < 12_000) return [];
+            if (!isManual && humanPace?.enabled) {
+                if (!pending.readyAt) {
+                    pending.readyAt = nowMs;
+                    pending.readyPauseMs = humanPace.centerReadyPause();
+                }
+                if (nowMs - pending.readyAt < Number(pending.readyPauseMs || 0)) return [];
+            }
+            const enterReady = isManual
+                ? nowMs - Number(tracker.lastTowerEnterSentAt || 0) >= 12_000
+                : cooldownReady(nowMs, tracker.lastTowerEnterSentAt, tracker.nextTowerEnterSentAt, 12_000);
+            if (!enterReady) return [];
             tracker.lastTowerEnterSentAt = nowMs;
+            tracker.nextTowerEnterSentAt = nextCooldownAt(nowMs, 12_000, isManual ? null : humanPace, { maxExtra: 0.55 });
+            if (!isManual) {
+                tracker.lastAutoTowerTryAt = nowMs;
+                tracker.nextAutoTowerTryAt = nextCooldownAt(nowMs, 60_000, humanPace, { maxExtra: 0.45 });
+            }
             const target = Number(pending.target);
             tracker.towerPendingEntry = null;
-            if (pending.manual !== true && tracker.autoTowerEntry) tracker.autoTowerEntry.sentAt = nowMs;
+            if (!isManual && tracker.autoTowerEntry) tracker.autoTowerEntry.sentAt = nowMs;
             return alvoTorreValido(target) ? [{ t: 'torre.entrar', alvo: target, auto: false }] : [];
         }
         if (combatLockMs > 0 || hasCatchPriority) return [];
-        if (nowMs - Number(tracker.lastTowerCenterAt || 0) < 5_000) return [];
+        const centerReady = isManual
+            ? nowMs - Number(tracker.lastTowerCenterAt || 0) >= 5_000
+            : cooldownReady(nowMs, tracker.lastTowerCenterAt, tracker.nextTowerCenterAt, 5_000);
+        if (!centerReady) return [];
         tracker.lastTowerCenterAt = nowMs;
+        tracker.nextTowerCenterAt = nextCooldownAt(nowMs, 5_000, isManual ? null : humanPace, { maxExtra: 0.65 });
         return [{ t: 'centro.ir' }];
     }
 
     if (config?.autoTowerEnabled !== true) return [];
     if (!towerInfo?.ligada || towerInfo.ativa || towerInfo.usadaHoje) return [];
+    if (humanPace?.enabled) {
+        const towerDay = chaveDoDiaTorre(nowMs);
+        const towerDayStart = proximaViradaTorre(nowMs) - DIA_MS;
+        const offsetMs = humanPace.dailyWindowOffset('towerDay', towerDay);
+        if (nowMs >= towerDayStart && nowMs - towerDayStart < offsetMs) return [];
+    }
     if (Number(tracker.pendingTimedEntryUntil) > nowMs || tracker.bossPendingEntry || tracker.trainerTeamSwapPending || tracker?.manualCenter === true) return [];
     if (
         state.boss?.arena
@@ -730,7 +772,7 @@ export function evaluateAutoTowerEntry(
     }
     if (config.autoTowerAvoidNearReset !== false && torrePedeConfirmacao(nowMs)) return [];
     if (autoTowerResting(tracker, nowMs)) return [];
-    if (nowMs - Number(tracker.lastAutoTowerTryAt || 0) < 60_000) return [];
+    if (!cooldownReady(nowMs, tracker.lastAutoTowerTryAt, tracker.nextAutoTowerTryAt, 60_000)) return [];
 
     const hasTeam = Array.isArray(state.pokemons) && state.pokemons.some((p) => p && p.slot != null);
     if (!hasTeam) return [];
@@ -747,15 +789,26 @@ export function evaluateAutoTowerEntry(
 
     if (state.noCentro === true) {
         if (nowMs < Number(state.centroLivreEm || 0)) return [];
+        if (humanPace?.enabled) {
+            const pauseMs = humanPace.centerReadyPause();
+            if (pauseMs > 0) {
+                tracker.towerPendingEntry = { target, manual: false, requestedAt: nowMs, readyAt: nowMs, readyPauseMs: pauseMs };
+                return [];
+            }
+        }
         tracker.lastAutoTowerTryAt = nowMs;
+        tracker.nextAutoTowerTryAt = nextCooldownAt(nowMs, 60_000, humanPace, { maxExtra: 0.45 });
         tracker.lastTowerEnterSentAt = nowMs;
+        tracker.nextTowerEnterSentAt = nextCooldownAt(nowMs, 12_000, humanPace, { maxExtra: 0.55 });
         tracker.autoTowerEntry.sentAt = nowMs;
         return [{ t: 'torre.entrar', alvo: target, auto: false }];
     }
 
     if (combatLockMs > 0 || hasCatchPriority) return [];
     tracker.lastAutoTowerTryAt = nowMs;
+    tracker.nextAutoTowerTryAt = nextCooldownAt(nowMs, 60_000, humanPace, { maxExtra: 0.45 });
     tracker.lastTowerCenterAt = nowMs;
+    tracker.nextTowerCenterAt = nextCooldownAt(nowMs, 5_000, humanPace, { maxExtra: 0.65 });
     tracker.towerPendingEntry = { target, manual: false, requestedAt: nowMs };
     return [{ t: 'centro.ir' }];
 }

@@ -8,6 +8,15 @@ import { evolutionTargets, stoneTypeFor, OUTLAND_POKE_MIN, OUTLAND_POKE_MAX } fr
 import { formatIntBR } from './format-br.mjs';
 import { PVP_FORMATION_REFUSED_WAIT_MS, planPvpTeam } from './pvp-formations.mjs';
 
+const nextCooldownAt = (nowMs, baseMs, humanPace, opts) => (
+    nowMs + (humanPace?.enabled ? humanPace.cooldown(baseMs, opts) : baseMs)
+);
+const cooldownReady = (nowMs, lastAt, nextAt, baseMs) => {
+    if (nowMs - Number(lastAt || 0) < baseMs) return false;
+    if (nextAt != null && nowMs < Number(nextAt)) return false;
+    return true;
+};
+
 export const TRAINER_PREFERRED_MIN_NOTA = MERCADO_POKEMON_MIN.nota;
 
 export const XP_SHARE_HELD_ID = 70050;
@@ -255,9 +264,12 @@ export function evaluateTrainerPlan({
     nowMs = Date.now(),
     catalog = {},
     speciesCatalog = null,
+    humanPace = null,
 } = {}) {
     tracker.houseSlotAt ??= {};
+    tracker.houseSlotNextAt ??= {};
     pruneTimestampRecord(tracker.houseSlotAt, nowMs, 600_000);
+    pruneTimestampRecord(tracker.houseSlotNextAt, nowMs, 600_000);
 
     const actions = [];
     const logs = [];
@@ -387,7 +399,7 @@ export function evaluateTrainerPlan({
 
             for (const slotInfo of [...houseSlots].sort(byHouseXp)) {
                 const slotKey = `${slotInfo.casaId}:${slotInfo.slot}`;
-                if (nowMs - (tracker.houseSlotAt[slotKey] || 0) < HOUSE_SWAP_COOLDOWN_MS) continue;
+                if (!cooldownReady(nowMs, tracker.houseSlotAt[slotKey], tracker.houseSlotNextAt[slotKey], HOUSE_SWAP_COOLDOWN_MS)) continue;
 
                 const occStr = slotInfo.occupantId != null ? String(slotInfo.occupantId) : null;
                 if (occStr != null) {
@@ -424,6 +436,7 @@ export function evaluateTrainerPlan({
                     if (!shouldVacate) continue;
 
                     tracker.houseSlotAt[slotKey] = nowMs;
+                    tracker.houseSlotNextAt[slotKey] = nextCooldownAt(nowMs, HOUSE_SWAP_COOLDOWN_MS, humanPace, { minExtra: 0.1, maxExtra: 1.2 });
                     actions.push({
                         t: 'xpshare.escolher',
                         casaId: slotInfo.casaId,
@@ -448,6 +461,7 @@ export function evaluateTrainerPlan({
                     const candidate = houseEligible()[0] || null;
                     if (!candidate) continue;
                     tracker.houseSlotAt[slotKey] = nowMs;
+                    tracker.houseSlotNextAt[slotKey] = nextCooldownAt(nowMs, HOUSE_SWAP_COOLDOWN_MS, humanPace, { minExtra: 0.1, maxExtra: 1.2 });
                     assignFreeHouseIds.add(candidate.idStr);
                     candidate.inHouse = true;
                     actions.push({
@@ -465,7 +479,7 @@ export function evaluateTrainerPlan({
         }
 
         // 2) Alocacao de Exp. Share (70050) com cooldown oficial de 60s
-        const expShareReady = nowMs - (tracker.lastExpShareAt || 0) >= XP_SHARE_HELD_COOLDOWN_MS;
+        const expShareReady = cooldownReady(nowMs, tracker.lastExpShareAt, tracker.nextExpShareAt, XP_SHARE_HELD_COOLDOWN_MS);
         if (config?.trainerUseExpShare !== false && expShareReady) {
             const byExpPref = (a, b) =>
                 ((a.qualityTier ?? 1) - (b.qualityTier ?? 1))
@@ -504,6 +518,7 @@ export function evaluateTrainerPlan({
                 const hitStepWait = mode === 'step' && q.level >= q.stepGoal && expShareBag === 0 && behindExpEligible.length > 0;
                 if (q.isActive || ((q.done || hitStepWait) && expEligible.length > 0)) {
                     tracker.lastExpShareAt = nowMs;
+                    tracker.nextExpShareAt = nextCooldownAt(nowMs, XP_SHARE_HELD_COOLDOWN_MS, humanPace, { minExtra: 0.035, maxExtra: 0.46 });
                     actions.push({ t: 'xpshareheld.remover', pokemonId: pk.id });
                     logs.push({
                         kind: 'ok',
@@ -519,6 +534,7 @@ export function evaluateTrainerPlan({
             if (!swappedOrRemoved && expShareBag >= 1 && expEligible.length > 0) {
                 const next = behindExpEligible[0] || expEligible[0];
                 tracker.lastExpShareAt = nowMs;
+                tracker.nextExpShareAt = nextCooldownAt(nowMs, XP_SHARE_HELD_COOLDOWN_MS, humanPace, { minExtra: 0.035, maxExtra: 0.46 });
                 actions.push({ t: 'xpshareheld.equipar', pokemonId: next.pokemonId });
                 logs.push({
                     kind: 'ok',
@@ -576,6 +592,7 @@ export function evaluateTrainerTeamRotation({
     manualCenter = false,
     towerPendingEntry = false,
     lastHuntSlug = null,
+    humanPace = null,
 } = {}) {
     if (!state || config?.trainerEnabled !== true || config?.trainerUseTeamSlots !== true) {
         tracker.trainerTeamSwapPending = null;
@@ -923,12 +940,13 @@ export function evaluateTrainerTeamRotation({
             tracker.trainerTeamSwapPending = null;
             return { actions: [], logs: [], pending: false };
         }
-        if (combatLockMs > 0 || hasCatchPriority || nowMs - Number(tracker.lastTeamRotationTripAt || 0) < TEAM_ROTATION_COOLDOWN_MS) {
+        if (combatLockMs > 0 || hasCatchPriority || !cooldownReady(nowMs, tracker.lastTeamRotationTripAt, tracker.nextTeamRotationTripAt, TEAM_ROTATION_COOLDOWN_MS)) {
             return { actions: [], logs: [], pending: false };
         }
         const returnHuntSlug = state.huntSlug || config.targetHuntSlug || tracker.lastHuntSlug || null;
         tracker.trainerTeamSwapPending = { returnHuntSlug, requestedAt: nowMs };
         tracker.lastTeamRotationTripAt = nowMs;
+        tracker.nextTeamRotationTripAt = nextCooldownAt(nowMs, TEAM_ROTATION_COOLDOWN_MS, humanPace, { minExtra: 0.1, maxExtra: 0.8 });
         return {
             actions: [{ t: 'centro.ir' }],
             logs: [{ kind: 'ok', text: `Treinador: ida ao Centro solicitada · ${rotationReason}.` }],
@@ -944,20 +962,33 @@ export function evaluateTrainerTeamRotation({
         return { actions: [], logs: [], pending: false };
     }
 
+    const lockReady = (p) => {
+        const info = lockAttempts[String(p.id)];
+        if (!info) return true;
+        return cooldownReady(nowMs, info.at, info.nextAt, DEPOT_MOVE_RETRY_MS);
+    };
+
     let blockedRemove = false;
     if (toRemove.length > 0) {
-        if (nowMs - Number(tracker.lastTeamMoveSentAt || 0) < TEAM_MOVE_COOLDOWN_MS) {
+        if (!cooldownReady(nowMs, tracker.lastTeamMoveSentAt, tracker.nextTeamMoveSentAt, TEAM_MOVE_COOLDOWN_MS)) {
             return { actions: [], logs: [], pending: true };
         }
         const toUnlock = toRemove.filter(needsDepotUnlock);
         if (toUnlock.length > 0) {
-            const ready = toUnlock.filter((p) => nowMs - (lockAttempts[String(p.id)]?.at ?? -Infinity) >= DEPOT_MOVE_RETRY_MS);
-            if (!ready.length) return { actions: [], logs: [], pending: true };
+            const readyAll = toUnlock.filter(lockReady);
+            if (!readyAll.length) return { actions: [], logs: [], pending: true };
+            const ready = humanPace?.enabled ? readyAll.slice(0, 1) : readyAll;
             tracker.lastTeamMoveSentAt = nowMs;
+            tracker.nextTeamMoveSentAt = nextCooldownAt(nowMs, TEAM_MOVE_COOLDOWN_MS, humanPace, { minExtra: 0.17, maxExtra: 1.58 });
             tracker.colecaoLockAttempts ??= {};
             for (const p of ready) {
                 const key = String(p.id);
-                tracker.colecaoLockAttempts[key] = { count: (lockAttempts[key]?.count ?? 0) + 1, at: nowMs, para: 'depot' };
+                tracker.colecaoLockAttempts[key] = {
+                    count: (lockAttempts[key]?.count ?? 0) + 1,
+                    at: nowMs,
+                    nextAt: nextCooldownAt(nowMs, DEPOT_MOVE_RETRY_MS, humanPace, { minExtra: 0.1, maxExtra: 0.9 }),
+                    para: 'depot',
+                };
             }
             const names = ready.map((p) => trainerPokemonLabel(p, catalog)).join(', ');
             return {
@@ -969,15 +1000,18 @@ export function evaluateTrainerTeamRotation({
         if (config.trainerTeamPullCollection === true) {
             const needLock = toRemove.filter((p) => needsCollectionProtect(p)).slice(0, colFreeSlots);
             if (needLock.length > 0) {
-                const readyLock = needLock.filter((p) => nowMs - (lockAttempts[String(p.id)]?.at ?? -Infinity) >= DEPOT_MOVE_RETRY_MS);
-                if (!readyLock.length) return { actions: [], logs: [], pending: true };
+                const readyLockAll = needLock.filter(lockReady);
+                if (!readyLockAll.length) return { actions: [], logs: [], pending: true };
+                const readyLock = humanPace?.enabled ? readyLockAll.slice(0, 1) : readyLockAll;
                 tracker.lastTeamMoveSentAt = nowMs;
+                tracker.nextTeamMoveSentAt = nextCooldownAt(nowMs, TEAM_MOVE_COOLDOWN_MS, humanPace, { minExtra: 0.17, maxExtra: 1.58 });
                 tracker.colecaoLockAttempts ??= {};
                 for (const p of readyLock) {
                     const k = String(p.id);
                     tracker.colecaoLockAttempts[k] = {
                         count: Number(tracker.colecaoLockAttempts[k]?.count || 0) + 1,
                         at: nowMs,
+                        nextAt: nextCooldownAt(nowMs, DEPOT_MOVE_RETRY_MS, humanPace, { minExtra: 0.1, maxExtra: 0.9 }),
                         para: 'colecao',
                     };
                 }
@@ -989,11 +1023,13 @@ export function evaluateTrainerTeamRotation({
                 };
             }
         }
-        const readyRemove = config.trainerTeamPullCollection === true
+        const readyRemoveAll = config.trainerTeamPullCollection === true
             ? toRemove.filter((p) => !needsCollectionProtect(p))
             : toRemove;
+        const readyRemove = humanPace?.enabled ? readyRemoveAll.slice(0, 1) : readyRemoveAll;
         if (readyRemove.length > 0) {
             tracker.lastTeamMoveSentAt = nowMs;
+            tracker.nextTeamMoveSentAt = nextCooldownAt(nowMs, TEAM_MOVE_COOLDOWN_MS, humanPace, { minExtra: 0.17, maxExtra: 1.58 });
             const names = readyRemove.map((p) => trainerPokemonLabel(p, catalog)).join(', ');
             return {
                 actions: readyRemove.map((p) => ({ t: 'team.move', pokemonId: p.id, slot: null })),
@@ -1010,12 +1046,14 @@ export function evaluateTrainerTeamRotation({
     }
 
     if (!blockedRemove && toAdd.length > 0 && freeSlots.length > 0) {
-        if (nowMs - Number(tracker.lastTeamMoveSentAt || 0) < TEAM_MOVE_COOLDOWN_MS) {
+        if (!cooldownReady(nowMs, tracker.lastTeamMoveSentAt, tracker.nextTeamMoveSentAt, TEAM_MOVE_COOLDOWN_MS)) {
             return { actions: [], logs: [], pending: true };
         }
         tracker.lastTeamMoveSentAt = nowMs;
-        const actions = toAdd.map((c, idx) => ({ t: 'team.move', pokemonId: c.pokemonId, slot: freeSlots[idx] }));
-        const entries = toAdd.map((c) => {
+        tracker.nextTeamMoveSentAt = nextCooldownAt(nowMs, TEAM_MOVE_COOLDOWN_MS, humanPace, { minExtra: 0.17, maxExtra: 1.58 });
+        const batchAdd = humanPace?.enabled ? toAdd.slice(0, 1) : toAdd;
+        const actions = batchAdd.map((c, idx) => ({ t: 'team.move', pokemonId: c.pokemonId, slot: freeSlots[idx] }));
+        const entries = batchAdd.map((c) => {
             const name = `${c.name} (Nv ${c.level})`;
             if (!pendingDesiredIds.has(c.idStr)) return `${name} para farm por nota e nível`;
             const source = queuedIdSet.has(c.idStr) ? 'fila de treino' : 'Coleção';
@@ -1033,8 +1071,43 @@ export function evaluateTrainerTeamRotation({
     }
 
     const returnSlug = tracker.trainerTeamSwapPending?.returnHuntSlug || lastHuntSlug || tracker.lastHuntSlug || config.targetHuntSlug || null;
+    if (humanPace?.enabled && returnSlug) {
+        if (!tracker.trainerTeamSwapPending) {
+            tracker.trainerTeamSwapPending = { returnHuntSlug: returnSlug, requestedAt: nowMs };
+        }
+        const swapPending = tracker.trainerTeamSwapPending;
+        if (!swapPending.healSentAt) {
+            swapPending.healSentAt = nowMs;
+            swapPending.returnAfterAt = nowMs + humanPace.range(1_000, 2_500, { floorMs: 1_000 });
+            swapPending.blockedRemove = blockedRemove;
+            return {
+                actions: [{ t: 'centro.curar' }],
+                logs: [],
+                pending: true,
+            };
+        }
+        if (nowMs < Number(swapPending.returnAfterAt || 0)) {
+            return { actions: [], logs: [], pending: true };
+        }
+        const wasBlocked = blockedRemove || Boolean(swapPending.blockedRemove);
+        tracker.trainerTeamSwapPending = null;
+        tracker.lastTeamRotationTripAt = nowMs;
+        tracker.nextTeamRotationTripAt = nextCooldownAt(nowMs, TEAM_ROTATION_COOLDOWN_MS, humanPace, { minExtra: 0.1, maxExtra: 0.8 });
+        return {
+            actions: [{ t: 'hunt.select', slug: returnSlug }],
+            logs: [{
+                kind: wasBlocked ? 'warn' : 'ok',
+                text: wasBlocked
+                    ? 'Treinador: troca abortada (Coleção sem vaga ou tentativas esgotadas), voltando para a hunt.'
+                    : 'Treinador: equipe trocada, voltando para a hunt.',
+            }],
+            pending: false,
+        };
+    }
+
     tracker.trainerTeamSwapPending = null;
     tracker.lastTeamRotationTripAt = nowMs;
+    tracker.nextTeamRotationTripAt = nextCooldownAt(nowMs, TEAM_ROTATION_COOLDOWN_MS, humanPace, { minExtra: 0.1, maxExtra: 0.8 });
     const actions = [{ t: 'centro.curar' }];
     if (returnSlug) actions.push({ t: 'hunt.select', slug: returnSlug });
     return {
@@ -1169,6 +1242,8 @@ export function evaluateAutoPvpTeam({
     nowMs = Date.now(),
     serverNowMs = nowMs,
     speciesCatalog = null,
+    humanPace = null,
+    canQueryInfo = true,
 } = {}) {
     if (!state || config?.pvpAutoTeam !== true || config?.economyPingOnly === true) {
         return { actions: [], logs: [] };
@@ -1178,11 +1253,13 @@ export function evaluateAutoPvpTeam({
             pvp.autoTeamReady = false;
             pvp.autoTeamStatus = { phase: 'loading', members: [] };
         }
-        if (nowMs - Number(tracker.lastPvpAutoTeamInfoAt || 0) >= PVP_AUTO_TEAM_INFO_RETRY_MS) {
+        if (canQueryInfo && cooldownReady(nowMs, tracker.lastPvpAutoTeamInfoAt, tracker.nextPvpAutoTeamInfoAt, PVP_AUTO_TEAM_INFO_RETRY_MS)) {
             tracker.lastPvpAutoTeamInfoAt = nowMs;
+            tracker.nextPvpAutoTeamInfoAt = nextCooldownAt(nowMs, PVP_AUTO_TEAM_INFO_RETRY_MS, humanPace, { minExtra: 0.07, maxExtra: 0.6 });
             if (pvp) {
                 pvp.asked = true;
                 pvp.lastTry = nowMs;
+                pvp.nextTryAt = nextCooldownAt(nowMs, 15_000, humanPace, { maxExtra: 0.7 });
             }
             return { actions: [{ t: 'pvp.info' }], logs: [] };
         }
@@ -1263,10 +1340,15 @@ export function evaluateAutoPvpTeam({
         // Sem resposta, joga com a equipe atual em vez de travar a fila.
         pvp.autoTeamReady = canPlayNow && askedAt > 0 && nowMs - askedAt >= PVP_AUTO_TEAM_INFO_RETRY_MS;
         if (askedAt && nowMs - askedAt < PVP_FORMATION_REFUSED_WAIT_MS) return { actions: [], logs: [] };
+        if (humanPace?.enabled && nowMs < Number(pvp.screenReadUntil || 0)) return { actions: [], logs: [] };
+        if (!canQueryInfo) return { actions: [], logs: [] };
         tracker.lastPvpFormationsAt = nowMs;
         return { actions: [{ t: 'pvp.formacoes' }], logs: [] };
     }
-    if (nowMs - Number(tracker.lastPvpAutoTeamAt || 0) < PVP_AUTO_TEAM_COOLDOWN_MS) {
+    if (humanPace?.enabled && nowMs < Number(pvp.screenReadUntil || 0)) {
+        return { actions: [], logs: [] };
+    }
+    if (!cooldownReady(nowMs, tracker.lastPvpAutoTeamAt, tracker.nextPvpAutoTeamAt, PVP_AUTO_TEAM_COOLDOWN_MS)) {
         return { actions: [], logs: [] };
     }
     // Dois envios sem resposta contam como recusa: joga com a equipe atual e tenta de novo depois.
@@ -1281,6 +1363,7 @@ export function evaluateAutoPvpTeam({
         return { actions: [], logs: [] };
     }
     tracker.lastPvpAutoTeamAt = nowMs;
+    tracker.nextPvpAutoTeamAt = nextCooldownAt(nowMs, PVP_AUTO_TEAM_COOLDOWN_MS, humanPace, { minExtra: 0.07, maxExtra: 0.6 });
     const names = best.members.map((m) => m.name).join(', ');
     return {
         actions: [plan.frame],
@@ -1305,11 +1388,12 @@ export function evaluateTrainerAutoEvolve({
     nowMs = Date.now(),
     speciesIndex = null,
     pedras = null,
+    humanPace = null,
 } = {}) {
     if (!state || config?.trainerEnabled !== true || config?.trainerAutoEvolve !== true || !speciesIndex) {
         return { actions: [], logs: [] };
     }
-    if (nowMs - Number(tracker.lastTrainerEvolveAt || 0) < TRAINER_EVOLVE_COOLDOWN_MS) {
+    if (!cooldownReady(nowMs, tracker.lastTrainerEvolveAt, tracker.nextTrainerEvolveAt, TRAINER_EVOLVE_COOLDOWN_MS)) {
         return { actions: [], logs: [] };
     }
 
@@ -1407,6 +1491,7 @@ export function evaluateTrainerAutoEvolve({
         const fromName = String(pk.apelido || pk.nome || pk.name || esp.name || `#${rawSpId}`);
         const toName = String(target.esp?.name || `#${target.pokeId}`);
         tracker.lastTrainerEvolveAt = nowMs;
+        tracker.nextTrainerEvolveAt = nextCooldownAt(nowMs, TRAINER_EVOLVE_COOLDOWN_MS, humanPace, { minExtra: 0.065, maxExtra: 1.0 });
         return {
             actions: [{ t: 'pokemon.evoluir', pokemonId: pk.id, alvoId: Number(target.pokeId) }],
             logs: [{ kind: 'ok', text: `Treinador: evoluindo ${fromName} (Nv ${curLevel}) para ${toName}.` }],
@@ -1729,13 +1814,17 @@ export function buildSniperPokemonQueries({
     tracker = {},
     intervalMs = 30_000,
     force = false,
+    humanPace = null,
 } = {}) {
     tracker.pokeQueryAt ??= {};
+    tracker.nextPokeQueryAt ??= {};
     pruneTimestampRecord(tracker.pokeQueryAt, nowMs, 300_000);
+    pruneTimestampRecord(tracker.nextPokeQueryAt, nowMs, 300_000);
     if (!Array.isArray(rules) || rules.length === 0) return [];
 
     const cooldownMs = Math.max(8_000, Number(intervalMs) || 30_000);
     const effectiveCooldown = Math.max(1_000, cooldownMs - 500);
+    const minHumanInterval = Math.max(8_000, Math.round(cooldownMs * 0.85));
     const candidates = [];
     const seen = new Set();
 
@@ -1758,7 +1847,11 @@ export function buildSniperPokemonQueries({
         if (seen.has(key)) continue;
 
         const lastAt = Number(tracker.pokeQueryAt[key] || 0);
-        if (!force && nowMs - lastAt < effectiveCooldown) continue;
+        const nextAt = tracker.nextPokeQueryAt[key];
+        const isReady = nextAt != null
+            ? nowMs >= Number(nextAt)
+            : nowMs - lastAt >= effectiveCooldown;
+        if (!force && !isReady) continue;
         seen.add(key);
         candidates.push({ key, lastAt, frame });
     }
@@ -1767,6 +1860,17 @@ export function buildSniperPokemonQueries({
     const commands = [];
     for (const item of candidates.slice(0, 5)) {
         tracker.pokeQueryAt[item.key] = nowMs;
+        if (humanPace?.enabled) {
+            tracker.nextPokeQueryAt[item.key] = nowMs + humanPace.interval(cooldownMs, {
+                minFactor: 0.85,
+                maxFactor: 1.45,
+                floorMs: minHumanInterval,
+                pauseChance: 0.08,
+                pauseMaxFactor: 1.85,
+            });
+        } else {
+            delete tracker.nextPokeQueryAt[item.key];
+        }
         commands.push(item.frame);
     }
 
