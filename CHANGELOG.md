@@ -4,6 +4,8 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.67
+
 - PvP: a escalação automática e os botões de formação voltaram a funcionar com as cinco formações do jogo. O Nexo usa uma formação já montada quando ela serve e respeita os 30 min entre edições. Durante a espera, a fila segue com a equipe em campo.
 - PvP: com o Rodízio do jogo ligado, a escalação automática não mexe nas suas formações.
 - Pokémon guardados em qualquer uma das cinco formações não são mais vendidos nem sacrificados pelo Nexo.
