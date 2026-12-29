@@ -18,6 +18,8 @@ const GAME_AUTOMATIONS = Object.freeze([
         id: 'pokebola', name: 'Pokebola', vip: true,
         read: ({ automation: a }) => Boolean(a.autoBallAteCapturar || a.autoBallSemParar || a.autoBall),
     },
+    { id: 'melhorHunt', name: 'Melhor hunt', vip: true, read: (s) => flag(s.huntAuto) },
+    { id: 'prey', name: 'Prey automática', vip: true, read: (s) => flag(s.preyAuto) },
     { id: 'compras', name: 'Repor itens', vip: true, read: (s) => flag(s.automation.reposicao) },
     { id: 'expShare', name: 'EXP Share', vip: true, read: (s) => flag(s.automation.filaXp) },
     { id: 'casa', name: 'XP da Casa', vip: true, read: (s) => flag(s.automation.filaCasa) },
@@ -30,6 +32,7 @@ const GAME_AUTOMATIONS = Object.freeze([
     { id: 'pvpRodizio', name: 'Rodízio PvP', vip: true, read: (s) => flag(s.automation.pvpRodizio) },
     { id: 'radar', name: 'Radar do RMT', vip: true, read: (s) => flag(s.automation.radar) },
     { id: 'anunciar', name: 'Vender no RMT', vip: true, read: (s) => flag(s.automation.anunciar) },
+    { id: 'passe', name: 'Resgate do Passe', vip: true, read: (s) => flag(s.automation.passeAuto) },
 ]);
 
 /** Ações do Hub que não falam com o jogo e continuam valendo com as automações do jogo em uso. */

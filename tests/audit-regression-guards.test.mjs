@@ -193,6 +193,10 @@ test('economy-advisor: estimatePokemonPrice e depotValueOf aceitam speciesId/pok
         depotValueOf({ nivel: 50, qualidade: 1.2 }, esp),
         depotValueOf({ level: 50, quality: 1.2 }, esp),
     );
+    // Regra do jogo desde 28/12/2026: só espécie e qualidade, e shiny vale 10x.
+    assert.equal(depotValueOf({ level: 1, quality: 1.2 }, esp), 12_000);
+    assert.equal(depotValueOf({ level: 100, quality: 1.2, shiny: true }, esp), 120_000);
+    assert.equal(depotValueOf({ level: 100 }, { pokeId: 273, huntLevel: 900, sellValue: 50_000 }), 1_848);
 
     const nowMs = Date.now();
     const salesBySpecies = new Map([

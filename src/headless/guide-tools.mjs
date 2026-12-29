@@ -222,7 +222,7 @@ export function pricePokemonDetailed(pk, salesBySpecies, speciesIndex = null, op
     const qRaw = Number(pk?.quality ?? pk?.qualidade);
     const quality = Number.isFinite(qRaw) && qRaw > 0 ? qRaw : null;
     const mega = Boolean(pk?.mega || esp?.mega || isMegaSpeciesId(spId));
-    const depotValue = esp ? depotValueOf({ ...pk, level, shiny }, esp) : null;
+    const depotValue = esp ? depotValueOf(pk, speciesIndex?.byId?.get(Number(pk?.especieOrigem)) || esp) : null;
     const sacPoints = nota != null ? sacrificePointsOf(nota) : 0;
 
     const allForSpecies = (salesBySpecies?.get?.(spId) || []).filter((s) => {

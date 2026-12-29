@@ -90,10 +90,31 @@ function getSpecialReasons(pk, esp) {
 const NIVEL_ANCORA = 150;
 const OURO_ANCORA = 12_000;
 const TETO_PRICE_NPC_VENDA = 500_000;
-const NIVEL_TETO_VENDA_POKEMON = 100;
 const ouroDoNivel = (n) => Math.round(OURO_ANCORA * (n / NIVEL_ANCORA) ** 0.6);
 const TETO_SELL_POKEMON = ouroDoNivel(2_500);
 const PRECO_NPC_FIXO = new Map([[2027, 60_000], [2050, 60_000], [2006, 32_000], [212, 88_000], [3212, 88_000]]);
+
+// Valor de venda das espécies de Hoenn (shared/economia-hoenn.mjs do jogo), agrupado por preço.
+const VALOR_NPC_HOENN = Object.fromEntries(Object.entries({
+    1848: [273],
+    3696: [252, 255, 258],
+    4620: [270, 293, 328],
+    5544: [280, 287, 304, 363, 371],
+    5655: [355],
+    7712: [298],
+    7992: [253, 256, 259, 274],
+    8316: [374],
+    9306: [276, 278, 307, 309, 322, 325, 333, 341, 343, 353, 361],
+    23811: [261, 262, 271, 272, 277, 288, 334, 335, 354, 356, 357, 359],
+    24712: [263, 265, 268, 283, 285, 290, 292, 299, 300, 316, 318, 320, 327, 331, 339, 345, 347, 360, 366, 370],
+    26166: [
+        254, 257, 260, 275, 279, 281, 282, 294, 295, 296, 302, 303, 305, 306, 308, 310, 311, 312, 313, 314,
+        323, 324, 326, 329, 330, 332, 336, 337, 338, 342, 344, 351, 352, 362, 364, 365, 368, 369, 372, 375,
+    ],
+    28925: [264, 266, 315],
+    30240: [269, 284, 286, 291, 297, 301, 317, 319, 321, 340, 346, 348, 358, 367],
+    33976: [267],
+}).flatMap(([valor, ids]) => ids.map((id) => [id, Number(valor)])));
 
 function valorEconomicoDe(esp) {
     if (!esp) return OURO_ANCORA;
@@ -112,20 +133,19 @@ function valorEconomicoDe(esp) {
 
 export function sellValueBaseDe(esp) {
     if (!esp) return Math.min(OURO_ANCORA, TETO_SELL_POKEMON);
-    const fixo = PRECO_NPC_FIXO.get(esp.pokeId);
+    const fixo = PRECO_NPC_FIXO.get(esp.pokeId) ?? VALOR_NPC_HOENN[Number(esp.pokeId)];
     if (fixo != null) return Math.min(fixo, TETO_SELL_POKEMON);
     const valor = valorEconomicoDe(esp);
     const base = (esp.huntLevel ?? 0) > NIVEL_ANCORA ? Math.min(ouroDoNivel(esp.huntLevel), valor) : valor;
     return Math.min(base, TETO_SELL_POKEMON);
 }
 
+/** Venda ao NPC: contam a espécie e a qualidade, e shiny vale 10x. O nível não entra no preço. */
 export function depotValueOf(pk, esp) {
     const base = sellValueBaseDe(esp);
-    const lvRaw = Number(pk?.level ?? pk?.nivel);
-    const nivel = Math.max(1, Math.min(Number.isFinite(lvRaw) && lvRaw > 0 ? lvRaw : 1, NIVEL_TETO_VENDA_POKEMON));
     const qRaw = Number(pk?.quality ?? pk?.qualidade);
     const q = Number.isFinite(qRaw) && qRaw > 0 ? qRaw : 1;
-    return Math.max(1, Math.floor(base * (1 + nivel / 50) * q * (pk?.shiny ? 10 : 1)));
+    return Math.max(1, Math.floor(base * q * (pk?.shiny ? 10 : 1)));
 }
 
 // ---------- nota (0 a 10) ----------

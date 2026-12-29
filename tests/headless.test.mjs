@@ -4839,9 +4839,15 @@ test('team-pvp + loja.pityShiny + probAlerts + apply-pvp-team', () => {
         assert.ok(intel.teamBuilder.readyCount >= 4);
         assert.ok(intel.teamBuilder.suggestedFormation.pokemonIds.length >= 4);
 
+        assert.equal(controller.triggerAction('apply-pvp-team'), false, 'sem as formações do jogo, nada é salvo');
+        hooks.onFrame(JSON.stringify({
+            t: 'pvp', time: [104], casas: {}, emUso: 2,
+            formacoes: [1, 2, 3, 4, 5].map((slot) => ({ slot, nome: '', ids: slot === 2 ? [104] : [], casas: {}, livreEm: 0 })),
+        }));
         sent.length = 0;
         assert.equal(controller.triggerAction('apply-pvp-team'), true);
-        const saveFrame = sent.find((f) => f.t === 'pvp.time.salvar');
+        const saveFrame = sent.find((f) => f.t === 'pvp.formacao.salvar');
+        assert.equal(saveFrame?.slot, 2);
         assert.ok(saveFrame && Array.isArray(saveFrame.pokemonIds) && saveFrame.pokemonIds.length >= 4);
         assert.ok(saveFrame.casas && typeof saveFrame.casas === 'object');
 

@@ -6,6 +6,7 @@ import { basesComRefino, poderNoGinasio } from './pvp-simulator.mjs';
 import { notaOf, MERCADO_POKEMON_MIN } from './economy-advisor.mjs';
 import { evolutionTargets, stoneTypeFor, OUTLAND_POKE_MIN, OUTLAND_POKE_MAX } from './evolution-plan.mjs';
 import { formatIntBR } from './format-br.mjs';
+import { PVP_FORMATION_REFUSED_WAIT_MS, planPvpTeam } from './pvp-formations.mjs';
 
 export const TRAINER_PREFERRED_MIN_NOTA = MERCADO_POKEMON_MIN.nota;
 
@@ -1155,6 +1156,7 @@ export function selectStrongestPvpTeam(pokemons = [], speciesCatalog = null, cur
 /**
  * Mantem a escalacao salva do PvP sempre atualizada com os 5 Pokemons mais fortes da conta.
  * Pede `pvp.info` uma vez antes de salvar para conhecer o time atual e nao envia enquanto na fila.
+ * Formação dentro dos 30 min de espera do jogo não segura a fila: a conta segue com a equipe que já está em campo.
  * @param {object} [params]
  * @returns {{ actions: Array<object>, logs: Array<{kind: string, text: string}> }}
  */
@@ -1164,6 +1166,7 @@ export function evaluateAutoPvpTeam({
     config = {},
     tracker = {},
     nowMs = Date.now(),
+    serverNowMs = nowMs,
     speciesCatalog = null,
 } = {}) {
     if (!state || config?.pvpAutoTeam !== true || config?.economyPingOnly === true) {
@@ -1231,13 +1234,55 @@ export function evaluateAutoPvpTeam({
         return { actions: [], logs: [] };
     }
 
+    const canPlayNow = curValid.length > 0;
+    // Com o Rodízio do jogo ligado, quem troca a formação é ele: editar aqui apagaria as que a pessoa montou.
+    const rotation = state.automation?.pvpRodizio;
+    if (rotation && (typeof rotation === 'object' ? rotation.on : true)) {
+        pvp.autoTeamReady = canPlayNow;
+        pvp.autoTeamStatus = { phase: 'rotation', members: [] };
+        return { actions: [], logs: [] };
+    }
+    if (nowMs - Number(pvp.saveRefusedAt || -Infinity) < PVP_FORMATION_REFUSED_WAIT_MS) {
+        pvp.autoTeamReady = canPlayNow;
+        pvp.autoTeamStatus = { phase: 'locked', members: proposed };
+        return { actions: [], logs: [] };
+    }
+    const plan = planPvpTeam(pvp, { pokemonIds: best.pokemonIds, casas: best.casas, anyBoard: true }, serverNowMs);
+    if (plan.kind === 'wait') {
+        pvp.autoTeamReady = canPlayNow;
+        pvp.autoTeamStatus = { phase: 'locked', until: plan.until || null, members: proposed };
+        return { actions: [], logs: [] };
+    }
+    if (plan.kind === 'same') {
+        pvp.autoTeamReady = canPlayNow;
+        return { actions: [], logs: [] };
+    }
+    if (plan.kind === 'unknown') {
+        const askedAt = Number(tracker.lastPvpFormationsAt || 0);
+        // Sem resposta, joga com a equipe atual em vez de travar a fila.
+        pvp.autoTeamReady = canPlayNow && askedAt > 0 && nowMs - askedAt >= PVP_AUTO_TEAM_INFO_RETRY_MS;
+        if (askedAt && nowMs - askedAt < PVP_FORMATION_REFUSED_WAIT_MS) return { actions: [], logs: [] };
+        tracker.lastPvpFormationsAt = nowMs;
+        return { actions: [{ t: 'pvp.formacoes' }], logs: [] };
+    }
     if (nowMs - Number(tracker.lastPvpAutoTeamAt || 0) < PVP_AUTO_TEAM_COOLDOWN_MS) {
+        return { actions: [], logs: [] };
+    }
+    // Dois envios sem resposta contam como recusa: joga com a equipe atual e tenta de novo depois.
+    const key = JSON.stringify(plan.frame);
+    tracker.pvpAutoTeamTries = tracker.pvpAutoTeamKey === key ? Number(tracker.pvpAutoTeamTries || 0) + 1 : 1;
+    tracker.pvpAutoTeamKey = key;
+    if (tracker.pvpAutoTeamTries > 2) {
+        tracker.pvpAutoTeamKey = null;
+        pvp.saveRefusedAt = nowMs;
+        pvp.autoTeamReady = canPlayNow;
+        pvp.autoTeamStatus = { phase: 'locked', members: proposed };
         return { actions: [], logs: [] };
     }
     tracker.lastPvpAutoTeamAt = nowMs;
     const names = best.members.map((m) => m.name).join(', ');
     return {
-        actions: [{ t: 'pvp.time.salvar', pokemonIds: best.pokemonIds, casas: best.casas }],
+        actions: [plan.frame],
         logs: [{
             kind: 'info',
             text: `PvP: escalação enviada com os ${best.pokemonIds.length} maiores poderes de arena (${names}).`

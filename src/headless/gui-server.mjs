@@ -189,6 +189,7 @@ import {
     getPlatformRateLimit,
 } from '../modules/live-rewards.js';
 import { LOCAL_ONLY_ACTIONS, describeGameAutomations, gameAutomationWarnings } from './game-automations.mjs';
+import { planPvpTeam, pvpFormationIds } from './pvp-formations.mjs';
 import { createHeadlessHuntGuideEvaluator, describeHuntGuide, readHuntGuideInPage, applyOptimizedRanking, enrichRankedWithNative, OPTIMIZED_METRIC } from './hunt-guide.mjs';
 import { createLiveIncome, LIVE_INCOME_FILE } from './live-income.mjs';
 import { createForecastReader } from './live-forecast.mjs';
@@ -4160,6 +4161,7 @@ export function createHeadlessController(options = {}) {
         for (const q of config.trainerQueue || []) if (q?.pokemonId != null) busyIds.add(String(q.pokemonId));
         for (const id of tracker.pvp?.time || []) busyIds.add(String(id));
         for (const id of tracker.pvp?.pendingSaveIds || []) busyIds.add(String(id));
+        for (const id of pvpFormationIds(tracker.pvp)) busyIds.add(String(id));
         for (const id of pokemonRequests.keys()) busyIds.add(id);
         if (pendingEvolution) busyIds.add(pendingEvolution.id);
         return busyIds;
@@ -5508,10 +5510,32 @@ export function createHeadlessController(options = {}) {
     };
 
     const savePvpTeam = (frame) => {
+        if (frame.t === 'pvp.formacao.usar') return sendFrame(frame);
         if (!Array.isArray(frame.pokemonIds) || frame.pokemonIds.some((id) => pokemonRequests.has(String(id)))) return false;
         if (!sendFrame(frame)) return false;
         (tracker.pvp ??= {}).pendingSaveIds = frame.pokemonIds;
         return true;
+    };
+    /** Equipe de PvP pedida pela pessoa: usa uma formação já montada ou edita a que está em campo. */
+    const requestPvpTeam = (pokemonIds, casas) => {
+        if (!Array.isArray(pokemonIds) || !pokemonIds.length) return false;
+        const now = getSyncedNowMs();
+        const plan = planPvpTeam(tracker.pvp, { pokemonIds, casas: casas || {} }, now);
+        if (plan.kind === 'send') return savePvpTeam(plan.frame);
+        if (plan.kind === 'same') {
+            pushLog('info', 'PvP: essa formação já está em campo.');
+            return true;
+        }
+        if (plan.kind === 'unknown') {
+            sendFrame({ t: 'pvp.info' });
+            pushLog('warn', 'PvP: as formações ainda não chegaram do jogo. Tente de novo em alguns segundos.');
+            return false;
+        }
+        const minutes = Math.ceil((plan.until - now) / 60_000);
+        pushLog('warn', minutes > 0
+            ? `PvP: a formação em campo só pode ser editada daqui a ${minutes} min.`
+            : 'PvP: nenhuma formação livre para editar agora.');
+        return false;
     };
 
     const ensureCurrentTopCatchWeek = () => {
@@ -6383,7 +6407,7 @@ export function createHeadlessController(options = {}) {
             if (spacedQueue.length) spacedQueue = spacedQueue.filter((entry) => entry.key !== spacedKey(a));
             let sent;
             if (a.t === 'shop.buy') sent = sendInventoryAction(a);
-            else if (a.t === 'pvp.time.salvar') sent = savePvpTeam(a);
+            else if (a.t === 'pvp.formacao.salvar' || a.t === 'pvp.formacao.usar') sent = savePvpTeam(a);
             else if (a.t === 'pokemon.evoluir') sent = sendPokemonEvolution(a);
             else sent = sendFrame(a);
             if (!sent) {
@@ -6766,6 +6790,7 @@ export function createHeadlessController(options = {}) {
                 config,
                 tracker: trainerTracker,
                 nowMs: now,
+                serverNowMs: syncedNow,
                 speciesCatalog: advisorSpecies?.byId || lastWelcome?.especies || null,
             });
             if (sendActions(autoPvpRes.actions) === autoPvpRes.actions.length) {
@@ -8033,7 +8058,9 @@ export function createHeadlessController(options = {}) {
             if (Array.isArray(m.timeSalvo) || (!prevLoaded && Array.isArray(m.time))) {
                 tracker.pvp.pendingSaveIds = null;
             }
-            if (note && (config.pvpQueue || config.pvpKeepAlive)) pushLog(m.partida ? (m.partida.venci ? 'ok' : 'info') : (m.filaRecusa ? 'warn' : 'info'), note);
+            if (note && (config.pvpQueue || config.pvpKeepAlive || m.formacaoRecusa)) {
+                pushLog(m.partida ? (m.partida.venci ? 'ok' : 'info') : (m.filaRecusa || m.formacaoRecusa ? 'warn' : 'info'), note);
+            }
             if (m.partida) {
                 tracker.arenaAt = nowFn();
                 const stop = checkPvpMonitor(tracker.pvp, config, nowFn());
@@ -8043,7 +8070,7 @@ export function createHeadlessController(options = {}) {
                 }
             }
             if (!config.economyPingOnly && config.pvpAutoTeam && !tracker.pvp.na
-                && (m.time !== undefined || m.timeSalvo !== undefined || !prevLoaded || m.partida)) {
+                && (m.time !== undefined || m.timeSalvo !== undefined || m.formacoes !== undefined || !prevLoaded || m.partida)) {
                 const stNow = merger.getState();
                 if (stNow) {
                     const autoPvpRes = evaluateAutoPvpTeam({
@@ -8052,6 +8079,7 @@ export function createHeadlessController(options = {}) {
                         config,
                         tracker: trainerTracker,
                         nowMs: nowFn(),
+                        serverNowMs: getSyncedNowMs(),
                         speciesCatalog: advisorSpecies?.byId || lastWelcome?.especies || null,
                     });
                     if (sendActions(autoPvpRes.actions) === autoPvpRes.actions.length) {
@@ -9990,7 +10018,7 @@ export function createHeadlessController(options = {}) {
             return sendFrame({ t: 'pokemon.reduzirNivel', pokemonId: payload?.pokemonId, nivelAlvo: Number(payload?.nivelAlvo) });
         }
         if (name === 'pvp-save-formation') {
-            return savePvpTeam({ t: 'pvp.time.salvar', pokemonIds: payload?.pokemonIds, casas: payload?.casas });
+            return requestPvpTeam(payload?.pokemonIds, payload?.casas);
         }
         if (name === 'apply-pvp-team') {
             if (!isOnline || !state) return false;
@@ -10000,8 +10028,8 @@ export function createHeadlessController(options = {}) {
                 pushLog('warn', 'Montar Time PvP: nenhum Pokémon pronto para montar o time.');
                 return false;
             }
-            if (savePvpTeam({ t: 'pvp.time.salvar', pokemonIds: form.pokemonIds, casas: form.casas || {} })) {
-                pushLog('ok', `Formacao PvP recomendada aplicada (${form.pokemonIds.length} slots).`);
+            if (requestPvpTeam(form.pokemonIds, form.casas)) {
+                pushLog('ok', `Formação PvP recomendada enviada (${form.pokemonIds.length} Pokémon).`);
                 return true;
             }
             return false;

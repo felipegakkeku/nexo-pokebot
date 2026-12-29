@@ -15,6 +15,7 @@ export const TOWER_CHOICE_WAIT_MS = 3_000;
 // Depois da captura que conta para o Top Catch, a troca de hunt espera: no mesmo instante ninguém trocaria pela tela.
 export const TOP_CATCH_SWAP_WAIT_MS = 5_000;
 const PVP_MIN_LEVEL = 150; // shared/pvp-rank.mjs do jogo
+export const PVP_FORMATION_SEND_GAP_MS = 8_000; // a tela segura o botão até a resposta, no máximo 8 s
 const EXP_SHARE_ID = 70050;
 
 /** Ações que o jogo pode proteger com código de verificação; na tela, abrem a janela do código. */
@@ -83,6 +84,13 @@ export function screenRefusal(frame, { state = null, nowMs = Date.now(), huntWai
         }
         if (pvp?.timeLoaded && !pvp.time?.length) return refuse('pvp-equipe', 'Fila de PvP não enviada: monte a equipe de PvP primeiro.');
     }
+    if (type === 'pvp.formacao.salvar' || type === 'pvp.formacao.usar') {
+        if (nowMs - (marks.pvpFormationAt ?? -Infinity) < PVP_FORMATION_SEND_GAP_MS) return refuse('formacao-espera');
+        const formation = pvp?.formacoes?.find((f) => f.slot === frame.slot);
+        if (type === 'pvp.formacao.salvar' && formation && formation.freeAt > nowMs) {
+            return refuse('formacao-30min', 'Formação de PvP não enviada: o jogo só deixa editar de novo 30 min depois da última mudança.');
+        }
+    }
     if (type === 'team.active') return refuseActiveSwap(frame, state, marks, nowMs);
     if (type === 'team.move' && isOrderChange(frame, state) && nowMs - (marks.teamOrderAt ?? -Infinity) < TEAM_ORDER_WAIT_MS) {
         return refuse('ordem-espera', 'Ordem da equipe não enviada: o jogo pede 10 s entre uma mudança e outra.');
@@ -112,4 +120,5 @@ export function screenRefusal(frame, { state = null, nowMs = Date.now(), huntWai
 export function noteScreenAction(frame, { state = null, nowMs = Date.now(), marks }) {
     if (frame?.t === 'team.active' && !sameId(frame.pokemonId, state?.activeId)) marks.activeSwapAt = nowMs;
     if (frame?.t === 'team.move' && isOrderChange(frame, state)) marks.teamOrderAt = nowMs;
+    if (frame?.t === 'pvp.formacao.salvar' || frame?.t === 'pvp.formacao.usar') marks.pvpFormationAt = nowMs;
 }

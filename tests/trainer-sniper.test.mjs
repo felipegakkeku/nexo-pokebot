@@ -1001,6 +1001,10 @@ test('pvp: evaluateAutoPvpTeam pede pvp.info, salva os 5 mais fortes preservando
         ].map((pk) => ({ ...pk, speciesId: pk.id === 6 ? 2 : (pk.id === 5 ? 3 : 1) })),
     };
     const cfg = { pvpAutoTeam: true, pvpQueue: true };
+    const formations = (ids, livreEm = 0) => ({
+        emUso: 1,
+        formacoes: [{ slot: 1, nome: '', ids, casas: {}, livreEm }, ...[2, 3, 4, 5].map((slot) => ({ slot, nome: '', ids: [], casas: {}, livreEm: 0 }))],
+    });
     const evaluate = (nowMs, catalog = speciesCatalog) =>
         evaluateAutoPvpTeam({ state, pvp, config: cfg, tracker, nowMs, speciesCatalog: catalog });
 
@@ -1010,7 +1014,7 @@ test('pvp: evaluateAutoPvpTeam pede pvp.info, salva os 5 mais fortes preservando
     assert.deepEqual(evaluatePvpQueue(pvp, cfg, 50_000), [], 'pvpQueue nao deve entrar na fila antes da resposta de pvp.info');
 
     // Servidor devolve time atual [1,2,3,4,5] com casas customizadas para 1 e 2
-    applyPvpMessage(pvp, { t: 'pvp', time: [1, 2, 3, 4, 5], casas: { '1': 0, '2': 1 } }, 51_000);
+    applyPvpMessage(pvp, { t: 'pvp', time: [1, 2, 3, 4, 5], casas: { '1': 0, '2': 1 }, ...formations([1, 2, 3, 4, 5]) }, 51_000);
     assert.equal(pvp.timeLoaded, true);
     const partialCatalog = new Map(speciesCatalog);
     partialCatalog.delete(1);
@@ -1025,7 +1029,8 @@ test('pvp: evaluateAutoPvpTeam pede pvp.info, salva os 5 mais fortes preservando
     // Fora da fila -> detecta que MonF (6) e mais forte que MonE (5) e salva top 5 preservando casas 0 e 1
     const rSave = evaluate(110_000);
     assert.equal(rSave.actions.length, 1);
-    assert.equal(rSave.actions[0].t, 'pvp.time.salvar');
+    assert.equal(rSave.actions[0].t, 'pvp.formacao.salvar');
+    assert.equal(rSave.actions[0].slot, 1);
     assert.deepEqual(rSave.actions[0].pokemonIds.slice().sort((a, b) => a - b), [1, 2, 3, 4, 6]);
     assert.equal(rSave.actions[0].casas['1'], 0, 'preserva casa existente do Pokemon 1');
     assert.equal(rSave.actions[0].casas['2'], 1, 'preserva casa existente do Pokemon 2');
@@ -1043,7 +1048,7 @@ test('pvp: evaluateAutoPvpTeam pede pvp.info, salva os 5 mais fortes preservando
     assert.equal(top.pokemonIds.length, 5);
     assert.equal(top.pokemonIds[0], 6);
 
-    applyPvpMessage(pvp, { t: 'pvp', time: [], casas: {} }, 145_000);
+    applyPvpMessage(pvp, { t: 'pvp', time: [], casas: {}, ...formations([]) }, 145_000);
     state.pokemons.push({ id: 7, speciesId: 99999, nome: 'Forma sem ficha' });
     const withUnknown = evaluate(146_000);
     assert.deepEqual(withUnknown.actions[0].pokemonIds, top.pokemonIds);

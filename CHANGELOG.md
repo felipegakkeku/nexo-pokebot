@@ -4,6 +4,13 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+- PvP: a escalação automática e os botões de formação voltaram a funcionar com as cinco formações do jogo. O Nexo usa uma formação já montada quando ela serve e respeita os 30 min entre edições. Durante a espera, a fila segue com a equipe em campo.
+- PvP: com o Rodízio do jogo ligado, a escalação automática não mexe nas suas formações.
+- Pokémon guardados em qualquer uma das cinco formações não são mais vendidos nem sacrificados pelo Nexo.
+- Venda ao NPC: o valor mostrado segue a regra nova do jogo (espécie e qualidade, shiny vale 10x), sem contar o nível, e usa os preços das espécies de Hoenn.
+- Automações do jogo: a lista mostra as 19, com Melhor hunt, Prey automática e Resgate do Passe.
+- README: a seção de regras segue o texto dos Termos de 28/12/2026 e explica que cada ação depende do que você configurou.
+
 ## 1.0.66
 
 - Lives: cada buff tem o próprio tempo guardado. Dá para escolher, por exemplo, 1 h de XP, 12 h de captura e 24 h de shiny. Quem já usava um tempo único continua com ele nos três até mudar. Vale no Hub e no painel web, e as barras mostram a meta de cada um.

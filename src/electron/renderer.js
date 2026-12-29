@@ -1561,13 +1561,17 @@ function renderPvpAutoTeamSummary(anchor, status) {
         empty: 'Sem Pokémon elegíveis',
         pending: 'Escalação pendente',
         confirmed: 'Escalação confirmada',
+        locked: 'Formação em espera no jogo',
+        rotation: 'Rodízio do jogo no controle',
     })[status.phase] || 'Aguardando dados da arena';
+    const until = status.phase === 'locked' && status.until
+        ? ` · ${new Date(status.until).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : '';
     const rows = members.map((member) => `<li><span>${escapeHtml(member.name)}</span><b>${fmtNum(member.power)}</b></li>`).join('');
-    const signature = JSON.stringify([t(label), t('Detalhes'), t('Poder de arena'), rows]);
+    const signature = JSON.stringify([t(label), t('Detalhes'), t('Poder de arena'), rows, until]);
     if (section.dataset.sig === signature) return;
     section.dataset.sig = signature;
     const open = Boolean(section.querySelector('details[open]'));
-    setHtml(section, `<span>${escapeHtml(t(label))}${members.length ? ` · ${members.length}` : ''}</span>${rows
+    setHtml(section, `<span>${escapeHtml(t(label))}${until}${members.length ? ` · ${members.length}` : ''}</span>${rows
         ? `<details${open ? ' open' : ''}><summary>${escapeHtml(t('Detalhes'))}</summary><ol aria-label="${escapeHtml(t('Poder de arena'))}">${rows}</ol></details>` : ''}`);
 }
 

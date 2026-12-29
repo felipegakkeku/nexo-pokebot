@@ -120,18 +120,20 @@
 ## Regras do PokeIdle
 
 > [!WARNING]
-> **Os Termos mudaram em 27/12/2026.** O texto atual dos [Termos do PokeIdle](https://pokeidle.io/terms) (seção 5, "Automação") diz que a única automação permitida é a do próprio jogo e proíbe a de fora, com suspensão e possível banimento. As automações do Nexo PokeBot são de fora do jogo. Leia os Termos e decida se quer usá-las: a conta e o risco são seus.
+> **Os Termos mudaram de novo em 28/12/2026.** A seção 5 dos [Termos do PokeIdle](https://pokeidle.io/terms) permite ferramentas que só consultam dados, métricas e análises, e os hubs de acesso ao jogo. Para jogar, ela só permite as automações do próprio jogo: nenhum programa de fora pode mandar comandos no lugar da pessoa, e PvP, Mercado, Torre, ginásios, bosses e Top Catch são citados. As ações que o Nexo PokeBot envia são de fora do jogo. Leia os Termos e decida se quer usá-las: a conta e o risco são seus.
+
+**Como o Nexo age:** você escolhe as ações e os critérios de cada conta, e o Nexo executa o que está marcado. Nos modos automáticos (melhor hunt, escalação por poder, escolha da Torre), você define o critério e ele aplica. Fila e escalação de PvP, Sniper, Ginásio, Raid, Boss e entrada na Torre vêm desligados: só funcionam depois que você liga. Captura, reposição, cura, Passe, Prey, chocadeira, ovo shiny, escolha de vantagem e troca de equipe dentro da Torre e as lives já vêm ligados: confira e desmarque o que não quiser. Cada ação para quando você desmarca.
 
 **Para não usar automação de fora:** ligue "Usar automações do jogo (precisa de VIP)", em Automação, em cada conta. Com ela ligada, o Nexo não manda nenhum comando ao jogo naquela conta: quem age é o próprio PokeIdle, com o jogo aberto, e o Nexo só mostra os dados. Ela vem desligada.
 
-Com as automações do Nexo ligadas, a versão 1.0.63 limita cada comando ao que a tela do jogo permite:
+Com as automações do Nexo ligadas, cada versão desde a 1.0.63 limita cada comando ao que a tela do jogo permite:
 
 | Limite | Como o Nexo PokeBot faz |
 | --- | --- |
 | **Até 4 contas por pessoa e por rede** | O Hub e o Modo Eco têm teto fixo de 4 contas (`conta1..4`). Não existe opção para passar disso. |
 | **Mesmas travas da tela** | Todo comando é conferido antes de sair: espera entre trocas de Pokémon, de equipe e de hunt, combate, nível, VIP e Pokémon desmaiado. O que o botão do jogo recusaria não é enviado. |
 | **Mercado sem rajada** | O Sniper faz uma busca a cada 5 s e uma compra por busca, depois de 2 s. Não volta no instante exato em que um anúncio é liberado. Cancelar e renovar vai um por vez. |
-| **PvP e Torre** | A fila de PvP exige nível mínimo e equipe montada. A vantagem da Torre só é escolhida depois de 3 s. |
+| **PvP e Torre** | A fila de PvP exige nível mínimo e equipe montada. Cada formação só é editada 30 min depois da última mudança, como na tela. A vantagem da Torre só é escolhida depois de 3 s. |
 | **Código e verificação** | Se o jogo pedir código ou verificação, quem responde é você. O Nexo não contorna. |
 | **Não explorar falhas** | Não altera memória nem resultados. XP, gold, captura, shiny e drops são decididos pelo servidor. |
 

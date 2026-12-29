@@ -6,6 +6,7 @@ import { TORRE_TOKEN_ID, evaluateTowerTeamSwap } from './tower-engine.mjs';
 import { OUTLAND_TIERS } from './native-hunt-analyser.mjs';
 import { DEFAULT_BALL_PRICES, pickHeadlessBallForCorpse } from './ball-selection.mjs';
 import { hasActiveVip } from './screen-rules.mjs';
+import { readPvpFormations, readPvpSlotInUse } from './pvp-formations.mjs';
 
 export { BALL_IDS, DEFAULT_BALL_PRICES, pickHeadlessBallForCorpse } from './ball-selection.mjs';
 
@@ -199,7 +200,7 @@ const toEpochMs = (value) => {
 export function keepPvpBasics(pvp) {
     if (!pvp) return {};
     const out = {};
-    for (const k of ['time', 'pendingSaveIds', 'pr', 'escudo', 'decayAt', 'rankAt']) {
+    for (const k of ['time', 'pendingSaveIds', 'formacoes', 'emUso', 'saveRefusedAt', 'pr', 'escudo', 'decayAt', 'rankAt']) {
         if (pvp[k] !== undefined) out[k] = pvp[k];
     }
     return out;
@@ -238,6 +239,24 @@ export function applyPvpMessage(pvp, m, nowMs = Date.now(), serverNowMs = nowMs)
     }
     if (m.casasSalvas && typeof m.casasSalvas === 'object') {
         pvp.casas = { ...m.casasSalvas };
+    }
+    if (Array.isArray(m.formacoes)) pvp.formacoes = readPvpFormations(m.formacoes);
+    if (m.emUso !== undefined) pvp.emUso = readPvpSlotInUse(m.emUso);
+    if (m.formacaoOk && m.formacaoOk.acao !== 'nome') {
+        pvp.pendingSaveIds = null;
+        pvp.saveRefusedAt = 0;
+        const active = pvp.formacoes?.find((f) => f.slot === pvp.emUso);
+        if (!Array.isArray(m.time) && Array.isArray(m.formacoes) && active) {
+            pvp.time = [...active.ids];
+            pvp.casas = { ...active.casas };
+        }
+    }
+    if (m.formacaoRecusa) {
+        pvp.pendingSaveIds = null;
+        pvp.saveRefusedAt = nowMs;
+        note = String(m.formacaoRecusa.msg || '').endsWith('Espera')
+            ? 'PvP: o jogo não aceitou a formação. Ela só pode ser editada de novo 30 min depois da última mudança.'
+            : 'PvP: o jogo não aceitou a formação enviada.';
     }
     if (m.fila && typeof m.fila === 'object') {
         const was = Boolean(pvp.na);

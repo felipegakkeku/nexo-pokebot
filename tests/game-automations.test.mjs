@@ -165,7 +165,7 @@ test('cópia vinda do celular não desliga a opção nem inicia a conta', (t) =>
 
 test('retrato: sem VIP avisa, e sem jogo ou sem dado não inventa estado', () => {
     const closed = describeGameAutomations({ enabled: true, open: false, state: { automation: { autoPotion: true }, loja: { vip: true } } });
-    assert.equal(closed.items.length, 16);
+    assert.equal(closed.items.length, 19);
     assert.equal(closed.items.filter((item) => !item.vip).length, 4);
     assert.ok(closed.items.every((item) => item.on === null));
     assert.equal(closed.vip, null);
@@ -173,6 +173,10 @@ test('retrato: sem VIP avisa, e sem jogo ou sem dado não inventa estado', () =>
     assert.equal(open.vip, false);
     assert.equal(open.items.find((item) => item.id === 'torre').on, null);
     assert.equal(open.items.find((item) => item.id === 'compras').on, false);
+    const novas = describeGameAutomations({
+        enabled: true, open: true, state: { automation: { passeAuto: true }, huntAuto: { on: true, por: 'xp' }, preyAuto: { on: false }, loja: { vip: true } },
+    }).items;
+    assert.deepEqual(['melhorHunt', 'prey', 'passe'].map((id) => novas.find((item) => item.id === id).on), [true, false, true]);
 });
 
 function gamePage(gameAutomations) {
