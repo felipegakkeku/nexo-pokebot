@@ -19,7 +19,9 @@ import {
     forgetUnsentAction,
     reopenUnanswered,
     ingestItemHeal,
+    mysticBallDeadline,
 } from './protocol-engine.mjs';
+import { createHumanPace } from './human-timing.mjs';
 import { createLiveRewardsBridge, trySilentProfileCookieSync } from './gui-server.mjs';
 import { installWebSocketPolyfill } from './ws-polyfill.mjs';
 import { prepareNodeNetwork } from './network-setup.mjs';
@@ -32,6 +34,16 @@ const WATCHDOG_INTERVAL_MS = 10_000;
 const WATCHDOG_TIMEOUT_MS = 35_000;
 const MAX_TIMEOUT_MS = 2_147_483_647;
 const SESSION_INVALID_MAX_RETRIES = 3;
+const CLI_ACTION_GAP_MS = 700;
+const CLI_SPACED_ACTIONS = new Set([
+    'auto.set', 'shop.buy', 'passe.resgatar', 'prey.roletar', 'prey.escolher', 'chocadeira.colocar',
+    'ovoShiny.fabricar', 'sacrificio.resgatar', 'raid.inscrever', 'showdown.inscrever', 'pokemon.evoluir',
+    'casa.usar', 'bicicleta.equipar', 'pvp.quest.resgatarTudo', 'outland.tier',
+]);
+const CLI_MAINTENANCE_SHUFFLE = new Set([
+    'passe.resgatar', 'pvp.quest.resgatarTudo', 'prey.roletar', 'chocadeira.colocar',
+    'ovoShiny.fabricar', 'sacrificio.resgatar', 'casa.usar', 'bicicleta.equipar',
+]);
 
 /**
  * Faz o parse de argumentos CLI para o runner headless.
@@ -546,6 +558,12 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
         pongs: 0,
     };
 
+    const humanPace = options.humanPace || createHumanPace({
+        enabled: options.humanize ?? !process.env.NODE_TEST_CONTEXT,
+        rand: options.rand,
+        accountKey: session.nick,
+    });
+
     const liveBridge = createLiveRewardsBridge({
         getConfig: () => config,
         onLog: (kind, text) => console.log(`[Headless][${kind}] ${text}`),
@@ -567,13 +585,78 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
 
         const clearSocketTimers = () => {
             if (pingTimer) {
-                clearInterval(pingTimer);
+                clearTimeout(pingTimer);
                 pingTimer = null;
             }
             if (watchdogTimer) {
                 clearInterval(watchdogTimer);
                 watchdogTimer = null;
             }
+        };
+
+        let captureReactionTimer = null;
+        let pendingCapture = null;
+        let mysticReactionTimer = null;
+        let pendingMystic = null;
+        const clearBallReaction = () => {
+            if (captureReactionTimer) {
+                clearTimeout(captureReactionTimer);
+                captureReactionTimer = null;
+            }
+            if (pendingCapture) {
+                const cancelled = pendingCapture;
+                pendingCapture = null;
+                if (cancelled.prevSlotThrownAt === undefined) delete tracker.slotThrownAt?.[cancelled.slot];
+                else if (tracker.slotThrownAt) tracker.slotThrownAt[cancelled.slot] = cancelled.prevSlotThrownAt;
+                if (tracker.lastBallThrowAt === cancelled.markedAt) {
+                    tracker.lastBallThrowAt = cancelled.prevLastBallThrowAt;
+                    tracker.nextBallThrowAt = cancelled.prevNextBallThrowAt;
+                }
+                forgetUnsentAction(tracker, cancelled.action);
+            }
+        };
+        const clearMysticReaction = () => {
+            if (mysticReactionTimer) {
+                clearTimeout(mysticReactionTimer);
+                mysticReactionTimer = null;
+            }
+            if (pendingMystic) {
+                const cancelled = pendingMystic;
+                pendingMystic = null;
+                forgetUnsentAction(tracker, cancelled.action);
+            }
+        };
+        const clearCaptureReaction = () => {
+            clearBallReaction();
+            clearMysticReaction();
+        };
+
+        let startupTickTimer = null;
+        const clearStartupTickTimer = () => {
+            if (startupTickTimer) {
+                clearTimeout(startupTickTimer);
+                startupTickTimer = null;
+            }
+        };
+
+        let cliSpacedQueue = [];
+        let cliSpacedTimer = null;
+        let cliLastSpacedAt = -Infinity;
+        let cliLastSpacedType = null;
+        let cliBurstStartAt = 0;
+        let cliBurstSeq = 0;
+        const cliBurstOrder = new Map();
+        const cliSpacedKey = (a) => [a.t, a.kind, a.id, a.cartela, a.slot, a.pokemonId, a.casaId, a.bicicletaId, a.tier].join('|');
+        const clearCliSpacedActions = () => {
+            if (cliSpacedTimer) {
+                clearTimeout(cliSpacedTimer);
+                cliSpacedTimer = null;
+            }
+            cliBurstStartAt = 0;
+            cliBurstOrder.clear();
+            const waiting = cliSpacedQueue;
+            cliSpacedQueue = [];
+            for (const { action } of waiting) forgetUnsentAction(tracker, action);
         };
 
         const cleanupAll = () => {
@@ -583,6 +666,9 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                 // ignora erro ao descartar bridge de lives
             }
             clearSocketTimers();
+            clearCaptureReaction();
+            clearStartupTickTimer();
+            clearCliSpacedActions();
             clearCampoDrainTimer();
             if (statusTimer) {
                 clearInterval(statusTimer);
@@ -646,9 +732,208 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
             sendFrame({ t: 'hunt.select', slug });
         };
 
-        const sendActions = (actions) => {
+        const scheduleCampoDrain = (delayMs = null) => {
+            clearCampoDrainTimer();
+            const waitMs = delayMs != null
+                ? Math.max(0, Math.round(delayMs))
+                : Math.max(humanPace.captureDrainGap(1250), Math.max(0, Number(tracker.nextBallThrowAt || 0) - screen.nowMs()));
+            campoDrainTimer = setTimeout(() => {
+                campoDrainTimer = null;
+                if (shuttingDown) return;
+                const cur = merger.getState();
+                if (cur && field.getFallenCorpses(screen.nowMs()).length > 0) runTickForState(cur);
+            }, waitMs);
+            campoDrainTimer.unref?.();
+        };
+
+        const scheduleCaptureThrow = (action, meta = {}) => {
+            const nowMs = screen.nowMs();
+            const corpses = field.getFallenCorpses(nowMs, config.prioritizeExpiring !== false);
+            const corpse = corpses.find((c) => c.slot === action.slot);
+            const shiny = Boolean(corpse?.shiny);
+            const remainingMs = corpse ? corpse.resta : Infinity;
+            const expiring = Number.isFinite(remainingMs) && remainingMs < 5_000;
+            const delay = humanPace.captureReaction({ shiny, expiring, remainingMs });
+            if (delay <= 0) return false;
+            if (pendingCapture) {
+                if (pendingCapture.slot === action.slot) return true;
+                if (!shiny || pendingCapture.shiny) return true;
+                clearBallReaction();
+            }
+            const entry = {
+                action,
+                slot: action.slot,
+                shiny,
+                markedAt: meta.markedAt ?? tracker.slotThrownAt?.[action.slot] ?? nowMs,
+                prevLastBallThrowAt: meta.prevLastBallThrowAt,
+                prevNextBallThrowAt: meta.prevNextBallThrowAt,
+                prevSlotThrownAt: meta.prevSlotThrownAt,
+            };
+            pendingCapture = entry;
+            captureReactionTimer = setTimeout(() => {
+                captureReactionTimer = null;
+                if (pendingCapture !== entry) return;
+                pendingCapture = null;
+                const curState = merger.getState();
+                const nowCheck = screen.nowMs();
+                const activeCorpses = !shuttingDown && ws?.readyState === 1 && config.caidosEnabled !== false && !curState?.noCentro
+                    ? field.getFallenCorpses(nowCheck, config.prioritizeExpiring !== false)
+                    : [];
+                const stillThere = activeCorpses.find((c) => c.slot === entry.slot);
+                if (!stillThere) {
+                    if (entry.prevSlotThrownAt === undefined) delete tracker.slotThrownAt?.[entry.slot];
+                    else if (tracker.slotThrownAt) tracker.slotThrownAt[entry.slot] = entry.prevSlotThrownAt;
+                    if (tracker.lastBallThrowAt === entry.markedAt) {
+                        tracker.lastBallThrowAt = entry.prevLastBallThrowAt;
+                        tracker.nextBallThrowAt = entry.prevNextBallThrowAt;
+                    }
+                    forgetUnsentAction(tracker, entry.action);
+                    if (activeCorpses.length > 0 && curState) runTickForState(curState);
+                    return;
+                }
+                if (!sendFrame(entry.action)) {
+                    if (entry.prevSlotThrownAt === undefined) delete tracker.slotThrownAt?.[entry.slot];
+                    else if (tracker.slotThrownAt) tracker.slotThrownAt[entry.slot] = entry.prevSlotThrownAt;
+                    if (tracker.lastBallThrowAt === entry.markedAt) {
+                        tracker.lastBallThrowAt = entry.prevLastBallThrowAt;
+                        tracker.nextBallThrowAt = entry.prevNextBallThrowAt;
+                    }
+                    forgetUnsentAction(tracker, entry.action);
+                    return;
+                }
+                const sentNow = screen.nowMs();
+                const drainGap = humanPace.captureDrainGap(1250);
+                tracker.slotThrownAt ??= {};
+                tracker.slotThrownAt[entry.slot] = sentNow;
+                tracker.lastBallThrowAt = sentNow;
+                tracker.nextBallThrowAt = sentNow + drainGap;
+                if (activeCorpses.some((c) => c.slot !== entry.slot)) scheduleCampoDrain(drainGap);
+            }, delay);
+            captureReactionTimer.unref?.();
+            return true;
+        };
+
+        const scheduleMysticThrow = (action) => {
+            const remainingMs = mysticBallDeadline(merger.getState()) - screen.nowMs();
+            const delay = humanPace.mysticReaction(remainingMs);
+            if (delay <= 0) return false;
+            if (pendingMystic) return true;
+            const entry = { action };
+            pendingMystic = entry;
+            mysticReactionTimer = setTimeout(() => {
+                mysticReactionTimer = null;
+                if (pendingMystic !== entry) return;
+                pendingMystic = null;
+                if (shuttingDown || ws?.readyState !== 1 || mysticBallDeadline(merger.getState()) <= screen.nowMs()) {
+                    forgetUnsentAction(tracker, entry.action);
+                    return;
+                }
+                if (!sendFrame(entry.action)) forgetUnsentAction(tracker, entry.action);
+            }, delay);
+            mysticReactionTimer.unref?.();
+            return true;
+        };
+
+        const cliActionTier = (t) => (t === 'shop.buy' ? 0 : (t === 'auto.set' ? 1 : (CLI_MAINTENANCE_SHUFFLE.has(t) ? 2 : 3)));
+        const cliBurstRankOf = (t) => {
+            if (!cliBurstOrder.has(t)) cliBurstOrder.set(t, humanPace.rand());
+            return cliBurstOrder.get(t);
+        };
+        const queueCliSpacedAction = (action) => {
+            const key = cliSpacedKey(action);
+            const same = cliSpacedQueue.find((entry) => entry.key === key);
+            if (same) {
+                same.action = action;
+                return;
+            }
+            const now = Date.now();
+            if (cliSpacedQueue.length === 0) {
+                cliBurstOrder.clear();
+                cliBurstStartAt = now + humanPace.firstSpacedReaction(CLI_ACTION_GAP_MS, action.t);
+            }
+            const minReadyAt = action.t === 'prey.escolher' ? now + humanPace.preyPickReadDelay() : 0;
+            cliSpacedQueue.push({ key, action, seq: ++cliBurstSeq, minReadyAt, scheduledAt: 0 });
+            cliSpacedQueue.sort((a, b) => {
+                const ta = cliActionTier(a.action.t);
+                const tb = cliActionTier(b.action.t);
+                if (ta !== tb) return ta - tb;
+                if (ta === 2 && a.action.t !== b.action.t) {
+                    return cliBurstRankOf(a.action.t) - cliBurstRankOf(b.action.t);
+                }
+                return a.seq - b.seq;
+            });
+        };
+        const pumpCliSpacedActions = () => {
+            if (cliSpacedTimer) {
+                clearTimeout(cliSpacedTimer);
+                cliSpacedTimer = null;
+            }
+            while (cliSpacedQueue.length) {
+                if (shuttingDown || ws?.readyState !== 1) return;
+                const now = Date.now();
+                const head = cliSpacedQueue[0];
+                const isSurvival = head.action.t === 'shop.buy' || head.action.t === 'auto.set';
+                if (!isSurvival && humanPace.isTakingBreath()) {
+                    const breathMs = humanPace.breathRemainingMs();
+                    if (breathMs > 0) {
+                        cliSpacedTimer = setTimeout(() => {
+                            cliSpacedTimer = null;
+                            pumpCliSpacedActions();
+                        }, breathMs + 50);
+                        cliSpacedTimer.unref?.();
+                        return;
+                    }
+                }
+                if (!head.scheduledAt) {
+                    const gapAt = cliLastSpacedAt > -Infinity
+                        ? cliLastSpacedAt + humanPace.spacedGap(cliLastSpacedType, head.action.t, CLI_ACTION_GAP_MS)
+                        : 0;
+                    head.scheduledAt = Math.max(cliBurstStartAt, gapAt, head.minReadyAt || 0);
+                }
+                const wait = head.scheduledAt - now;
+                if (wait > 0) {
+                    cliSpacedTimer = setTimeout(() => {
+                        cliSpacedTimer = null;
+                        pumpCliSpacedActions();
+                    }, wait);
+                    cliSpacedTimer.unref?.();
+                    return;
+                }
+                cliSpacedQueue.shift();
+                if (sendFrame(head.action)) {
+                    cliLastSpacedAt = Date.now();
+                    cliLastSpacedType = head.action.t;
+                    cliBurstStartAt = 0;
+                } else {
+                    forgetUnsentAction(tracker, head.action);
+                }
+            }
+            cliBurstStartAt = 0;
+            cliBurstOrder.clear();
+        };
+
+        const sendActions = (actions, captureMeta = null) => {
             if (!Array.isArray(actions)) return;
-            for (const a of actions) if (!sendFrame(a)) forgetUnsentAction(tracker, a);
+            for (const a of actions) {
+                if (humanPace.enabled && a.t === 'ball.throw') {
+                    const scheduled = scheduleCaptureThrow(a, {
+                        markedAt: captureMeta?.markedAt,
+                        prevLastBallThrowAt: captureMeta?.prevLastBallThrowAt,
+                        prevNextBallThrowAt: captureMeta?.prevNextBallThrowAt,
+                        prevSlotThrownAt: captureMeta?.prevSlotThrownSnapshot?.[a.slot],
+                    });
+                    if (scheduled) continue;
+                }
+                if (humanPace.enabled && a.t === 'mistico.bola' && scheduleMysticThrow(a)) {
+                    continue;
+                }
+                if (humanPace.enabled && CLI_SPACED_ACTIONS.has(a.t)) {
+                    queueCliSpacedAction(a);
+                    continue;
+                }
+                if (!sendFrame(a)) forgetUnsentAction(tracker, a);
+            }
+            if (humanPace.enabled && cliSpacedQueue.length) pumpCliSpacedActions();
         };
 
         const requestShutdown = (code = 0, reason = '') => {
@@ -702,6 +987,15 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
         };
         const runTickForState = (state) => {
             if (args.pingOnly || config.economyPingOnly) return;
+            const nowMs = screen.nowMs();
+            if (humanPace.enabled && pendingCapture && !pendingCapture.shiny && config.caidosEnabled !== false && !state?.noCentro) {
+                const hasNewShiny = field.getFallenCorpses(nowMs, config.prioritizeExpiring !== false)
+                    .some((c) => c.shiny && c.slot !== pendingCapture.slot);
+                if (hasNewShiny) clearBallReaction();
+            }
+            const prevLastBallThrowAt = tracker.lastBallThrowAt;
+            const prevNextBallThrowAt = tracker.nextBallThrowAt;
+            const prevSlotThrownSnapshot = tracker.slotThrownAt ? { ...tracker.slotThrownAt } : {};
             const evalCatalog = {
                 ...catalog,
                 huntSpeciesId: catalog.huntSpeciesBySlug?.[state?.huntSlug] ?? null,
@@ -712,18 +1006,12 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                 catalog: evalCatalog,
                 config,
                 tracker,
-                nowMs: screen.nowMs(),
+                nowMs,
+                humanPace,
             });
-            sendActions(actions);
-            if (actions.some((a) => a.t === 'ball.throw') && field.getFallenCorpses(screen.nowMs()).length > 1) {
-                clearCampoDrainTimer();
-                campoDrainTimer = setTimeout(() => {
-                    campoDrainTimer = null;
-                    if (shuttingDown) return;
-                    const cur = merger.getState();
-                    if (cur && field.getFallenCorpses(screen.nowMs()).length > 0) runTickForState(cur);
-                }, 1250);
-                campoDrainTimer.unref?.();
+            sendActions(actions, { prevLastBallThrowAt, prevNextBallThrowAt, prevSlotThrownSnapshot, markedAt: nowMs });
+            if (!pendingCapture && actions.some((a) => a.t === 'ball.throw') && field.getFallenCorpses(screen.nowMs()).length > 1) {
+                scheduleCampoDrain();
             }
         };
 
@@ -809,7 +1097,18 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                                 (state?.automation?.autoBallSemParar || state?.automation?.autoBallAteCapturar)
                             );
                     sendFrame({ t: 'cliente.economia', ativo: ecoActive });
-                    runTickForState(state);
+                    clearStartupTickTimer();
+                    const tickStaggerMs = humanPace.startupStagger('tick');
+                    if (tickStaggerMs > 0) {
+                        startupTickTimer = setTimeout(() => {
+                            startupTickTimer = null;
+                            if (shuttingDown || ws?.readyState !== 1) return;
+                            runTickForState(merger.getState());
+                        }, tickStaggerMs);
+                        startupTickTimer.unref?.();
+                    } else {
+                        runTickForState(state);
+                    }
                     liveBridge.startTimer();
                     liveBridge.runOnce({ force: false });
                     return;
@@ -895,6 +1194,9 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
         const connect = () => {
             if (shuttingDown) return;
             clearSocketTimers();
+            clearCaptureReaction();
+            clearStartupTickTimer();
+            clearCliSpacedActions();
             clearCampoDrainTimer();
             field.reset();
             lastMsgAt = Date.now();
@@ -923,9 +1225,25 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                         delta: 1,
                         dispositivo: session.dispositivo,
                     });
-                    pingTimer = setInterval(() => {
-                        sendFrame({ t: 'ping' });
-                    }, PING_INTERVAL_MS);
+                    const schedulePing = () => {
+                        if (ws !== socket || shuttingDown) return;
+                        const nextMs = humanPace.enabled
+                            ? humanPace.interval(PING_INTERVAL_MS, {
+                                minFactor: 0.88,
+                                maxFactor: 1.08,
+                                floorMs: 15_000,
+                                ceilingMs: Math.min(28_000, WATCHDOG_TIMEOUT_MS - 7_000),
+                            })
+                            : PING_INTERVAL_MS;
+                        pingTimer = setTimeout(() => {
+                            pingTimer = null;
+                            if (ws !== socket || shuttingDown) return;
+                            sendFrame({ t: 'ping' });
+                            schedulePing();
+                        }, nextMs);
+                        pingTimer.unref?.();
+                    };
+                    schedulePing();
                     watchdogTimer = setInterval(() => {
                         try {
                             if (Date.now() - (lastSimAt || lastMsgAt) > WATCHDOG_TIMEOUT_MS) {
@@ -957,6 +1275,9 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                 onClose: (event) => {
                     if (ws !== socket) return;
                     clearSocketTimers();
+                    clearCaptureReaction();
+                    clearStartupTickTimer();
+                    clearCliSpacedActions();
                     clearCampoDrainTimer();
                     if (shuttingDown) return;
 

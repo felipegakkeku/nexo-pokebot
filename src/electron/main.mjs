@@ -8,6 +8,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { startGuiServer } from '../headless/gui-server.mjs';
+import { createHumanPace } from '../headless/human-timing.mjs';
 import { applySystemProxy } from '../headless/network-setup.mjs';
 import { readJsonRecovering, writeFileAtomic } from '../headless/atomic-write.mjs';
 import { execFile, spawn as spawnChild } from 'node:child_process';
@@ -559,6 +560,10 @@ function syncSystemProxy() {
     return proxyCheck;
 }
 
+const accountBootPace = createHumanPace({ enabled: !process.env.NODE_TEST_CONTEXT });
+const accountBootTimers = new Set();
+let deferAccountBoot = false;
+
 // EACCES: o Windows reserva faixas de porta (Hyper-V, WSL, Docker) e recusa quem tenta usar.
 const isPortUnavailable = (err) => err?.code === 'EADDRINUSE' || err?.code === 'EACCES';
 
@@ -596,7 +601,7 @@ async function startAccountServer(account) {
     // Inicia farm headless automaticamente apenas se a conta ja tiver sessao salva valida
     // (e o usuario nao a tiver pausado antes de fechar)
     const rawSess = instance.controller.getRawSession();
-    if (rawSess?.token && rawSess?.nick) {
+    if (!(typeof deferAccountBoot === 'boolean' && deferAccountBoot) && rawSess?.token && rawSess?.nick) {
         instance.controller.startOnBoot();
     }
 
@@ -4287,6 +4292,8 @@ app.on('before-quit', (ev) => {
         clearTimeout(cacheTrimTimer);
         cacheTrimTimer = null;
     }
+    for (const timer of accountBootTimers) clearTimeout(timer);
+    accountBootTimers.clear();
     if (tray && !tray.isDestroyed()) {
         try { tray.destroy(); } catch { /* ignore */ }
         tray = null;
@@ -4344,7 +4351,35 @@ app.whenReady().then(async () => {
     updateState.mainReady = mainReadyFromState();
     // Script de proxy lento não segura a abertura: a regra entra quando chegar.
     await Promise.race([syncSystemProxy(), new Promise((done) => { setTimeout(done, 1_500); })]);
-    await Promise.all(ACCOUNT_IDS.map((acc) => startAccountServer(acc)));
+    deferAccountBoot = true;
+    try {
+        await Promise.all(ACCOUNT_IDS.map((acc) => startAccountServer(acc)));
+    } finally {
+        deferAccountBoot = false;
+    }
+    // Escalonamento de boot entre contas ativas (2..4) para evitar abertura simultanea de WebSockets do mesmo IP.
+    let activeBootIndex = 0;
+    for (const acc of ACCOUNT_IDS) {
+        const entry = servers.get(acc);
+        const ctrl = entry?.instance?.controller;
+        const rawSess = ctrl?.getRawSession?.();
+        if (!rawSess?.token || !rawSess?.nick) continue;
+        const delayMs = accountBootPace.accountBootOffset(activeBootIndex);
+        activeBootIndex += 1;
+        if (delayMs > 0) {
+            const bootTimer = setTimeout(() => {
+                accountBootTimers.delete(bootTimer);
+                if (isQuitting || entry.attached) return;
+                const curStatus = ctrl.getSnapshot({ lite: true, includeHunts: false, advisorLists: false, includeCatalogs: false }).status;
+                if (curStatus !== 'disconnected') return;
+                ctrl.startOnBoot();
+            }, delayMs);
+            bootTimer.unref?.();
+            accountBootTimers.add(bootTimer);
+        } else {
+            ctrl.startOnBoot();
+        }
+    }
     if (mobilePrefs.read().enabled) {
         void startPcMobileSyncServer().catch((err) => {
             console.warn('[mobile-sync] Falha ao iniciar servidor LAN:', err?.message || err);

@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { prepareDataRoot } from './data-dir.mjs';
 import { startGuiServer } from './gui-server.mjs';
 import { createHeadlessHuntGuideEvaluator } from './hunt-guide.mjs';
+import { createHumanPace } from './human-timing.mjs';
 
 const ACCOUNT_IDS = [1, 2, 3, 4];
 
@@ -26,8 +27,17 @@ export async function startMultiAccountDaemon(options = {}) {
     const sharedHuntGuide = options.headlessHuntGuide !== undefined
         ? options.headlessHuntGuide
         : createHeadlessHuntGuideEvaluator({ cwd: rootDir });
+    const shouldStaggerBoot = options.staggerBoot === true || (!process.env.NODE_TEST_CONTEXT && options.staggerBoot !== false);
+    const bootPace = options.humanPace || createHumanPace({ enabled: shouldStaggerBoot, rand: options.rand });
 
     const accounts = new Map();
+    const bootTimers = new Set();
+    let activeBootIndex = 0;
+    let closed = false;
+    const clearBootTimers = () => {
+        for (const timer of bootTimers) clearTimeout(timer);
+        bootTimers.clear();
+    };
 
     for (const acc of accountIds) {
         const isPrimary = acc === 1;
@@ -57,6 +67,8 @@ export async function startMultiAccountDaemon(options = {}) {
                 if (err?.code !== 'EADDRINUSE' && err?.code !== 'EACCES') throw err;
                 instance = await startGuiServer({ ...opts, port: 0 });
             } catch (fatal) {
+                closed = true;
+                clearBootTimers();
                 // Uma conta falhou ao subir: fecha as que já estavam abertas e o guia compartilhado
                 // antes de propagar, senão ficam portas e timers vivos para quem chamou sem sair do processo.
                 await Promise.allSettled([...accounts.values()].map((entry) => entry.instance?.close?.()));
@@ -69,8 +81,22 @@ export async function startMultiAccountDaemon(options = {}) {
 
         const rawSess = instance.controller.getRawSession();
         const hasSession = Boolean(rawSess?.token && rawSess?.nick);
-        // Conta pausada pelo usuário continua pausada ao reabrir
-        if (autoStart && hasSession) instance.controller.startOnBoot();
+        // Conta pausada pelo usuário continua pausada ao reabrir; contas 2..4 entram escalonadas para nao disparar rajada do mesmo IP.
+        if (autoStart && hasSession) {
+            const delayMs = bootPace.accountBootOffset(activeBootIndex);
+            activeBootIndex += 1;
+            if (delayMs > 0) {
+                const bootTimer = setTimeout(() => {
+                    bootTimers.delete(bootTimer);
+                    if (closed) return;
+                    instance.controller.startOnBoot();
+                }, delayMs);
+                bootTimer.unref?.();
+                bootTimers.add(bootTimer);
+            } else {
+                instance.controller.startOnBoot();
+            }
+        }
         const paused = instance.controller.getSnapshot({ lite: true, includeHunts: false, advisorLists: false, includeCatalogs: false }).status === 'paused';
         accounts.set(acc, { account: acc, instance, port: instance.port, hasSession, nick: rawSess?.nick || null });
         logger(
@@ -82,6 +108,8 @@ export async function startMultiAccountDaemon(options = {}) {
     let closePromise = null;
     const close = () => {
         if (closePromise) return closePromise;
+        closed = true;
+        clearBootTimers();
         closePromise = (async () => {
             const closing = [...accounts.values()].map((entry) => entry.instance?.close?.().catch(() => {}));
             accounts.clear();
