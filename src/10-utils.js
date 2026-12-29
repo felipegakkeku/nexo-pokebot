@@ -3,7 +3,14 @@
     // --- Utilitários ---
     const isInsideHud = (el) => Boolean(el && el.closest && el.closest(`#${HUD_ID}`));
     const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-    const randomDelay = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+    const randomDelay = (min, max) => {
+        const lo = Math.ceil(Number(min) || 0);
+        const hi = Math.floor(Number(max) || lo);
+        if (hi <= lo) return lo;
+        const bell = (Math.random() + Math.random() + Math.random()) / 3;
+        const skewed = Math.min(0.9999999, Math.max(0, bell ** 1.3));
+        return lo + Math.floor(skewed * (hi - lo + 1));
+    };
 
     const scheduleIdle = (fn) => {
         const run = () => {

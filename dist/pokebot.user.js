@@ -100,12 +100,24 @@
     setIntervalFn = (fn, ms) => setInterval(fn, ms),
     clearIntervalFn = (id) => clearInterval(id),
     tickMs = 100,
+    jitterRatio = 0,
+    rand = Math.random,
     onError = (id, err) => console.error(`[PokeBot] tarefa "${id}" falhou:`, err)
   } = {}) => {
     const tasks = /* @__PURE__ */ new Map();
     let timer = null;
     let paused = false;
     let disposed = false;
+    const ratio = Number.isFinite(Number(jitterRatio)) && Number(jitterRatio) > 0 ? Math.min(0.5, Number(jitterRatio)) : 0;
+    const nextDelay = (period) => {
+      if (ratio <= 0) return period;
+      const raw1 = typeof rand === "function" ? Number(rand()) : Math.random();
+      const raw2 = typeof rand === "function" ? Number(rand()) : Math.random();
+      const r1 = Number.isFinite(raw1) ? Math.min(0.9999999, Math.max(0, raw1)) : 0.5;
+      const r2 = Number.isFinite(raw2) ? Math.min(0.9999999, Math.max(0, raw2)) : 0.5;
+      const jittered = period * (1 + ((r1 + r2) / 2 * 2 - 1) * ratio);
+      return Math.round(Math.max(50, period * 0.5, jittered));
+    };
     const add = ({ id, everyMs, run, priority = 0, enabled = () => true, runImmediately = false }) => {
       if (disposed) return false;
       if (tasks.has(id)) throw new Error(`tarefa duplicada: ${id}`);
@@ -113,7 +125,7 @@
       if (!Number.isFinite(period) || period <= 0) {
         throw new RangeError(`everyMs inv\xE1lido para tarefa "${id}": ${everyMs}`);
       }
-      tasks.set(id, { id, everyMs: period, run, priority, enabled, busy: false, nextAt: now() + (runImmediately ? 0 : period) });
+      tasks.set(id, { id, everyMs: period, run, priority, enabled, busy: false, nextAt: now() + (runImmediately ? 0 : nextDelay(period)) });
       return true;
     };
     const remove = (id) => tasks.delete(id);
@@ -136,7 +148,7 @@
       const due = [...tasks.values()].filter((task) => !task.busy && task.nextAt <= t).sort((a, b) => b.priority - a.priority || a.nextAt - b.nextAt);
       const started = [];
       for (const task of due) {
-        task.nextAt = t + task.everyMs;
+        task.nextAt = t + nextDelay(task.everyMs);
         if (!task.enabled()) continue;
         started.push(runTask(task));
       }
@@ -245,17 +257,18 @@
         try {
           const resgatarBtn = await dom.waitFor(() => dom.$(SEL.passResgatar), 3500);
           if (!resgatarBtn) return;
-          await sleep(randomDelay(220, 360));
+          await sleep(randomDelay(320, 680));
           if (!resgatarBtn.disabled && dom.isInteractable(resgatarBtn)) {
             resgatarBtn.click();
             state.stats.passClaims++;
             state.lastActionNote = "Passe Di\xE1rio resgatado!";
-            await sleep(randomDelay(450, 700));
+            await sleep(randomDelay(450, 760));
           }
           const updatedBtn = dom.$(SEL.passResgatar);
           const nextTs = parseInt(updatedBtn?.querySelector(SEL.passRelogio)?.getAttribute("data-ps-relogio") || "0", 10);
           if (nextTs > Date.now()) {
-            storage.set(keys.passNext, String(nextTs + 5e3));
+            const nextOffset = (CONFIG.delays?.uiMaxMs || 0) > 0 ? randomDelay(18e3, 12e4) : 5e3;
+            storage.set(keys.passNext, String(nextTs + nextOffset));
             if (resgatarBtn.disabled) {
               state.lastActionNote = `Passe j\xE1 resgatado (${updatedBtn?.textContent?.trim() || ""})`;
             }
@@ -336,6 +349,7 @@
         updateHud();
         return;
       }
+      await sleep(randomDelay(450, 1100));
       const verdict = evaluateEvolveRequirements(readRequirements(ctx));
       if (!verdict.ok) {
         await dismissDialog(ctx);
@@ -348,8 +362,9 @@
         return;
       }
       confirmBtn.click();
-      await sleep(randomDelay(260, 420));
-      state.evolveNextAt = Date.now() + CONFIG.evolve.cooldownMs;
+      await sleep(randomDelay(320, 620));
+      const evolveJitter = (CONFIG.delays?.uiMaxMs || 0) > 0 ? randomDelay(0, Math.round(CONFIG.evolve.cooldownMs * 0.35)) : 0;
+      state.evolveNextAt = Date.now() + CONFIG.evolve.cooldownMs + evolveJitter;
       state.lastActionNote = "Pok\xE9mon evolu\xEDdo!";
       updateHud();
     });
@@ -469,7 +484,7 @@
     });
     if (shortcutBtn) {
       shortcutBtn.click();
-      await sleep(randomDelay(120, 220));
+      await sleep(randomDelay(180, 360));
     }
   };
   var ensureMarketTab = async ({ CONFIG, dom, sleep, randomDelay }, abaKey) => {
@@ -578,7 +593,7 @@
               const goldNow = dom.getTrainerHeaderInfo?.().gold;
               if (!force && goldNow !== null && goldNow !== void 0 && goldNow <= reserve) break;
               state.lastActionNote = `${item.itemName}: ${countAfter}`;
-              await sleep(randomDelay(160, 280));
+              await sleep(randomDelay(240, 520));
             }
           }
         } finally {
@@ -744,7 +759,8 @@
     });
     if (!nextBtn) return;
     const elapsed = now - state.lastThrowAt;
-    const baseWait = Math.max(0, CONFIG.caidos.minThrowIntervalMs - elapsed);
+    const extraSpacing = (CONFIG.delays?.clickMaxMs || 0) > 0 ? randomDelay(0, 420) : 0;
+    const baseWait = Math.max(0, CONFIG.caidos.minThrowIntervalMs + extraSpacing - elapsed);
     const jitter = randomDelay(CONFIG.delays.clickMinMs, CONFIG.delays.clickMaxMs);
     state.throwPending = true;
     state.throwTimer = setTimeout(() => {
@@ -956,6 +972,7 @@
         try {
           const corpo = await openBackpackPocket(ctx, "chocadeira");
           if (!corpo) return;
+          await sleep(randomDelay(240, 520));
           const readyBtns = Array.from(corpo.querySelectorAll(SEL_LOCAL4.slotButtons)).filter((b) => {
             if (!dom.isInteractable(b) || b.classList.contains(SEL_LOCAL4.release)) return false;
             const t = normalizeText2(b.textContent);
@@ -985,6 +1002,7 @@
               state.stats.eggsHandled++;
               state.lastActionNote = `Ovo incubado: ${(chosenBtn.textContent || "").trim().slice(0, 24)}`;
               hasActiveOrEgg = true;
+              await sleep(randomDelay(260, 540));
             }
           }
           const occupied = Array.from(corpo.querySelectorAll(SEL_LOCAL4.slots)).some(
@@ -992,7 +1010,9 @@
           );
           if (occupied) hasActiveOrEgg = true;
         } finally {
-          state.nextIncubatorCheckAt = Date.now() + (hasActiveOrEgg ? CONFIG.incubator.activeIntervalMs : CONFIG.incubator.emptyBackoffMs);
+          const baseInterval = hasActiveOrEgg ? CONFIG.incubator.activeIntervalMs : CONFIG.incubator.emptyBackoffMs;
+          const jitterExtra = (CONFIG.delays?.uiMaxMs || 0) > 0 ? randomDelay(0, Math.round(baseInterval * 0.25)) : 0;
+          state.nextIncubatorCheckAt = Date.now() + baseInterval + jitterExtra;
           await dom.closeActiveModal();
         }
       },
@@ -1093,6 +1113,8 @@
             if (!challengeBtn || challengeBtn.disabled || !dom.isInteractable(challengeBtn)) continue;
             if (!bossMatchesPriority(modalBody, prio === "off" ? "qualquer" : prio)) continue;
             const bossName = modalBody.querySelector(SEL_LOCAL5.bossName)?.textContent?.trim() || "Boss";
+            await sleep(randomDelay(280, 520));
+            if (!state.running) break;
             challengeBtn.click();
             await dom.confirmModalDialog(["desafiar", "entrar", "confirmar", "sim"]);
             state.stats.bossEntries++;
@@ -2163,7 +2185,10 @@
     const snap = dom.readNativeSessionPanel();
     state.teamSwapPotionSnap = snap ? { pocoes: snap.pocoesUsadas, revives: snap.revivesUsados } : null;
     clickTarget.click();
-    state.lastTeamSwapAt = Date.now();
+    const swappedAt = Date.now();
+    state.lastTeamSwapAt = swappedAt;
+    const useNaturalTiming = (CONFIG.delays?.uiMaxMs || 0) > 0 && typeof ctx.randomDelay === "function";
+    const verifyDelayMs = useNaturalTiming ? ctx.randomDelay(1450, 2150) : 1600;
     if (state.teamSwapTimer) clearTimeout(state.teamSwapTimer);
     state.teamSwapTimer = setTimeout(() => {
       state.teamSwapTimer = null;
@@ -2176,7 +2201,7 @@
       } else {
         state.failedSwapUntil[chosen.key] = Date.now() + CONFIG.team.failedSwapBackoffMs;
       }
-    }, 1600);
+    }, verifyDelayMs);
   };
   var tick2 = (ctx) => {
     const { CONFIG, state, dom, consts } = ctx;
@@ -2216,6 +2241,7 @@
     }
     const cooldown = Math.max(CONFIG.team.swapCooldownMs, consts.ESPERA_TROCA_ATIVO_MS);
     if (now - state.lastTeamSwapAt < cooldown) return;
+    if ((CONFIG.delays?.uiMaxMs || 0) > 0 && state.nextTeamSwapAt && now < state.nextTeamSwapAt) return;
     let chosen = null;
     if (CONFIG.team.mode === "sazonal") {
       const dayType = dom.getSeasonalDayType();
@@ -2238,6 +2264,9 @@
     }
     if (chosen && !chosen.isActive) {
       triggerTeamSwap(ctx, chosen, `Equipe: ${chosen.name} Nv${chosen.level}`);
+      if ((CONFIG.delays?.uiMaxMs || 0) > 0 && typeof ctx.randomDelay === "function") {
+        state.nextTeamSwapAt = state.lastTeamSwapAt + cooldown + ctx.randomDelay(800, 4200);
+      }
     }
   };
   var teamSeason = {
@@ -2493,11 +2522,19 @@
     }
     return true;
   };
+  var clearPendingGuess = (state) => {
+    if (state.miniGameGuessTimer) {
+      clearTimeout(state.miniGameGuessTimer);
+      state.miniGameGuessTimer = null;
+    }
+    state.miniGameGuessPendingKey = "";
+  };
   var tick3 = (ctx) => {
     const { CONFIG, state, dom, consts, hud } = ctx;
     if (!state.running || !CONFIG.minigame.enabled || state.dexCatalog.length === 0) return;
     const tela = dom.$(SEL_LOCAL11.mgTela);
     if (!tela || !dom.isVisible(tela) || tela.getAttribute("data-fase") !== "palpites") {
+      clearPendingGuess(state);
       if (state.miniGameMatches.length > 0) {
         state.miniGameMatches = [];
         hud.renderQuizCandidates();
@@ -2507,6 +2544,7 @@
     const barraSig = dom.$(SEL_LOCAL11.mgBarra)?.getAttribute("data-sig") || "";
     const roundId = barraSig.split("|")[0] || "";
     if (roundId && roundId !== state.currentMiniGameRoundId) {
+      clearPendingGuess(state);
       state.currentMiniGameRoundId = roundId;
       state.roundTriedNames.clear();
       state.lastGuessedStageKey = "";
@@ -2570,13 +2608,35 @@
     hud.renderQuizCandidates();
     if (CONFIG.minigame.autoGuess && untried.length >= 1 && untried.length <= CONFIG.minigame.autoGuessMaxCandidates) {
       const stageKey = `${roundId || "mg"}_${tela.getAttribute("data-estagio") || "0"}`;
-      if (state.lastGuessedStageKey !== stageKey) {
+      if (state.lastGuessedStageKey !== stageKey && state.miniGameGuessPendingKey !== stageKey) {
         const pick = untried[0];
-        if (applyGuess(ctx, pick.name, true)) {
-          state.lastGuessedStageKey = stageKey;
-          state.roundTriedNames.add(pick.cleanName);
-          state.lastActionNote = `Quiz auto (${untried.length} op\xE7.): ${pick.name}`;
-          hud.renderQuizCandidates();
+        const untriedCount = untried.length;
+        const submitPick = () => {
+          if (applyGuess(ctx, pick.name, true)) {
+            state.lastGuessedStageKey = stageKey;
+            state.roundTriedNames.add(pick.cleanName);
+            state.lastActionNote = `Quiz auto (${untriedCount} op\xE7.): ${pick.name}`;
+            hud.renderQuizCandidates();
+          }
+        };
+        if ((CONFIG.delays?.uiMaxMs || 0) > 0) {
+          clearPendingGuess(state);
+          const delay = typeof ctx.randomDelay === "function" ? ctx.randomDelay(650, 1550) : Math.floor(650 + Math.random() * 901);
+          state.miniGameGuessPendingKey = stageKey;
+          state.miniGameGuessTimer = setTimeout(() => {
+            state.miniGameGuessTimer = null;
+            state.miniGameGuessPendingKey = "";
+            if (!state.running || state.paused || !CONFIG.minigame.enabled || !CONFIG.minigame.autoGuess) return;
+            const liveTela = dom.$(SEL_LOCAL11.mgTela);
+            if (!liveTela || !dom.isVisible(liveTela) || liveTela.getAttribute("data-fase") !== "palpites") return;
+            const liveSig = dom.$(SEL_LOCAL11.mgBarra)?.getAttribute("data-sig") || "";
+            const liveRoundId = liveSig.split("|")[0] || "";
+            const liveStageKey = `${liveRoundId || "mg"}_${liveTela.getAttribute("data-estagio") || "0"}`;
+            if (liveStageKey !== stageKey || state.lastGuessedStageKey === stageKey) return;
+            submitPick();
+          }, delay);
+        } else {
+          submitPick();
         }
       }
     }
@@ -2587,7 +2647,8 @@
     tick: tick3,
     applyGuess,
     openCsvPicker,
-    parsePokedexCsv
+    parsePokedexCsv,
+    dispose: ({ state }) => clearPendingGuess(state)
   };
 
   // src/modules/prey.js
@@ -2647,6 +2708,7 @@
             state.preyDoneDay = dia;
             return;
           }
+          await sleep(randomDelay(260, 540));
           const cards = Array.from(root.querySelectorAll(SEL_LOCAL12.cards));
           for (const card of cards) {
             if (!state.running) break;
@@ -2656,7 +2718,7 @@
               state.stats.preyRolls = (state.stats.preyRolls || 0) + 1;
               state.lastActionNote = "Prey: roletada gr\xE1tis!";
               await dom.waitFor(() => card.querySelector(SEL_LOCAL12.chooseBox), 2500);
-              await sleep(randomDelay(200, 340));
+              await sleep(randomDelay(1400, 2900));
             }
             const chooseBox = card.querySelector(SEL_LOCAL12.chooseBox);
             if (chooseBox) {
@@ -2668,11 +2730,11 @@
               });
               if (chosen) {
                 chosen.click();
-                await sleep(randomDelay(220, 360));
+                await sleep(randomDelay(320, 620));
                 if (!state.running) break;
                 await dom.confirmModalDialog(["escolher", "confirmar", "sim"]);
                 state.lastActionNote = "Prey: Pok\xE9mon escolhido!";
-                await sleep(randomDelay(260, 420));
+                await sleep(randomDelay(320, 580));
               }
             }
           }
@@ -5109,10 +5171,10 @@
             refreshMs: 2500,
         },
         delays: {
-            clickMinMs: 70,
-            clickMaxMs: 170,
-            uiMinMs: 220,
-            uiMaxMs: 380,
+            clickMinMs: 110,
+            clickMaxMs: 320,
+            uiMinMs: 260,
+            uiMaxMs: 620,
         },
     };
 
@@ -5257,7 +5319,14 @@
     // --- Utilitários ---
     const isInsideHud = (el) => Boolean(el && el.closest && el.closest(`#${HUD_ID}`));
     const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-    const randomDelay = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+    const randomDelay = (min, max) => {
+        const lo = Math.ceil(Number(min) || 0);
+        const hi = Math.floor(Number(max) || lo);
+        if (hi <= lo) return lo;
+        const bell = (Math.random() + Math.random() + Math.random()) / 3;
+        const skewed = Math.min(0.9999999, Math.max(0, bell ** 1.3));
+        return lo + Math.floor(skewed * (hi - lo + 1));
+    };
 
     const scheduleIdle = (fn) => {
         const run = () => {
@@ -6853,7 +6922,9 @@
             getSeasonalDayType,
         },
     };
-    const runtime = PokeBotModules.createRuntime(moduleCtx);
+    const runtime = PokeBotModules.createRuntime(moduleCtx, {
+        scheduler: PokeBotModules.createScheduler({ jitterRatio: 0.22 }),
+    });
     runtime.register(PokeBotModules.dailyPass);
     runtime.register(PokeBotModules.autoEvolve);
     runtime.register(PokeBotModules.capture);

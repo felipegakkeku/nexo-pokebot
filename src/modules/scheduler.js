@@ -9,12 +9,26 @@ export const createScheduler = ({
     setIntervalFn = (fn, ms) => setInterval(fn, ms),
     clearIntervalFn = (id) => clearInterval(id),
     tickMs = 100,
+    jitterRatio = 0,
+    rand = Math.random,
     onError = (id, err) => console.error(`[PokeBot] tarefa "${id}" falhou:`, err),
 } = {}) => {
     const tasks = new Map();
     let timer = null;
     let paused = false;
     let disposed = false;
+    const ratio = Number.isFinite(Number(jitterRatio)) && Number(jitterRatio) > 0
+        ? Math.min(0.5, Number(jitterRatio))
+        : 0;
+    const nextDelay = (period) => {
+        if (ratio <= 0) return period;
+        const raw1 = typeof rand === 'function' ? Number(rand()) : Math.random();
+        const raw2 = typeof rand === 'function' ? Number(rand()) : Math.random();
+        const r1 = Number.isFinite(raw1) ? Math.min(0.9999999, Math.max(0, raw1)) : 0.5;
+        const r2 = Number.isFinite(raw2) ? Math.min(0.9999999, Math.max(0, raw2)) : 0.5;
+        const jittered = period * (1 + (((r1 + r2) / 2) * 2 - 1) * ratio);
+        return Math.round(Math.max(50, period * 0.5, jittered));
+    };
 
     const add = ({ id, everyMs, run, priority = 0, enabled = () => true, runImmediately = false }) => {
         if (disposed) return false;
@@ -23,7 +37,7 @@ export const createScheduler = ({
         if (!Number.isFinite(period) || period <= 0) {
             throw new RangeError(`everyMs inválido para tarefa "${id}": ${everyMs}`);
         }
-        tasks.set(id, { id, everyMs: period, run, priority, enabled, busy: false, nextAt: now() + (runImmediately ? 0 : period) });
+        tasks.set(id, { id, everyMs: period, run, priority, enabled, busy: false, nextAt: now() + (runImmediately ? 0 : nextDelay(period)) });
         return true;
     };
 
@@ -53,7 +67,7 @@ export const createScheduler = ({
             .sort((a, b) => b.priority - a.priority || a.nextAt - b.nextAt);
         const started = [];
         for (const task of due) {
-            task.nextAt = t + task.everyMs;
+            task.nextAt = t + nextDelay(task.everyMs);
             if (!task.enabled()) continue;
             started.push(runTask(task));
         }

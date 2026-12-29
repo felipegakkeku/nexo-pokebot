@@ -124,12 +124,21 @@ const applyGuess = ({ dom }, pokemonName, submit = false) => {
     return true;
 };
 
+const clearPendingGuess = (state) => {
+    if (state.miniGameGuessTimer) {
+        clearTimeout(state.miniGameGuessTimer);
+        state.miniGameGuessTimer = null;
+    }
+    state.miniGameGuessPendingKey = '';
+};
+
 const tick = (ctx) => {
     const { CONFIG, state, dom, consts, hud } = ctx;
     if (!state.running || !CONFIG.minigame.enabled || state.dexCatalog.length === 0) return;
 
     const tela = dom.$(SEL_LOCAL.mgTela);
     if (!tela || !dom.isVisible(tela) || tela.getAttribute('data-fase') !== 'palpites') {
+        clearPendingGuess(state);
         if (state.miniGameMatches.length > 0) {
             state.miniGameMatches = [];
             hud.renderQuizCandidates();
@@ -140,6 +149,7 @@ const tick = (ctx) => {
     const barraSig = dom.$(SEL_LOCAL.mgBarra)?.getAttribute('data-sig') || '';
     const roundId = barraSig.split('|')[0] || '';
     if (roundId && roundId !== state.currentMiniGameRoundId) {
+        clearPendingGuess(state);
         state.currentMiniGameRoundId = roundId;
         state.roundTriedNames.clear();
         state.lastGuessedStageKey = '';
@@ -215,13 +225,37 @@ const tick = (ctx) => {
         untried.length <= CONFIG.minigame.autoGuessMaxCandidates
     ) {
         const stageKey = `${roundId || 'mg'}_${tela.getAttribute('data-estagio') || '0'}`;
-        if (state.lastGuessedStageKey !== stageKey) {
+        if (state.lastGuessedStageKey !== stageKey && state.miniGameGuessPendingKey !== stageKey) {
             const pick = untried[0];
-            if (applyGuess(ctx, pick.name, true)) {
-                state.lastGuessedStageKey = stageKey;
-                state.roundTriedNames.add(pick.cleanName);
-                state.lastActionNote = `Quiz auto (${untried.length} opç.): ${pick.name}`;
-                hud.renderQuizCandidates();
+            const untriedCount = untried.length;
+            const submitPick = () => {
+                if (applyGuess(ctx, pick.name, true)) {
+                    state.lastGuessedStageKey = stageKey;
+                    state.roundTriedNames.add(pick.cleanName);
+                    state.lastActionNote = `Quiz auto (${untriedCount} opç.): ${pick.name}`;
+                    hud.renderQuizCandidates();
+                }
+            };
+            if ((CONFIG.delays?.uiMaxMs || 0) > 0) {
+                clearPendingGuess(state);
+                const delay = typeof ctx.randomDelay === 'function'
+                    ? ctx.randomDelay(650, 1550)
+                    : Math.floor(650 + Math.random() * 901);
+                state.miniGameGuessPendingKey = stageKey;
+                state.miniGameGuessTimer = setTimeout(() => {
+                    state.miniGameGuessTimer = null;
+                    state.miniGameGuessPendingKey = '';
+                    if (!state.running || state.paused || !CONFIG.minigame.enabled || !CONFIG.minigame.autoGuess) return;
+                    const liveTela = dom.$(SEL_LOCAL.mgTela);
+                    if (!liveTela || !dom.isVisible(liveTela) || liveTela.getAttribute('data-fase') !== 'palpites') return;
+                    const liveSig = dom.$(SEL_LOCAL.mgBarra)?.getAttribute('data-sig') || '';
+                    const liveRoundId = liveSig.split('|')[0] || '';
+                    const liveStageKey = `${liveRoundId || 'mg'}_${liveTela.getAttribute('data-estagio') || '0'}`;
+                    if (liveStageKey !== stageKey || state.lastGuessedStageKey === stageKey) return;
+                    submitPick();
+                }, delay);
+            } else {
+                submitPick();
             }
         }
     }
@@ -234,4 +268,5 @@ export const miniGames = {
     applyGuess,
     openCsvPicker,
     parsePokedexCsv,
+    dispose: ({ state }) => clearPendingGuess(state),
 };

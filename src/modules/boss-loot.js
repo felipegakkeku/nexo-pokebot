@@ -105,6 +105,8 @@ export const checkBosses = async (ctx, { force = false } = {}) => {
                     if (!bossMatchesPriority(modalBody, prio === 'off' ? 'qualquer' : prio)) continue;
 
                     const bossName = modalBody.querySelector(SEL_LOCAL.bossName)?.textContent?.trim() || 'Boss';
+                    await sleep(randomDelay(280, 520));
+                    if (!state.running) break;
                     challengeBtn.click();
                     await dom.confirmModalDialog(['desafiar', 'entrar', 'confirmar', 'sim']);
                     state.stats.bossEntries++;

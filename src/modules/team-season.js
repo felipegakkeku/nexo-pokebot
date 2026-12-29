@@ -57,7 +57,10 @@ export const triggerTeamSwap = (ctx, chosen, noteLabel) => {
         : null;
 
     clickTarget.click();
-    state.lastTeamSwapAt = Date.now();
+    const swappedAt = Date.now();
+    state.lastTeamSwapAt = swappedAt;
+    const useNaturalTiming = (CONFIG.delays?.uiMaxMs || 0) > 0 && typeof ctx.randomDelay === 'function';
+    const verifyDelayMs = useNaturalTiming ? ctx.randomDelay(1450, 2150) : 1600;
 
     if (state.teamSwapTimer) clearTimeout(state.teamSwapTimer);
     state.teamSwapTimer = setTimeout(() => {
@@ -74,7 +77,7 @@ export const triggerTeamSwap = (ctx, chosen, noteLabel) => {
         } else {
             state.failedSwapUntil[chosen.key] = Date.now() + CONFIG.team.failedSwapBackoffMs;
         }
-    }, 1600);
+    }, verifyDelayMs);
 };
 
 const tick = (ctx) => {
@@ -124,6 +127,7 @@ const tick = (ctx) => {
 
     const cooldown = Math.max(CONFIG.team.swapCooldownMs, consts.ESPERA_TROCA_ATIVO_MS);
     if (now - state.lastTeamSwapAt < cooldown) return;
+    if ((CONFIG.delays?.uiMaxMs || 0) > 0 && state.nextTeamSwapAt && now < state.nextTeamSwapAt) return;
 
     let chosen = null;
     if (CONFIG.team.mode === 'sazonal') {
@@ -153,6 +157,9 @@ const tick = (ctx) => {
 
     if (chosen && !chosen.isActive) {
         triggerTeamSwap(ctx, chosen, `Equipe: ${chosen.name} Nv${chosen.level}`);
+        if ((CONFIG.delays?.uiMaxMs || 0) > 0 && typeof ctx.randomDelay === 'function') {
+            state.nextTeamSwapAt = state.lastTeamSwapAt + cooldown + ctx.randomDelay(800, 4200);
+        }
     }
 };
 

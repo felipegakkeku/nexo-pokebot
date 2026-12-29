@@ -26,6 +26,7 @@ export const checkIncubator = async (ctx, { force = false } = {}) => {
             try {
                 const corpo = await openBackpackPocket(ctx, 'chocadeira');
                 if (!corpo) return;
+                await sleep(randomDelay(240, 520));
 
                 const readyBtns = Array.from(corpo.querySelectorAll(SEL_LOCAL.slotButtons)).filter((b) => {
                     if (!dom.isInteractable(b) || b.classList.contains(SEL_LOCAL.release)) return false;
@@ -58,6 +59,7 @@ export const checkIncubator = async (ctx, { force = false } = {}) => {
                         state.stats.eggsHandled++;
                         state.lastActionNote = `Ovo incubado: ${(chosenBtn.textContent || '').trim().slice(0, 24)}`;
                         hasActiveOrEgg = true;
+                        await sleep(randomDelay(260, 540));
                     }
                 }
 
@@ -66,8 +68,11 @@ export const checkIncubator = async (ctx, { force = false } = {}) => {
                 );
                 if (occupied) hasActiveOrEgg = true;
             } finally {
-                state.nextIncubatorCheckAt =
-                    Date.now() + (hasActiveOrEgg ? CONFIG.incubator.activeIntervalMs : CONFIG.incubator.emptyBackoffMs);
+                const baseInterval = hasActiveOrEgg ? CONFIG.incubator.activeIntervalMs : CONFIG.incubator.emptyBackoffMs;
+                const jitterExtra = (CONFIG.delays?.uiMaxMs || 0) > 0
+                    ? randomDelay(0, Math.round(baseInterval * 0.25))
+                    : 0;
+                state.nextIncubatorCheckAt = Date.now() + baseInterval + jitterExtra;
                 await dom.closeActiveModal();
             }
         },

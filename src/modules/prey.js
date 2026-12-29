@@ -76,6 +76,7 @@ export const checkPrey = async (ctx, { force = false } = {}) => {
                     state.preyDoneDay = dia;
                     return;
                 }
+                await sleep(randomDelay(260, 540));
 
                 const cards = Array.from(root.querySelectorAll(SEL_LOCAL.cards));
                 for (const card of cards) {
@@ -87,7 +88,7 @@ export const checkPrey = async (ctx, { force = false } = {}) => {
                         state.stats.preyRolls = (state.stats.preyRolls || 0) + 1;
                         state.lastActionNote = 'Prey: roletada grátis!';
                         await dom.waitFor(() => card.querySelector(SEL_LOCAL.chooseBox), 2500);
-                        await sleep(randomDelay(200, 340));
+                        await sleep(randomDelay(1400, 2900));
                     }
 
                     const chooseBox = card.querySelector(SEL_LOCAL.chooseBox);
@@ -100,11 +101,11 @@ export const checkPrey = async (ctx, { force = false } = {}) => {
                         });
                         if (chosen) {
                             chosen.click();
-                            await sleep(randomDelay(220, 360));
+                            await sleep(randomDelay(320, 620));
                             if (!state.running) break;
                             await dom.confirmModalDialog(['escolher', 'confirmar', 'sim']);
                             state.lastActionNote = 'Prey: Pokémon escolhido!';
-                            await sleep(randomDelay(260, 420));
+                            await sleep(randomDelay(320, 580));
                         }
                     }
                 }

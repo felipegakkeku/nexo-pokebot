@@ -67,7 +67,7 @@ const selectBatchShortcut = async ({ dom, sleep, randomDelay }, card, batchLabel
     });
     if (shortcutBtn) {
         shortcutBtn.click();
-        await sleep(randomDelay(120, 220));
+        await sleep(randomDelay(180, 360));
     }
 };
 
@@ -204,7 +204,7 @@ export const smartRestock = async (ctx, { force = false } = {}) => {
                         const goldNow = dom.getTrainerHeaderInfo?.().gold;
                         if (!force && goldNow !== null && goldNow !== undefined && goldNow <= reserve) break;
                         state.lastActionNote = `${item.itemName}: ${countAfter}`;
-                        await sleep(randomDelay(160, 280));
+                        await sleep(randomDelay(240, 520));
                     }
                 }
             } finally {

@@ -328,10 +328,10 @@
             refreshMs: 2500,
         },
         delays: {
-            clickMinMs: 70,
-            clickMaxMs: 170,
-            uiMinMs: 220,
-            uiMaxMs: 380,
+            clickMinMs: 110,
+            clickMaxMs: 320,
+            uiMinMs: 260,
+            uiMaxMs: 620,
         },
     };
 

@@ -72,7 +72,9 @@
             getSeasonalDayType,
         },
     };
-    const runtime = PokeBotModules.createRuntime(moduleCtx);
+    const runtime = PokeBotModules.createRuntime(moduleCtx, {
+        scheduler: PokeBotModules.createScheduler({ jitterRatio: 0.22 }),
+    });
     runtime.register(PokeBotModules.dailyPass);
     runtime.register(PokeBotModules.autoEvolve);
     runtime.register(PokeBotModules.capture);

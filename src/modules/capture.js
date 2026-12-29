@@ -190,7 +190,8 @@ export const processCaidos = (ctx, container) => {
     if (!nextBtn) return;
 
     const elapsed = now - state.lastThrowAt;
-    const baseWait = Math.max(0, CONFIG.caidos.minThrowIntervalMs - elapsed);
+    const extraSpacing = (CONFIG.delays?.clickMaxMs || 0) > 0 ? randomDelay(0, 420) : 0;
+    const baseWait = Math.max(0, CONFIG.caidos.minThrowIntervalMs + extraSpacing - elapsed);
     const jitter = randomDelay(CONFIG.delays.clickMinMs, CONFIG.delays.clickMaxMs);
 
     state.throwPending = true;

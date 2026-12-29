@@ -74,6 +74,7 @@ const tick = async (ctx) => {
             return;
         }
 
+        await sleep(randomDelay(450, 1100));
         const verdict = evaluateEvolveRequirements(readRequirements(ctx));
         if (!verdict.ok) {
             await dismissDialog(ctx);
@@ -87,8 +88,11 @@ const tick = async (ctx) => {
         }
 
         confirmBtn.click();
-        await sleep(randomDelay(260, 420));
-        state.evolveNextAt = Date.now() + CONFIG.evolve.cooldownMs;
+        await sleep(randomDelay(320, 620));
+        const evolveJitter = (CONFIG.delays?.uiMaxMs || 0) > 0
+            ? randomDelay(0, Math.round(CONFIG.evolve.cooldownMs * 0.35))
+            : 0;
+        state.evolveNextAt = Date.now() + CONFIG.evolve.cooldownMs + evolveJitter;
         state.lastActionNote = 'Pokémon evoluído!';
         updateHud();
     });

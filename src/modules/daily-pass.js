@@ -25,19 +25,22 @@ const claim = async (ctx, { force = false } = {}) => {
             try {
                 const resgatarBtn = await dom.waitFor(() => dom.$(SEL.passResgatar), 3500);
                 if (!resgatarBtn) return;
-                await sleep(randomDelay(220, 360));
+                await sleep(randomDelay(320, 680));
 
                 if (!resgatarBtn.disabled && dom.isInteractable(resgatarBtn)) {
                     resgatarBtn.click();
                     state.stats.passClaims++;
                     state.lastActionNote = 'Passe Diário resgatado!';
-                    await sleep(randomDelay(450, 700));
+                    await sleep(randomDelay(450, 760));
                 }
 
                 const updatedBtn = dom.$(SEL.passResgatar);
                 const nextTs = parseInt(updatedBtn?.querySelector(SEL.passRelogio)?.getAttribute('data-ps-relogio') || '0', 10);
                 if (nextTs > Date.now()) {
-                    storage.set(keys.passNext, String(nextTs + 5000));
+                    const nextOffset = (CONFIG.delays?.uiMaxMs || 0) > 0
+                        ? randomDelay(18000, 120000)
+                        : 5000;
+                    storage.set(keys.passNext, String(nextTs + nextOffset));
                     if (resgatarBtn.disabled) {
                         state.lastActionNote = `Passe já resgatado (${updatedBtn?.textContent?.trim() || ''})`;
                     }
