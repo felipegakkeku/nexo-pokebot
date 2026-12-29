@@ -27,16 +27,6 @@ export const DROP_DEFAULTS = Object.freeze({
     dropMaxListingsHour: 6,
 });
 
-function resolveOrbFeeRate(tipo = 'pokemon', level = 0) {
-    if (tipo === 'pokemon') {
-        const lv = Math.max(0, Number(level) || 0);
-        if (lv <= 500) return 0.13;
-        if (lv <= 5000) return 0.10;
-        return 0.075;
-    }
-    return 0.15;
-}
-
 /** Regras do mercado vindas do welcome do jogo, com os padrões do cliente quando faltam. */
 export function marketRulesOf(welcome) {
     const reg = welcome?.mercado || {};
@@ -45,10 +35,6 @@ export function marketRulesOf(welcome) {
     const diasMaxRaw = Number.isFinite(reg.diasMax) && reg.diasMax >= 1 ? reg.diasMax : 30;
     return {
         taxaGold: (Number.isFinite(pct) && pct >= 0 && pct < 100) ? pct / 100 : TAXA_GOLD_PADRAO,
-        taxaOrb: (price, tipo = 'pokemon', level = 0) => {
-            void price;
-            return resolveOrbFeeRate(tipo, level);
-        },
         diaria: (Number.isFinite(reg.taxaDiaria) && reg.taxaDiaria >= 0) ? reg.taxaDiaria : DIARIA_PADRAO,
         diasMin,
         diasMax: Math.max(diasMin, diasMaxRaw),
@@ -57,17 +43,12 @@ export function marketRulesOf(welcome) {
 }
 
 /** Quanto sobra de um anúncio (gold ou orb): preço menos a taxa de venda e a diária (gold). */
-export function netOfListing(price, dias, rules = marketRulesOf(null), moeda = 'gold', tipo = 'pokemon', level = 0) {
+export function netOfListing(price, dias, rules = marketRulesOf(null), moeda = 'gold', tipo = 'pokemon') {
     const r = rules || marketRulesOf(null);
     const p = Math.max(0, Number.isFinite(Number(price)) ? Number(price) : 0);
     const d = Math.max(0, Number.isFinite(Number(dias)) ? Number(dias) : 0);
-    const lv = Math.max(0, Number.isFinite(Number(level)) ? Number(level) : 0);
     if (moeda === 'orb') {
-        if (typeof liquidoVenda === 'function' && (tipo !== 'pokemon' || lv > 0)) {
-            const net = Number(liquidoVenda(p, 'orb', tipo, lv));
-            if (Number.isFinite(net) && net >= 0) return net;
-        }
-        return Math.max(0, p - Math.round(p * resolveOrbFeeRate(tipo, lv)));
+        return liquidoVenda(p, 'orb', tipo);
     }
     const dailyFeeGold = (Number(r.diaria) || 0) * d;
     return Math.floor(p * (1 - r.taxaGold)) - dailyFeeGold;
@@ -164,7 +145,7 @@ export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
         const rawStoneCost = best.stoneCost;
         const stoneCostKnown = rawStoneCost != null && Number.isFinite(Number(rawStoneCost)) && Number(rawStoneCost) >= 0;
         const stoneCost = stoneCostKnown ? Number(rawStoneCost) : null;
-        const netFinal = netOfListing(Number(fm.price), dias, r, 'gold', 'pokemon', best.level ?? row.level ?? row.nivel);
+        const netFinal = netOfListing(Number(fm.price), dias, r, 'gold', 'pokemon');
         const ganho = stoneCostKnown ? netFinal - stoneCost : null;
         if (ganho != null && ganho >= hoje * mult) {
             const pedraTxt = stoneCost ? ` (já tirando ~${fmt(stoneCost)} de pedras)` : '';
@@ -182,7 +163,7 @@ export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
         const pricePctRaw = Number(c.dropPricePct);
         const pricePct = Number.isFinite(pricePctRaw) && pricePctRaw > 0 ? pricePctRaw : 100;
         const price = Math.max(r.precoMinGold, Math.round(Number(est.price) * pricePct / 100));
-        const net = netOfListing(price, dias, r, 'gold', 'pokemon', row.level ?? row.nivel);
+        const net = netOfListing(price, dias, r, 'gold', 'pokemon');
         const minProfitRaw = Number(c.dropMinProfitPct);
         const minProfitPct = Number.isFinite(minProfitRaw) && minProfitRaw >= 0 ? minProfitRaw : 0;
         const alvo = Math.round(depot * (1 + minProfitPct / 100));
@@ -192,6 +173,10 @@ export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
                 reason: `Vendas parecidas saem por ~${fmt(est.price)} gold. Anúncio a ${fmt(price)} por ${dias} dia(s) deixa ~${fmt(net)} limpo; depot paga ${fmt(depot)}.`,
             };
         }
+    }
+    // Vende bem em gemas: o Nexo só anuncia em gold, então ele fica no Depósito em vez de virar gold do NPC.
+    if (c.dropSellMarket && row.eligible && est?.currency === 'orb' && Number(est.price) > 0 && estConfRank >= minConfRank) {
+        return { action: 'deixar', reason: `Vendas parecidas saem por ~${fmt(est.price)} gemas: fica no Depósito para você anunciar.` };
     }
     if (specialReasons.length) return { action: 'deixar', protectedSpecial: true, reason: 'Pokémon protegido permanece no Depot.' };
     if (c.dropRest === 'vender') {

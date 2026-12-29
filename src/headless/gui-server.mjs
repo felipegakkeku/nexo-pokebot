@@ -29,7 +29,7 @@ import { createActionPace, sharedActionPace } from './action-pace.mjs';
 import { createRuntimeStateStore, runtimeIdentity, RUNTIME_STATE_FILE, SHINY_RETURN_MAX_AGE_MS } from './runtime-state.mjs';
 import { adviseItems, advisePokemons, buildSpeciesIndex, capturedRollParts, estimatePokemonPrice, isLegendary, MERCADO_POKEMON_MIN, notaOf } from './economy-advisor.mjs';
 import { compareCandidatePokemon, computeDemandRadar, computePriceList, computeItemMarket, computeXpGoalProjection, pricePokemonDetailed } from './guide-tools.mjs';
-import { comparePokemonPvpAtLevel, simulatePokemonAtLevel } from './pvp-simulator.mjs';
+import { comparePokemonPvpAtLevel, poderNaRaid, simulatePokemonAtLevel } from './pvp-simulator.mjs';
 import { sanitizeAutoCollectionRule } from './auto-collection.mjs';
 import { findPokedexEvolutions, planFinalEvolution, resolveShinyStone, stoneTypeFor } from './evolution-plan.mjs';
 import {
@@ -95,6 +95,9 @@ import {
     INCUBATOR_EGGS,
     computeIncubatorStatus,
     sacrificeRedeemBlock,
+    huntReturnBlock,
+    HUNT_TOO_STRONG_MS,
+    nativeBallCoversAll,
 } from './protocol-engine.mjs';
 import {
     getSeasonalTypeWindow,
@@ -224,6 +227,7 @@ const ACTION_GAP_MS = 700; // entre um clique e outro nas telas do jogo
 const SPACED_ACTIONS = new Set([
     'auto.set', 'shop.buy', 'passe.resgatar', 'prey.roletar', 'prey.escolher', 'chocadeira.colocar', 'ovoShiny.fabricar',
     'sacrificio.resgatar', 'raid.inscrever', 'showdown.inscrever', 'pokemon.evoluir', 'casa.usar', 'bicicleta.equipar',
+    'pvp.quest.resgatarTudo',
 ]);
 // Com a verificação do jogo aberta, além dessas também esperam as entradas em atividades.
 const HELD_BY_CHECK = new Set([...SPACED_ACTIONS, 'boss.auto', 'mistico.entrar', 'safari.entrar', 'outland.tier']);
@@ -4037,6 +4041,13 @@ export function createHeadlessController(options = {}) {
         const online = status === 'connected' || status === 'bridge';
         if (!online) { finishAdvisorSync(); return; }
         if (advisorSync.waitTimer) clearTimeout(advisorSync.waitTimer);
+        const wait = lastMarketQueryAt + marketQueryGapMs - nowFn();
+        if (wait > 0) {
+            advisorSync.waitTimer = setTimeout(requestAdvisorPage, Math.min(wait, marketQueryGapMs));
+            advisorSync.waitTimer.unref?.();
+            return;
+        }
+        lastMarketQueryAt = nowFn();
         advisorSync.seq = ++advisorSeq;
         sendFrame({ t: 'market.historicoGlobal', pagina: advisorSync.pagina, seq: advisorSync.seq, tipo: advisorSync.tipo });
         // Sem resposta em 15s: passa para o próximo tipo.
@@ -4064,6 +4075,7 @@ export function createHeadlessController(options = {}) {
         if (!force && marketBase.syncedRecently(ADVISOR_SYNC_MS)) return false;
         marketBase.markSynced(cwd);
         marketBase.save();
+        lastMarketQueryAt = nowFn();
         sendFrame({ t: 'market.medias' });
         advisorSync = { queue: ['item'], tipo: 'pokemon', pagina: 0, seq: 0, waitTimer: null };
         requestAdvisorPage();
@@ -4123,11 +4135,13 @@ export function createHeadlessController(options = {}) {
     const planCache = new Map();
     const planOf = (pk) => {
         if (!advisorSpecies || !pk) return null;
-        const k = `${pk.id}|${pk.speciesId}|${pk.level}|${pk.quality}|${pk.potencia}|${advisorSpecies.size}|${marketBase.version}`;
-        if (planCache.has(k)) return planCache.get(k);
-        if (planCache.size > 1000) planCache.clear();
+        const k = String(pk.id);
+        const sig = `${pk.speciesId}|${pk.level}|${pk.quality}|${pk.potencia}|${advisorSpecies.size}|${marketBase.version}`;
+        const hit = planCache.get(k);
+        if (hit?.sig === sig) return hit.plan;
+        if (planCache.size > 6_000) planCache.clear(); // Depósito e Coleção param em 5.000 cada
         const plan = planFinalEvolution(pk, advisorSpecies, { pedras: lastWelcome?.pedrasEvolucao || {}, pedrasShiny: lastWelcome?.pedrasShiny || null, itemNames: catalog.itemNames || null, stonePrice: stonePriceOf });
-        planCache.set(k, plan);
+        planCache.set(k, { sig, plan });
         return plan;
     };
     const previewAutoCollection = (rule) => {
@@ -4797,7 +4811,18 @@ export function createHeadlessController(options = {}) {
         if (!b) return false;
         return [1, 2, 3, 4, 5].some((id) => Number(b[id] ?? b[String(id)] ?? 0) > 0);
     };
-    const hasFieldCatchPriority = (state = merger.getState(), { nextSlug = null } = {}) => {
+    // Troca automática de hunt espera a primeira bola em cada caído, por no máximo 8 s depois de liberada.
+    // Quem já levou bola não segura, e a troca pedida pela pessoa vai na hora.
+    const SWAP_BALL_HOLD_MS = 8_000;
+    let swapBallHold = { slug: null, at: 0 };
+    const waitForFirstBall = (state, corpses, slug) => {
+        const now = getSyncedNowMs();
+        if (huntWaitMs(state) > 0 || nativeBallCoversAll(state, now)) return false;
+        if (!corpses.some((c) => now - (tracker.slotThrownAt?.[c.slot] ?? -Infinity) > 3_000)) return false; // o jogo reaproveita o slot
+        if (swapBallHold.slug !== slug || now - swapBallHold.at > 60_000) swapBallHold = { slug, at: now };
+        return now - swapBallHold.at < SWAP_BALL_HOLD_MS;
+    };
+    const hasFieldCatchPriority = (state = merger.getState(), { nextSlug = null, auto = false } = {}) => {
         if (state?.noCentro) return false;
         if (pendingShinies.size > 0) return true;
         if (field.getMobs().some((m) => isWildCampoMob(m) && m.shiny)) return true;
@@ -4806,7 +4831,7 @@ export function createHeadlessController(options = {}) {
             if (corpses.length === 0) return false;
             if (corpses.some((c) => c.shiny === true)) return true;
             const swapTarget = nextSlug || pendingHuntSlug;
-            if (swapTarget && swapTarget !== state?.huntSlug) return false;
+            if (swapTarget && swapTarget !== state?.huntSlug) return auto && waitForFirstBall(state, corpses, swapTarget);
             return true;
         }
         return false;
@@ -4969,6 +4994,8 @@ export function createHeadlessController(options = {}) {
     let eventStatus = { raid: null, showdown: null, camp: null };
     let ownListings = [];
     let ownListingsAt = 0;
+    let ownListingsAskedAt = -Infinity;
+    const OWN_LISTINGS_REFRESH_MS = 3_600_000;
     const setOwnListings = (listings) => {
         ownListings = listings;
         ownListingsAt = getSyncedNowMs();
@@ -5742,6 +5769,7 @@ export function createHeadlessController(options = {}) {
         dropBaseline = null;
         ownListings = [];
         ownListingsAt = 0;
+        ownListingsAskedAt = -Infinity;
         eventStatus = { raid: null, showdown: null, camp: null };
         latestPityNotice = null;
         seasonalDayState = null;
@@ -5830,7 +5858,7 @@ export function createHeadlessController(options = {}) {
         || state?.casa?.dentro
         || state?.safari?.dentro
         || Number(state?.safari?.ate ?? state?.safari?.fim ?? state?.safari?.prazo ?? 0) > nowMs
-        || Number(state?.mistico?.prazo || 0) > nowMs
+        || state?.mistico
         || Number(tracker?.pendingTimedEntryUntil || 0) > nowMs,
     );
 
@@ -5850,10 +5878,11 @@ export function createHeadlessController(options = {}) {
         if (state?.noCentro === true && tracker.manualCenter === true) return false;
         if (state?.huntSlug === slug) return false;
         if (pendingHuntSlug === slug) return false;
+        if (huntReturnBlock(state, tracker, slug, getSyncedNowMs())) return false;
         const lockMs = huntWaitMs(state);
         const waitMs = Math.max(lockMs, topCatchSwapWaitMs(origin));
         const huntLabel = catalog.huntNames?.[slug] || slug;
-        if (waitMs > 0 || hasFieldCatchPriority(state, { nextSlug: slug })) {
+        if (waitMs > 0 || hasFieldCatchPriority(state, { nextSlug: slug, auto: true })) {
             pendingHuntSlug = slug;
             pendingGuideHunt = origin;
             schedulePendingHuntFlush();
@@ -6498,6 +6527,8 @@ export function createHeadlessController(options = {}) {
                 }
             } else if (a?.t === 'passe.resgatar') {
                 pushLog('reward', 'Passe Diário: resgate automático pedido.');
+            } else if (a?.t === 'pvp.quest.resgatarTudo') {
+                pushLog('reward', 'Quests de PvP: resgate dos prêmios prontos pedido.');
             } else if (a?.t === 'chocadeira.colocar') {
                 const eggLabel = ({ shiny: 'Ovo Shiny', p4: 'Mystery Egg P4', p3: 'Mystery Egg P3', p2: 'Mystery Egg P2' })[a.ovo] || a.ovo;
                 pushLog('reward', `Chocadeira: colocando ${eggLabel} no slot ${Number(a.slot) + 1}.`);
@@ -6602,6 +6633,15 @@ export function createHeadlessController(options = {}) {
             pushLog('info', `Renovação de anúncio #${id} enviada por 1 dia (diária de ${marketMoney(dailyFee, 'gold')}).`);
         }
         return sent;
+    };
+    // Só a aba "Meus anúncios" diz quando cada um vence, e o jogo só manda essa lista quando alguém pede.
+    const refreshOwnListings = () => {
+        if (!config.autoExtendListings || config.economyPingOnly || humanCheckOpen) return;
+        const ts = getSyncedNowMs();
+        if (ts - Math.max(ownListingsAskedAt, ownListingsAt) < OWN_LISTINGS_REFRESH_MS) return;
+        const cap = merger.getState()?.teto;
+        if (cap?.anunciadosDepot === 0 && cap?.anunciadosColecao === 0) return; // nada anunciado
+        if (queueMarketQueries([{ t: 'market.meus' }])) ownListingsAskedAt = ts;
     };
     const requestListingExtension = () => {
         if (!config.autoExtendListings || config.economyPingOnly || !ownListings.length && !listingExtensionRequests.size) return;
@@ -6823,7 +6863,7 @@ export function createHeadlessController(options = {}) {
             const editionKey = edition?.id ?? getSeasonalTypeWindow(syncedNow).key;
             if (canEdit && raidEnrolled && !raid?.eu?.equipeIds?.length && tracker.raidTeamConfirmedEdition !== editionKey &&
                 syncedNow - (tracker.lastRaidTeamRequestAt || 0) >= 60_000) {
-                const bestRaid = selectBestRaidTeam(state?.pokemons || [], advisorSpecies?.byId, 5, config.raidPinnedIds, raidBossFor(syncedNow));
+                const bestRaid = selectBestRaidTeam(state?.pokemons || [], advisorSpecies?.byId, 5, config.raidPinnedIds, raidBossFor(syncedNow), poderNaRaid);
                 if (bestRaid.pokemonIds.length > 0 && sendFrame({ t: 'raid.equipe', pokemonIds: bestRaid.pokemonIds })) {
                     tracker.lastRaidTeamRequestAt = syncedNow;
                     tracker.raidTeamRequest = { editionKey, ids: bestRaid.pokemonIds.map(String) };
@@ -6943,6 +6983,7 @@ export function createHeadlessController(options = {}) {
         }
         if (!config.economyPingOnly && config.autoExtendListings === true && syncedNow - (tracker.lastExtendListingsAt || 0) >= 60_000) {
             tracker.lastExtendListingsAt = syncedNow;
+            refreshOwnListings();
             requestListingExtension();
         }
         if (!config.economyPingOnly && config.autoOptimizeGear === true) {
@@ -7087,6 +7128,12 @@ export function createHeadlessController(options = {}) {
                 const revId = Number(e.itemId || ITEM_IDS.REVIVE);
                 const revCost = Number(catalog.itemPrices?.[revId] ?? DEFAULT_ITEM_PRICES[revId] ?? DEFAULT_ITEM_PRICES[ITEM_IDS.REVIVE] ?? 0);
                 if (Number.isFinite(revCost) && revCost > 0) stats.spentGold += revCost;
+            } else if (kind === 'autoHuntSemItens') {
+                waitForCure(merger.getState());
+            } else if (kind === 'autoHuntForteDemais') {
+                const slug = tracker.lastHuntSlug || null;
+                if (slug) tracker.huntTooStrong = { slug, until: syncedTs + HUNT_TOO_STRONG_MS };
+                pushLog('warn', `O time só cai em ${catalog.huntNames?.[slug] || slug || 'nesta hunt'}, sem derrotar ninguém: a volta automática para ela fica parada por 1 h. Escolha uma hunt mais fraca.`);
             } else if (kind === 'morte' && e.quem === 'jogador') {
                 stats.playerDeaths += 1;
                 tracker.lastPlayerDeathAt = ts;
@@ -7866,7 +7913,7 @@ export function createHeadlessController(options = {}) {
             // Caiu no meio de uma atividade com tempo ou de uma hunt que o Nexo escolheu: se voltou no Centro, foi o jogo que levou.
             const droppedMidRun = Boolean(previousNick && !playedElsewhere && stateBefore.noCentro !== true && tracker.manualCenter !== true
                 && previousNick.toLowerCase() === String(m.estado?.nick || previousNick).toLowerCase()
-                && (stateBefore.torre || stateBefore.safari?.dentro || stateBefore.boss?.arena
+                && (stateBefore.torre || stateBefore.safari?.dentro || stateBefore.boss?.arena || stateBefore.mistico
                     || (stateBefore.huntSlug && [huntSent.slug, objectiveTargetSlug, huntGuideTarget, config.targetHuntSlug].includes(stateBefore.huntSlug))));
             playedElsewhere = false;
             if (previousNick && m.estado?.nick && previousNick.toLowerCase() !== m.estado.nick.toLowerCase()) {
@@ -7994,7 +8041,7 @@ export function createHeadlessController(options = {}) {
         if (m.t === 'estado') {
             const prevState = merger.getState();
             const prevNoCentro = prevState?.noCentro === true;
-            const prevInActivity = Boolean(prevState?.torre || prevState?.safari?.dentro || prevState?.boss?.arena);
+            const prevInActivity = Boolean(prevState?.torre || prevState?.safari?.dentro || prevState?.boss?.arena || prevState?.mistico);
             liveBridge.ingestWsMessage(m);
             if (Object.hasOwn(m, 'termosVersao')) {
                 accountTermsVersion = m.termosVersao ?? null;
@@ -8020,6 +8067,7 @@ export function createHeadlessController(options = {}) {
             }
             if (state?.noCentro === true && !prevNoCentro) {
                 const recentDeath = nowFn() - Number(tracker.lastPlayerDeathAt || 0) <= 15_000;
+                if (recentDeath) waitForCure(state);
                 if (!recentDeath && !prevInActivity && !tracker.towerPendingEntry && !trainerTracker.trainerTeamSwapPending) {
                     tracker.centerAssumed = false;
                     tracker.manualCenter = true;
@@ -8027,6 +8075,8 @@ export function createHeadlessController(options = {}) {
                 }
             } else if (state?.noCentro === false && state?.huntSlug) {
                 tracker.manualCenter = false;
+                tracker.returnNeedsCure = false;
+                tracker.cureWarned = false;
             }
             towerLigada = Boolean(m.torre?.ligada || state?.torre || towerLigada);
             if (state?.diaSazonal) {
@@ -8156,11 +8206,18 @@ export function createHeadlessController(options = {}) {
                 marketSummary = m.resumo || {};
                 marketMedias = m.medias || null;
                 if (config.sniperEnabled && !config.economyPingOnly) {
+                    const wallet = automaticBudgetState(merger.getState());
+                    const daily = sniperDailyLeft();
                     const cmds = evaluateSniperSummary({
                         resumo: marketSummary,
                         rules: config.sniperRules || [],
                         nowMs: nowFn(),
                         tracker: sniperTracker,
+                        budget: {
+                            gold: { free: Number(wallet?.gold || 0) - automaticGoldReserve(), daily: daily.gold },
+                            orb: { free: Number(wallet?.orbs || 0) - Number(config.sniperMinOrbsReserve || 0), daily: daily.orb },
+                        },
+                        onDailyCap: warnDailyCap,
                     });
                     if (cmds.length) queueMarketQueries(cmds);
                 }
@@ -9194,6 +9251,10 @@ export function createHeadlessController(options = {}) {
             pendingGuideHunt = null;
             return false;
         }
+        if (pendingGuideHunt && huntReturnBlock(state, tracker, pendingHuntSlug, getSyncedNowMs())) {
+            cancelPendingHunt();
+            return false;
+        }
         if (isInTimedActivity(state)) {
             schedulePendingHuntFlush(true);
             return false;
@@ -9204,7 +9265,7 @@ export function createHeadlessController(options = {}) {
             return true;
         }
         const waitMs = Math.max(huntWaitMs(state), topCatchSwapWaitMs(pendingGuideHunt));
-        if (waitMs > 0 || hasFieldCatchPriority(state, { nextSlug: pendingHuntSlug })) {
+        if (waitMs > 0 || hasFieldCatchPriority(state, { nextSlug: pendingHuntSlug, auto: Boolean(pendingGuideHunt) })) {
             schedulePendingHuntFlush();
             return false;
         }
@@ -9270,7 +9331,7 @@ export function createHeadlessController(options = {}) {
         if (disposed || !pendingHuntSlug) return;
         const stNow = merger.getState();
         const waitMs = Math.max(huntWaitMs(stNow), topCatchSwapWaitMs(pendingGuideHunt));
-        const fieldBusy = hasFieldCatchPriority(stNow, { nextSlug: pendingHuntSlug });
+        const fieldBusy = hasFieldCatchPriority(stNow, { nextSlug: pendingHuntSlug, auto: Boolean(pendingGuideHunt) });
         const activityBusy = Boolean(defer) || isInTimedActivity(stNow);
         if (waitMs <= 0 && !fieldBusy && !activityBusy) {
             flushPendingHunt();
@@ -9337,15 +9398,29 @@ export function createHeadlessController(options = {}) {
         return false;
     };
 
+    /** Depois de uma queda, a volta automática só sai com poção ou Revive na mochila, como no jogo. */
+    const waitForCure = (state) => {
+        if (!state?.items || typeof state.items !== 'object') return; // mochila ainda não informada
+        tracker.returnNeedsCure = true;
+        if (tracker.cureWarned || huntReturnBlock(state, tracker, null, getSyncedNowMs()) !== 'itens') return;
+        tracker.cureWarned = true;
+        pushLog('warn', 'O time caiu e a mochila está sem poção e sem Revive: a conta fica no Centro até ter cura. Compre poção ou Revive, confira a Reposição e a reserva de gold, ou escolha uma hunt.');
+    };
+
     const setHunt = (slug) => {
         const cleanSlug = typeof slug === 'string' && slug.trim() ? slug.trim() : null;
         if (!cleanSlug || refuseForGameAutomations()) return false;
         const huntLabel = catalog.huntNames?.[cleanSlug] || cleanSlug;
         const isOnline = status === 'connected' || status === 'bridge';
+        tracker.huntTooStrong = null; // escolher a hunt na mão recomeça a conta, como no Mapa do jogo
         if (isOnline) {
             const state = merger.getState();
             if (state?.torre) {
                 pushLog('warn', 'Torre Eterna ativa: saia da Torre antes de trocar de hunt.');
+                return false;
+            }
+            if (state?.mistico || state?.boss?.arena) {
+                pushLog('warn', 'Conta dentro da arena: saia dela antes de trocar de hunt.');
                 return false;
             }
             const waitMs = Math.max(getCombatLockMs(state), getHuntSwapLockMs());
@@ -10170,7 +10245,7 @@ export function createHeadlessController(options = {}) {
         }
         if (name === 'raid-team-auto') {
             if (!isOnline || !state) return false;
-            const best = selectBestRaidTeam(state.pokemons || [], advisorSpecies?.byId, 5, config.raidPinnedIds, raidBossFor(getSyncedNowMs()));
+            const best = selectBestRaidTeam(state.pokemons || [], advisorSpecies?.byId, 5, config.raidPinnedIds, raidBossFor(getSyncedNowMs()), poderNaRaid);
             if (!best.pokemonIds.length) {
                 pushLog('warn', 'Raid: nenhum Pokémon disponível para escalar.');
                 return false;
@@ -11366,7 +11441,7 @@ export function createHeadlessController(options = {}) {
                     confirmedIds: raidRaw?.eu?.equipeIds ?? [],
                     teamDeadline: raidRaw?.edicao?.equipeAte ?? null,
                     suggestedTeam: memoDerived('raidTeam', `${derivedSig}|${config.raidPinnedIds.join(',')}|${raidBossFor(getSyncedNowMs())?.dia ?? ''}`, () =>
-                        selectBestRaidTeam(allPokemons, advisorSpecies?.byId, 5, config.raidPinnedIds, raidBossFor(getSyncedNowMs())), { background: true, fallback: [] }),
+                        selectBestRaidTeam(allPokemons, advisorSpecies?.byId, 5, config.raidPinnedIds, raidBossFor(getSyncedNowMs()), poderNaRaid), { background: true, fallback: [] }),
                 },
                 guildRaid: computeGuildRaidIntel((guildRaidState || state?.guild) ? { ...(state?.guild || {}), ...(guildRaidState || {}) } : null, serverNowSnap),
                 ownListings: ownListingsIntel,

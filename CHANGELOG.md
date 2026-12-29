@@ -14,6 +14,17 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 - Limite de contas da rede: a reconexão espera 30 s, como a tela do jogo, e 5 min depois de dez tentativas.
 - Recusas do servidor: quando o jogo diz quanto esperar, o Nexo espera esse tempo inteiro. Quando recusa a mesma ação várias vezes, a ação automática espera cada vez mais (30 s, 2 min, 10 min, 30 min), com aviso nas pausas longas.
 - Teto de 30 comandos automáticos a cada 10 s por conta. O que você clica não entra nessa conta.
+- Hunt: depois de uma queda sem poção e sem Revive, a conta espera no Centro até ter cura, com aviso. Se o jogo disser que a hunt é forte demais, a volta automática para ela para por 1 h. A hunt que você escolhe vai na hora.
+- Hunt: a troca automática espera até 8 s para cada caído levar a primeira bola.
+- Arena Mística: a bola volta a sair no lendário caído, e o Nexo não tenta trocar de hunt com a conta dentro da arena.
+- Centro: a cura não é pedida quando a equipe já está com a vida cheia.
+- PvP: espera de 20 s entre as partidas, como o botão da tela (antes 5 s). Com "Ficar na fila" ligado, os prêmios prontos das quests de PvP são resgatados.
+- Raid: a equipe automática é escolhida pelo mesmo poder que a tela da Raid mostra.
+- Mercado: a renovação automática de anúncios volta a agir sozinha, com uma consulta por hora a "Meus anúncios". Quem já tem a opção ligada passa a pagar as diárias, dentro do limite escolhido.
+- Mercado: a sincronização do Consultor respeita os 5 s entre buscas, e o Sniper não abre um item que a conta não tem como pagar.
+- Destino dos drops: com "Anunciar no mercado" ligado, o Pokémon que costuma vender em gemas fica no Depósito para você anunciar, em vez de ser vendido ao NPC ou sacrificado.
+- Taxa em gemas: o valor líquido segue a conta do jogo, por faixa de preço (13% até 500, 10% até 5.000 e 7,5% acima).
+- Consultor mais leve em contas com milhares de Pokémon.
 - README: a seção de regras segue o texto dos Termos de 28/12/2026 e explica que cada ação depende do que você configurou.
 
 ## 1.0.66

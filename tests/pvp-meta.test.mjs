@@ -180,10 +180,10 @@ test('protecao de especiais identifica todos os 8 motivos', () => {
 test('taxas de mercado em orbs e gold', () => {
     assert.equal(taxaOrbDaVenda(100, 'item'), 15);
     assert.equal(taxaOrbDaVenda(500, 'pokemon'), 65);
-    assert.equal(taxaOrbDaVenda(1000, 'pokemon'), 100);
-    assert.equal(taxaOrbDaVenda(10000, 'pokemon'), 750);
+    assert.equal(taxaOrbDaVenda(1000, 'pokemon'), 115);
+    assert.equal(taxaOrbDaVenda(10000, 'pokemon'), 890);
 
-    assert.equal(liquidoVenda(1000, 'orb', 'pokemon'), 900);
+    assert.equal(liquidoVenda(1000, 'orb', 'pokemon'), 885);
     assert.equal(liquidoVenda(100, 'orb', 'item'), 85);
     assert.equal(liquidoVenda(1000, 'gold', 'pokemon'), 850);
 });

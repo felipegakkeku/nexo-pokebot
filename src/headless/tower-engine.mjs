@@ -724,7 +724,7 @@ export function evaluateAutoTowerEntry(
         || state.safari?.dentro
         || Number(state.safari?.ate ?? state.safari?.fim ?? state.safari?.prazo ?? 0) > nowMs
         || state.casa?.dentro
-        || Number(state.mistico?.prazo || 0) > nowMs
+        || state.mistico
     ) {
         return [];
     }

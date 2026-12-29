@@ -94,23 +94,16 @@ export function estimatePokemonPvpPower(pk, speciesCatalog = null) {
 }
 
 /**
- * Calcula a taxa efetiva de venda no mercado: progressiva em Orbs por nivel para Pokemon (13% / 10% / 7.5%),
+ * Calcula a taxa efetiva de venda no mercado: em Orbs por faixa de preco para Pokemon (13% / 10% / 7.5%),
  * 15% em Orbs para itens e 15% em gold.
  * @param {number} price Preco unitario/total da venda.
  * @param {'gold'|'orb'} [moeda='gold'] Moeda do anuncio.
  * @param {'pokemon'|'item'} [tipo='pokemon'] Tipo do anuncio.
- * @param {number} [level=0] Nivel do Pokemon (usado na faixa progressiva em Orbs).
  * @returns {number} Aliquota decimal (ex.: 0.15, 0.13, 0.10, 0.075).
  */
-export function getMarketFeeRate(price, moeda = 'gold', tipo = 'pokemon', level = 0) {
+export function getMarketFeeRate(price, moeda = 'gold', tipo = 'pokemon') {
     const p = Number(price);
     if (moeda === 'orb' && Number.isFinite(p) && p > 0) {
-        if (tipo === 'pokemon') {
-            const lv = Number(level) || 0;
-            if (lv <= 500) return 0.13;
-            if (lv <= 5000) return 0.10;
-            return 0.075;
-        }
         if (typeof taxaOrbDaVenda === 'function') {
             const feeOrbs = Number(taxaOrbDaVenda(p, tipo));
             if (Number.isFinite(feeOrbs) && feeOrbs >= 0) {
@@ -131,11 +124,19 @@ export function getMarketFeeRate(price, moeda = 'gold', tipo = 'pokemon', level 
 export function getPokemonLocation(pk, state = null) {
     if (!pk || typeof pk !== 'object') return 'depot';
     if (pk.slot != null) return 'equipe';
-    const travados = Array.isArray(state?.automation?.pokemonTravado)
-        ? state.automation.pokemonTravado.map(Number)
-        : [];
-    if (travados.includes(Number(pk.id))) return 'colecao';
-    return 'depot';
+    return lockedIdSet(state?.automation?.pokemonTravado).has(Number(pk.id)) ? 'colecao' : 'depot';
+}
+
+// A lista de travados chega inteira do jogo: um Set por lista, refeito se ela mudar de tamanho.
+const lockedSets = new WeakMap();
+const NO_LOCKED = new Set();
+function lockedIdSet(list) {
+    if (!Array.isArray(list)) return NO_LOCKED;
+    const hit = lockedSets.get(list);
+    if (hit && hit.size === list.length) return hit.ids;
+    const ids = new Set(list.map(Number));
+    lockedSets.set(list, { size: list.length, ids });
+    return ids;
 }
 
 /**
@@ -1426,6 +1427,8 @@ export function evaluateSniperSummary({
     rules = [],
     nowMs = Date.now(),
     tracker = {},
+    budget = {},
+    onDailyCap = null,
 } = {}) {
     tracker.itemQueryAt ??= {};
     pruneTimestampRecord(tracker.itemQueryAt, nowMs, 300_000);
@@ -1456,6 +1459,12 @@ export function evaluateSniperSummary({
 
         const minPrice = moeda === 'orb' ? entry.minOrb : entry.minGold;
         if (typeof minPrice !== 'number' || !Number.isFinite(minPrice) || minPrice <= 0 || minPrice > maxPrice) {
+            continue;
+        }
+        // Regra que compra e não tem com que pagar nem o mais barato: abrir o item não serviria para nada.
+        const { free = Infinity, daily = Infinity } = budget[moeda] || {};
+        if (rule.autoBuy && Math.min(free, daily) < minPrice) {
+            if (free >= minPrice) onDailyCap?.(moeda);
             continue;
         }
 
@@ -2039,6 +2048,7 @@ export function evaluateOwnListingsExtension(listings = [], nowMs = Date.now(), 
     for (const listing of listings) {
         if (!listing || listing.id == null) continue;
         if (listing.vendido || listing.encerrado || listing.ativo === false) continue;
+        if (listing.tipo != null && listing.tipo !== 'pokemon') continue; // na tela, só Pokémon tem estadia
 
         let remainingMs = null;
         const expiresAt = listing.expiraEm ?? listing.terminaEm ?? listing.fimEm ?? listing.vencimento;

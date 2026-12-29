@@ -96,6 +96,7 @@ export function screenRefusal(frame, { state = null, nowMs = Date.now(), huntWai
         return refuse('ordem-espera', 'Ordem da equipe não enviada: o jogo pede 10 s entre uma mudança e outra.');
     }
     if (type === 'hunt.select') {
+        if (state.mistico || state.boss?.arena) return refuse('arena-aberta'); // o Mapa pede "Abandonar arena" antes
         if (Number(huntLevel) > 0 && state.level != null && Number(state.level) < Number(huntLevel)) {
             return refuse('hunt-nivel', `Hunt não enviada: ela exige nível ${Number(huntLevel)}.`);
         }

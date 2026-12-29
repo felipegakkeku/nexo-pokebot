@@ -113,9 +113,9 @@ test('fila de PvP: pergunta o estado, entra, espera a partida e o tempo do jogo'
     assert.deepEqual(evaluatePvpQueue(pvp, { pvpQueue: true }, 40_000), []);
     const note = applyPvpMessage(pvp, { t: 'pvp', partida: { venci: true, oponente: { nick: 'Rival' }, delta: 12 } }, 50_000);
     assert.match(note, /venceu contra Rival \(\+12\)/);
-    assert.deepEqual(evaluatePvpQueue(pvp, { pvpQueue: true }, 52_000), []);
-    assert.equal(evaluatePvpQueue(pvp, { pvpQueue: true }, 56_000)[0].t, 'pvp.fila.entrar');
-    applyPvpMessage(pvp, { t: 'pvp', filaRecusa: { restaMs: 60_000, msg: 'espere' } }, 57_000);
+    assert.deepEqual(evaluatePvpQueue(pvp, { pvpQueue: true }, 69_999), []); // 20 s entre partidas, como na tela
+    assert.equal(evaluatePvpQueue(pvp, { pvpQueue: true }, 70_000)[0].t, 'pvp.fila.entrar');
+    applyPvpMessage(pvp, { t: 'pvp', filaRecusa: { restaMs: 60_000, msg: 'espere' } }, 71_000);
     assert.deepEqual(evaluatePvpQueue(pvp, { pvpQueue: true }, 100_000), []);
-    assert.equal(evaluatePvpQueue(pvp, { pvpQueue: true }, 118_000)[0].t, 'pvp.fila.entrar');
+    assert.equal(evaluatePvpQueue(pvp, { pvpQueue: true }, 132_000)[0].t, 'pvp.fila.entrar');
 });

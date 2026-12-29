@@ -428,6 +428,17 @@ export function poderNoNivel(pk, esp, nivel, { pvp = false } = {}) {
 }
 
 /**
+ * Poder que a tela "Equipe da Raid" mostra e soma: nivel real, sem a regra de PvP.
+ * @param {object|null} pk Dados do Pokemon.
+ * @param {object|null} esp Especie do catalogo.
+ * @returns {number|null} null quando faltam os atributos da especie.
+ */
+export function poderNaRaid(pk, esp) {
+    if (!esp || !Object.values(basesComRefino(esp)).every((stat) => Number.isFinite(stat) && stat > 0)) return null;
+    return poderNoNivel(pk, esp, pk?.level ?? pk?.nivel);
+}
+
+/**
  * Poder efetivo do Pokemon na Arena de Ginasio.
  * @param {object|null} pk Dados do Pokemon.
  * @param {object|null} esp Especie do catalogo.

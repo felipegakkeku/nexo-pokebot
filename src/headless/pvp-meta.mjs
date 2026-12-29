@@ -209,6 +209,21 @@ export function isMegaSpeciesId(speciesId) {
     return (id > 3000 && id < 4000) || MEGA_SEGUNDA_POKE_IDS.has(id);
 }
 
+// Quais espécies têm Mega no catálogo: uma varredura por catálogo, não por Pokémon.
+const megaBasesCache = new WeakMap();
+function megaBasesOf(catalog) {
+    const size = catalog instanceof Map ? catalog.size : Object.keys(catalog).length;
+    const hit = megaBasesCache.get(catalog);
+    if (hit && hit.size === size) return hit.bases;
+    const bases = new Set();
+    for (const item of catalog instanceof Map ? catalog.values() : Object.values(catalog)) {
+        const id = Number(item?.pokeId ?? item?.speciesId);
+        if (isMegaSpeciesId(id)) bases.add(Number(item.megaDeDex ?? baseDexFromSpeciesId(id)));
+    }
+    megaBasesCache.set(catalog, { size, bases });
+    return bases;
+}
+
 /**
  * Indica se a especie e uma Mega Evolucao ou possui forma Mega conhecida.
  * @param {object|null} esp Especie do catalogo.
@@ -232,14 +247,7 @@ export function ehOuTemMega(esp, speciesCatalog = null) {
         : (Number.isFinite(id) && id > 0 && id < 2000 ? id : null);
     if (dexForMega != null && MEGA_CAPABLE_DEX.has(dexForMega)) return true;
     if (dexForMega != null && speciesCatalog) {
-        const list = speciesCatalog instanceof Map ? speciesCatalog.values() : Object.values(speciesCatalog);
-        for (const item of list) {
-            if (!item || typeof item !== 'object') continue;
-            const mId = Number(item.pokeId ?? item.speciesId);
-            if (!isMegaSpeciesId(mId)) continue;
-            const targetDex = Number(item.megaDeDex ?? baseDexFromSpeciesId(mId));
-            if (targetDex === dexForMega) return true;
-        }
+        return megaBasesOf(speciesCatalog).has(dexForMega);
     }
     return false;
 }
@@ -524,25 +532,29 @@ export function isProtectedSpecial(pk) {
 }
 
 // ---------- Mercado (taxa e liquido) ----------
+// shared/taxa-mercado.mjs do jogo: cada faixa cobra só o pedaço do preço que cai nela.
+const ORB_FEE_BRACKETS = [[500, 1300], [5_000, 1000], [Infinity, 750]];
+
 /**
  * Calcula a taxa em orbs cobrada na venda no mercado.
- * Itens: 15%. Pokemon: progressiva por nivel (13% ate Nv 500, 10% ate Nv 5000, 7.5% acima).
- * Quando level <= 0, usa o proprio total como fallback de compatibilidade.
+ * Itens: 15%. Pokemon: por faixa de preco (13% ate 500, 10% ate 5.000, 7,5% acima).
  * @param {number} total Preco bruto em orbs.
  * @param {'item'|'pokemon'|string} [tipo='item'] Tipo do anuncio.
- * @param {number} [level=0] Nivel do Pokemon (quando tipo === 'pokemon').
  * @returns {number} Taxa cobrada em orbs.
  */
-export function taxaOrbDaVenda(total, tipo = 'item', level = 0) {
+export function taxaOrbDaVenda(total, tipo = 'item') {
     const valor = Math.max(0, Number(total) || 0);
     if (valor <= 0) return 0;
-    let pct = 0.15;
-    if (tipo === 'pokemon') {
-        const lv = Number(level);
-        const basis = Number.isFinite(lv) && lv > 0 ? lv : valor;
-        pct = basis <= 500 ? 0.13 : (basis <= 5000 ? 0.10 : 0.075);
+    const t = Math.floor(valor);
+    if (tipo !== 'pokemon') return Math.min(t, Math.ceil((t * 1500) / 10_000));
+    let bp = 0;
+    let floor = 0;
+    for (const [upTo, rate] of ORB_FEE_BRACKETS) {
+        if (t <= floor) break;
+        bp += (Math.min(t, upTo) - floor) * rate;
+        floor = upTo;
     }
-    return Math.round(valor * pct);
+    return Math.min(t, Math.ceil(bp / 10_000));
 }
 
 /**
@@ -550,14 +562,13 @@ export function taxaOrbDaVenda(total, tipo = 'item', level = 0) {
  * @param {number} total Preco bruto.
  * @param {'gold'|'orb'} [moeda='gold'] Moeda do anuncio.
  * @param {'item'|'pokemon'|string} [tipo='item'] Tipo do anuncio.
- * @param {number} [level=0] Nivel do Pokemon (quando tipo === 'pokemon').
  * @returns {number} Valor liquido estimado.
  */
-export function liquidoVenda(total, moeda = 'gold', tipo = 'item', level = 0) {
+export function liquidoVenda(total, moeda = 'gold', tipo = 'item') {
     const valor = Math.max(0, Number(total) || 0);
     if (valor <= 0) return 0;
     if (moeda === 'orb') {
-        return Math.max(0, valor - taxaOrbDaVenda(valor, tipo, level));
+        return Math.max(0, Math.floor(valor) - taxaOrbDaVenda(valor, tipo));
     }
     return Math.floor(valor * 0.85);
 }
@@ -1659,13 +1670,15 @@ function raidBossMult(tipos, boss) {
  * @param {number} [maxSlots=5] Maximo de slots na Raid.
  * @param {Array<number|string>} [pinnedIds=[]] Fixados pelo usuario: entram primeiro, na ordem.
  * @param {{ tipos: string[], golpes: Array<{ tipo: string }> }|null} [boss=null] Chefe (raidBossFor) para pesar os tipos.
+ * @param {((pk: object, esp: object|null) => number|null)|null} [powerOf=null] Poder da tela da Raid (poderNaRaid); sem ele, ou sem os atributos da especie, vale a estimativa.
  * @returns {{ pokemonIds: Array<number|string>, members: Array<object> }}
  */
-export function selectBestRaidTeam(pokemons = [], speciesCatalog = null, maxSlots = 5, pinnedIds = [], boss = null) {
+export function selectBestRaidTeam(pokemons = [], speciesCatalog = null, maxSlots = 5, pinnedIds = [], boss = null, powerOf = null) {
     const limit = Math.max(1, Math.floor(Number(maxSlots) || 5));
     const list = Array.isArray(pokemons) ? pokemons : [];
     const seen = new Set();
     const scored = [];
+    const measured = new Set();
 
     for (const pk of list) {
         if (!pk || pk.id == null) continue;
@@ -1689,14 +1702,16 @@ export function selectBestRaidTeam(pokemons = [], speciesCatalog = null, maxSlot
             : ((Number(esp?.baseHp) || 0) + (Number(esp?.baseAtk) || 0) + (Number(esp?.baseDef) || 0)
                 + (Number(esp?.baseSpAtk) || 0) + (Number(esp?.baseSpDef) || 0) + (Number(esp?.baseSpeed) || 0)) || 450;
 
-        const score = level
+        const power = powerOf ? powerOf(pk, esp) : null;
+        const known = Number.isFinite(power) && power > 0;
+        const score = (known ? power : level
             * potMult
             * q
             * (pk.shiny ? 1.5 : 1)
             * (1 + Math.min(192, Math.max(0, ivSum)) / 384)
             * (1 + bst / 2000)
             * (isMegaForRaid ? 1.25 : 1)
-            * (hasZMove ? 1.15 : 1)
+            * (hasZMove ? 1.15 : 1))
             * (boss ? raidBossMult(extractPokemonTypes(pk, speciesCatalog), boss) : 1);
 
         scored.push({
@@ -1713,9 +1728,11 @@ export function selectBestRaidTeam(pokemons = [], speciesCatalog = null, maxSlot
             shiny: Boolean(pk.shiny),
             score: Number(score.toFixed(2)),
         });
+        if (known) measured.add(pk.id);
     }
 
-    scored.sort((a, b) => (b.score - a.score) || (b.level - a.level));
+    // Poder e estimativa são escalas diferentes: quem tem o poder do jogo vem antes.
+    scored.sort((a, b) => (measured.has(b.id) - measured.has(a.id)) || (b.score - a.score) || (b.level - a.level));
     const byId = new Map(scored.map((member) => [String(member.id), member]));
     const pinned = new Set((Array.isArray(pinnedIds) ? pinnedIds : []).filter((id) => id != null).map(String));
     const members = [
@@ -1912,10 +1929,8 @@ export function analyzeOwnListingsUndercut(ownListings = [], marketFloorFn = nul
             suggestedPrice = Math.max(1, floorPrice >= 100 ? Math.min(floorPrice - 1, pctStep) : floorPrice - 1);
         }
 
-        const pk = item.pokemon || item.ficha || item;
-        const level = kind === 'pokemon' ? (Number(pk?.level ?? pk?.nivel ?? item.level ?? item.nivel) || 0) : 0;
-        const currentNet = liquidoVenda(price, currency, kind, level);
-        const suggestedNet = liquidoVenda(suggestedPrice, currency, kind, level);
+        const currentNet = liquidoVenda(price, currency, kind);
+        const suggestedNet = liquidoVenda(suggestedPrice, currency, kind);
         const entry = {
             id: item.id ?? null,
             price,

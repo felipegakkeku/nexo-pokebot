@@ -275,7 +275,7 @@ test('analyzeOwnListingsUndercut: detecta undercut e calcula liquido com taxas d
     const a2 = analysis.listings.find((x) => x.id === 'a2');
     assert.equal(a2.undercut, false);
     assert.equal(a2.suggestedPrice, 1200);
-    assert.equal(a2.currentNet, 1200 - Math.round(1200 * 0.10));
+    assert.equal(a2.currentNet, 1200 - 135);
 
     const a3 = analysis.listings.find((x) => x.id === 'a3');
     assert.equal(a3.undercut, true);

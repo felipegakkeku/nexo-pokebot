@@ -4033,10 +4033,10 @@ test('topcatch: espera 5 s depois da captura nova antes de trocar de hunt, e a t
     });
 });
 
-test('topcatch troca direto quando o campo só tem caídos já capturados na semana', () => {
+test('topcatch joga a bola no caído já capturado na semana e só depois troca, sem passar pelo Centro', () => {
     const dir = mkdtempSync(join(tmpdir(), 'pokebot-tc-corpse-'));
     try {
-        const fakeNow = 1_700_000_200_000;
+        let fakeNow = 1_700_000_200_000;
         const sent = [];
         const controller = createHeadlessController({
             cwd: dir,
@@ -4099,6 +4099,12 @@ test('topcatch troca direto quando o campo só tem caídos já capturados na sem
                 n: 1,
             }));
 
+            for (let i = 0; i < 20 && !sent.some((m) => m.t === 'hunt.select'); i += 1) {
+                fakeNow += 1_000;
+                hooks.onFrame(JSON.stringify({ t: 'estado', estado: { servidorAgora: fakeNow, gold: i } }));
+            }
+            const order = sent.map((m) => m.t).filter((k) => k === 'ball.throw' || k === 'hunt.select');
+            assert.deepEqual(order, ['ball.throw', 'hunt.select']);
             assert.equal(sent.some((m) => m.t === 'centro.ir'), false);
             assert.ok(sent.some((m) => m.t === 'hunt.select' && m.slug === 'hunt-b'));
             assert.equal(controller.getSnapshot({ includeHunts: false }).trainer.pendingHuntSlug, null);

@@ -175,7 +175,7 @@ export function shouldOptimizePotion(config = null) {
 }
 
 const PVP_RETRY_MS = 15_000;
-const PVP_AFTER_MATCH_MS = 5_000;
+const PVP_AFTER_MATCH_MS = 20_000; // PVP_ENTRE_PARTIDAS_MS do jogo: o botão Procurar fica travado até lá
 
 // Queda por inatividade do PvP ranqueado: só atinge quem está em 1500 PR ou mais e já passou das 5 partidas
 // de posicionamento. O servidor manda o prazo exato em `rank.decaiEm` na resposta completa de `pvp.info`.
@@ -1378,7 +1378,35 @@ const RETRY_KIND = {
     'prey.escolher': (action) => `prey${action.cartela}`,
     'chocadeira.colocar': () => 'incubator',
     'ovoShiny.fabricar': () => 'shinyEgg',
+    'pvp.quest.resgatarTudo': () => 'pvpQuests',
 };
+
+// Metas de shared/pvp-quests.mjs, na ordem dos contadores `p`. O bônus é o bit seguinte à última quest.
+const PVP_QUEST_GOALS = Object.freeze({
+    d: [100, 30, 10, 500_000, 200],
+    s: [2_500, 1_000, 100, 100, 100, 10, 100, 50],
+});
+
+/**
+ * Conta as quests de PvP do dia e da semana prontas e ainda não resgatadas (o que libera "Resgatar tudo" na tela).
+ * @param {object|null} quests `eu.pvpQuests` do jogo: { d: { k, p, r }, s: { k, p, r } }.
+ * @param {number} nowMs Agora no relógio do servidor.
+ * @returns {number}
+ */
+export function countClaimablePvpQuests(quests, nowMs = Date.now()) {
+    const brt = new Date(Number(nowMs) - PASSE_FUSO_MS);
+    const day = brt.toISOString().slice(0, 10);
+    const week = new Date(brt.getTime() - brt.getUTCDay() * DIA_MS).toISOString().slice(0, 10);
+    let ready = 0;
+    for (const [period, key] of [['d', day], ['s', week]]) {
+        const group = quests?.[period];
+        if (group?.k !== key || !Array.isArray(group.p)) continue;
+        const done = PVP_QUEST_GOALS[period].map((goal, i) => Number(group.p[i]) >= goal);
+        done.push(done.every(Boolean));
+        ready += done.filter((ok, i) => ok && !((Number(group.r) >>> i) & 1)).length;
+    }
+    return ready;
+}
 
 /**
  * A ação foi decidida, mas não chegou a sair: não vale como tentativa nem como resposta dada.
@@ -1403,8 +1431,32 @@ export function forgetUnsentAction(tracker, action) {
 export function reopenUnanswered(tracker, state) {
     if (state?.torre?.escolha) tracker.lastTowerChoiceKey = null;
     const thrown = tracker.mysticThrow;
-    if (thrown && !thrown.accepted && tracker.lastMysticPrazo === state?.mistico?.prazo
+    if (thrown && !thrown.accepted && tracker.lastMysticPrazo === mysticBallDeadline(state)
         && Number(state.balls?.[thrown.ballId] ?? 0) >= thrown.before) tracker.lastMysticPrazo = null;
+}
+
+/** Prazo para jogar a única bola da Arena Mística. O jogo manda em mistico.caido; 0 com o lendário de pé ou a bola já jogada. */
+export function mysticBallDeadline(state) {
+    const arena = state?.mistico;
+    if (!arena || arena.arremessou) return 0;
+    return Number(arena.caido?.prazo ?? arena.prazo ?? 0) || 0;
+}
+
+/** O jogo tirou a conta desta hunt porque o time só caía nela; vale o mesmo 1 h da Melhor hunt do jogo. */
+export const HUNT_TOO_STRONG_MS = 3_600_000;
+
+/**
+ * Motivo para não voltar sozinho do Centro, igual ao "Voltar à hunt" do jogo: time caiu e não há poção nem Revive,
+ * ou o jogo avisou que a hunt é forte demais. O clique da pessoa não passa por aqui.
+ * @returns {'itens'|'forte'|null}
+ */
+export function huntReturnBlock(state, tracker, slug, nowMs = Date.now()) {
+    const strong = tracker?.huntTooStrong;
+    if (strong && strong.slug === slug && nowMs < strong.until) return 'forte';
+    if (!tracker?.returnNeedsCure || !state?.items) return null;
+    const hasCure = [...HEALING_POTION_ORDER, ITEM_IDS.REVIVE, ITEM_IDS.MAX_REVIVE]
+        .some((id) => Number(state.items[id] ?? 0) > 0);
+    return hasCure ? null : 'itens';
 }
 
 /** Captura do próprio jogo que joga em todo caído: precisa de VIP e de alguma das bolas escolhidas na mochila. */
@@ -1531,17 +1583,19 @@ export function evaluateHeadlessTick({
 
     const ballsOf = (id) => Number(state.balls?.[id] ?? state.balls?.[String(id)] ?? 0);
     if (tracker.mysticThrow && ballsOf(tracker.mysticThrow.ballId) < tracker.mysticThrow.before) tracker.mysticThrow.accepted = true;
-    if (Number(state.mistico?.prazo || 0) > nowMs && tracker.lastMysticPrazo !== state.mistico.prazo) {
+    const mysticPrazo = mysticBallDeadline(state);
+    if (mysticPrazo > nowMs && tracker.lastMysticPrazo !== mysticPrazo) {
         const mysticBallId = MYSTIC_BALL_PRIORITY.find((id) => ballsOf(id) > 0);
         if (mysticBallId != null) {
-            tracker.lastMysticPrazo = state.mistico.prazo;
+            tracker.lastMysticPrazo = mysticPrazo;
             tracker.mysticThrow = { ballId: mysticBallId, before: ballsOf(mysticBallId), accepted: false };
             actions.push({ t: 'mistico.bola', ballId: mysticBallId });
         }
     }
 
     let hasFieldCatchPriorityLocal = false;
-    if (config.caidosEnabled !== false && field) {
+    // O lendário caído da Arena Mística tem uma bola só, e ela sai por mistico.bola.
+    if (config.caidosEnabled !== false && field && !state.mistico?.caido) {
         let corpses = field.getFallenCorpses(nowMs, config.prioritizeExpiring !== false);
         const sceneSlug = field.getScene?.()?.slug || state.huntSlug || '';
         const sceneSpecies = Array.isArray(catalog.huntsBySlug?.[sceneSlug]?.especies)
@@ -1717,11 +1771,11 @@ export function evaluateHeadlessTick({
         ) {
             if (!tracker.centerHealSinceAt) tracker.centerHealSinceAt = nowMs;
             tracker.lastHealAt = nowMs;
-            actions.push({ t: 'centro.curar' });
+            if (!teamFullyHealed(state)) actions.push({ t: 'centro.curar' });
             if (!pendingTowerEntry && !pendingTrainerSwap && !tracker.manualCenter && config.ensureNativeAutoHeal !== false) {
                 const huntSlug = tracker.lastHuntSlug || config.targetHuntSlug;
                 const stuckInCenter = nowMs - tracker.centerHealSinceAt >= 4_000;
-                if (huntSlug && (!state.automation?.autoVoltarHunt || stuckInCenter)) {
+                if (huntSlug && (!state.automation?.autoVoltarHunt || stuckInCenter) && !huntReturnBlock(state, tracker, huntSlug, nowMs)) {
                     actions.push({ t: 'hunt.select', slug: huntSlug });
                 }
             }
@@ -1739,6 +1793,15 @@ export function evaluateHeadlessTick({
             tracker.lastPassAttemptAt = nowMs;
             noteTry(tracker, 'pass', mark, nowMs);
             actions.push({ t: 'passe.resgatar' });
+        }
+    }
+
+    if (config.pvpQueue && countClaimablePvpQuests(state.pvpQuests, nowMs) > 0) {
+        const mark = JSON.stringify([state.pvpQuests.d?.k, state.pvpQuests.d?.r, state.pvpQuests.s?.k, state.pvpQuests.s?.r]);
+        if (nowMs - (tracker.lastPvpQuestClaimAt || 0) >= 30_000 && !retryBlocked(tracker, 'pvpQuests', mark, nowMs)) {
+            tracker.lastPvpQuestClaimAt = nowMs;
+            noteTry(tracker, 'pvpQuests', mark, nowMs);
+            actions.push({ t: 'pvp.quest.resgatarTudo' });
         }
     }
 
@@ -2341,13 +2404,19 @@ export function evaluateAutoOutlandTier(state, config = {}, tracker = {}, nowMs 
     return [{ t: 'outland.tier', tier: bestTier.tier }];
 }
 
+/** Equipe inteira de pé e com a vida cheia. Sem os números na mão, responde que não. */
+function teamFullyHealed(state) {
+    const team = (Array.isArray(state.pokemons) ? state.pokemons : []).filter((p) => p && p.slot != null);
+    return team.length > 0 && team.every((p) => p.morto !== true && Number(p.maxHp) > 0 && Number(p.hp) >= Number(p.maxHp));
+}
+
 function canEnterTimedEvent(state, tracker, nowMs) {
     return !state.torre && !tracker?.towerPendingEntry && !state.noCentro &&
         !tracker?.manualCenter && !tracker?.trainerTeamSwapPending &&
         !state.boss?.arena && !state.casa?.dentro && !state.safari?.dentro &&
         !(state.huntSlug && Number(state.centroLivreEm || 0) > nowMs) &&
         !(Number(state.safari?.ate ?? state.safari?.fim ?? state.safari?.prazo ?? 0) > nowMs) &&
-        !(Number(state.mistico?.prazo || 0) > nowMs) &&
+        !state.mistico &&
         !(Number(tracker?.pendingTimedEntryUntil) > nowMs);
 }
 

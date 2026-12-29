@@ -35,25 +35,8 @@ export function refineTotalOf(pk) {
     }, 0);
 }
 
-function getOrbFeeRate(tipo = 'pokemon', level = 0) {
-    if (tipo === 'pokemon') {
-        const lv = Math.max(0, Number(level) || 0);
-        if (lv <= 500) return 0.13;
-        if (lv <= 5000) return 0.10;
-        return 0.075;
-    }
-    return 0.15;
-}
-
-export function netOrbSale(total, tipo = 'pokemon', level = 0) {
-    const p = Math.max(0, Number(total) || 0);
-    if (p <= 0) return 0;
-    const lv = Math.max(0, Number(level) || 0);
-    if (typeof liquidoVenda === 'function' && (tipo !== 'pokemon' || lv > 0)) {
-        const net = Number(liquidoVenda(p, 'orb', tipo, lv));
-        if (Number.isFinite(net) && net >= 0) return net;
-    }
-    return Math.max(0, p - Math.round(p * getOrbFeeRate(tipo, lv)));
+export function netOrbSale(total, tipo = 'pokemon') {
+    return liquidoVenda(total, 'orb', tipo);
 }
 
 function getSpecialReasons(pk, esp) {
@@ -561,7 +544,7 @@ export function advisePokemons({
     rows.sort((a, b) => (b.pts - a.pts) || (b.depot - a.depot));
     for (const r of rows) {
         const {
-            pk, nota, level, iv, quality, potencia, refineTotal, mega, canMega,
+            pk, nota, iv, quality, potencia, refineTotal, mega, canMega,
             depot, pts, legend, specialReasons, protectedSpecial, eligible, market,
             evolveGain, plan, finalMarket, bestMega, megaMarket,
         } = r;
@@ -569,7 +552,7 @@ export function advisePokemons({
         const best = plan?.best || null;
         const marketNet = market?.currency === 'gold'
             ? netOf(market.price)
-            : (market?.currency === 'orb' ? netOrbSale(market.price, 'pokemon', level) : null);
+            : (market?.currency === 'orb' ? netOrbSale(market.price, 'pokemon') : null);
         const marketNetGold = market?.currency === 'gold' ? marketNet : null;
         const marketNetOrb = market?.currency === 'orb' ? marketNet : null;
         // Mesma moeda (gold) dos dois lados: nao misturar marketNetOrb (gemas) com gold.
