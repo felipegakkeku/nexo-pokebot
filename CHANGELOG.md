@@ -9,6 +9,10 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 - Pokémon guardados em qualquer uma das cinco formações não são mais vendidos nem sacrificados pelo Nexo.
 - Venda ao NPC: o valor mostrado segue a regra nova do jogo (espécie e qualidade, shiny vale 10x), sem contar o nível, e usa os preços das espécies de Hoenn.
 - Automações do jogo: a lista mostra as 19, com Melhor hunt, Prey automática e Resgate do Passe.
+- Bloqueio do jogo: se a conta for suspensa, a rede for bloqueada ou o jogo pedir novo login ou aceite dos Termos, o Nexo para, avisa e só volta quando você clicar em Iniciar. Antes ele ficava tentando reconectar.
+- Limite de contas da rede: a reconexão espera 30 s, como a tela do jogo, e 5 min depois de dez tentativas.
+- Recusas do servidor: quando o jogo diz quanto esperar, o Nexo espera esse tempo inteiro. Quando recusa a mesma ação várias vezes, a ação automática espera cada vez mais (30 s, 2 min, 10 min, 30 min), com aviso nas pausas longas.
+- Teto de 30 comandos automáticos a cada 10 s por conta. O que você clica não entra nessa conta.
 - README: a seção de regras segue o texto dos Termos de 28/12/2026 e explica que cada ação depende do que você configurou.
 
 ## 1.0.66

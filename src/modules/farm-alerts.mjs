@@ -23,6 +23,10 @@ const AUTO_PAUSE_TEXT = {
     'game-closed': 'A janela do jogo foi fechada. Clique em Retomar farm para continuar.',
     'link-failed': 'O bot não conseguiu se ligar à janela do jogo. Clique em Retomar farm para continuar.',
     'game-crashed': 'O jogo caiu 3 vezes em 10 minutos. Abra o jogo de novo.',
+    'server-ban': 'O jogo informou que a conta está suspensa. Abra o jogo para ver o motivo.',
+    'server-network-ban': 'O jogo bloqueou esta rede ou provedor. O Nexo não vai tentar de novo sozinho.',
+    'server-login': 'O jogo pediu para entrar de novo nesta conta.',
+    'server-terms': 'O jogo pediu o aceite dos Termos novos. Abra o jogo para ler.',
 };
 
 export function normalizeFarmAlerts(value = {}) {

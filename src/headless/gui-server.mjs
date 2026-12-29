@@ -190,6 +190,7 @@ import {
 } from '../modules/live-rewards.js';
 import { LOCAL_ONLY_ACTIONS, describeGameAutomations, gameAutomationWarnings } from './game-automations.mjs';
 import { planPvpTeam, pvpFormationIds } from './pvp-formations.mjs';
+import { accountBlockReason, createServerGuard } from './server-guard.mjs';
 import { createHeadlessHuntGuideEvaluator, describeHuntGuide, readHuntGuideInPage, applyOptimizedRanking, enrichRankedWithNative, OPTIMIZED_METRIC } from './hunt-guide.mjs';
 import { createLiveIncome, LIVE_INCOME_FILE } from './live-income.mjs';
 import { createForecastReader } from './live-forecast.mjs';
@@ -3403,6 +3404,8 @@ export function createHeadlessController(options = {}) {
     let economyActive = false;
     let humanCheckOpen = false; // o jogo pediu a verificação de pessoa: só ela resolve, na janela do jogo
     let humanCheckWarnedAt = -Infinity;
+    const serverGuard = createServerGuard({ now: nowFn });
+    let personActing = false; // clique da pessoa em andamento: o recuo automático não vale para ele
     // Nos testes cada painel tem o próprio ritmo; no app, todas as contas dividem o mesmo.
     const actionPace = options.actionPace || (process.env.NODE_TEST_CONTEXT ? createActionPace({ now: nowFn }) : sharedActionPace);
     const paceAccount = Symbol('conta');
@@ -5478,7 +5481,7 @@ export function createHeadlessController(options = {}) {
     let towerChoiceTimer = null;
     const towerChoiceWaitMs = options.towerChoiceWaitMs ?? TOWER_CHOICE_WAIT_MS;
     const screenNoticeAt = new Map();
-    const { huntWaitMs } = screenContext;
+    const huntWaitMs = (state) => Math.max(screenContext.huntWaitMs(state), serverGuard.waitMs('hunt.select'));
     // Só a troca automática (com origem) espera; a hunt que a pessoa escolhe vai na hora.
     const topCatchSwapWaitMs = (origin) => (origin && config.farmObjective === 'topcatch'
         ? Math.max(0, topCatchCaughtAt + TOP_CATCH_SWAP_WAIT_MS - nowFn())
@@ -5495,6 +5498,18 @@ export function createHeadlessController(options = {}) {
             }
             return false;
         }
+        const held = serverGuard.refusal(frame.t, { automatic: !personActing });
+        if (held) {
+            const noticeKey = `servidor-${held.code}`;
+            const text = held.code === 'rate'
+                ? 'Muitos comandos em poucos segundos: o Nexo segurou os próximos por alguns instantes.'
+                : (held.code === 'wait' && personActing ? `O jogo pediu para esperar mais ${Math.ceil(held.ms / 1000)} s antes de repetir essa ação.` : '');
+            if (text && nowFn() - (screenNoticeAt.get(noticeKey) ?? -Infinity) >= (personActing ? 2_000 : 5 * 60_000)) {
+                screenNoticeAt.set(noticeKey, nowFn());
+                pushLog('warn', text);
+            }
+            return false;
+        }
         let sent = false;
         if (connectionMode === 'browser-bridge' && activeBridge && activeBridge.isReady()) {
             sent = activeBridge.send(frame);
@@ -5505,6 +5520,7 @@ export function createHeadlessController(options = {}) {
         if (sent) {
             sentSeq += 1;
             screenContext.noteSent(frame);
+            serverGuard.noteSent(frame.t, { automatic: !personActing });
         }
         return sent;
     };
@@ -7828,6 +7844,7 @@ export function createHeadlessController(options = {}) {
             const state = merger.getState();
             restoreRuntimeTracker(state);
             humanCheckOpen = false;
+            serverGuard.noteWelcome();
             reopenUnanswered(tracker, state);
             reconcileAutomationRequests(m.estado, state, true);
             if (tracker.pvp) {
@@ -8156,6 +8173,19 @@ export function createHeadlessController(options = {}) {
             const errTxt = m.chave || m.msg || 'erro desconhecido';
             lastError = errTxt;
             pushLog('error', `Servidor: ${errTxt}`);
+            const blocked = accountBlockReason({ key: errTxt });
+            if (blocked) {
+                stopForServerBlock(blocked);
+                return;
+            }
+            serverGuard.noteNetworkFull(errTxt);
+            const recoil = serverGuard.noteRefusal({ key: errTxt, seconds: m.params?.s });
+            if (recoil?.notify) {
+                pushLog('warn', recoil.type
+                    ? `O jogo recusou a mesma ação várias vezes (${recoil.type}). O Nexo parou de tentar por ${Math.round(recoil.ms / 60_000)} min.`
+                    : `O jogo recusou muitos comandos seguidos. As ações automáticas desta conta esperam ${Math.round(recoil.ms / 60_000)} min.`);
+                if (!recoil.type) dropWaitingActions();
+            }
             if (!errTxt.startsWith('auth.')) releaseRefusedRequest();
             if (errTxt === 'auth.sessaoInvalida' && connectionMode === 'headless') {
                 auction.interrupt('a sessão foi rejeitada');
@@ -8633,11 +8663,17 @@ export function createHeadlessController(options = {}) {
                     return;
                 }
 
+                const blocked = accountBlockReason({ code });
+                if (blocked) {
+                    stopForServerBlock(blocked);
+                    return;
+                }
+
                 reconnectAttempt += 1;
                 status = 'error';
                 // O proxy do Windows pode ter mudado (VPN ligada ou desligada): o Hub confere antes da próxima tentativa.
                 try { options.onConnectionLost?.(); } catch { /* ignore */ }
-                const waitMs = computeReconnectDelay({ attempt: reconnectAttempt, code });
+                const waitMs = serverGuard.reconnectWaitMs(computeReconnectDelay({ attempt: reconnectAttempt, code }));
                 pushLog('warn', `Conexão fechada (código ${code}). Reconectando em ${Math.round(waitMs / 1000)}s...`);
                 if (reconnectAttempt >= 2) {
                     const fetchImpl = options.fetch || globalThis.fetch;
@@ -8668,6 +8704,24 @@ export function createHeadlessController(options = {}) {
     };
 
     // Iniciar, Reconectar e abrir o jogo são pedidos explícitos: desfazem a pausa gravada.
+    const SERVER_BLOCK_TEXT = {
+        'server-ban': 'O jogo informou que esta conta está suspensa. O Nexo parou e não vai tentar de novo sozinho. Abra o jogo para ver o motivo e o prazo.',
+        'server-network-ban': 'O jogo bloqueou esta rede ou provedor. O Nexo parou e não vai tentar de novo sozinho. Fale com o suporte do jogo.',
+        'server-login': 'O jogo pediu para entrar de novo nesta conta. Entre pelo jogo e clique em Iniciar.',
+        'server-terms': 'O jogo pediu o aceite dos Termos novos. Abra o jogo, leia, decida e depois clique em Iniciar.',
+    };
+    /** Bloqueio do jogo: para como a tela do jogo para. Só a pessoa religa. */
+    const stopForServerBlock = (reason) => {
+        auction.interrupt('o jogo bloqueou a conexão');
+        clearReconnectTimer();
+        clearSniperTimers();
+        closeBridgeQuietly();
+        closeSocketQuietly(1000, 'server block');
+        connectionMode = 'headless';
+        setPaused(reason);
+        pushLog('error', SERVER_BLOCK_TEXT[reason]);
+    };
+
     const start = () => {
         if (disposed) return false;
         runtimeStore.clearPause();
@@ -9529,7 +9583,13 @@ export function createHeadlessController(options = {}) {
         return { ...config };
     };
 
-    const triggerAction = (name, payload = {}) => {
+    /** Marca o que a pessoa pediu, para o recuo automático não segurar o clique dela. */
+    const asPerson = (run) => (...args) => {
+        const before = personActing;
+        personActing = true;
+        try { return run(...args); } finally { personActing = before; }
+    };
+    const triggerAction = asPerson((name, payload = {}) => {
         if (!LOCAL_ONLY_ACTIONS.has(name) && refuseForGameAutomations()) return false;
         if (name === 'auction-list') return auction.list(payload);
         if (name === 'auction-arm') return auction.arm(payload);
@@ -10147,7 +10207,7 @@ export function createHeadlessController(options = {}) {
             return sendFrame({ t: 'guild.bossRaid', pagina: Number(payload?.pagina || 1) });
         }
         return false;
-    };
+    });
 
     // Conta sem nome e sem conectar costuma ser sessão que existe mas não abre (arquivo de outro PC/usuário,
     // corrompido) ou token vencido. Antes era silencioso; agora vira aviso com botão de recuperação.
@@ -10872,6 +10932,17 @@ export function createHeadlessController(options = {}) {
                 level: 'danger',
                 title: 'O jogo pediu uma verificação',
                 detail: 'Abra a janela do jogo desta conta e resolva. Até lá, as ações automáticas que podem esperar ficam paradas.',
+            });
+        }
+        for (const { type, until } of serverGuard.active()) {
+            const time = new Date(until).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+            probAlerts.push({
+                id: `server-hold-${type || 'all'}`,
+                level: 'warn',
+                title: type ? 'O jogo recusou uma ação várias vezes' : 'O jogo recusou muitos comandos',
+                detail: type
+                    ? `O Nexo parou de tentar (${type}) e volta às ${time}. As outras ações seguem.`
+                    : `As ações automáticas desta conta voltam às ${time}.`,
             });
         }
         const termsPending = isTermsVersionOld(accountTermsVersion);
@@ -11732,7 +11803,7 @@ export function createHeadlessController(options = {}) {
         refreshVoteStatus,
         goCenter,
         cancelPendingHunt,
-        setHunt,
+        setHunt: asPerson(setHunt),
         updateConfig,
         usesGameAutomations: () => config.useGameAutomations === true,
         triggerAction,

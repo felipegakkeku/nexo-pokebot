@@ -134,6 +134,7 @@ Com as automações do Nexo ligadas, cada versão desde a 1.0.63 limita cada com
 | **Mesmas travas da tela** | Todo comando é conferido antes de sair: espera entre trocas de Pokémon, de equipe e de hunt, combate, nível, VIP e Pokémon desmaiado. O que o botão do jogo recusaria não é enviado. |
 | **Mercado sem rajada** | O Sniper faz uma busca a cada 5 s e uma compra por busca, depois de 2 s. Não volta no instante exato em que um anúncio é liberado. Cancelar e renovar vai um por vez. |
 | **PvP e Torre** | A fila de PvP exige nível mínimo e equipe montada. Cada formação só é editada 30 min depois da última mudança, como na tela. A vantagem da Torre só é escolhida depois de 3 s. |
+| **Bloqueio e recusa** | Conta suspensa ou rede bloqueada: o Nexo para e só volta quando você clicar em Iniciar. Se o jogo pede para esperar, ele espera o tempo pedido. Recusa repetida faz a ação automática esperar cada vez mais. Cada conta manda no máximo 30 comandos automáticos a cada 10 s. |
 | **Código e verificação** | Se o jogo pedir código ou verificação, quem responde é você. O Nexo não contorna. |
 | **Não explorar falhas** | Não altera memória nem resultados. XP, gold, captura, shiny e drops são decididos pelo servidor. |
 
