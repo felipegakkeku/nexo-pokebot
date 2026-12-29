@@ -89,6 +89,7 @@ const tick = async (ctx) => {
 
         confirmBtn.click();
         await sleep(randomDelay(320, 620));
+        state.modalDoBot = dom.getVisibleModal();
         const evolveJitter = (CONFIG.delays?.uiMaxMs || 0) > 0
             ? randomDelay(0, Math.round(CONFIG.evolve.cooldownMs * 0.35))
             : 0;

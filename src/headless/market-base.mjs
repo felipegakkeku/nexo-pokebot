@@ -537,10 +537,14 @@ export function parseGolpesPlanilhasSource(source) {
 export async function fetchSpeciesCatalog(fetchImpl, origin = 'https://pokeidle.io') {
     const files = ['/assets/creatures.json', '/assets/creatures-novos.json', '/assets/creatures-outland-novos.json', '/assets/creatures-formas.json'];
     const byId = new Map();
+    let incomplete = false; // um arquivo que existe não veio: faltam espécies ou status
     for (const f of files) {
         try {
             const r = await fetchImpl(`${origin}${f}`);
-            if (!r?.ok) continue;
+            if (!r?.ok) {
+                if (r?.status !== 404) incomplete = true;
+                continue;
+            }
             const j = await r.json();
             for (const c of j?.creatures || []) {
                 if (!c || !Number.isInteger(c.pokeId) || byId.has(c.pokeId)) continue;
@@ -552,7 +556,7 @@ export async function fetchSpeciesCatalog(fetchImpl, origin = 'https://pokeidle.
                 byId.set(c.pokeId, slim);
             }
         } catch {
-            // arquivo extra pode não existir; segue com o que veio
+            incomplete = true;
         }
     }
     try {
@@ -567,9 +571,9 @@ export async function fetchSpeciesCatalog(fetchImpl, origin = 'https://pokeidle.
                 }
                 if (Array.isArray(o.attacks)) c.attacks = o.attacks.map(slimAttackEntry);
             }
-        }
+        } else if (r?.status !== 404) incomplete = true;
     } catch {
-        // segue sem overrides se indisponivel
+        incomplete = true;
     }
     try {
         const r = await fetchImpl(`${origin}/shared/golpes-planilhas.mjs`);
@@ -593,5 +597,5 @@ export async function fetchSpeciesCatalog(fetchImpl, origin = 'https://pokeidle.
     } catch {
         // sem nomes, o consultor usa os do catálogo do mercado
     }
-    return { creatures: [...byId.values()], itemNames };
+    return { creatures: [...byId.values()], itemNames, incomplete };
 }

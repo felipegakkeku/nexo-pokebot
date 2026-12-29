@@ -131,6 +131,7 @@ With Nexo's own automations on, version 1.0.63 limits every command to what the 
 | **Same locks as the screen** | Every command is checked before it is sent: delays between Pokémon, team and hunt changes, combat, level, VIP and fainted Pokémon. What the game's button would refuse is not sent. |
 | **No Market bursts** | The Sniper runs one search every 5 s and one purchase per search, after 2 s. It does not return at the exact moment a listing is released. Cancelling and renewing go one at a time. |
 | **PvP and Tower** | The PvP queue requires the minimum level and a team. The Tower bonus is only picked after 3 s. |
+| **One automation, one owner** | If the game's own automation is on and active, Nexo does not do the same job on top of it. Whatever you turn off in the game's healing, Nexo leaves off. The "Who runs each one" list shows who handles each part. |
 | **Codes and verification** | If the game asks for a code or a human check, you answer it. Nexo does not bypass it. |
 | **No exploits** | Never alters memory or results. XP, gold, captures, shinies and drops are decided by the server. |
 

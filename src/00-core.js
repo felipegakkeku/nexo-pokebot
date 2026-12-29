@@ -393,6 +393,7 @@
         running: true,
         paused: false,
         modalLockOwner: null,
+        modalDoBot: null, // janela que o próprio bot deixou aberta (só essa a rotina automática pode fechar)
         statusText: 'Ativo',
         lastActionNote: `Conectado (Nexo PokeBot v${VERSION})`,
         throwPending: false,

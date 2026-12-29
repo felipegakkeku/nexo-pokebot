@@ -301,3 +301,109 @@ test('compra confirmada com o disco recusando a config nao libera outra compra n
     game.offer([listing('a3', 100, 1)]);
     assert.equal(game.buys().length, 2, 'com o disco de volta a compra automatica continua');
 });
+
+const aviso = (game, msg) => game.emit({ t: 'batalha', ev: [{ k: 'aviso', msg }] });
+const lastCheck = (game) => game.frames.filter((f) => f.t === 'market.historicoCompras').at(-1);
+const history = (game, linhas, over = {}) => {
+    const { seq, pagina } = lastCheck(game);
+    game.emit({ t: 'market', aba: 'historicoCompras', seq, pagina, porPagina: 30, total: linhas.length, linhas, ...over });
+};
+const boughtRow = (em, over = {}) => ({ tipo: 'item', itemId: 70011, qtd: 2, bruto: 200, moeda: 'gold', vendedor: 'Loja', em, ...over });
+const spentGold = (game) => game.controller.getSnapshot({ includeHunts: false }).sniper.spentToday.gold;
+
+test('recusa que o jogo manda como aviso libera na hora, com o motivo, e uma confirmacao tardia ainda conta', async (t) => {
+    const { game } = await openGame(t);
+    game.offer([listing('a1', 100, 2)]);
+    assert.equal(spentGold(game), 200);
+    aviso(game, 'market.sorteio');
+    aviso(game, 'kyc.aprovadoToast');
+    assert.equal(game.rule().pendingQty, 2, 'entrar no sorteio nao e recusa');
+    aviso(game, 'market.retencao');
+    assert.deepEqual([game.rule().pendingQty, game.rule().held, spentGold(game)], [0, false, 0]);
+    assert.ok(game.logs().some((m) => /não conseguiu comprar .*ainda está em retenção/.test(m)));
+    game.offer([listing('a1', 100, 2)]);
+    assert.equal(game.buys().length, 1, 'o mesmo anuncio espera');
+    game.offer([listing('a2', 100, 1)]);
+    assert.equal(game.buys().length, 2, 'a regra segue comprando');
+    game.bought('a1', 2);
+    assert.equal(game.rule().boughtQty, 2);
+    assert.equal(spentGold(game), 300);
+});
+
+test('recusa repetida pelo resultado do sorteio nao devolve o valor duas vezes', async (t) => {
+    const { game } = await openGame(t);
+    game.offer([listing('a1', 100, 2)]);
+    aviso(game, 'market.retencao');
+    game.offer([listing('a2', 100, 3)]);
+    assert.equal(spentGold(game), 300);
+    game.emit({ t: 'batalha', ev: [{ k: 'mktSorteio', id: 'a1', fase: 'fim', ok: false }] });
+    assert.equal(spentGold(game), 300);
+});
+
+test('Colecao cheia segura so as compras de Pokemon por um tempo', async (t) => {
+    const { game, clock } = await openGame(t, { config: { sniperRules: [
+        rule({ maxQty: 0 }), rule({ id: 'pk', kind: 'pokemon', speciesId: 0, minLevel: 1, maxPrice: 5_000 }),
+    ] } });
+    const offerPokemon = (id) => game.emit({ t: 'market', aba: 'vitrine', linhas: [
+        { tipo: 'pokemon', id, vendedorId: 88, vendedor: 'Loja', preco: 2_000, moeda: 'gold', ficha: { speciesId: 248, nome: 'Tyranitar', level: 250 } },
+    ] });
+    offerPokemon('p1');
+    assert.deepEqual(game.buys().map((f) => f.id), ['p1']);
+    aviso(game, 'teto.compraColecaoCheia');
+    assert.ok(game.logs().some((m) => /Coleção está cheia\. A compra automática de Pokémon volta a tentar em 10 min/.test(m)));
+    offerPokemon('p2');
+    game.offer([listing('a2', 100, 1)]);
+    assert.deepEqual(game.buys().map((f) => f.id), ['p1', 'a2'], 'item segue comprando');
+    clock.now += 11 * 60_000;
+    offerPokemon('p3');
+    assert.equal(game.buys().at(-1).id, 'p3');
+});
+
+test('sem resposta: confere sozinho no historico, conta a compra feita e libera a que nao aconteceu', async (t) => {
+    const env = await openGame(t);
+    env.game.offer([listing('a1', 100, 2)]);
+    const at = env.clock.now;
+    env.clock.now += 2 * 60_000;
+    sweep(env.game);
+    assert.deepEqual([env.game.rule().held, env.game.rule().checking], [true, true]);
+    history(env.game, [boughtRow(at + 1_000)]);
+    assert.deepEqual([env.game.rule().boughtQty, env.game.rule().held], [2, false]);
+
+    env.game.offer([listing('a2', 100, 2)]);
+    env.clock.now += 2 * 60_000;
+    sweep(env.game);
+    history(env.game, [boughtRow(at + 1_000)]);
+    assert.deepEqual([env.game.rule().boughtQty, env.game.rule().held, env.game.rule().pendingQty], [2, false, 0]);
+    env.game.offer([listing('a3', 100, 1)]);
+    assert.equal(env.game.buys().length, 3, 'volta a comprar sem ninguem liberar');
+});
+
+test('sem resposta: pagina que nao alcanca a compra pede a proxima e, sem conclusao, a pessoa decide', async (t) => {
+    const env = await openGame(t);
+    env.game.offer([listing('a1', 100, 2)]);
+    const at = env.clock.now;
+    env.clock.now += 20 * 60_000;
+    sweep(env.game);
+    history(env.game, [boughtRow(at + 15 * 60_000, { vendedor: 'Outro' })], { total: 90 });
+    assert.equal(lastCheck(env.game).pagina, 1);
+    assert.equal(env.game.rule().held, true);
+    for (let i = 0; i < 12; i++) {
+        env.clock.now += 31 * 60_000;
+        sweep(env.game);
+    }
+    assert.deepEqual([env.game.rule().held, env.game.rule().checking], [true, false]);
+    assert.equal(env.game.logs().filter((m) => /não deu para confirmar/.test(m)).length, 1);
+    assert.equal(env.game.controller.triggerAction('sniper-rule-release', { ruleId: 'r1' }), true);
+});
+
+test('avisos do Sniper: cala so o que foi desligado', async (t) => {
+    const { game } = await openGame(t, { config: { sniperNotifyFound: false, sniperRules: [rule({ autoBuy: false })] } });
+    game.offer([listing('a1', 100, 2)]);
+    assert.ok(!game.logs().some((m) => /Sniper encontrou/.test(m)));
+    assert.equal(game.controller.getSnapshot({ includeHunts: false }).sniper.recentHits.length, 1);
+    game.controller.updateConfig({ sniperNotifyFound: true, sniperNotifyProgress: false, sniperRules: [rule()] });
+    game.offer([listing('a2', 100, 1)]);
+    assert.ok(!game.logs().some((m) => /pediu a compra/.test(m)));
+    game.bought('a2', 1);
+    assert.ok(game.logs().some((m) => /Sniper comprou/.test(m)));
+});

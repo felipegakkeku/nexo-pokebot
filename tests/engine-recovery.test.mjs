@@ -166,7 +166,7 @@ test('Torre: pedido manual espera o combate até 10 min e avisa; a automática d
     assert.equal(auto.towerNotice, 'Torre automática: o jogo recusou a entrada 2 vezes seguidas. Nova tentativa a cada 30 minutos.');
 });
 
-function dropEngine(t, { sales = new Map(), actionPace } = {}) {
+function dropEngine(t, { sales = new Map(), actionPace, config = {}, creatures = [{ pokeId: 19, name: 'Rattata', type1: 'NORMAL' }] } = {}) {
     t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
     const link = { online: true };
     const tries = [];
@@ -175,9 +175,9 @@ function dropEngine(t, { sales = new Map(), actionPace } = {}) {
         configPath: null, disableBrowserProfileSync: true, disableHeadlessHuntGuide: true, disableVotePolling: true, persistRuntimeState: false,
         nowFn: () => clock.now, actionPace,
         fetch: async () => { throw new Error('sem rede no teste'); },
-        initialConfig: { restockEnabled: false, liveEnabled: false, dropRouteEnabled: true, dropRouteMode: 'auto', dropKeepNota: 6, preyEnabled: false, dailyPassEnabled: false },
+        initialConfig: { restockEnabled: false, liveEnabled: false, dropRouteEnabled: true, dropRouteMode: 'auto', dropKeepNota: 6, preyEnabled: false, dailyPassEnabled: false, ...config },
         marketBase: {
-            readSpeciesCache: () => ({ creatures: [{ pokeId: 19, name: 'Rattata', type1: 'NORMAL' }] }),
+            readSpeciesCache: () => ({ creatures }),
             annotateNotas() {}, salesBySpecies: () => sales, load() {}, getMedias: () => null, stats: () => ({}), eachSale() {}, syncedRecently: () => true, markSynced() {}, save() {}, setMedias() {}, ingestHistory: () => 0,
         },
     });
@@ -187,7 +187,7 @@ function dropEngine(t, { sales = new Map(), actionPace } = {}) {
         isReady: () => true,
         send: (raw) => {
             const frame = typeof raw === 'string' ? JSON.parse(raw) : raw;
-            if (!/^(colecao|pokemon|market)\./.test(frame.t) || !isDrop(frame)) return true;
+            if (!/^(colecao|pokemon|market|shop)\./.test(frame.t) || !isDrop(frame)) return true;
             tries.push(frame);
             return link.online;
         },
@@ -201,15 +201,17 @@ function dropEngine(t, { sales = new Map(), actionPace } = {}) {
     receive({ t: 'pvp', time: [] });
     controller.getDemandRadar();
     tick(16_000);
-    return { link, tries, clock, receive, tick, owned, shiny };
+    const caught = (...pokemons) => receive({ t: 'batalha', ev: pokemons.map((pokemon) => ({ k: 'capturado', pokemon })) });
+    return { link, tries, clock, receive, tick, owned, shiny, caught, controller };
 }
 
 test('Destino dos drops: o anúncio espera a vez entre as contas; o anúncio que sumiu da fila não sai', (t) => {
     const turns = [];
     const actionPace = { request: (entry) => { turns.push(entry); return 'queued'; }, cancel() {}, release() {} };
     const sales = new Map([[19, Array.from({ length: 12 }, () => ({ t: 'p', em: START - 3_600_000, sp: 19, lv: 60, sh: 0, pr: 5_000_000, m: 'gold', nota: null }))]]);
-    const { tries, receive, tick, owned } = dropEngine(t, { sales, actionPace });
+    const { tries, receive, tick, owned, caught } = dropEngine(t, { sales, actionPace });
     const drops = [55, 56].map((id) => ({ id, speciesId: 19, level: 60, nota: 3.8 }));
+    caught(...drops);
     receive({ t: 'estado', estado: { pokemons: [...owned, ...drops] } });
     tick(20_000);
     assert.equal(tries.length, 0);
@@ -222,8 +224,9 @@ test('Destino dos drops: o anúncio espera a vez entre as contas; o anúncio que
 });
 
 test('Destino dos drops: falha passageira tenta de novo, até 3 vezes', (t) => {
-    const { link, tries, receive, tick, owned, shiny } = dropEngine(t);
+    const { link, tries, receive, tick, owned, shiny, caught } = dropEngine(t);
     link.online = false;
+    caught(shiny(55), shiny(56));
     receive({ t: 'estado', estado: { pokemons: [...owned, shiny(55)] } });
     tick(16_000);
     assert.equal(tries.length, 1);
@@ -235,4 +238,67 @@ test('Destino dos drops: falha passageira tenta de novo, até 3 vezes', (t) => {
     receive({ t: 'estado', estado: { pokemons: [...owned, shiny(55), shiny(56)] } });
     tick(180_000);
     assert.equal(tries.length, 5, 'desiste depois de 3 falhas');
+});
+
+const DROP_SELL = { dropSellMarket: false, dropRest: 'vender' };
+const dropsOf = (engine) => engine.controller.getSnapshot({ includeHunts: false }).advisor.drops.recent;
+
+test('Destino dos drops: só vende o que o jogo avisou como captura; comprado, de leilão ou troca fica', (t) => {
+    const engine = dropEngine(t, { config: DROP_SELL });
+    const { tries, receive, tick, owned, caught } = engine;
+    const [drop, bought] = [55, 56].map((id) => ({ id, speciesId: 19, level: 60, nota: 2 }));
+    caught(drop);
+    receive({ t: 'estado', estado: { pokemons: [...owned, drop, bought] } });
+    tick(60_000);
+    assert.deepEqual(tries.map((f) => [f.t, f.pokemonId]), [['shop.sellPokemon', 55]]);
+    const kept = dropsOf(engine).find((entry) => entry.id === '56');
+    assert.equal(kept.action, 'deixar');
+    assert.match(kept.reason, /não avisou a captura/);
+});
+
+test('Destino dos drops: aviso da captura que chega depois do Pokémon ainda vale', (t) => {
+    const { tries, receive, tick, owned, caught } = dropEngine(t, { config: DROP_SELL });
+    const drop = { id: 55, speciesId: 19, level: 60, nota: 2 };
+    receive({ t: 'estado', estado: { pokemons: [...owned, drop] } });
+    tick(8_000);
+    caught(drop);
+    tick(40_000);
+    assert.deepEqual(tries.map((f) => f.t), ['shop.sellPokemon']);
+});
+
+test('Destino dos drops: captura avisada sem número vale para um só Pokémon igual', (t) => {
+    const { tries, receive, tick, owned, caught } = dropEngine(t, { config: DROP_SELL });
+    const drops = [55, 56].map((id) => ({ id, speciesId: 19, level: 60, nota: 2 }));
+    caught({ speciesId: 19, level: 60 });
+    receive({ t: 'estado', estado: { pokemons: [...owned, ...drops] } });
+    tick(60_000);
+    assert.equal(tries.length, 1);
+});
+
+test('Destino dos drops: sem nota ou com evolução fora do catálogo, não vende nem anuncia', (t) => {
+    const creatures = [{ pokeId: 19, name: 'Rattata', type1: 'NORMAL', evolvesToId: 20, evolveLevel: 20 }];
+    const engine = dropEngine(t, { config: DROP_SELL, creatures });
+    const { tries, receive, tick, owned, caught } = engine;
+    const drops = [{ id: 55, speciesId: 19, level: 60, nota: 2 }, { id: 56, speciesId: 999, level: 60 }];
+    caught(...drops);
+    receive({ t: 'estado', estado: { pokemons: [...owned, ...drops] } });
+    tick(60_000);
+    assert.deepEqual(tries, []);
+    assert.deepEqual(dropsOf(engine).map((entry) => [entry.id, entry.action]).sort(), [['55', 'deixar'], ['56', 'deixar']]);
+    assert.ok(dropsOf(engine).every((entry) => /nota suficiente/.test(entry.reason)));
+});
+
+test('Destino dos drops: o Pokémon que o Sniper comprou não é mexido, nem para guardar', (t) => {
+    const { tries, receive, tick, owned, shiny, controller } = dropEngine(t, { config: {
+        sniperEnabled: true,
+        sniperRules: [{ id: 'pk', kind: 'pokemon', speciesId: 0, minLevel: 1, maxPrice: 5_000, maxQty: 5, boughtQty: 0, currency: 'gold', autoBuy: true, enabled: true }],
+    } });
+    receive({ t: 'market', aba: 'vitrine', linhas: [
+        { tipo: 'pokemon', id: 900, vendedorId: 88, vendedor: 'Loja', preco: 2_000, moeda: 'gold', ficha: { id: 56, speciesId: 19, level: 5, shiny: true } },
+    ] });
+    tick(20_000);
+    assert.equal(controller.getSnapshot({ includeHunts: false }).sniper.rules[0].pendingQty, 1, 'a compra saiu');
+    receive({ t: 'estado', estado: { pokemons: [...owned, shiny(55), shiny(56)] } });
+    tick(60_000);
+    assert.deepEqual(tries.map((f) => [f.t, f.pokemonId]), [['colecao.mover', 55]]);
 });

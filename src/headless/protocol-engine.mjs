@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
-import { duracaoDoSafariMs, SAFARI_BONUS_A_CADA, TETO_COLECAO } from './pvp-meta.mjs';
+import { duracaoDoSafariMs, isProtectedSpecial, SAFARI_BONUS_A_CADA, TETO_COLECAO } from './pvp-meta.mjs';
 import { recordPvpMatch, evaluatePvpMonitor } from './pvp-monitor.mjs';
 import { TORRE_TOKEN_ID, evaluateTowerTeamSwap } from './tower-engine.mjs';
 import { OUTLAND_TIERS } from './native-hunt-analyser.mjs';
 import { DEFAULT_BALL_PRICES, pickHeadlessBallForCorpse } from './ball-selection.mjs';
 import { hasActiveVip } from './screen-rules.mjs';
-import { readPvpFormations, readPvpSlotInUse } from './pvp-formations.mjs';
+import { gameOwns } from './game-automations.mjs';
+import { HEAL_ITEMS, keepsHealItem, noteHealChanges } from './native-heal.mjs';
+import { getHousePokemonIds } from './trainer-sniper.mjs';
+import { pvpFormationIds, readPvpFormations, readPvpSlotInUse } from './pvp-formations.mjs';
 
 export { BALL_IDS, DEFAULT_BALL_PRICES, pickHeadlessBallForCorpse } from './ball-selection.mjs';
 
@@ -358,9 +361,10 @@ export function checkRaidTokenMissing(tracker, { raid = null, state = null, conf
  * @param {object} pvp Estado da fila (mutado).
  * @param {object} config Config (pvpQueue).
  * @param {number} nowMs Agora.
+ * @param {object} [opts] gameQueue = a fila automática do próprio jogo está valendo: o Nexo só lê.
  * @returns {Array<object>} Acoes a enviar.
  */
-export function evaluatePvpQueue(pvp, config, nowMs = Date.now(), { humanPace = null, canQueryInfo = true } = {}) {
+export function evaluatePvpQueue(pvp, config, nowMs = Date.now(), { humanPace = null, canQueryInfo = true, gameQueue = false } = {}) {
     if (!pvp || !config?.pvpQueue || pvp.halted) return [];
     if (!pvp.asked) {
         if (!canQueryInfo) return [];
@@ -369,6 +373,7 @@ export function evaluatePvpQueue(pvp, config, nowMs = Date.now(), { humanPace = 
         pvp.nextTryAt = nextCooldownAt(nowMs, PVP_RETRY_MS, humanPace, { maxExtra: 0.7 });
         return [{ t: 'pvp.info', semLadder: 1, soCaixa: 1 }];
     }
+    if (gameQueue) return [];
     if (config.pvpAutoTeam && !config.economyPingOnly && pvp.autoTeamReady !== true) return [];
     if (humanPace?.enabled && nowMs < Number(pvp.screenReadUntil || 0)) return [];
     if (pvp.na || nowMs < Number(pvp.waitUntil || 0) || !cooldownReady(nowMs, pvp.lastTry, pvp.nextTryAt, PVP_RETRY_MS)) return [];
@@ -388,7 +393,7 @@ export function evaluatePvpQueue(pvp, config, nowMs = Date.now(), { humanPace = 
  * @param {{ humanPace?: object|null, canQueryInfo?: boolean }} [opts]
  * @returns {{actions: Array<object>, note: string|null}}
  */
-export function evaluatePvpKeepAlive(pvp, config, nowMs = Date.now(), serverNowMs = nowMs, { humanPace = null, canQueryInfo = true } = {}) {
+export function evaluatePvpKeepAlive(pvp, config, nowMs = Date.now(), serverNowMs = nowMs, { humanPace = null, canQueryInfo = true, gameQueue = false } = {}) {
     const none = { actions: [], note: null };
     if (!pvp || config?.pvpKeepAlive !== true) return none;
     if (config.pvpQueue && !pvp.halted && pvp.na) return none; // a fila normal já vai jogar
@@ -419,10 +424,11 @@ export function evaluatePvpKeepAlive(pvp, config, nowMs = Date.now(), serverNowM
     if (!near) {
         if (!pvp.keepAliveIn || !pvp.na) return none;
         pvp.keepAliveIn = false;
+        if (gameQueue) return none; // sair da busca desligaria a fila automática do jogo
         pvp.na = false;
         return { actions: [{ t: 'pvp.fila.sair' }], note: null };
     }
-    if (config.pvpQueue && !pvp.halted) return none; // a fila normal entra sozinha
+    if (config.pvpQueue && !pvp.halted && !gameQueue) return none; // a fila normal entra sozinha
     // Espera a escalação automática, mas não a ponto de perder o prazo: na metade final da folga entra com o time atual.
     if (config.pvpAutoTeam && !config.economyPingOnly && pvp.autoTeamReady !== true && left > marginMs / 2) return none;
     if (humanPace?.enabled && left > 5 * 60_000 && nowMs < Number(pvp.screenReadUntil || 0)) return none;
@@ -660,6 +666,16 @@ export function isWildCampoMob(mob) {
     if (mob.dono != null && mob.dono !== '') return false;
     if (mob.equipe != null && mob.equipe !== '') return false;
     return true;
+}
+
+/** Shiny selvagem que ainda dá para capturar: de pé, ou caído dentro do prazo. O que já venceu fica no mapa até o jogo limpar. */
+export function isCatchableShinyMob(mob, nowMs = Date.now()) {
+    return isWildCampoMob(mob) && Boolean(mob.shiny) && (!mob.morto || Number(mob.expiraEm || 0) > nowMs);
+}
+
+/** Algum caído pode levar uma bola que a regra da pessoa usaria (teto por bola, tipo escolhido e estoque)? */
+export function hasBallForCorpses(corpses, state, config = {}, ballPrices = undefined) {
+    return (corpses || []).some((c) => pickHeadlessBallForCorpse(c, state?.balls || {}, config, state?.gold, ballPrices) != null);
 }
 
 /**
@@ -1029,7 +1045,7 @@ export function computeModeWarnings({
         cfg.restockRevive !== false ||
         reviveIds.includes(ITEM_IDS.REVIVE) ||
         Number(state?.items?.[ITEM_IDS.REVIVE] || 0) > 0;
-    if (tracker?.recentReviveNoPotion || (!cfg.potionOptimize && onlySmallOrEmptyPotions && highLevel && usesRevive205)) {
+    if (tracker?.recentReviveNoPotion || (!shouldOptimizePotion(cfg) && onlySmallOrEmptyPotions && highLevel && usesRevive205)) {
         warnings.push({
             code: 'revive-low-hp',
             severity: 'warn',
@@ -1389,6 +1405,8 @@ export function selectBestPreySpecies({
 }
 
 const AUTO_BALL_RESTORE_MAX_TRIES = 5;
+// Teto da espera pela cura no Centro: passado isso, volta à hunt mesmo sem a vida cheia aparecer.
+const CENTER_HEAL_WAIT_MS = 15_000;
 // Vários caídos juntos: uma bola por vez, no ritmo de quem clica um a um na lista.
 const BALL_THROW_GAP_MS = 700;
 
@@ -1406,7 +1424,16 @@ function noteTry(tracker, kind, mark, nowMs) {
     tracker.retries ??= {};
     const previous = tracker.retries[kind]?.mark === mark ? tracker.retries[kind] : null;
     tracker.retries[kind] = { mark, at: nowMs, count: (previous?.count || 0) + 1, previous };
-    if (previous) previous.previous = null;
+    if (previous?.previous) previous.previous.previous = null; // guarda só as duas últimas
+}
+
+function undoTry(tracker, action) {
+    if (action?.t === 'auto.set' && tracker.savedAutoBall && tracker.autoBallRestoreTries > 0) tracker.autoBallRestoreTries -= 1;
+    const kind = RETRY_KIND[action?.t]?.(action);
+    const last = kind && tracker.retries?.[kind];
+    if (!last) return;
+    if (last.previous) tracker.retries[kind] = last.previous;
+    else delete tracker.retries[kind];
 }
 
 const RETRY_KIND = {
@@ -1416,7 +1443,12 @@ const RETRY_KIND = {
     'chocadeira.colocar': () => 'incubator',
     'ovoShiny.fabricar': () => 'shinyEgg',
     'pvp.quest.resgatarTudo': () => 'pvpQuests',
+    'mistico.entrar': () => 'mystic',
+    'auto.set': () => 'autoSet',
 };
+
+// Inscrição que não saiu: tenta de novo em instantes, e não só depois dos 10 min de espera.
+const ENROLL_UNSENT_RETRY_MS = 15_000;
 
 // Metas de shared/pvp-quests.mjs, na ordem dos contadores `p`. O bônus é o bit seguinte à última quest.
 const PVP_QUEST_GOALS = Object.freeze({
@@ -1455,11 +1487,25 @@ export function forgetUnsentAction(tracker, action) {
     else if (action?.t === 'torre.escolher') tracker.lastTowerChoiceKey = null;
     else if (action?.t === 'torre.entrar' && tracker.autoTowerEntry) tracker.autoTowerEntry.sentAt = 0;
     else if (action?.t === 'boss.entrar') tracker.bossFight = null;
-    const kind = RETRY_KIND[action?.t]?.(action);
-    const last = kind && tracker.retries?.[kind];
-    if (!last) return;
-    if (last.previous) tracker.retries[kind] = last.previous;
-    else delete tracker.retries[kind];
+    else if (action?.t === 'mistico.entrar') tracker.pendingTimedEntryUntil = 0; // nextMysticEntryAt segue: Safari e Torre passam na frente
+    else if (action?.t === 'raid.inscrever' && tracker.lastRaidEnrollAt) {
+        tracker.nextRaidEnrollAt = tracker.lastRaidEnrollAt + ENROLL_UNSENT_RETRY_MS;
+        tracker.lastRaidEnrollAt = 0;
+    } else if (action?.t === 'showdown.inscrever' && tracker.lastShowdownEnrollAt) {
+        tracker.nextShowdownEnrollAt = tracker.lastShowdownEnrollAt + ENROLL_UNSENT_RETRY_MS;
+        tracker.lastShowdownEnrollAt = 0;
+    }
+    undoTry(tracker, action);
+}
+
+/**
+ * A ação repetida tomou o lugar da igual que ainda esperava na fila (pausa longa): as duas viram um envio só,
+ * então contam como uma tentativa.
+ * @param {object} tracker Tracker da conta.
+ * @param {object} action Ação nova, já contada.
+ */
+export function forgetReplacedTry(tracker, action) {
+    undoTry(tracker, action);
 }
 
 /**
@@ -1492,9 +1538,27 @@ export function huntReturnBlock(state, tracker, slug, nowMs = Date.now()) {
     const strong = tracker?.huntTooStrong;
     if (strong && strong.slug === slug && nowMs < strong.until) return 'forte';
     if (!tracker?.returnNeedsCure || !state?.items) return null;
-    const hasCure = [...HEALING_POTION_ORDER, ITEM_IDS.REVIVE, ITEM_IDS.MAX_REVIVE]
-        .some((id) => Number(state.items[id] ?? 0) > 0);
-    return hasCure ? null : 'itens';
+    return hasCureInBag(state) ? null : 'itens';
+}
+
+/** Com o "Repor itens" do jogo ligado, o Nexo só compra um tipo de item zerado há este tempo. */
+const GAME_RESTOCK_WAIT_MS = 180_000;
+/** Com o resgate do Passe do jogo ligado, o Nexo só resgata se o prêmio seguir parado por este tempo. */
+const GAME_PASS_WAIT_MS = 600_000;
+
+/** Há quanto tempo a conta está sem nenhuma bola, poção ou Revive (0 quando ainda tem). */
+function outOfStockTimes(tracker, state, nowMs) {
+    const total = (bag, ids) => ids.reduce((sum, id) => sum + Number(bag?.[id] ?? 0), 0);
+    const stock = {
+        ball: total(state.balls, Object.keys(DEFAULT_BALL_PRICES)),
+        potion: total(state.items, HEALING_POTION_ORDER),
+        revive: total(state.items, [ITEM_IDS.REVIVE, ITEM_IDS.MAX_REVIVE]),
+    };
+    const since = tracker.outOfStockAt ??= {};
+    return Object.fromEntries(Object.entries(stock).map(([kind, left]) => {
+        since[kind] = left > 0 ? null : (since[kind] ?? nowMs);
+        return [kind, since[kind] == null ? 0 : nowMs - since[kind]];
+    }));
 }
 
 /** Captura do próprio jogo que joga em todo caído: precisa de VIP e de alguma das bolas escolhidas na mochila. */
@@ -1517,6 +1581,66 @@ export function sacrificeRedeemBlock(state, config, tracker, nowMs) {
     const boostAte = Number(state?.automation?.sacrificio?.ate ?? state?.sacrificio?.boostAte ?? 0);
     if (boostAte > nowMs + 60_000 || !cooldownReady(nowMs, tracker?.lastSacrificeRedeemAt, tracker?.nextSacrificeRedeemAt, 60_000)) return 'boost';
     return null;
+}
+
+/** O Nexo escolhe a ordem das poções nesta conta (melhor custo ou lista escolhida no Hub). */
+const managesPotionOrder = (config) => shouldOptimizePotion(config) || normalizePotionIds(config?.preferredPotionIds).length > 0;
+const hasCureInBag = (state) => !state?.items
+    || [...HEALING_POTION_ORDER, ITEM_IDS.REVIVE, ITEM_IDS.MAX_REVIVE].some((id) => Number(state.items[id] ?? 0) > 0);
+
+/** O que falta acertar na cura do próprio jogo, respeitando o que a pessoa mudou por lá. */
+function planAutoSet({ state, config = {}, catalog = {}, tracker = {} }) {
+    const currentPotionIds = Array.isArray(state?.automation?.potionIds) ? state.automation.potionIds.map(Number) : [];
+    let preferredPotionIds = normalizePotionIds(config.preferredPotionIds);
+    tracker.potionChoice = null;
+    if (shouldOptimizePotion(config)) {
+        const best = pickOptimizedPotion(state, catalog);
+        if (best) {
+            tracker.potionChoice = best;
+            const base = preferredPotionIds.length > 0 ? preferredPotionIds : currentPotionIds;
+            const stockedFallbacks = best.ranked.filter((p) => Number(state.items?.[p.id]) > 0).map((p) => p.id);
+            preferredPotionIds = normalizePotionIds([best.id, ...stockedFallbacks, ...base]);
+        }
+    }
+    if (tracker.nativeHealOff?.ordemPocoes) preferredPotionIds = [];
+    const turnOn = HEAL_ITEMS.filter((item) => keepsHealItem(config, tracker, item.id)).map((item) => item.field);
+    return {
+        turnOn,
+        preferredPotionIds,
+        currentPotionIds,
+        needsHeal: Boolean(state?.automation) && turnOn.some((field) => !state.automation[field]),
+        needsPotionSync: Boolean(state?.automation) && preferredPotionIds.length > 0
+            && preferredPotionIds.join() !== currentPotionIds.join(),
+    };
+}
+
+function buildAutoSet({ state, tracker, plan }) {
+    const payload = { t: 'auto.set' };
+    for (const campo of CAMPOS_AUTO_SET) {
+        if (state.automation[campo] !== undefined) payload[campo] = state.automation[campo];
+    }
+    for (const field of plan.turnOn) payload[field] = true;
+    if (plan.preferredPotionIds.length > 0) payload.potionIds = [...plan.preferredPotionIds];
+    if (tracker.savedAutoBall) {
+        payload.autoBallAteCapturar = tracker.savedAutoBall.autoBallAteCapturar;
+        payload.autoBallSemParar = tracker.savedAutoBall.autoBallSemParar;
+    }
+    return payload;
+}
+
+/**
+ * Monta o pacote da cura de novo na hora do envio. O jogo troca todas as opções de uma vez, então um pacote decidido
+ * antes de uma espera na fila apagaria o que a pessoa mudou nesse meio tempo.
+ * @returns {object|null} null quando já não há nada a acertar.
+ */
+export function refreshAutoSet({ state, config = {}, catalog = {}, tracker = {}, nowMs = Date.now() }) {
+    if (!state?.automation || state.torre) return null;
+    noteHealChanges(tracker, state, { config, managesOrder: managesPotionOrder(config), hasCure: hasCureInBag(state), nowMs });
+    const plan = planAutoSet({ state, config, catalog, tracker });
+    if (!plan.needsHeal && !plan.needsPotionSync && !tracker.savedAutoBall) return null;
+    const payload = buildAutoSet({ state, tracker, plan });
+    tracker.potionOrderAsked = payload.potionIds?.map(Number).join();
+    return payload;
 }
 
 /**
@@ -1547,33 +1671,11 @@ export function evaluateHeadlessTick({
     const pendingTowerEntry = Boolean(tracker?.towerPendingEntry);
     const pendingTrainerSwap = Boolean(tracker?.trainerTeamSwapPending);
 
-    const currentPotionIds = Array.isArray(state.automation?.potionIds)
-        ? state.automation.potionIds.map((id) => Number(id))
-        : [];
-    let preferredPotionIds = normalizePotionIds(config.preferredPotionIds);
-    tracker.potionChoice = null;
-    if (shouldOptimizePotion(config)) {
-        const best = pickOptimizedPotion(state, catalog);
-        if (best) {
-            tracker.potionChoice = best;
-            const base = preferredPotionIds.length > 0 ? preferredPotionIds : currentPotionIds;
-            const stockedFallbacks = best.ranked.filter((p) => Number(state.items?.[p.id]) > 0).map((p) => p.id);
-            preferredPotionIds = normalizePotionIds([best.id, ...stockedFallbacks, ...base]);
-        }
-    }
-    const needsNativeHeal = Boolean(
-        config.ensureNativeAutoHeal !== false &&
-        state.automation &&
-        (!state.automation.autoRevive || !state.automation.autoPotion || !state.automation.autoVoltarHunt)
-    );
-    const needsPotionSync = Boolean(
-        state.automation &&
-        preferredPotionIds.length > 0 &&
-        (
-            preferredPotionIds.length !== currentPotionIds.length ||
-            preferredPotionIds.some((id, idx) => currentPotionIds[idx] !== id)
-        )
-    );
+    if (!inTower) noteHealChanges(tracker, state, {
+        config, managesOrder: managesPotionOrder(config), hasCure: hasCureInBag(state), nowMs,
+    });
+    const autoSet = planAutoSet({ state, config, catalog, tracker });
+    const { needsHeal: needsNativeHeal, needsPotionSync, preferredPotionIds, currentPotionIds } = autoSet;
     // A captura do próprio jogo nunca é desligada. Quem teve a opção desligada por uma versão antiga recebe de volta
     // exatamente o que estava salvo.
     const savedAutoBall = tracker.savedAutoBall;
@@ -1594,33 +1696,27 @@ export function evaluateHeadlessTick({
     const autoSetCooldownMs = needsPotionSync || needsAutoBallRestore ? 5_000 : 30_000;
     const autoSetNextAt = tracker.lastAutoSetBaseMs === autoSetCooldownMs ? tracker.nextAutoSetAt : null;
 
+    // O jogo pode guardar a lista de poções de outro jeito: com o mesmo pedido sem efeito, recua em vez de repetir a cada 5 s.
+    const autoSetMark = JSON.stringify([
+        preferredPotionIds, currentPotionIds,
+        state.automation?.autoRevive, state.automation?.autoPotion, state.automation?.autoVoltarHunt,
+    ]);
+
     if (!inTower && (needsNativeHeal || needsPotionSync || needsAutoBallRestore) &&
+        (needsAutoBallRestore || !retryBlocked(tracker, 'autoSet', autoSetMark, nowMs)) &&
         cooldownReady(nowMs, tracker.lastAutoSetAt, autoSetNextAt, autoSetCooldownMs)) {
-        const autoPayload = { t: 'auto.set' };
-        for (const campo of CAMPOS_AUTO_SET) {
-            if (state.automation[campo] !== undefined) {
-                autoPayload[campo] = state.automation[campo];
-            }
-        }
-        if (config.ensureNativeAutoHeal !== false) {
-            autoPayload.autoRevive = true;
-            autoPayload.autoPotion = true;
-            autoPayload.autoVoltarHunt = true;
-        }
-        if (preferredPotionIds.length > 0) {
-            autoPayload.potionIds = [...preferredPotionIds];
-        }
         if (needsAutoBallRestore) {
-            autoPayload.autoBallAteCapturar = tracker.savedAutoBall.autoBallAteCapturar;
-            autoPayload.autoBallSemParar = tracker.savedAutoBall.autoBallSemParar;
             tracker.autoBallRestoreSent = true;
             tracker.autoBallRestoreTries = Number(tracker.autoBallRestoreTries || 0) + 1;
         }
+        const autoPayload = buildAutoSet({ state, tracker, plan: autoSet });
         tracker.lastAutoSetAt = nowMs;
         tracker.lastAutoSetBaseMs = autoSetCooldownMs;
         tracker.nextAutoSetAt = nextCooldownAt(nowMs, autoSetCooldownMs, humanPace, {
             maxExtra: autoSetCooldownMs <= 5_000 ? 0.65 : 0.45,
         });
+        tracker.potionOrderAsked = autoPayload.potionIds?.map(Number).join();
+        noteTry(tracker, 'autoSet', autoSetMark, nowMs);
         actions.push(autoPayload);
     }
 
@@ -1669,10 +1765,9 @@ export function evaluateHeadlessTick({
         if (nativeBallCoversAll(state, nowMs)) {
             corpses = corpses.filter((c) => c.shiny === true || isDesiredMissing(c));
         }
-        const hasAnyBallStock = [1, 2, 3, 4, 5].some((id) => Number(state.balls?.[id] ?? state.balls?.[String(id)] ?? 0) > 0);
         hasFieldCatchPriorityLocal = Boolean(
-            field.getMobs?.().some((m) => isWildCampoMob(m) && m.shiny) ||
-            (hasAnyBallStock && corpses.length > 0)
+            field.getMobs?.().some((m) => !m.morto && isCatchableShinyMob(m, nowMs)) ||
+            hasBallForCorpses(corpses, state, config, catalog.ballPrices)
         );
         if (hasMissingSet && corpses.length > 1) {
             corpses = [...corpses].sort((a, b) => {
@@ -1706,7 +1801,7 @@ export function evaluateHeadlessTick({
             }
         }
     } else if (field) {
-        hasFieldCatchPriorityLocal = Boolean(field.getMobs?.().some((m) => isWildCampoMob(m) && m.shiny));
+        hasFieldCatchPriorityLocal = Boolean(field.getMobs?.().some((m) => isCatchableShinyMob(m, nowMs)));
     }
 
     if ((forceRestock || config.restockEnabled !== false) && (forceRestock || cooldownReady(nowMs, tracker.lastRestockAt, tracker.nextRestockAt, 10_000))) {
@@ -1716,6 +1811,7 @@ export function evaluateHeadlessTick({
         const currentGold = Number.isFinite(rawGold) ? Math.max(0, rawGold) : 0;
         let availableGold = Math.max(0, currentGold - reserveGold);
         const checks = [];
+        const gameBuys = !forceRestock && gameOwns(state, 'compras', nowMs);
 
         const currentHuntLevel = Number(catalog.huntsBySlug?.[state.huntSlug]?.nivel || 0) || 0;
         const ballId = resolveRestockBallId(config, currentGold, currentHuntLevel, catalog.ballPrices);
@@ -1738,6 +1834,10 @@ export function evaluateHeadlessTick({
         let potionFallbackFrom = null;
         if (config.restockSmallPotion !== false && potionTarget > 0) {
             let potionId = resolveRestockPotionId(state, config, catalog);
+            if (tracker.nativeHealOff?.ordemPocoes && !currentPotionIds.includes(potionId)) {
+                // A pessoa escolheu as poções no jogo: comprar outra seria gastar com uma que a cura não usa.
+                potionId = currentPotionIds.find((id) => BUYABLE_POTION_IDS.includes(id)) ?? potionId;
+            }
             const priceOfPotion = (id) => Number(catalog.itemPrices?.[id] ?? DEFAULT_ITEM_PRICES[id]);
             if (Number(state.items?.[potionId] || 0) === 0 && priceOfPotion(potionId) > availableGold) {
                 const fallback = tracker.potionChoice?.ranked.find((p) => p.price <= availableGold);
@@ -1771,6 +1871,8 @@ export function evaluateHeadlessTick({
             });
         }
 
+        if (!gameBuys) tracker.outOfStockAt = null;
+        const outOfStockFor = gameBuys ? outOfStockTimes(tracker, state, nowMs) : null;
         // Com pouco gold, primeiro a cura (poção), depois o revive e por ultimo a bola: sem cura o farm morre.
         const restockPriority = (item) => (item.kind === 'ball' ? 2 : item.id === ITEM_IDS.REVIVE ? 1 : 0);
         checks.sort((a, b) => restockPriority(a) - restockPriority(b));
@@ -1780,6 +1882,8 @@ export function evaluateHeadlessTick({
         for (const item of checks) {
             const needsBuy = forceRestock ? item.current < item.target : item.current < item.min;
             if (!needsBuy || !Number.isFinite(item.price) || item.price <= 0) continue;
+            // O "Repor itens" do jogo é quem compra. Se mesmo assim acabar tudo, o Nexo não deixa a conta parada.
+            if (gameBuys && !(outOfStockFor[item.kind === 'ball' ? 'ball' : (item.id === ITEM_IDS.REVIVE ? 'revive' : 'potion')] >= GAME_RESTOCK_WAIT_MS)) continue;
             const deficit = Math.max(0, item.target - item.current);
             if (deficit <= 0) continue;
             neededAny = true;
@@ -1811,13 +1915,35 @@ export function evaluateHeadlessTick({
     if (inTower || state.noCentro !== true) {
         tracker.centerHealSinceAt = 0;
         tracker.centerReturnAfterAt = 0;
+        tracker.centerReturnWaitSinceAt = 0;
     } else {
         const rawCentroLivre = Number(state.centroLivreEm || 0);
         const centroLivreEm = Number.isFinite(rawCentroLivre) ? rawCentroLivre : 0;
-        const canAutoReturn = !pendingTowerEntry && !tracker.bossPendingEntry && !pendingTrainerSwap && !tracker.manualCenter && config.ensureNativeAutoHeal !== false;
+        const canAutoReturn = !pendingTowerEntry && !tracker.bossPendingEntry && !pendingTrainerSwap && !tracker.manualCenter
+            && keepsHealItem(config, tracker, 'voltarHunt');
+        // Escolher hunt pode desligar a "Melhor hunt" do jogo: com ela valendo, o Nexo só entra se a volta dele falhar.
+        const nativeReturnMs = gameOwns(state, 'melhorHunt', nowMs) ? 60_000 : 4_000;
         const huntSlug = canAutoReturn ? (tracker.lastHuntSlug || config.targetHuntSlug) : null;
 
+        // Conta só enquanto a volta é do Nexo: a espera de uma troca de equipe ou de um desafio não entra.
+        if (!huntSlug) tracker.centerReturnWaitSinceAt = 0;
+        const healTimedOut = Number(tracker.centerReturnWaitSinceAt || 0) > 0
+            && nowMs - tracker.centerReturnWaitSinceAt >= CENTER_HEAL_WAIT_MS;
+
         if (
+            humanPace?.enabled
+            && nowMs >= centroLivreEm
+            && Number(tracker.centerReturnAfterAt || 0) > 0
+            && nowMs >= Number(tracker.centerReturnAfterAt)
+            && (healTimedOut || teamFullyHealed(state))
+            && canAutoReturn
+            && huntSlug
+            && (!state.automation?.autoVoltarHunt || (tracker.centerHealSinceAt > 0 && nowMs - tracker.centerHealSinceAt >= nativeReturnMs))
+            && !huntReturnBlock(state, tracker, huntSlug, nowMs)
+        ) {
+            tracker.centerReturnAfterAt = 0;
+            actions.push({ t: 'hunt.select', slug: huntSlug });
+        } else if (
             nowMs >= centroLivreEm &&
             cooldownReady(nowMs, tracker.lastHealAt, tracker.nextHealAt, 5_000)
         ) {
@@ -1827,7 +1953,8 @@ export function evaluateHeadlessTick({
             const needsHeal = !teamFullyHealed(state);
             if (needsHeal) actions.push({ t: 'centro.curar' });
             if (canAutoReturn && huntSlug) {
-                const stuckInCenter = nowMs - tracker.centerHealSinceAt >= 4_000;
+                if (needsHeal && !tracker.centerReturnWaitSinceAt) tracker.centerReturnWaitSinceAt = nowMs;
+                const stuckInCenter = nowMs - tracker.centerHealSinceAt >= nativeReturnMs;
                 if ((!state.automation?.autoVoltarHunt || stuckInCenter) && !huntReturnBlock(state, tracker, huntSlug, nowMs)) {
                     if (humanPace?.enabled && needsHeal) {
                         tracker.centerReturnAfterAt = nowMs + humanPace.centerReadyPause();
@@ -1836,21 +1963,6 @@ export function evaluateHeadlessTick({
                         actions.push({ t: 'hunt.select', slug: huntSlug });
                     }
                 }
-            }
-        } else if (
-            humanPace?.enabled
-            && nowMs >= centroLivreEm
-            && Number(tracker.centerReturnAfterAt || 0) > 0
-            && nowMs >= Number(tracker.centerReturnAfterAt)
-            && teamFullyHealed(state)
-            && canAutoReturn
-            && huntSlug
-            && !huntReturnBlock(state, tracker, huntSlug, nowMs)
-        ) {
-            const stuckInCenter = tracker.centerHealSinceAt > 0 && nowMs - tracker.centerHealSinceAt >= 4_000;
-            if (!state.automation?.autoVoltarHunt || stuckInCenter) {
-                tracker.centerReturnAfterAt = 0;
-                actions.push({ t: 'hunt.select', slug: huntSlug });
             }
         }
     }
@@ -1864,8 +1976,12 @@ export function evaluateHeadlessTick({
             && nowMs - passWindowStart < humanPace.dailyWindowOffset('pass', String(passSt.hoje)),
         );
         const mark = JSON.stringify([getSeasonalDayKey(nowMs), state.passe.ultimo, state.passe.degrau, state.passe.vipAte, state.passe.ultimoVip]);
+        if (!passSt.canClaim || !gameOwns(state, 'passe', nowMs)) tracker.gamePassSince = null;
+        else tracker.gamePassSince ??= nowMs;
+        const gameClaims = tracker.gamePassSince != null && nowMs - tracker.gamePassSince < GAME_PASS_WAIT_MS;
         if (
             passSt.canClaim &&
+            !gameClaims &&
             !passWindowWaiting &&
             cooldownReady(nowMs, tracker.lastPassAttemptAt, tracker.nextPassAttemptAt, 30_000) &&
             !retryBlocked(tracker, 'pass', mark, nowMs)
@@ -1887,7 +2003,7 @@ export function evaluateHeadlessTick({
         }
     }
 
-    if ((forcePrey || config.preyEnabled !== false) && state.automation && (forcePrey || cooldownReady(nowMs, tracker.lastPreyActionAt, tracker.nextPreyActionAt, 15_000))) {
+    if ((forcePrey || (config.preyEnabled !== false && !gameOwns(state, 'prey', nowMs))) && state.automation && (forcePrey || cooldownReady(nowMs, tracker.lastPreyActionAt, tracker.nextPreyActionAt, 15_000))) {
         const dia = getSeasonalDayKey(nowMs);
         const preyWindowStart = Date.parse(`${dia}T00:00:00Z`) + DESLOCAMENTO_SAZONAL_MS;
         const preyWindowWaiting = Boolean(
@@ -1935,7 +2051,7 @@ export function evaluateHeadlessTick({
         }
     }
 
-    if (config.incubatorEnabled !== false && state.items && cooldownReady(nowMs, tracker.lastIncubatorAt, tracker.nextIncubatorAt, 10_000)) {
+    if (config.incubatorEnabled !== false && !gameOwns(state, 'chocadeira', nowMs) && state.items && cooldownReady(nowMs, tracker.lastIncubatorAt, tracker.nextIncubatorAt, 10_000)) {
         const rawChc = state.chocadeira && typeof state.chocadeira === 'object' ? state.chocadeira : null;
         const totalSlots = Math.max(1, Math.min(6, Math.floor(Number(rawChc?.total)) || 1));
         const usedSlots = new Set(
@@ -2063,10 +2179,18 @@ export function evaluateHeadlessTick({
             state.huntSlug && !state.noCentro && !state.casa?.dentro && !state.boss?.arena &&
             Number(state.centroLivreEm || 0) > nowMs
         );
+        const mysticTickets = Number(state.items?.[70090]) || 0;
+        const mysticRetry = tracker.retries?.mystic;
+        if (mysticRetry && (state.mistico || mysticTickets < Number(mysticRetry.tickets || 0))) delete tracker.retries.mystic; // entrou
         if (!combatLocked && !hasCatchPriority && !tracker?.manualCenter && !tracker?.trainerTeamSwapPending && canEnterTimedEvent(state, tracker, nowMs)) {
             const hasMysticBall = MYSTIC_BALL_PRIORITY.some((id) => Number(state.balls?.[id]) > 0);
-            if (config.autoMisticoEnter === true && Number(state.items?.[70090]) >= 1 && hasMysticBall) {
+            // Pedido que o jogo não atendeu espera cada vez mais; enquanto isso, Safari e Torre seguem.
+            const mysticReady = nowMs >= Number(tracker.nextMysticEntryAt || 0) && !retryBlocked(tracker, 'mystic', '', nowMs);
+            if (config.autoMisticoEnter === true && mysticTickets >= 1 && hasMysticBall && mysticReady) {
                 tracker.pendingTimedEntryUntil = nowMs + 30_000;
+                tracker.nextMysticEntryAt = nowMs + 30_000;
+                noteTry(tracker, 'mystic', '', nowMs);
+                tracker.retries.mystic.tickets = mysticTickets;
                 actions.push({ t: 'mistico.entrar' });
             } else {
                 actions.push(...evaluateAutoSafariSmart(state, liveBuffs, config, tracker, nowMs, { humanPace }));
@@ -2130,6 +2254,11 @@ function isPokemonHealthy(pk) {
     const hp = Number(pk.hp);
     if (Number.isFinite(hp) && hp <= 0) return false;
     return pokemonHpRatio(pk) > 0.25;
+}
+
+/** Boss, Arena Mística, Torre ou Safari: a equipe que entrou é a escolhida para lá, e a troca de rotina espera sair. */
+function inTeamLockedActivity(state) {
+    return Boolean(state?.boss?.arena || state?.mistico || state?.torre || state?.safari?.dentro);
 }
 
 function isOutlandContext(state, catalog) {
@@ -2235,7 +2364,7 @@ export function computeIncubatorStatus(state, nowMs = Date.now()) {
  */
 export function evaluateSeasonalTeamSwap(state, catalog = {}, config = {}, tracker = {}, nowMs = Date.now(), { humanPace = null } = {}) {
     if (config?.autoSeasonalSwap !== true || !state || !Array.isArray(state.pokemons)) return [];
-    if (!state.huntSlug || state.noCentro || state.casa?.dentro || state.safari?.dentro) return [];
+    if (!state.huntSlug || state.noCentro || state.casa?.dentro || inTeamLockedActivity(state)) return [];
     if (isOutlandContext(state, catalog)) return [];
 
     const tipoDiaRaw = state.diaSazonal?.tipo ?? catalog?.diaSazonal?.tipo ?? catalog?.seasonalType ?? null;
@@ -2366,6 +2495,7 @@ export function evaluateSeasonalTeamSwap(state, catalog = {}, config = {}, track
  */
 export function evaluateTeamAutoManage(state, catalog = {}, config = {}, tracker = {}, nowMs = Date.now(), { humanPace = null } = {}) {
     if (config?.autoTeamManage !== true || !state || !Array.isArray(state.pokemons)) return [];
+    if (inTeamLockedActivity(state)) return [];
     if (nowMs - Number(tracker?.lastTeamSwapAt || 0) < 3000) return [];
 
     const active = state.pokemons.find((p) => p && String(p.id) === String(state.activeId));
@@ -2488,6 +2618,55 @@ export function evaluateTeamAutoManage(state, catalog = {}, config = {}, tracker
     return [{ t: 'team.active', pokemonId: best.id }];
 }
 
+/** Ids que a evolução automática não gasta: em campo, na coleção, no PvP, na Raid, na casa ou na fila do Treinador. */
+function reservedPokemonIds(state, config, tracker) {
+    return new Set([
+        state?.activeId,
+        ...(state?.automation?.pokemonTravado || []),
+        ...(tracker?.pvp?.time || []),
+        ...(tracker?.pvp?.pendingSaveIds || []),
+        ...pvpFormationIds(tracker?.pvp),
+        ...(state?.raid?.eu?.equipeIds || []),
+        ...getHousePokemonIds(state),
+        ...(config?.raidPinnedIds || []),
+        ...(config?.trainerQueue || []).map((q) => q?.pokemonId),
+    ].filter((id) => id != null).map(String));
+}
+
+/**
+ * Escolhe o que evoluir para a Pokédex: na primeira espécie pronta, o exemplar menos valioso que esteja livre.
+ * Ativo, equipe, coleção, especiais, anunciados e de teste nunca entram; só com protegidos, não evolui.
+ * @param {object} state Estado do jogador.
+ * @param {Array<object>} evolutionReadyList Lista produzida por findPokedexEvolutions.
+ * @param {object} [config={}] Configuracao headless.
+ * @param {object} [tracker={}] Rastreador (evolveRetryAt, pvp).
+ * @param {number} [nowMs=Date.now()] Timestamp atual em ms.
+ * @returns {object|null} Item da lista, ou null.
+ */
+export function pickPokedexEvolution(state, evolutionReadyList, config = {}, tracker = {}, nowMs = Date.now()) {
+    const ready = (evolutionReadyList || []).filter(
+        (ev) => ev && ev.ready !== false && ev.shiny !== true && ev.pokemonId != null && ev.alvoId != null
+            && !(nowMs < Number(tracker?.evolveRetryAt?.[ev.pokemonId] || 0))
+    );
+    if (ready.length === 0 || !Array.isArray(state?.pokemons)) return ready[0] || null;
+    const reserved = reservedPokemonIds(state, config, tracker);
+    const byId = new Map(state.pokemons.filter(Boolean).map((pk) => [String(pk.id), pk]));
+    const free = ready.filter((ev) => {
+        const pk = byId.get(String(ev.pokemonId));
+        return pk && pk.slot == null && !pk.anunciado && !pk.ehTeste && !reserved.has(String(pk.id)) && !isProtectedSpecial(pk);
+    });
+    if (free.length === 0) return null;
+    const worthOf = (ev) => {
+        const pk = byId.get(String(ev.pokemonId));
+        const iv = pk.iv ?? pk.ivTotal ?? Object.values(pk.ivs || {}).reduce((sum, v) => sum + (Number(v) || 0), 0);
+        return [pk.potencia ?? pk.pot ?? 1, pk.quality ?? pk.qualidade ?? 1, iv, pk.level ?? pk.nivel ?? 1].map((n) => Number(n) || 0);
+    };
+    return free.filter((ev) => String(ev.alvoId) === String(free[0].alvoId)).sort((a, b) => {
+        const [wa, wb] = [worthOf(a), worthOf(b)];
+        return (wa[0] - wb[0]) || (wa[1] - wb[1]) || (wa[2] - wb[2]) || (wa[3] - wb[3]);
+    })[0];
+}
+
 /**
  * Emite evolucao automatica para registrar especie faltante na Pokedex (cooldown 10s).
  * @param {object} state Estado do jogador.
@@ -2503,10 +2682,7 @@ export function evaluateAutoPokedexEvolve(state, evolutionReadyList = [], config
     if (!Array.isArray(evolutionReadyList) || evolutionReadyList.length === 0) return [];
     if (tracker && !cooldownReady(nowMs, tracker.lastAutoEvolveAt, tracker.nextAutoEvolveAt, 10_000)) return [];
 
-    const candidate = evolutionReadyList.find(
-        (ev) => ev && ev.ready !== false && ev.shiny !== true && ev.pokemonId != null && ev.alvoId != null
-            && !(nowMs < Number(tracker?.evolveRetryAt?.[ev.pokemonId] || 0))
-    );
+    const candidate = pickPokedexEvolution(state, evolutionReadyList, config, tracker, nowMs);
     if (!candidate) return [];
 
     if (tracker) {

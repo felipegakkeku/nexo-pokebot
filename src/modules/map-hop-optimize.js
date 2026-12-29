@@ -52,6 +52,43 @@ export const sessionIsDangerous = (metrics, maxPotionsPerMinSafe) =>
 
 // --- Funções com ctx ---
 
+const ESPERA_CAMPO_MAX_MS = 180000;
+const MAX_RECOMECOS_POR_AREA = 2;
+
+const shinyEmCampo = ({ CONFIG, state }) => Boolean(CONFIG.shinyGuard.enabled && state.shinyAlertActive);
+
+const janelaDaPessoaAberta = ({ state, dom }) => {
+    const janela = dom.getVisibleModal();
+    return Boolean(janela && janela !== state.modalDoBot);
+};
+
+// Espera o Shiny ser atendido e a pessoa fechar a janela que abriu no meio do benchmark.
+// Devolve false se o bot parou, foi pausado ou a espera passou do teto (o benchmark desiste em vez de ficar preso).
+const esperarCampoLivre = async (ctx, force) => {
+    const { state, sleep, updateHud } = ctx;
+    const limite = Date.now() + ESPERA_CAMPO_MAX_MS;
+    while (shinyEmCampo(ctx) || janelaDaPessoaAberta(ctx)) {
+        if (!state.running || (state.paused && !force) || Date.now() >= limite) return false;
+        state.lastActionNote = shinyEmCampo(ctx)
+            ? 'Benchmark pausado: Shiny em campo!'
+            : 'Benchmark pausado: janela do jogo aberta';
+        updateHud();
+        await sleep(1000);
+    }
+    return true;
+};
+
+// Viaja só com o campo livre. Shiny que aparece durante a viagem a cancela: espera e tenta de novo.
+// null = desistir do benchmark; false = não deu para chegar na área.
+const viajarNoBenchmark = async (ctx, meta, force) => {
+    for (let i = 0; i <= MAX_RECOMECOS_POR_AREA; i++) {
+        if (!(await esperarCampoLivre(ctx, force))) return null;
+        const ok = await travelToMarkerMeta(ctx, meta);
+        if (ok || !shinyEmCampo(ctx)) return ok;
+    }
+    return false;
+};
+
 export const hopNextTopCatchArea = async (ctx, force = false) => {
     const { state, dom, withModalLock } = ctx;
     return withModalLock(
@@ -136,28 +173,34 @@ export const otimizarRegiao = async (ctx, options = {}) => {
 
             const toTest = candidates.slice(0, maxRegioes);
             const results = [];
+            let recomecos = 0;
 
             for (let i = 0; i < toTest.length; i++) {
                 if (!state.running || (state.paused && !force)) break;
-                if (CONFIG.shinyGuard.enabled && state.shinyAlertActive) {
-                    state.lastActionNote = 'Benchmark pausado: Shiny em campo!';
-                    return null;
-                }
+                if (!(await esperarCampoLivre(ctx, force))) return null;
 
                 const cand = toTest[i];
                 state.lastActionNote = `Testando ${i + 1}/${toTest.length} (${cand.regionName} Nv${cand.areaLevel})`;
                 updateHud();
 
-                const ok = await travelToMarkerMeta(ctx, cand);
-                if (!ok) continue;
+                const ok = await viajarNoBenchmark(ctx, cand, force);
+                if (ok === null) return null;
+                if (!ok) {
+                    recomecos = 0;
+                    continue;
+                }
 
                 const preWarm = dom.readNativeSessionPanel();
                 let aborted = false;
+                let contaminada = false;
                 const warmupEnd = Date.now() + CONFIG.map.warmupMaxSec * 1000;
                 while (Date.now() < warmupEnd && state.running) {
                     await sleep(450);
                     if (!state.running) break;
-                    if (CONFIG.shinyGuard.enabled && state.shinyAlertActive) return null;
+                    if (shinyEmCampo(ctx)) {
+                        contaminada = true;
+                        break;
+                    }
                     const livePoke = dom.getActivePokemon();
                     const nowSnap = dom.readNativeSessionPanel();
                     if (shouldAbortWarmup(livePoke, preWarm, nowSnap, CONFIG.map.abortHpThreshold)) {
@@ -169,12 +212,15 @@ export const otimizarRegiao = async (ctx, options = {}) => {
 
                 state.session = createSession(ctx, dom.getCurrentHunt(), dom.getActivePokemon(), cand);
 
-                if (!aborted && state.running) {
+                if (!aborted && !contaminada && state.running) {
                     const measureEnd = Date.now() + tempoPorRegiaoSeg * 1000;
                     while (Date.now() < measureEnd && state.running) {
                         await sleep(1000);
                         if (!state.running) break;
-                        if (CONFIG.shinyGuard.enabled && state.shinyAlertActive) return null;
+                        if (shinyEmCampo(ctx)) {
+                            contaminada = true;
+                            break;
+                        }
                         updateFarmTelemetry(ctx);
                         updateHud();
                         const livePoke = dom.getActivePokemon();
@@ -185,6 +231,19 @@ export const otimizarRegiao = async (ctx, options = {}) => {
                         }
                     }
                 }
+
+                // Shiny no meio: joga a amostra fora e mede a mesma área de novo depois de atender (com limite de recomeços)
+                if (contaminada) {
+                    state.session = createSession(ctx, dom.getCurrentHunt(), dom.getActivePokemon(), cand);
+                    if (recomecos < MAX_RECOMECOS_POR_AREA) {
+                        recomecos++;
+                        i--;
+                    } else {
+                        recomecos = 0;
+                    }
+                    continue;
+                }
+                recomecos = 0;
 
                 const saved = persistCurrentSession(ctx, true);
                 const metrics = saved || computeSessionMetrics(ctx, state.session);
@@ -208,8 +267,8 @@ export const otimizarRegiao = async (ctx, options = {}) => {
             // Área insegura só vence se nenhuma segura foi medida (evita o ping-pong de 3 min com sessionIsDangerous)
             const safe = ranked.filter((r) => r.segura);
             const winner = (safe.length ? safe : ranked)[0];
-            const travelled = await travelToMarkerMeta(ctx, winner.markerMeta);
-            if (travelled === false) {
+            const travelled = await viajarNoBenchmark(ctx, winner.markerMeta, force);
+            if (!travelled) {
                 state.lastActionNote = `Falha ao ir para ${winner.regiao}`;
                 return null;
             }

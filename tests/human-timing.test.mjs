@@ -584,7 +584,8 @@ test('protocol-engine: PvP pos-partida >= 20s variado, separacao centro.curar vs
         passe: { ultimo: null, degrau: 0 },
         loja: { boosts: { shiny: now + 10 * 3_600_000 } },
         automation: { autoRevive: true, autoPotion: true, autoVoltarHunt: true, prey: { dia: '1999-01-01', cartelas: [null] } },
-        pokemons: [{ id: 1, slot: 0, hp: 100, maxHp: 100, level: 100 }],
+        // Quem evolui para a Pokédex é o de fora da equipe.
+        pokemons: [{ id: 1, slot: 0, hp: 100, maxHp: 100, level: 100 }, { id: 3, slot: null, hp: 100, maxHp: 100, level: 50 }],
     };
     const tickAll = evaluateHeadlessTick({
         state: richState,
@@ -604,7 +605,7 @@ test('protocol-engine: PvP pos-partida >= 20s variado, separacao centro.curar vs
         },
         tracker: t,
         nowMs: now,
-        evolutionReadyList: [{ pokemonId: 1, alvoId: 2, ready: true, shiny: false }],
+        evolutionReadyList: [{ pokemonId: 3, alvoId: 2, ready: true, shiny: false }],
         humanPace: pace,
     });
     const types = new Set(tickAll.map((a) => a.t));
@@ -654,7 +655,7 @@ test('protocol-engine: PvP pos-partida >= 20s variado, separacao centro.curar vs
     assert.ok(t.nextAutoSafariAt > now + 300_000);
 
     // Chamada direta nas funcoes isoladas tambem respeita next*At
-    assert.deepEqual(evaluateAutoPokedexEvolve(richState, [{ pokemonId: 1, alvoId: 2, ready: true }], { autoPokedexEvolve: true }, t, now + 10_100, { humanPace: pace }), []);
+    assert.deepEqual(evaluateAutoPokedexEvolve(richState, [{ pokemonId: 3, alvoId: 2, ready: true }], { autoPokedexEvolve: true }, t, now + 10_100, { humanPace: pace }), []);
     assert.deepEqual(evaluateAutoOutlandTier(richState, { autoOutlandTier: true }, t, now + 30_100, {}, { humanPace: pace }), []);
     assert.deepEqual(evaluateAutoSafariSmart(richState, null, { autoSafariSmart: true }, t, now + 300_100, { humanPace: pace }), []);
 

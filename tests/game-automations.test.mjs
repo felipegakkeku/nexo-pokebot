@@ -227,3 +227,12 @@ test('página do jogo: sem a opção continua como era', async (t) => {
     await new Promise((resolve) => setTimeout(resolve, 1_300));
     assert.equal(page.clicks(), 1);
 });
+
+test('Auto Coleção desligada no jogo aparece desligada, mesmo com as regras guardadas', () => {
+    const read = (autoColecao) => describeGameAutomations({ open: true, state: { automation: { autoColecao } } })
+        .items.find((item) => item.id === 'autoColecao').on;
+    assert.equal(read({ shiny: { on: true } }), true);
+    assert.equal(read({ on: true, shiny: { on: true } }), true);
+    assert.equal(read({ on: false, shiny: { on: true } }), false);
+    assert.equal(read(null), false);
+});

@@ -70,7 +70,7 @@ function open(dir, { nick = 'Gakke', clock = { now: 1_800_000_000_000 }, config 
 }
 
 test('arquivo: ausente, corrompido, de outra versao ou de outro nick le vazio', withDir((dir, file) => {
-    const empty = { nick: 'gakke', pausedByUser: false, shinyReturn: null, savedAutoBall: null };
+    const empty = { nick: 'gakke', pausedByUser: false, shinyReturn: null, savedAutoBall: null, dropListTimes: [], nativeHeal: { off: [], seen: [] } };
     const read = () => createRuntimeStateStore({ filePath: file }).get('Gakke');
     assert.deepEqual(read(), empty);
     for (const raw of ['{ quebrado', 'null', '[]', '{"version":99,"nick":"gakke","pausedByUser":true}',
@@ -354,3 +354,16 @@ test('Hub: a abertura respeita a pausa e os botoes de pausar a gravam', () => {
     assert.doesNotMatch(handoff, /byUser/);
     assert.match(main, /auctionDrop\?\.id > base\.auctionDropId[\s\S]{0,200}fireAlert\('accWarn'/);
 });
+
+test('Destino dos drops: o limite de anuncios por hora continua valendo depois de reabrir', withDir((dir, file) => {
+    const clock = { now: 1_800_000_000_000 };
+    const store = () => createRuntimeStateStore({ filePath: file, now: () => clock.now });
+    const first = store();
+    first.noteDropListed('Gakke');
+    clock.now += 10 * 60_000;
+    first.noteDropListed('Gakke');
+    assert.equal(store().dropListTimes('gakke').length, 2);
+    assert.equal(store().dropListTimes('Outro').length, 0);
+    clock.now += 51 * 60_000;
+    assert.equal(store().dropListTimes('Gakke').length, 1);
+}));

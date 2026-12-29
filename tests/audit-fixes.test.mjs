@@ -605,3 +605,16 @@ test('audit-fixes: arquivos modificados e novo teste nao contem em-dash (U+2014)
         assert.equal(content.includes('\u2014'), false, `${rel} contains em-dash U+2014`);
     }
 });
+
+test('audit-fixes: catálogo que veio pela metade é marcado; arquivo que não existe (404) não conta', async () => {
+    const serve = (failing) => async (url) => {
+        const hit = Object.entries(failing).find(([part]) => url.includes(part));
+        if (hit?.[1] === 'rede') throw new Error('sem rede');
+        if (hit) return { ok: false, status: hit[1] };
+        return { ok: true, json: async () => ({ creatures: [{ pokeId: 19, name: 'Rattata' }], items: [] }), text: async () => '' };
+    };
+    assert.equal((await fetchSpeciesCatalog(serve({}))).incomplete, false);
+    assert.equal((await fetchSpeciesCatalog(serve({ 'creatures-novos': 404 }))).incomplete, false);
+    assert.equal((await fetchSpeciesCatalog(serve({ 'creatures-novos': 503 }))).incomplete, true);
+    assert.equal((await fetchSpeciesCatalog(serve({ 'audit-overrides': 'rede' }))).incomplete, true);
+});

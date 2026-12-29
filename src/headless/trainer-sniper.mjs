@@ -6,6 +6,7 @@ import { basesComRefino, poderNoGinasio } from './pvp-simulator.mjs';
 import { notaOf, MERCADO_POKEMON_MIN } from './economy-advisor.mjs';
 import { evolutionTargets, stoneTypeFor, OUTLAND_POKE_MIN, OUTLAND_POKE_MAX } from './evolution-plan.mjs';
 import { formatIntBR } from './format-br.mjs';
+import { gameOwns } from './game-automations.mjs';
 import { PVP_FORMATION_REFUSED_WAIT_MS, planPvpTeam } from './pvp-formations.mjs';
 
 const nextCooldownAt = (nowMs, baseMs, humanPace, opts) => (
@@ -25,6 +26,8 @@ export const TEAM_PASSIVE_XP_SHARE_PCT = 5;
 export const HELD_XP_SHARE_PCT = 5;
 export const MAX_TEAM_SLOTS = 5;
 export const TEAM_ROTATION_COOLDOWN_MS = 10_000;
+const TEAM_SWAP_STUCK_TEXT = 'Treinador: o jogo não concluiu a troca de equipe em 2 minutos. A próxima tentativa é em 30 minutos.';
+const TEAM_SWAP_STUCK_REST_MS = 30 * 60_000; // o jogo não aceitou a troca em 2 min de Centro: descansa antes de tentar de novo
 export const TEAM_MOVE_COOLDOWN_MS = 1_200;
 const DEPOT_MOVE_RETRY_MS = 5_000;
 export const TRAINER_EVOLVE_COOLDOWN_MS = 8_000;
@@ -390,7 +393,7 @@ export function evaluateTrainerPlan({
     const assignFreeHouseIds = new Set();
     if (config?.trainerEnabled === true && state) {
         // 1) Alocacao nas Casas (somente Equipe e Colecao, sem Exp. Share Held)
-        if (config?.trainerUseHouses !== false && houseSlots.length > 0) {
+        if (config?.trainerUseHouses !== false && houseSlots.length > 0 && !gameOwns(state, 'casa', nowMs)) {
             const byHouseXp = (a, b) => (CASA_XP_SHARE[b.rarity]?.xpPct ?? 25) - (CASA_XP_SHARE[a.rarity]?.xpPct ?? 25);
             const houseEligible = () =>
                 prioritizedPending.filter(
@@ -480,7 +483,7 @@ export function evaluateTrainerPlan({
 
         // 2) Alocacao de Exp. Share (70050) com cooldown oficial de 60s
         const expShareReady = cooldownReady(nowMs, tracker.lastExpShareAt, tracker.nextExpShareAt, XP_SHARE_HELD_COOLDOWN_MS);
-        if (config?.trainerUseExpShare !== false && expShareReady) {
+        if (config?.trainerUseExpShare !== false && expShareReady && !gameOwns(state, 'expShare', nowMs)) {
             const byExpPref = (a, b) =>
                 ((a.qualityTier ?? 1) - (b.qualityTier ?? 1))
                 || (a.order - b.order);
@@ -616,7 +619,10 @@ export function evaluateTrainerTeamRotation({
         const elapsedPending = nowMs - Number(tracker.trainerTeamSwapPending.requestedAt || 0);
         const timeoutLimit = state.noCentro === true ? 120_000 : 60_000;
         if (elapsedPending > timeoutLimit) {
-            tracker.trainerTeamSwapPending = null;
+            // No Centro, largar o pedido recomeçaria a mesma troca sem fim: desiste dela e volta para a hunt.
+            tracker.trainerTeamSwapPending = state.noCentro === true && !tracker.trainerTeamSwapPending.gaveUp
+                ? { ...tracker.trainerTeamSwapPending, requestedAt: nowMs, gaveUp: true }
+                : null;
         }
     }
 
@@ -968,8 +974,9 @@ export function evaluateTrainerTeamRotation({
         return cooldownReady(nowMs, info.at, info.nextAt, DEPOT_MOVE_RETRY_MS);
     };
 
-    let blockedRemove = false;
-    if (toRemove.length > 0) {
+    const gaveUp = tracker.trainerTeamSwapPending?.gaveUp === true;
+    let blockedRemove = gaveUp;
+    if (!gaveUp && toRemove.length > 0) {
         if (!cooldownReady(nowMs, tracker.lastTeamMoveSentAt, tracker.nextTeamMoveSentAt, TEAM_MOVE_COOLDOWN_MS)) {
             return { actions: [], logs: [], pending: true };
         }
@@ -1092,12 +1099,13 @@ export function evaluateTrainerTeamRotation({
         const wasBlocked = blockedRemove || Boolean(swapPending.blockedRemove);
         tracker.trainerTeamSwapPending = null;
         tracker.lastTeamRotationTripAt = nowMs;
-        tracker.nextTeamRotationTripAt = nextCooldownAt(nowMs, TEAM_ROTATION_COOLDOWN_MS, humanPace, { minExtra: 0.1, maxExtra: 0.8 });
+        tracker.nextTeamRotationTripAt = gaveUp ? nowMs + TEAM_SWAP_STUCK_REST_MS
+            : nextCooldownAt(nowMs, TEAM_ROTATION_COOLDOWN_MS, humanPace, { minExtra: 0.1, maxExtra: 0.8 });
         return {
             actions: [{ t: 'hunt.select', slug: returnSlug }],
             logs: [{
                 kind: wasBlocked ? 'warn' : 'ok',
-                text: wasBlocked
+                text: gaveUp ? TEAM_SWAP_STUCK_TEXT : wasBlocked
                     ? 'Treinador: troca abortada (Coleção sem vaga ou tentativas esgotadas), voltando para a hunt.'
                     : 'Treinador: equipe trocada, voltando para a hunt.',
             }],
@@ -1107,14 +1115,15 @@ export function evaluateTrainerTeamRotation({
 
     tracker.trainerTeamSwapPending = null;
     tracker.lastTeamRotationTripAt = nowMs;
-    tracker.nextTeamRotationTripAt = nextCooldownAt(nowMs, TEAM_ROTATION_COOLDOWN_MS, humanPace, { minExtra: 0.1, maxExtra: 0.8 });
+    tracker.nextTeamRotationTripAt = gaveUp ? nowMs + TEAM_SWAP_STUCK_REST_MS
+        : nextCooldownAt(nowMs, TEAM_ROTATION_COOLDOWN_MS, humanPace, { minExtra: 0.1, maxExtra: 0.8 });
     const actions = [{ t: 'centro.curar' }];
     if (returnSlug) actions.push({ t: 'hunt.select', slug: returnSlug });
     return {
         actions,
         logs: [{
             kind: blockedRemove ? 'warn' : 'ok',
-            text: blockedRemove
+            text: gaveUp ? TEAM_SWAP_STUCK_TEXT : blockedRemove
                 ? (returnSlug
                     ? 'Treinador: troca abortada (Coleção sem vaga ou tentativas esgotadas), voltando para a hunt.'
                     : 'Treinador: troca abortada no Centro (Coleção sem vaga ou tentativas esgotadas).')
@@ -1877,6 +1886,61 @@ export function buildSniperPokemonQueries({
     return commands;
 }
 
+/** Páginas do Mercado consultadas por regra em cada rodada quando o filtro local descarta a página inteira. */
+export const SNIPER_POKEMON_MAX_PAGES = 3;
+// Tamanho de página do histórico do jogo, usado só quando a resposta não informa paginação.
+const MARKET_PAGE_SIZE = 30;
+
+/**
+ * Próxima página da mesma busca, quando a atual veio cheia e nada passou no que só o Nexo filtra (IV mínimo e nome
+ * inteiro da espécie). Só monta o pedido: a fila do Mercado é quem respeita o intervalo entre consultas.
+ * @param {object} params
+ * @param {object} params.message Resposta `vitrine` do jogo.
+ * @param {object|null} params.query Pedido `market.listar` que gerou a resposta.
+ * @param {Array<object>} params.rules Regras do Sniper.
+ * @param {object} [params.matchedRuleStats] Devolvido por `evaluateSniperPokemonListings` para esta página.
+ * @param {number} [params.maxPages] Teto de páginas por busca.
+ * @returns {object|null}
+ */
+export function nextSniperPokemonPage({ message, query, rules = [], matchedRuleStats = {}, maxPages = SNIPER_POKEMON_MAX_PAGES } = {}) {
+    if (query?.t !== 'market.listar' || !Array.isArray(message?.linhas) || !message.linhas.length) return null;
+    const page = Math.max(0, Math.floor(Number(query.pagina) || 0));
+    if (page + 1 >= maxPages) return null;
+    if (message.pagina != null && Number(message.pagina) !== page) return null; // resposta de outra tela
+    const perPage = Number(message.porPagina) || MARKET_PAGE_SIZE;
+    const total = message.total != null ? Number(message.total) : NaN;
+    const hasMore = typeof message.temMais === 'boolean'
+        ? message.temMais
+        : (Number.isFinite(total) ? (page + 1) * perPage < total : message.linhas.length >= perPage);
+    if (!hasMore) return null;
+    const sameSearch = JSON.stringify({ ...query, pagina: 0 });
+    const blockedLocally = (Array.isArray(rules) ? rules : []).some((rule) => {
+        if (!rule || rule.kind !== 'pokemon' || rule.enabled === false) return false;
+        const maxQty = Math.max(0, Math.floor(Number(rule.maxQty ?? rule.qty ?? 0) || 0));
+        if (maxQty > 0 && Number(rule.boughtQty || 0) >= maxQty) return false;
+        const localFilter = Number(rule.minIv) > 0 || (!(Number(rule.speciesId) > 0) && String(rule.speciesName || '').trim() !== '');
+        return localFilter && !Object.hasOwn(matchedRuleStats, rule.id)
+            && JSON.stringify(buildPokemonListingFrame(rule)) === sameSearch;
+    });
+    return blockedLocally ? { ...query, pagina: page + 1 } : null;
+}
+
+/** Compara o nome inteiro da espécie, sem acento, caixa nem pontuação. "Shiny" no nome vira exigência de ser Shiny. */
+function speciesNameMatches(wanted, found, isShiny) {
+    const read = (name) => {
+        const full = String(name || '')
+            .normalize('NFD').replace(/[\u0300-\u036f'’.]/g, '')
+            .toLowerCase()
+            .replace(/[^a-z0-9♀♂]+/g, ' ')
+            .trim();
+        const base = full.replace(/^shiny | shiny$/g, '');
+        return { base, shiny: base !== full };
+    };
+    const a = read(wanted);
+    const b = read(found);
+    return a.base !== '' && a.base === b.base && (!a.shiny || isShiny || b.shiny);
+}
+
 function pokemonMatchesSniperRule(rule, { currency, price, level, speciesId, pokeName, isShiny, nota, power, iv }) {
     const ruleCurrency = rule.currency === 'orb' ? 'orb' : 'gold';
     if (ruleCurrency !== currency) return false;
@@ -1893,16 +1957,15 @@ function pokemonMatchesSniperRule(rule, { currency, price, level, speciesId, pok
     if (Number(rule.minIv) > 0 && !(iv >= Number(rule.minIv))) return false;
 
     const wantedSpeciesId = Math.max(0, Math.floor(Number(rule.speciesId || 0) || 0));
-    const wantedName = String(rule.speciesName || '').trim().toLowerCase();
+    const wantedName = String(rule.speciesName || '').trim();
+    const sameName = () => speciesNameMatches(wantedName, pokeName, isShiny);
     if (wantedSpeciesId > 0) {
         if (speciesId > 0) {
             if (speciesId !== wantedSpeciesId) return false;
-        } else if (wantedName && !pokeName.toLowerCase().includes(wantedName)) {
-            return false;
-        } else if (!wantedName) {
+        } else if (!sameName()) {
             return false;
         }
-    } else if (wantedName && !pokeName.toLowerCase().includes(wantedName)) {
+    } else if (wantedName && !sameName()) {
         return false;
     }
 
@@ -2112,6 +2175,7 @@ export function evaluateSniperPokemonListings({
             kind: 'pokemon',
             ruleId: matchedRule.id,
             listingId: listing.id,
+            pokemonId: ficha.id ?? listing.pokemonId ?? null,
             speciesId,
             itemName: pokeName,
             level,

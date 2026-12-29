@@ -145,7 +145,7 @@
           <div class="update-popover hidden" id="updatePopover" role="dialog" aria-label="Atualização do Nexo PokeBot">
             <div class="update-pop-head">
               <span class="update-pop-title" id="updatePopTitle">Atualizações</span>
-              <span class="update-ver-tag" id="updatePopVer">v1.0.68</span>
+              <span class="update-ver-tag" id="updatePopVer">v1.0.69</span>
             </div>
             <div class="update-pop-desc" id="updatePopDesc">Procurando versão nova no GitHub...</div>
             <div class="update-progress hidden" id="updateProgWrap">
@@ -961,7 +961,13 @@
               </div>
               <p class="hint-text" data-resumo="hide">Com esta opção desligada, o Nexo executa só o que está marcado nesta tela, com os critérios que você escolheu. Desmarque para parar.</p>
               <p class="hint-text" id="gameAutosStatus" role="status" hidden></p>
-              <ul class="game-autos" id="gameAutosList" aria-label="Automações do jogo" data-resumo="hide" hidden></ul>
+              <details class="util-acc game-autos-acc" id="gameAutosDetails" data-resumo="hide" hidden>
+                <summary><span>Quem age em cada uma</span><small id="gameAutosCount"></small></summary>
+                <div class="util-acc-body">
+                  <p class="hint-text" id="gameAutosHint">Ligada ou desligada é como está no jogo. Se a dele estiver ligada, o Nexo deixa com ele, salvo no que estiver anotado aqui. Para mudar, use o painel Automações, à direita na tela do jogo.</p>
+                  <ul class="game-autos" id="gameAutosList" aria-label="Automações do jogo"></ul>
+                </div>
+              </details>
               <button type="button" class="btn sm primary" id="btnGameAutosOpen" hidden>Abrir jogo</button>
             </div>
             <div class="card" id="huntControlCard" data-card="huntControl" data-config-group="farm">
@@ -1113,6 +1119,17 @@
                   <label class="toggle-item with-sub"><input type="checkbox" id="cCaidos" /><span class="toggle-copy"><span>Capturar Pokémon caídos</span><span class="toggle-sub">O shiny é sorteado no arremesso: toda bola jogada é uma chance. Desligue o Eco do jogo e ligue só o Eco do Nexo.</span></span></label>
                   <label class="toggle-item with-sub"><input type="checkbox" id="cBallEconomy" /><span class="toggle-copy"><span>Economizar Pokébolas</span><span class="toggle-sub warn">Pode deixar escapar shiny: o shiny é sorteado no arremesso e bola mais fraca segura menos. Desligado, todo Pokémon de nível alto recebe Ultra Ball.</span></span></label>
                   <label class="toggle-item"><input type="checkbox" id="cNativeHeal" /> Usar cura e Revive do jogo</label>
+                  <div class="dep-block">
+                    <div class="chip-group" role="group" aria-labelledby="nativeHealKeepLbl" data-resumo="hide">
+                      <div class="chip-group-head"><span id="nativeHealKeepLbl">O Nexo mantém ligados no jogo</span></div>
+                      <div class="chip-row">
+                        <label class="pill-chk"><input type="checkbox" id="cKeepAutoPotion" /> Poção</label>
+                        <label class="pill-chk"><input type="checkbox" id="cKeepAutoRevive" /> Revive</label>
+                        <label class="pill-chk"><input type="checkbox" id="cKeepAutoReturn" /> Voltar à hunt</label>
+                      </div>
+                    </div>
+                    <ul class="native-heal-off" id="nativeHealOff" aria-label="O que você mudou no jogo" hidden></ul>
+                  </div>
                 </div>
                 <div class="form-grid cfg-block" data-resumo="hide">
                   <div class="field"><label for="cBall">Bola dos arremessos</label>
@@ -1758,6 +1775,17 @@
                   <div class="field"><label for="cSniperDailyOrbs">Teto diário (gemas)</label><input type="number" id="cSniperDailyOrbs" min="0" step="10" value="0" /></div>
                 </div>
                 <p class="hint-text u-mt-sm" id="sniperSpentToday"></p>
+              </section>
+              <section class="cfg-subsection" data-resumo="hide" aria-label="Avisos do Sniper na Atividade">
+                <div class="cfg-subsection-head">
+                  <span class="cfg-subsection-eyebrow">Avisos na Atividade</span>
+                  <span class="cfg-subsection-sub">Compra feita, regra pausada e teto diário avisam sempre.</span>
+                </div>
+                <div class="toggle-list">
+                  <label class="toggle-item"><input type="checkbox" id="cSniperNotifyFound" checked /> Encontrou um anúncio</label>
+                  <label class="toggle-item"><input type="checkbox" id="cSniperNotifyProgress" checked /> Pedido de compra e sorteio</label>
+                  <label class="toggle-item"><input type="checkbox" id="cSniperNotifyLost" checked /> Compra perdida ou recusada</label>
+                </div>
               </section>
               <div class="hint-text hidden" id="sniperEditHint" role="status">Editando regra do Sniper</div>
               <div class="sniper-add-row" data-resumo="hide">

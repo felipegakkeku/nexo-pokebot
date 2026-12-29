@@ -1992,20 +1992,27 @@
     function mountLogView(host, key, defaults = {}) {
         if (!host) return null;
         if (logViews.has(key)) return logViews.get(key);
-        const state = { filter: 'all', query: '', scope: 'acc', ...defaults, ...LS.getObj(`nexo.log.${key}`) };
+        const state = { filters: [], query: '', scope: 'acc', ...defaults, ...LS.getObj(`nexo.log.${key}`) };
+        // Versões antigas guardavam um filtro só.
+        if (state.filter) state.filters = [state.filter];
+        delete state.filter;
+        state.filters = LOG_FILTERS.map(([f]) => f).filter((f) => f !== 'all' && [].concat(state.filters).includes(f));
         host.innerHTML = `
           <div class="log-tools">
-            <div class="log-chips" role="group" aria-label="Filtrar registro">${LOG_FILTERS.map(([f, label]) => `<button type="button" class="log-chip" data-f="${f}">${label}</button>`).join('')}</div>
+            <div class="log-chips" role="group" aria-label="Filtrar registro" title="Dá para marcar mais de um">${LOG_FILTERS.map(([f, label]) => `<button type="button" class="log-chip" data-f="${f}">${label}</button>`).join('')}</div>
             <label class="log-search">${IC('search')}<input type="search" placeholder="Buscar no registro" aria-label="Buscar no registro" spellcheck="false" /></label>
             <button type="button" class="log-scope" title="Alternar entre a conta escolhida e as 4 contas"></button>
           </div>
           <ol class="log-list" aria-live="off"></ol>`;
         const view = { host, key, state, sig: '' };
-        const save = () => LS.set(`nexo.log.${key}`, { filter: state.filter, scope: state.scope });
+        const save = () => LS.set(`nexo.log.${key}`, { filters: state.filters, scope: state.scope });
         host.querySelector('.log-chips').addEventListener('click', (ev) => {
             const b = ev.target.closest('[data-f]');
             if (!b) return;
-            state.filter = b.dataset.f;
+            // "Tudo" limpa; os outros ligam e desligam, e a lista mostra o que casa com qualquer um dos marcados.
+            const f = b.dataset.f;
+            if (f === 'all') state.filters = [];
+            else state.filters = state.filters.includes(f) ? state.filters.filter((x) => x !== f) : [...state.filters, f];
             save();
             renderLogView(view, true);
         });
@@ -2074,23 +2081,23 @@
         const accSig = ACCOUNTS.map((a) => ni?.accountIdentity?.(a) || 'azul').join(',');
         const all = gatherLogs(state.scope);
         const last = all[all.length - 1];
-        const sig = `${activeAccount}|${state.scope}|${state.filter}|${state.query}|${accSig}|${all.length}|${last?.id}|${last?.repeat || 1}|${last?.acc}|${Math.floor(Date.now() / 20_000)}`;
+        const sig = `${activeAccount}|${state.scope}|${state.filters.join('+')}|${state.query}|${accSig}|${all.length}|${last?.id}|${last?.repeat || 1}|${last?.acc}|${Math.floor(Date.now() / 20_000)}`;
         if (!force && sig === view.sig) return;
         view.sig = sig;
         host.querySelectorAll('.log-chip').forEach((b) => {
-            b.classList.toggle('active', b.dataset.f === state.filter);
-            b.setAttribute('aria-pressed', b.dataset.f === state.filter ? 'true' : 'false');
+            const on = b.dataset.f === 'all' ? !state.filters.length : state.filters.includes(b.dataset.f);
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-pressed', String(on));
         });
         const scopeBtn = host.querySelector('.log-scope');
         scopeBtn.innerHTML = state.scope === 'all' ? `${IC('columns')}4 contas` : `${IC('user')}Conta ${activeAccount}`;
-        const wantFilter = LOG_FILTERS.some(([f]) => f === state.filter) ? state.filter : 'all';
         const q = state.query.trim().toLowerCase();
         const rows = [];
         const operations = new Map();
         // agrupa linhas iguais em sequência (×N)
         for (const l of all) {
             const meta = classifyLogEntry(l);
-            if (wantFilter !== 'all' && !meta.cats.includes(wantFilter)) continue;
+            if (state.filters.length && !meta.cats.some((cat) => state.filters.includes(cat))) continue;
             if (q && !String(meta.cleanText || '').toLowerCase().includes(q) && !meta.tag.toLowerCase().includes(q)) continue;
             const prev = rows[rows.length - 1];
             const reps = Math.max(1, Number(l.repeat) || 1); // o controlador já junta repetições seguidas
@@ -2149,7 +2156,7 @@
                 <time class="log-time" title="${clockOf(r.ts)}${r.count > 1 ? ` (primeira às ${clockOf(r.firstTs)})` : ''}">${relTime(r.ts)}</time>${details}
               </li>`;
             }).join('')
-            : `<li class="log-empty">${q || wantFilter !== 'all' ? 'Nada com esse filtro.' : 'Sem eventos ainda.'}</li>`;
+            : `<li class="log-empty">${q || state.filters.length ? 'Nada com esse filtro.' : 'Sem eventos ainda.'}</li>`;
     }
 
     // contador de novidades na aba Atividade
@@ -2178,6 +2185,7 @@
     let activityPinned = Boolean(LS.get('nexo.activityPinned', false));
     let dockWidth = Number(LS.get('nexo.activityDockW', 340)) || 340;
     let dockShiniesCollapsed = Boolean(LS.get('nexo.dockShiniesCollapsed', false));
+    let dockLogHidden = Boolean(LS.get('nexo.dockLogHidden', false));
     let dockShiniesTop = Boolean(LS.get('nexo.dockShiniesTop', false));
     let dockShiniesH = Number(LS.get('nexo.dockShiniesH', 0)) || 0;
     function applyDockShiniesLayout(dock) {
@@ -2221,12 +2229,22 @@
             applyDockShiniesLayout(dock);
         });
     }
+    /** Só os shinies na coluna: a lista de atividades some e eles ocupam o espaço todo. */
+    function applyDockLogState(dock) {
+        dock.classList.toggle('log-hidden', dockLogHidden);
+        const btn = dock.querySelector('[data-dock-act="toggle-log"]');
+        btn.textContent = dockLogHidden ? 'Ver tudo' : 'Só shinies';
+        btn.title = dockLogHidden ? 'Voltar a mostrar a lista de atividades' : 'Ocultar a lista de atividades e ver só os shinies recentes';
+        btn.setAttribute('aria-pressed', String(dockLogHidden));
+        applyDockShiniesState(dock);
+    }
     function applyDockShiniesState(dock) {
+        const collapsed = dockShiniesCollapsed && !dockLogHidden;
         const sec = dock?.querySelector('#dockShinySec');
         const btn = dock?.querySelector('[data-dock-act="toggle-shinies"]');
         if (!sec) return;
-        sec.classList.toggle('is-collapsed', dockShiniesCollapsed);
-        if (btn) btn.setAttribute('aria-expanded', String(!dockShiniesCollapsed));
+        sec.classList.toggle('is-collapsed', collapsed);
+        if (btn) btn.setAttribute('aria-expanded', String(!collapsed));
     }
     function ensureActivityDock() {
         const ws = $('workspace');
@@ -2243,6 +2261,7 @@
             dock.setAttribute('aria-label', 'Atividade fixa');
             dock.innerHTML = `<div class="dock-gutter" title="Arraste para mudar a largura"></div>
               <header class="dock-head"><span>${IC('activity')}Atividade</span>
+                <button type="button" class="btn sm" data-dock-act="toggle-log"></button>
                 <button type="button" class="btn sm" data-dock-act="popout" title="Abrir o histórico em outra janela">Histórico ${IC('external')}</button>
                 <button type="button" class="icon-btn" data-dock-act="close" title="Desafixar (tecla A)" aria-label="Desafixar a Atividade">${IC('x')}</button></header>
               <div class="log-view" id="logViewDock"></div>
@@ -2260,6 +2279,11 @@
                 const b = ev.target.closest('[data-dock-act]');
                 if (!b) return;
                 if (b.dataset.dockAct === 'close') setActivityPinned(false);
+                if (b.dataset.dockAct === 'toggle-log') {
+                    dockLogHidden = !dockLogHidden;
+                    LS.set('nexo.dockLogHidden', dockLogHidden);
+                    applyDockLogState(dock);
+                }
                 if (b.dataset.dockAct === 'popout') void window.pokeHub.popout?.('activity', activeAccount);
             });
             dock.querySelector('.dock-shiny-head')?.addEventListener('click', (ev) => {
@@ -2269,11 +2293,12 @@
                     applyDockShiniesLayout(dock);
                     return;
                 }
+                if (dockLogHidden) return; // sozinhos na coluna, não há o que recolher
                 dockShiniesCollapsed = !dockShiniesCollapsed;
                 LS.set('nexo.dockShiniesCollapsed', dockShiniesCollapsed);
                 applyDockShiniesState(dock);
             });
-            applyDockShiniesState(dock);
+            applyDockLogState(dock);
             applyDockShiniesLayout(dock);
             wireDockShinyResize(dock);
             wireDockGutter(dock);
@@ -2834,6 +2859,8 @@
         return {
             sniperEnabled: enabledEl ? Boolean(enabledEl.checked) : Boolean(cfg.sniperEnabled),
             sniperHideLotteryPopup: hideEl ? Boolean(hideEl.checked) : cfg.sniperHideLotteryPopup !== false,
+            ...Object.fromEntries([['sniperNotifyFound', 'cSniperNotifyFound'], ['sniperNotifyProgress', 'cSniperNotifyProgress'], ['sniperNotifyLost', 'cSniperNotifyLost']]
+                .map(([key, id]) => [key, fromDom && $(id) ? Boolean($(id).checked) : cfg[key] !== false])),
             sniperIntervalSec: Math.max(10, Math.min(300, Math.round(Number.isFinite(intervalRaw) ? intervalRaw : 30))),
             sniperMinGoldReserve: Math.max(0, Math.round(Number.isFinite(minGoldRaw) ? minGoldRaw : 0)),
             sniperMinOrbsReserve: Math.max(0, Math.round(Number.isFinite(minOrbsRaw) ? minOrbsRaw : 0)),
@@ -3000,7 +3027,7 @@
     // ===== S21: dicas ⓘ no lugar do guia longo =====
     const TIPS = {
         cCaidos: 'Joga a Pokébola em Pokémon caídos. O jogo só sorteia o shiny na hora do arremesso, então não dá para saber antes: toda bola jogada é uma chance, e um shiny que escapa vai embora com o corpo. Desligue o Eco do jogo e ligue só o Eco do Nexo para não perder caídos.',
-        cNativeHeal: 'Liga a cura automática e o Revive do próprio jogo, com as poções marcadas mais abaixo.',
+        cNativeHeal: 'Liga a cura automática e o Revive do próprio jogo, com as poções marcadas mais abaixo. O que você desligar no jogo, o Nexo não religa.',
         cPvpQueue: 'Entra na fila do PvP ranqueado e volta para ela depois de cada partida. Funciona sem VIP. O placar da sessão aparece no registro.',
         cPvpMonitor: 'Vitória rende mais PR do que a derrota tira, então perder de vez em quando não dá prejuízo: o equilíbrio fica perto de 41% de vitórias. O monitor estima a taxa de vitória da sessão e para a fila quando as derrotas seguidas passam do que a sorte explica, quando as últimas 10 partidas dão saldo negativo ou quando o PR cai muito do melhor ponto da sessão. A conta continua jogando normalmente fora da fila.',
         cPvpKeepAlive: 'Usa o prazo exato que o jogo informa. Só entra na fila se você ainda não jogou no dia, e vale mesmo com a fila parada pelo monitor: uma derrota custa bem menos que a queda por inatividade.',

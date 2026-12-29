@@ -85,6 +85,10 @@
         if (!force && isInSpecialArena()) return null;
         if (!force && CONFIG.shinyGuard.enabled && state.shinyAlertActive) return null;
         if (state.modalLockOwner) return null;
+        // Janela aberta sem trava é da pessoa: a rotina automática espera a próxima vez em vez de fechar.
+        // Com force (botão do HUD) foi a própria pessoa que pediu a ação, então segue.
+        const janelaAberta = getVisibleModal();
+        if (!force && janelaAberta && janelaAberta !== state.modalDoBot) return null;
 
         state.modalLockOwner = ownerLabel;
         setStatus(ownerLabel);

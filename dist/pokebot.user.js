@@ -4,7 +4,7 @@
 // @homepageURL  https://github.com/felipegakkeku/nexo-pokebot
 // @author       Felipe (gake)
 // @license      AGPL-3.0-only
-// @version      1.0.68
+// @version      1.0.69
 // @description  Automação desenvolvida especificamente para o PokeIdle (pokeidle.io): captura, restock, equipe, auto-evoluir, bosses, mapa/hunt, lives e HUD flutuante
 // @match        https://pokeidle.io/app*
 // @run-at       document-idle
@@ -363,6 +363,7 @@
       }
       confirmBtn.click();
       await sleep(randomDelay(320, 620));
+      state.modalDoBot = dom.getVisibleModal();
       const evolveJitter = (CONFIG.delays?.uiMaxMs || 0) > 0 ? randomDelay(0, Math.round(CONFIG.evolve.cooldownMs * 0.35)) : 0;
       state.evolveNextAt = Date.now() + CONFIG.evolve.cooldownMs + evolveJitter;
       state.lastActionNote = "Pok\xE9mon evolu\xEDdo!";
@@ -507,6 +508,7 @@
     }
   };
   var RESTOCK_BACKOFF_MS = 12e4;
+  var belowMinimum = (count, min, target) => count !== null && count !== void 0 && count < Math.min(min, target);
   var smartRestock = async (ctx, { force = false } = {}) => {
     const { CONFIG, state, dom, sleep, randomDelay, withModalLock } = ctx;
     ensureNativeAutomations(ctx);
@@ -524,21 +526,21 @@
     const inv = dom.getInventorySnapshot();
     const toBuy = [];
     const currentTierBalls = inv?.balls ? inv.balls[ballTier.chipIndex] : null;
-    if (force || currentTierBalls !== null && currentTierBalls !== void 0 && currentTierBalls < CONFIG.restock.minBalls) {
+    if (force || belowMinimum(currentTierBalls, CONFIG.restock.minBalls, CONFIG.restock.targetBalls)) {
       toBuy.push({
         itemName: ballTier.itemName,
         categoryName: "Pokebolas",
         targetAmount: CONFIG.restock.targetBalls
       });
     }
-    if (CONFIG.restock.restockSmallPotion && (force || inv?.smallPotions !== null && inv?.smallPotions !== void 0 && inv.smallPotions < CONFIG.restock.minPotions)) {
+    if (CONFIG.restock.restockSmallPotion && (force || belowMinimum(inv?.smallPotions, CONFIG.restock.minPotions, CONFIG.restock.targetPotions))) {
       toBuy.push({
         itemName: "Small Potion",
         categoryName: "Po\xE7\xF5es",
         targetAmount: CONFIG.restock.targetPotions
       });
     }
-    if (CONFIG.restock.restockRevive && (force || inv?.totalRevives !== null && inv?.totalRevives !== void 0 && inv.totalRevives < CONFIG.restock.minRevives)) {
+    if (CONFIG.restock.restockRevive && (force || belowMinimum(inv?.totalRevives, CONFIG.restock.minRevives, CONFIG.restock.targetRevives))) {
       toBuy.push({
         itemName: "Revive",
         categoryName: "Revives",
@@ -550,6 +552,7 @@
       "Restock",
       async () => {
         let openedByBot = false;
+        let bought = 0;
         try {
           if (!isMarketOpen(ctx)) {
             if (dom.getVisibleModal()) await dom.closeActiveModal();
@@ -590,6 +593,7 @@
                 state.restockBackoffUntil = Date.now() + RESTOCK_BACKOFF_MS;
                 break;
               }
+              bought++;
               const goldNow = dom.getTrainerHeaderInfo?.().gold;
               if (!force && goldNow !== null && goldNow !== void 0 && goldNow <= reserve) break;
               state.lastActionNote = `${item.itemName}: ${countAfter}`;
@@ -597,6 +601,7 @@
             }
           }
         } finally {
+          if (!force && bought === 0) state.restockBackoffUntil = Date.now() + RESTOCK_BACKOFF_MS;
           if (openedByBot && CONFIG.restock.closeMarketAfter && state.running) {
             await dom.closeActiveModal();
           }
@@ -1120,6 +1125,7 @@
             state.stats.bossEntries++;
             state.lastActionNote = `Entrou no Boss: ${bossName}`;
             entered = true;
+            state.modalDoBot = dom.getVisibleModal();
             break;
           }
           if (!entered) {
@@ -1618,6 +1624,32 @@
   var rankResults = (results) => [...results].sort((a, b) => b.score - a.score);
   var trainerLevelReached = (trainerLv, lastOptimizedLv, levelStep) => trainerLv != null && lastOptimizedLv != null && trainerLv >= lastOptimizedLv + levelStep;
   var sessionIsDangerous = (metrics, maxPotionsPerMinSafe) => Boolean(metrics && metrics.abates >= 3 && (metrics.revivesMin > 0 || metrics.pocoesMin > maxPotionsPerMinSafe));
+  var ESPERA_CAMPO_MAX_MS = 18e4;
+  var MAX_RECOMECOS_POR_AREA = 2;
+  var shinyEmCampo = ({ CONFIG, state }) => Boolean(CONFIG.shinyGuard.enabled && state.shinyAlertActive);
+  var janelaDaPessoaAberta = ({ state, dom }) => {
+    const janela = dom.getVisibleModal();
+    return Boolean(janela && janela !== state.modalDoBot);
+  };
+  var esperarCampoLivre = async (ctx, force) => {
+    const { state, sleep, updateHud } = ctx;
+    const limite = Date.now() + ESPERA_CAMPO_MAX_MS;
+    while (shinyEmCampo(ctx) || janelaDaPessoaAberta(ctx)) {
+      if (!state.running || state.paused && !force || Date.now() >= limite) return false;
+      state.lastActionNote = shinyEmCampo(ctx) ? "Benchmark pausado: Shiny em campo!" : "Benchmark pausado: janela do jogo aberta";
+      updateHud();
+      await sleep(1e3);
+    }
+    return true;
+  };
+  var viajarNoBenchmark = async (ctx, meta, force) => {
+    for (let i = 0; i <= MAX_RECOMECOS_POR_AREA; i++) {
+      if (!await esperarCampoLivre(ctx, force)) return null;
+      const ok = await travelToMarkerMeta(ctx, meta);
+      if (ok || !shinyEmCampo(ctx)) return ok;
+    }
+    return false;
+  };
   var hopNextTopCatchArea = async (ctx, force = false) => {
     const { state, dom, withModalLock } = ctx;
     return withModalLock(
@@ -1692,24 +1724,30 @@
         if (candidates.length === 0) return null;
         const toTest = candidates.slice(0, maxRegioes);
         const results = [];
+        let recomecos = 0;
         for (let i = 0; i < toTest.length; i++) {
           if (!state.running || state.paused && !force) break;
-          if (CONFIG.shinyGuard.enabled && state.shinyAlertActive) {
-            state.lastActionNote = "Benchmark pausado: Shiny em campo!";
-            return null;
-          }
+          if (!await esperarCampoLivre(ctx, force)) return null;
           const cand = toTest[i];
           state.lastActionNote = `Testando ${i + 1}/${toTest.length} (${cand.regionName} Nv${cand.areaLevel})`;
           updateHud();
-          const ok = await travelToMarkerMeta(ctx, cand);
-          if (!ok) continue;
+          const ok = await viajarNoBenchmark(ctx, cand, force);
+          if (ok === null) return null;
+          if (!ok) {
+            recomecos = 0;
+            continue;
+          }
           const preWarm = dom.readNativeSessionPanel();
           let aborted = false;
+          let contaminada = false;
           const warmupEnd = Date.now() + CONFIG.map.warmupMaxSec * 1e3;
           while (Date.now() < warmupEnd && state.running) {
             await sleep(450);
             if (!state.running) break;
-            if (CONFIG.shinyGuard.enabled && state.shinyAlertActive) return null;
+            if (shinyEmCampo(ctx)) {
+              contaminada = true;
+              break;
+            }
             const livePoke = dom.getActivePokemon();
             const nowSnap = dom.readNativeSessionPanel();
             if (shouldAbortWarmup(livePoke, preWarm, nowSnap, CONFIG.map.abortHpThreshold)) {
@@ -1719,12 +1757,15 @@
             if (warmupDone(preWarm, nowSnap)) break;
           }
           state.session = createSession(ctx, dom.getCurrentHunt(), dom.getActivePokemon(), cand);
-          if (!aborted && state.running) {
+          if (!aborted && !contaminada && state.running) {
             const measureEnd = Date.now() + tempoPorRegiaoSeg * 1e3;
             while (Date.now() < measureEnd && state.running) {
               await sleep(1e3);
               if (!state.running) break;
-              if (CONFIG.shinyGuard.enabled && state.shinyAlertActive) return null;
+              if (shinyEmCampo(ctx)) {
+                contaminada = true;
+                break;
+              }
               updateFarmTelemetry(ctx);
               updateHud();
               const livePoke = dom.getActivePokemon();
@@ -1735,6 +1776,17 @@
               }
             }
           }
+          if (contaminada) {
+            state.session = createSession(ctx, dom.getCurrentHunt(), dom.getActivePokemon(), cand);
+            if (recomecos < MAX_RECOMECOS_POR_AREA) {
+              recomecos++;
+              i--;
+            } else {
+              recomecos = 0;
+            }
+            continue;
+          }
+          recomecos = 0;
           const saved = persistCurrentSession(ctx, true);
           const metrics = saved || computeSessionMetrics(ctx, state.session);
           results.push(buildBenchmarkResult(metrics, { aborted, cand, modo }));
@@ -1754,8 +1806,8 @@
         );
         const safe = ranked.filter((r) => r.segura);
         const winner = (safe.length ? safe : ranked)[0];
-        const travelled = await travelToMarkerMeta(ctx, winner.markerMeta);
-        if (travelled === false) {
+        const travelled = await viajarNoBenchmark(ctx, winner.markerMeta, force);
+        if (!travelled) {
           state.lastActionNote = `Falha ao ir para ${winner.regiao}`;
           return null;
         }
@@ -4862,7 +4914,7 @@
         // instância antiga já encerrada
     }
 
-    const VERSION = '1.0.68'; // preenchido no build a partir do package.json
+    const VERSION = '1.0.69'; // preenchido no build a partir do package.json
     const HUD_ID = 'pokebot-hud';
     const STYLE_ID = 'pokebot-hud-style';
     // Mantém chaves v60 para preservar Pokédex importada, alertas e preferências
@@ -5236,6 +5288,7 @@
         running: true,
         paused: false,
         modalLockOwner: null,
+        modalDoBot: null, // janela que o próprio bot deixou aberta (só essa a rotina automática pode fechar)
         statusText: 'Ativo',
         lastActionNote: `Conectado (Nexo PokeBot v${VERSION})`,
         throwPending: false,
@@ -5502,7 +5555,9 @@
 
     const getVisibleModal = () => {
         const modals = Array.from(document.querySelectorAll('.modal-caixa, .modal')).filter(isVisible);
-        return modals[modals.length - 1] || null;
+        const modal = modals[modals.length - 1] || null;
+        if (!modal) state.modalDoBot = null;
+        return modal;
     };
 
     const closeActiveModal = async () => {
@@ -5511,6 +5566,7 @@
             closeById.click();
             await waitFor(() => !getVisibleModal(), 1400);
             await sleep(randomDelay(160, 240));
+            state.modalDoBot = getVisibleModal();
             return;
         }
 
@@ -5544,6 +5600,8 @@
 
         await waitFor(() => !getVisibleModal(), 1400);
         await sleep(randomDelay(160, 240));
+        // Não fechou a tempo: a janela continua sendo do bot e a próxima rotina pode tentar de novo
+        state.modalDoBot = getVisibleModal();
     };
 
     const confirmModalDialog = async (keywords = ['confirmar', 'vender', 'oferendar', 'sacrificar', 'evoluir', 'sim']) => {
@@ -5658,6 +5716,10 @@
         if (!force && isInSpecialArena()) return null;
         if (!force && CONFIG.shinyGuard.enabled && state.shinyAlertActive) return null;
         if (state.modalLockOwner) return null;
+        // Janela aberta sem trava é da pessoa: a rotina automática espera a próxima vez em vez de fechar.
+        // Com force (botão do HUD) foi a própria pessoa que pediu a ação, então segue.
+        const janelaAberta = getVisibleModal();
+        if (!force && janelaAberta && janelaAberta !== state.modalDoBot) return null;
 
         state.modalLockOwner = ownerLabel;
         setStatus(ownerLabel);

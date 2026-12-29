@@ -186,7 +186,9 @@
 
     const getVisibleModal = () => {
         const modals = Array.from(document.querySelectorAll('.modal-caixa, .modal')).filter(isVisible);
-        return modals[modals.length - 1] || null;
+        const modal = modals[modals.length - 1] || null;
+        if (!modal) state.modalDoBot = null;
+        return modal;
     };
 
     const closeActiveModal = async () => {
@@ -195,6 +197,7 @@
             closeById.click();
             await waitFor(() => !getVisibleModal(), 1400);
             await sleep(randomDelay(160, 240));
+            state.modalDoBot = getVisibleModal();
             return;
         }
 
@@ -228,6 +231,8 @@
 
         await waitFor(() => !getVisibleModal(), 1400);
         await sleep(randomDelay(160, 240));
+        // Não fechou a tempo: a janela continua sendo do bot e a próxima rotina pode tentar de novo
+        state.modalDoBot = getVisibleModal();
     };
 
     const confirmModalDialog = async (keywords = ['confirmar', 'vender', 'oferendar', 'sacrificar', 'evoluir', 'sim']) => {

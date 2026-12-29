@@ -14,17 +14,32 @@ const REPLY_WAIT_MS = 60_000;
 const CHALLENGE_WAIT_MS = 120_000;
 const NO_PANEL_RETRY_MS = 3_600_000;
 const UNSENT_RETRY_MS = 90_000;
+// Desafio que nunca saiu da fila entre contas (a vez se perdeu): larga o pedido em vez de travar o motor.
+const UNSENT_MAX_MS = 30 * 60_000;
 
 export const createGymAuto = () => ({ info: null, infoFresh: false, infoArrivedAt: 0, infoReadDelayMs: null, askedAt: 0, nextInfoAt: 0, blocked: {}, panel: null, sent: null });
 
 /**
  * Pedido que não chegou a sair: recomeça pela lista daqui a pouco, sem perder os bloqueios do dia.
- * Só o ginásio do desafio que não saiu volta a ficar livre.
+ * Só o ginásio do desafio que não saiu volta a ficar livre: `tipo` é o do próprio pedido, porque `gym.sent` pode já
+ * ter mudado enquanto ele esperava a vez.
  */
-export function restartGymAuto(gym, nowMs = Date.now()) {
+export function restartGymAuto(gym, nowMs = Date.now(), tipo = gym?.sent?.tipo) {
     const blocked = { ...gym?.blocked };
-    if (gym?.sent) delete blocked[gym.sent.tipo];
+    if (tipo) delete blocked[tipo];
     return { ...createGymAuto(), blocked, nextInfoAt: nowMs + UNSENT_RETRY_MS };
+}
+
+/**
+ * O desafio saiu de verdade: só daqui em diante contam o prazo de resposta e as 24h do ginásio.
+ * @param {object} gym Estado (mutado).
+ * @param {number} [nowMs] Hora do envio.
+ * @param {string} [tipo] Ginásio do pedido enviado.
+ */
+export function markGymSent(gym, nowMs = Date.now(), tipo = gym?.sent?.tipo) {
+    if (!gym || !tipo) return;
+    gym.sent = { tipo, at: nowMs, decidedAt: gym.sent?.decidedAt ?? nowMs };
+    gym.blocked[tipo] = nowMs + DAY_MS;
 }
 
 /**
@@ -81,7 +96,8 @@ export function applyGymMessage(gym, m, nowMs = Date.now()) {
         }
         return { kind: 'info', text: `Ginásio ${tipo}: perdeu o desafio. A próxima tentativa nele abre em 24 horas.` };
     }
-    if (m.recusado && gym.sent) {
+    // Desafio ainda na fila entre contas: a recusa é de outro pedido.
+    if (m.recusado && gym.sent && gym.sent.at != null) {
         const { tipo } = gym.sent;
         gym.sent = null;
         return { kind: 'warn', text: `Ginásio ${tipo}: o jogo recusou o desafio. O Nexo só tenta de novo nele em 24 horas.` };
@@ -99,6 +115,10 @@ export function applyGymMessage(gym, m, nowMs = Date.now()) {
 export function evaluateGymAuto(gym, { config = {}, state = null, busy = false, nowMs = Date.now(), humanPace = null, canQueryInfo = true } = {}) {
     const step = (actions = [], note = null) => ({ actions, note });
     if (config.autoGymChallenge !== true || !state) return step();
+    if (gym.sent && gym.sent.at == null) {
+        if (nowMs - gym.sent.decidedAt >= UNSENT_MAX_MS) Object.assign(gym, restartGymAuto(gym, nowMs));
+        return step();
+    }
     if (gym.sent) {
         if (nowMs - gym.sent.at < CHALLENGE_WAIT_MS) return step();
         const { tipo } = gym.sent;
@@ -158,7 +178,7 @@ export function evaluateGymAuto(gym, { config = {}, state = null, busy = false, 
     gym.panel = null;
     gym.infoFresh = false;
     gym.blocked[pick.tipo] = nowMs + DAY_MS;
-    gym.sent = { tipo: pick.tipo, at: nowMs };
+    gym.sent = { tipo: pick.tipo, at: null, decidedAt: nowMs }; // `at` só no envio real: a vez entre contas pode demorar
     gym.nextInfoAt = nowMs + (humanPace?.enabled
         ? humanPace.interval(NEXT_GYM_MS, { minFactor: 0.85, maxFactor: 1.65, floorMs: 8 * 60_000 })
         : NEXT_GYM_MS);

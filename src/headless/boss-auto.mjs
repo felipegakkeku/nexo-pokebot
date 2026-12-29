@@ -92,6 +92,8 @@ export function evaluateAutoBoss(state, { bossRotation = null, raid = null, conf
             fight.inside = true;
             fight.endedAt = 0;
             today.refusals = 0;
+        } else {
+            tracker.manualBossAt = nowMs; // luta aberta pela pessoa: o jogo pede a mesma espera depois dela
         }
         tracker.bossPendingEntry = null;
         return [];
@@ -160,6 +162,7 @@ export function evaluateAutoBoss(state, { bossRotation = null, raid = null, conf
         if (!pending) tracker.bossPendingEntry = { requestedAt: nowMs };
         const curPending = tracker.bossPendingEntry;
         if (nowMs < Number(state.centroLivreEm || 0) || !teamReady(state)) return [];
+        if (nowMs - Number(tracker.manualBossAt || 0) < BETWEEN_FIGHTS_MS) return [];
         if (humanPace?.enabled) {
             if (!curPending.readyAt) {
                 curPending.readyAt = nowMs;

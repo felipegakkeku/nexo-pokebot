@@ -1566,6 +1566,25 @@ test('Grade mostra o ritmo recente nos quatro gráficos e sinaliza shiny escapad
     assert.equal(window.document.querySelectorAll('#logViewMain .log-row').length, 3);
     assert.match(element('#logViewMain').textContent, /evolução normal abaixo de 3,5/);
     assert.doesNotMatch(element('#logViewMain').textContent, /Estado de conexão atualizado/);
+
+    // Dá para marcar mais de um filtro; "Tudo" limpa e a escolha fica salva.
+    snapshots[1].logs = [
+        { id: 11, ts: start, kind: 'shiny', text: 'Shiny capturado: Pidgey' },
+        { id: 12, ts: start + 1, kind: 'info', text: 'PvP: vitória contra Ana' },
+        { id: 13, ts: start + 2, kind: 'reward', text: 'Drop: Gem' },
+    ];
+    await window.__hubTest.pollSnapshots();
+    await click('#logViewMain [data-f="all"]');
+    await click('#logViewMain [data-f="shiny"]');
+    await click('#logViewMain [data-f="pvp"]');
+    const rowsNow = () => window.document.querySelectorAll('#logViewMain .log-row').length;
+    const pressed = () => [...window.document.querySelectorAll('#logViewMain .log-chip[aria-pressed="true"]')].map((b) => b.dataset.f);
+    assert.deepEqual([rowsNow(), pressed()], [2, ['shiny', 'pvp']]);
+    assert.match(window.localStorage.getItem('nexo.log.main') || '', /"filters":\["shiny","pvp"\]/);
+    await click('#logViewMain [data-f="shiny"]');
+    assert.deepEqual([rowsNow(), pressed()], [1, ['pvp']]);
+    await click('#logViewMain [data-f="all"]');
+    assert.deepEqual([rowsNow(), pressed()], [3, ['all']]);
 });
 
 test('Visão geral remove o resumo superior e Grade mantém o resumo da conta', async (t) => {
@@ -1781,6 +1800,8 @@ test('Sniper: Auto sem quantidade máxima pede confirmação e regra sem respost
     await confirmDialog();
     assert.deepEqual(calls.at(-1), { action: 'sniper-rule-release', account: 1, payload: { ruleId: 'presa' } });
 
+    await change('#cSniperNotifyFound', false);
+    assert.deepEqual(calls.at(-1).payload.config, { sniperNotifyFound: false });
     await change('#cSniperDailyOrbs', '40');
     assert.deepEqual(calls.at(-1).payload.config, { sniperDailyMaxOrbs: 40 });
 });
@@ -1867,6 +1888,107 @@ test('lances automáticos do Leilão só são armados na conta escolhida depois 
     await confirmDialog();
     await setImmediate();
     assert.deepEqual(calls.filter(({ action }) => action === 'auction-arm').map(({ account, payload }) => [account, payload]), [[2, { id: 902, cap: 120 }]]);
+});
+
+test('automações do jogo: a lista aparece fora do modo, recolhida, com quem age e a nota', async (t) => {
+    const fixture = savedAccounts();
+    const item = (id, name, on, owner, note = '') => ({ id, name, vip: true, on, owner, note });
+    fixture[1].gameAutomations = {
+        enabled: false, open: false, ready: true, vip: true,
+        items: [
+            item('pokebola', 'Pokebola', true, 'jogo', 'O Nexo ainda joga em shiny e nos que faltam.'),
+            item('prey', 'Prey automática', false, 'nexo'),
+            item('radar', 'Radar do RMT', true, 'ambos'),
+            item('boss', 'Repetir boss', false, 'ninguem'),
+            item('torre', 'Torre Eterna', null, null),
+        ],
+    };
+    const { window, element, snapshots } = await mountHub(t, fixture);
+    const details = element('#gameAutosDetails');
+    const rows = () => [...window.document.querySelectorAll('#gameAutosList li')]
+        .map((row) => [row.querySelector('b').textContent, row.querySelector('.game-auto-owner')?.textContent, row.querySelector('.game-auto-note')?.textContent]);
+    assert.deepEqual([details.hidden, details.open, element('#gameAutosStatus').hidden], [false, false, true]);
+    assert.equal(element('#gameAutosCount').textContent, '2 de 5 ligadas no jogo');
+    assert.deepEqual(rows(), [
+        ['Ligada', 'Quem age: o jogo', 'O Nexo ainda joga em shiny e nos que faltam.'],
+        ['Desligada', 'Quem age: o Nexo', undefined],
+        ['Ligada', 'Quem age: os dois', undefined],
+        ['Desligada', 'Quem age: ninguém', undefined],
+        ['Veja no jogo', undefined, undefined],
+    ]);
+
+    // O que a pessoa abriu continua aberto na leitura seguinte
+    details.open = true;
+    snapshots[1].gameAutomations.items[1].on = true;
+    await window.__hubTest.pollSnapshots();
+    assert.deepEqual([details.open, rows()[1][0]], [true, 'Ligada']);
+
+    // Com o modo ligado vale a tela de sempre: resumo no texto e lista solta, só com o jogo aberto
+    snapshots[1].config.useGameAutomations = true;
+    Object.assign(snapshots[1].gameAutomations, { enabled: true, open: true });
+    await window.__hubTest.pollSnapshots();
+    assert.match(element('#gameAutosStatus').textContent, /^3 de 5 ligadas\. VIP ativo\. Para mudar/);
+    assert.deepEqual([details.hidden, details.open, details.classList.contains('is-fixed'), rows()[0][1]], [false, true, true, undefined]);
+    snapshots[1].gameAutomations.open = false;
+    await window.__hubTest.pollSnapshots();
+    assert.equal(details.hidden, true);
+    assert.match(element('#gameAutosStatus').textContent, /^Abra o jogo desta conta/);
+});
+
+test('automações do jogo: sem dados a lista some, e dado antigo sem dono não quebra a tela', async (t) => {
+    const fixture = savedAccounts();
+    fixture[1].gameAutomations = { enabled: false, open: false, vip: null, items: [{ id: 'pocao', name: 'Poção', vip: false, on: null }] };
+    const { window, element, snapshots } = await mountHub(t, fixture);
+    assert.equal(element('#gameAutosDetails').hidden, true);
+    snapshots[1].gameAutomations.items[0].on = true;
+    await window.__hubTest.pollSnapshots();
+    assert.equal(element('#gameAutosDetails').hidden, false);
+    assert.equal(element('#gameAutosList li').textContent, 'PoçãoLivreLigada');
+});
+
+test('cura do jogo: Poção, Revive e Voltar à hunt salvam na conta em edição e dependem da chave geral', async (t) => {
+    const fixture = savedAccounts();
+    for (const account of [1, 2]) fixture[account].config.ensureNativeAutoHeal = true;
+    fixture[2].config.keepAutoRevive = false;
+    const { element, click, change, waitFor, snapshots, calls } = await mountHub(t, fixture);
+    const boxes = () => ['#cKeepAutoPotion', '#cKeepAutoRevive', '#cKeepAutoReturn'].map((id) => element(id));
+    assert.deepEqual(boxes().map((box) => [box.checked, box.disabled]), [[true, false], [true, false], [true, false]]);
+    await click('#btnSettings');
+    await change('#automationSettingsAccount', '2');
+    assert.deepEqual(boxes().map((box) => box.checked), [true, false, true]);
+    await change('#cKeepAutoReturn', false);
+    await waitFor(() => snapshots[2].config.keepAutoReturn === false, 'Voltar à hunt salvo na conta 2');
+    assert.deepEqual(calls.filter(({ action }) => action === 'set-config').map(({ account, payload }) => [account, payload.config]), [[2, { keepAutoReturn: false }]]);
+    assert.equal(snapshots[1].config.keepAutoReturn, undefined);
+    await change('#cNativeHeal', false);
+    assert.deepEqual(boxes().map((box) => box.disabled), [true, true, true]);
+    await waitFor(() => snapshots[2].config.ensureNativeAutoHeal === false, 'chave geral salva');
+});
+
+test('cura do jogo: o que a pessoa desligou aparece e Deixar com o Nexo devolve só aquele item', async (t) => {
+    const fixture = savedAccounts();
+    const heal = (...off) => ({
+        items: [['pocao', 'Poção'], ['revive', 'Revive'], ['voltarHunt', 'Voltar à hunt'], ['ordemPocoes', 'Ordem das poções']]
+            .map(([id, name]) => ({ id, name, off: off.includes(id) })),
+    });
+    for (const account of [1, 2]) fixture[account].config.ensureNativeAutoHeal = true;
+    fixture[1].nativeHeal = heal('pocao', 'ordemPocoes');
+    fixture[2].nativeHeal = heal('revive', 'voltarHunt');
+    const { window, element, click, change, snapshots, calls } = await mountHub(t, fixture);
+    const lines = () => [...window.document.querySelectorAll('#nativeHealOff li > span')].map((el) => el.textContent);
+    assert.deepEqual(lines(), ['Você desligou a Poção no jogo. O Nexo não religa.', 'Você mudou a ordem das poções no jogo. O Nexo não mexe nela.']);
+    await click('[data-native-heal-resume="ordemPocoes"]');
+    await click('#btnSettings');
+    await change('#automationSettingsAccount', '2');
+    assert.deepEqual(lines(), ['Você desligou o Revive no jogo. O Nexo não religa.', 'Você desligou o Voltar à hunt no jogo. O Nexo não religa.']);
+    await click('[data-native-heal-resume="voltarHunt"]');
+    assert.deepEqual(calls.filter(({ action }) => action === 'native-heal-resume').map(({ account, payload }) => [account, payload]), [[1, { id: 'ordemPocoes' }], [2, { id: 'voltarHunt' }]]);
+
+    // Desmarcado aqui, o item não é mais do Nexo; com tudo resolvido, a lista some
+    snapshots[2].config.keepAutoRevive = false;
+    snapshots[2].nativeHeal = heal('revive');
+    await window.__hubTest.pollSnapshots();
+    assert.equal(element('#nativeHealOff').hidden, true);
 });
 
 test('acessibilidade: som da aba é botão irmão da aba e dicas não ficam dentro de label', async (t) => {
@@ -2257,6 +2379,16 @@ test('Pokédex por Evolução exibe pendente/★/Shiny Stone e rastreador de Shi
     assert.equal(element('#dockShinySec').classList.contains('is-collapsed'), true);
     await click('#activityDock .dock-shiny-head');
     assert.equal(element('#dockShinySec').classList.contains('is-collapsed'), false);
+
+    // Só shinies: a lista de atividades some, os shinies abrem mesmo se estavam recolhidos, e volta como estava
+    await click('#activityDock .dock-shiny-head');
+    await click('#activityDock [data-dock-act="toggle-log"]');
+    assert.equal(element('#activityDock').classList.contains('log-hidden'), true);
+    assert.equal(element('#dockShinySec').classList.contains('is-collapsed'), false);
+    assert.equal(element('#activityDock [data-dock-act="toggle-log"]').textContent, 'Ver tudo');
+    await click('#activityDock [data-dock-act="toggle-log"]');
+    assert.equal(element('#activityDock').classList.contains('log-hidden'), false);
+    assert.equal(element('#dockShinySec').classList.contains('is-collapsed'), true);
 });
 
 test('perfil externo automático de outro slot é bloqueado em Conexões e no primeiro login', async (t) => {

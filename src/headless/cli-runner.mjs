@@ -16,17 +16,21 @@ import {
     createStateMerger,
     createFieldTracker,
     evaluateHeadlessTick,
+    refreshAutoSet,
     forgetUnsentAction,
+    forgetReplacedTry,
     reopenUnanswered,
     ingestItemHeal,
     mysticBallDeadline,
 } from './protocol-engine.mjs';
+import { noteAutoSetSent } from './native-heal.mjs';
 import { createHumanPace } from './human-timing.mjs';
 import { createLiveRewardsBridge, trySilentProfileCookieSync } from './gui-server.mjs';
 import { installWebSocketPolyfill } from './ws-polyfill.mjs';
 import { prepareNodeNetwork } from './network-setup.mjs';
 import { formatIntBR } from './format-br.mjs';
 import { createScreenContext } from './screen-context.mjs';
+import { accountBlockReason, createServerGuard } from './server-guard.mjs';
 
 const USER_AGENT = 'Nexo-PokeBot-Headless/1.0';
 const PING_INTERVAL_MS = 25_000;
@@ -35,6 +39,12 @@ const WATCHDOG_TIMEOUT_MS = 35_000;
 const MAX_TIMEOUT_MS = 2_147_483_647;
 const SESSION_INVALID_MAX_RETRIES = 3;
 const CLI_ACTION_GAP_MS = 700;
+const SERVER_BLOCK_TEXT = {
+    'server-ban': 'O jogo informou que esta conta esta suspensa. Abra o jogo para ver o motivo e o prazo.',
+    'server-network-ban': 'O jogo bloqueou esta rede ou provedor. Fale com o suporte do jogo.',
+    'server-login': 'O jogo pediu para entrar de novo nesta conta.',
+    'server-terms': 'O jogo pediu o aceite dos Termos novos. Abra o jogo, leia e decida.',
+};
 const CLI_SPACED_ACTIONS = new Set([
     'auto.set', 'shop.buy', 'passe.resgatar', 'prey.roletar', 'prey.escolher', 'chocadeira.colocar',
     'ovoShiny.fabricar', 'sacrificio.resgatar', 'raid.inscrever', 'showdown.inscrever', 'pokemon.evoluir',
@@ -701,7 +711,9 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
             catalog,
             feedReliable: () => !ecoActive,
         });
-        const sendFrame = (frame) => {
+        const serverGuard = createServerGuard();
+        // automatic: false só na conexão e na hunt pedida no comando, como no app.
+        const sendFrame = (frame, { automatic = true } = {}) => {
             if (!ws || ws.readyState !== 1 || !frame) return false;
             const refusal = screen.refusal(frame);
             if (refusal) {
@@ -709,9 +721,14 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                 if (refusal.text) console.warn(`[Headless] ${refusal.text}`);
                 return false;
             }
+            if (serverGuard.refusal(frame.t, { automatic })) {
+                if (frame.t === 'hunt.select') pendingHuntSlug = frame.slug;
+                return false;
+            }
             try {
                 ws.send(JSON.stringify(frame));
                 screen.noteSent(frame);
+                serverGuard.noteSent(frame.t, { automatic });
                 if (frame.t === 'hunt.select') pendingHuntSlug = null;
                 return true;
             } catch (err) {
@@ -726,7 +743,7 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                 pendingHuntSlug = null;
                 return;
             }
-            if (screen.huntWaitMs() > 0) return;
+            if (screen.huntWaitMs() > 0 || serverGuard.refusal('hunt.select')) return;
             const slug = pendingHuntSlug;
             pendingHuntSlug = null;
             sendFrame({ t: 'hunt.select', slug });
@@ -843,6 +860,7 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
             const key = cliSpacedKey(action);
             const same = cliSpacedQueue.find((entry) => entry.key === key);
             if (same) {
+                forgetReplacedTry(tracker, action);
                 same.action = action;
                 return;
             }
@@ -862,6 +880,16 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                 }
                 return a.seq - b.seq;
             });
+        };
+        /** A cura do jogo sai com as opções da hora do envio: o pacote troca todas de uma vez. */
+        const sendTickAction = (action) => {
+            if (action.t !== 'auto.set') return sendFrame(action);
+            const state = merger.getState();
+            const nowMs = screen.nowMs();
+            const frame = refreshAutoSet({ state, config, catalog, tracker, nowMs });
+            if (!frame || !sendFrame(frame)) return false;
+            noteAutoSetSent(tracker, frame, state, nowMs);
+            return true;
         };
         const pumpCliSpacedActions = () => {
             if (cliSpacedTimer) {
@@ -900,7 +928,7 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                     return;
                 }
                 cliSpacedQueue.shift();
-                if (sendFrame(head.action)) {
+                if (sendTickAction(head.action)) {
                     cliLastSpacedAt = Date.now();
                     cliLastSpacedType = head.action.t;
                     cliBurstStartAt = 0;
@@ -931,7 +959,7 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                     queueCliSpacedAction(a);
                     continue;
                 }
-                if (!sendFrame(a)) forgetUnsentAction(tracker, a);
+                if (!sendTickAction(a)) forgetUnsentAction(tracker, a);
             }
             if (humanPace.enabled && cliSpacedQueue.length) pumpCliSpacedActions();
         };
@@ -1071,6 +1099,7 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                 if (m.t === 'welcome') {
                     reconnectAttempt = 0; // só aqui: servidor que aceita e fecha em seguida faz a espera crescer
                     sessionInvalidRetries = 0;
+                    serverGuard.noteWelcome();
                     field.reset();
                     screen.codeNeeded.clear();
                     liveBridge.ingestWsMessage(m);
@@ -1084,7 +1113,7 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
 
                     if (args.hunt && state?.huntSlug !== args.hunt) {
                         console.log(`[Headless] Trocando hunt para ${args.hunt}`);
-                        sendFrame({ t: 'hunt.select', slug: args.hunt });
+                        sendFrame({ t: 'hunt.select', slug: args.hunt }, { automatic: false });
                     }
 
                     ecoActive = args.economy === 'on' || config.economyPingOnly === true
@@ -1096,7 +1125,7 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                                 state?.loja?.vip &&
                                 (state?.automation?.autoBallSemParar || state?.automation?.autoBallAteCapturar)
                             );
-                    sendFrame({ t: 'cliente.economia', ativo: ecoActive });
+                    sendFrame({ t: 'cliente.economia', ativo: ecoActive }, { automatic: false });
                     clearStartupTickTimer();
                     const tickStaggerMs = humanPace.startupStagger('tick');
                     if (tickStaggerMs > 0) {
@@ -1148,6 +1177,17 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                 if (m.t === 'erro') {
                     const errTxt = m.chave || m.msg || 'desconhecido';
                     console.error(`[Headless] Erro do servidor: ${errTxt}`);
+                    const blocked = accountBlockReason({ key: errTxt });
+                    if (blocked) {
+                        requestShutdown(1, SERVER_BLOCK_TEXT[blocked]);
+                        return;
+                    }
+                    serverGuard.noteNetworkFull(errTxt);
+                    const recoil = serverGuard.noteRefusal({ key: errTxt, seconds: m.params?.s });
+                    if (recoil?.notify) {
+                        console.warn(`[Headless] O jogo recusou ${recoil.type || 'muitos comandos seguidos'}. Nova tentativa em ${Math.round(recoil.ms / 60_000)} min.`);
+                        if (!recoil.type) clearCliSpacedActions();
+                    }
                     if (errTxt === 'auth.sessaoInvalida') {
                         sessionInvalidRetries += 1;
                         if (sessionInvalidRetries > SESSION_INVALID_MAX_RETRIES) {
@@ -1224,7 +1264,7 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                         token: session.token,
                         delta: 1,
                         dispositivo: session.dispositivo,
-                    });
+                    }, { automatic: false });
                     const schedulePing = () => {
                         if (ws !== socket || shuttingDown) return;
                         const nextMs = humanPace.enabled
@@ -1293,8 +1333,14 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                         return;
                     }
 
+                    const blocked = accountBlockReason({ code });
+                    if (blocked) {
+                        requestShutdown(1, SERVER_BLOCK_TEXT[blocked]);
+                        return;
+                    }
+
                     reconnectAttempt += 1;
-                    const waitMs = computeReconnectDelay({ attempt: reconnectAttempt, code });
+                    const waitMs = serverGuard.reconnectWaitMs(computeReconnectDelay({ attempt: reconnectAttempt, code }));
                     console.warn(`[Headless] Conexao fechada (code=${code}). Reconectando em ${Math.round(waitMs / 1000)}s...`);
                     scheduleReconnect(waitMs);
                 },

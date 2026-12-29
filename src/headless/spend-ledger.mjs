@@ -48,6 +48,7 @@ function readEntry(raw) {
         released: raw.released === true,
         releasedAt: positive(raw.releasedAt),
         announced: raw.announced === true,
+        refunded: raw.refunded === true, // o jogo recusou: o valor já voltou para o teto do dia
         owner: typeof raw.owner === 'string' ? raw.owner : '',
         day: typeof raw.day === 'string' ? raw.day : '',
         balanceRefreshed: false,

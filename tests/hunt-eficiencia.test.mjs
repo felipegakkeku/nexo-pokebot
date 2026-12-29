@@ -95,14 +95,14 @@ test('Arena Mística: joga a bola pelo prazo do caído, não manda hunt.select l
 });
 
 /** Quatro caem no mesmo golpe enquanto a troca espera o fim do combate. Devolve o que saiu, na ordem. */
-async function ondaCaida(t, { manual }) {
+async function ondaCaida(t, { manual, config = {}, balls = { 1: 500 } }) {
     const clock = { now: START };
     const sent = [];
     let frame;
     const controller = createHeadlessController({
         configPath: null, autoLoadSession: false, disableHeadlessHuntGuide: true, disableBrowserProfileSync: true, disableVotePolling: true,
         disableAdvisor: true, persistRuntimeState: false, huntGuideIntervalMs: 30_000, nowFn: () => clock.now,
-        initialConfig: { ...OFF, huntGuideMode: manual ? 'off' : 'auto', targetHuntSlug: 'h1', liveEnabled: false, ensureNativeAutoHeal: false },
+        initialConfig: { ...OFF, huntGuideMode: manual ? 'off' : 'auto', targetHuntSlug: 'h1', liveEnabled: false, ensureNativeAutoHeal: false, ...config },
         resolveSession: () => ({ nick: 'Ash' }),
         browserBridgeFactory: async (o) => {
             frame = (m) => o.onFrame(JSON.stringify(m));
@@ -115,7 +115,7 @@ async function ondaCaida(t, { manual }) {
     controller.attachBrowser({ waitForWelcome: true, seedSession: false });
     for (let i = 0; i < 100 && !frame; i += 1) await wait(10);
     frame({ t: 'welcome', hunts: [{ slug: 'h1', nome: 'H1', nivel: 10 }, { slug: 'h2', nome: 'H2', nivel: 20 }],
-        estado: { cheio: true, nick: 'Ash', level: 200, activeId: 1, noCentro: false, huntSlug: 'h1', servidorAgora: START, centroLivreEm: START + 3000, balls: { 1: 500 }, automation: AUTO, pokemons: [POKE] } });
+        estado: { cheio: true, nick: 'Ash', level: 200, activeId: 1, noCentro: false, huntSlug: 'h1', servidorAgora: START, centroLivreEm: START + 3000, balls, automation: AUTO, pokemons: [POKE] } });
     const mobs = (caidos, fora = new Set()) => [1, 2, 3, 4].filter((n) => !fora.has(`s${n}`)).map((n) => ({ s: `s${n}`, n: 'Zubat', speciesId: 41, nv: 20, ...(caidos ? { x: true, xr: 25_000 } : { hp: 100, hpMax: 100 }) }));
     frame({ t: 'campo.init', slug: 'h1', ts: clock.now, mobs: mobs(false) });
     if (manual) controller.setHunt('h2');
@@ -138,6 +138,12 @@ test('Troca automática de hunt: cada caído leva a primeira bola antes', async 
     const antes = out.slice(0, out.findIndex((a) => a.t === 'hunt.select'));
     assert.equal(new Set(antes.map((a) => a.slot)).size, 4);
     assert.equal(out.at(-1).slug, 'h2');
+});
+test('Caído que nenhuma bola permitida pega não segura a troca automática de hunt', async (t) => {
+    // Só Ultra na mochila, acima do teto de ouro por bola.
+    const out = await ondaCaida(t, { manual: false, balls: { 4: 500 }, config: { ballMaxGoldPerThrow: 20 } });
+    assert.deepEqual(out.map((a) => a.t), ['hunt.select']);
+    assert.ok(out[0].em < 6_000, `saiu em ${out[0].em} ms`);
 });
 test('Troca de hunt pedida pela pessoa não espera os caídos', async (t) => {
     const out = await ondaCaida(t, { manual: true });

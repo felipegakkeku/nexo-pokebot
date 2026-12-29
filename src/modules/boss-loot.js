@@ -112,6 +112,7 @@ export const checkBosses = async (ctx, { force = false } = {}) => {
                     state.stats.bossEntries++;
                     state.lastActionNote = `Entrou no Boss: ${bossName}`;
                     entered = true;
+                    state.modalDoBot = dom.getVisibleModal();
                     break;
                 }
 

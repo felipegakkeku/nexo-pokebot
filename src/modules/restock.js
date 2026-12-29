@@ -94,6 +94,10 @@ const switchMarketCategory = async ({ CONFIG, dom, sleep, randomDelay }, categor
 
 const RESTOCK_BACKOFF_MS = 120000;
 
+// O mínimo nunca passa da meta: com meta 5 e mínimo 10, o estoque ficava sempre "baixo" e o Market abria sem comprar nada
+export const belowMinimum = (count, min, target) =>
+    count !== null && count !== undefined && count < Math.min(min, target);
+
 export const smartRestock = async (ctx, { force = false } = {}) => {
     const { CONFIG, state, dom, sleep, randomDelay, withModalLock } = ctx;
     ensureNativeAutomations(ctx);
@@ -116,7 +120,7 @@ export const smartRestock = async (ctx, { force = false } = {}) => {
     const toBuy = [];
 
     const currentTierBalls = inv?.balls ? inv.balls[ballTier.chipIndex] : null;
-    if (force || (currentTierBalls !== null && currentTierBalls !== undefined && currentTierBalls < CONFIG.restock.minBalls)) {
+    if (force || belowMinimum(currentTierBalls, CONFIG.restock.minBalls, CONFIG.restock.targetBalls)) {
         toBuy.push({
             itemName: ballTier.itemName,
             categoryName: 'Pokebolas',
@@ -126,7 +130,7 @@ export const smartRestock = async (ctx, { force = false } = {}) => {
 
     if (
         CONFIG.restock.restockSmallPotion &&
-        (force || (inv?.smallPotions !== null && inv?.smallPotions !== undefined && inv.smallPotions < CONFIG.restock.minPotions))
+        (force || belowMinimum(inv?.smallPotions, CONFIG.restock.minPotions, CONFIG.restock.targetPotions))
     ) {
         toBuy.push({
             itemName: 'Small Potion',
@@ -137,7 +141,7 @@ export const smartRestock = async (ctx, { force = false } = {}) => {
 
     if (
         CONFIG.restock.restockRevive &&
-        (force || (inv?.totalRevives !== null && inv?.totalRevives !== undefined && inv.totalRevives < CONFIG.restock.minRevives))
+        (force || belowMinimum(inv?.totalRevives, CONFIG.restock.minRevives, CONFIG.restock.targetRevives))
     ) {
         toBuy.push({
             itemName: 'Revive',
@@ -152,6 +156,7 @@ export const smartRestock = async (ctx, { force = false } = {}) => {
         'Restock',
         async () => {
             let openedByBot = false;
+            let bought = 0;
             try {
                 if (!isMarketOpen(ctx)) {
                     if (dom.getVisibleModal()) await dom.closeActiveModal();
@@ -201,6 +206,7 @@ export const smartRestock = async (ctx, { force = false } = {}) => {
                             state.restockBackoffUntil = Date.now() + RESTOCK_BACKOFF_MS;
                             break;
                         }
+                        bought++;
                         const goldNow = dom.getTrainerHeaderInfo?.().gold;
                         if (!force && goldNow !== null && goldNow !== undefined && goldNow <= reserve) break;
                         state.lastActionNote = `${item.itemName}: ${countAfter}`;
@@ -208,6 +214,8 @@ export const smartRestock = async (ctx, { force = false } = {}) => {
                     }
                 }
             } finally {
+                // Abriu e não comprou nada (Market fora, card ou botão ausente, meta já batida): espera antes de tentar de novo
+                if (!force && bought === 0) state.restockBackoffUntil = Date.now() + RESTOCK_BACKOFF_MS;
                 if (openedByBot && CONFIG.restock.closeMarketAfter && state.running) {
                     await dom.closeActiveModal();
                 }

@@ -9,6 +9,7 @@ import { createPriceBook, priceKeyOf } from './price-book.mjs';
 import { FEATURE_TIPS_TTL_MS, buildFeatureTips } from './feature-tips.mjs';
 import { BOSS_TOKEN_RESERVE_DEFAULT, evaluateAutoBoss, pauseAutoBoss } from './boss-auto.mjs';
 import { SPEND_LEDGER_FILE, checkListingRenewal, createSpendLedger, purchaseAmount } from './spend-ledger.mjs';
+import { HISTORY_MAX_PAGES, HISTORY_RETRY_MS, checkPurchases, readPurchaseRefusal } from './sniper-check.mjs';
 import { connectionFailureReason, prepareNodeNetwork } from './network-setup.mjs';
 import { CHROME_CACHE_ARGS, trimChromeProfileCaches } from './code-cache-trim.mjs';
 import { formatIntBR, formatCompactBR } from './format-br.mjs';
@@ -36,6 +37,7 @@ import { findPokedexEvolutions, planFinalEvolution, resolveShinyStone, stoneType
 import {
     MARKET_BUY_WAIT_MS, MARKET_CANCEL_GAP_MS, MARKET_QUERY_GAP_MS, TOP_CATCH_SWAP_WAIT_MS, TOWER_CHOICE_WAIT_MS,
 } from './screen-rules.mjs';
+import { createDropOrigin } from './drop-origin.mjs';
 import { DROP_DEFAULTS, decideDrop, frameForDecision, marketRulesOf, netOfListing, normalizeDropPatch } from './drop-router.mjs';
 import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -69,6 +71,10 @@ import {
     createStateMerger,
     createFieldTracker,
     isWildCampoMob,
+    isCatchableShinyMob,
+    hasBallForCorpses,
+    forgetReplacedTry,
+    pickPokedexEvolution,
     resolvePokemonSpriteDex,
     evaluateHeadlessTick,
     forgetUnsentAction,
@@ -100,6 +106,7 @@ import {
     huntReturnBlock,
     HUNT_TOO_STRONG_MS,
     nativeBallCoversAll,
+    refreshAutoSet,
 } from './protocol-engine.mjs';
 import {
     getSeasonalTypeWindow,
@@ -167,6 +174,7 @@ import {
     evaluateSniperItemListings,
     buildPokemonListingFrame,
     buildSniperPokemonQueries,
+    nextSniperPokemonPage,
     evaluateSniperPokemonListings,
     evaluateOwnListingsExtension,
     evaluateGearOptimization,
@@ -194,7 +202,8 @@ import {
     selectChannelsToWatch,
     getPlatformRateLimit,
 } from '../modules/live-rewards.js';
-import { LOCAL_ONLY_ACTIONS, describeGameAutomations, gameAutomationWarnings } from './game-automations.mjs';
+import { LOCAL_ONLY_ACTIONS, describeGameAutomations, gameAutomationWarnings, gameOwns, gameTakeovers } from './game-automations.mjs';
+import { HEAL_ITEMS, POTION_ORDER, describeAutoSet, describeNativeHeal, isHealId, noteAutoSetSent, resumeHealItem } from './native-heal.mjs';
 import { planPvpTeam, pvpFormationIds } from './pvp-formations.mjs';
 import { createHatchedEggs, normalFinalNota } from './hatched-eggs.mjs';
 import { accountBlockReason, createServerGuard } from './server-guard.mjs';
@@ -223,7 +232,7 @@ import {
     evaluateTowerChoice,
 } from './tower-engine.mjs';
 import { createScreenContext } from './screen-context.mjs';
-import { applyGymMessage, createGymAuto, evaluateGymAuto, restartGymAuto } from './gym-auto.mjs';
+import { applyGymMessage, createGymAuto, evaluateGymAuto, markGymSent, restartGymAuto } from './gym-auto.mjs';
 import { createHumanPace } from './human-timing.mjs';
 
 const TERMOS_VERSAO_ATUAL = '2026-12-14';
@@ -242,6 +251,7 @@ const MAINTENANCE_SHUFFLE_ACTIONS = new Set([
     'ovoShiny.fabricar', 'sacrificio.resgatar', 'casa.usar', 'bicicleta.equipar',
 ]);
 const ROUTINE_WINDOW_MS = 60_000;
+const MAX_QUEUE_WAIT_MS = 120_000; // nenhuma espera de fila chega perto disto
 const ROUTINE_SOFT_CAP = 8;
 // Com a verificação do jogo aberta, além dessas também esperam as entradas em atividades.
 const HELD_BY_CHECK = new Set([...SPACED_ACTIONS, 'boss.auto', 'boss.entrar', 'mistico.entrar', 'safari.entrar', 'outland.tier']);
@@ -305,6 +315,8 @@ const LIVE_CYCLE_INTERVAL_MS = 55_000;
 const MAX_LOGS = 120;
 const BALL_LABELS = Object.freeze({ 1: 'Poke Ball', 2: 'Great Ball', 3: 'Super Ball', 4: 'Ultra Ball', 5: 'Beast Ball' });
 
+// Avisos do Sniper na Atividade que dá para calar: achou um anúncio, andamento da compra, compra que não saiu.
+const SNIPER_NOTIFY_KEYS = ['sniperNotifyFound', 'sniperNotifyProgress', 'sniperNotifyLost'];
 const EDITABLE_CONFIG_KEYS = new Set([
     'farmAlerts',
     'caidosEnabled',
@@ -374,6 +386,9 @@ const EDITABLE_CONFIG_KEYS = new Set([
     'autoTowerReserveTokens',
     'autoTowerAvoidNearReset',
     'ensureNativeAutoHeal',
+    'keepAutoPotion',
+    'keepAutoRevive',
+    'keepAutoReturn',
     'targetHuntSlug',
     'shinyBuffHuntEnabled',
     'shinyBuffHuntSlug',
@@ -436,6 +451,7 @@ const EDITABLE_CONFIG_KEYS = new Set([
     'trainerAutoSkip',
     'sniperEnabled',
     'sniperHideLotteryPopup',
+    ...SNIPER_NOTIFY_KEYS,
     'sniperIntervalSec',
     'sniperMinGoldReserve',
     'sniperMinOrbsReserve',
@@ -659,6 +675,9 @@ function buildConfig(prefs = {}, saved = {}, overrides = {}, isolatedAccount = f
         targetRevives: typeof p.targetRevives === 'number' ? p.targetRevives : 20,
         restockRevive: p.restockRevive ?? true,
         ensureNativeAutoHeal: p.ensureNativeAutoHeal ?? true,
+        keepAutoPotion: p.keepAutoPotion !== false,
+        keepAutoRevive: p.keepAutoRevive !== false,
+        keepAutoReturn: p.keepAutoReturn !== false,
         dailyPassEnabled: p.dailyPassEnabled ?? true,
         preyEnabled: p.preyEnabled ?? true,
         preySelection: ['current', 'manual'].includes(p.preySelection) ? p.preySelection : 'unlocked',
@@ -762,6 +781,7 @@ function buildConfig(prefs = {}, saved = {}, overrides = {}, isolatedAccount = f
         trainerAutoSkip: Array.isArray(p.trainerAutoSkip) ? p.trainerAutoSkip : [],
         sniperEnabled: Boolean(p.sniperEnabled ?? false),
         sniperHideLotteryPopup: p.sniperHideLotteryPopup ?? true,
+        ...Object.fromEntries(SNIPER_NOTIFY_KEYS.map((key) => [key, p[key] !== false])),
         sniperIntervalSec: Math.max(10, Math.min(300, Math.floor(Number(p.sniperIntervalSec || 30) || 30))),
         sniperMinGoldReserve: Math.max(0, Math.floor(Number(p.sniperMinGoldReserve ?? 0) || 0)),
         sniperMinOrbsReserve: Math.max(0, Math.floor(Number(p.sniperMinOrbsReserve ?? 0) || 0)),
@@ -931,6 +951,7 @@ function normalizeConfigPatch(current, rawPatch = {}) {
     }
     if (patch.autoTowerAvoidNearReset !== undefined) next.autoTowerAvoidNearReset = Boolean(patch.autoTowerAvoidNearReset);
     if (patch.ensureNativeAutoHeal !== undefined) next.ensureNativeAutoHeal = Boolean(patch.ensureNativeAutoHeal);
+    for (const { keep } of HEAL_ITEMS) if (patch[keep] !== undefined) next[keep] = Boolean(patch[keep]);
     if (patch.targetHuntSlug !== undefined) {
         next.targetHuntSlug = typeof patch.targetHuntSlug === 'string' && patch.targetHuntSlug.trim()
             ? patch.targetHuntSlug.trim()
@@ -1138,6 +1159,7 @@ function normalizeConfigPatch(current, rawPatch = {}) {
         next.trainerAutoSkip = [...new Set(patch.trainerAutoSkip.map(String))].slice(-500);
     }
     if (patch.sniperEnabled !== undefined) next.sniperEnabled = Boolean(patch.sniperEnabled);
+    for (const key of SNIPER_NOTIFY_KEYS) if (patch[key] !== undefined) next[key] = Boolean(patch[key]);
     if (patch.sniperHideLotteryPopup !== undefined) next.sniperHideLotteryPopup = Boolean(patch.sniperHideLotteryPopup);
     if (patch.advisorEnabled !== undefined) next.advisorEnabled = Boolean(patch.advisorEnabled);
     normalizeDropPatch(patch, next);
@@ -3462,6 +3484,7 @@ export function createHeadlessController(options = {}) {
     };
     const actionGapMs = options.actionGapMs ?? (humanPace.enabled ? ACTION_GAP_MS : (process.env.NODE_TEST_CONTEXT ? 0 : ACTION_GAP_MS));
     let spacedQueue = [];
+    let spacedTurn = null; // ação que saiu da fila e espera a vez de tela entre as contas
     let spacedTimer = null;
     let spacedMenuPending = false;
     let lastSpacedAt = -Infinity;
@@ -3486,6 +3509,7 @@ export function createHeadlessController(options = {}) {
         menuPace.cancel(paceAccount, 'menu-spaced');
         const waiting = spacedQueue;
         spacedQueue = [];
+        spacedTurn = null;
         for (const { action } of waiting) forgetUnsentAction(tracker, action);
     };
     let nextPanelQueryAt = -Infinity;
@@ -3783,6 +3807,7 @@ export function createHeadlessController(options = {}) {
         }
         return out;
     };
+    let sniperPokemonHoldUntil = 0; // Coleção cheia: nenhuma compra de Pokémon passa, as regras só avisam até lá
     // Regra com compra sem resposta: segue avisando, mas nao compra ate confirmar ou o usuario liberar.
     const sniperHeldRules = () => {
         const out = new Set();
@@ -3791,13 +3816,20 @@ export function createHeadlessController(options = {}) {
         }
         return out;
     };
+    // Lote antigo tem vários anúncios e preços: o histórico não diz qual linha é qual, então a pessoa confere.
+    const canCheckPurchase = (entry) => entry.expired && !entry.released && !(entry.purchase.listingIds?.length > 1)
+        && (entry.checks || 0) < HISTORY_RETRY_MS.length;
+    /** Regras presas que o Nexo ainda vai conferir sozinho; as outras esperam a pessoa. */
+    const sniperCheckingRules = () => new Set([...sniperPending.values()].filter(canCheckPurchase).map((entry) => entry.purchase.ruleId));
     const sniperRulesWithPending = () => {
         const pend = sniperPendingQtyByRule();
         const held = sniperHeldRules();
+        const now = nowFn();
         return (config.sniperRules || []).map((r) => {
             const q = pend.get(r.id) || 0;
-            if (q <= 0) return r;
-            return { ...r, boughtQty: Number(r.boughtQty || 0) + q, autoBuy: r.autoBuy && !held.has(r.id) };
+            const waiting = r.kind === 'pokemon' && now < sniperPokemonHoldUntil;
+            if (q <= 0 && !waiting) return r;
+            return { ...r, boughtQty: Number(r.boughtQty || 0) + q, autoBuy: r.autoBuy && !waiting && !held.has(r.id) };
         });
     };
     const accountOwner = () => String(merger.getState()?.nick || session?.nick || '').toLowerCase();
@@ -3887,7 +3919,12 @@ export function createHeadlessController(options = {}) {
         if (hasGold) confirmedMarketSpend.gold = 0;
         if (hasOrbs) confirmedMarketSpend.orbs = 0;
         for (const entry of sniperPending.values()) {
-            if (entry.expired && (entry.purchase.currency === 'orb' ? hasOrbs : hasGold)) entry.balanceRefreshed = true;
+            const isOrb = entry.purchase.currency === 'orb';
+            if (!(isOrb ? hasOrbs : hasGold)) continue;
+            // Queda exata do valor: o jogo já descontou esta compra, reservar de novo contaria em dobro.
+            const debited = isOrb && entry.orbsBefore != null && !auction.pendingSpend()
+                && entry.orbsBefore - Number(state.orbs) === purchaseAmount(entry.purchase);
+            if (entry.expired || debited) entry.balanceRefreshed = true;
         }
         for (const [key, request] of inventoryRequests) {
             if (!Object.hasOwn(patch, request.stock)) continue;
@@ -3944,8 +3981,15 @@ export function createHeadlessController(options = {}) {
         const partial = (p.listingIds?.length || 1) > 1 && doneQty < reservedQty;
         const doneAmount = doneQty < reservedQty ? Math.min(reservedAmount, Math.ceil(p.price * doneQty)) : reservedAmount;
         const label = sniperHitLabel({ ...p, qty: doneQty });
+        // Já contada como recusada: a confirmação da recusa não tem o que devolver nem repete o aviso.
+        if (entry.refunded && !won) {
+            if (!partial) forgetSniperPending(key);
+            saveSpendLedger();
+            return true;
+        }
 
         if (won) {
+            if (entry.refunded) spendLedger.charge(getSyncedNowMs(), currency, doneAmount);
             if (!entry.balanceRefreshed) confirmedMarketSpend[currency === 'orb' ? 'orbs' : 'gold'] += doneAmount;
             p.wonQty = Number(p.wonQty || 0) + doneQty;
             config = normalizeConfigPatch(config, {
@@ -3963,7 +4007,7 @@ export function createHeadlessController(options = {}) {
             if (!won) spendLedger.refund(entry.day, currency, doneAmount);
         } else {
             forgetSniperPending(key);
-            spendLedger.refund(entry.day, currency, won ? reservedAmount - doneAmount : reservedAmount);
+            if (!entry.refunded) spendLedger.refund(entry.day, currency, won ? reservedAmount - doneAmount : reservedAmount);
             p.pending = false;
             p.bought = Number(p.wonQty || 0) > 0;
             if (p.bought) p.qty = p.wonQty;
@@ -3973,6 +4017,8 @@ export function createHeadlessController(options = {}) {
 
         if (won) {
             pushLog('reward', `Sniper comprou: ${label} por ${sniperPriceLabel(p)} (${p.seller}).`, p.operationId);
+        } else if (config.sniperNotifyLost === false) {
+            return true;
         } else if (outcome === 'lost') {
             pushLog('warn', `Sniper perdeu o sorteio de ${label} (${sniperPriceLabel(p)}). Nada foi cobrado.`, p.operationId);
         } else {
@@ -3981,6 +4027,7 @@ export function createHeadlessController(options = {}) {
         }
         return true;
     };
+    const needsSweep = (entry) => !entry.expired || canCheckPurchase(entry);
     const sweepSniperPending = () => {
         const now = getSyncedNowMs();
         const ruleIds = new Set((config.sniperRules || []).map((r) => r.id));
@@ -3989,15 +4036,16 @@ export function createHeadlessController(options = {}) {
             if (!entry.expired && now >= entry.expireAt) {
                 entry.expired = true;
                 purchase.status = 'sem-resposta';
-                if (ruleIds.has(purchase.ruleId)) {
-                    pushLog('warn', `Sniper: sem resposta da compra de ${sniperHitLabel(purchase)}. A quantidade continua reservada e a compra automática desta regra ficou pausada. Confira no jogo e use Liberar na regra.`, purchase.operationId);
+                if (ruleIds.has(purchase.ruleId) && config.sniperNotifyProgress !== false) {
+                    pushLog('info', `Sniper: sem resposta da compra de ${sniperHitLabel(purchase)}. Conferindo no histórico de compras do jogo.`, purchase.operationId);
                 }
             }
             if (entry.expired && !entry.released && !ruleIds.has(purchase.ruleId)) releaseSniperEntry(entry, now);
         }
+        requestPurchaseCheck();
         spendLedger.prune(now);
         saveSpendLedger();
-        if (sniperPendingTimer && ![...sniperPending.values()].some((entry) => !entry.expired)) {
+        if (sniperPendingTimer && ![...sniperPending.values()].some(needsSweep)) {
             clearInterval(sniperPendingTimer);
             sniperPendingTimer = null;
         }
@@ -4021,8 +4069,94 @@ export function createHeadlessController(options = {}) {
         pushLog('ok', 'Sniper: regra liberada. A quantidade reservada voltou a ficar disponível e a compra automática continua.');
         return true;
     };
+    /** O jogo não fez a compra: devolve a reserva e o gasto do dia, mas uma confirmação tardia ainda conta. */
+    const refuseSniperEntry = (entry, reason, { retryMs = 10 * 60_000 } = {}) => {
+        const { purchase } = entry;
+        const now = getSyncedNowMs();
+        entry.expired = true;
+        releaseSniperEntry(entry, now);
+        spendLedger.refund(entry.day, purchase.currency === 'orb' ? 'orb' : 'gold', purchaseAmount(purchase));
+        entry.refunded = true;
+        purchase.pending = false;
+        purchase.status = 'falhou';
+        // O mesmo anúncio só volta a ser tentado depois deste prazo.
+        for (const id of purchase.listingIds || [purchase.listingId]) sniperTracker.attemptedListings?.set(String(id), now + retryMs);
+        saveSpendLedger();
+        if (config.sniperNotifyLost !== false) {
+            pushLog('warn', `Sniper não conseguiu comprar ${sniperHitLabel(purchase)}: ${reason}.`, purchase.operationId);
+        }
+    };
+    /** Recusa que o jogo manda como aviso, sem dizer de qual compra: só vale com uma única compra esperando. */
+    const refuseSniperPurchase = (msg) => {
+        const now = getSyncedNowMs();
+        const waiting = [...sniperPending.values()].filter((entry) => !entry.expired && !entry.released
+            && entry.purchase.status === 'pendente' && now - Number(entry.sentAt || 0) <= REFUSAL_WINDOW_MS);
+        if (waiting.length !== 1) return false;
+        const refusal = readPurchaseRefusal(msg);
+        if (!refusal || (!refusal.sure && serverGuard.recentCommand() !== 'market.comprar')) return false;
+        if (refusal.holdMs) {
+            sniperPokemonHoldUntil = nowFn() + refusal.holdMs;
+            pushLog('warn', `Sniper: ${refusal.reason}. A compra automática de Pokémon volta a tentar em ${refusal.holdMs / 60_000} min.`);
+        }
+        refuseSniperEntry(waiting[0], refusal.reason);
+        return true;
+    };
+    // Compra sem resposta: a tela do jogo manda conferir o histórico de compras, e o Nexo faz essa leitura sozinho.
+    const PURCHASE_CHECK_TIMEOUT_MS = 30_000;
+    let purchaseCheck = null; // { seq, pagina, at, keys }
+    let purchaseCheckSeq = 0;
+    const uncheckedPurchases = () => {
+        const owner = accountOwner();
+        return [...sniperPending.entries()].filter(([, entry]) => canCheckPurchase(entry)
+            && (!entry.owner || !owner || entry.owner === owner));
+    };
+    const askPurchaseHistory = (pagina, keys) => {
+        purchaseCheck = { seq: ++purchaseCheckSeq, pagina, at: nowFn(), keys };
+        const sent = queueMarketQueries([{ t: 'market.historicoCompras', pagina, seq: purchaseCheck.seq }], { first: true });
+        if (!sent) purchaseCheck = null;
+        return sent;
+    };
+    /** Consulta que não resolveu: tenta mais tarde; esgotadas as tentativas, a pessoa decide. */
+    const postponePurchaseCheck = (keys) => {
+        for (const key of keys) {
+            const entry = sniperPending.get(key);
+            if (!entry || entry.released) continue;
+            entry.checks = (entry.checks || 0) + 1;
+            entry.nextCheckAt = nowFn() + (HISTORY_RETRY_MS[entry.checks] || 0);
+            if (entry.checks < HISTORY_RETRY_MS.length) continue;
+            pushLog('warn', `Sniper: não deu para confirmar a compra de ${sniperHitLabel(entry.purchase)}. A compra automática desta regra ficou pausada. Confira no jogo e use Liberar na regra.`, entry.purchase.operationId);
+        }
+    };
+    const requestPurchaseCheck = () => {
+        if (purchaseCheck) {
+            if (nowFn() - purchaseCheck.at < PURCHASE_CHECK_TIMEOUT_MS) return;
+            const { keys } = purchaseCheck;
+            purchaseCheck = null;
+            postponePurchaseCheck(keys);
+        }
+        if (config.economyPingOnly) return;
+        const due = uncheckedPurchases().filter(([, entry]) => nowFn() >= (entry.nextCheckAt || 0));
+        if (due.length) askPurchaseHistory(0, due.map(([key]) => key));
+    };
+    const handlePurchaseHistory = (m) => {
+        if (!purchaseCheck || Number(m.seq) !== purchaseCheck.seq) return;
+        const { pagina, keys } = purchaseCheck;
+        purchaseCheck = null;
+        const open = new Map();
+        for (const key of keys) {
+            const entry = sniperPending.get(key);
+            if (entry && !entry.released) open.set(entry.purchase, key);
+        }
+        const { found, missing, older } = checkPurchases(m, [...open.keys()]);
+        for (const [purchase, qtd] of found) settleSniperPending(open.get(purchase), 'won', { qtd });
+        for (const purchase of missing) refuseSniperEntry(sniperPending.get(open.get(purchase)), 'ela não aparece no histórico de compras do jogo');
+        if (!older.length) return;
+        const olderKeys = older.map((purchase) => open.get(purchase));
+        const more = Array.isArray(m.linhas) && m.linhas.length > 0 && pagina + 1 < HISTORY_MAX_PAGES;
+        if (!more || !askPurchaseHistory(pagina + 1, olderKeys)) postponePurchaseCheck(olderKeys);
+    };
     const ensureSniperPendingTimer = () => {
-        if (sniperPendingTimer || ![...sniperPending.values()].some((entry) => !entry.expired)) return;
+        if (sniperPendingTimer || ![...sniperPending.values()].some(needsSweep)) return;
         sniperPendingTimer = setInterval(sweepSniperPending, 5_000);
         sniperPendingTimer.unref?.();
     };
@@ -4039,7 +4173,11 @@ export function createHeadlessController(options = {}) {
         const now = getSyncedNowMs();
         const key = String(purchase.listingId);
         const day = spendLedger.charge(now, purchase.currency === 'orb' ? 'orb' : 'gold', purchaseAmount(purchase));
-        sniperPending.set(key, { purchase, expireAt: now + SNIPER_PENDING_MS, expired: false, released: false, announced: false, owner: accountOwner(), day });
+        // Só com uma compra em gemas por vez dá para saber de quem é a queda do saldo.
+        const soleOrbSpend = purchase.currency === 'orb' && !confirmedMarketSpend.orbs && !auction.pendingSpend()
+            && ![...sniperPending.values()].some((entry) => entry.purchase.currency === 'orb' && !entry.balanceRefreshed && !entry.released);
+        const orbsBefore = soleOrbSpend ? Number(merger.getState()?.orbs) : null;
+        sniperPending.set(key, { purchase, orbsBefore, sentAt: now, expireAt: now + SNIPER_PENDING_MS, expired: false, released: false, announced: false, owner: accountOwner(), day });
         for (const id of purchase.listingIds || [key]) sniperTracker.pendingListings.add(String(id));
         if (!saveSpendLedger()) {
             dropSniperRequest(purchase);
@@ -4070,7 +4208,7 @@ export function createHeadlessController(options = {}) {
             if (ate > 0) entry.expireAt = Math.max(entry.expireAt, ate + 30_000);
             if (!entry.announced) {
                 entry.announced = true;
-                pushLog('info', `Sniper entrou no sorteio de ${sniperHitLabel(entry.purchase)}. Aguardando o resultado.`, entry.purchase.operationId);
+                if (config.sniperNotifyProgress !== false) pushLog('info', `Sniper entrou no sorteio de ${sniperHitLabel(entry.purchase)}. Aguardando o resultado.`, entry.purchase.operationId);
             }
             return;
         }
@@ -4090,6 +4228,12 @@ export function createHeadlessController(options = {}) {
         dailyCapWarned[currency] = `${day}|${max}`;
         pushLog('warn', `Sniper: o teto diário de ${marketMoney(max, currency)} não cobre mais esta compra. As compras nesta moeda voltam amanhã ou quando você aumentar o teto.`);
     };
+    const sniperFreeBalance = (currency) => {
+        const wallet = automaticBudgetState(merger.getState());
+        return currency === 'orb'
+            ? Number(wallet?.orbs || 0) - Number(config.sniperMinOrbsReserve || 0)
+            : Number(wallet?.gold || 0) - automaticGoldReserve();
+    };
     let sniperDiskWarnAt = 0;
     /** Unico ponto por onde sai uma compra do Sniper. @returns {Set<string>} operacoes que nao foram enviadas */
     const sendSniperActions = ({ actions, purchases, dailyCapHit }) => {
@@ -4100,12 +4244,20 @@ export function createHeadlessController(options = {}) {
             const purchase = purchases[index];
             const currency = purchase.currency === 'orb' ? 'orb' : 'gold';
             const overCap = purchaseAmount(purchase) > sniperDailyLeft()[currency];
-            const registered = !overCap && registerSniperPending(purchase);
-            if (registered && sendFrame(action.t === 'market.comprar' ? { ...action, sorteioUi: 1 } : action)) continue;
+            // O saldo pode ter caído entre a busca e a hora de comprar.
+            const overReserve = !overCap && purchaseAmount(purchase) > sniperFreeBalance(currency);
+            const registered = !overCap && !overReserve && registerSniperPending(purchase);
+            if (registered && sendFrame(action.t === 'market.comprar' ? { ...action, sorteioUi: 1 } : action)) {
+                // Comprado não é drop: o Destino dos drops nem olha para ele.
+                if (purchase.pokemonId != null) seenDropIds.add(String(purchase.pokemonId));
+                continue;
+            }
             if (registered) {
                 dropSniperRequest(purchase);
             } else if (overCap) {
                 warnDailyCap(currency);
+            } else if (overReserve) {
+                pushLog('info', `Sniper: ${purchase.itemName} não foi comprado porque o saldo de agora não cobre o preço e a reserva.`);
             } else if (nowFn() - sniperDiskWarnAt >= 600_000) {
                 sniperDiskWarnAt = nowFn();
                 pushLog('warn', 'Sniper: compra não enviada porque não foi possível gravar a reserva no disco.');
@@ -4121,6 +4273,9 @@ export function createHeadlessController(options = {}) {
     const ADVISOR_SYNC_MS = 20 * 60_000;
     const ADVISOR_MAX_PAGES = 12;
     const ADVISOR_SPECIES_TTL_MS = 24 * 3_600_000;
+    const ADVISOR_SPECIES_RETRY_MS = 10 * 60_000;
+    let speciesRetryAt = 0;
+    let speciesPartial = false;
     const marketBase = options.marketBase || getSharedMarketBase({ cwd, nowFn });
     const priceBook = createPriceBook({ cwd });
     let marketBaseLoaded = false;
@@ -4163,6 +4318,7 @@ export function createHeadlessController(options = {}) {
     };
     const applySpeciesCatalog = (cat) => {
         if (!cat?.creatures?.length) return false;
+        speciesPartial = false;
         const cacheKey = marketBase.speciesPath || '';
         const cachedEntry = cacheKey ? sharedSpeciesCatalogCache.get(cacheKey) : null;
         if (
@@ -4191,11 +4347,12 @@ export function createHeadlessController(options = {}) {
         return true;
     };
     const ensureSpeciesCatalog = async () => {
-        if (advisorSpeciesLoading) return;
+        if (advisorSpeciesLoading || nowFn() < speciesRetryAt) return;
         const cacheKey = marketBase.speciesPath || '';
         const mem = cacheKey ? sharedSpeciesCatalogCache.get(cacheKey) : null;
         if (mem && mem.v === SPECIES_CACHE_VERSION && nowFn() - mem.em < ADVISOR_SPECIES_TTL_MS) {
-            if (!advisorSpecies) {
+            if (!advisorSpecies || speciesPartial) {
+                speciesPartial = false;
                 advisorSpecies = mem.index;
                 advisorItemNames = mem.itemNames;
                 annotateSaleNotas();
@@ -4212,7 +4369,16 @@ export function createHeadlessController(options = {}) {
         advisorSpeciesLoading = true;
         try {
             const cat = await fetchSpeciesCatalog((url) => fetchImpl(url, { signal: AbortSignal.timeout(20_000) }));
-            if (cat.creatures.length > 100) {
+            if (cat.incomplete) {
+                // Faltou parte do catálogo: fica com o que já tinha, não grava e tenta de novo daqui a pouco.
+                speciesRetryAt = nowFn() + ADVISOR_SPECIES_RETRY_MS;
+                if (!advisorSpecies && cat.creatures.length > 100) {
+                    speciesPartial = true;
+                    advisorSpecies = buildSpeciesIndex(cat.creatures);
+                    advisorItemNames = cat.itemNames || {};
+                    annotateSaleNotas();
+                }
+            } else if (cat.creatures.length > 100) {
                 const em = nowFn();
                 marketBase.writeSpeciesCache(cat);
                 applySpeciesCatalog({ ...cat, v: SPECIES_CACHE_VERSION, em });
@@ -4234,13 +4400,19 @@ export function createHeadlessController(options = {}) {
         const online = status === 'connected' || status === 'bridge';
         if (!online) { finishAdvisorSync(); return; }
         if (advisorSync.waitTimer) clearTimeout(advisorSync.waitTimer);
-        const wait = nextMarketQueryAt - nowFn();
+        const wait = marketWaitMs();
         if (wait > 0) {
             advisorSync.waitTimer = setTimeout(requestAdvisorPage, wait);
             advisorSync.waitTimer.unref?.();
             return;
         }
         nextMarketQueryAt = nowFn() + humanPace.marketQueryGap(marketQueryGapMs);
+        if (advisorSync.medias) {
+            advisorSync.medias = false;
+            sendFrame({ t: 'market.medias' });
+            requestAdvisorPage();
+            return;
+        }
         advisorSync.seq = ++advisorSeq;
         sendFrame({ t: 'market.historicoGlobal', pagina: advisorSync.pagina, seq: advisorSync.seq, tipo: advisorSync.tipo });
         // Sem resposta em 15s: passa para o próximo tipo.
@@ -4269,9 +4441,7 @@ export function createHeadlessController(options = {}) {
         if (!force && marketBase.syncedRecently(ADVISOR_SYNC_MS)) return false;
         marketBase.markSynced(cwd);
         marketBase.save();
-        nextMarketQueryAt = nowFn() + humanPace.marketQueryGap(marketQueryGapMs);
-        sendFrame({ t: 'market.medias' });
-        advisorSync = { queue: ['item'], tipo: 'pokemon', pagina: 0, seq: 0, waitTimer: null };
+        advisorSync = { medias: true, queue: ['item'], tipo: 'pokemon', pagina: 0, seq: 0, waitTimer: null };
         requestAdvisorPage();
         return true;
     };
@@ -4467,9 +4637,10 @@ export function createHeadlessController(options = {}) {
     let dropPumpTimer = null;
     let dropBaseline = null; // maior id já visto quando o destino começou a olhar
     const seenDropIds = new Set();
+    const dropOrigin = createDropOrigin();
+    const dropWaitingSince = new Map(); // id -> quando apareceu sem aviso de captura
     let dropRecent = [];
     let dropQueue = [];
-    let dropListTimes = [];
     const dropOn = () => advisorOn() && config.dropRouteEnabled === true;
     const DROP_VERB = { guardar: 'guardar na coleção', anunciar: 'anunciar no mercado', vender: 'vender no depot', sacrifice: 'sacrificar' };
     const pumpDropQueue = () => {
@@ -4553,7 +4724,7 @@ export function createHeadlessController(options = {}) {
         entry.sent = sendPokemonDisposition(frame, st, fee);
         if (entry.sent) {
             noteSpacedRoutineSent(frame.t);
-            if (d.action === 'anunciar') dropListTimes.push(nowFn());
+            if (d.action === 'anunciar') runtimeStore.noteDropListed(st?.nick || session?.nick);
             pushLog('info', `Destino dos drops: pedido enviado para ${DROP_VERB[d.action]} ${entry.name} Nv ${entry.level} · ${d.reason}`);
         } else if ((queued.tries = (queued.tries || 0) + 1) < DROP_MAX_TRIES) {
             queued.retryAt = nowFn() + DROP_TICK_MS;
@@ -4571,14 +4742,28 @@ export function createHeadlessController(options = {}) {
         const pokes = state.pokemons;
         const maxId = pokes.reduce((m, pk) => Math.max(m, Number(pk?.id) || 0), 0);
         // Só o que dropar depois de ligar: nada do que já estava na conta é mexido.
-        if (dropBaseline == null) { dropBaseline = maxId; return; }
+        // Lista ainda vazia não serve de ponto de partida: tudo o que chegasse depois pareceria drop novo.
+        if (dropBaseline == null) { if (maxId > 0) dropBaseline = maxId; return; }
         const busy = advisorBusyIds(state);
         const fresh = pokes.filter((pk) => Number(pk?.id) > dropBaseline && !seenDropIds.has(String(pk.id))
             && !pk.starter && !busy.has(String(pk.id)) && getPokemonLocation(pk, state) === 'depot');
-        if (!fresh.length) { pumpDropQueue(); return; }
+        const caughtNow = nowFn();
+        const caughtIds = new Set();
+        const ready = fresh.filter((pk) => {
+            const id = String(pk.id);
+            if (dropOrigin.isCaught(pk, caughtNow)) {
+                caughtIds.add(id);
+                return true;
+            }
+            // O aviso da captura pode chegar um pouco depois do Pokémon: espera uma volta antes de decidir.
+            if (!dropWaitingSince.has(id)) dropWaitingSince.set(id, caughtNow);
+            return caughtNow - dropWaitingSince.get(id) >= DROP_TICK_MS - 1_000;
+        });
+        for (const id of [...dropWaitingSince.keys()]) if (!fresh.some((pk) => String(pk.id) === id)) dropWaitingSince.delete(id);
+        if (!ready.length) { pumpDropQueue(); return; }
         ensureMarketBase();
         const rows = advisePokemons({
-            pokemons: fresh,
+            pokemons: ready,
             locationOf: (pk) => getPokemonLocation(pk, state),
             species: advisorSpecies,
             salesBySpecies: marketBase.salesBySpecies(),
@@ -4593,13 +4778,17 @@ export function createHeadlessController(options = {}) {
         const rules = marketRulesOf(lastWelcome);
         const auto = config.dropRouteMode === 'auto';
         const now = nowFn();
-        dropListTimes = dropListTimes.filter((t) => now - t < 3_600_000);
+        const listedLastHour = runtimeStore.dropListTimes(state?.nick || session?.nick).length;
         let gold = Number(automaticBudgetState(state)?.gold || 0) - dropQueue.reduce((total, { d }) =>
             total + (d.action === 'anunciar' ? rules.diaria * d.dias : 0), 0);
         for (const row of rows) {
             let d = decideDrop(row, config, rules);
+            dropWaitingSince.delete(String(row.id));
+            if (!['guardar', 'deixar'].includes(d.action) && !caughtIds.has(String(row.id))) {
+                d = { action: 'deixar', reason: 'O jogo não avisou a captura dele: pode ser compra, leilão ou troca.' };
+            }
             if (auto && d.action === 'anunciar') {
-                const semVaga = dropListTimes.length + dropQueue.filter((q) => q.d.action === 'anunciar').length >= config.dropMaxListingsHour;
+                const semVaga = listedLastHour + dropQueue.filter((q) => q.d.action === 'anunciar').length >= config.dropMaxListingsHour;
                 const semGold = gold - rules.diaria * d.dias < automaticGoldReserve();
                 if (semVaga || semGold) {
                     const resto = decideDrop(row, { ...config, dropSellMarket: false }, rules);
@@ -4866,15 +5055,25 @@ export function createHeadlessController(options = {}) {
     const marketQueue = [];
     let marketQueueTimer = null;
     let nextMarketQueryAt = -Infinity;
+    let lastListingQuery = null; // último market.listar enviado: a resposta não diz de qual busca é
     let sniperBuyTimer = null;
-    const clearSniperTimers = () => {
+    const SNIPER_QUERIES = new Set(['market.itens', 'market.item', 'market.listar']);
+    const marketWaitMs = () => {
+        const wait = nextMarketQueryAt - nowFn();
+        if (wait <= MAX_QUEUE_WAIT_MS) return wait;
+        nextMarketQueryAt = nowFn(); // o relógio do PC voltou
+        return 0;
+    };
+    /** `onlySniper` mantém na fila as consultas de outras telas, como Meus anúncios e o histórico de compras. */
+    const clearSniperTimers = ({ onlySniper = false } = {}) => {
         if (sniperTimer) {
             clearTimeout(sniperTimer);
             sniperTimer = null;
         }
         clearTimeout(marketQueueTimer);
         marketQueueTimer = null;
-        marketQueue.length = 0;
+        const kept = onlySniper ? marketQueue.filter((entry) => !SNIPER_QUERIES.has(entry.frame.t)) : [];
+        marketQueue.splice(0, marketQueue.length, ...kept);
         clearTimeout(sniperBuyTimer);
         sniperBuyTimer = null;
         actionPace.cancel(paceAccount, 'sniper');
@@ -4888,7 +5087,7 @@ export function createHeadlessController(options = {}) {
                 marketQueue.length = 0;
                 return;
             }
-            const wait = nextMarketQueryAt - nowFn();
+            const wait = marketWaitMs();
             if (wait > 0) {
                 marketQueueTimer = setTimeout(() => {
                     marketQueueTimer = null;
@@ -4898,7 +5097,9 @@ export function createHeadlessController(options = {}) {
                 return;
             }
             nextMarketQueryAt = nowFn() + humanPace.marketQueryGap(marketQueryGapMs);
-            sendFrame(marketQueue.shift().frame);
+            const { frame } = marketQueue.shift();
+            if (frame.t === 'market.listar') lastListingQuery = frame;
+            sendFrame(frame);
         }
     };
     const queueMarketQueries = (frames, { first = false } = {}) => {
@@ -4914,10 +5115,12 @@ export function createHeadlessController(options = {}) {
         const rule = (config.sniperRules || []).find((r) => r.id === purchase.ruleId && r.enabled !== false);
         if (!rule) return false;
         const query = purchase.kind === 'pokemon'
-            ? buildPokemonListingFrame(rule)
+            ? { ...buildPokemonListingFrame(rule), pagina: purchase.pagina || 0 }
             : { t: 'market.item', itemId: Number(purchase.itemId), moeda: purchase.currency === 'orb' ? 'orb' : 'gold' };
         return queueMarketQueries([query], { first: true }) ? 'hold' : false;
     };
+    // Com operationId é o andamento de uma compra; sem, é um anúncio encontrado.
+    const sniperLogOn = (log) => (log.operationId ? config.sniperNotifyProgress : config.sniperNotifyFound) !== false;
     let sniperIdleRounds = 0;
     let sniperRoundHadActivity = false;
     // Resultado de uma busca do Sniper. A compra sai depois do tempo de ler e confirmar; se a regra mudar nesse
@@ -4929,7 +5132,7 @@ export function createHeadlessController(options = {}) {
         }
         const deliver = () => {
             const unsent = sendSniperActions(evalRes);
-            for (const lg of evalRes.logs) if (!unsent.has(lg.operationId)) pushLog(lg.kind || 'reward', lg.text, lg.operationId);
+            for (const lg of evalRes.logs) if (!unsent.has(lg.operationId) && sniperLogOn(lg)) pushLog(lg.kind || 'reward', lg.text, lg.operationId);
             for (const hit of evalRes.hits) {
                 sniperRecentHits.unshift(hit);
                 if (sniperRecentHits.length > 25) sniperRecentHits.pop();
@@ -5005,7 +5208,7 @@ export function createHeadlessController(options = {}) {
         return sentAny;
     };
     const scheduleSniperTimer = () => {
-        clearSniperTimers();
+        clearSniperTimers({ onlySniper: true });
         if (disposed) return;
         sniperIdleRounds = 0;
         sniperRoundHadActivity = false;
@@ -5032,6 +5235,7 @@ export function createHeadlessController(options = {}) {
         };
         scheduleNext();
         requestSniperSummary({ force: true });
+        pumpMarketQueue();
     };
 
     const screenContext = createScreenContext({
@@ -5096,11 +5300,6 @@ export function createHeadlessController(options = {}) {
         }, ms);
         trainerCenterReturnTimer.unref?.();
     };
-    const hasAnyBallStock = (state = merger.getState()) => {
-        const b = state?.balls;
-        if (!b) return false;
-        return [1, 2, 3, 4, 5].some((id) => Number(b[id] ?? b[String(id)] ?? 0) > 0);
-    };
     // Troca automática de hunt espera a primeira bola em cada caído, por no máximo 8 s depois de liberada.
     // Quem já levou bola não segura, e a troca pedida pela pessoa vai na hora.
     const SWAP_BALL_HOLD_MS = 8_000;
@@ -5115,11 +5314,13 @@ export function createHeadlessController(options = {}) {
     const hasFieldCatchPriority = (state = merger.getState(), { nextSlug = null, auto = false } = {}) => {
         if (state?.noCentro) return false;
         if (pendingShinies.size > 0) return true;
-        if (field.getMobs().some((m) => isWildCampoMob(m) && m.shiny)) return true;
-        if (config.caidosEnabled !== false && hasAnyBallStock(state)) {
-            const corpses = field.getFallenCorpses(getSyncedNowMs(), config.prioritizeExpiring !== false);
-            if (corpses.length === 0) return false;
+        const syncedNow = getSyncedNowMs();
+        // O shiny já caído passa pela mesma regra de bola dos outros, logo abaixo.
+        if (field.getMobs().some((m) => (config.caidosEnabled === false || !m.morto) && isCatchableShinyMob(m, syncedNow))) return true;
+        if (config.caidosEnabled !== false) {
+            const corpses = field.getFallenCorpses(syncedNow, config.prioritizeExpiring !== false);
             if (pendingCapture && corpses.some((c) => c.slot === pendingCapture.slot)) return true;
+            if (!hasBallForCorpses(corpses, state, config, catalog.ballPrices)) return false;
             if (corpses.some((c) => c.shiny === true)) return true;
             const swapTarget = nextSlug || pendingHuntSlug;
             if (swapTarget && swapTarget !== state?.huntSlug) return auto && waitForFirstBall(state, corpses, swapTarget);
@@ -5880,12 +6081,50 @@ export function createHeadlessController(options = {}) {
         }
         if (sent) {
             sentSeq += 1;
+            dropWaitingAction(frame);
             screenContext.noteSent(frame);
             serverGuard.noteSent(frame.t, { automatic: !personActing });
         }
         return sent;
     };
 
+    /** Equipe de Raid pedida pela pessoa: a escalação automática espera a resposta do jogo em vez de mandar outra por cima. */
+    const saveRaidTeam = (pokemonIds) => {
+        if (!sendFrame({ t: 'raid.equipe', pokemonIds })) return false;
+        tracker.nextRaidTeamRequestAt = Math.max(Number(tracker.nextRaidTeamRequestAt || 0), getSyncedNowMs() + 60_000);
+        return true;
+    };
+    /** Cura do jogo: o pacote troca todas as opções de uma vez, então é montado com o estado da hora do envio. */
+    const sendAutoSet = () => {
+        const state = merger.getState();
+        const now = getSyncedNowMs();
+        const frame = refreshAutoSet({ state, config, catalog, tracker, nowMs: now });
+        noteHealNews();
+        if (!frame) return false;
+        const { on, order } = describeAutoSet(frame, state);
+        if (!sendFrame(frame)) return false;
+        noteAutoSetSent(tracker, frame, state, now);
+        for (const name of on) pushLog('info', `Cura do jogo: o Nexo ligou ${name}.`);
+        if (order) pushLog('info', 'Cura do jogo: o Nexo ajustou a ordem das poções.');
+        return true;
+    };
+    const noteHealNews = () => {
+        for (const id of (tracker.healNews || []).splice(0)) {
+            if (id === POTION_ORDER.id) pushLog('info', 'Cura do jogo: a ordem das poções foi mudada no jogo, e o Nexo não mexe nela.');
+            else pushLog('info', `Cura do jogo: você desligou ${HEAL_ITEMS.find((item) => item.id === id).name} no jogo, e o Nexo não religa.`);
+        }
+    };
+    /** Avisa quando uma automação do jogo assume (ou devolve) uma tarefa que o Nexo também faz. */
+    const noteGameTakeovers = (state) => {
+        if (!state?.automation) return;
+        const before = tracker.gameTakeovers || [];
+        const current = gameTakeovers(config, state, getSyncedNowMs());
+        tracker.gameTakeovers = current;
+        for (const { id, name } of current) if (!before.some((b) => b.id === id)) pushLog('info', `${name}: a automação do jogo está ligada, e o Nexo parou de fazer a mesma coisa.`);
+        for (const { id, name } of before) {
+            if (!current.some((c) => c.id === id) && !gameOwns(state, id, getSyncedNowMs())) pushLog('info', `${name}: a automação do jogo não está mais valendo, e o Nexo voltou a cuidar disso.`);
+        }
+    };
     const savePvpTeam = (frame) => {
         if (frame.t === 'pvp.formacao.usar') return sendFrame(frame);
         if (!Array.isArray(frame.pokemonIds) || frame.pokemonIds.some((id) => pokemonRequests.has(String(id)))) return false;
@@ -6089,6 +6328,7 @@ export function createHeadlessController(options = {}) {
     };
 
     const resetCollectionState = () => {
+        clearSpacedActions();
         clearStartupTimers();
         clearCaptureReaction();
         clearPanelQueryTimer();
@@ -6118,9 +6358,10 @@ export function createHeadlessController(options = {}) {
         listingExtensionRequests.clear();
         if (tracker.pvp) tracker.pvp = {};
         seenDropIds.clear();
+        dropOrigin.clear();
+        dropWaitingSince.clear();
         dropQueue = [];
         dropRecent = [];
-        dropListTimes = [];
         dropBaseline = null;
         ownListings = [];
         ownListingsAt = 0;
@@ -6233,7 +6474,9 @@ export function createHeadlessController(options = {}) {
         || Number(tracker?.pendingTimedEntryUntil || 0) > nowMs,
     );
 
-    const canSendAutomaticHunt = (origin) => !config.economyPingOnly && !config.useGameAutomations && (origin?.source === 'shinybuff'
+    // Trocar de hunt desliga a "Melhor hunt" do jogo: com ela valendo, quem escolhe é o jogo.
+    const canSendAutomaticHunt = (origin) => !config.economyPingOnly && !config.useGameAutomations
+        && !gameOwns(merger.getState(), 'melhorHunt', getSyncedNowMs()) && (origin?.source === 'shinybuff'
         ? config.shinyBuffHuntEnabled === true || Boolean(tracker.shinyBuffReturnSlug)
         : (tracker.shinyBuffReturnSlug
             ? false // durante o buff de Shiny o Guia e o Objetivo nao tiram a conta da hunt escolhida
@@ -6838,6 +7081,13 @@ export function createHeadlessController(options = {}) {
         return true;
     };
 
+    /** O mesmo pedido acabou de sair (em geral, o clique da pessoa): o automático que ainda esperava a vez não vai mais. */
+    const dropWaitingAction = (frame) => {
+        const key = spacedKey(frame);
+        if (spacedQueue.length) spacedQueue = spacedQueue.filter((entry) => entry.key !== key);
+        if (spacedTurn?.key === key) spacedTurn.replaced = true;
+    };
+    const isActionWaiting = (type) => spacedTurn?.action.t === type || spacedQueue.some((entry) => entry.action.t === type);
     const spacedKey = (a) => [a.t, a.kind, a.id, a.cartela, a.slot, a.posto, a.pokemonId, a.casaId, a.bicicletaId, a.tier, a.para,
         a.t === 'auto.set' ? Object.keys(a).sort().join() : ''].join('|');
     const scheduleCampoDrain = (delayMs = null) => {
@@ -6858,7 +7108,10 @@ export function createHeadlessController(options = {}) {
         const shiny = Boolean(corpse?.shiny);
         const remainingMs = corpse ? corpse.resta : Infinity;
         const expiring = Number.isFinite(remainingMs) && remainingMs < 5_000;
-        const delay = humanPace.captureReaction({ shiny, expiring, remainingMs });
+        const reaction = humanPace.captureReaction({ shiny, expiring, remainingMs });
+        // Com 3 ou mais no chão e bolas saindo em sequência, eles já foram vistos: a pausa entre bolas basta.
+        const inSeries = corpses.length >= 3 && syncedNow - Number(meta.prevLastBallThrowAt || 0) < 4_000;
+        const delay = inSeries && !shiny && !expiring ? Math.round(reaction * 0.25) : reaction;
         if (delay <= 0) return false;
         if (pendingCapture) {
             if (pendingCapture.slot === action.slot) return true;
@@ -6949,8 +7202,10 @@ export function createHeadlessController(options = {}) {
     const spacedPriorityTier = (type) => {
         if (type === 'shop.buy') return 0;
         if (type === 'auto.set') return 1;
-        if (MAINTENANCE_SHUFFLE_ACTIONS.has(type)) return 2;
-        return 3;
+        // Troca do Treinador já em andamento no Centro vai antes da manutenção, senão ela fica presa atrás numa pausa.
+        if (trainerTracker.trainerTeamSwapPending && TRAINER_SWAP_ACTIONS.has(type)) return 2;
+        if (MAINTENANCE_SHUFFLE_ACTIONS.has(type)) return 3;
+        return 4;
     };
     const sortSpacedQueue = () => {
         if (spacedQueue.length <= 1) return;
@@ -6958,7 +7213,7 @@ export function createHeadlessController(options = {}) {
             const ta = spacedPriorityTier(a.action.t);
             const tb = spacedPriorityTier(b.action.t);
             if (ta !== tb) return ta - tb;
-            if (humanPace.enabled && ta === 2) {
+            if (humanPace.enabled && ta === 3) {
                 const ra = spacedBurstOrder.get(a.action.t) ?? 0;
                 const rb = spacedBurstOrder.get(b.action.t) ?? 0;
                 if (ra !== rb) return ra - rb;
@@ -6999,7 +7254,7 @@ export function createHeadlessController(options = {}) {
                     if (gap > 0) targetAt = Math.max(targetAt, lastSpacedAt + gap);
                 }
                 if (nextEntry.minReadyAt > targetAt) targetAt = nextEntry.minReadyAt;
-                if (humanPace.enabled && !isSurvival) {
+                if (humanPace.enabled && !isSurvival && !finishingSwap) {
                     const cutoff = now - ROUTINE_WINDOW_MS;
                     while (recentRoutineMenuTimes.length && recentRoutineMenuTimes[0] < cutoff) recentRoutineMenuTimes.shift();
                     if (recentRoutineMenuTimes.length >= ROUTINE_SOFT_CAP) {
@@ -7009,6 +7264,14 @@ export function createHeadlessController(options = {}) {
                 nextEntry.scheduledAt = targetAt;
             }
             const wait = nextEntry.scheduledAt - now;
+            if (wait > MAX_QUEUE_WAIT_MS) {
+                // O relógio do PC voltou: sem isto a fila ficaria parada até ele alcançar a hora antiga.
+                nextEntry.scheduledAt = now;
+                nextEntry.minReadyAt = 0;
+                lastSpacedAt = -Infinity;
+                spacedBurstStartAt = -Infinity;
+                continue;
+            }
             if (wait > 0) {
                 spacedTimer = setTimeout(() => {
                     spacedTimer = null;
@@ -7021,6 +7284,10 @@ export function createHeadlessController(options = {}) {
             spacedBurstStartAt = -Infinity;
             const dispatch = () => {
                 spacedMenuPending = false;
+                if (spacedTurn === nextEntry) spacedTurn = null;
+                const raidTeamSaved = nextEntry.action.t === 'raid.equipe'
+                    && Boolean((eventStatus.raid ?? merger.getState()?.raid)?.eu?.equipeIds?.length);
+                if (nextEntry.replaced || raidTeamSaved) return false;
                 if (disposed || (status !== 'connected' && status !== 'bridge') || (humanCheckOpen && HELD_BY_CHECK.has(nextEntry.action.t))) {
                     forgetUnsentAction(tracker, nextEntry.action);
                     return false;
@@ -7036,13 +7303,15 @@ export function createHeadlessController(options = {}) {
                 return sent;
             };
             spacedMenuPending = true;
+            spacedTurn = nextEntry;
             const turn = menuPace.request({
                 account: paceAccount,
                 key: 'menu-spaced',
                 urgent: isSurvival,
                 onDrop: () => {
                     spacedMenuPending = false;
-                    forgetUnsentAction(tracker, nextEntry.action);
+                    if (spacedTurn === nextEntry) spacedTurn = null;
+                    if (!nextEntry.replaced) forgetUnsentAction(tracker, nextEntry.action);
                 },
                 run: (delayed) => {
                     const ok = dispatch();
@@ -7061,6 +7330,7 @@ export function createHeadlessController(options = {}) {
         const key = spacedKey(action);
         const same = spacedQueue.find((entry) => entry.key === key);
         if (same) {
+            forgetReplacedTry(tracker, action); // as duas viram um envio só
             same.action = action;
             if (onSent) same.onSent = onSent;
             return;
@@ -7108,12 +7378,12 @@ export function createHeadlessController(options = {}) {
                 queueSpacedAction(a, onSent);
                 continue;
             }
-            // O pedido da pessoa sai agora e toma o lugar do que estava esperando.
-            if (spacedQueue.length) spacedQueue = spacedQueue.filter((entry) => entry.key !== spacedKey(a));
+            // O pedido da pessoa sai agora e toma o lugar do que estava esperando (dropWaitingAction, no envio).
             let sent;
             if (a.t === 'shop.buy') sent = sendInventoryAction(a);
             else if (a.t === 'pvp.formacao.salvar' || a.t === 'pvp.formacao.usar') sent = savePvpTeam(a);
             else if (a.t === 'pokemon.evoluir') sent = sendPokemonEvolution(a);
+            else if (a.t === 'auto.set') sent = sendAutoSet();
             else sent = sendFrame(a);
             if (!sent) {
                 // A volta para a hunt espera a trava do jogo em vez de se perder.
@@ -7336,7 +7606,13 @@ export function createHeadlessController(options = {}) {
                 tracker.shinyBuffReached = null;
                 tracker.shinyBuffTries = 0;
                 tracker.shinyBuffHuntAt = 0;
+                tracker.potionList = null;
+                tracker.potionOrderAsked = null;
+                tracker.gameTakeovers = null;
             }
+            const heal = runtimeStore.get(nick).nativeHeal;
+            tracker.nativeHealOff = Object.fromEntries(heal.off.map((id) => [id, true]));
+            tracker.nativeHealSeen = Object.fromEntries(heal.seen.map((id) => [id, true]));
             tracker.runtimeNick = nick;
             tracker.restoreAutoBall = true;
             tracker.restoreShinyReturn = true;
@@ -7364,6 +7640,7 @@ export function createHeadlessController(options = {}) {
         const nick = tracker.runtimeNick;
         if (!nick) return;
         if (!tracker.restoreAutoBall) runtimeStore.setSavedAutoBall(nick, tracker.savedAutoBall);
+        runtimeStore.setNativeHeal(nick, { off: tracker.nativeHealOff, seen: tracker.nativeHealSeen });
         if (!tracker.restoreShinyReturn) {
             const target = tracker.shinyBuffReached || config.shinyBuffHuntSlug;
             runtimeStore.setShinyReturn(nick, tracker.shinyBuffReturnSlug && target
@@ -7377,6 +7654,7 @@ export function createHeadlessController(options = {}) {
         syncHuntSampleWindow(state, nowFn());
         restoreRuntimeTracker(state);
         if (config.useGameAutomations) return [];
+        noteGameTakeovers(state);
         sweepAutomationRequests();
         if (forceRestock) buyRefusals.clear(); // a pessoa pediu agora
         const evalCatalog = {
@@ -7432,7 +7710,7 @@ export function createHeadlessController(options = {}) {
             })
             : null;
         // Nada pronto: não refaz a conta de toda a caixa a cada mensagem do jogo.
-        if (evolutionReadyList && !evolutionReadyList.some((ev) => ev?.ready !== false)) nextEvolutionScanAt = nowFn() + 10_000;
+        if (evolutionReadyList && !pickPokedexEvolution(state, evolutionReadyList, config, tracker, syncedNow)) nextEvolutionScanAt = nowFn() + 10_000;
         const bossRotation = config.autoBossEnabled === true && lastWelcome?.bossesJogaveis?.length ? buildBossRotation(state, syncedNow) : null;
         const liveBuffs = getLiveBuffsSnapshot();
         const shinyBuffBlocked = config.economyPingOnly || (state?.noCentro === true && tracker.manualCenter === true);
@@ -7525,6 +7803,7 @@ export function createHeadlessController(options = {}) {
             towerInfo,
             humanPace,
         });
+        noteHealNews();
         saveRuntimeTracker();
         const sentActions = forceRestock ? [] : null;
         sendActions(actions, sentActions, {
@@ -7645,7 +7924,8 @@ export function createHeadlessController(options = {}) {
             }
         }
         const allowQueueInfo = canSendPanelQuery(decayNear);
-        const pvpActions = evaluatePvpQueue(tracker.pvp, config, nowFn(), { humanPace, canQueryInfo: allowQueueInfo });
+        const gameQueue = gameOwns(state, 'pvpFila', syncedNow);
+        const pvpActions = evaluatePvpQueue(tracker.pvp, config, nowFn(), { humanPace, canQueryInfo: allowQueueInfo, gameQueue });
         if (pvpActions.length) {
             sendPvpActions(pvpActions, { urgent: decayNear });
             if (pvpActions.some((a) => a.t === 'pvp.info')) notePanelQuerySent();
@@ -7653,7 +7933,7 @@ export function createHeadlessController(options = {}) {
             schedulePanelQueryRetry(runDelayedTick);
         }
         const allowKeepAliveInfo = canSendPanelQuery(decayNear);
-        const keepAlive = evaluatePvpKeepAlive(tracker.pvp, config, nowFn(), syncedNow, { humanPace, canQueryInfo: allowKeepAliveInfo });
+        const keepAlive = evaluatePvpKeepAlive(tracker.pvp, config, nowFn(), syncedNow, { humanPace, canQueryInfo: allowKeepAliveInfo, gameQueue });
         if (keepAlive.actions.length) {
             sendPvpActions(keepAlive.actions, { urgent: true, note: keepAlive.note });
             if (keepAlive.actions.some((a) => a.t === 'pvp.info')) notePanelQuerySent();
@@ -7675,14 +7955,15 @@ export function createHeadlessController(options = {}) {
                 canQueryInfo: allowGymInfo,
             });
             // Pedido que não saiu não conta como tentativa: recomeça pela lista.
-            if (gymStep.actions.some((a) => a.t === 'ginasio.desafiar')) {
+            const challenge = gymStep.actions.find((a) => a.t === 'ginasio.desafiar');
+            if (challenge) {
                 paced('ginasio', () => {
                     if (tracker.gym !== gym || !config.autoGymChallenge || gymBusy(merger.getState(), getSyncedNowMs())) return false;
                     if (sendActions(gymStep.actions) === 0) return false;
-                    if (gym.sent) gym.sent.at = nowFn();
+                    markGymSent(gym, nowFn(), challenge.tipo);
                     if (gymStep.note) pushLog(gymStep.note.kind, gymStep.note.text);
                     return true;
-                }, { onDrop: () => { if (tracker.gym === gym) tracker.gym = restartGymAuto(gym, nowFn()); } });
+                }, { onDrop: () => { if (tracker.gym === gym) tracker.gym = restartGymAuto(gym, nowFn(), challenge.tipo); } });
             } else if (gymStep.actions.length) {
                 if (sendActions(gymStep.actions) === 0) tracker.gym = restartGymAuto(gym, nowFn());
                 else if (gymStep.actions.some((a) => a.t === 'ginasio.info')) notePanelQuerySent();
@@ -7884,11 +8165,18 @@ export function createHeadlessController(options = {}) {
                 pushLog('warn', 'O jogo pede o código de verificação para esta ação. Ela só sai pela tela do jogo.');
                 continue;
             }
+            if (kind === 'aviso') {
+                refuseSniperPurchase(e.msg);
+                continue;
+            }
             if (kind === 'mktSorteio' || kind === 'marketComprado' || kind === 'marketVendido') {
                 handleSniperMarketEvent(kind, e);
                 continue;
             }
-            if (kind === 'ovoChocou') hatchedEggs.note(e.pokemon?.id, nowFn());
+            if (kind === 'ovoChocou') {
+                hatchedEggs.note(e.pokemon?.id, nowFn());
+                dropOrigin.note(e.pokemon, ts);
+            }
             if (kind === 'autoVendaDepot' && typeof e.ativo === 'boolean') {
                 merger.merge({ automation: { ...merger.getState()?.automation, autoVendaDepot: e.ativo } });
                 continue;
@@ -7993,6 +8281,7 @@ export function createHeadlessController(options = {}) {
             } else if (kind === 'capturado') {
                 stats.captures += 1;
                 if (e.pokemon) recordCapturedRoll(e.pokemon);
+                if (!(Number(e.vendidoAuto) > 0)) dropOrigin.note(e.pokemon, ts);
                 const isShiny = Boolean(e.pokemon?.shiny);
                 const name = e.pokemon?.nome || e.pokemon?.name || catalog.pokemonNames?.[e.pokemon?.speciesId] || `#${e.pokemon?.speciesId ?? '?'}`;
                 const level = e.pokemon?.level ?? e.pokemon?.nivel ?? '?';
@@ -8993,7 +9282,8 @@ export function createHeadlessController(options = {}) {
             }
             if (m.partida) {
                 tracker.arenaAt = nowFn();
-                const stop = checkPvpMonitor(tracker.pvp, config, nowFn());
+                // Sair da busca desligaria a fila automática do jogo: com ela valendo, o monitor só cuida da fila do Nexo.
+                const stop = gameOwns(merger.getState(), 'pvpFila', getSyncedNowMs()) ? null : checkPvpMonitor(tracker.pvp, config, nowFn());
                 if (stop) {
                     pushLog('warn', stop.note);
                     if (stop.actions.length) sendActions(stop.actions);
@@ -9033,6 +9323,10 @@ export function createHeadlessController(options = {}) {
                 return;
             }
             if (handleAdvisorMarket(m)) return;
+            if (m.aba === 'historicoCompras') {
+                handlePurchaseHistory(m);
+                return;
+            }
             if (m.aba === 'itens') {
                 marketSummary = m.resumo || {};
                 marketMedias = m.medias || null;
@@ -9077,6 +9371,8 @@ export function createHeadlessController(options = {}) {
                 }
             } else if (m.aba === 'vitrine' && Array.isArray(m.linhas)) {
                 const stateNow = merger.getState();
+                const query = lastListingQuery;
+                lastListingQuery = null;
                 if (config.sniperEnabled && !config.economyPingOnly && !sniperBuyTimer) {
                     const evalRes = evaluateSniperPokemonListings({
                         linhas: m.linhas,
@@ -9091,7 +9387,12 @@ export function createHeadlessController(options = {}) {
                     for (const [rId, st] of Object.entries(evalRes.matchedRuleStats || {})) {
                         sniperPokemonStats[rId] = st;
                     }
-                    deliverSniperResult(evalRes, evalRes.moreRule ? buildPokemonListingFrame(evalRes.moreRule) : null);
+                    if (evalRes.purchases[0]) evalRes.purchases[0].pagina = Number(query?.pagina) || 0;
+                    deliverSniperResult(evalRes, evalRes.moreRule ? { ...buildPokemonListingFrame(evalRes.moreRule), pagina: Number(query?.pagina) || 0 } : null);
+                    const nextPage = nextSniperPokemonPage({
+                        message: m, query, rules: sniperRulesWithPending(), matchedRuleStats: evalRes.matchedRuleStats,
+                    });
+                    if (nextPage) queueMarketQueries([nextPage]);
                 }
             } else if ((m.aba === 'meus' || m.aba === 'meusAnuncios') && Array.isArray(m.linhas)) {
                 setOwnListings(m.linhas);
@@ -9118,7 +9419,7 @@ export function createHeadlessController(options = {}) {
                     : `O jogo recusou muitos comandos seguidos. As ações automáticas desta conta esperam ${Math.round(recoil.ms / 60_000)} min.`);
                 if (!recoil.type) dropWaitingActions();
             }
-            if (!errTxt.startsWith('auth.')) releaseRefusedRequest();
+            if (!errTxt.startsWith('auth.') && !refuseSniperPurchase(errTxt)) releaseRefusedRequest();
             if (errTxt === 'auth.sessaoInvalida' && connectionMode === 'headless') {
                 auction.interrupt('a sessão foi rejeitada');
                 clearReconnectTimer();
@@ -10196,6 +10497,12 @@ export function createHeadlessController(options = {}) {
         if (Number(state?.level) < Number(catalog.huntsBySlug?.[slug]?.nivel)) return false;
         pendingHuntSlug = slug;
         pendingGuideHunt = guide;
+        // O pedido foi segurado por instantes: tenta de novo mesmo sem mensagem nova do jogo.
+        huntFlushTimer = setTimeout(() => {
+            huntFlushTimer = null;
+            flushPendingHunt();
+        }, 5_000);
+        huntFlushTimer.unref?.();
         return false;
     };
 
@@ -10371,11 +10678,21 @@ export function createHeadlessController(options = {}) {
         const prevSniperInterval = Number(config.sniperIntervalSec || 30);
         const prevTrainerEnabled = Boolean(config.trainerEnabled);
         const prevGameAutomations = config.useGameAutomations === true;
+        const prevConfig = config;
         const nextConfig = normalizeConfigPatch(config, patch);
         persistConfig(configPath, nextConfig);
         config = nextConfig;
         boughtCountUnsaved = false;
         const gameAutomationsChanged = prevGameAutomations !== config.useGameAutomations;
+        // Ligar de novo no Hub, ou escolher outras poções aqui, devolve ao Nexo o que tinha sido mudado no jogo.
+        restoreRuntimeTracker(merger.getState()); // sem conexão, o que está gravado ainda não foi lido
+        for (const { id, keep } of HEAL_ITEMS) {
+            if ((config[keep] && !prevConfig[keep]) || (config.ensureNativeAutoHeal && !prevConfig.ensureNativeAutoHeal)) resumeHealItem(tracker, id);
+        }
+        if (['preferredPotionIds', 'potionOptimize', 'restockPotionId'].some((key) => JSON.stringify(config[key]) !== JSON.stringify(prevConfig[key]))) {
+            resumeHealItem(tracker, POTION_ORDER.id);
+        }
+        saveRuntimeTracker();
         dropWaitingActions(); // o próximo ciclo decide de novo com as opções novas
         if (gameAutomationsChanged && config.useGameAutomations) {
             enterGameAutomations();
@@ -10387,7 +10704,8 @@ export function createHeadlessController(options = {}) {
             if (config.sniperEnabled && !config.useGameAutomations && (status === 'connected' || status === 'bridge')) {
                 scheduleSniperTimer();
             } else if (!config.sniperEnabled) {
-                clearSniperTimers();
+                clearSniperTimers({ onlySniper: true });
+                pumpMarketQueue();
             }
         }
         if (config.trainerEnabled && (status === 'connected' || status === 'bridge') &&
@@ -10745,6 +11063,15 @@ export function createHeadlessController(options = {}) {
             if (config.farmObjective !== 'off') void checkHuntGuide();
             return sent;
         }
+        if (name === 'native-heal-resume') {
+            const id = String(payload?.id ?? '');
+            const st = merger.getState();
+            restoreRuntimeTracker(st);
+            if (!isHealId(id) || !resumeHealItem(tracker, id)) return false;
+            saveRuntimeTracker();
+            if (st) runTickForState(st);
+            return true;
+        }
         if (name === 'sniper-rule-release') {
             return releaseSniperRule(String(payload?.ruleId ?? ''));
         }
@@ -10780,7 +11107,8 @@ export function createHeadlessController(options = {}) {
             let sentAny = false;
             if (passCanClaim && sendFrame({ t: 'passe.resgatar' })) sentAny = true;
             if (sendFrame({ t: 'afiliado.recolher' })) sentAny = true;
-            const sacrificeBlock = sacrificeRedeemBlock(state, config, tracker, syncedNow);
+            // Resgate automático ainda na fila não gastou os pontos: este sai no lugar dele.
+            const sacrificeBlock = sacrificeRedeemBlock(state, config, isActionWaiting('sacrificio.resgatar') ? {} : tracker, syncedNow);
             if (sacrificeBlock === null && sendFrame({ t: 'sacrificio.resgatar' })) {
                 tracker.lastSacrificeRedeemAt = syncedNow;
                 sentAny = true;
@@ -10933,6 +11261,10 @@ export function createHeadlessController(options = {}) {
             }
             if (towerInfo?.usadaHoje && !towerInfo?.ativa) {
                 pushLog('warn', 'A entrada de hoje na Torre Eterna já foi usada. Renova às 18h.');
+                return false;
+            }
+            if (state?.boss?.arena || state?.mistico || state?.safari?.dentro || state?.casa?.dentro) {
+                pushLog('warn', 'Torre Eterna: a conta está em outra atividade (boss, Safari, Casa ou Arena Mística). Peça a entrada quando ela terminar.');
                 return false;
             }
             const tokensAvail = Math.max(0, Math.floor(Number(state?.items?.[TORRE_TOKEN_ID] ?? towerInfo?.tokens ?? 0)));
@@ -11133,14 +11465,14 @@ export function createHeadlessController(options = {}) {
                 pushLog('warn', 'Raid: nenhum Pokémon disponível para escalar.');
                 return false;
             }
-            if (sendFrame({ t: 'raid.equipe', pokemonIds: best.pokemonIds })) {
+            if (saveRaidTeam(best.pokemonIds)) {
                 pushLog('ok', `Raid: time automático escalado (${best.pokemonIds.length} Pokémon).`);
                 return true;
             }
             return false;
         }
         if (name === 'raid-team-save') {
-            return sendFrame({ t: 'raid.equipe', pokemonIds: payload?.pokemonIds });
+            return saveRaidTeam(payload?.pokemonIds);
         }
         if (name === 'raid-refresh') {
             const a = sendFrame({ t: 'raid.info' });
@@ -11470,7 +11802,12 @@ export function createHeadlessController(options = {}) {
         const gameAutomations = describeGameAutomations({
             enabled: config.useGameAutomations,
             open: status === 'bridge',
+            live: status === 'connected' || status === 'bridge',
             state,
+            config,
+            pvpHalted: Boolean(tracker.pvp?.halted),
+            healOff: tracker.nativeHealOff,
+            nowMs: getSyncedNowMs(),
         });
         const modeWarnings = computeModeWarnings({
             config,
@@ -11629,16 +11966,17 @@ export function createHeadlessController(options = {}) {
 
         const pendingByRule = sniperPendingQtyByRule();
         const heldRules = sniperHeldRules();
+        const checkingRules = sniperCheckingRules();
         const enrichedSniperRules = (config.sniperRules || []).map((r) => {
             if (r.kind === 'pokemon') {
                 const st = sniperPokemonStats[r.id] || null;
-                return { ...r, currentMinPrice: st ? st.minPrice : null, avgPrice: null, pendingQty: pendingByRule.get(r.id) || 0, held: heldRules.has(r.id) };
+                return { ...r, currentMinPrice: st ? st.minPrice : null, avgPrice: null, pendingQty: pendingByRule.get(r.id) || 0, held: heldRules.has(r.id), checking: checkingRules.has(r.id) };
             }
             const sum = marketSummary?.[r.itemId] || marketSummary?.[String(r.itemId)] || null;
             const currentMinPrice = sum ? (r.currency === 'orb' ? (sum.minOrb ?? null) : (sum.minGold ?? null)) : null;
             const avgRaw = marketMedias?.[r.itemId] || marketMedias?.[String(r.itemId)] || null;
             const avgPrice = avgRaw ? (r.currency === 'orb' ? (avgRaw.orb ?? null) : (avgRaw.gold ?? null)) : null;
-            return { ...r, currentMinPrice, avgPrice, pendingQty: pendingByRule.get(r.id) || 0, held: heldRules.has(r.id) };
+            return { ...r, currentMinPrice, avgPrice, pendingQty: pendingByRule.get(r.id) || 0, held: heldRules.has(r.id), checking: checkingRules.has(r.id) };
         });
 
         const marketSpeciesList = includeCatalogs ? getMemoizedMarketSpecies(state) : null;
@@ -12410,6 +12748,7 @@ export function createHeadlessController(options = {}) {
             lastError,
             modeWarnings,
             gameAutomations,
+            nativeHeal: describeNativeHeal(tracker),
             campoFeedDegraded,
             loginInProgress,
             browserProfile: activeExistingProfile?.name || null,

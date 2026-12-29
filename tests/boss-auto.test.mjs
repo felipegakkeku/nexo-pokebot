@@ -165,3 +165,13 @@ test('Auto-Boss: quem já tinha ligado fica desligado uma vez, com aviso, e pode
         rmSync(dir, { recursive: true, force: true });
     }
 });
+
+test('Auto-Boss: depois de uma luta aberta pela pessoa também espera o intervalo do jogo', (t) => {
+    const acc = engine(t, { estado: { noCentro: false, huntSlug: null, boss: { arena: { slot: 0 }, vitorias: {} } } });
+    acc.pass(5);
+    acc.estado({ noCentro: true, huntSlug: null, boss: { arena: null, vitorias: {} }, pokemons: team() });
+    acc.pass(9);
+    assert.equal(acc.of('boss.entrar').length, 0);
+    acc.pass(6);
+    assert.equal(acc.of('boss.entrar').length, 1);
+});

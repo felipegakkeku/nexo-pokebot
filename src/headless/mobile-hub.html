@@ -1127,6 +1127,10 @@
     }
 
     .switch-row:last-child { border-bottom: 0; }
+    .switch-row:has(input:disabled) { opacity: .5; cursor: default; }
+    .native-heal-row { cursor: default; }
+    #nativeHealOff .native-heal-row:last-child { border-bottom: 1px solid var(--border); }
+    .native-heal-row .btn { flex-shrink: 0; }
 
     .field { display: grid; gap: 6px; margin-top: 12px; }
     .field label { font-size: 12px; color: var(--muted); }
@@ -2126,6 +2130,9 @@
       const SWITCH_DEFS = [
         { key: 'caidosEnabled', label: 'Capturar caídos', sub: 'Joga Pokébola automaticamente nos derrotados e Shinies' },
         { key: 'ensureNativeAutoHeal', label: 'Cura e Revive do jogo', sub: 'Mantém ligados a poção e o Revive automáticos do jogo' },
+        { key: 'keepAutoPotion', label: 'Manter a Poção ligada', sub: 'Vale com a cura do jogo ligada', defaultTrue: true, needs: 'ensureNativeAutoHeal' },
+        { key: 'keepAutoRevive', label: 'Manter o Revive ligado', sub: 'Vale com a cura do jogo ligada', defaultTrue: true, needs: 'ensureNativeAutoHeal' },
+        { key: 'keepAutoReturn', label: 'Manter o Voltar à hunt ligado', sub: 'Vale com a cura do jogo ligada', defaultTrue: true, needs: 'ensureNativeAutoHeal' },
         { key: 'restockEnabled', label: 'Repor itens', sub: 'Compra Pokébolas, Poções e Revives na loja do jogo' },
         { key: 'dailyPassEnabled', label: 'Passe diário', sub: 'Resgata o passe automaticamente quando disponível' },
         { key: 'preyEnabled', label: 'Prey diário', sub: 'Rola o bônus Prey diariamente' },
@@ -2154,6 +2161,14 @@
         { key: 'dropRouteEnabled', label: 'Decidir o destino dos drops', sub: 'Classifica as novas capturas quando o Consultor está ligado' },
         { key: 'sniperEnabled', label: 'Sniper do Mercado', sub: 'Monitora o mercado e aplica as regras cadastradas nesta conta' },
       ];
+
+      // Poção, Revive e Voltar à hunt que a pessoa mudou no jogo: o Nexo respeita até ela devolver
+      const NATIVE_HEAL_OFF = {
+        pocao: { key: 'keepAutoPotion', text: 'Você desligou a Poção no jogo. O Nexo não religa.' },
+        revive: { key: 'keepAutoRevive', text: 'Você desligou o Revive no jogo. O Nexo não religa.' },
+        voltarHunt: { key: 'keepAutoReturn', text: 'Você desligou o Voltar à hunt no jogo. O Nexo não religa.' },
+        ordemPocoes: { text: 'Você mudou a ordem das poções no jogo. O Nexo não mexe nela.' },
+      };
 
       const GYM_TYPES = ['normal', 'fire', 'water', 'grass', 'electric', 'ice', 'fighting', 'poison', 'ground', 'flying', 'psychic', 'bug', 'rock', 'ghost', 'dragon', 'dark', 'steel', 'fairy'];
 
@@ -2941,6 +2956,27 @@
             </span>
           </label>
         `).join('');
+        const off = document.createElement('div');
+        off.id = 'nativeHealOff';
+        host.querySelector('[data-cfg-key="keepAutoReturn"]').closest('.switch-row').after(off);
+      }
+
+      function renderNativeHeal(snap, cfg) {
+        const host = $('nativeHealOff');
+        const active = cfg.ensureNativeAutoHeal !== false && cfg.useGameAutomations !== true;
+        const items = active && Array.isArray(snap?.nativeHeal?.items) ? snap.nativeHeal.items : [];
+        const ids = items
+          .filter((item) => item?.off === true && Object.hasOwn(NATIVE_HEAL_OFF, item.id) && cfg[NATIVE_HEAL_OFF[item.id].key] !== false)
+          .map((item) => item.id);
+        const sig = `${state.activeAccount}|${ids.join(',')}`;
+        if (host.dataset.sig === sig) return;
+        host.dataset.sig = sig;
+        host.innerHTML = ids.map((id) => `
+          <div class="switch-row native-heal-row">
+            <span class="switch-lbl"><small>${escapeHtml(NATIVE_HEAL_OFF[id].text)}</small></span>
+            <button type="button" class="btn sm" data-native-heal-resume="${id}">Deixar com o Nexo</button>
+          </div>
+        `).join('');
       }
 
       function bindEvents() {
@@ -3337,6 +3373,14 @@
           const inp = ev.target;
           if (!inp?.dataset?.cfgKey) return;
           void sendAction('set-config', { config: { [inp.dataset.cfgKey]: Boolean(inp.checked) } });
+        });
+
+        $('switchesList').addEventListener('click', async (ev) => {
+          const btn = ev.target.closest('[data-native-heal-resume]');
+          if (!btn || btn.disabled) return;
+          btn.disabled = true;
+          await sendAction('native-heal-resume', { id: btn.dataset.nativeHealResume }, 'Devolvido ao Nexo');
+          btn.disabled = false;
         });
 
         $('tabAutomacao').addEventListener('change', (ev) => {
@@ -4446,7 +4490,9 @@
           const def = SWITCH_DEFS.find((d) => d.key === inp.dataset.cfgKey);
           const val = cfg[inp.dataset.cfgKey];
           inp.checked = def?.defaultTrue ? val !== false : Boolean(val);
+          inp.disabled = Boolean(def?.needs) && cfg[def.needs] === false;
         });
+        renderNativeHeal(snap, cfg);
         for (const input of $('tabAutomacao').querySelectorAll('[data-auto-number]')) {
           if (document.activeElement !== input) input.value = cfg[input.dataset.autoNumber] ?? '';
         }
@@ -4477,8 +4523,8 @@
           sniperBadge.textContent = cfg.sniperEnabled ? `Ligado · ${activeRules}` : `Desligado · ${rules.length}`;
         }
         const list = $('mobileSniperRules');
-        const sig = JSON.stringify([state.activeAccount, rules.map(({ id, itemName, speciesName, currency, enabled, maxPrice, maxQty, boughtQty, held }) =>
-          [id, itemName, speciesName, currency, enabled, maxPrice, maxQty, boughtQty, held])]);
+        const sig = JSON.stringify([state.activeAccount, rules.map(({ id, itemName, speciesName, currency, enabled, maxPrice, maxQty, boughtQty, held, checking }) =>
+          [id, itemName, speciesName, currency, enabled, maxPrice, maxQty, boughtQty, held, checking])]);
         if (sig !== list.dataset.sig) {
           list.dataset.sig = sig;
           list.replaceChildren(...rules.map((rule) => {
@@ -4489,7 +4535,7 @@
             btn.className = 'btn';
             btn.dataset.sniperRule = rule.id;
             btn.textContent = 'Editar limites';
-            li.append(`${rule.itemName || rule.speciesName || `Regra ${rule.id}`} · ${rule.enabled === false ? 'pausada' : (rule.held ? 'compra sem resposta, libere no Hub do PC' : 'ativa')} · até ${fmtNum(rule.maxPrice)} ${currency} · ${fmtNum(rule.boughtQty)}/${rule.maxQty || '∞'} `, btn);
+            li.append(`${rule.itemName || rule.speciesName || `Regra ${rule.id}`} · ${rule.enabled === false ? 'pausada' : (rule.held ? (rule.checking ? 'conferindo uma compra sem resposta' : 'compra sem resposta, libere no Hub do PC') : 'ativa')} · até ${fmtNum(rule.maxPrice)} ${currency} · ${fmtNum(rule.boughtQty)}/${rule.maxQty || '∞'} `, btn);
             return li;
           }));
           if (!rules.length) {

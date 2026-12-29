@@ -87,6 +87,27 @@ export function finalFormsOf(esp, byId, { maxLevel = NIVEL_FINAL_MAX } = {}) {
     return finals;
 }
 
+/** Alguma evolução alcançável ainda não está no catálogo: a nota da forma final é desconhecida. */
+function hasUnknownEvolution(esp, byId, { maxLevel = NIVEL_FINAL_MAX } = {}) {
+    const start = Number(esp?.pokeId) || 0;
+    if (!start || (start >= OUTLAND_POKE_MIN && start <= OUTLAND_POKE_MAX)) return false;
+    const fila = [esp];
+    const vistos = new Set([start]);
+    while (fila.length && vistos.size <= MAX_FORMAS) {
+        const atual = fila.shift();
+        const ramos = Object.hasOwn(EVOLUCOES_RAMIFICADAS, atual.pokeId) ? EVOLUCOES_RAMIFICADAS[atual.pokeId] : [];
+        for (const { para, nivel } of [...ramos, { para: atual.evolvesToId, nivel: atual.evolveLevel }]) {
+            const id = Number(para) || 0;
+            if (!id || vistos.has(id) || (Number(nivel) || 0) > maxLevel) continue;
+            const alvo = byId.get(id);
+            if (!alvo) return true;
+            vistos.add(id);
+            fila.push(alvo);
+        }
+    }
+    return false;
+}
+
 function bstSum(esp) {
     if (!esp) return 0;
     return (Number(esp.baseHp) || 0)
@@ -258,7 +279,8 @@ export function planFinalEvolution(pk, species, { pedras = {}, pedrasShiny = nul
         else if (m.nota != null && (bestMega.nota == null || m.nota > bestMega.nota)) bestMega = m;
         else if (m.nota == null && bestMega.nota == null && m.bstGain > bestMega.bstGain) bestMega = m;
     }
-    return { nota: notaAgora, best: best || finals[0] || null, finals, megas, bestMega };
+    const notaUnknown = finals.some((f) => f.nota == null) || hasUnknownEvolution(esp, species.byId, { maxLevel });
+    return { nota: notaAgora, best: best || finals[0] || null, finals, megas, bestMega, notaUnknown };
 }
 
 function dexKeyOf(pokeId) {

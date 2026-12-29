@@ -2947,6 +2947,9 @@ function readConfigForm() {
     const config = {
         caidosEnabled: $('cCaidos').checked,
         ensureNativeAutoHeal: $('cNativeHeal').checked,
+        keepAutoPotion: $('cKeepAutoPotion').checked,
+        keepAutoRevive: $('cKeepAutoRevive').checked,
+        keepAutoReturn: $('cKeepAutoReturn').checked,
         restockEnabled: $('cRestock').checked,
         dailyPassEnabled: $('cPass').checked,
         preyEnabled: $('cPrey').checked,
@@ -3590,6 +3593,10 @@ function renderAccountSettings() {
             lastRenderedAccount = acc;
             $('cCaidos').checked = Boolean(values.caidosEnabled);
             $('cNativeHeal').checked = Boolean(values.ensureNativeAutoHeal);
+            $('cKeepAutoPotion').checked = values.keepAutoPotion !== false;
+            $('cKeepAutoRevive').checked = values.keepAutoRevive !== false;
+            $('cKeepAutoReturn').checked = values.keepAutoReturn !== false;
+            syncNativeHealKeep();
             $('cRestock').checked = Boolean(values.restockEnabled);
             $('cPass').checked = Boolean(values.dailyPassEnabled);
             $('cPrey').checked = Boolean(values.preyEnabled);
@@ -4001,6 +4008,7 @@ function renderConfigCards() {
     if (!data) return;
     renderAutomationWait(data);
     renderGameAutomations(data);
+    renderNativeHeal(data, acc);
     if (acc !== configCardsAccount) {
         configCardsAccount = acc;
         if (sniperRuleEdit) setSniperRuleEditor();
@@ -4222,6 +4230,7 @@ async function ensureSniperCatalogs(acc, catalogVersion) {
     }
 }
 
+const SNIPER_NOTIFY_FIELDS = [['cSniperNotifyFound', 'sniperNotifyFound'], ['cSniperNotifyProgress', 'sniperNotifyProgress'], ['cSniperNotifyLost', 'sniperNotifyLost']];
 function renderSniperCard(data, acc = configAccount()) {
     const sn = data?.sniper;
     const cfg = data?.config || {};
@@ -4233,6 +4242,7 @@ function renderSniperCard(data, acc = configAccount()) {
     }
     if ($('cSniperEnabled')) $('cSniperEnabled').checked = Boolean(cfg.sniperEnabled);
     if ($('cSniperHideLotteryPopup')) $('cSniperHideLotteryPopup').checked = cfg.sniperHideLotteryPopup !== false;
+    for (const [id, key] of SNIPER_NOTIFY_FIELDS) if ($(id)) $(id).checked = cfg[key] !== false;
     setFieldIfIdle($('cSniperInterval'), String(cfg.sniperIntervalSec ?? 30), acc);
     setFieldIfIdle($('cSniperMinGold'), String(cfg.sniperMinGoldReserve ?? 0), acc);
     setFieldIfIdle($('cSniperMinOrbs'), String(cfg.sniperMinOrbsReserve ?? 0), acc);
@@ -4275,7 +4285,7 @@ function renderSniperCard(data, acc = configAccount()) {
                     const moedaTxt = r.currency === 'orb' ? 'gemas' : 'gold';
                     const minTxt = typeof r.currentMinPrice === 'number' ? ` · menor atual ${fmtNum(r.currentMinPrice)}` : '';
                     const avgTxt = typeof r.avgPrice === 'number' ? ` · média ${fmtNum(r.avgPrice)}` : '';
-                    const pendTxt = r.held ? ` · ${fmtNum(r.pendingQty)} sem resposta, compra automática pausada`
+                    const pendTxt = r.held ? ` · ${fmtNum(r.pendingQty)} sem resposta, ${r.checking ? 'conferindo no histórico do jogo' : 'compra automática pausada'}`
                         : (r.pendingQty > 0 ? ` · ${fmtNum(r.pendingQty)} aguardando sorteio` : '');
                     const qtyTxt = (r.maxQty > 0 ? ` · ${r.boughtQty || 0}/${r.maxQty} comprados` : (r.boughtQty > 0 ? ` · ${r.boughtQty} comprados` : '')) + pendTxt;
                     const isPoke = r.kind === 'pokemon';
@@ -4297,7 +4307,7 @@ function renderSniperCard(data, acc = configAccount()) {
                         `${isPoke ? '<span class="sniper-tag poke">POKÉ</span>' : ''}` +
                         `${isPoke && r.onlyShiny ? '<span class="sniper-tag shiny">SHINY</span>' : ''}` +
                         `<span class="sniper-tag${r.currency === 'orb' ? ' orb' : ''}">${moedaTxt.toUpperCase()}</span>` +
-                        `${r.held ? '<span class="sniper-tag hold">CONFERIR</span>' : (r.autoBuy ? '<span class="sniper-tag auto">AUTO</span>' : '<span class="sniper-tag">AVISO</span>')}</div>` +
+                        `${r.held ? `<span class="sniper-tag hold">${r.checking ? 'CONFERINDO' : 'CONFERIR'}</span>` : (r.autoBuy ? '<span class="sniper-tag auto">AUTO</span>' : '<span class="sniper-tag">AVISO</span>')}</div>` +
                         `<div class="sniper-rule-sub">${filters.join(' · ')}${minTxt}${avgTxt}${qtyTxt}</div></div>` +
                         `<div class="sniper-rule-acts">` +
                         (r.held ? `<button type="button" class="btn sm primary" data-sn-act="release" data-sn-id="${escapeHtml(r.id)}" title="Devolver a quantidade reservada e continuar comprando">Liberar</button>` : '') +
@@ -6932,21 +6942,32 @@ async function runGameAction(action, payload = {}, label = '', acc = activeAccou
 
 const usesGameAutomations = (acc) => snapshots[acc]?.config?.useGameAutomations === true;
 
+const GAME_AUTO_OWNERS = {
+    jogo: 'Quem age: o jogo',
+    nexo: 'Quem age: o Nexo',
+    ambos: 'Quem age: os dois',
+    ninguem: 'Quem age: ninguém',
+};
+
 /** Só mostra o que o jogo informa: ligar e desligar é na tela do jogo. */
 function renderGameAutomations(data) {
     const list = $('gameAutosList');
+    const details = $('gameAutosDetails');
     const status = $('gameAutosStatus');
-    if (!list || !status) return;
+    if (!list || !details || !status) return;
     const info = data?.gameAutomations || {};
     const box = $('cUseGameAutomations');
     if (box && !box.disabled) box.checked = info.enabled === true;
     const items = Array.isArray(info.items) ? info.items : [];
-    const ready = items.some((item) => item.on !== null);
+    const enabled = info.enabled === true;
+    // Com as do jogo em uso, elas só valem com ele aberto. Fora disso, o Modo Eco também informa o estado.
+    const ready = items.length > 0 && (!enabled || info.open !== false)
+        && (info.ready ?? items.some((item) => item.on !== null));
+    const on = items.filter((item) => item.on === true).length;
     let text = '';
     if (info.enabled) {
         if (!ready) text = 'Abra o jogo desta conta para as automações funcionarem e aparecerem aqui.';
         else {
-            const on = items.filter((item) => item.on === true).length;
             const vip = info.vip === false
                 ? 'Conta sem VIP ativo: só as 4 livres funcionam.'
                 : (info.vip ? 'VIP ativo.' : '');
@@ -6957,8 +6978,16 @@ function renderGameAutomations(data) {
     setText(status, text);
     status.classList.toggle('hint-warn', Boolean(info.enabled && ready && info.vip === false));
     $('btnGameAutosOpen').hidden = !info.enabled || webviews.has(configAccount());
-    list.hidden = !info.enabled || !ready;
-    const sig = list.hidden ? '' : JSON.stringify([info.vip, items]);
+    details.hidden = !ready;
+    // Aberta quando só o jogo age, recolhida fora disso. Depois, vale o que a pessoa deixar.
+    if (details.dataset.fixed !== String(enabled)) {
+        details.dataset.fixed = String(enabled);
+        details.classList.toggle('is-fixed', enabled);
+        details.open = enabled;
+    }
+    $('gameAutosHint').hidden = enabled;
+    setText($('gameAutosCount'), ready ? `${on} de ${items.length} ligadas no jogo` : '');
+    const sig = ready ? JSON.stringify([enabled, info.vip, items]) : '';
     if (list.dataset.sig === sig) return;
     list.dataset.sig = sig;
     list.replaceChildren(...(sig ? items : []).map((item) => {
@@ -6973,6 +7002,66 @@ function renderGameAutomations(data) {
         const value = document.createElement('b');
         value.textContent = state;
         row.append(name, tag, value);
+        const addLine = (cls, text) => {
+            if (!text) return;
+            const line = document.createElement('span');
+            line.className = cls;
+            line.textContent = text;
+            row.append(line);
+        };
+        if (!enabled) {
+            row.classList.toggle('is-both', item.owner === 'ambos');
+            addLine('game-auto-owner', GAME_AUTO_OWNERS[item.owner]);
+        }
+        addLine('game-auto-note', item.note);
+        return row;
+    }));
+}
+
+function syncNativeHealKeep() {
+    const on = $('cNativeHeal').checked;
+    for (const id of ['cKeepAutoPotion', 'cKeepAutoRevive', 'cKeepAutoReturn']) $(id).disabled = !on;
+}
+
+const NATIVE_HEAL_OFF = {
+    pocao: { key: 'keepAutoPotion', text: 'Você desligou a Poção no jogo. O Nexo não religa.' },
+    revive: { key: 'keepAutoRevive', text: 'Você desligou o Revive no jogo. O Nexo não religa.' },
+    voltarHunt: { key: 'keepAutoReturn', text: 'Você desligou o Voltar à hunt no jogo. O Nexo não religa.' },
+    ordemPocoes: { text: 'Você mudou a ordem das poções no jogo. O Nexo não mexe nela.' },
+};
+
+/** O que a pessoa mudou no jogo e o Nexo respeita, com o botão para devolver. */
+function renderNativeHeal(data, acc) {
+    const list = $('nativeHealOff');
+    if (!list) return;
+    const cfg = data?.config || {};
+    const active = cfg.ensureNativeAutoHeal !== false && cfg.useGameAutomations !== true;
+    const items = active && Array.isArray(data?.nativeHeal?.items) ? data.nativeHeal.items : [];
+    // Item que a própria pessoa desmarcou aqui já não é do Nexo: não há o que devolver.
+    const ids = items.filter((item) => item?.off === true && Object.hasOwn(NATIVE_HEAL_OFF, item.id) && cfg[NATIVE_HEAL_OFF[item.id].key] !== false)
+        .map((item) => item.id);
+    list.hidden = !ids.length;
+    const sig = `${acc}|${ids.join(',')}`;
+    if (list.dataset.sig === sig) return;
+    list.dataset.sig = sig;
+    list.replaceChildren(...ids.map((id) => {
+        const row = document.createElement('li');
+        const text = document.createElement('span');
+        text.textContent = NATIVE_HEAL_OFF[id].text;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn sm';
+        button.dataset.nativeHealResume = id;
+        button.textContent = 'Deixar com o Nexo';
+        button.addEventListener('click', async () => {
+            button.disabled = true;
+            try {
+                await runGameAction('native-heal-resume', { id }, '', acc);
+            } finally {
+                button.disabled = false;
+            }
+        });
+        row.append(text, button);
         return row;
     }));
 }
@@ -9365,6 +9454,7 @@ function wireEvents() {
     });
 
     const onCfgZoneChange = (ev) => {
+        if (ev.target?.id === 'cNativeHeal') syncNativeHealKeep();
         setConfigDirty(true);
         renderConfigModePreview();
         const target = ev.target;
@@ -9467,6 +9557,9 @@ function wireEvents() {
     // Sniper do Mercado
     $('cSniperEnabled')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { sniperEnabled: ev.target.checked } }));
     $('cSniperHideLotteryPopup')?.addEventListener('change', (ev) => applyConfigTo(configAccount(), { sniperHideLotteryPopup: ev.target.checked }));
+    for (const [id, key] of SNIPER_NOTIFY_FIELDS) {
+        $(id)?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { [key]: ev.target.checked } }));
+    }
     $('cAdvisorEnabled')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { advisorEnabled: ev.target.checked } }));
     $('cDropRoute')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { dropRouteEnabled: ev.target.checked } }));
     $('cDropSellMarket')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { dropSellMarket: ev.target.checked } }));

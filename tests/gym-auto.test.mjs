@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { JSDOM } from 'jsdom';
-import { applyGymMessage, createGymAuto, evaluateGymAuto, pickGymToChallenge, restartGymAuto } from '../src/headless/gym-auto.mjs';
+import { applyGymMessage, createGymAuto, evaluateGymAuto, markGymSent, pickGymToChallenge, restartGymAuto } from '../src/headless/gym-auto.mjs';
 import { createHeadlessController } from '../src/headless/gui-server.mjs';
 
 const NOW = Date.parse('2026-12-08T15:00:00Z');
@@ -87,12 +87,14 @@ test('recusa e falta de resposta contam como tentativa; desligado ou ocupado nã
     };
     const a = ateDesafiar();
     a.run(NOW + 2);
+    markGymSent(a.gym, NOW + 2);
     assert.match(applyGymMessage(a.gym, { recusado: 'x' }, NOW + 3).text, /recusou/);
     assert.equal(a.gym.blocked.FIRE, NOW + 2 + 24 * H);
     assert.equal(applyGymMessage(a.gym, { recusado: 'x' }, NOW + 4), null, 'recusa de outro pedido não vira aviso');
 
     const b = ateDesafiar();
     b.run(NOW + 2);
+    markGymSent(b.gym, NOW + 2);
     assert.equal(b.run(NOW + MIN).note, null);
     assert.match(b.run(NOW + 3 * MIN).note.text, /não respondeu/);
     assert.ok(b.gym.blocked.FIRE > NOW + 23 * H);

@@ -155,6 +155,10 @@ export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
             };
         }
     }
+    // Sem a nota de agora ou a da forma final não dá para saber o que ele vale: vender não tem volta.
+    if (maxNota < 0 || row.notaUnknown) {
+        return { action: 'deixar', reason: 'Ainda não há nota suficiente para avaliar a captura.' };
+    }
     const est = row.market;
     const estConfRank = Object.hasOwn(CONFIANCA, est?.confidence) ? CONFIANCA[est.confidence] : 0;
     if (c.dropSellMarket && row.eligible && est?.currency === 'gold'
@@ -178,6 +182,11 @@ export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
     if (c.dropSellMarket && row.eligible && est?.currency === 'orb' && Number(est.price) > 0 && estConfRank >= minConfRank) {
         return { action: 'deixar', reason: `Vendas parecidas saem por ~${fmt(est.price)} gemas: fica no Depósito para você anunciar.` };
     }
+    // Duas vendas não bastam para anunciar, mas já indicam que vender ao NPC ou sacrificar pode ser prejuízo sem volta.
+    if (c.dropSellMarket && row.eligible && Number(est?.n) === 2
+        && (est.currency === 'orb' || netOfListing(Number(est.price), dias, r, 'gold', 'pokemon') > depot)) {
+        return { action: 'deixar', reason: 'Só há 2 vendas parecidas: fica no Depósito para você decidir.' };
+    }
     if (specialReasons.length) return { action: 'deixar', protectedSpecial: true, reason: 'Pokémon protegido permanece no Depot.' };
     if (c.dropRest === 'vender') {
         return { action: 'vender', reason: `Nada melhor que o depot: vende por ${fmt(depot)} gold.` };
@@ -189,8 +198,7 @@ export function decideDrop(row, cfg = {}, rules = marketRulesOf(null)) {
         }
         return { action: 'sacrifice', reason: `Segue para sacrifício (depot pagaria ${fmt(depot)} gold).` };
     }
-    const reason = maxNota < 0 ? 'Ainda não há nota suficiente para avaliar a captura.'
-        : !reachesMarket ? 'A nota atual e a evolução normal ficam abaixo de 3,5.'
+    const reason = !reachesMarket ? 'A nota atual e a evolução normal ficam abaixo de 3,5.'
         : `Não atingiu o critério configurado para a Coleção e não há anúncio mais vantajoso (Depósito: ${fmt(depot)} gold).`;
     return { action: 'deixar', reason };
 }

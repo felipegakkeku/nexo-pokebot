@@ -327,9 +327,13 @@ const median = (arr) => {
     return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2);
 };
 
+// Abaixo disso a mediana é só o palpite de duas vendas: não sustenta anúncio automático.
+const MEDIA_MIN_SAMPLES = 3;
+
 /**
  * Estima o preço de um Pokémon pelas vendas parecidas (mesma espécie, shiny separado, potência,
  * nota, IV, qualidade e nível próximos). Nunca mistura P5 com P1..P4 nem Shiny com Normal.
+ * Com menos de 3 vendas na mesma moeda a confiança é sempre baixa.
  * @returns {{price:number, currency:'gold'|'orb', n:number, confidence:'alta'|'media'|'baixa'}|null}
  */
 export function estimatePokemonPrice(pk, nota, salesBySpecies, { nowMs = Date.now(), windowDays = 30 } = {}) {
@@ -394,16 +398,20 @@ export function estimatePokemonPrice(pk, nota, salesBySpecies, { nowMs = Date.no
     const okIv = (s, tol) => iv == null || s.iv == null || Math.abs(Number(s.iv) - iv) <= tol;
     const okQ = (s, tol) => q == null || s.q == null || Math.abs(Number(s.q) - q) <= tol;
 
+    let few = null; // duas vendas parecidas: serve de referência na tela, com confiança baixa
     const exact = potPool.filter((s) => okLv(s) && okPot(s) && okNota(s, 0.5) && okIv(s, 25) && okQ(s, 0.2));
     if (exact.length >= 3) {
         const { cur, prices } = pick(exact, 2);
-        if (prices.length >= 2) return { price: median(prices), currency: cur, n: prices.length, confidence: prices.length >= 6 ? 'alta' : 'media' };
+        if (prices.length >= MEDIA_MIN_SAMPLES) return { price: median(prices), currency: cur, n: prices.length, confidence: prices.length >= 6 ? 'alta' : 'media' };
+        if (prices.length === 2) few = { price: median(prices), currency: cur, n: 2, confidence: 'baixa' };
     }
     const close = potPool.filter((s) => okLv(s) && okPot(s) && okNota(s, 1.0));
     if (close.length >= 3) {
         const { cur, prices } = pick(close, 2);
-        if (prices.length >= 2) return { price: median(prices), currency: cur, n: prices.length, confidence: 'media' };
+        if (prices.length >= MEDIA_MIN_SAMPLES) return { price: median(prices), currency: cur, n: prices.length, confidence: 'media' };
+        if (prices.length === 2) few ??= { price: median(prices), currency: cur, n: 2, confidence: 'baixa' };
     }
+    if (few) return few;
     if (potPool.length >= 3) {
         const { cur, prices } = pick(potPool, 3);
         if (prices.length >= 3) return { price: median(prices), currency: cur, n: prices.length, confidence: 'baixa' };
@@ -682,6 +690,7 @@ export function advisePokemons({
                 market: megaMarket,
             } : null,
             maxNota: maxNota >= 0 ? maxNota : null,
+            notaUnknown: nota == null || Boolean(plan?.notaUnknown),
             nowValue,
             action,
             reason,

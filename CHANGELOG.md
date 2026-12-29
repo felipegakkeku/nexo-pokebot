@@ -4,9 +4,52 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.69
+
+- Destino dos drops: só mexe no Pokémon que o jogo avisou como captura sua. O que veio de compra, leilão ou troca fica quieto no Depósito.
+- Destino dos drops: sem nota ou com a evolução fora do catálogo, o Pokémon não é vendido, anunciado nem sacrificado.
+- Preço sugerido: com só 2 vendas parecidas a confiança passa a ser baixa. O Pokémon não é anunciado, vendido ao NPC nem sacrificado por causa delas, e fica no Depósito para você decidir.
+- Destino dos drops: o limite de anúncios por hora continua valendo depois de reabrir o app.
+- Sniper: compra sem resposta do jogo é conferida no histórico de compras. A regra não fica mais travada à espera de um clique em Liberar quando o histórico resolve.
+- Sniper: o saldo e a reserva são conferidos de novo na hora de comprar.
+- Sniper: a regra de Pokémon compara o nome inteiro da espécie. "Mew" não pega mais Mewtwo, e um pedaço de nome, como "Char", deixa de valer.
+- Sniper: com IV mínimo, uma página inteira sem ninguém que sirva leva à próxima, até a terceira.
+- Sniper: gemas que o jogo já descontou não são mais reservadas de novo.
+- Sniper: mudar uma regra não apaga mais as consultas de outras telas do Mercado que esperavam na fila.
+- Atividade: dá para marcar mais de um filtro, escolher quais avisos do Sniper aparecem e deixar na tela só os shinies recentes.
+- Repor agora: não compra em dobro o item que a reposição automática já tinha na fila.
+- Raid: a equipe salva por você não é trocada pela automática.
+- Resgatar tudo: leva também o Sacrifício que esperava a pausa dos menus.
+- Treinador: se o jogo não concluir a troca de equipe em 2 minutos, a conta volta para a hunt e tenta de novo em 30 minutos.
+- Treinador: a troca de equipe passa na frente das tarefas de rotina, para a conta não ficar parada no Centro.
+- Captura: com três ou mais caídos no chão, as bolas saem em sequência mais rápida.
+- Leilão: lance coberto ou recusado porque o preço subiu gera cotação nova, sempre dentro do seu teto.
+- Ginásio: o prazo do desafio conta a partir do envio, e a recusa de outro pedido não gasta mais as 24 horas dele.
+- Torre: a entrada pedida por você não tira a conta de um boss, Safari, Casa ou Arena Mística.
+- Auto-Boss: espera o intervalo do jogo também depois de uma luta que você abriu.
+- Centro: a conta volta para a hunt 15 s depois de pedir a cura, mesmo que a vida cheia não apareça.
+- Arena Mística: entrada recusada pelo jogo é tentada em intervalos cada vez maiores, e Safari e Torre seguem nesse meio-tempo.
+- Evolução para a Pokédex: usa o exemplar menos valioso. Equipe, Coleção, especiais, PvP, Raid, casa e fila do Treinador nunca são gastos.
+- Equipe: a troca automática não acontece dentro de boss, Arena Mística, Torre ou Safari.
+- Captura: um caído que nenhuma bola permitida pega, ou um shiny que já sumiu, não segura mais a troca de hunt, o Safari e a Torre.
+- Raid e Showdown: a inscrição que não chegou a sair é tentada de novo em 15 s.
+- Poção automática: o pedido que o jogo não aceita deixa de se repetir a cada 5 s.
+- Modo terminal: conta suspensa, rede bloqueada, login ou Termos pendentes encerram com aviso, em vez de reconectar.
+- Várias contas: ao trocar de conta no jogo embutido, a fila de ações da anterior é descartada.
+- Hunt: um pedido de troca segurado por instantes é tentado de novo sozinho.
+- Relógio do PC acertado para trás não para mais as automações.
+- Userscript: a rotina automática não fecha a janela do jogo que você abriu.
+- Userscript: o Market não abre à toa quando a meta é menor que o mínimo.
+- Userscript: um shiny no meio do benchmark de áreas não encerra o teste. Ele espera e mede a área de novo.
+- Automações do jogo: quando a do jogo está ligada e valendo, o Nexo deixa com ela e não repete o serviço. Vale para Repor itens, Resgate do Passe, Prey, Chocadeira, Fila PvP, Casa, EXP Share, Melhor hunt e Torre no automático.
+- Automações do jogo: se um item zerar por 3 minutos ou o prêmio do Passe não sair em 10, o Nexo resolve.
+- Automações do jogo: uma lista nova na Automação mostra quem age em cada uma, o jogo, o Nexo, os dois ou ninguém.
+- Cura do jogo: se você desligar Poção, Revive ou Voltar à hunt no jogo, o Nexo não religa. Para devolver, use "Deixar com o Nexo".
+- Cura do jogo: dá para escolher quais dos três o Nexo mantém ligados, e a ordem das poções que você montar no jogo é respeitada.
+
 ## 1.0.68
 
-- Ritmo das automações: as consultas de menu e as ações que podem esperar deixam de sair em horário fixo e coladas umas nas outras. Os intervalos variam por conta, e a cada 45 a 90 min os menus sem urgência fazem uma pausa de 2 a 5 min. Captura, poção e o que você clica continuam na hora.
+- Ritmo das automações: as consultas de menu e as ações que podem esperar deixam de sair em horário fixo e coladas umas nas outras. Os intervalos variam por conta, e a cada 45 a 90 min os menus sem urgência fazem uma pausa de 2 a 5 min. A captura espera em geral de 0,4 a 1,3 s antes de lançar a bola, e menos com shiny ou Pokémon perto de sumir. Poção e o que você clica continuam na hora.
 - Várias contas: menus e tarefas diárias (Torre, Boss, Raid) não começam todos no mesmo instante.
 - Sniper: o intervalo entre buscas se adapta ao movimento do mercado.
 - Torre automática: percebe a virada das 18h sem precisar reabrir a conta e entra na subida do dia novo.

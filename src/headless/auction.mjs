@@ -132,6 +132,14 @@ export function createAuctionMonitor({
         timer?.unref?.();
     };
 
+    // O lance não vingou, mas o preço pode só ter subido: a próxima cotação decide, uma vez por valor.
+    // Sem mínimo maior que o recusado, o motivo é outro e o plano para com a mensagem original.
+    const recheckPrice = (value, message) => {
+        pending = null;
+        plan.recheck = { value, message };
+        note = 'Aguardando cotação atual do lote.';
+    };
+
     const tick = () => {
         const nick = syncOwner();
         if (!plan) return;
@@ -144,9 +152,14 @@ export function createAuctionMonitor({
             return;
         }
         if (pending) {
-            pending = null;
-            stop('Leilão: lance sem confirmação. Confira Meus lances antes de reativar.');
-            return;
+            const message = 'Leilão: lance sem confirmação. Confira Meus lances antes de reativar.';
+            if (pending.covered && pending.id === plan.id) {
+                recheckPrice(pending.value, message);
+            } else {
+                pending = null;
+                stop(message);
+                return;
+            }
         }
         if (now() >= plan.endsAt) {
             stop('Leilão: prazo do lote encerrado.');
@@ -238,7 +251,9 @@ export function createAuctionMonitor({
         lots = lots.map((entry) => entry.id === plan.id
             ? { ...entry, minimum, leading: lot.souLider === true }
             : entry);
+        const { recheck } = plan;
         if (lot.souLider === true) {
+            plan.recheck = null;
             note = 'Você está liderando este lote.';
             return true;
         }
@@ -247,6 +262,11 @@ export function createAuctionMonitor({
             stop('Leilão: cotação sem mínimo ou posição verificável.');
             return true;
         }
+        if (recheck && minimum <= recheck.value) {
+            stop(recheck.message);
+            return true;
+        }
+        plan.recheck = null;
         if (minimum > plan.cap) {
             stop(`Leilão: mínimo de ${minimum} Gemas acima do teto de ${plan.cap}.`);
             return true;
@@ -285,8 +305,13 @@ export function createAuctionMonitor({
             return;
         }
         if (kind === 'erro' && pending && String(ev.msg || ev.chave || '').startsWith('leilao.')) {
-            pending = null;
-            stop(`Leilão: o jogo recusou o lance (${ev.msg || ev.chave}).`);
+            const message = `Leilão: o jogo recusou o lance (${ev.msg || ev.chave}).`;
+            if (plan?.id === pending.id) {
+                recheckPrice(pending.value, message);
+            } else {
+                pending = null;
+                stop(message);
+            }
             return;
         }
         if (!result) return;
@@ -294,6 +319,7 @@ export function createAuctionMonitor({
         if (plan && integer(ev.loteId ?? ev.id) === plan.id) {
             if (kind === 'leilaoSuperado') {
                 clearBidTimer();
+                if (pending) pending.covered = true;
                 note = 'Lance coberto. Aguardando nova cotação.';
             } else {
                 stop(`Leilão: ${result}`);

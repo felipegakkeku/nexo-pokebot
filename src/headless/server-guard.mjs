@@ -102,6 +102,8 @@ export function createServerGuard({ now = Date.now } = {}) {
 
     return {
         waitMs,
+        /** Comando dos últimos 3 s, quando só houve um tipo; as consultas não contam. */
+        recentCommand: guessCommand,
         /** @returns {{code:'wait'|'hold'|'all'|'rate', ms:number}|null} motivo para não enviar agora */
         refusal(type, { automatic = true } = {}) {
             if (type === 'ping') return null;

@@ -6,6 +6,7 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { writeFileAtomic } from './atomic-write.mjs';
+import { isHealId } from './native-heal.mjs';
 
 export const RUNTIME_STATE_FILE = '.pokebot-runtime-state.json';
 const VERSION = 1;
@@ -31,7 +32,15 @@ function cleanAutoBall(value) {
     return { autoBallAteCapturar: value.autoBallAteCapturar, autoBallSemParar: value.autoBallSemParar };
 }
 
-const emptyData = (nick = '') => ({ nick, pausedByUser: false, shinyReturn: null, savedAutoBall: null });
+const cleanTimes = (value) => (Array.isArray(value) ? value : []).map(Number).filter((at) => Number.isFinite(at) && at > 0).slice(-200);
+
+/** Cura do jogo: o que a pessoa desligou lá e o que estava ligado na última vez. */
+const cleanHeal = (value) => ({
+    off: (Array.isArray(value?.off) ? value.off : []).filter(isHealId),
+    seen: (Array.isArray(value?.seen) ? value.seen : []).filter(isHealId),
+});
+
+const emptyData = (nick = '') => ({ nick, pausedByUser: false, shinyReturn: null, savedAutoBall: null, dropListTimes: [], nativeHeal: cleanHeal(null) });
 
 /**
  * @param {object} options
@@ -50,6 +59,8 @@ export function createRuntimeStateStore({ filePath = null, now = Date.now, onErr
                     pausedByUser: raw.pausedByUser === true,
                     shinyReturn: cleanShinyReturn(raw.shinyReturn),
                     savedAutoBall: cleanAutoBall(raw.savedAutoBall),
+                    dropListTimes: cleanTimes(raw.dropListTimes),
+                    nativeHeal: cleanHeal(raw.nativeHeal),
                 };
             }
         } catch { /* ausente ou corrompido: comeca vazio */ }
@@ -102,6 +113,20 @@ export function createRuntimeStateStore({ filePath = null, now = Date.now, onErr
             if (saved && value && saved.slug === value.slug && saved.target === value.target
                 && at >= saved.at && at - saved.at < SHINY_RETURN_TOUCH_MS) return;
             commit({ ...own(nick), shinyReturn: value ? cleanShinyReturn({ ...value, at }) : null });
+        },
+        /** Anúncios do Destino dos drops na última hora: o limite por hora vale também depois de reabrir o app. */
+        dropListTimes(nick) {
+            const at = now();
+            return own(nick).dropListTimes.filter((ts) => ts <= at && at - ts < 3_600_000);
+        },
+        noteDropListed(nick) {
+            if (runtimeIdentity(nick)) commit({ ...own(nick), dropListTimes: cleanTimes([...this.dropListTimes(nick), now()]) });
+        },
+        setNativeHeal(nick, { off = {}, seen = {} } = {}) {
+            if (!runtimeIdentity(nick)) return;
+            const ids = (map) => Object.keys(map).filter((id) => map[id]).sort();
+            const next = cleanHeal({ off: ids(off), seen: ids(seen) });
+            if (JSON.stringify(next) !== JSON.stringify(own(nick).nativeHeal)) commit({ ...own(nick), nativeHeal: next });
         },
         flush: save,
     };

@@ -308,6 +308,7 @@ test('Ponto 1: sortHatchedEggs e 1o drop do Drop Router (dropPumpTimer) nao saem
     // 2) dropPumpTimer: 1o drop novo no depot aguarda dropFirstReactionDelay (1.2s-3.6s) antes de vender/guardar
     acc.sent.length = 0;
     const dropPk = { id: 20, speciesId: 19, level: 5, nome: 'Rattata', ...weak };
+    acc.receive({ t: 'batalha', ev: [{ k: 'capturado', pokemon: dropPk }] });
     acc.receive({
         t: 'estado',
         estado: {

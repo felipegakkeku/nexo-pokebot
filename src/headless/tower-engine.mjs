@@ -549,7 +549,7 @@ const cooldownReady = (nowMs, lastAt, nextAt, baseMs) => {
  * @returns {Array<object>} Acoes WS (`team.active`).
  */
 export function evaluateTowerTeamSwap(state, { towerInfo = null, catalog = {}, config = {}, tracker = {}, nowMs = Date.now(), humanPace = null } = {}) {
-    if (!state?.torre || config?.autoTowerTeamSwap === false || !Array.isArray(state.pokemons)) return [];
+    if (!state?.torre || state.torre.auto || config?.autoTowerTeamSwap === false || !Array.isArray(state.pokemons)) return [];
     const lastSwapAt = Number(tracker?.lastTeamSwapAt || 0);
     if (nowMs - lastSwapAt < 3000) return [];
 
@@ -839,7 +839,8 @@ export function evaluateAutoTowerEntry(
  * @returns {Array<object>} Acao WS (`torre.escolher`) ou lista vazia.
  */
 export function evaluateTowerChoice(state, { config = {}, tracker = {}, nowMs = Date.now(), waitMs = 0 } = {}) {
-    if (!state?.torre?.escolha || state.noCentro === true || config?.autoTowerChoice === false) return [];
+    // No Automático do jogo, quem escolhe a vantagem é o robô dele.
+    if (!state?.torre?.escolha || state.torre.auto || state.noCentro === true || config?.autoTowerChoice === false) return [];
     const esc = state.torre.escolha;
     if (!esc || (esc.tipo !== 'comum' && esc.tipo !== 'chefe')) return [];
 
