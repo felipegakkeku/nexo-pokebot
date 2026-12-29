@@ -190,6 +190,7 @@ import {
 } from '../modules/live-rewards.js';
 import { LOCAL_ONLY_ACTIONS, describeGameAutomations, gameAutomationWarnings } from './game-automations.mjs';
 import { planPvpTeam, pvpFormationIds } from './pvp-formations.mjs';
+import { createHatchedEggs, normalFinalNota } from './hatched-eggs.mjs';
 import { accountBlockReason, createServerGuard } from './server-guard.mjs';
 import { createHeadlessHuntGuideEvaluator, describeHuntGuide, readHuntGuideInPage, applyOptimizedRanking, enrichRankedWithNative, OPTIMIZED_METRIC } from './hunt-guide.mjs';
 import { createLiveIncome, LIVE_INCOME_FILE } from './live-income.mjs';
@@ -324,6 +325,7 @@ const EDITABLE_CONFIG_KEYS = new Set([
     'preySelection',
     'incubatorEnabled',
     'incubatorFirst',
+    'incubatorDropLowNota',
     'autoCraftShinyEgg',
     'autoSacrificeRedeem',
     'autoSacrificeMinPts',
@@ -641,6 +643,7 @@ function buildConfig(prefs = {}, saved = {}, overrides = {}, isolatedAccount = f
         preySelection: ['current', 'manual'].includes(p.preySelection) ? p.preySelection : 'unlocked',
         incubatorEnabled: p.incubatorEnabled ?? true,
         incubatorFirst: INCUBATOR_EGGS.some((egg) => egg.id === p.incubatorFirst) ? p.incubatorFirst : 'shiny',
+        incubatorDropLowNota: p.incubatorDropLowNota !== false,
         autoCraftShinyEgg: p.autoCraftShinyEgg ?? true,
         autoSacrificeRedeem: Boolean(p.autoSacrificeRedeem ?? false),
         autoSacrificeMinPts: [50, 125, 250, 500, 1000].includes(Number(p.autoSacrificeMinPts)) ? Number(p.autoSacrificeMinPts) : 50,
@@ -853,6 +856,7 @@ function normalizeConfigPatch(current, rawPatch = {}) {
     if (patch.dailyPassEnabled !== undefined) next.dailyPassEnabled = Boolean(patch.dailyPassEnabled);
     if (patch.preyEnabled !== undefined) next.preyEnabled = Boolean(patch.preyEnabled);
     if (patch.preySelection !== undefined) next.preySelection = ['current', 'manual'].includes(patch.preySelection) ? patch.preySelection : 'unlocked';
+    if (patch.incubatorDropLowNota !== undefined) next.incubatorDropLowNota = Boolean(patch.incubatorDropLowNota);
     if (patch.incubatorEnabled !== undefined) next.incubatorEnabled = Boolean(patch.incubatorEnabled);
     if (patch.incubatorFirst !== undefined) next.incubatorFirst = INCUBATOR_EGGS.some((egg) => egg.id === patch.incubatorFirst) ? patch.incubatorFirst : 'shiny';
     if (patch.autoCraftShinyEgg !== undefined) next.autoCraftShinyEgg = Boolean(patch.autoCraftShinyEgg);
@@ -4190,6 +4194,41 @@ export function createHeadlessController(options = {}) {
         return false;
     };
 
+    // ===== Nascidos de ovo: quem não chega a 3,5 na última evolução normal sai da Coleção e vai para o Depósito =====
+    const hatchedEggs = createHatchedEggs();
+    let hatchedCatalogAskedAt = -Infinity;
+    const sortHatchedEggs = (state) => {
+        if (!hatchedEggs.size) return;
+        if (config.incubatorDropLowNota === false) { hatchedEggs.clear(); return; }
+        if (!Array.isArray(state?.pokemons)) return;
+        const now = nowFn();
+        if (!advisorSpecies) {
+            if (!options.disableAdvisor && now - hatchedCatalogAskedAt >= 30_000) {
+                hatchedCatalogAskedAt = now;
+                void ensureSpeciesCatalog();
+            }
+            return;
+        }
+        const hatched = hatchedEggs.next({
+            pokemons: state.pokemons,
+            locked: new Set((state.automation?.pokemonTravado || []).map(String)),
+            busy: advisorBusyIds(state),
+            notaOf: (pk) => {
+                const plan = planOf(pk);
+                // Evolução que ainda não está no catálogo: a nota final é desconhecida, então ele fica.
+                const nextId = Number(advisorSpecies.byId.get(Number(pk.speciesId))?.evolvesToId) || 0;
+                return nextId && !plan?.finals?.length ? null : normalFinalNota(plan);
+            },
+            isProtected: (pk) => Boolean(pk.shiny) || isLegendary(advisorSpecies.byId.get(Number(pk.speciesId)), pk.speciesId),
+            nowMs: now,
+        });
+        if (!hatched || !sendFrame({ t: 'colecao.mover', pokemonId: hatched.pk.id, para: 'depot' })) return;
+        hatchedEggs.sent(hatched.pk.id, now);
+        seenDropIds.add(String(hatched.pk.id)); // o Destino dos drops não guarda de volta nem vende
+        const nota = Math.floor(hatched.nota * 100) / 100;
+        pushLog('info', `Chocadeira: ${hatched.pk.nome || hatched.pk.name || 'Pokémon'} vai para o Depósito · nota ${nota.toFixed(2).replace('.', ',')} na última evolução.`);
+    };
+
     // ===== Destino dos drops: decide o que fazer com cada Pokémon novo que cai no depot =====
     const DROP_TICK_MS = 15_000;
     const DROP_STEP_MS = 2_500;
@@ -6842,6 +6881,7 @@ export function createHeadlessController(options = {}) {
             } else if (gymStep.actions.length && sendActions(gymStep.actions) === 0) tracker.gym = null;
             else if (gymStep.note) pushLog(gymStep.note.kind, gymStep.note.text);
         }
+        sortHatchedEggs(state); // antes do Treinador, para ele não começar a upar quem vai sair
         if (!config.economyPingOnly && config.trainerEnabled) {
             const trRes = evaluateTrainerPlan({
                 state,
@@ -6863,9 +6903,7 @@ export function createHeadlessController(options = {}) {
                 catalog,
                 speciesCatalog: advisorSpecies || null,
                 normalEvolutionNota: (pk) => {
-                    const plan = planOf(pk);
-                    if (!plan) return null;
-                    return plan.best?.nota ?? (plan.finals.length === 0 ? plan.nota : null);
+                    return normalFinalNota(planOf(pk));
                 },
                 combatLockMs: getCombatLockMs(state),
                 hasCatchPriority: hasFieldCatchPriority(state),
@@ -7010,6 +7048,7 @@ export function createHeadlessController(options = {}) {
                 handleSniperMarketEvent(kind, e);
                 continue;
             }
+            if (kind === 'ovoChocou') hatchedEggs.note(e.pokemon?.id, nowFn());
             if (kind === 'autoVendaDepot' && typeof e.ativo === 'boolean') {
                 merger.merge({ automation: { ...merger.getState()?.automation, autoVendaDepot: e.ativo } });
                 continue;

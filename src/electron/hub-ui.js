@@ -3009,6 +3009,7 @@
         cRestock: 'Compra bolas, poções e revives no mercado quando ficam abaixo dos alvos, sem passar da reserva mínima de gold.',
         cPass: 'Pega a recompensa do passe assim que ela libera, uma vez por dia.',
         cPrey: 'Usa a rolagem diária do Prey e aplica a escolha definida logo abaixo.',
+        cIncubatorDropLowNota: 'Quem nasceu do ovo e não chega a 3,5 na última evolução (sem contar mega) vai para o Depósito, e o Treinador não perde tempo com ele. Shiny e lendário ficam.',
         cIncubator: 'Enche as vagas livres da chocadeira com ovos da mochila. Começa pelo tipo escolhido abaixo.',
         cAutoSeasonalSwap: 'Nas hunts do Mapa, coloca em batalha o Pokémon da equipe com o tipo do Dia Sazonal, que causa 2x de dano e recebe 1/4. Não vale na Outland e respeita o teto de nível (Nv+5).',
         cAutoTeamManage: 'Troca o Pokémon ativo quando ele passa do teto de nível (Nv+5, exceto o Starter), fica com 25% de HP ou menos sem poção ou enfrenta um tipo muito forte contra ele.',

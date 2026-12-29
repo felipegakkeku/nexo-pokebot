@@ -2953,6 +2953,7 @@ function readConfigForm() {
         preySelection: $('cPreySelection').value,
         incubatorEnabled: Boolean($('cIncubator')?.checked),
         incubatorFirst: $('cIncubatorFirst').value,
+        incubatorDropLowNota: Boolean($('cIncubatorDropLowNota')?.checked),
         autoSeasonalSwap: Boolean($('cAutoSeasonalSwap')?.checked),
         autoTeamManage: Boolean($('cAutoTeamManage')?.checked),
         autoPokedexEvolve: Boolean($('cAutoPokedexEvolve')?.checked),
@@ -3593,6 +3594,7 @@ function renderAccountSettings() {
             $('cPrey').checked = Boolean(values.preyEnabled);
             if (accountChanged || document.activeElement !== $('cPreySelection')) $('cPreySelection').value = values.preySelection || 'unlocked';
             if ($('cIncubator')) $('cIncubator').checked = values.incubatorEnabled !== false;
+            if ($('cIncubatorDropLowNota')) $('cIncubatorDropLowNota').checked = values.incubatorDropLowNota !== false;
             if (accountChanged || document.activeElement !== $('cIncubatorFirst')) $('cIncubatorFirst').value = values.incubatorFirst || 'shiny';
             if ($('cAutoSeasonalSwap')) $('cAutoSeasonalSwap').checked = Boolean(values.autoSeasonalSwap);
             if ($('cAutoTeamManage')) $('cAutoTeamManage').checked = Boolean(values.autoTeamManage);
