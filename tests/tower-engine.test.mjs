@@ -487,3 +487,40 @@ test('arquivos novos e alterados da Torre nao contem travessao (em-dash U+2014)'
         assert.equal(content.includes('\u2014'), false, `Em-dash encontrado em ${rel}`);
     }
 });
+
+test('Torre automática espera a cura do Centro por até 30 s e não trava sem dado de vida', () => {
+    const now = Date.parse('2026-12-29T15:00:00Z');
+    const enter = [{ t: 'torre.entrar', alvo: 20, auto: false }];
+    const run = (pokemons, tracker, at = now) => evaluateAutoTowerEntry(
+        { noCentro: true, centroLivreEm: 0, items: { 70000: 50 }, pokemons },
+        { towerInfo: { ligada: true, ativa: false, usadaHoje: false, tokens: 50 }, config: { autoTowerEnabled: true, autoTowerTarget: 20 }, tracker, nowMs: at },
+    );
+    const full = [{ id: 1, slot: 0, hp: 100, maxHp: 100, level: 300 }];
+    const hurt = [{ id: 1, slot: 0, hp: 1, maxHp: 100, level: 300 }, { id: 2, slot: 1, hp: 0, maxHp: 100, morto: true, level: 300 }];
+    assert.deepEqual(run(full, {}), enter);
+    assert.deepEqual(run([{ id: 1, slot: 0, level: 300 }], {}), enter, 'vida ausente não prende a conta');
+
+    const healed = {};
+    assert.deepEqual(run(hurt, healed), []);
+    assert.deepEqual(run(hurt, healed, now + 10_000), []);
+    assert.deepEqual(run(full, healed, now + 12_000), enter, 'curou, entra');
+
+    const stale = {};
+    assert.deepEqual(run(hurt, stale), []);
+    assert.deepEqual(run(hurt, stale, now + 29_000), []);
+    assert.deepEqual(run(hurt, stale, now + 30_000), enter, 'a subida do dia não se perde por vida desatualizada');
+
+    const manual = { towerPendingEntry: { target: 20, manual: true, requestedAt: now } };
+    assert.deepEqual(run(hurt, manual), enter, 'o pedido da pessoa não espera');
+});
+
+test('após o chefe, com os vivos cheios e um caído, a Torre revive em vez de curar', () => {
+    const pk = (id, hp, level) => ({ id, slot: id - 1, hp, maxHp: 1000, level });
+    const state = (hp) => ({
+        activeId: 1,
+        torre: { andar: 20, aoe: [1, 2, 3], escolha: { tipo: 'chefe', ate: 200_000 } },
+        pokemons: [pk(1, hp, 900), pk(2, hp, 800), pk(3, hp, 700), pk(4, 0, 500)],
+    });
+    assert.deepEqual(evaluateTowerChoice(state(1000), { tracker: {}, nowMs: 1_000 }), [{ t: 'torre.escolher', opcao: 'reviver', pokemonId: 4 }]);
+    assert.deepEqual(evaluateTowerChoice(state(500), { tracker: {}, nowMs: 1_000 }), [{ t: 'torre.escolher', opcao: 'cura' }]);
+});

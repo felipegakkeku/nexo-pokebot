@@ -211,6 +211,7 @@ import {
     custoDaTorre,
     nivelDoAndar,
     rotacaoDoDia,
+    chaveDoDiaTorre,
     proximaViradaTorre,
     torrePedeConfirmacao,
     getTowerRotationSummary,
@@ -222,7 +223,7 @@ import {
     evaluateTowerChoice,
 } from './tower-engine.mjs';
 import { createScreenContext } from './screen-context.mjs';
-import { applyGymMessage, createGymAuto, evaluateGymAuto } from './gym-auto.mjs';
+import { applyGymMessage, createGymAuto, evaluateGymAuto, restartGymAuto } from './gym-auto.mjs';
 import { createHumanPace } from './human-timing.mjs';
 
 const TERMOS_VERSAO_ATUAL = '2026-12-14';
@@ -234,6 +235,7 @@ const SPACED_ACTIONS = new Set([
     'pvp.quest.resgatarTudo', 'pvp.formacao.salvar', 'pvp.formacao.usar', 'xpshare.escolher', 'xpshareheld.equipar', 'xpshareheld.remover',
     'outland.tier', 'market.estender', 'team.move', 'colecao.mover',
 ]);
+const TRAINER_SWAP_ACTIONS = new Set(['team.move', 'colecao.mover']);
 const SURVIVAL_SPACED_ACTIONS = new Set(['shop.buy', 'auto.set']);
 const MAINTENANCE_SHUFFLE_ACTIONS = new Set([
     'passe.resgatar', 'pvp.quest.resgatarTudo', 'prey.roletar', 'chocadeira.colocar',
@@ -5061,6 +5063,7 @@ export function createHeadlessController(options = {}) {
         now: getSyncedNowMs,
         log: (kind, message) => pushLog(kind, message),
         humanPace,
+        onBidSkipped: () => actionPace.release(paceAccount, 'leilao'),
     });
     const clearHuntFlushTimer = () => {
         if (huntFlushTimer) {
@@ -5963,7 +5966,7 @@ export function createHeadlessController(options = {}) {
         }
     };
 
-    const requestTopCatchSync = ({ force = false, includeRanking = true } = {}) => {
+    const requestTopCatchSync = ({ force = false, includeRanking = true, includeList = true } = {}) => {
         const isOnline = status === 'connected' || status === 'bridge';
         if (!isOnline || config.economyPingOnly) return false;
         const manualForce = Boolean(force && personActing);
@@ -5976,7 +5979,7 @@ export function createHeadlessController(options = {}) {
         const canReqTc = force
             ? (now - topCatchState.lastRequestedAt >= 2_000)
             : (now >= (topCatchState.nextRequestAt || 0));
-        if (canReqTc) {
+        if (includeList && canReqTc) {
             if (!canSendPanelQuery(manualForce)) {
                 schedulePanelQueryRetry(() => requestTopCatchSync({ force, includeRanking }));
                 return false;
@@ -5999,7 +6002,7 @@ export function createHeadlessController(options = {}) {
                 : (now >= (topCatchState.nextRankingAt || 0));
             if (canReqRk) {
                 if (!canSendPanelQuery(manualForce)) {
-                    schedulePanelQueryRetry(() => requestTopCatchSync({ force, includeRanking: true }));
+                    schedulePanelQueryRetry(() => requestTopCatchSync({ force, includeRanking: true, includeList: false }));
                     return sent;
                 }
                 if (sendFrame({ t: 'ranking.pedir', aba: 'capturas' })) {
@@ -6046,14 +6049,16 @@ export function createHeadlessController(options = {}) {
 
     let nextTowerInfoReqAt = 0;
     let nextTowerRankReqAt = 0;
-    const requestTowerSync = ({ force = false, includeRanking = false } = {}) => {
+    let nextTowerRolloverAskAt = 0;
+    let nextEvolutionScanAt = 0;
+    const requestTowerSync = ({ force = false, includeRanking = false, includeInfo = true } = {}) => {
         const isOnline = status === 'connected' || status === 'bridge';
         if (!isOnline || config.economyPingOnly) return false;
         const manualForce = Boolean(force && personActing);
         const now = nowFn();
         let sent = false;
         const canReqInfo = force ? (now - lastTowerInfoReqAt >= 1_000) : (now >= nextTowerInfoReqAt);
-        if (canReqInfo) {
+        if (includeInfo && canReqInfo) {
             if (!canSendPanelQuery(manualForce)) {
                 schedulePanelQueryRetry(() => requestTowerSync({ force, includeRanking }));
                 return false;
@@ -6069,7 +6074,7 @@ export function createHeadlessController(options = {}) {
             const canReqRank = force ? (now - lastTowerRankReqAt >= 2_000) : (now >= nextTowerRankReqAt);
             if (canReqRank) {
                 if (!canSendPanelQuery(manualForce)) {
-                    schedulePanelQueryRetry(() => requestTowerSync({ force, includeRanking: true }));
+                    schedulePanelQueryRetry(() => requestTowerSync({ force, includeRanking: true, includeInfo: false }));
                     return sent;
                 }
                 if (sendFrame({ t: 'ranking.pedir', aba: 'torre' })) {
@@ -6180,6 +6185,12 @@ export function createHeadlessController(options = {}) {
         clearCampoDrainTimer();
         clearTrainerCenterReturnTimer();
         tracker.towerPendingEntry = null;
+        tracker.autoTowerEntry = null;
+        tracker.lastAutoTowerTryAt = 0;
+        tracker.nextAutoTowerTryAt = 0;
+        tracker.towerInfoStale = false;
+        nextTowerRolloverAskAt = 0;
+        nextEvolutionScanAt = 0;
         tracker.bossPendingEntry = null;
         tracker.bossFight = null;
         tracker.autoBossDay = null;
@@ -6965,7 +6976,9 @@ export function createHeadlessController(options = {}) {
             const now = nowFn();
             const nextEntry = spacedQueue[0];
             const isSurvival = SURVIVAL_SPACED_ACTIONS.has(nextEntry.action.t);
-            if (humanPace.enabled && !isSurvival && humanPace.isTakingBreath()) {
+            // Troca do Treinador já em andamento no Centro termina antes da pausa: parar no meio deixa a conta fora da hunt.
+            const finishingSwap = Boolean(trainerTracker.trainerTeamSwapPending) && TRAINER_SWAP_ACTIONS.has(nextEntry.action.t);
+            if (humanPace.enabled && !isSurvival && !finishingSwap && humanPace.isTakingBreath()) {
                 const breathWait = humanPace.breathRemainingMs();
                 if (breathWait > 0) {
                     spacedTimer = setTimeout(() => {
@@ -7396,7 +7409,7 @@ export function createHeadlessController(options = {}) {
         if (raidToken.warn) pushLog('warn', 'Raid: as inscrições estão abertas, mas falta 1 Boss Token. A conta entra sozinha se o token aparecer antes do fim do prazo.');
         if (!breathing && (config.autoRaidEnroll || config.autoRaidTeam) && syncedNow >= (tracker.nextRaidInfoAt || 0)) {
             if (!canSendPanelQuery()) {
-                schedulePanelQueryRetry(() => runDelayedTick());
+                schedulePanelQueryRetry(runDelayedTick);
             } else if (sendFrame({ t: 'raid.info' })) {
                 notePanelQuerySent();
                 tracker.lastRaidInfoAt = syncedNow;
@@ -7405,19 +7418,21 @@ export function createHeadlessController(options = {}) {
         }
         if (!breathing && config.autoShowdownEnroll && syncedNow >= (tracker.nextShowdownInfoAt || 0)) {
             if (!canSendPanelQuery()) {
-                schedulePanelQueryRetry(() => runDelayedTick());
+                schedulePanelQueryRetry(runDelayedTick);
             } else if (sendFrame({ t: 'showdown.info', resumo: true })) {
                 notePanelQuerySent();
                 tracker.lastShowdownInfoAt = syncedNow;
                 tracker.nextShowdownInfoAt = syncedNow + humanPace.interval(600_000, { minFactor: 0.9, maxFactor: 1.3, floorMs: 540_000 });
             }
         }
-        const evolutionReadyList = config.autoPokedexEvolve === true && !pendingEvolution && state
+        const evolutionReadyList = config.autoPokedexEvolve === true && !pendingEvolution && state && nowFn() >= nextEvolutionScanAt
             ? buildEvolutionReadyList({
                 ...state,
                 pokemons: (Array.isArray(state.pokemons) ? state.pokemons : []).filter((pk) => pk && !pk.anunciado && !pk.ehTeste && !pokemonRequests.has(String(pk.id))),
             })
             : null;
+        // Nada pronto: não refaz a conta de toda a caixa a cada mensagem do jogo.
+        if (evolutionReadyList && !evolutionReadyList.some((ev) => ev?.ready !== false)) nextEvolutionScanAt = nowFn() + 10_000;
         const bossRotation = config.autoBossEnabled === true && lastWelcome?.bossesJogaveis?.length ? buildBossRotation(state, syncedNow) : null;
         const liveBuffs = getLiveBuffsSnapshot();
         const shinyBuffBlocked = config.economyPingOnly || (state?.noCentro === true && tracker.manualCenter === true);
@@ -7539,6 +7554,14 @@ export function createHeadlessController(options = {}) {
         if (towerLigada && !towerInfo && nowFn() >= nextTowerInfoReqAt) {
             requestTowerSync();
         }
+        // Passou das 18h e a resposta guardada ainda é do dia anterior: pergunta de novo, como quem reabre a tela.
+        const towerRolloverAt = config.autoTowerEnabled === true && towerLigada && Number(towerInfo?.proximaVirada) > 0
+            ? Number(towerInfo.proximaVirada) + humanPace.dailyWindowOffset('towerDay', chaveDoDiaTorre(Number(towerInfo.proximaVirada)))
+            : Infinity;
+        if (!breathing && syncedNow >= towerRolloverAt && nowFn() >= nextTowerRolloverAskAt
+            && canSendPanelQuery() && requestTowerSync()) {
+            nextTowerRolloverAskAt = nowFn() + 30 * 60_000;
+        }
         const towerActions = evaluateAutoTowerEntry(state, {
             towerInfo,
             raid,
@@ -7618,7 +7641,7 @@ export function createHeadlessController(options = {}) {
             if (sentAutoPvp > 0 && autoPvpRes.actions.some((a) => a.t === 'pvp.info' || a.t === 'pvp.formacoes')) {
                 notePanelQuerySent();
             } else if (!allowPvpQuery && !autoPvpRes.actions.length) {
-                schedulePanelQueryRetry(() => runDelayedTick());
+                schedulePanelQueryRetry(runDelayedTick);
             }
         }
         const allowQueueInfo = canSendPanelQuery(decayNear);
@@ -7627,7 +7650,7 @@ export function createHeadlessController(options = {}) {
             sendPvpActions(pvpActions, { urgent: decayNear });
             if (pvpActions.some((a) => a.t === 'pvp.info')) notePanelQuerySent();
         } else if (!allowQueueInfo && config.pvpQueue && !tracker.pvp.na && !tracker.pvp.asked) {
-            schedulePanelQueryRetry(() => runDelayedTick());
+            schedulePanelQueryRetry(runDelayedTick);
         }
         const allowKeepAliveInfo = canSendPanelQuery(decayNear);
         const keepAlive = evaluatePvpKeepAlive(tracker.pvp, config, nowFn(), syncedNow, { humanPace, canQueryInfo: allowKeepAliveInfo });
@@ -7635,7 +7658,7 @@ export function createHeadlessController(options = {}) {
             sendPvpActions(keepAlive.actions, { urgent: true, note: keepAlive.note });
             if (keepAlive.actions.some((a) => a.t === 'pvp.info')) notePanelQuerySent();
         } else if (!allowKeepAliveInfo && config.pvpKeepAlive === true) {
-            schedulePanelQueryRetry(() => runDelayedTick());
+            schedulePanelQueryRetry(runDelayedTick);
         }
         if (config.autoGymChallenge && (!breathing || tracker.gym?.sent)) {
             const raidLock = (raid?.eu?.inscrito ?? raid?.inscrito) ? Number(raid?.edicao?.equipeAte) || 0 : 0;
@@ -7659,13 +7682,13 @@ export function createHeadlessController(options = {}) {
                     if (gym.sent) gym.sent.at = nowFn();
                     if (gymStep.note) pushLog(gymStep.note.kind, gymStep.note.text);
                     return true;
-                }, { onDrop: () => { if (tracker.gym === gym) tracker.gym = null; } });
+                }, { onDrop: () => { if (tracker.gym === gym) tracker.gym = restartGymAuto(gym, nowFn()); } });
             } else if (gymStep.actions.length) {
-                if (sendActions(gymStep.actions) === 0) tracker.gym = null;
+                if (sendActions(gymStep.actions) === 0) tracker.gym = restartGymAuto(gym, nowFn());
                 else if (gymStep.actions.some((a) => a.t === 'ginasio.info')) notePanelQuerySent();
             } else {
                 if (gymStep.note) pushLog(gymStep.note.kind, gymStep.note.text);
-                if (!allowGymInfo && !gym.sent) schedulePanelQueryRetry(() => runDelayedTick());
+                if (!allowGymInfo && !gym.sent) schedulePanelQueryRetry(runDelayedTick);
             }
         }
         sortHatchedEggs(state); // antes do Treinador, para ele não começar a upar quem vai sair
@@ -7756,9 +7779,13 @@ export function createHeadlessController(options = {}) {
             }
             considerSynced(Number(tracker.seasonalSwapPending?.readyAt));
             considerSynced(Number(tracker.routineTeamSwapPending?.readyAt));
-            considerSynced(Number(tracker.bossPendingEntry?.readyAt));
-            considerSynced(Number(tracker.towerPendingEntry?.readyAt));
-            if (config.autoGymChallenge) considerLocal(Number(tracker.gym?.nextStepAt));
+            for (const entry of [tracker.bossPendingEntry, tracker.towerPendingEntry]) {
+                if (Number(entry?.readyAt) > 0) considerSynced(Number(entry.readyAt) + (Number(entry.readyPauseMs) || 0));
+            }
+            considerSynced(Number(tracker.towerPendingEntry?.healUntil));
+            if (tracker.bossFight?.endedAt) considerSynced(Number(tracker.bossFight.endedAt) + (Number(tracker.bossFight.waitMs) || 0));
+            considerSynced(Number(tracker.centerReturnAfterAt));
+            considerSynced(towerRolloverAt);
             if (breathing) considerLocal(localNow + humanPace.breathRemainingMs() + 50);
             if (Number.isFinite(earliestWakeup)) scheduleHumanWakeup(earliestWakeup);
         }
@@ -9002,7 +9029,7 @@ export function createHeadlessController(options = {}) {
 
         if (m.t === 'market') {
             if (auction.onMarket(m)) {
-                if (m.aba === 'leilaoLote') actionPace.release(paceAccount, 'leilao');
+                if (m.aba === 'leilaoLote' && !auction.bidScheduled()) actionPace.release(paceAccount, 'leilao');
                 return;
             }
             if (handleAdvisorMarket(m)) return;

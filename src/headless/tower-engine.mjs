@@ -642,9 +642,16 @@ export function towerTokenReserve(config = {}, raid = null, nowMs = Date.now()) 
 
 const TOWER_PENDING_MS = 60_000;
 const TOWER_PENDING_MAX_MS = 10 * 60_000;
+const AUTO_TOWER_HEAL_WAIT_MS = 30_000; // espera máxima pela cura do Centro antes da subida do dia
 const AUTO_TOWER_REFUSAL_MS = 10_000; // sem entrar nesse tempo, o jogo recusou
 const AUTO_TOWER_MAX_REFUSALS = 2;
 const AUTO_TOWER_REST_MS = 30 * 60_000;
+
+/** Alguém da equipe caído ou sem a vida cheia. Vida ausente não conta, para a conta não ficar presa. */
+function towerTeamHurt(state) {
+    return (Array.isArray(state.pokemons) ? state.pokemons : []).some((p) => p && p.slot != null
+        && (p.morto === true || (p.hp != null && Number(p.maxHp) > 0 && Number(p.hp) < Number(p.maxHp))));
+}
 
 /** Conta as recusas seguidas da entrada automática; zera quando a Torre abre ou vira o dia dela. */
 function autoTowerResting(tracker, nowMs) {
@@ -720,6 +727,13 @@ export function evaluateAutoTowerEntry(
         const isManual = pending.manual === true;
         if (state.noCentro === true) {
             if (nowMs < Number(state.centroLivreEm || 0)) return [];
+            if (!isManual && towerTeamHurt(state)) {
+                pending.healUntil ??= nowMs + AUTO_TOWER_HEAL_WAIT_MS;
+                if (nowMs < pending.healUntil) {
+                    pending.idleSince = nowMs;
+                    return [];
+                }
+            }
             if (!isManual && humanPace?.enabled) {
                 if (!pending.readyAt) {
                     pending.readyAt = nowMs;
@@ -789,6 +803,10 @@ export function evaluateAutoTowerEntry(
 
     if (state.noCentro === true) {
         if (nowMs < Number(state.centroLivreEm || 0)) return [];
+        if (towerTeamHurt(state)) {
+            tracker.towerPendingEntry = { target, manual: false, requestedAt: nowMs, healUntil: nowMs + AUTO_TOWER_HEAL_WAIT_MS };
+            return [];
+        }
         if (humanPace?.enabled) {
             const pauseMs = humanPace.centerReadyPause();
             if (pauseMs > 0) {
@@ -881,6 +899,8 @@ export function evaluateTowerChoice(state, { config = {}, tracker = {}, nowMs = 
         action = { t: 'torre.escolher', opcao: 'cura' };
     } else if (aoeCandidates.length > 0) {
         action = { t: 'torre.escolher', opcao: 'aoe', pokemonId: aoeCandidates[0].id };
+    } else if (deadCandidates.length > 0 && avgAliveHp >= 1) { // com todos cheios, a cura não faria nada
+        action = { t: 'torre.escolher', opcao: 'reviver', pokemonId: deadCandidates[0].id };
     } else {
         action = { t: 'torre.escolher', opcao: 'cura' };
     }

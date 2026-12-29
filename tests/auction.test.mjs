@@ -101,3 +101,65 @@ test('leilão dos banidos: aceita lotes de casa, bicicleta e Mystic Ticket sem f
     assert.deepEqual(frames.filter((f) => f.t === 'leilao.lance'), [{ t: 'leilao.lance', id: 10, valor: 50 }]);
     auction.stop();
 });
+
+test('leilão: nome da conta ausente por um instante não abandona o plano armado', () => {
+    const timers = [];
+    const holder = { nick: 'Treinador', orbs: 500 };
+    const frames = [];
+    const auction = createAuctionMonitor({
+        now: () => 100_000,
+        account: () => holder,
+        log() {},
+        setTimer: (fn) => { timers.push(fn); return fn; },
+        clearTimer: (fn) => { const i = timers.indexOf(fn); if (i >= 0) timers.splice(i, 1); },
+        send(frame) { frames.push(frame); return true; },
+    });
+    auction.onMarket({ aba: 'leilao', linhas: [{ id: 4, fechaEm: 190_000, ficha: { nome: 'Pikachu' }, minimo: 100, souLider: false }] });
+    assert.equal(auction.arm({ id: 4, cap: 150 }), true);
+    holder.nick = '';
+    timers.shift()();
+    assert.equal(timers.length, 1, 'a sondagem precisa continuar agendada');
+    holder.nick = 'Treinador';
+    const before = frames.length;
+    timers.shift()();
+    assert.equal(frames.length, before + 1);
+    auction.stop();
+});
+
+test('leilão: a vez fica com a conta até o lance sair e volta se ele for cancelado', () => {
+    const timers = [];
+    const frames = [];
+    let skipped = 0;
+    const holder = { nick: 'Treinador', orbs: 500 };
+    const auction = createAuctionMonitor({
+        now: () => 100_000,
+        account: () => holder,
+        log() {},
+        humanPace: { enabled: true, auctionPollMs: () => 5_000, auctionBidDelay: () => 1_500 },
+        onBidSkipped: () => { skipped += 1; },
+        setTimer: (fn, ms) => { const entry = { fn, ms }; timers.push(entry); return entry; },
+        clearTimer: (entry) => { const i = timers.indexOf(entry); if (i >= 0) timers.splice(i, 1); },
+        send(frame) { frames.push(frame); return true; },
+    });
+    const lot = { id: 4, fechaEm: 190_000, ficha: { nome: 'Pikachu' }, minimo: 100, souLider: false };
+    const fireBid = () => { const i = timers.findIndex((entry) => entry.ms === 1_500); timers.splice(i, 1)[0].fn(); };
+    const quote = () => auction.onMarket({ aba: 'leilaoLote', lote: lot });
+    auction.onMarket({ aba: 'leilao', linhas: [lot] });
+    auction.arm({ id: 4, cap: 150 });
+    quote();
+    assert.equal(auction.bidScheduled(), true);
+    assert.equal(skipped, 0);
+    fireBid();
+    assert.equal(auction.bidScheduled(), false);
+    assert.equal(frames.at(-1).t, 'leilao.lance');
+    assert.equal(skipped, 0, 'lance enviado não conta como desistência');
+    auction.stop();
+
+    auction.onEvent('erro', { msg: 'leilao.x' });
+    auction.arm({ id: 4, cap: 150 });
+    quote();
+    holder.orbs = 10;
+    fireBid();
+    assert.equal(skipped, 1, 'sem saldo na hora: devolve a vez');
+    auction.stop();
+});

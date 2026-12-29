@@ -137,7 +137,9 @@ export function evaluateAutoBoss(state, { bossRotation = null, raid = null, conf
         tracker.bossPendingEntry = null;
         return [];
     }
-    if (pending && nowMs - pending.requestedAt > PENDING_MS) return stop(nowMs + REST_MS);
+    if (pending && nowMs - pending.requestedAt > PENDING_MS) {
+        return stop(nowMs + REST_MS, 'Auto-Boss: a equipe não ficou pronta no Centro em 3 minutos. Nova tentativa em 30 minutos.');
+    }
 
     const boss = pickBoss(state, bossRotation, config);
     const cost = Number(boss?.entrada?.qtd);

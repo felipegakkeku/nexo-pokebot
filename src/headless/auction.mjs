@@ -50,6 +50,7 @@ export function createAuctionMonitor({
     now = Date.now,
     log,
     humanPace = null,
+    onBidSkipped = null, // lance agendado que não saiu: devolve a vez entre contas
     setTimer = setTimeout,
     clearTimer = clearTimeout,
 }) {
@@ -67,6 +68,7 @@ export function createAuctionMonitor({
         if (bidTimer !== null) {
             clearTimer(bidTimer);
             bidTimer = null;
+            onBidSkipped?.();
         }
     };
 
@@ -131,7 +133,12 @@ export function createAuctionMonitor({
     };
 
     const tick = () => {
-        if (!syncOwner() || !plan) return;
+        const nick = syncOwner();
+        if (!plan) return;
+        if (!nick) {
+            scheduleNextPoll(); // conta ainda sem nome: tenta de novo em vez de abandonar o plano
+            return;
+        }
         if (pending && now() < pending.until) {
             scheduleNextPoll();
             return;
@@ -256,7 +263,7 @@ export function createAuctionMonitor({
             note = `Preparando lance de ${minimum} Gemas.`;
             bidTimer = setTimer(() => {
                 bidTimer = null;
-                submitBid(targetLotId, minimum);
+                if (!submitBid(targetLotId, minimum)) onBidSkipped?.();
             }, bidDelay);
             bidTimer?.unref?.();
         } else {
@@ -295,6 +302,7 @@ export function createAuctionMonitor({
     };
 
     return { list, arm, stop, interrupt, tick, onMarket, onEvent,
+        bidScheduled: () => bidTimer !== null,
         pendingSpend: () => pending && now() < pending.until ? pending.value : 0,
         snapshot: () => ({ lots, plan, note, lastDrop, pending: Boolean(pending && now() < pending.until) }) };
 }

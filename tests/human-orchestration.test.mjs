@@ -709,3 +709,86 @@ test('invariantes: nenhum arquivo modificado ou criado contem em-dash (U+2014) o
         assert.equal(unicodePropRe.test(content), false, `${rel} contem escape de propriedade Unicode`);
     }
 });
+
+test('Torre: consulta forçada na entrada pede o ranking uma vez e não repete torre.info', (t) => {
+    const acc = createHumanAccount(t, { seed: 1, welcomeExtra: { torreLigada: true, torre: { ligada: true } } });
+    advance(t, 300_000, 50);
+    assert.ok(acc.of('torre.info').length <= 2, `torre.info repetido: ${acc.of('torre.info').length}`);
+    assert.equal(acc.sent.filter((f) => f.t === 'ranking.pedir' && f.aba === 'torre').length, 1);
+});
+
+test('Treinador: respiro no meio da troca não prende a conta no Centro', (t) => {
+    let breathUntil = 0;
+    const base = createHumanPace({ enabled: true, rand: mulberry32(5), now: () => Date.now() });
+    const humanPace = {
+        ...base,
+        isTakingBreath: () => Date.now() < breathUntil,
+        breathRemainingMs: () => Math.max(0, breathUntil - Date.now()),
+    };
+    const pk = (id, level, slot) => ({ id, speciesId: 1, nome: `P${id}`, level, slot, hp: 100, maxHp: 100 });
+    const pokemons = [pk(1, 5000, 0), pk(10, 600, 1), pk(11, 600, 2), pk(12, 600, 3), pk(13, 600, 4), pk(20, 60, null)];
+    const automation = { pokemonTravado: [10, 20] };
+    const acc = createHumanAccount(t, {
+        estado: { pokemons, automation },
+        config: {
+            trainerEnabled: true,
+            trainerUseTeamSlots: true,
+            trainerQueue: [10, 11, 12, 13, 20].map((id) => ({ pokemonId: id, targetLevel: 500 })),
+        },
+        controllerOptions: { humanPace },
+    });
+    let seen = 0;
+    let noCentro = false;
+    let centerAt = 0;
+    let returnedAt = 0;
+    for (let i = 0; i < 90 && !returnedAt; i += 1) {
+        advance(t, 1_000, 50);
+        for (; seen < acc.sent.length; seen += 1) {
+            const f = acc.sent[seen];
+            if (f.t === 'centro.ir') {
+                noCentro = true;
+                centerAt = f._at;
+                breathUntil = f._at + 240_000;
+            } else if (f.t === 'hunt.select' && centerAt) {
+                noCentro = false;
+                returnedAt = f._at;
+            } else if (f.t === 'team.move') {
+                pokemons.find((p) => p.id === f.pokemonId).slot = f.slot;
+            }
+        }
+        acc.receive({ t: 'estado', estado: { ...acc.baseEstado, pokemons, automation, noCentro, huntSlug: noCentro ? null : 'h1', servidorAgora: Date.now() } });
+    }
+    assert.ok(centerAt > 0, 'a troca precisa ter começado');
+    assert.ok(returnedAt > 0 && returnedAt - centerAt < 60_000, 'a conta precisa voltar à hunt antes do fim do respiro');
+    assert.equal(pokemons.find((p) => p.id === 20).slot, 1);
+});
+
+test('Torre automática pergunta de novo uma vez depois da virada das 18h e entra no dia novo', (t) => {
+    const startNow = Date.parse('2026-12-29T20:50:00Z');
+    const virada = Date.parse('2026-12-29T21:00:00Z');
+    const info = (usadaHoje, proximaVirada) => ({ rotacao: 1, ligada: true, ativa: false, usadaHoje, proximaVirada, tokens: 50 });
+    const acc = createHumanAccount(t, {
+        seed: 3, startNow,
+        config: { autoTowerEnabled: true, autoTowerTarget: 20 },
+        estado: { items: { 70000: 50 } },
+        welcomeExtra: { torreLigada: true, torre: { ligada: true } },
+    });
+    const run = (minutes) => {
+        for (let i = 0; i < minutes * 12; i += 1) {
+            advance(t, 5_000, 50);
+            acc.receive({ t: 'estado', estado: { ...acc.baseEstado, servidorAgora: Date.now() } });
+        }
+    };
+    advance(t, 15_000, 50);
+    acc.receive({ t: 'torre', info: info(true, virada) });
+    const before = acc.of('torre.info').length;
+    run(8);
+    assert.equal(acc.of('torre.info').length, before, 'antes da virada não pergunta');
+    run(20);
+    assert.equal(acc.of('torre.info').length, before + 1, 'uma consulta só, mesmo sem resposta');
+    assert.equal(acc.of('centro.ir').length, 0);
+    acc.receive({ t: 'torre', info: info(false, virada + 86_400_000) });
+    run(2);
+    assert.ok(acc.of('centro.ir').length >= 1, 'com o dia novo liberado, a entrada começa');
+    assert.equal(acc.of('torre.info').length, before + 1);
+});

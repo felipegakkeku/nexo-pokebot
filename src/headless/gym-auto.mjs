@@ -13,8 +13,19 @@ const REPLY_WAIT_MS = 60_000;
 // Mesma espera do cliente do jogo pela simulação da luta.
 const CHALLENGE_WAIT_MS = 120_000;
 const NO_PANEL_RETRY_MS = 3_600_000;
+const UNSENT_RETRY_MS = 90_000;
 
 export const createGymAuto = () => ({ info: null, infoFresh: false, infoArrivedAt: 0, infoReadDelayMs: null, askedAt: 0, nextInfoAt: 0, blocked: {}, panel: null, sent: null });
+
+/**
+ * Pedido que não chegou a sair: recomeça pela lista daqui a pouco, sem perder os bloqueios do dia.
+ * Só o ginásio do desafio que não saiu volta a ficar livre.
+ */
+export function restartGymAuto(gym, nowMs = Date.now()) {
+    const blocked = { ...gym?.blocked };
+    if (gym?.sent) delete blocked[gym.sent.tipo];
+    return { ...createGymAuto(), blocked, nextInfoAt: nowMs + UNSENT_RETRY_MS };
+}
 
 /**
  * Melhor ginásio para desafiar: com líder que não somos nós, com time nosso salvo e completo na conta,

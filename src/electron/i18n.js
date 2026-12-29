@@ -2537,6 +2537,7 @@
         'Abra a janela do jogo desta conta e resolva. Até lá, as ações automáticas que podem esperar ficam paradas.': "Open this account's game window and solve it. Until then, automatic actions that can wait are paused.",
         'O Auto-Boss foi desligado nesta atualização: agora ele desafia de verdade e gasta Boss Tokens. Para usar, confira a reserva em Rotinas e ligue de novo.': 'Auto-Boss was turned off in this update: it now really fights and spends Boss Tokens. To use it, check the reserve in Routines and turn it on again.',
         'Auto-Boss: o jogo não abriu a luta 2 vezes seguidas. Nova tentativa em 30 minutos.': 'Auto-Boss: the game did not open the fight 2 times in a row. New attempt in 30 minutes.',
+        'Auto-Boss: a equipe não ficou pronta no Centro em 3 minutos. Nova tentativa em 30 minutos.': 'Auto-Boss: the team was not ready at the Center within 3 minutes. New attempt in 30 minutes.',
         'Auto-Boss: a luta terminou sem vitória. Ele só volta depois da troca das 18h, para não gastar mais Boss Tokens.': 'Auto-Boss: the fight ended without a win. It only returns after the 18:00 change, so no more Boss Tokens are spent.',
         'Auto-Boss: nenhum boss com o prêmio escolhido combina com o nível do treinador e da equipe.': 'Auto-Boss: no boss with the chosen prize fits the level of the trainer and the team.',
         'Torre automática: o jogo recusou a entrada 2 vezes seguidas. Nova tentativa a cada 30 minutos.': 'Automatic Tower: the game refused the entry 2 times in a row. New attempt every 30 minutes.',

@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { JSDOM } from 'jsdom';
-import { applyGymMessage, createGymAuto, evaluateGymAuto, pickGymToChallenge } from '../src/headless/gym-auto.mjs';
+import { applyGymMessage, createGymAuto, evaluateGymAuto, pickGymToChallenge, restartGymAuto } from '../src/headless/gym-auto.mjs';
 import { createHeadlessController } from '../src/headless/gui-server.mjs';
 
 const NOW = Date.parse('2026-12-08T15:00:00Z');
@@ -185,4 +185,14 @@ test('no motor: desligado por padrão e ligado só com true', async (t) => {
     assert.equal(cfg(), false);
     ctrl.updateConfig({ autoGymChallenge: true });
     assert.equal(cfg(), true);
+});
+
+test('desafio que não saiu preserva os outros bloqueios do dia e espera antes de perguntar de novo', () => {
+    const gym = Object.assign(createGymAuto(), { blocked: { WATER: NOW + 5 * H, FIRE: NOW + 24 * H }, sent: { tipo: 'FIRE', at: NOW } });
+    const next = restartGymAuto(gym, NOW);
+    assert.deepEqual(next.blocked, { WATER: NOW + 5 * H });
+    assert.equal(next.sent, null);
+    const run = (at) => tipos(evaluateGymAuto(next, { config: ON, state, nowMs: at }));
+    assert.deepEqual(run(NOW + 1_000), []);
+    assert.deepEqual(run(NOW + 2 * MIN), ['ginasio.info']);
 });
