@@ -21,3 +21,7 @@ android/app/libnode/
 
 # Cópias de trabalho do Claude Code
 /.claude/
+
+# Chave de assinatura do APK
+*.keystore
+*.jks

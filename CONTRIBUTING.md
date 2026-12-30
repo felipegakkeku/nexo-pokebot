@@ -14,6 +14,7 @@ Pré-requisito: Windows com Node.js 24 LTS.
 npm.cmd ci
 npm.cmd run hub      # abre o Hub
 npm.cmd run check    # lint, build e testes: precisa passar antes do pull request
+npm.cmd run testar-abertura   # abre cópias isoladas do app e confere se chegam ao Hub
 ```
 
 Para mudanças grandes, combine antes em uma issue. O que se espera de um pull request:
