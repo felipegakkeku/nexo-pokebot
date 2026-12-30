@@ -266,7 +266,7 @@ test('Ponto 1: sortHatchedEggs e 1o drop do Drop Router (dropPumpTimer) nao saem
                 getMedias: () => null,
                 stats: () => ({}),
                 eachSale() {},
-                syncedRecently: () => true,
+                syncedRecently: () => true, syncFresh: () => true,
                 markSynced() {},
                 save() {},
                 setMedias() {},
@@ -317,7 +317,7 @@ test('Ponto 1: sortHatchedEggs e 1o drop do Drop Router (dropPumpTimer) nao saem
                 { id: 1, speciesId: 19, level: 200, slot: 0, hp: 100, maxHp: 100, ...weak },
                 dropPk,
             ],
-            automation: { pokemonTravado: [] },
+            automation: { pokemonTravado: [], autoVendaDepot: true }, // com a Auto Venda do jogo ligada o Deposito nao junta lote
         },
     });
     // Deixa o dropTimer disparar runDropRouting sem ainda atingir 1.2s de reacao
@@ -815,7 +815,7 @@ test('Camada Macro 2: respiro natural segura menus nao urgentes, mas NUNCA atras
 
     // Fim do respiro: manutencao volta a sair sozinha!
     const remMs = sharedPace.breathRemainingMs();
-    advance(t, remMs + 15_000, 100);
+    advance(t, remMs + 45_000, 100); // os menus voltam escalonados, 5 a 25 s depois da pausa
     assert.ok(acc.of('passe.resgatar').length >= 1, 'Passe retoma automaticamente apos fim do respiro');
     assert.ok(acc.of('ovoShiny.fabricar').length >= 1, 'Ovo Shiny retoma automaticamente apos fim do respiro');
 });

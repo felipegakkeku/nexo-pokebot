@@ -53,7 +53,7 @@ async function run(t, config = {}) {
         wsFactory: () => (ws = { readyState: 1, send(raw) { sent.push(JSON.parse(raw)); }, close() { this.readyState = 3; } }),
         marketBase: {
             readSpeciesCache: () => ({ creatures }), annotateNotas() {}, salesBySpecies: () => new Map(), load() {}, getMedias: () => null,
-            stats: () => ({}), eachSale() {}, syncedRecently: () => true, markSynced() {}, save() {}, setMedias() {}, ingestHistory: () => 0,
+            stats: () => ({}), eachSale() {}, syncedRecently: () => true, syncFresh: () => true, markSynced() {}, save() {}, setMedias() {}, ingestHistory: () => 0,
         },
     });
     t.after(() => controller.stop());

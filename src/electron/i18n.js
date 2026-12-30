@@ -2639,6 +2639,8 @@
         'O jogo pede o código de verificação para esta ação. Ela só sai pela tela do jogo.': 'The game asks for the verification code for this action. It can only be done on the game screen.',
         'Fila de PvP não enviada: monte a equipe de PvP primeiro.': 'PvP queue not sent: set up your PvP team first.',
         'Ordem da equipe não enviada: o jogo pede 10 s entre uma mudança e outra.': 'Team order not sent: the game requires 10 s between changes.',
+        'Troca de equipe não enviada: o Depot só abre no Centro Pokémon.': 'Team change not sent: the Depot only opens at the Pokémon Center.',
+        'Leilão: faltou tempo para o lance antes do fim do lote. Nada foi enviado.': 'Auction: not enough time to bid before the lot ended. Nothing was sent.',
         'Automação do jogo não ligada: ela precisa de VIP ativo.': 'Game automation not turned on: it needs an active VIP.',
         'Pokémon não enviado: o inicial e quem segura Exp. Share não podem sair da conta.': 'Pokémon not sent: the starter and Exp. Share holders cannot leave the account.',
         'Mercado não enviado: o jogo pede a verificação da conta antes.': 'Market action not sent: the game requires account verification first.',

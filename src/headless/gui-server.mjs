@@ -25,8 +25,9 @@ import {
     sessionCookie,
     tokensMatch,
 } from './api-auth.mjs';
-import { fetchSpeciesCatalog, getSharedMarketBase, SPECIES_CACHE_VERSION } from './market-base.mjs';
+import { createSharedQueryCache, fetchSpeciesCatalog, getSharedMarketBase, rollSyncValidity, sharedMarketQueries, SPECIES_CACHE_VERSION } from './market-base.mjs';
 import { createAuctionMonitor } from './auction.mjs';
+import { sharedReconnectGate } from './reconnect-gate.mjs';
 import { ACCOUNT_GAP_JITTER_MS, createActionPace, sharedActionPace, sharedMenuPace } from './action-pace.mjs';
 import { createRuntimeStateStore, runtimeIdentity, RUNTIME_STATE_FILE, SHINY_RETURN_MAX_AGE_MS } from './runtime-state.mjs';
 import { adviseItems, advisePokemons, buildSpeciesIndex, capturedRollParts, estimatePokemonPrice, isLegendary, MERCADO_POKEMON_MIN, notaOf } from './economy-advisor.mjs';
@@ -38,7 +39,10 @@ import {
     MARKET_BUY_WAIT_MS, MARKET_CANCEL_GAP_MS, MARKET_QUERY_GAP_MS, TOP_CATCH_SWAP_WAIT_MS, TOWER_CHOICE_WAIT_MS,
 } from './screen-rules.mjs';
 import { createDropOrigin } from './drop-origin.mjs';
-import { DROP_DEFAULTS, decideDrop, frameForDecision, marketRulesOf, netOfListing, normalizeDropPatch } from './drop-router.mjs';
+import {
+    DROP_DEFAULTS, decideDrop, frameForDropStep, marketRulesOf, netOfListing, normalizeDropPatch, planDropBatch,
+    rollDropBatchLimits, SACRIFICE_BATCH_MAX,
+} from './drop-router.mjs';
 import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { farmIdleReason, normalizeFarmAlerts } from '../modules/farm-alerts.mjs';
@@ -3476,6 +3480,7 @@ export function createHeadlessController(options = {}) {
         ? createActionPace({ gapMs: 0, gapJitterMs: 0, now: nowFn })
         : sharedMenuPace);
     const paceAccount = Symbol('conta');
+    const reconnectGate = options.reconnectGate || sharedReconnectGate;
     /** Ação automática que mexe com outros jogadores: espera a vez entre as contas e confere tudo de novo quando ela chega. */
     const paced = (key, run, { onDrop = null, urgent = false } = {}) => {
         const ready = () => !disposed && (status === 'connected' || status === 'bridge') && !(humanCheckOpen && key !== 'topcatch');
@@ -3515,6 +3520,33 @@ export function createHeadlessController(options = {}) {
         spacedTurn = null;
         for (const { action } of waiting) forgetUnsentAction(tracker, action);
     };
+    // Volta da pausa das rotinas, com folga: menus primeiro, Sniper e Drops depois. O horário é um só por pausa,
+    // senão cada mensagem do jogo refaria a conta e tudo sairia junto no fim dela.
+    let routineResume = { end: -Infinity, menu: -Infinity, heavy: -Infinity };
+    const routineRestMs = (heavy = false) => {
+        if (!humanPace.enabled) return 0;
+        const now = nowFn();
+        const rest = humanPace.breathRemainingMs();
+        if (rest > 0 && Math.abs(now + rest - routineResume.end) > 1_000) {
+            const end = now + rest;
+            routineResume = {
+                end,
+                menu: end + humanPace.range(5_000, 25_000, { floorMs: 5_000, ceilingMs: 25_000 }),
+                heavy: end + humanPace.range(15_000, 75_000, { floorMs: 15_000, ceilingMs: 75_000 }),
+            };
+        }
+        if (now < routineResume.end - 30 * 60_000) routineResume = { end: -Infinity, menu: -Infinity, heavy: -Infinity }; // o relógio do PC voltou
+        return Math.max(0, (heavy ? routineResume.heavy : routineResume.menu) - now);
+    };
+    // Menus, Mercado e Drops têm filas próprias, mas dividem a mesma tela: um pedido por vez também entre elas.
+    let lastScreenSendAt = -Infinity;
+    const noteScreenSend = () => { lastScreenSendAt = nowFn(); };
+    const screenGapMs = () => {
+        if (actionGapMs <= 0) return 0;
+        const now = nowFn();
+        if (lastScreenSendAt > now) lastScreenSendAt = now; // o relógio do PC voltou
+        return Math.max(0, lastScreenSendAt + actionGapMs - now);
+    };
     let nextPanelQueryAt = -Infinity;
     let panelQueryTimer = null;
     let pendingPanelRetries = [];
@@ -3532,6 +3564,7 @@ export function createHeadlessController(options = {}) {
     const notePanelQuerySent = () => {
         if (!humanPace.enabled) return;
         nextPanelQueryAt = Math.max(nextPanelQueryAt, nowFn() + humanPace.panelQueryGap());
+        noteScreenSend();
     };
     const schedulePanelQueryRetry = (fn) => {
         if (disposed || !humanPace.enabled || typeof fn !== 'function') return;
@@ -4273,7 +4306,6 @@ export function createHeadlessController(options = {}) {
     };
 
     // ===== Consultor de economia: base local de vendas + catálogo do jogo =====
-    const ADVISOR_SYNC_MS = 20 * 60_000;
     const ADVISOR_MAX_PAGES = 12;
     const ADVISOR_SPECIES_TTL_MS = 24 * 3_600_000;
     const ADVISOR_SPECIES_RETRY_MS = 10 * 60_000;
@@ -4395,7 +4427,7 @@ export function createHeadlessController(options = {}) {
     const finishAdvisorSync = () => {
         if (advisorSync?.waitTimer) clearTimeout(advisorSync.waitTimer);
         advisorSync = null;
-        marketBase.markSynced(cwd);
+        marketBase.markSynced(cwd, { validMs: rollSyncValidity(humanPace.rand) });
         marketBase.save();
     };
     const requestAdvisorPage = () => {
@@ -4418,6 +4450,7 @@ export function createHeadlessController(options = {}) {
         }
         advisorSync.seq = ++advisorSeq;
         sendFrame({ t: 'market.historicoGlobal', pagina: advisorSync.pagina, seq: advisorSync.seq, tipo: advisorSync.tipo });
+        noteScreenSend();
         // Sem resposta em 15s: passa para o próximo tipo.
         advisorSync.waitTimer = setTimeout(() => advanceAdvisorSync(false), 15_000);
         advisorSync.waitTimer.unref?.();
@@ -4439,10 +4472,11 @@ export function createHeadlessController(options = {}) {
     const startAdvisorSync = ({ force = false } = {}) => {
         if (disposed || advisorSync || !advisorOn()) return false;
         if (!(status === 'connected' || status === 'bridge')) return false;
-        if (!force && humanPace.enabled && humanPace.isTakingBreath()) return false;
+        if (!force && routineRestMs() > 0) return false;
+        if (!force && inClosedArena(merger.getState())) return false;
         ensureMarketBase();
-        if (!force && marketBase.syncedRecently(ADVISOR_SYNC_MS)) return false;
-        marketBase.markSynced(cwd);
+        if (!force && marketBase.syncFresh()) return false; // vale para todas as contas deste PC
+        marketBase.markSynced(cwd, { validMs: rollSyncValidity(humanPace.rand) });
         marketBase.save();
         advisorSync = { medias: true, queue: ['item'], tipo: 'pokemon', pagina: 0, seq: 0, waitTimer: null };
         requestAdvisorPage();
@@ -4569,6 +4603,7 @@ export function createHeadlessController(options = {}) {
         if (!frame || ids.some((id) => busy.has(id) || locked.has(id))) return false;
         if (cost > 0 && Number(automaticBudgetState(state)?.gold || 0) - cost < automaticGoldReserve()) return false;
         if (!sendFrame(frame)) return false;
+        noteScreenSend();
         const sentAt = nowFn();
         ids.forEach((id, index) => pokemonRequests.set(id, { type: frame.t, cost: index === 0 ? cost : 0, at: sentAt }));
         return true;
@@ -4596,7 +4631,7 @@ export function createHeadlessController(options = {}) {
     const sortHatchedEggs = (state) => {
         if (!hatchedEggs.size) return;
         if (config.incubatorDropLowNota === false) { hatchedEggs.clear(); return; }
-        if (humanPace.enabled && humanPace.isTakingBreath()) return;
+        if (routineRestMs() > 0) return;
         if (!Array.isArray(state?.pokemons)) return;
         const now = nowFn();
         if (!advisorSpecies) {
@@ -4644,6 +4679,69 @@ export function createHeadlessController(options = {}) {
     const dropWaitingSince = new Map(); // id -> quando apareceu sem aviso de captura
     let dropRecent = [];
     let dropQueue = [];
+    // O Depósito é arrumado de uma vez, e não a cada captura: junta de 8 a 15 drops ou espera de 20 a 45 min.
+    let dropBatchLimits = rollDropBatchLimits(humanPace.rand);
+    let lastDropBatchAt = 0;
+    const adviseDrops = (pokemons, state) => {
+        ensureMarketBase();
+        return advisePokemons({
+            pokemons,
+            locationOf: (pk) => getPokemonLocation(pk, state),
+            species: advisorSpecies,
+            salesBySpecies: marketBase.salesBySpecies(),
+            sacrifice: { pts: 1000 },
+            nowMs: getSyncedNowMs(),
+            planOf,
+            stonePriceOf,
+            keepNota: config.dropKeepNota,
+            keepFinalMult: config.dropKeepFinalMult,
+            netOf: advisorNetOf(),
+        });
+    };
+    const releaseDropBatch = (state, byId) => {
+        const waiting = dropQueue.filter((q) => !q.released);
+        if (!waiting.length) return;
+        const now = nowFn();
+        const listed = runtimeStore.dropListTimes(state?.nick || session?.nick).length
+            + dropQueue.filter((q) => q.released && q.d.action === 'anunciar').length;
+        const plan = planDropBatch(waiting, {
+            nowMs: now,
+            limits: dropBatchLimits,
+            lastBatchAt: lastDropBatchAt,
+            // Com a Auto Venda do jogo ligada, quem espera para ser guardado seria vendido antes.
+            immediate: !humanPace.enabled || state?.automation?.autoVendaDepot === true,
+            listingsLeft: config.dropMaxListingsHour - listed,
+        });
+        if (!plan.release) return;
+        lastDropBatchAt = now;
+        dropBatchLimits = rollDropBatchLimits(humanPace.rand);
+        const batch = plan.steps.flatMap((step) => step.items);
+        // A decisão pode ter até 45 min: preço e configuração são conferidos de novo antes de mexer em alguém.
+        const stale = batch.filter((q) => now - q.queuedAt > 60_000);
+        const rows = stale.length && advisorSpecies
+            ? new Map(adviseDrops(stale.map((q) => byId.get(q.entry.id)).filter(Boolean), state).map((row) => [String(row.id), row]))
+            : new Map();
+        const rules = marketRulesOf(lastWelcome);
+        const readyAt = Math.max(...batch.map((q) => Number(q.readyAt || 0))); // o lote fica pronto junto
+        for (const q of batch) {
+            q.released = true;
+            q.readyAt = readyAt;
+            const row = rows.get(q.entry.id);
+            if (!row) continue;
+            // Sem vaga ou sem gold para anunciar na captura: a nova conta também não anuncia.
+            const again = decideDrop(row, q.d.action === 'anunciar' ? config : { ...config, dropSellMarket: false }, rules);
+            const giveAway = !['guardar', 'deixar'].includes(again.action);
+            if (giveAway && !q.caught) continue; // já ia ser guardado, e segue assim
+            q.d = again;
+            Object.assign(q.entry, { action: again.action, reason: again.reason, price: again.price ?? null, dias: again.dias ?? null });
+            if (again.action === 'deixar') {
+                q.entry.skipped = true;
+                pushLog('info', `Destino dos drops: ${q.entry.name} Nv ${q.entry.level} ficou no Depósito · ${again.reason}`);
+            }
+        }
+        const chosen = new Set(batch);
+        dropQueue = [...batch, ...dropQueue.filter((q) => !chosen.has(q))].filter((q) => q.d.action !== 'deixar');
+    };
     const dropOn = () => advisorOn() && config.dropRouteEnabled === true;
     const DROP_VERB = { guardar: 'guardar na coleção', anunciar: 'anunciar no mercado', vender: 'vender no depot', sacrifice: 'sacrificar' };
     const pumpDropQueue = () => {
@@ -4654,23 +4752,23 @@ export function createHeadlessController(options = {}) {
             return;
         }
         if (humanCheckOpen || !['connected', 'bridge'].includes(status)) return;
-        if (humanPace.enabled && humanPace.isTakingBreath()) {
-            const breathWait = humanPace.breathRemainingMs();
-            if (breathWait > 0) {
-                dropPumpTimer = setTimeout(() => { dropPumpTimer = null; pumpDropQueue(); }, breathWait + 50);
-                dropPumpTimer.unref?.();
-                return;
-            }
+        const breathWait = routineRestMs(true);
+        if (breathWait > 0) {
+            dropPumpTimer = setTimeout(() => { dropPumpTimer = null; pumpDropQueue(); }, breathWait);
+            dropPumpTimer.unref?.();
+            return;
         }
+        if (inClosedArena(merger.getState())) return; // a próxima volta do Destino dos drops chama de novo
         if (!refreshDispositionPvpTeam()) return;
         const st = merger.getState();
         const byId = keepEligibleDrops(st);
+        releaseDropBatch(st, byId);
         const now = nowFn();
         // O que falhou por um instante ou aguarda a primeira reacao humana espera sem segurar os outros.
-        const queued = dropQueue.find((q) => !q.paced && now >= Math.max(Number(q.retryAt || 0), Number(q.readyAt || 0)));
+        const queued = dropQueue.find((q) => q.released && !q.paced && now >= Math.max(Number(q.retryAt || 0), Number(q.readyAt || 0)));
         if (!queued) {
             const nextAt = dropQueue.reduce((min, q) => {
-                if (q.paced) return min;
+                if (q.paced || !q.released) return min;
                 const ready = Math.max(Number(q.retryAt || 0), Number(q.readyAt || 0));
                 return ready > now ? Math.min(min, ready) : min;
             }, Infinity);
@@ -4720,22 +4818,33 @@ export function createHeadlessController(options = {}) {
         return byId;
     };
     const sendQueuedDrop = (queued, st, byId) => {
-        const { entry, d } = queued;
-        dropQueue = dropQueue.filter((q) => q !== queued);
-        const frame = frameForDecision(entry.id, d, { pokemon: byId.get(entry.id) });
+        const { d } = queued;
+        const now = nowFn();
+        // O jogo sacrifica até 50 por pedido: quem já está liberado para isso vai junto.
+        const group = d.action !== 'sacrifice' ? [queued] : [queued, ...dropQueue.filter((q) => q !== queued && q.released && !q.paced
+            && q.d.action === 'sacrifice' && now >= Math.max(Number(q.retryAt || 0), Number(q.readyAt || 0)))].slice(0, SACRIFICE_BATCH_MAX);
+        const { frame, items } = frameForDropStep({ action: d.action, items: group }, byId);
+        const leaving = new Set([queued, ...items]);
+        dropQueue = dropQueue.filter((q) => !leaving.has(q));
         const fee = d.action === 'anunciar' ? marketRulesOf(lastWelcome).diaria * d.dias : 0;
-        entry.sent = sendPokemonDisposition(frame, st, fee);
-        if (entry.sent) {
+        const sent = sendPokemonDisposition(frame, st, fee);
+        if (sent) {
             noteSpacedRoutineSent(frame.t);
             if (d.action === 'anunciar') runtimeStore.noteDropListed(st?.nick || session?.nick);
-            pushLog('info', `Destino dos drops: pedido enviado para ${DROP_VERB[d.action]} ${entry.name} Nv ${entry.level} · ${d.reason}`);
-        } else if ((queued.tries = (queued.tries || 0) + 1) < DROP_MAX_TRIES) {
-            queued.retryAt = nowFn() + DROP_TICK_MS;
-            dropQueue.push(queued);
-        } else {
-            entry.skipped = true;
         }
-        return entry.sent;
+        for (const q of leaving) {
+            const { entry } = q;
+            entry.sent = sent && items.includes(q);
+            if (entry.sent) {
+                pushLog('info', `Destino dos drops: pedido enviado para ${DROP_VERB[q.d.action]} ${entry.name} Nv ${entry.level} · ${q.d.reason}`);
+            } else if ((q.tries = (q.tries || 0) + 1) < DROP_MAX_TRIES) {
+                q.retryAt = nowFn() + DROP_TICK_MS;
+                dropQueue.push(q);
+            } else {
+                entry.skipped = true;
+            }
+        }
+        return sent;
     };
     const runDropRouting = () => {
         if (!dropOn()) { dropBaseline = null; pumpDropQueue(); return; }
@@ -4764,20 +4873,7 @@ export function createHeadlessController(options = {}) {
         });
         for (const id of [...dropWaitingSince.keys()]) if (!fresh.some((pk) => String(pk.id) === id)) dropWaitingSince.delete(id);
         if (!ready.length) { pumpDropQueue(); return; }
-        ensureMarketBase();
-        const rows = advisePokemons({
-            pokemons: ready,
-            locationOf: (pk) => getPokemonLocation(pk, state),
-            species: advisorSpecies,
-            salesBySpecies: marketBase.salesBySpecies(),
-            sacrifice: { pts: 1000 },
-            nowMs: getSyncedNowMs(),
-            planOf,
-            stonePriceOf,
-            keepNota: config.dropKeepNota,
-            keepFinalMult: config.dropKeepFinalMult,
-            netOf: advisorNetOf(),
-        });
+        const rows = adviseDrops(ready, state);
         const rules = marketRulesOf(lastWelcome);
         const auto = config.dropRouteMode === 'auto';
         const now = nowFn();
@@ -4808,7 +4904,7 @@ export function createHeadlessController(options = {}) {
             dropRecent.unshift(entry);
             if (auto && d.action !== 'deixar') {
                 const readyAt = humanPace.enabled ? now + humanPace.dropFirstReactionDelay() : 0;
-                dropQueue.push({ entry, d, readyAt });
+                dropQueue.push({ entry, d, readyAt, queuedAt: now, caught: caughtIds.has(entry.id) });
             }
             if (auto && d.action === 'deixar') {
                 pushLog('info', `Destino dos drops: ${entry.name} Nv ${entry.level} ficou no Depósito · ${d.reason}`);
@@ -5062,7 +5158,7 @@ export function createHeadlessController(options = {}) {
     let sniperBuyTimer = null;
     const SNIPER_QUERIES = new Set(['market.itens', 'market.item', 'market.listar']);
     const marketWaitMs = () => {
-        const wait = nextMarketQueryAt - nowFn();
+        const wait = Math.max(nextMarketQueryAt - nowFn(), screenGapMs());
         if (wait <= MAX_QUEUE_WAIT_MS) return wait;
         nextMarketQueryAt = nowFn(); // o relógio do PC voltou
         return 0;
@@ -5075,11 +5171,41 @@ export function createHeadlessController(options = {}) {
         }
         clearTimeout(marketQueueTimer);
         marketQueueTimer = null;
+        clearTimeout(summaryRetryTimer);
+        summaryRetryTimer = null;
+        summaryAsked = false;
+        summaryCache.release(paceAccount);
         const kept = onlySniper ? marketQueue.filter((entry) => !SNIPER_QUERIES.has(entry.frame.t)) : [];
         marketQueue.splice(0, marketQueue.length, ...kept);
         clearTimeout(sniperBuyTimer);
         sniperBuyTimer = null;
         actionPace.cancel(paceAccount, 'sniper');
+    };
+    // O resumo do Mercado é igual para todas as contas: uma pede e as outras aproveitam a mesma resposta.
+    const summaryCache = options.marketQueryCache
+        || (process.env.NODE_TEST_CONTEXT ? createSharedQueryCache({ now: nowFn }) : sharedMarketQueries);
+    let summaryAsked = false;
+    let summaryRetryTimer = null;
+    const useMarketSummary = (resumo, medias) => {
+        marketSummary = resumo || {};
+        marketMedias = medias || null;
+        if (!config.sniperEnabled || config.economyPingOnly) return;
+        const wallet = automaticBudgetState(merger.getState());
+        const daily = sniperDailyLeft();
+        const cmds = evaluateSniperSummary({
+            resumo: marketSummary,
+            rules: config.sniperRules || [],
+            nowMs: nowFn(),
+            tracker: sniperTracker,
+            budget: {
+                gold: { free: Number(wallet?.gold || 0) - automaticGoldReserve(), daily: daily.gold },
+                orb: { free: Number(wallet?.orbs || 0) - Number(config.sniperMinOrbsReserve || 0), daily: daily.orb },
+            },
+            onDailyCap: warnDailyCap,
+        });
+        if (!cmds.length) return;
+        if (humanPace.enabled) nextMarketQueryAt = Math.max(nextMarketQueryAt, nowFn() + humanPace.sniperSummaryReadDelay());
+        queueMarketQueries(cmds);
     };
     const marketOnline = () => !disposed && (status === 'connected' || status === 'bridge');
     // Fila das buscas do Mercado: uma por vez, no passo do botão Atualizar do jogo, para não mandar rajada ao servidor.
@@ -5102,7 +5228,7 @@ export function createHeadlessController(options = {}) {
             nextMarketQueryAt = nowFn() + humanPace.marketQueryGap(marketQueryGapMs);
             const { frame } = marketQueue.shift();
             if (frame.t === 'market.listar') lastListingQuery = frame;
-            sendFrame(frame);
+            if (sendFrame(frame)) noteScreenSend();
         }
     };
     const queueMarketQueries = (frames, { first = false } = {}) => {
@@ -5170,7 +5296,7 @@ export function createHeadlessController(options = {}) {
         const isOnline = status === 'connected' || status === 'bridge';
         if (!isOnline || config.economyPingOnly) return false;
         if (!force && humanCheckOpen) return false;
-        if (!force && humanPace.enabled && humanPace.isTakingBreath()) return false;
+        if (!force && routineRestMs(true) > 0) return false;
         if (!force && marketQueue.length) return false; // a rodada anterior ainda não terminou
         if (force) {
             sniperIdleRounds = 0;
@@ -5190,8 +5316,21 @@ export function createHeadlessController(options = {}) {
                 ? Math.max(8_000, Math.round(intervalMs * 0.82))
                 : Math.max(1_000, intervalMs - 500);
             if (force || now - (sniperTracker.lastSummaryReqAt || 0) >= effectiveCooldown) {
-                sniperTracker.lastSummaryReqAt = now;
-                if (queueMarketQueries([{ t: 'market.itens', elementos: [], categoria: '' }])) sentAny = true;
+                const shared = force ? { status: 'ask' } : summaryCache.request('itens', paceAccount, intervalMs * 0.5);
+                if (shared.status === 'wait') {
+                    // Outra conta acabou de pedir: olha de novo em instantes, sem repetir a consulta.
+                    if (!summaryRetryTimer) {
+                        summaryRetryTimer = setTimeout(() => { summaryRetryTimer = null; requestSniperSummary(); }, 4_000);
+                        summaryRetryTimer.unref?.();
+                    }
+                } else {
+                    sniperTracker.lastSummaryReqAt = now;
+                    if (shared.status === 'fresh') useMarketSummary(shared.value?.resumo, shared.value?.medias);
+                    else if (queueMarketQueries([{ t: 'market.itens', elementos: [], categoria: '' }])) {
+                        summaryAsked = true;
+                        sentAny = true;
+                    }
+                }
             }
         }
         if (hasPokemonRule) {
@@ -5224,8 +5363,9 @@ export function createHeadlessController(options = {}) {
             sniperTimer = setTimeout(() => {
                 sniperTimer = null;
                 if (disposed) return;
-                if (humanPace.enabled && humanPace.isTakingBreath()) {
-                    scheduleNext(humanPace.breathRemainingMs() + 50);
+                const restMs = routineRestMs(true);
+                if (restMs > 0) {
+                    scheduleNext(restMs);
                     return;
                 }
                 if (sniperRoundHadActivity) sniperIdleRounds = 0;
@@ -5491,6 +5631,7 @@ export function createHeadlessController(options = {}) {
     let ownListingsAt = 0;
     let ownListingsAskedAt = -Infinity;
     const OWN_LISTINGS_REFRESH_MS = 3_600_000;
+    let ownListingsRefreshMs = OWN_LISTINGS_REFRESH_MS;
     const setOwnListings = (listings) => {
         ownListings = listings;
         ownListingsAt = getSyncedNowMs();
@@ -5953,6 +6094,7 @@ export function createHeadlessController(options = {}) {
             clearTimeout(reconnectTimer);
             reconnectTimer = null;
         }
+        reconnectGate.cancel(paceAccount);
         reconnectAt = null;
         reconnectReason = '';
     };
@@ -6292,7 +6434,7 @@ export function createHeadlessController(options = {}) {
         const isOnline = status === 'connected' || status === 'bridge';
         if (!isOnline || config.economyPingOnly) return false;
         const manualForce = Boolean(force && personActing);
-        if (!manualForce && humanPace.enabled && humanPace.isTakingBreath() && config.farmObjective !== 'topcatch') return false;
+        if (!manualForce && routineRestMs() > 0 && config.farmObjective !== 'topcatch') return false;
         ensureCurrentTopCatchWeek();
         const state = merger.getState();
         if (!force && !state?.topCatch && config.farmObjective !== 'topcatch') return false;
@@ -6355,7 +6497,7 @@ export function createHeadlessController(options = {}) {
     const requestPvpMonthly = (state) => {
         const isOnline = status === 'connected' || status === 'bridge';
         if (!isOnline || config.economyPingOnly) return false;
-        if (humanPace.enabled && humanPace.isTakingBreath()) return false;
+        if (routineRestMs() > 0) return false;
         if (!(Number(state?.pvp?.pr ?? state?.pvp?.pontos ?? 0) > 0)) return false;
         const now = nowFn();
         if (now < nextPvpMonthlyReqAt) return false;
@@ -6543,6 +6685,8 @@ export function createHeadlessController(options = {}) {
         return `${formatCompactBR(value)} ${focus === 'ouro' ? 'gold/h' : 'XP/h'}`;
     };
 
+    /** Torre, Boss, Safari e Arena Mística ocupam a tela inteira: manutenção de fundo espera a saída. */
+    const inClosedArena = (state) => Boolean(state?.torre || state?.boss?.arena || state?.safari?.dentro || state?.mistico);
     const isInTimedActivity = (state, nowMs = getSyncedNowMs()) => Boolean(
         state?.torre
         || tracker.towerPendingEntry
@@ -7315,13 +7459,13 @@ export function createHeadlessController(options = {}) {
             const isSurvival = SURVIVAL_SPACED_ACTIONS.has(nextEntry.action.t);
             // Troca do Treinador já em andamento no Centro termina antes da pausa: parar no meio deixa a conta fora da hunt.
             const finishingSwap = Boolean(trainerTracker.trainerTeamSwapPending) && TRAINER_SWAP_ACTIONS.has(nextEntry.action.t);
-            if (humanPace.enabled && !isSurvival && !finishingSwap && humanPace.isTakingBreath()) {
-                const breathWait = humanPace.breathRemainingMs();
+            if (!isSurvival && !finishingSwap) {
+                const breathWait = routineRestMs();
                 if (breathWait > 0) {
                     spacedTimer = setTimeout(() => {
                         spacedTimer = null;
                         pumpSpacedActions();
-                    }, breathWait + 50);
+                    }, breathWait);
                     spacedTimer.unref?.();
                     return;
                 }
@@ -7336,12 +7480,13 @@ export function createHeadlessController(options = {}) {
                     if (gap > 0) targetAt = Math.max(targetAt, lastSpacedAt + gap);
                 }
                 if (nextEntry.minReadyAt > targetAt) targetAt = nextEntry.minReadyAt;
+                if (!isSurvival) targetAt = Math.max(targetAt, now + screenGapMs());
                 if (humanPace.enabled && !isSurvival && !finishingSwap) {
                     const cutoff = now - ROUTINE_WINDOW_MS;
                     while (recentRoutineMenuTimes.length && recentRoutineMenuTimes[0] < cutoff) recentRoutineMenuTimes.shift();
-                    if (recentRoutineMenuTimes.length >= ROUTINE_SOFT_CAP) {
-                        targetAt = Math.max(targetAt, now + humanPace.routineDamperDelay());
-                    }
+                    // Freio gradual: começa leve na metade do teto e cresce com a quantidade, em vez de travar de uma vez nele.
+                    const pressure = Math.min(2, (recentRoutineMenuTimes.length - ROUTINE_SOFT_CAP / 2) / (ROUTINE_SOFT_CAP / 2));
+                    if (pressure > 0) targetAt = Math.max(targetAt, now + Math.round(humanPace.routineDamperDelay() * pressure));
                 }
                 nextEntry.scheduledAt = targetAt;
             }
@@ -7378,6 +7523,7 @@ export function createHeadlessController(options = {}) {
                 if (sent) {
                     nextEntry.onSent?.(nextEntry.action);
                     lastSpacedAt = nowFn();
+                    noteScreenSend();
                     lastSpacedType = nextEntry.action.t;
                     noteSpacedRoutineSent(nextEntry.action.t);
                     for (const entry of spacedQueue) entry.scheduledAt = null;
@@ -7610,7 +7756,7 @@ export function createHeadlessController(options = {}) {
         const dailyFee = marketRulesOf(lastWelcome).diaria;
         let available = Number(automaticBudgetState(state)?.gold || 0) - automaticGoldReserve();
         for (const action of evaluateOwnListingsExtension(listings, ts, { autoExtend: true })) {
-            if (nowFn() < nextListingExtensionAt) break; // uma por vez; o resto sai nos próximos ciclos
+            if (nowFn() < nextListingExtensionAt || screenGapMs() > 0) break; // uma por vez; o resto sai nos próximos ciclos
             const id = String(action.id);
             if (listingExtensionRequests.has(id)) continue;
             const listing = byId.get(id);
@@ -7640,6 +7786,7 @@ export function createHeadlessController(options = {}) {
                 saveSpendLedger();
                 continue;
             }
+            noteScreenSend();
             nextListingExtensionAt = nowFn() + humanPace.marketCancelGap(MARKET_CANCEL_GAP_MS);
             listingExtensionRequests.set(id, { at: nowFn(), cost: dailyFee, expiry });
             available -= dailyFee;
@@ -7651,9 +7798,9 @@ export function createHeadlessController(options = {}) {
     // Só a aba "Meus anúncios" diz quando cada um vence, e o jogo só manda essa lista quando alguém pede.
     const refreshOwnListings = () => {
         if (!config.autoExtendListings || config.economyPingOnly || humanCheckOpen) return;
-        if (humanPace.enabled && humanPace.isTakingBreath()) return;
+        if (routineRestMs() > 0) return;
         const ts = getSyncedNowMs();
-        if (ts - Math.max(ownListingsAskedAt, ownListingsAt) < OWN_LISTINGS_REFRESH_MS) return;
+        if (ts - Math.max(ownListingsAskedAt, ownListingsAt) < ownListingsRefreshMs) return;
         const cap = merger.getState()?.teto;
         if (cap?.anunciadosDepot === 0 && cap?.anunciadosColecao === 0) return; // nada anunciado
         if (!canSendPanelQuery()) {
@@ -7666,6 +7813,7 @@ export function createHeadlessController(options = {}) {
         if (queueMarketQueries([{ t: 'market.meus' }])) {
             notePanelQuerySent();
             ownListingsAskedAt = ts;
+            ownListingsRefreshMs = humanPace.interval(OWN_LISTINGS_REFRESH_MS, { minFactor: 1, maxFactor: 1.35, floorMs: OWN_LISTINGS_REFRESH_MS });
         }
     };
     const requestListingExtension = () => {
@@ -7757,7 +7905,7 @@ export function createHeadlessController(options = {}) {
         const effectiveTargetSlug = isAutoSwapActive
             ? objectiveTargetSlug
             : (isGuideAuto ? huntGuideTarget : (tracker.lastHuntSlug || null));
-        const breathing = humanPace.enabled && humanPace.isTakingBreath();
+        const breathing = routineRestMs() > 0;
         const syncedNow = getSyncedNowMs();
         const raid = eventStatus.raid && !eventStatus.raid.recusa ? eventStatus.raid : state?.raid;
         const showdown = eventStatus.showdown?.campeonato ? eventStatus.showdown : state?.showdown;
@@ -8048,15 +8196,16 @@ export function createHeadlessController(options = {}) {
                 }, { onDrop: () => { if (tracker.gym === gym) tracker.gym = restartGymAuto(gym, nowFn(), challenge.tipo); } });
             } else if (gymStep.actions.length) {
                 if (sendActions(gymStep.actions) === 0) tracker.gym = restartGymAuto(gym, nowFn());
-                else if (gymStep.actions.some((a) => a.t === 'ginasio.info')) notePanelQuerySent();
+                else if (gymStep.actions.some((a) => a.t === 'ginasio.info' || a.t === 'ginasio.painel')) notePanelQuerySent();
             } else {
                 if (gymStep.note) pushLog(gymStep.note.kind, gymStep.note.text);
                 if (!allowGymInfo && !gym.sent) schedulePanelQueryRetry(runDelayedTick);
             }
         }
-        sortHatchedEggs(state); // antes do Treinador, para ele não começar a upar quem vai sair
+        const arenaClosed = inClosedArena(state);
+        if (!arenaClosed) sortHatchedEggs(state); // antes do Treinador, para ele não começar a upar quem vai sair
         if (!config.economyPingOnly && config.trainerEnabled) {
-            if (!breathing) {
+            if (!breathing && !arenaClosed) {
                 const trRes = evaluateTrainerPlan({
                     state,
                     config,
@@ -8086,6 +8235,8 @@ export function createHeadlessController(options = {}) {
                     towerPendingEntry: Boolean(tracker.towerPendingEntry || tracker.bossPendingEntry),
                     lastHuntSlug: tracker.lastHuntSlug || null,
                     humanPace,
+                    pendingMoves: spacedQueue.filter((entry) => TRAINER_SWAP_ACTIONS.has(entry.action.t)).length
+                        + (spacedTurn && TRAINER_SWAP_ACTIONS.has(spacedTurn.action?.t) ? 1 : 0),
                 });
                 tracker.trainerTeamSwapPending = trainerTracker.trainerTeamSwapPending || null;
                 sendBatchWithLogs(rotRes.actions, rotRes.logs, { automatic: true });
@@ -8098,7 +8249,7 @@ export function createHeadlessController(options = {}) {
                 }
             }
 
-            if (!breathing && !pendingEvolution) {
+            if (!breathing && !arenaClosed && !pendingEvolution) {
                 const heldEvolutions = tracker.evolveRetryAt || {};
                 const evoRes = evaluateTrainerAutoEvolve({
                     state: state && Array.isArray(state.pokemons) && Object.keys(heldEvolutions).length
@@ -8121,7 +8272,7 @@ export function createHeadlessController(options = {}) {
         if (!config.economyPingOnly && config.autoExtendListings === true && syncedNow >= (tracker.nextExtendListingsAt || 0)) {
             tracker.lastExtendListingsAt = syncedNow;
             tracker.nextExtendListingsAt = syncedNow + humanPace.interval(60_000, { minFactor: 0.9, maxFactor: 1.4, floorMs: 60_000 });
-            if (!breathing) refreshOwnListings();
+            if (!breathing && !arenaClosed) refreshOwnListings();
             requestListingExtension();
         }
         if (!breathing && !config.economyPingOnly && config.autoOptimizeGear === true) {
@@ -8149,7 +8300,7 @@ export function createHeadlessController(options = {}) {
             if (tracker.bossFight?.endedAt) considerSynced(Number(tracker.bossFight.endedAt) + (Number(tracker.bossFight.waitMs) || 0));
             considerSynced(Number(tracker.centerReturnAfterAt));
             considerSynced(towerRolloverAt);
-            if (breathing) considerLocal(localNow + humanPace.breathRemainingMs() + 50);
+            if (breathing) considerLocal(localNow + routineRestMs());
             if (Number.isFinite(earliestWakeup)) scheduleHumanWakeup(earliestWakeup);
         }
         const choice = tracker.potionChoice;
@@ -9420,29 +9571,10 @@ export function createHeadlessController(options = {}) {
                 return;
             }
             if (m.aba === 'itens') {
-                marketSummary = m.resumo || {};
-                marketMedias = m.medias || null;
-                if (config.sniperEnabled && !config.economyPingOnly) {
-                    const wallet = automaticBudgetState(merger.getState());
-                    const daily = sniperDailyLeft();
-                    const cmds = evaluateSniperSummary({
-                        resumo: marketSummary,
-                        rules: config.sniperRules || [],
-                        nowMs: nowFn(),
-                        tracker: sniperTracker,
-                        budget: {
-                            gold: { free: Number(wallet?.gold || 0) - automaticGoldReserve(), daily: daily.gold },
-                            orb: { free: Number(wallet?.orbs || 0) - Number(config.sniperMinOrbsReserve || 0), daily: daily.orb },
-                        },
-                        onDailyCap: warnDailyCap,
-                    });
-                    if (cmds.length) {
-                        if (humanPace.enabled) {
-                            nextMarketQueryAt = Math.max(nextMarketQueryAt, nowFn() + humanPace.sniperSummaryReadDelay());
-                        }
-                        queueMarketQueries(cmds);
-                    }
-                }
+                // Só a consulta do Nexo é sem filtro; a que a pessoa abre no jogo pode vir pela metade.
+                if (summaryAsked) summaryCache.put('itens', { resumo: m.resumo || {}, medias: m.medias || null });
+                summaryAsked = false;
+                useMarketSummary(m.resumo, m.medias);
             } else if (m.aba === 'item' && m.itemId != null) {
                 const stateNow = merger.getState();
                 if (config.sniperEnabled && !config.economyPingOnly && !sniperBuyTimer) {
@@ -9535,7 +9667,7 @@ export function createHeadlessController(options = {}) {
         }
     };
 
-    const scheduleReconnect = (delayMs, reason = 'Conexão interrompida') => {
+    const scheduleReconnect = (delayMs, reason = 'Conexão interrompida', code = 0) => {
         if (disposed || status === 'paused') return;
         clearReconnectTimer();
         reconnectAt = nowFn() + delayMs;
@@ -9543,12 +9675,21 @@ export function createHeadlessController(options = {}) {
         reconnectTimer = setTimeout(() => {
             reconnectTimer = null;
             if (disposed || status === 'paused') return;
-            try {
-                loadSession(true);
-            } catch {
-                // mantem sessao em memoria se o cache nao mudou
-            }
-            openConnection();
+            // Uma conta por vez: numa queda do servidor, todas voltariam juntas.
+            const waitMs = reconnectGate.request({
+                account: paceAccount,
+                code,
+                run: () => {
+                    if (disposed || status === 'paused') return;
+                    try {
+                        loadSession(true);
+                    } catch {
+                        // mantem sessao em memoria se o cache nao mudou
+                    }
+                    openConnection();
+                },
+            });
+            if (waitMs > 0) reconnectAt = nowFn() + waitMs; // a tela mostra a espera inteira
         }, delayMs);
     };
 
@@ -9940,22 +10081,12 @@ export function createHeadlessController(options = {}) {
                 });
                 const schedulePing = () => {
                     if (ws !== socket || disposed) return;
-                    const floorPing = Math.min(pingIntervalMs, 15_000);
-                    const ceilPing = Math.max(floorPing, Math.min(28_000, watchdogTimeoutMs - 7_000));
-                    const nextMs = humanPace.enabled
-                        ? humanPace.interval(pingIntervalMs, {
-                            minFactor: 0.88,
-                            maxFactor: 1.08,
-                            floorMs: floorPing,
-                            ceilingMs: ceilPing,
-                        })
-                        : pingIntervalMs;
                     pingTimer = setTimeout(() => {
                         pingTimer = null;
                         if (ws !== socket || disposed) return;
                         sendFrame({ t: 'ping' });
                         schedulePing();
-                    }, Math.max(50, nextMs));
+                    }, pingIntervalMs); // sinal de vida da conexão: intervalo fixo, como no cliente do jogo
                     pingTimer.unref?.();
                 };
                 schedulePing();
@@ -10048,7 +10179,7 @@ export function createHeadlessController(options = {}) {
                             });
                     }
                 }
-                scheduleReconnect(waitMs, `Conexão encerrada (código ${code})`);
+                scheduleReconnect(waitMs, `Conexão encerrada (código ${code})`, code);
             },
         });
         return true;
@@ -10073,10 +10204,16 @@ export function createHeadlessController(options = {}) {
         pushLog('error', SERVER_BLOCK_TEXT[reason]);
     };
 
+    /** Clique da pessoa e degrau da abertura: conecta na hora e marca a vez para as outras contas. */
+    const connectNow = () => {
+        let opened = false;
+        reconnectGate.request({ account: paceAccount, immediate: true, run: () => { opened = openConnection(); } });
+        return opened;
+    };
     const start = () => {
         if (disposed) return false;
         runtimeStore.clearPause();
-        return openConnection();
+        return connectNow();
     };
 
     const reconnect = start;
@@ -10093,7 +10230,7 @@ export function createHeadlessController(options = {}) {
             resumeLives();
             return false;
         }
-        if (!runtimeStore.get(session?.nick).pausedByUser) return openConnection();
+        if (!runtimeStore.get(session?.nick).pausedByUser) return connectNow();
         setPaused();
         pushLog('info', 'A conta segue pausada: você pausou antes de fechar o app. Clique em Iniciar para voltar ao farm.');
         resumeLives();

@@ -5,6 +5,16 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 ## Unreleased
 
 - Apoiar: nova aba com QR Code do Binance Pay, para escanear com o app da Binance.
+- Conexão: depois de uma queda, as contas voltam uma por vez, com 5 a 14 s entre elas (8 a 20 s se o servidor reiniciou). Clicar em Iniciar continua conectando na hora.
+- Abertura do app: 6 a 15 s entre uma conta e outra.
+- Mercado: as contas do mesmo PC dividem o resumo usado pelo Sniper e o histórico do Advisor, em vez de cada uma pedir o seu.
+- Sniper: nunca consulta antes do intervalo que você configurou. Com o Mercado parado por muitas rodadas, a espera sobe aos poucos até 3 a 5 min e volta ao normal com qualquer oferta.
+- Leilão: o lance espera pelo menos 0,9 s. Se não der tempo antes do fim do lote, nada é enviado. Longe do fim, a consulta fica mais espaçada.
+- Destino dos drops: o Depósito é arrumado em lotes, a cada 8 a 15 drops ou de 20 a 45 min, e os sacrifícios vão juntos num pedido só. Preço e configuração são conferidos de novo na saída. Com a Auto Venda do jogo ligada, sai na hora, como antes.
+- Torre, Boss, Safari e Arena Mística: treino, drops, ovos e consultas de fundo esperam a saída. Na Torre, nenhuma troca de hunt é enviada.
+- Treinador: a conta só cura e volta para a hunt depois que as trocas de equipe da fila saíram, e pula a cura se todos estão com a vida cheia.
+- Equipe automática de PvP: só troca uma equipe completa se a nova for mais de 4% mais forte.
+- Menus, Mercado e Drops: um pedido por vez entre eles, e a volta de uma pausa não solta tudo junto.
 
 ## 1.0.70
 

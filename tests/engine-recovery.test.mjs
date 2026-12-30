@@ -178,7 +178,7 @@ function dropEngine(t, { sales = new Map(), actionPace, config = {}, creatures =
         initialConfig: { restockEnabled: false, liveEnabled: false, dropRouteEnabled: true, dropRouteMode: 'auto', dropKeepNota: 6, preyEnabled: false, dailyPassEnabled: false, ...config },
         marketBase: {
             readSpeciesCache: () => ({ creatures }),
-            annotateNotas() {}, salesBySpecies: () => sales, load() {}, getMedias: () => null, stats: () => ({}), eachSale() {}, syncedRecently: () => true, markSynced() {}, save() {}, setMedias() {}, ingestHistory: () => 0,
+            annotateNotas() {}, salesBySpecies: () => sales, load() {}, getMedias: () => null, stats: () => ({}), eachSale() {}, syncedRecently: () => true, syncFresh: () => true, markSynced() {}, save() {}, setMedias() {}, ingestHistory: () => 0,
         },
     });
     t.after(() => controller.stop());
