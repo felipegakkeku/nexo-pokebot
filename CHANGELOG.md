@@ -15,6 +15,7 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 - Treinador: a conta só cura e volta para a hunt depois que as trocas de equipe da fila saíram, e pula a cura se todos estão com a vida cheia.
 - Equipe automática de PvP: só troca uma equipe completa se a nova for mais de 4% mais forte.
 - Menus, Mercado e Drops: um pedido por vez entre eles, e a volta de uma pausa não solta tudo junto.
+- Windows: o Nexo sempre aparece como Nexo PokeBot, com o ícone certo. Se algo o abrir pelo `electron.exe`, ele troca sozinho, e o atalho "Electron" do menu Iniciar é retirado mesmo se veio de outra pasta.
 
 ## 1.0.70
 

@@ -36,7 +36,7 @@ import { trimIdleChromeProfiles, trimPartitionCodeCaches } from '../headless/cod
 import { loadAppIconBuffer } from '../desktop/build-exe.mjs';
 import { pickNewAvisos, readSeenAvisos, runAvisosStream, saveSeenAvisos } from '../desktop/avisos.mjs';
 import { buildAutoStartLoginSettings, isBundledAsarApp, readStartupPrefs, shouldStartHidden, writeStartupPrefs } from '../desktop/autostart.mjs';
-import { removeStaleElectronShortcut } from '../desktop/stale-shortcut.mjs';
+import { brandedExeFor, removeStaleElectronShortcut } from '../desktop/stale-shortcut.mjs';
 import { TRAY_ECO_DELAY_MS, createTrayEco } from '../desktop/tray-eco.mjs';
 import { createCloseFlow, isFarmingAccount, isFarmingStatus } from '../desktop/close-flow.mjs';
 import { normalizeCloseAction, normalizeGameFps, normalizeTheme, readUiPrefs, themeBackground, writeUiPrefs } from '../desktop/ui-prefs.mjs';
@@ -54,6 +54,14 @@ import {
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..', '..');
+// Aberto pelo electron.exe, passa a vez ao executável com nome e ícone do Nexo e sai antes de tocar nos dados.
+const brandedExe = process.platform === 'win32' ? brandedExeFor(process.execPath) : null;
+if (brandedExe) {
+    const child = spawnChild(brandedExe, process.argv.slice(1), { cwd: process.cwd(), detached: true, stdio: 'inherit' });
+    child.on('error', () => {});
+    child.unref();
+    if (child.pid) process.exit(0);
+}
 // Dados de execução (sessões, cookies, perfis) ficam fora da pasta do app: ela costuma estar no
 // Desktop/OneDrive e o que fica nela sobe para a nuvem. Migra o que já existir na pasta antiga.
 const { dataRoot: DATA_ROOT } = prepareDataRoot({ legacyRoot: ROOT, log: (msg) => console.log(msg) });
