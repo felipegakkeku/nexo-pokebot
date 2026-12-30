@@ -273,9 +273,14 @@ const MAIN_WORLD_HOOK = `(() => {
         } catch {}
     }
 
+    // Com as automações do jogo em uso só passam os cliques da pessoa nelas (SWITCH_FRAMES em game-automation-switch.mjs).
+    const SWITCH_FRAMES = [
+        'auto.set', 'shop.autoColecao', 'shop.autoVendaDepot', 'boss.auto', 'torre.modo', 'passe.auto', 'hunt.auto', 'prey.auto',
+        'compras.auto', 'chocadeira.auto', 'xpfila.salvar', 'casafila.salvar', 'pvp.rodizio', 'radar.salvar', 'anunciar.auto',
+    ];
     window.__pbHubSend = (rawJson) => {
-        if (window.__pbGameAutomations) return false;
         try {
+            if (window.__pbGameAutomations && !SWITCH_FRAMES.includes(JSON.parse(rawJson).t)) return false;
             const ws = window.__pbGameWs;
             if (!ws || ws.readyState !== 1) return false;
             ws.send(String(rawJson));

@@ -121,7 +121,7 @@
 > [!WARNING]
 > **The Terms changed on 27 December 2026.** The current [PokeIdle Terms](https://pokeidle.io/terms) (Section 5, "Automation") say the only automation allowed is the game's own, and forbid automation from outside the game, with suspension and possible bans. Nexo PokeBot's automations are from outside the game. Read the Terms and decide whether to use them: the account and the risk are yours.
 
-**To avoid outside automation:** turn on "Use the game's own automations (VIP required)", under Automation, for each account. With it on, Nexo sends no commands to the game for that account: PokeIdle itself does the work, with the game open, and Nexo only shows the data. It is off by default.
+**To avoid outside automation:** turn on "Use the game's own automations (VIP required)", under Automation, for each account. With it on, PokeIdle itself does the work, with the game open, and Nexo shows the data. The only command Nexo sends for that account is turning one of the game's automations on or off, and only when you click its button. To avoid even that, change the automations on the game screen. It is off by default.
 
 With Nexo's own automations on, version 1.0.63 limits every command to what the game screen allows:
 

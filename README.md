@@ -124,7 +124,7 @@
 
 **Como o Nexo age:** você escolhe as ações e os critérios de cada conta, e o Nexo executa o que está marcado. Nos modos automáticos (melhor hunt, escalação por poder, escolha da Torre), você define o critério e ele aplica. Fila e escalação de PvP, Sniper, Ginásio, Raid, Boss e entrada na Torre vêm desligados: só funcionam depois que você liga. Captura, reposição, cura, Passe, Prey, chocadeira, ovo shiny, escolha de vantagem e troca de equipe dentro da Torre e as lives já vêm ligados: confira e desmarque o que não quiser. Cada ação para quando você desmarca.
 
-**Para não usar automação de fora:** ligue "Usar automações do jogo (precisa de VIP)", em Automação, em cada conta. Com ela ligada, o Nexo não manda nenhum comando ao jogo naquela conta: quem age é o próprio PokeIdle, com o jogo aberto, e o Nexo só mostra os dados. Ela vem desligada.
+**Para não usar automação de fora:** ligue "Usar automações do jogo (precisa de VIP)", em Automação, em cada conta. Com ela ligada, quem age é o próprio PokeIdle, com o jogo aberto, e o Nexo mostra os dados. O único comando que ele manda naquela conta é o de ligar ou desligar uma automação do jogo, e só quando você clica no botão dela. Para não mandar nem isso, mude as automações pela tela do jogo. Ela vem desligada.
 
 Com as automações do Nexo ligadas, cada versão desde a 1.0.63 limita cada comando ao que a tela do jogo permite:
 

@@ -145,7 +145,7 @@
           <div class="update-popover hidden" id="updatePopover" role="dialog" aria-label="Atualização do Nexo PokeBot">
             <div class="update-pop-head">
               <span class="update-pop-title" id="updatePopTitle">Atualizações</span>
-              <span class="update-ver-tag" id="updatePopVer">v1.0.69</span>
+              <span class="update-ver-tag" id="updatePopVer">v1.0.70</span>
             </div>
             <div class="update-pop-desc" id="updatePopDesc">Procurando versão nova no GitHub...</div>
             <div class="update-progress hidden" id="updateProgWrap">
@@ -957,18 +957,20 @@
             <div class="card" id="gameAutosCard" data-card="gameAutos" data-config-group="farm">
               <h3><span data-icon="zap" aria-hidden="true"></span>Automações do jogo</h3>
               <div class="toggle-list">
-                <label class="toggle-item with-sub"><input type="checkbox" id="cUseGameAutomations" /><span class="toggle-copy"><span>Usar automações do jogo (precisa de VIP)</span><span class="toggle-sub">O Nexo para de mandar comandos ao jogo nesta conta e quem age é o próprio PokeIdle. Precisa do jogo aberto: o Modo Eco fica desligado. As lives continuam.</span></span></label>
+                <label class="toggle-item with-sub"><input type="checkbox" id="cUseGameAutomations" /><span class="toggle-copy"><span>Usar automações do jogo (precisa de VIP)</span><span class="toggle-sub">Quem age é o próprio PokeIdle, e o Nexo só manda ao jogo o que você clicar na lista deste cartão. Precisa do jogo aberto: o Modo Eco fica desligado. As lives continuam.</span></span></label>
               </div>
               <p class="hint-text" data-resumo="hide">Com esta opção desligada, o Nexo executa só o que está marcado nesta tela, com os critérios que você escolheu. Desmarque para parar.</p>
               <p class="hint-text" id="gameAutosStatus" role="status" hidden></p>
               <details class="util-acc game-autos-acc" id="gameAutosDetails" data-resumo="hide" hidden>
                 <summary><span>Quem age em cada uma</span><small id="gameAutosCount"></small></summary>
                 <div class="util-acc-body">
-                  <p class="hint-text" id="gameAutosHint">Ligada ou desligada é como está no jogo. Se a dele estiver ligada, o Nexo deixa com ele, salvo no que estiver anotado aqui. Para mudar, use o painel Automações, à direita na tela do jogo.</p>
+                  <p class="hint-text" id="gameAutosHint">Ligada ou desligada é como está no jogo. Se a dele estiver ligada, o Nexo deixa com ele, salvo no que estiver anotado aqui. Você pode ligar e desligar por aqui.</p>
+                  <p class="hint-text" id="gameAutosNoButton" hidden>As que não têm botão se mudam na tela do jogo.</p>
                   <ul class="game-autos" id="gameAutosList" aria-label="Automações do jogo"></ul>
                 </div>
               </details>
               <button type="button" class="btn sm primary" id="btnGameAutosOpen" hidden>Abrir jogo</button>
+              <button type="button" class="btn sm" id="btnGameApplyOpen" data-resumo="hide" hidden>Aplicar a várias contas</button>
             </div>
             <div class="card" id="huntControlCard" data-card="huntControl" data-config-group="farm">
               <h3>Controle de Hunt</h3>
@@ -1641,7 +1643,6 @@
                         <option value="session">CSV: Sessão</option>
                         <option value="shinies">CSV: Shinies</option>
                         <option value="market">CSV: Mercado</option>
-                        <option value="pokemon">CSV: Pokémon (Servidor)</option>
                       </select>
                       <button type="button" class="btn sm" id="btnCsvExport">Exportar CSV</button>
                     </div>
@@ -1825,7 +1826,6 @@
                 <div class="util-acc-body">
                   <div class="util-btn-row">
                     <button type="button" class="btn sm danger" id="btnMarketCancelUndercuts" disabled>Cancelar anúncios superados</button>
-                    <button type="button" class="btn sm" id="btnMarketQuoteBatch">Cotar Lote</button>
                     <button type="button" class="btn sm teal" id="btnWikiEconomy">Wiki Economia</button>
                   </div>
                   <div class="wiki-economy-box hidden" id="wikiEconomyBox"></div>
@@ -2949,6 +2949,20 @@
       <div class="copy-settings-actions">
         <button type="button" class="btn" id="btnCancelCfgCopy">Fechar</button>
         <button type="submit" class="btn primary" id="btnConfirmCfgCopy" disabled>Copiar configurações</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="gameApplyDialog" class="automation-settings copy-settings" aria-labelledby="gameApplyTitle" aria-describedby="gameApplyHint">
+    <form id="gameApplyForm">
+      <h2 id="gameApplyTitle">Automações do jogo em várias contas</h2>
+      <p id="gameApplyHint">Marque as contas e escolha o que ligar ou desligar no jogo. Repetir boss e Torre Eterna ficam de fora, porque dependem do momento de cada conta.</p>
+      <fieldset><legend>Contas</legend><div id="gameApplyAccounts"></div></fieldset>
+      <fieldset><legend>Automações do jogo</legend><div id="gameApplyItems"></div></fieldset>
+      <p>Fechar esta janela não cancela o que já foi enviado. As contas ainda na fila não recebem nada.</p>
+      <div role="status" id="gameApplyStatus"></div>
+      <div class="copy-settings-actions">
+        <button type="button" class="btn" id="btnGameApplyClose">Fechar</button>
+        <button type="submit" class="btn primary" id="btnGameApplySend" disabled>Aplicar</button>
       </div>
     </form>
   </dialog>

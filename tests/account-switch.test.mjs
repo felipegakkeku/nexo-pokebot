@@ -100,23 +100,3 @@ test('conta pausada: o tick que drena os corpos do campo nao roda mais', async (
         assert.equal(controller.getSnapshot({ includeHunts: false }).restockActivity?.at ?? null, at);
     });
 });
-
-test('CSV exportado: sai da memoria depois da entrega e marca a hora de cada exportacao', async () => {
-    let now = Date.now();
-    await withController({ nowFn: () => now }, async ({ controller, frame }) => {
-        frame(welcome('ContaA'));
-        const csv = () => controller.getSnapshot({ includeHunts: false }).gameIntel.lastCsvExport;
-        frame({ t: 'csv', tipo: 'vendas', arquivo: 'vendas.csv', csv: 'a;b\n1;2' });
-        const first = csv();
-        assert.equal(first.content, 'a;b\n1;2');
-        assert.ok(first.at > 0);
-        now += 30_000;
-        assert.equal(csv().content, 'a;b\n1;2');
-        now += 120_000;
-        assert.equal(csv().content, '');
-        assert.equal(csv().filename, 'vendas.csv');
-        frame({ t: 'csv', tipo: 'vendas', arquivo: 'vendas.csv', csv: 'a;b\n3;4' });
-        assert.equal(csv().content, 'a;b\n3;4');
-        assert.notEqual(csv().at, first.at, 'exportacao do mesmo tamanho precisa parecer nova para a janela');
-    });
-});

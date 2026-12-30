@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { startGuiServer } from '../headless/gui-server.mjs';
 import { createHumanPace } from '../headless/human-timing.mjs';
 import { applySystemProxy } from '../headless/network-setup.mjs';
+import { CATALOG_POLL_MS, createCommandCatalog } from '../headless/command-catalog.mjs';
 import { readJsonRecovering, writeFileAtomic } from '../headless/atomic-write.mjs';
 import { execFile, spawn as spawnChild } from 'node:child_process';
 import { createDetachedSoundPlayer, detachedSoundVolume } from './detached-sound.mjs';
@@ -90,6 +91,7 @@ try { trimPartitionCodeCaches(app.getPath('userData')); } catch { /* ignore */ }
 let mainWindow = null;
 let jornadaPilot = null;
 let jornadaTimer = null;
+let catalogTimer = null;
 let tray = null;
 let awakeId = null;
 let minToTray = true;
@@ -560,6 +562,9 @@ function syncSystemProxy() {
     return proxyCheck;
 }
 
+// Uma leitura do código do jogo serve a todas as contas. O net.fetch segue o proxy do Windows.
+const commandCatalog = createCommandCatalog({ fetch: (url, opts) => net.fetch(url, opts) });
+
 const accountBootPace = createHumanPace({ enabled: !process.env.NODE_TEST_CONTEXT });
 const accountBootTimers = new Set();
 let deferAccountBoot = false;
@@ -584,6 +589,7 @@ async function startAccountServer(account) {
         autoApplySupportReferral: true,
         headlessHuntGuide: sharedHuntGuide,
         huntHistoryStore: sharedHuntHistory,
+        commandCatalog,
         onConnectionLost: () => { void syncSystemProxy(); },
     };
 
@@ -3418,10 +3424,11 @@ const DIRECT_CONTROLLER_ACTIONS = new Set([
     'pvp-save-formation',
     'apply-pvp-team',
     'resume-pvp',
-    'csv-export',
     'sniper-scan-now',
     'sniper-rule-release',
     'native-heal-resume',
+    'game-auto-set',
+    'game-auto-apply',
     'trainer-step-now',
     'incubator-run',
     'pokemon-mega',
@@ -3434,7 +3441,6 @@ const DIRECT_CONTROLLER_ACTIONS = new Set([
     'market-edit',
     'market-cancel',
     'market-cancel-batch',
-    'market-quote-batch',
     'wiki-economy',
     'bag-discard',
     'use-item',
@@ -4264,6 +4270,8 @@ app.on('before-quit', (ev) => {
     closeFlow.cancel();
     if (jornadaTimer) clearInterval(jornadaTimer);
     jornadaTimer = null;
+    if (catalogTimer) clearInterval(catalogTimer);
+    catalogTimer = null;
     jornadaPilot?.close();
     if (awakeId !== null) {
         try { powerSaveBlocker.stop(awakeId); } catch { /* ignore */ }
@@ -4355,6 +4363,10 @@ app.whenReady().then(async () => {
     deferAccountBoot = true;
     try {
         await Promise.all(ACCOUNT_IDS.map((acc) => startAccountServer(acc)));
+        // A primeira leitura espera a abertura do app terminar.
+        setTimeout(() => void commandCatalog.refresh(), 20_000).unref();
+        catalogTimer = setInterval(() => void commandCatalog.refresh(), CATALOG_POLL_MS);
+        catalogTimer.unref();
     } finally {
         deferAccountBoot = false;
     }

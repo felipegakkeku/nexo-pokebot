@@ -1927,7 +1927,8 @@ test('automações do jogo: a lista aparece fora do modo, recolhida, com quem ag
     snapshots[1].config.useGameAutomations = true;
     Object.assign(snapshots[1].gameAutomations, { enabled: true, open: true });
     await window.__hubTest.pollSnapshots();
-    assert.match(element('#gameAutosStatus').textContent, /^3 de 5 ligadas\. VIP ativo\. Para mudar/);
+    assert.match(element('#gameAutosStatus').textContent, /^3 de 5 ligadas\. VIP ativo\. Ligue ou desligue na lista\.$/);
+    assert.equal(element('#gameAutosNoButton').hidden, false, 'há linha sem botão');
     assert.deepEqual([details.hidden, details.open, details.classList.contains('is-fixed'), rows()[0][1]], [false, true, true, undefined]);
     snapshots[1].gameAutomations.open = false;
     await window.__hubTest.pollSnapshots();
@@ -1944,6 +1945,431 @@ test('automações do jogo: sem dados a lista some, e dado antigo sem dono não 
     await window.__hubTest.pollSnapshots();
     assert.equal(element('#gameAutosDetails').hidden, false);
     assert.equal(element('#gameAutosList li').textContent, 'PoçãoLivreLigada');
+    assert.equal(window.document.querySelector('#gameAutosList [role="switch"]'), null, 'sem control não há botão');
+});
+
+function gameAutosFixture() {
+    const fixture = savedAccounts();
+    const control = (extra = {}) => ({ pending: false, pendingOn: null, blocked: '', confirm: '', modes: [], mode: '', ...extra });
+    const item = (id, name, on, extra) => ({ id, name, vip: id !== 'pocao', on, owner: 'ninguem', note: '', control: extra === null ? null : control(extra) });
+    for (const account of [1, 2]) {
+        fixture[account].gameAutomations = {
+            enabled: false, open: true, ready: true, vip: true,
+            items: [
+                item('pocao', 'Poção', false),
+                item('autoColecao', 'Auto Coleção', false, { confirm: 'colecao' }),
+                item('pokebola', 'Pokebola', false, { modes: [{ id: 'captura', name: 'Até capturar' }, { id: 'semParar', name: 'Sem parar' }] }),
+                item('autoVenda', 'Auto Venda', false, { confirm: 'venda' }),
+                item('torre', 'Torre Eterna', null, { blocked: 'Só dá para mudar durante a subida.' }),
+                item('radar', 'Radar do RMT', false, null),
+            ],
+        };
+    }
+    return fixture;
+}
+const gameAutoSwitch = (id) => `[data-game-auto="${id}"] [role="switch"]`;
+const gameAutoOf = (snapshots, account, id) => snapshots[account].gameAutomations.items.find((item) => item.id === id);
+const gameAutoSent = (calls) => calls.filter(({ action }) => action === 'game-auto-set').map(({ account, payload }) => [account, payload]);
+
+test('automações do jogo: o clique vai uma vez só para a conta em edição e o botão espera o jogo confirmar', async (t) => {
+    const { window, element, click, change, snapshots, calls } = await mountHub(t, gameAutosFixture());
+    await click('#btnSettings');
+    await change('#automationSettingsAccount', '2');
+    const potion = gameAutoSwitch('pocao');
+    const state = () => [element(potion).getAttribute('aria-checked'), element(potion).getAttribute('aria-disabled'), element('[data-game-auto="pocao"] b').textContent];
+    assert.equal(element(potion).getAttribute('aria-label'), 'Poção no jogo');
+    assert.deepEqual(state(), ['false', 'false', 'Desligada']);
+
+    element(potion).focus();
+    element(potion).click();
+    element(potion).click();
+    assert.deepEqual(state(), ['false', 'true', 'Aguardando o jogo…'], 'nada de otimismo');
+    await setImmediate();
+    await click(potion);
+    assert.deepEqual(gameAutoSent(calls), [[2, { id: 'pocao', on: true }]]);
+
+    const node = element(potion);
+    const potionItem = gameAutoOf(snapshots, 2, 'pocao');
+    Object.assign(potionItem.control, { pending: true, pendingOn: true });
+    await window.__hubTest.pollSnapshots();
+    assert.deepEqual(state(), ['false', 'true', 'Aguardando o jogo…']);
+    potionItem.on = true;
+    Object.assign(potionItem.control, { pending: false, pendingOn: null });
+    await window.__hubTest.pollSnapshots();
+    assert.deepEqual(state(), ['true', 'false', 'Ligada']);
+    assert.equal(element(potion), node, 'a linha não é refeita');
+    assert.equal(window.document.activeElement, node, 'o foco continua no botão');
+
+    // Outra conta: o estado é o dela, e desligar não pede confirmação
+    await change('#automationSettingsAccount', '1');
+    assert.deepEqual(state(), ['false', 'false', 'Desligada']);
+    await change('#automationSettingsAccount', '2');
+    await click(potion);
+    assert.deepEqual(gameAutoSent(calls).at(-1), [2, { id: 'pocao', on: false }]);
+});
+
+test('automações do jogo: falha do jogo volta ao estado real com a nota, e recusa libera o botão na hora', async (t) => {
+    const { window, element, click, snapshots, actionReplies, calls } = await mountHub(t, gameAutosFixture());
+    const potion = gameAutoSwitch('pocao');
+    await click(potion);
+    const item = gameAutoOf(snapshots, 1, 'pocao');
+    item.control.pending = true;
+    await window.__hubTest.pollSnapshots();
+    item.control.pending = false;
+    item.note = 'O jogo não confirmou a última mudança. O que aparece aqui é o estado real.';
+    await window.__hubTest.pollSnapshots();
+    assert.equal(element('[data-game-auto="pocao"] b').textContent, 'Desligada');
+    assert.equal(element('[data-game-auto="pocao"] .game-auto-note').textContent, item.note);
+    assert.equal(element(potion).getAttribute('aria-disabled'), 'false');
+
+    actionReplies.set('game-auto-set:1', () => ({ ok: false, error: 'Conta desconectada.' }));
+    await click(potion);
+    await setImmediate();
+    assert.equal(gameAutoSent(calls).length, 2);
+    assert.equal(element(potion).getAttribute('aria-disabled'), 'false');
+    assert.match(element('#toastStack').textContent, /Conta desconectada\./);
+});
+
+test('automações do jogo: botão travado mostra o motivo e não manda nada; sem control não há botão', async (t) => {
+    const { window, element, click, calls } = await mountHub(t, gameAutosFixture());
+    const tower = element(gameAutoSwitch('torre'));
+    assert.equal(tower.getAttribute('aria-disabled'), 'true');
+    assert.equal(element('[data-game-auto="torre"] .game-auto-why').textContent, 'Só dá para mudar durante a subida.');
+    assert.ok(tower.getAttribute('aria-describedby').split(' ').some((id) => window.document.getElementById(id)?.textContent === 'Só dá para mudar durante a subida.'));
+    await click(gameAutoSwitch('torre'));
+    assert.deepEqual(gameAutoSent(calls), []);
+    assert.equal(window.document.querySelector(gameAutoSwitch('radar')), null);
+});
+
+test('automações do jogo: a Pokebola liga no modo escolhido e troca de modo já ligada', async (t) => {
+    const { window, element, change, click, snapshots, calls } = await mountHub(t, gameAutosFixture());
+    const mode = '[data-game-auto="pokebola"] select';
+    assert.equal(element(mode).value, 'captura');
+    await change(mode, 'semParar');
+    await window.__hubTest.pollSnapshots();
+    assert.deepEqual([element(mode).value, gameAutoSent(calls).length], ['semParar', 0], 'desligada, só guarda a escolha');
+    await click(gameAutoSwitch('pokebola'));
+    assert.deepEqual(gameAutoSent(calls), [[1, { id: 'pokebola', on: true, mode: 'semParar' }]]);
+
+    const ball = gameAutoOf(snapshots, 1, 'pokebola');
+    ball.on = true;
+    ball.control.mode = 'semParar';
+    await window.__hubTest.pollSnapshots();
+    await change(mode, 'captura');
+    assert.equal(element(mode).value, 'semParar', 'mostra o modo do jogo até ele confirmar');
+    assert.deepEqual(gameAutoSent(calls).at(-1), [1, { id: 'pokebola', on: true, mode: 'captura' }]);
+    ball.control.mode = 'captura';
+    await window.__hubTest.pollSnapshots();
+    assert.equal(element(mode).value, 'captura');
+    await click(gameAutoSwitch('pokebola'));
+    assert.deepEqual(gameAutoSent(calls).at(-1), [1, { id: 'pokebola', on: false }]);
+});
+
+test('automações do jogo: Auto Venda e Auto Coleção só ligam depois de confirmar, na conta do clique', async (t) => {
+    const fixture = gameAutosFixture();
+    const regra = { shiny: { on: true }, on: false };
+    fixture[1].gameIntel = { autoColecaoState: { regra } };
+    const { window, element, click, confirmDialog, waitFor, calls, snapshots } = await mountHub(t, fixture);
+    const previews = [];
+    window.pokeHub.previewAutoCollection = async (account, rule) => {
+        previews.push([account, structuredClone(rule)]);
+        return { count: 2, examples: [{ name: 'Pikachu', criteria: ['Shiny', 'Potência'] }, { name: 'Mew', criteria: ['Lendário'] }], catalogLoaded: true };
+    };
+
+    await click(gameAutoSwitch('autoVenda'));
+    await waitFor(() => window.document.querySelector('dialog.nx-confirm[open]'), 'confirmação da venda');
+    assert.ok(element('dialog.nx-confirm[open]').classList.contains('danger'));
+    assert.match(element('#nxConfirmMsg').textContent, /vendidas ao NPC na hora\. Venda não tem volta\..*Auto Coleção do jogo está desligada/);
+    await confirmDialog('cancel');
+    await setImmediate();
+    assert.deepEqual(gameAutoSent(calls), []);
+    assert.equal(element(gameAutoSwitch('autoVenda')).getAttribute('aria-disabled'), 'false');
+
+    // A conta em edição muda com a pergunta aberta: o pedido continua sendo da conta do clique
+    await click(gameAutoSwitch('autoVenda'));
+    await waitFor(() => window.document.querySelector('dialog.nx-confirm[open]'), 'confirmação da venda');
+    assert.equal(element('#nxConfirmTitle').textContent, 'Ligar a Auto Venda na Conta 1?');
+    await click('.acc-tab[data-acc="2"]');
+    await confirmDialog();
+    await setImmediate();
+    assert.deepEqual(gameAutoSent(calls), [[1, { id: 'autoVenda', on: true, confirm: true }]]);
+    assert.equal(element('[data-game-auto="autoVenda"] b').textContent, 'Desligada', 'a espera é só da conta 1');
+    await click('.acc-tab[data-acc="1"]');
+
+    await click(gameAutoSwitch('autoColecao'));
+    await waitFor(() => window.document.querySelector('dialog.nx-confirm[open]'), 'confirmação da coleção');
+    assert.deepEqual(previews, [[1, regra]]);
+    assert.match(element('#nxConfirmMsg').textContent, /trancados na Coleção.*2 Pokémon do Depot passam.*Pikachu \(Shiny \+ Potência\), Mew \(Lendário\)/);
+    await confirmDialog();
+    await setImmediate();
+    assert.deepEqual(gameAutoSent(calls).at(-1), [1, { id: 'autoColecao', on: true, confirm: true }]);
+
+    // Desligar é direto
+    gameAutoOf(snapshots, 1, 'autoVenda').on = true;
+    await window.__hubTest.pollSnapshots();
+    await click(gameAutoSwitch('autoVenda'));
+    assert.equal(window.document.querySelector('dialog.nx-confirm[open]'), null);
+    assert.deepEqual(gameAutoSent(calls).at(-1), [1, { id: 'autoVenda', on: false }]);
+});
+
+test('automações do jogo: Radar, Vender no RMT e tipo desconhecido perguntam antes de ligar, na lista e em várias contas', async (t) => {
+    const fixture = gameAutosFixture();
+    for (const account of [1, 2]) {
+        const { items } = fixture[account].gameAutomations;
+        const radar = items.find((item) => item.id === 'radar');
+        const like = (id, name, confirm) => ({ ...radar, id, name, control: { pending: false, pendingOn: null, blocked: '', confirm, modes: [], mode: '' } });
+        items.splice(items.indexOf(radar), 1, like('radar', 'Radar do RMT', account === 1 ? 'radar' : ''), like('anunciar', 'Vender no RMT', 'anuncio'), like('nova', 'Automação nova', 'constructor'));
+    }
+    const hub = await mountHub(t, fixture);
+    const { window, element, click, confirmDialog, waitFor, calls, snapshots } = hub;
+    assert.equal(element('#gameAutosNoButton').hidden, true, 'todas têm botão');
+    const open = () => window.document.querySelector('dialog.nx-confirm[open]');
+    const ask = async (id) => {
+        await click(gameAutoSwitch(id));
+        await waitFor(open, `confirmação de ${id}`);
+        assert.ok(open().classList.contains('danger'));
+        return [element('#nxConfirmTitle').textContent, element('#nxConfirmMsg').textContent, open().querySelector('[data-nx-confirm="ok"]').textContent];
+    };
+    let [title, text, button] = await ask('radar');
+    assert.deepEqual([title, button], ['Ligar o Radar do RMT na Conta 1?', 'Ligar Radar']);
+    assert.match(text, /gastar Coins ou Diamantes sem perguntar/);
+    await confirmDialog('cancel');
+    await setImmediate();
+    [title, text, button] = await ask('nova');
+    assert.deepEqual([title, button], ['Ligar Automação nova na Conta 1?', 'Ligar Automação nova']);
+    assert.match(text, /pede confirmação antes de ligar/);
+    await confirmDialog('cancel');
+    await setImmediate();
+    [title, text, button] = await ask('anunciar');
+    assert.deepEqual([title, button], ['Ligar o Vender no RMT na Conta 1?', 'Ligar Vender no RMT']);
+    assert.match(text, /anúncios de verdade.*Confira a lista no jogo/);
+    assert.deepEqual(gameAutoSent(calls), []);
+    await confirmDialog();
+    await setImmediate();
+    assert.deepEqual(gameAutoSent(calls), [[1, { id: 'anunciar', on: true, confirm: true }]]);
+
+    // O Radar passa a comprar com a pergunta de outra coisa aberta: a resposta não vale para ele
+    gameAutoOf(snapshots, 1, 'radar').control.confirm = 'outra';
+    await window.__hubTest.pollSnapshots();
+    await ask('radar');
+    gameAutoOf(snapshots, 1, 'radar').control.confirm = 'radar';
+    await window.__hubTest.pollSnapshots();
+    await confirmDialog();
+    await setImmediate();
+    assert.equal(gameAutoSent(calls).length, 1);
+
+    const { submit, pick, mark, applied } = gameApplyKit(hub);
+    await click('#btnGameApplyOpen');
+    await mark(1);
+    await mark(2);
+    await pick('radar', 'on');
+    await submit();
+    await waitFor(open, 'confirmação de várias');
+    assert.equal(element('#nxConfirmTitle').textContent, 'Ligar Radar nestas contas?');
+    assert.match(element('#nxConfirmMsg').textContent, /^Radar do RMT: Conta 1 \(/);
+    assert.doesNotMatch(element('#nxConfirmMsg').textContent, /Conta 2/, 'na conta 2 o Radar não compra');
+    await confirmDialog();
+    await waitFor(() => applied().length === 2, 'as duas contas');
+    const changes = [{ id: 'radar', on: true }];
+    assert.deepEqual(applied(), [[1, { changes, confirm: true }], [2, { changes }]]);
+});
+
+test('automações do jogo: pausada aparece em destaque, com o motivo, e não conta como ligada', async (t) => {
+    const fixture = gameAutosFixture();
+    gameAutoOf(fixture, 1, 'pocao').on = true;
+    Object.assign(gameAutoOf(fixture, 1, 'pokebola'), { on: true, paused: 'Bolas no fim.' });
+    const { element } = await mountHub(t, fixture);
+    const row = element('[data-game-auto="pokebola"]');
+    assert.ok(row.classList.contains('is-paused'));
+    assert.equal(row.querySelector('b').textContent, 'Pausada');
+    assert.equal(row.querySelector('.game-auto-paused').textContent, 'Bolas no fim.');
+    assert.match(row.querySelector('[role="switch"]').getAttribute('aria-describedby'), /gameAuto-pokebola-paused/);
+    assert.equal(element('#gameAutosCount').textContent, '1 de 6 ligadas no jogo, 1 pausada');
+});
+
+function gameApplyKit(hub) {
+    const { element, change, window } = hub;
+    const accountBox = (acc) => `#gameApplyAccounts input[value="${acc}"]`;
+    const submit = async () => {
+        element('#gameApplyForm').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+        await setImmediate();
+        await setImmediate();
+    };
+    return {
+        submit,
+        pick: (id, value) => change(`#gameApply-${id}`, value),
+        account: (acc) => element(accountBox(acc)),
+        mark: (acc) => hub.click(accountBox(acc)),
+        state: (acc) => element(accountBox(acc)).closest('label').querySelector('small').textContent,
+        applied: () => hub.calls.filter(({ action }) => action === 'game-auto-apply').map(({ account, payload }) => [account, payload]),
+    };
+}
+
+test('automações do jogo: aplicar a várias contas manda uma ação por conta, só do que muda, e mostra o andamento', async (t) => {
+    const fixture = gameAutosFixture();
+    gameAutoOf(fixture, 1, 'pocao').on = true;
+    fixture[3] = { ...fixture[3], status: 'disconnected' };
+    const hub = await mountHub(t, fixture);
+    const { window, element, click, snapshots } = hub;
+    const { submit, pick, account, mark, state, applied } = gameApplyKit(hub);
+    await click('#btnGameApplyOpen');
+    assert.equal(element('#gameApplyDialog').open, true);
+    assert.deepEqual([...element('#gameApplyItems').children].map((line) => line.dataset.gameApply), ['pocao', 'autoColecao', 'pokebola', 'autoVenda'], 'sem Boss, Torre e as sem control');
+    assert.deepEqual([account(3).disabled, state(3)], [true, 'Conta desconectada']);
+    assert.equal(element('#btnGameApplySend').disabled, true);
+    await mark(1);
+    await mark(2);
+    await pick('pocao', 'off');
+    const mode = element('[data-game-apply="pokebola"] select:not(.game-apply-action)');
+    assert.equal(mode.hidden, true);
+    await pick('pokebola', 'on');
+    assert.equal(mode.hidden, false);
+    mode.value = 'semParar';
+    assert.equal(element('#btnGameApplySend').disabled, false);
+
+    await submit();
+    await submit();
+    const ball = { id: 'pokebola', on: true, mode: 'semParar' };
+    assert.deepEqual(applied(), [[1, { changes: [{ id: 'pocao', on: false }, ball] }]], 'a segunda conta espera');
+    assert.equal(state(2), 'Na fila');
+    assert.equal(state(1), 'Aguardando o jogo…');
+    snapshots[1].gameAutomations.apply = { total: 2, done: 1, failed: [], running: true };
+    await window.__hubTest.pollSnapshots();
+    assert.equal(state(1), 'Aplicando: 1 de 2');
+    snapshots[1].gameAutomations.apply = { total: 2, done: 2, failed: ['Pokebola'], running: false };
+    await hub.waitFor(() => applied().length === 2, 'segunda conta');
+    await window.__hubTest.pollSnapshots();
+    assert.equal(state(1), 'O jogo não confirmou: Pokebola');
+    assert.deepEqual(applied()[1], [2, { changes: [ball] }], 'o que já está como pedido não vai');
+    snapshots[2].gameAutomations.apply = { total: 1, done: 1, failed: [], running: false };
+    await window.__hubTest.pollSnapshots();
+    assert.equal(state(2), 'Pronto');
+});
+
+test('automações do jogo: aplicar pede uma confirmação só, citando as contas, e fechar segura as que estão na fila', async (t) => {
+    const hub = await mountHub(t, gameAutosFixture());
+    const { window, element, click, confirmDialog, waitFor } = hub;
+    const { submit, pick, mark, applied } = gameApplyKit(hub);
+    window.pokeHub.previewAutoCollection = async () => ({ count: 3, examples: [], catalogLoaded: true });
+    await click('#btnGameApplyOpen');
+    await mark(1);
+    await mark(2);
+    await pick('autoVenda', 'on');
+    const open = () => window.document.querySelector('dialog.nx-confirm[open]');
+    await submit();
+    await waitFor(open, 'confirmação');
+    assert.ok(open().classList.contains('danger'));
+    assert.match(element('#nxConfirmMsg').textContent, /Auto Venda: Conta 1 \(.+\), Conta 2 \(.*Venda não tem volta\..*Sem Auto Coleção no jogo/);
+    await confirmDialog('cancel');
+    await setImmediate();
+    assert.deepEqual(applied(), []);
+
+    await pick('autoColecao', 'on');
+    await submit();
+    await waitFor(open, 'confirmação');
+    assert.equal(element('#nxConfirmTitle').textContent, 'Ligar estas automações nas contas marcadas?');
+    assert.match(element('#nxConfirmMsg').textContent, /Auto Coleção: Conta 1 \(.+trancados na Coleção\.Conta 1, Pokémon do Depot que passam na regra agora: 3Conta 2/);
+    assert.doesNotMatch(element('#nxConfirmMsg').textContent, /Sem Auto Coleção/);
+    await confirmDialog();
+    await waitFor(() => applied().length, 'primeira conta');
+    assert.deepEqual(applied(), [[1, { changes: [{ id: 'autoColecao', on: true }, { id: 'autoVenda', on: true }], confirm: true }]], 'a Coleção vem antes da venda');
+    await click('#btnGameApplyClose');
+    await setTimeout(1700);
+    assert.equal(applied().length, 1);
+});
+
+test('automações do jogo: motivos de pausa e avisos de VIP têm inglês', async (t) => {
+    const { nexoI18n } = (await mountHub(t)).window;
+    nexoI18n.setLang('en');
+    // Todo motivo do arquivo entra aqui, também os que forem criados depois.
+    const source = readFileSync(new URL('../src/headless/game-automation-alerts.mjs', import.meta.url), 'utf8');
+    const values = { hora: '21:00', n: '2', custo: '2.500.000', nome: 'Pikachu' };
+    const fill = (text) => text.replace(/\{(\w+)\}/g, (_, key) => values[key]);
+    const reasons = [...source.matchAll(/(?:\b(text|short): |const (?:COLLECTION_FULL|NEEDS_COINS) = )'([^']+)'/g)];
+    assert.ok(reasons.length > 45, String(reasons.length));
+    const portuguese = /[ãõçáéíóúâêôà]|\b(parou|porque|para|você|foi|com|sem|que|volta|limite|conta|espera|jogo)\b/i;
+    for (const [, field, raw] of reasons) {
+        const text = fill(raw);
+        const english = nexoI18n.t(text);
+        assert.notEqual(english, text);
+        assert.doesNotMatch(english.replaceAll('Pokémon', ''), portuguese, text);
+        if (field === 'text') assert.equal(nexoI18n.t(`Repor itens: ${text}`), `Restock items: ${english}`);
+    }
+    const expected = {
+        'Voltar à hunt: voltou a funcionar.': 'Return to hunt: is working again.',
+        'Prey automática: parou porque faltam Coins. A próxima roletada da cartela 2 custa 2.500.000.': 'Automatic Prey: stopped because there are not enough Coins. The next roll on card 2 costs 2.500.000.',
+        'EXP Share: a Coleção está cheia, e um Pokémon perdeu a vez de receber o EXP Share.': 'EXP Share: the Collection is full, and a Pokémon missed its turn to receive the EXP Share.',
+        'limite do dia, volta às 18:00': 'daily limit, back at 18:00',
+        'perto da virada, volta às 18:00': 'close to the daily reset, back at 18:00',
+        'evita o tipo do dia, volta às 18:00': 'avoiding the type of the day, back at 18:00',
+        'VIP perto de acabar': 'VIP about to end',
+        'VIP acabou': 'VIP ended',
+        'O VIP acaba em 15/11 às 18:00. Vai parar: Pokebola.': 'VIP ends on 15/11 at 18:00. This will stop: Poké Ball.',
+        'O VIP acabou em 15/11 às 18:00. Pararam: EXP Share, Auto Venda e Fila PvP.': 'VIP ended on 15/11 at 18:00. These stopped: EXP Share, Auto Sell and PvP queue.',
+        'O VIP acaba em 15/11 às 18:00. Vão parar: Pokebola, Repor itens, EXP Share, Chocadeira, Auto Venda e mais 4.': 'VIP ends on 15/11 at 18:00. These will stop: Poké Ball, Restock items, EXP Share, Hatchery, Auto Sell and 4 more.',
+    };
+    assert.deepEqual(Object.fromEntries(Object.keys(expected).map((text) => [text, nexoI18n.t(text)])), expected);
+    nexoI18n.setLang('pt-BR');
+});
+
+test('automações do jogo: textos novos têm inglês', async (t) => {
+    const { window } = await mountHub(t);
+    const { nexoI18n } = window;
+    nexoI18n.setLang('en');
+    const expected = {
+        'Poção no jogo': 'Potion in the game',
+        'Revive no jogo': 'Revive in the game',
+        'Aguardando o jogo…': 'Waiting for the game…',
+        'Precisa de VIP ativo.': 'Needs an active VIP.',
+        'Só dá para mudar durante a subida.': 'Can only be changed during the climb.',
+        'Escolha o boss no cartão de Bosses.': 'Choose the boss in the Bosses card.',
+        'Marque as regras no cartão da Auto Coleção.': 'Set the rules in the Auto Collection card.',
+        'O jogo não confirmou a última mudança. O que aparece aqui é o estado real.': 'The game did not confirm the last change. What you see here is the real state.',
+        'Melhor hunt no jogo': 'Best hunt in the game',
+        '4 de 19 ligadas no jogo, 1 pausada': '4 of 19 on in the game, 1 paused',
+        '3 de 19 ligadas, 2 pausadas. VIP ativo. Ligue ou desligue na lista.': '3 of 19 on, 2 paused. VIP active. Turn them on or off in the list.',
+        'Aplicando: 1 de 3': 'Applying: 1 of 3',
+        'O jogo não confirmou: Poção, Fila PvP': 'The game did not confirm: Potion, PvP queue',
+        'Auto Venda: Conta 1 (Ana), Conta 2 (Bia)': 'Auto Sell: Account 1 (Ana), Account 2 (Bia)',
+        'Conta 1, Pokémon do Depot que passam na regra agora: 3': 'Account 1, Pokémon in the Depot that match the rule right now: 3',
+        'Conta 2: não foi possível calcular a prévia agora': 'Account 2: could not calculate the preview right now',
+        'Aplicar a várias contas': 'Apply to several accounts',
+        'Não mexer': 'Leave as is',
+        'Ligar': 'On',
+        'Automação do jogo ligada: Poção.': 'Game automation turned on: Potion.',
+        'Automação do jogo desligada: Revive.': 'Game automation turned off: Revive.',
+        'O jogo não confirmou a mudança em Fila PvP. Nada foi repetido.': 'The game did not confirm the change to PvP queue. Nothing was repeated.',
+        'O jogo recusou a mudança em Repetir boss.': 'The game refused the change to Repeat boss.',
+        'Marque o que buscar no cartão da Prey.': 'Select what to look for in the Prey card.',
+        'Marque os itens no cartão de Repor itens.': 'Select the items in the Restock items card.',
+        'Escolha o ovo no cartão da Chocadeira.': 'Choose the egg in the Hatchery card.',
+        'Monte a fila no cartão da EXP Share.': 'Set up the queue in the EXP Share card.',
+        'Monte a fila no cartão da XP da Casa.': 'Set up the queue in the House XP card.',
+        'Abra o cartão do Rodízio no jogo uma vez.': 'Open the Rotation card in the game once.',
+        'Marque uma busca no cartão do Radar.': 'Select a search in the Radar card.',
+        'Escolha os itens no cartão de Vender no RMT.': 'Choose the items in the Sell on RMT card.',
+        'As que não têm botão se mudam na tela do jogo.': 'The ones without a button are changed on the game screen.',
+        'Automação do jogo não mudada (Radar do RMT): marque uma busca no cartão do Radar.': 'Game automation not changed (RMT radar): select a search in the Radar card.',
+        'Automação do jogo não mudada (Poção): faltou a sua confirmação.': 'Game automation not changed (Potion): your confirmation was missing.',
+        'O jogo não tem mais a ação "Vender no RMT". O Nexo não enviou o comando.': 'The game no longer has the action "Sell on RMT". Nexo did not send the command.',
+        'O jogo mudou a ação "Vender no RMT". O Nexo continua enviando, mas ela pode falhar até sair uma atualização.': 'The game changed the action "Sell on RMT". Nexo keeps sending it, but it may fail until an update is released.',
+        'Esta conta usa as automações do jogo. O Nexo só manda o que você clicar na lista de automações do jogo.': 'This account uses the game\'s automations. Nexo only sends what you click in the game automations list.',
+        'Ligar o Vender no RMT na Conta 3?': 'Turn on Sell on RMT on Account 3?',
+        'Ligar Vender no RMT': 'Turn on Sell on RMT',
+        'Ligar Auto Venda nestas contas?': 'Turn on Auto Sell on these accounts?',
+        'Ligar estas automações nas contas marcadas?': 'Turn on these automations on the selected accounts?',
+        'Ligar a Auto Venda na Conta 2?': 'Turn on Auto Sell on Account 2?',
+        'Prévia: 1 Pokémon do Depot passa na regra agora.': 'Preview: 1 Pokémon in the Depot matches the rule right now.',
+        'Exemplos: Pikachu (Shiny + Potência), Mew (Lendário).': 'Examples: Pikachu (Shiny + Potency), Mew (Legendary).',
+        '3 de 19 ligadas. VIP ativo. Ligue ou desligue na lista.': '3 of 19 on. VIP active. Turn them on or off in the list.',
+    };
+    const actual = Object.fromEntries(Object.keys(expected).map((text) => [text, nexoI18n.t(text)]));
+    for (const selector of ['#gameAutosHint', '#cUseGameAutomations + .toggle-copy .toggle-sub']) {
+        const text = html.match(selector === '#gameAutosHint' ? /id="gameAutosHint">([^<]+)</ : /id="cUseGameAutomations".*?toggle-sub">([^<]+)</)[1];
+        assert.notEqual(nexoI18n.t(text), text, selector);
+    }
+    nexoI18n.setLang('pt-BR');
+    assert.deepEqual(actual, expected);
 });
 
 test('cura do jogo: Poção, Revive e Voltar à hunt salvam na conta em edição e dependem da chave geral', async (t) => {

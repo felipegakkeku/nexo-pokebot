@@ -253,3 +253,103 @@ test('mobile-hub: Pausar todas só envia depois de confirmar', async (t) => {
   await flushAsync();
   assert.deepEqual(posts, [{ url: '/api/actions/bulk', body: { action: 'pause-all' } }]);
 });
+
+test('mobile-hub: automações do jogo ligam pela lista, sem otimismo e com confirmação na venda e na coleção', async (t) => {
+  const control = (extra = {}) => ({ pending: false, pendingOn: null, blocked: '', confirm: '', modes: [], mode: '', ...extra });
+  const item = (id, name, on, extra) => ({ id, name, vip: id !== 'pocao', on, owner: 'ninguem', note: '', control: extra === null ? null : control(extra) });
+  const snap = makeSnapshot({ alertTitle: '' });
+  snap.gameAutomations = {
+    enabled: false, open: true, ready: true, vip: true,
+    items: [
+      item('pocao', 'Poção', false),
+      item('pokebola', 'Pokebola', false, { modes: [{ id: 'captura', name: 'Até capturar' }, { id: 'semParar', name: 'Sem parar' }] }),
+      item('autoVenda', 'Auto Venda', false, { confirm: 'venda' }),
+      item('autoColecao', 'Auto Coleção', false, { confirm: 'colecao' }),
+      item('torre', 'Torre Eterna', null, { blocked: 'Só dá para mudar durante a subida.' }),
+      { ...item('radar', 'Radar do RMT', true, null), control: undefined, note: 'Nota do radar.' },
+      { ...item('compras', 'Repor itens', true, null), paused: 'Sem dinheiro para repor.' },
+    ],
+  };
+  const { window, document, posts } = mountWithActions(t, [snap], async () => ({ json: { ok: true } }));
+  await flushAsync();
+  document.querySelector('.nav-btn[data-tab="automacao"]').click();
+  const row = (id) => document.querySelector(`[data-game-auto="${id}"]`);
+  const box = (id) => row(id).querySelector('input');
+  const sent = () => posts.map(({ body }) => [body.account, body.action, body.payload]);
+  const refresh = async () => { document.getElementById('btnManualRefresh').click(); await flushAsync(); };
+  assert.equal(document.getElementById('gameAutosCard').classList.contains('hidden'), false);
+  assert.equal(document.getElementById('gameAutosCount').textContent, '1 de 7 ligadas, 1 pausada');
+  assert.equal(document.getElementById('gameAutosDetails').open, false);
+  assert.equal(row('radar').querySelector('input'), null);
+  assert.match(row('radar').textContent, /Quem age: ninguém\s*Nota do radar\./);
+
+  assert.ok(row('compras').classList.contains('is-paused'));
+  assert.match(row('compras').textContent, /Pausada[\s\S]*Sem dinheiro para repor\./);
+
+  const potion = box('pocao');
+  potion.focus();
+  potion.click();
+  potion.click();
+  assert.deepEqual([potion.checked, potion.getAttribute('aria-disabled')], [false, 'true']);
+  assert.match(row('pocao').textContent, /Aguardando o jogo…/);
+  await flushAsync();
+  assert.deepEqual(sent(), [[1, 'game-auto-set', { id: 'pocao', on: true }]]);
+  snap.gameAutomations.items[0].on = true;
+  await refresh();
+  assert.deepEqual([potion.checked, potion.getAttribute('aria-disabled')], [true, 'false']);
+  assert.equal(document.activeElement, potion);
+
+  box('torre').click();
+  assert.equal(box('torre').checked, false);
+  assert.match(row('torre').textContent, /Só dá para mudar durante a subida\./);
+
+  const mode = row('pokebola').querySelector('select');
+  mode.value = 'semParar';
+  mode.dispatchEvent(new window.Event('change', { bubbles: true }));
+  box('pokebola').click();
+  await flushAsync();
+  assert.deepEqual(sent().slice(1), [[1, 'game-auto-set', { id: 'pokebola', on: true, mode: 'semParar' }]]);
+
+  const dialog = document.getElementById('gameAutoConfirm');
+  box('autoVenda').click();
+  assert.equal(dialog.open, true);
+  assert.match(dialog.textContent, /Conta 1\?.*Venda não tem volta\./s);
+  dialog.close();
+  await flushAsync();
+  assert.equal(posts.length, 2, 'cancelar não envia');
+  box('autoVenda').click();
+  dialog.close('on');
+  await flushAsync();
+  assert.deepEqual(sent().at(-1), [1, 'game-auto-set', { id: 'autoVenda', on: true, confirm: true }]);
+  box('autoColecao').click();
+  assert.match(dialog.textContent, /trancados na Coleção\..*No celular não há prévia\./s);
+  dialog.close('on');
+  await flushAsync();
+  assert.deepEqual(sent().at(-1), [1, 'game-auto-set', { id: 'autoColecao', on: true, confirm: true }]);
+
+  assert.equal(document.getElementById('gameAutosNoButton').hidden, false);
+  const { items } = snap.gameAutomations;
+  items.splice(items.findIndex(({ id }) => id === 'radar'), 2,
+    item('radar', 'Radar do RMT', false, { confirm: 'radar' }), item('anunciar', 'Vender no RMT', false, { confirm: 'anuncio' }), item('nova', 'Automação nova', false, { confirm: 'outra' }));
+  await refresh();
+  assert.equal(document.getElementById('gameAutosNoButton').hidden, true);
+  const before = posts.length;
+  for (const [id, text, button] of [
+    ['radar', /Ligar o Radar do RMT na Conta 1\?[\s\S]*gastar Coins ou Diamantes sem perguntar/, 'Ligar Radar'],
+    ['anunciar', /Ligar o Vender no RMT na Conta 1\?[\s\S]*Confira a lista no jogo/, 'Ligar Vender no RMT'],
+    ['nova', /Ligar Automação nova na Conta 1\?[\s\S]*pede confirmação antes de ligar/, 'Ligar Automação nova'],
+  ]) {
+    box(id).click();
+    assert.equal(dialog.open, true);
+    assert.match(dialog.textContent, text);
+    assert.equal(document.getElementById('gameAutoConfirmOk').textContent, button);
+    dialog.close();
+    await flushAsync();
+    assert.equal(posts.length, before);
+    box(id).click();
+    dialog.close('on');
+    await flushAsync();
+    assert.deepEqual(sent().at(-1), [1, 'game-auto-set', { id, on: true, confirm: true }]);
+    posts.length = before;
+  }
+});

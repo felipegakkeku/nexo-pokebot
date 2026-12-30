@@ -244,7 +244,7 @@ test('ações: as do painel passam; sessão, login, mercado, leilão e desconhec
     const before = ctrl.calls.length;
     for (const action of [
         'import-session', 'import-live-tokens', 'login-twitch', 'login-kick', 'login-pokeidle', 'oauth-login', 'cancel-login', 'reload-session',
-        'csv-export', 'market-buy', 'auction-bid', 'bag-discard', 'acao-que-nao-existe', '__proto__', 'constructor',
+        'market-buy', 'auction-bid', 'bag-discard', 'acao-que-nao-existe', '__proto__', 'constructor',
     ]) {
         const res = await act(remote, { account: 1, action, payload: { token: 'x', nick: 'y' } });
         assert.equal(res.status, 403, action);

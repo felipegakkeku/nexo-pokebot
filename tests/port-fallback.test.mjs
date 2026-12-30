@@ -17,7 +17,7 @@ test('porta ocupada ou reservada pelo Windows cai para uma porta livre em vez de
     const open = async (code) => {
         const ports = [];
         const ctx = {
-            DATA_ROOT: 'dados', resolve: join, sharedHuntGuide: null, sharedHuntHistory: null, servers: new Map(),
+            DATA_ROOT: 'dados', resolve: join, sharedHuntGuide: null, sharedHuntHistory: null, commandCatalog: null, servers: new Map(),
             startGuiServer: async (opts) => {
                 ports.push(opts.port);
                 if (opts.port !== 0) throw Object.assign(new Error(code), { code });

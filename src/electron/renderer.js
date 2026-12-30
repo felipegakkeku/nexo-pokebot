@@ -43,7 +43,6 @@ const sniperRuleSaves = new Set();
 let lastAdvisorSig = '';
 let lastAutoColSig = '';
 const autoColUserDirtyByAcc = {};
-const lastCsvDownloadSigByAcc = new Map();
 let lastHuntRankSig = '';
 let lastOwnListingsSig = '';
 let pvpSelectedSlot = 1;
@@ -6949,7 +6948,168 @@ const GAME_AUTO_OWNERS = {
     ninguem: 'Quem age: ninguém',
 };
 
-/** Só mostra o que o jogo informa: ligar e desligar é na tela do jogo. */
+const GAME_AUTO_WAIT_MS = 10_000;
+const gameAutoWaits = new Map(); // `conta:id` -> { on, mode, sent, until }: clique que a tela ainda está esperando
+const gameAutoModes = new Map(); // `conta:id` -> modo escolhido com a automação desligada
+const gameAutoItem = (acc, id) => snapshots[acc]?.gameAutomations?.items?.find((item) => item.id === id);
+
+/** O clique vale até o jogo responder: pelo pedido em aberto no motor, pelo estado novo ou pelo prazo. */
+function gameAutoWaiting(acc, item) {
+    const key = `${acc}:${item.id}`;
+    const wait = gameAutoWaits.get(key);
+    if (item.control?.pending) {
+        if (wait?.until) gameAutoWaits.delete(key);
+        return 'sent';
+    }
+    if (!wait) return '';
+    if (!wait.until) return wait.sent ? 'sent' : 'asking';
+    const done = item.on === wait.on && (!wait.mode || item.control?.mode === wait.mode);
+    if (!done && Date.now() < wait.until) return 'sent';
+    gameAutoWaits.delete(key);
+    return '';
+}
+
+const GAME_AUTO_CONFIRMS = {
+    venda: { the: 'a Auto Venda', name: 'Auto Venda', text: 'As capturas que não vão para a Coleção são vendidas ao NPC na hora. Venda não tem volta.', danger: true },
+    colecao: { the: 'a Auto Coleção', name: 'Auto Coleção', text: 'Os Pokémon que passam na regra salva no jogo são trancados na Coleção.', danger: false },
+    radar: { the: 'o Radar do RMT', name: 'Radar', text: 'O Radar do RMT vai comprar sozinho e gastar Coins ou Diamantes sem perguntar, dentro das buscas e quantidades marcadas no cartão dele no jogo.', danger: true },
+    anuncio: { the: 'o Vender no RMT', name: 'Vender no RMT', text: 'O Vender no RMT publica anúncios de verdade, com o preço e a quantidade marcados no cartão dele no jogo. Confira a lista no jogo antes de ligar.', danger: true },
+};
+/** Um tipo de confirmação que a tela não conhece também pergunta, nunca liga direto. */
+const gameAutoConfirmInfo = (kind, name) => (Object.hasOwn(GAME_AUTO_CONFIRMS, kind) ? GAME_AUTO_CONFIRMS[kind]
+    : { the: name, name, text: 'Esta automação pede confirmação antes de ligar. Confira o cartão dela no jogo para ver o que ela faz.', danger: true });
+const previewGameCollection = (acc) => window.pokeHub
+    .previewAutoCollection(acc, snapshots[acc]?.gameIntel?.autoColecaoState?.regra).catch(() => null);
+
+async function confirmGameAutomation({ name: itemName, control: { confirm: kind } }, acc) {
+    const { the, name, text, danger } = gameAutoConfirmInfo(kind, itemName);
+    const lines = [text];
+    if (kind === 'venda' && gameAutoItem(acc, 'autoColecao')?.on === false) {
+        lines.push('A Auto Coleção do jogo está desligada nesta conta, então nenhuma captura é separada por ela.');
+    } else if (kind === 'colecao') {
+        const preview = await previewGameCollection(acc);
+        const examples = (preview?.examples || []).map((entry) => `${entry.name} (${entry.criteria.join(' + ')})`).join(', ');
+        const count = preview?.count;
+        lines.push(
+            preview
+                ? (count ? `Prévia: ${fmtNum(count)} Pokémon do Depot ${count === 1 ? 'passa' : 'passam'} na regra agora.` : 'Prévia: nenhum Pokémon do Depot passa na regra agora.')
+                : 'Não foi possível calcular a prévia agora.',
+            examples ? `Exemplos: ${examples}.` : '',
+            preview && !preview.catalogLoaded ? 'A lista de espécies ainda não carregou, e a prévia pode estar incompleta.' : '',
+        );
+    }
+    return nexoConfirm({ title: `Ligar ${the} na Conta ${acc}?`, message: lines, confirmLabel: `Ligar ${name}`, danger });
+}
+
+/** Um clique, um comando, sempre para a conta em que a lista foi desenhada. */
+async function setGameAutomation(acc, id, on, mode = '') {
+    const key = `${acc}:${id}`;
+    const ready = () => {
+        const item = gameAutoItem(acc, id);
+        const control = item?.control;
+        return control && !control.pending && !control.blocked && (item.on !== on || (mode && control.mode !== mode)) ? item : null;
+    };
+    const item = ready();
+    if (!item || gameAutoWaits.has(key)) return;
+    const repaint = () => renderGameAutomations(snapshots[configAccount()]);
+    const wait = { on, mode, sent: false, until: 0 };
+    gameAutoWaits.set(key, wait);
+    repaint();
+    try {
+        const kind = on && item.on !== true ? item.control.confirm : '';
+        // Se o que a automação faz mudou com a pergunta aberta, a resposta não vale para o novo.
+        if (kind && (!(await confirmGameAutomation(item, acc)) || ![kind, ''].includes(ready()?.control.confirm))) return;
+        wait.sent = true;
+        repaint();
+        const res = await runGameAction('game-auto-set', { id, on, ...(mode && { mode }), ...(kind && { confirm: true }) }, '', acc);
+        if (res?.ok) wait.until = Date.now() + GAME_AUTO_WAIT_MS;
+    } finally {
+        if (!wait.until) gameAutoWaits.delete(key);
+        repaint();
+    }
+}
+
+function createGameAutoRow({ id, name, vip }) {
+    const row = document.createElement('li');
+    row.dataset.gameAuto = id;
+    const label = document.createElement('span');
+    label.textContent = name;
+    const tag = document.createElement('small');
+    tag.textContent = vip ? 'VIP' : 'Livre';
+    const end = document.createElement('span');
+    end.className = 'game-auto-end';
+    const value = document.createElement('b');
+    value.id = `gameAuto-${id}-state`;
+    end.append(value);
+    row.append(label, tag, end);
+    return row;
+}
+
+/** Atualiza a linha no lugar, para o foco do teclado não se perder a cada leitura. */
+function updateGameAutoRow(row, item, { acc, enabled, vip, waiting }) {
+    const { id, name, on, control } = item;
+    const noVip = item.vip && vip === false;
+    const sent = waiting === 'sent';
+    row.className = item.paused ? 'is-paused' : (on ? (noVip ? 'is-blocked' : 'is-on') : '');
+    row.classList.toggle('is-waiting', sent);
+    setText(row.querySelector('b'), sent ? 'Aguardando o jogo…' : item.paused ? 'Pausada'
+        : (on === null ? 'Veja no jogo' : (on ? (noVip ? 'Ligada, sem VIP' : 'Ligada') : 'Desligada')));
+
+    row.querySelectorAll('.game-auto-owner, .game-auto-note').forEach((line) => line.remove());
+    const describedBy = [`gameAuto-${id}-state`];
+    const addLine = (cls, text, key) => {
+        if (!text) return;
+        const line = document.createElement('span');
+        line.className = cls;
+        line.textContent = text;
+        if (key) {
+            line.id = `gameAuto-${id}-${key}`;
+            describedBy.push(line.id);
+        }
+        row.append(line);
+    };
+    if (!enabled) {
+        row.classList.toggle('is-both', item.owner === 'ambos');
+        addLine('game-auto-owner', GAME_AUTO_OWNERS[item.owner]);
+    }
+    addLine('game-auto-note game-auto-paused', item.paused, 'paused');
+    addLine('game-auto-note game-auto-why', control?.blocked, 'why');
+    addLine('game-auto-note', item.note, 'note');
+
+    let button = row.querySelector('[role="switch"]');
+    if (!control) {
+        button?.remove();
+        row.querySelector('.game-auto-mode')?.remove();
+        return;
+    }
+    const locked = String(Boolean(waiting || control.blocked));
+    if (!button) {
+        button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'game-auto-switch';
+        button.setAttribute('role', 'switch');
+        button.setAttribute('aria-label', `${name} no jogo`);
+        row.querySelector('.game-auto-end').append(button);
+    }
+    // aria-disabled no lugar de disabled: o botão travado continua com o foco e com o motivo lido em voz alta.
+    button.setAttribute('aria-checked', String(on === true));
+    button.setAttribute('aria-disabled', locked);
+    button.setAttribute('aria-describedby', describedBy.join(' '));
+    if (!control.modes?.length) return;
+    let select = row.querySelector('.game-auto-mode');
+    if (!select) {
+        select = document.createElement('select');
+        select.className = 'game-auto-mode';
+        select.setAttribute('aria-label', `Modo da ${name} no jogo`);
+        select.append(...control.modes.map((mode) => new Option(mode.name, mode.id)));
+        row.querySelector('.game-auto-end').before(select);
+    }
+    const mode = (on && control.mode) || gameAutoModes.get(`${acc}:${id}`) || control.modes[0].id;
+    if (select.value !== mode) select.value = mode;
+    select.setAttribute('aria-disabled', locked);
+}
+
+/** O estado é sempre o do jogo: o clique manda o pedido e a linha só muda quando o jogo confirma. */
 function renderGameAutomations(data) {
     const list = $('gameAutosList');
     const details = $('gameAutosDetails');
@@ -6963,7 +7123,9 @@ function renderGameAutomations(data) {
     // Com as do jogo em uso, elas só valem com ele aberto. Fora disso, o Modo Eco também informa o estado.
     const ready = items.length > 0 && (!enabled || info.open !== false)
         && (info.ready ?? items.some((item) => item.on !== null));
-    const on = items.filter((item) => item.on === true).length;
+    const on = items.filter((item) => item.on === true && !item.paused).length;
+    const paused = items.filter((item) => item.paused).length;
+    const pausedText = paused ? `, ${paused} ${paused === 1 ? 'pausada' : 'pausadas'}` : '';
     let text = '';
     if (info.enabled) {
         if (!ready) text = 'Abra o jogo desta conta para as automações funcionarem e aparecerem aqui.';
@@ -6971,13 +7133,14 @@ function renderGameAutomations(data) {
             const vip = info.vip === false
                 ? 'Conta sem VIP ativo: só as 4 livres funcionam.'
                 : (info.vip ? 'VIP ativo.' : '');
-            text = `${on} de ${items.length} ligadas. ${vip} Para mudar, use o painel Automações, à direita na tela do jogo.`.replace('  ', ' ');
+            text = `${on} de ${items.length} ligadas${pausedText}. ${vip} Ligue ou desligue na lista.`.replace('  ', ' ');
         }
     }
     status.hidden = !text;
     setText(status, text);
     status.classList.toggle('hint-warn', Boolean(info.enabled && ready && info.vip === false));
     $('btnGameAutosOpen').hidden = !info.enabled || webviews.has(configAccount());
+    $('btnGameApplyOpen').hidden = !gameApplyItems().length;
     details.hidden = !ready;
     // Aberta quando só o jogo age, recolhida fora disso. Depois, vale o que a pessoa deixar.
     if (details.dataset.fixed !== String(enabled)) {
@@ -6986,36 +7149,263 @@ function renderGameAutomations(data) {
         details.open = enabled;
     }
     $('gameAutosHint').hidden = enabled;
-    setText($('gameAutosCount'), ready ? `${on} de ${items.length} ligadas no jogo` : '');
-    const sig = ready ? JSON.stringify([enabled, info.vip, items]) : '';
-    if (list.dataset.sig === sig) return;
-    list.dataset.sig = sig;
-    list.replaceChildren(...(sig ? items : []).map((item) => {
-        const row = document.createElement('li');
-        const blocked = item.vip && info.vip === false;
-        const state = item.on === null ? 'Veja no jogo' : (item.on ? (blocked ? 'Ligada, sem VIP' : 'Ligada') : 'Desligada');
-        row.className = item.on ? (blocked ? 'is-blocked' : 'is-on') : '';
-        const name = document.createElement('span');
-        name.textContent = item.name;
-        const tag = document.createElement('small');
-        tag.textContent = item.vip ? 'VIP' : 'Livre';
-        const value = document.createElement('b');
-        value.textContent = state;
-        row.append(name, tag, value);
-        const addLine = (cls, text) => {
-            if (!text) return;
-            const line = document.createElement('span');
-            line.className = cls;
-            line.textContent = text;
-            row.append(line);
-        };
-        if (!enabled) {
-            row.classList.toggle('is-both', item.owner === 'ambos');
-            addLine('game-auto-owner', GAME_AUTO_OWNERS[item.owner]);
+    $('gameAutosNoButton').hidden = items.every((item) => item.control);
+    setText($('gameAutosCount'), ready ? `${on} de ${items.length} ligadas no jogo${pausedText}` : '');
+    const acc = configAccount();
+    list.dataset.acc = String(acc);
+    const shown = ready ? items : [];
+    const ids = shown.map((item) => item.id).join(',');
+    if (list.dataset.ids !== ids) {
+        list.dataset.ids = ids;
+        list.replaceChildren(...shown.map(createGameAutoRow));
+    }
+    shown.forEach((item, index) => {
+        const row = list.children[index];
+        const view = { acc, enabled, vip: info.vip, waiting: gameAutoWaiting(acc, item) };
+        const sig = JSON.stringify([item, view]);
+        if (row.dataset.sig === sig) return;
+        row.dataset.sig = sig;
+        updateGameAutoRow(row, item, view);
+    });
+}
+
+function onGameAutoSwitch(ev) {
+    const button = ev.target.closest('[role="switch"]');
+    if (!button || button.getAttribute('aria-disabled') === 'true') return;
+    const row = button.closest('li');
+    const acc = Number($('gameAutosList').dataset.acc);
+    // A conta acabou de ser trocada e a lista ainda é a da anterior: melhor pedir outro clique.
+    if (acc !== Number(configAccount())) return renderGameAutomations(snapshots[configAccount()]);
+    const on = button.getAttribute('aria-checked') !== 'true';
+    void setGameAutomation(acc, row.dataset.gameAuto, on, on ? row.querySelector('.game-auto-mode')?.value : '');
+}
+
+function onGameAutoMode(ev) {
+    const select = ev.target.closest('.game-auto-mode');
+    if (!select) return;
+    const { gameAuto: id } = select.closest('li').dataset;
+    const acc = Number($('gameAutosList').dataset.acc);
+    const { value } = select;
+    const item = gameAutoItem(acc, id);
+    if (item?.on !== true) {
+        gameAutoModes.set(`${acc}:${id}`, value);
+        return;
+    }
+    if (item.control?.mode) select.value = item.control.mode;
+    if (acc === Number(configAccount()) && select.getAttribute('aria-disabled') !== 'true') void setGameAutomation(acc, id, true, value);
+}
+
+// Boss e Torre dependem do momento de cada conta: só na lista, uma conta por vez.
+const GAME_AUTO_ONE_BY_ONE = new Set(['boss', 'torre']);
+const GAME_APPLY_GAP_MS = 1500;
+let gameApplyRun = null; // { stopped, busy, rows: Map(conta -> { state, error, before, at, seen }) }
+
+function gameApplyItems() {
+    const found = new Map();
+    for (const acc of ACCOUNTS) {
+        for (const item of snapshots[acc]?.gameAutomations?.items || []) {
+            if (item.control && !GAME_AUTO_ONE_BY_ONE.has(item.id) && !found.has(item.id)) found.set(item.id, item);
         }
-        addLine('game-auto-note', item.note);
-        return row;
+    }
+    return [...found.values()];
+}
+
+function gameApplyBlocked(acc) {
+    const snap = snapshots[acc];
+    const info = snap?.gameAutomations;
+    if (!snap || ['disconnected', 'connecting', 'error'].includes(snap.status)) return 'Conta desconectada';
+    if (!info?.items?.length || info.ready === false) return 'Ainda sem o estado do jogo';
+    if (info.enabled && info.open === false) return 'Abra o jogo desta conta';
+    return info.apply?.running ? 'Aplicando outra mudança agora' : '';
+}
+
+/** O andamento é o que o motor informa. O resultado de um pedido anterior não vale como resposta deste. */
+function gameApplyProgress(acc, row) {
+    if (row.state !== 'sent') {
+        return { queued: 'Na fila', sending: 'Enviando…', same: 'Já estava assim' }[row.state] || row.error;
+    }
+    const apply = snapshots[acc]?.gameAutomations?.apply;
+    if (!row.seen && (apply?.running || JSON.stringify(apply ?? null) !== row.before || Date.now() - row.at > GAME_AUTO_WAIT_MS)) row.seen = true;
+    if (!row.seen) return 'Aguardando o jogo…';
+    if (!apply) return 'Terminou. Confira na lista de cada conta.';
+    if (apply.running) return `Aplicando: ${apply.done} de ${apply.total}`;
+    return apply.failed?.length ? `O jogo não confirmou: ${apply.failed.join(', ')}` : 'Pronto';
+}
+
+function renderGameApply() {
+    const dialog = $('gameApplyDialog');
+    if (!dialog?.open) return;
+    const busy = gameApplyRun?.busy === true;
+    for (const box of $('gameApplyAccounts').querySelectorAll('input')) {
+        const acc = Number(box.value);
+        const row = gameApplyRun?.rows.get(acc);
+        const blocked = gameApplyBlocked(acc);
+        box.disabled = busy || Boolean(blocked);
+        if (blocked && !busy) box.checked = false;
+        const state = box.closest('label').querySelector('small');
+        setText(state, row ? gameApplyProgress(acc, row) : blocked);
+        state.classList.toggle('is-warn', Boolean(row && (row.state === 'error' || (row.seen && snapshots[acc]?.gameAutomations?.apply?.failed?.length))));
+    }
+    for (const line of $('gameApplyItems').children) {
+        const [action, mode] = line.querySelectorAll('select');
+        action.disabled = busy;
+        if (mode) {
+            mode.disabled = busy;
+            mode.hidden = action.value !== 'on';
+        }
+    }
+    $('btnGameApplySend').disabled = busy || !$('gameApplyAccounts').querySelector('input:checked')
+        || ![...$('gameApplyItems').querySelectorAll('.game-apply-action')].some((select) => select.value);
+}
+
+function openGameApply() {
+    const dialog = $('gameApplyDialog');
+    if (!dialog || dialog.open) return;
+    gameApplyRun = null;
+    $('gameApplyAccounts').replaceChildren(...ACCOUNTS.map((acc) => {
+        const label = document.createElement('label');
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.value = String(acc);
+        const name = document.createElement('span');
+        name.textContent = `Conta ${acc} · ${accountNick(acc)}`;
+        label.append(box, name, document.createElement('small'));
+        return label;
     }));
+    $('gameApplyItems').replaceChildren(...gameApplyItems().map(({ id, name, control }) => {
+        const line = document.createElement('div');
+        line.dataset.gameApply = id;
+        const label = document.createElement('label');
+        label.htmlFor = `gameApply-${id}`;
+        label.textContent = name;
+        const action = document.createElement('select');
+        action.id = label.htmlFor;
+        action.className = 'game-apply-action';
+        action.append(new Option('Não mexer', ''), new Option('Ligar', 'on'), new Option('Desligar', 'off'));
+        line.append(label, action);
+        if (control.modes?.length) {
+            const mode = document.createElement('select');
+            mode.setAttribute('aria-label', `Modo da ${name} no jogo`);
+            mode.append(...control.modes.map((entry) => new Option(entry.name, entry.id)));
+            line.append(mode);
+        }
+        return line;
+    }));
+    setText($('gameApplyStatus'), '');
+    dialog.showModal();
+    renderGameApply();
+}
+
+/** Só o que muda na conta. Desligar vem antes, e a venda é a última a ligar, para a Coleção já valer. */
+function gameApplyChanges(acc, wanted) {
+    const order = (change) => (change.on ? (gameAutoItem(acc, change.id)?.control?.confirm === 'venda' ? 2 : 1) : 0);
+    return wanted.filter(({ id, on, mode }) => {
+        const item = gameAutoItem(acc, id);
+        return !item || item.on !== on || Boolean(mode && item.control?.mode !== mode);
+    }).sort((a, b) => order(a) - order(b));
+}
+
+const gameApplyConfirmKey = (acc, { id, on }) => {
+    const item = gameAutoItem(acc, id);
+    return on && item?.on !== true && item?.control?.confirm ? `${acc}:${id}:${item.control.confirm}` : '';
+};
+
+/** Uma pergunta só para tudo o que pede confirmação, dizendo em que contas. */
+async function confirmGameApply(plan) {
+    const groups = new Map(); // id -> { kind, name, accs }
+    const confirmed = new Set();
+    for (const [acc, changes] of plan) {
+        for (const change of changes) {
+            const key = gameApplyConfirmKey(acc, change);
+            if (!key) continue;
+            const { name, control } = gameAutoItem(acc, change.id);
+            confirmed.add(key);
+            if (!groups.has(change.id)) groups.set(change.id, { kind: control.confirm, name, accs: [] });
+            groups.get(change.id).accs.push(acc);
+        }
+    }
+    if (!groups.size) return { ok: true, confirmed };
+    const names = (accs) => accs.map((acc) => `Conta ${acc} (${accountNick(acc)})`).join(', ');
+    const message = [];
+    let danger = false;
+    for (const { kind, name, accs } of groups.values()) {
+        const info = gameAutoConfirmInfo(kind, name);
+        danger ||= info.danger;
+        message.push(`${name}: ${names(accs)}`, info.text);
+        if (kind === 'venda') {
+            const unprotected = accs.filter((acc) => {
+                const planned = plan.get(acc).find((change) => change.id === 'autoColecao');
+                return (planned ? planned.on : gameAutoItem(acc, 'autoColecao')?.on) === false;
+            });
+            if (unprotected.length) message.push(`Sem Auto Coleção no jogo, nenhuma captura é separada por ela: ${names(unprotected)}`);
+        } else if (kind === 'colecao') {
+            message.push(...await Promise.all(accs.map(async (acc) => {
+                const preview = await previewGameCollection(acc);
+                return preview ? `Conta ${acc}, Pokémon do Depot que passam na regra agora: ${fmtNum(preview.count)}${preview.catalogLoaded ? '' : ' (lista de espécies ainda incompleta)'}`
+                    : `Conta ${acc}: não foi possível calcular a prévia agora`;
+            })));
+        }
+    }
+    const [first] = groups.values();
+    const what = groups.size === 1 ? gameAutoConfirmInfo(first.kind, first.name).name : 'estas automações';
+    const ok = await nexoConfirm({
+        title: groups.size === 1 ? `Ligar ${what} nestas contas?` : 'Ligar estas automações nas contas marcadas?',
+        message,
+        confirmLabel: `Ligar ${what}`,
+        danger,
+    });
+    return { ok, confirmed };
+}
+
+async function sendGameApply(ev) {
+    ev.preventDefault();
+    if (gameApplyRun?.busy) return;
+    const accounts = [...$('gameApplyAccounts').querySelectorAll('input:checked:not(:disabled)')].map((box) => Number(box.value));
+    const wanted = [...$('gameApplyItems').children].flatMap((line) => {
+        const [action, mode] = line.querySelectorAll('select');
+        if (!action.value) return [];
+        const on = action.value === 'on';
+        return [{ id: line.dataset.gameApply, on, ...(on && mode && { mode: mode.value }) }];
+    });
+    if (!accounts.length || !wanted.length) return;
+    const plan = new Map(accounts.map((acc) => [acc, gameApplyChanges(acc, wanted)]));
+    const run = { stopped: false, busy: true, rows: new Map() };
+    gameApplyRun = run;
+    $('btnGameApplyClose').focus(); // o botão Aplicar trava durante o envio e perderia o foco
+    renderGameApply();
+    try {
+        const { ok, confirmed } = await confirmGameApply(plan);
+        if (!ok || run.stopped) return;
+        for (const [acc, changes] of plan) run.rows.set(acc, { state: changes.length ? 'queued' : 'same' });
+        setText($('gameApplyStatus'), 'Enviando, uma conta por vez…');
+        renderGameApply();
+        let first = true;
+        for (const [acc, changes] of plan) {
+            if (!changes.length) continue;
+            if (!first) await new Promise((resolve) => { setTimeout(resolve, GAME_APPLY_GAP_MS); });
+            if (run.stopped) return;
+            first = false;
+            const row = run.rows.get(acc);
+            const blocked = gameApplyBlocked(acc);
+            if (blocked) {
+                Object.assign(row, { state: 'error', error: blocked });
+                renderGameApply();
+                continue;
+            }
+            Object.assign(row, { state: 'sending', before: JSON.stringify(snapshots[acc]?.gameAutomations?.apply ?? null) });
+            renderGameApply();
+            // Só vai como confirmado o que a pergunta citou. Se algo mudou depois dela, quem recusa é o motor.
+            const asked = changes.map((change) => gameApplyConfirmKey(acc, change)).filter(Boolean);
+            const confirm = asked.length > 0 && asked.every((key) => confirmed.has(key));
+            const res = await runGameAction('game-auto-apply', { changes, ...(confirm && { confirm }) }, '', acc);
+            Object.assign(row, res?.ok ? { state: 'sent', at: Date.now() } : { state: 'error', error: res?.error || 'Não foi possível executar agora.' });
+            renderGameApply();
+        }
+        setText($('gameApplyStatus'), 'Pedidos enviados. O andamento aparece em cada conta.');
+    } finally {
+        run.busy = false;
+        renderGameApply();
+    }
 }
 
 function syncNativeHealKeep() {
@@ -8516,16 +8906,6 @@ async function copyMobileText(text, successText) {
 
 function renderGameIntel(data) {
     if (!data) return;
-    const csvExp = data?.gameIntel?.lastCsvExport;
-    if (csvExp && (csvExp.csv || csvExp.content)) {
-        const csvAcc = activeAccount;
-        const csvSig = `${csvAcc}|${csvExp.ts || csvExp.at || ''}|${csvExp.tipo || csvExp.type || ''}|${String(csvExp.csv || csvExp.content).length}`;
-        if (csvSig !== lastCsvDownloadSigByAcc.get(csvAcc)) {
-            lastCsvDownloadSigByAcc.set(csvAcc, csvSig);
-            const fname = csvExp.filename || `nexo-${csvExp.tipo || csvExp.type || 'pokemon'}-conta${csvAcc}.csv`;
-            triggerCsvDownload(fname, String(csvExp.csv || csvExp.content));
-        }
-    }
     renderTopIntelBar(data);
     if (isPanelVisible($('tab-overview'))) {
         renderActivePokemonIntel(data);
@@ -8894,6 +9274,7 @@ function renderAll() {
 }
 
 function renderAllInner() {
+    renderGameApply();
     if (hubHook('isPopout') === true) {
         perfStage('painel da conta', renderActiveAccountPanel);
         perfStage('afterRender', () => hubHook('afterRender'));
@@ -9501,6 +9882,13 @@ function wireEvents() {
             box.disabled = false;
         }
     });
+    $('gameAutosList')?.addEventListener('click', onGameAutoSwitch);
+    $('gameAutosList')?.addEventListener('change', onGameAutoMode);
+    $('btnGameApplyOpen')?.addEventListener('click', openGameApply);
+    $('gameApplyForm')?.addEventListener('submit', (ev) => void sendGameApply(ev));
+    $('gameApplyForm')?.addEventListener('change', renderGameApply);
+    $('btnGameApplyClose')?.addEventListener('click', () => $('gameApplyDialog').close());
+    $('gameApplyDialog')?.addEventListener('close', () => { if (gameApplyRun) gameApplyRun.stopped = true; });
     $('btnGameAutosOpen')?.addEventListener('click', () => void runAccountAction(configAccount(), 'game'));
     $('cTrainerEnabled')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { trainerEnabled: ev.target.checked } }));
     $('cTrainerUseExpShare')?.addEventListener('change', (ev) => sendConfigAction('set-config', { config: { trainerUseExpShare: ev.target.checked } }));
@@ -10858,10 +11246,6 @@ function wireEvents() {
     });
     $('btnCsvExport')?.addEventListener('click', () => {
         const tipo = $('csvExportType')?.value || 'drops';
-        if (tipo === 'pokemon' || tipo === 'csv') {
-            void runConfigAction('csv-export', { tipo: 'pokemon' }, 'Exportar CSV (Servidor)');
-            return;
-        }
         const csvAcc = configAccount();
         const snap = snapshots[csvAcc];
         const csv = buildSnapshotCsv(tipo, snap, csvAcc);
@@ -10899,11 +11283,6 @@ function wireEvents() {
             const undercuts = (ol?.undercutListings || (ol?.listings || []).filter((l) => l.undercut)).map((l) => l.id).filter((v) => v != null);
             if (!undercuts.length) return;
             void runConfigAction('market-cancel-batch', { ids: undercuts }, `Cancelar ${undercuts.length} undercuts`);
-            return;
-        }
-        if (ev.target.closest('#btnMarketQuoteBatch')) {
-            const ol = snapshots[configAccount()]?.gameIntel?.ownListings;
-            void runConfigAction('market-quote-batch', { listings: ol?.listings || [] }, 'Cotar Lote');
             return;
         }
         if (ev.target.closest('#btnWikiEconomy')) {

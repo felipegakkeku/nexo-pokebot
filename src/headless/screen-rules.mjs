@@ -26,6 +26,11 @@ const CODE_ACTIONS = {
 };
 
 const MARKET_ACTIONS = new Set(['market.comprar', 'market.comprarLote', 'market.criar', 'market.editar', 'market.estender', 'leilao.lance']);
+/** Automações do jogo que só ligam com VIP ativo. Desligar sempre pode. */
+const VIP_AUTOMATIONS = new Set([
+    'boss.auto', 'shop.autoVendaDepot', 'passe.auto', 'torre.modo', 'hunt.auto', 'prey.auto', 'compras.auto', 'chocadeira.auto',
+    'xpfila.salvar', 'casafila.salvar', 'pvp.rodizio', 'radar.salvar', 'anunciar.auto',
+]);
 const DISPOSE_ACTIONS = new Set(['shop.sellPokemon', 'sacrificio.sacrificar']);
 
 const refuse = (code, text = '') => ({ code, text });
@@ -102,7 +107,8 @@ export function screenRefusal(frame, { state = null, nowMs = Date.now(), huntWai
         }
         if (huntWaitMs > 0) return refuse('hunt-espera');
     }
-    if ((type === 'boss.auto' || type === 'shop.autoVendaDepot') && frame.ativo && !hasActiveVip(state, nowMs)) {
+    const turnsOn = VIP_AUTOMATIONS.has(type) && (frame.on ?? frame.ativo ?? frame.auto ?? frame.ligado ?? frame.radar?.on) === true;
+    if (turnsOn && !hasActiveVip(state, nowMs)) {
         return refuse('sem-vip', 'Automação do jogo não ligada: ela precisa de VIP ativo.');
     }
     if (DISPOSE_ACTIONS.has(type)) {

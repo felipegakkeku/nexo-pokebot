@@ -4,6 +4,7 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { prepareDataRoot } from './data-dir.mjs';
+import { CATALOG_POLL_MS, createCommandCatalog } from './command-catalog.mjs';
 import { startGuiServer } from './gui-server.mjs';
 import { createHeadlessHuntGuideEvaluator } from './hunt-guide.mjs';
 import { createHumanPace } from './human-timing.mjs';
@@ -29,6 +30,12 @@ export async function startMultiAccountDaemon(options = {}) {
         : createHeadlessHuntGuideEvaluator({ cwd: rootDir });
     const shouldStaggerBoot = options.staggerBoot === true || (!process.env.NODE_TEST_CONTEXT && options.staggerBoot !== false);
     const bootPace = options.humanPace || createHumanPace({ enabled: shouldStaggerBoot, rand: options.rand });
+
+    // Uma leitura do código do jogo serve a todas as contas.
+    const commandCatalog = options.commandCatalog ?? (process.env.NODE_TEST_CONTEXT ? null : createCommandCatalog());
+    void commandCatalog?.refresh();
+    const catalogTimer = commandCatalog && setInterval(() => void commandCatalog.refresh(), CATALOG_POLL_MS);
+    catalogTimer?.unref();
 
     const accounts = new Map();
     const bootTimers = new Set();
@@ -57,6 +64,7 @@ export async function startMultiAccountDaemon(options = {}) {
             autoStart: false,
             autoLoginOnMissingSession: options.autoLoginOnMissingSession !== undefined ? Boolean(options.autoLoginOnMissingSession) : false,
             headlessHuntGuide: sharedHuntGuide,
+            commandCatalog,
         };
 
         let instance;
@@ -68,6 +76,7 @@ export async function startMultiAccountDaemon(options = {}) {
                 instance = await startGuiServer({ ...opts, port: 0 });
             } catch (fatal) {
                 closed = true;
+                clearInterval(catalogTimer);
                 clearBootTimers();
                 // Uma conta falhou ao subir: fecha as que já estavam abertas e o guia compartilhado
                 // antes de propagar, senão ficam portas e timers vivos para quem chamou sem sair do processo.
@@ -109,6 +118,7 @@ export async function startMultiAccountDaemon(options = {}) {
     const close = () => {
         if (closePromise) return closePromise;
         closed = true;
+        clearInterval(catalogTimer);
         clearBootTimers();
         closePromise = (async () => {
             const closing = [...accounts.values()].map((entry) => entry.instance?.close?.().catch(() => {}));

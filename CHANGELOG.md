@@ -4,6 +4,19 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.70
+
+- Automações do jogo: cada uma das 19 ganhou um botão para ligar e desligar sem sair do Nexo, no PC e no celular. O botão só muda quando o jogo confirma, e nada é repetido sozinho.
+- Automações do jogo: as que têm configuração própria (Prey, Repor itens, Chocadeira, EXP Share, XP da Casa, Rodízio PvP, Radar, Vender no RMT) usam o que você montou no jogo. Sem isso, o botão diz o que falta.
+- Automações do jogo: Auto Venda, Auto Coleção, Vender no RMT e o Radar que compra sozinho pedem confirmação antes de ligar.
+- Automações do jogo: dá para aplicar as mesmas mudanças em várias contas, uma de cada vez e com intervalo entre elas. Se a Auto Coleção não ligar, a Auto Venda daquela conta não liga.
+- Automações do jogo: quando uma para sozinha, a Atividade e a lista mostram o motivo, como falta de VIP, de gold ou de itens.
+- VIP: aviso 24 h antes de acabar, com as automações do jogo que vão parar.
+- Comandos do jogo: o Nexo confere no código público do PokeIdle se cada ação ainda existe. A que sumiu não é enviada e aparece na Atividade. Se não der para conferir, tudo segue como antes.
+- Comandos do jogo: se os campos de uma ação mudarem, a Atividade avisa que ela pode falhar até sair uma atualização.
+- Exportar CSV: saiu a opção "Pokémon (Servidor)", que dizia ter enviado e nunca baixava nada, porque o jogo não tem essa exportação. Drops, Sessão, Shinies e Mercado continuam.
+- Mercado: saiu o botão Cotar Lote, que nunca mostrava resultado.
+
 ## 1.0.69
 
 - Destino dos drops: só mexe no Pokémon que o jogo avisou como captura sua. O que veio de compra, leilão ou troca fica quieto no Depósito.

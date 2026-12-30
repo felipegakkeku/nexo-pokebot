@@ -202,7 +202,9 @@ import {
     selectChannelsToWatch,
     getPlatformRateLimit,
 } from '../modules/live-rewards.js';
-import { LOCAL_ONLY_ACTIONS, describeGameAutomations, gameAutomationWarnings, gameOwns, gameTakeovers } from './game-automations.mjs';
+import { createGameAutomationAlerts, readGameAutomationEvent, vipEnding } from './game-automation-alerts.mjs';
+import { CONFIG_EVENTS, FAILED_NOTE, REFUSAL_EVENTS, SWITCH_FRAMES, createGameAutomationSwitch } from './game-automation-switch.mjs';
+import { LOCAL_ONLY_ACTIONS, describeGameAutomations, gameAutomation, gameAutomationSwitches, gameAutomationWarnings, gameOwns, gameTakeovers } from './game-automations.mjs';
 import { HEAL_ITEMS, POTION_ORDER, describeAutoSet, describeNativeHeal, isHealId, noteAutoSetSent, resumeHealItem } from './native-heal.mjs';
 import { planPvpTeam, pvpFormationIds } from './pvp-formations.mjs';
 import { createHatchedEggs, normalFinalNota } from './hatched-eggs.mjs';
@@ -3282,6 +3284,7 @@ export function createHeadlessController(options = {}) {
         ? options.configPath
         : resolve(cwd, DEFAULT_CONFIG_FILE);
     const sessionResolver = options.resolveSession || resolveHeadlessSession;
+    const commandCatalog = options.commandCatalog || null; // uma leitura do jogo para todas as contas
     const wsFactory = options.wsFactory || ((url, opts) => new WebSocket(url, opts));
     const hasCustomLoginLauncher = typeof options.loginLauncher === 'function';
     const loginLauncher = options.loginLauncher || ((provider, opts) => openInteractiveLogin(provider, opts));
@@ -5497,7 +5500,6 @@ export function createHeadlessController(options = {}) {
     let lastTreinoResult = null;
     let wikiEconomyState = null;
     let guildRaidState = null;
-    let lastCsvExport = null;
     const sessionCapturedRolls = [];
     let sessionCapturedRollsSeq = 0;
     const sessionHighlights = { collection: 0, topCatch: 0, bestiaryTiers: 0 };
@@ -6048,8 +6050,18 @@ export function createHeadlessController(options = {}) {
     const topCatchSwapWaitMs = (origin) => (origin && config.farmObjective === 'topcatch'
         ? Math.max(0, topCatchSwapReadyAt - nowFn())
         : 0);
-    const sendFrame = (frame) => {
-        if (!frame || config.useGameAutomations) return false;
+    // byClick: clique da pessoa numa automação do jogo, o único envio que passa com elas em uso.
+    const sendFrame = (frame, { byClick = false } = {}) => {
+        if (!frame || (config.useGameAutomations && !(byClick && SWITCH_FRAMES.has(frame.t)))) return false;
+        const oncePer = (key, ms) => {
+            if (nowFn() - (screenNoticeAt.get(key) ?? -Infinity) < ms) return false;
+            screenNoticeAt.set(key, nowFn());
+            return true;
+        };
+        if (commandCatalog?.status(frame.t) === 'missing') {
+            if (oncePer(`sumiu-${frame.t}`, personActing || byClick ? 2_000 : 30 * 60_000)) pushLog('warn', `O jogo não tem mais a ação "${frame.t}". O Nexo não enviou o comando.`);
+            return false;
+        }
         const refusal = screenContext.refusal(frame);
         if (refusal) {
             // PvP e código dependem da pessoa resolver no jogo: repetir a cada minuto só encheria a Atividade.
@@ -6084,6 +6096,10 @@ export function createHeadlessController(options = {}) {
             dropWaitingAction(frame);
             screenContext.noteSent(frame);
             serverGuard.noteSent(frame.t, { automatic: !personActing });
+            // Campo diferente é só suspeita: o comando sai do mesmo jeito.
+            if (commandCatalog?.fieldIssue(frame) && oncePer(`campos-${frame.t}`, 24 * 60 * 60_000)) {
+                pushLog('warn', `O jogo mudou a ação "${frame.t}". O Nexo continua enviando, mas ela pode falhar até sair uma atualização.`);
+            }
         }
         return sent;
     };
@@ -6096,6 +6112,7 @@ export function createHeadlessController(options = {}) {
     };
     /** Cura do jogo: o pacote troca todas as opções de uma vez, então é montado com o estado da hora do envio. */
     const sendAutoSet = () => {
+        if (gameSwitch.holdsAutoSet()) return false; // levaria o valor antigo do que a pessoa acabou de clicar
         const state = merger.getState();
         const now = getSyncedNowMs();
         const frame = refreshAutoSet({ state, config, catalog, tracker, nowMs: now });
@@ -6113,6 +6130,72 @@ export function createHeadlessController(options = {}) {
             if (id === POTION_ORDER.id) pushLog('info', 'Cura do jogo: a ordem das poções foi mudada no jogo, e o Nexo não mexe nela.');
             else pushLog('info', `Cura do jogo: você desligou ${HEAL_ITEMS.find((item) => item.id === id).name} no jogo, e o Nexo não religa.`);
         }
+    };
+    let pvpRotation = null; // Rodízio PvP como o jogo mandou por último
+    let gameAlerts = createGameAutomationAlerts({ now: getSyncedNowMs });
+    let vipCheckedAt = -Infinity;
+    let vipNotice = null;
+    const switchedAt = new Map(); // automação -> último clique confirmado
+    const gameSwitch = createGameAutomationSwitch({
+        getState: () => merger.getState(),
+        now: nowFn,
+        serverNow: getSyncedNowMs,
+        replyMs: options.gameSwitchReplyMs,
+        batchGapMs: options.gameSwitchGapMs,
+        getRotation: () => pvpRotation,
+        send: (frame) => sendFrame(frame, { byClick: true }),
+        onSent: (id) => {
+            if (id !== 'pokebola') return;
+            // A escolha de agora vale mais que a guardada para devolver depois.
+            tracker.restoreAutoBall = false;
+            tracker.savedAutoBall = null;
+            tracker.autoBallRestoreSent = false;
+            tracker.autoBallRestoreTries = 0;
+            saveRuntimeTracker();
+        },
+        onSettled: (id, on, name) => {
+            switchedAt.set(id, nowFn());
+            pushLog('ok', `Automação do jogo ${on ? 'ligada' : 'desligada'}: ${name}.`);
+            if (!isHealId(id)) return;
+            restoreRuntimeTracker(merger.getState());
+            // Desligada por clique é escolha da pessoa, igual a desligar na tela do jogo.
+            if (on) delete tracker.nativeHealOff?.[id];
+            else (tracker.nativeHealOff ??= {})[id] = true;
+            (tracker.nativeHealSeen ??= {})[id] = on;
+            saveRuntimeTracker();
+        },
+        onFailed: (name, refused) => pushLog('warn', refused
+            ? `O jogo recusou a mudança em ${name}.`
+            : `O jogo não confirmou a mudança em ${name}. Nada foi repetido.`),
+    });
+    const switchGameAutomation = (payload) => {
+        const reason = status === 'connected' || status === 'bridge' ? gameSwitch.request(payload) : 'conexao';
+        if (!reason) return true;
+        if (reason === 'conexao') pushLog('warn', 'Para mudar as automações do jogo, a conta precisa estar conectada.');
+        else if (!['pedido', 'pendente', 'envio'].includes(reason)) {
+            const why = reason === 'confirmar' ? 'faltou a sua confirmação.' : `${reason[0].toLowerCase()}${reason.slice(1)}`;
+            pushLog('warn', `Automação do jogo não mudada (${gameAutomation(payload.id).name}): ${why}`);
+        }
+        return false;
+    };
+    /** O jogo avisou algo de uma automação dele. O que a pessoa acabou de mudar pelo botão não é notícia. */
+    const noteGameEvent = (e, kind) => {
+        const id = readGameAutomationEvent(e, getSyncedNowMs())?.id;
+        if (!id || gameSwitch.isPending(id) || nowFn() - (switchedAt.get(id) ?? -Infinity) < 10_000) return;
+        const notice = gameAlerts.note(e);
+        // Estes dois já têm aviso próprio logo adiante.
+        if (notice && kind !== 'autoHuntForteDemais' && kind !== 'autoHuntSemItens') pushLog('warn', notice.text);
+    };
+    /** Pausas e VIP das automações do jogo, conferidos a cada estado. */
+    const syncGameAlerts = (state) => {
+        if (!state?.automation || typeof state.automation !== 'object') return;
+        const items = gameAutomationSwitches(state);
+        for (const text of gameAlerts.sync(state, items)) pushLog('warn', text);
+        if (nowFn() - vipCheckedAt < 60_000 && nowFn() >= vipCheckedAt) return;
+        vipCheckedAt = nowFn();
+        const before = vipNotice?.code;
+        vipNotice = vipEnding({ state, items, nowMs: getSyncedNowMs() });
+        if (vipNotice && vipNotice.code !== before) pushLog('warn', vipNotice.text);
     };
     /** Avisa quando uma automação do jogo assume (ou devolve) uma tarefa que o Nexo também faz. */
     const noteGameTakeovers = (state) => {
@@ -6392,7 +6475,6 @@ export function createHeadlessController(options = {}) {
         lastTreinoResult = null;
         wikiEconomyState = null;
         guildRaidState = null;
-        lastCsvExport = null;
         flushHuntSample(nowFn(), null, { clear: true });
         sessionCapturedRolls.length = 0;
         sessionCapturedRollsSeq++;
@@ -8155,6 +8237,7 @@ export function createHeadlessController(options = {}) {
             }
             const kind = e.k || (e.t !== 'batalha' ? e.t : undefined) || e.tipo || e.acao || e.evento;
             auction.onEvent(kind, e);
+            noteGameEvent(e, kind);
             if (kind === 'tfaPedir' && e.acao) {
                 codeNeeded.add(String(e.acao));
                 if (e.acao === 'compra') {
@@ -8179,8 +8262,19 @@ export function createHeadlessController(options = {}) {
             }
             if (kind === 'autoVendaDepot' && typeof e.ativo === 'boolean') {
                 merger.merge({ automation: { ...merger.getState()?.automation, autoVendaDepot: e.ativo } });
+                gameSwitch.settle();
                 continue;
             }
+            if (kind === 'passeAuto' && typeof e.ativo === 'boolean' && !e.resgate && !e.pausa) {
+                merger.merge({ automation: { ...merger.getState()?.automation, passeAuto: e.ativo } });
+                gameSwitch.settle();
+                continue;
+            }
+            if (CONFIG_EVENTS[kind] && e.cfg && typeof e.cfg === 'object') {
+                merger.merge({ automation: { ...merger.getState()?.automation, [CONFIG_EVENTS[kind]]: e.cfg } });
+                gameSwitch.settle();
+            }
+            if (REFUSAL_EVENTS[kind] && (e.recusa || e.tipo === 'recusa')) gameSwitch.refused(REFUSAL_EVENTS[kind]);
             if (kind === 'colecao' && !e.recusado && e.id != null && typeof e.naColecao === 'boolean') {
                 const targetId = Number(e.id);
                 if (Number.isFinite(targetId)) {
@@ -8759,20 +8853,6 @@ export function createHeadlessController(options = {}) {
             return;
         }
 
-        if (m.t === 'csv' || m.t === 'csv.dados' || m.t === 'csv.pronto') {
-            const filename = m.arquivo || m.filename || 'pokeidle-export.csv';
-            const content = String(m.csv ?? m.conteudo ?? m.dados ?? '');
-            lastCsvExport = {
-                tipo: m.tipo || 'export',
-                filename,
-                content,
-                at: lastMsgAt,
-                receivedAt: lastMsgAt,
-            };
-            pushLog('reward', `Arquivo CSV pronto: ${filename}.`);
-            return;
-        }
-
         if (m.t === 'pokemon.evoluir' || m.t === 'pokemon.mega' || m.t === 'tm.aplicar' || m.t === 'pokemon.refinar' || m.t === 'pokemon.reduzirNivel') {
             if (m.t === 'pokemon.evoluir' && (m.erro || m.error) && pendingEvolution) {
                 const id = m.pokemonId ?? m.pokemon?.id;
@@ -9038,6 +9118,8 @@ export function createHeadlessController(options = {}) {
             humanCheckOpen = false;
             serverGuard.noteWelcome();
             reopenUnanswered(tracker, state);
+            gameSwitch.settle();
+            syncGameAlerts(state);
             reconcileAutomationRequests(m.estado, state, true);
             if (tracker.pvp) {
                 tracker.pvp.timeLoaded = false;
@@ -9163,6 +9245,8 @@ export function createHeadlessController(options = {}) {
             }
             if (m.estado) merger.merge(m.estado);
             const state = merger.getState();
+            gameSwitch.settle();
+            syncGameAlerts(state);
             reconcileAutomationRequests(m.estado, state, m.estado?.cheio === true);
             if (Array.isArray(state?.automation?.pokemonTravado)) {
                 const nextTravados = new Set(state.automation.pokemonTravado.map(String));
@@ -9272,6 +9356,14 @@ export function createHeadlessController(options = {}) {
 
         if (m.t === 'pvp') {
             tracker.pvp ??= {};
+            if (m.rodizio !== undefined) pvpRotation = m.rodizio;
+            const rotationOn = m.rodizioOk ? m.rodizioOk.ligado : m.rodizio?.on;
+            if (typeof rotationOn === 'boolean') {
+                if (pvpRotation) pvpRotation = { ...pvpRotation, on: rotationOn };
+                merger.merge({ automation: { ...merger.getState()?.automation, pvpRodizio: rotationOn } });
+                gameSwitch.settle();
+            }
+            if (m.rodizioRecusa) gameSwitch.refused('pvp.rodizio');
             const prevLoaded = Boolean(tracker.pvp.timeLoaded);
             const note = applyPvpMessage(tracker.pvp, m, nowFn(), getSyncedNowMs(), { humanPace });
             if (Array.isArray(m.timeSalvo) || (!prevLoaded && Array.isArray(m.time))) {
@@ -9411,6 +9503,7 @@ export function createHeadlessController(options = {}) {
                 stopForServerBlock(blocked);
                 return;
             }
+            gameSwitch.refused(serverGuard.recentCommand());
             serverGuard.noteNetworkFull(errTxt);
             const recoil = serverGuard.noteRefusal({ key: errTxt, seconds: m.params?.s });
             if (recoil?.notify) {
@@ -9559,6 +9652,11 @@ export function createHeadlessController(options = {}) {
             cancelPendingHunt();
             manualHuntRequest = null;
             resetCollectionState();
+            gameSwitch.clear();
+            pvpRotation = null;
+            gameAlerts = createGameAutomationAlerts({ now: getSyncedNowMs });
+            vipNotice = null;
+            vipCheckedAt = -Infinity;
             merger = createStateMerger();
             tracker = { lastHuntSlug: config.targetHuntSlug || null, shinyBuffReturnSlug: null };
             // Zera pelo molde: campo-objeto (ballUses) precisa voltar a ser {}, nao 0.
@@ -9751,7 +9849,7 @@ export function createHeadlessController(options = {}) {
         return { ok: true, twitch: Boolean(rawTw), kick: Boolean(rawKk) };
     };
 
-    const GAME_AUTOMATIONS_REFUSAL = 'Esta conta usa as automações do jogo: o Nexo não manda comandos. Faça pela tela do jogo ou desligue a opção em Automações do jogo.';
+    const GAME_AUTOMATIONS_REFUSAL = 'Esta conta usa as automações do jogo. O Nexo só manda o que você clicar na lista de automações do jogo.';
     const refuseForGameAutomations = () => {
         if (!config.useGameAutomations) return false;
         pushLog('warn', GAME_AUTOMATIONS_REFUSAL);
@@ -10905,6 +11003,8 @@ export function createHeadlessController(options = {}) {
         try { return run(...args); } finally { personActing = before; }
     };
     const triggerAction = asPerson((name, payload = {}) => {
+        if (name === 'game-auto-set') return switchGameAutomation(payload);
+        if (name === 'game-auto-apply') return gameSwitch.apply(payload?.changes, payload?.confirm, asPerson(switchGameAutomation));
         if (!LOCAL_ONLY_ACTIONS.has(name) && refuseForGameAutomations()) return false;
         if (name === 'auction-list') return auction.list(payload);
         if (name === 'auction-arm') return auction.arm(payload);
@@ -11423,9 +11523,6 @@ export function createHeadlessController(options = {}) {
             }
             return false;
         }
-        if (name === 'csv-export') {
-            return sendFrame({ t: 'csv.pedir', tipo: String(payload?.tipo || 'pokemon') });
-        }
         if (name === 'incubator-run') {
             if (!isOnline || !state) {
                 pushLog('warn', 'Para usar a Chocadeira, a conta precisa estar conectada.');
@@ -11504,23 +11601,6 @@ export function createHeadlessController(options = {}) {
             };
             return step();
         }
-        if (name === 'market-quote-batch') {
-            if (Array.isArray(payload?.listings) && payload.listings.length > 0 && payload?.itemId == null) {
-                const first = payload.listings[0];
-                const frame = {
-                    t: 'market.cotarLote',
-                    moeda: first.currency || first.moeda || 'gold',
-                    qtd: Math.max(1, Number(first.qty || 1)),
-                    seq: Date.now(),
-                    ...(first.itemId != null ? { itemId: Number(first.itemId), tipo: 'item' } : {}),
-                    ...(first.speciesId != null ? { speciesId: Number(first.speciesId), tipo: 'pokemon' } : {}),
-                };
-                return sendFrame(frame);
-            }
-            const rest = { ...(payload && typeof payload === 'object' ? payload : {}) };
-            delete rest.action;
-            return sendFrame({ t: 'market.cotarLote', ...rest });
-        }
         if (name === 'wiki-economy') {
             return sendFrame({ t: 'wiki.economia' });
         }
@@ -11573,7 +11653,6 @@ export function createHeadlessController(options = {}) {
         };
     };
 
-    const CSV_EXPORT_KEEP_MS = 120_000;
     const DERIVED_MEMO_TTL_MS = 60_000;
     const derivedMemo = new Map();
     let featureTipsCache = { at: 0, config: null, online: false, list: [] };
@@ -11669,10 +11748,6 @@ export function createHeadlessController(options = {}) {
 
     const getSnapshot = ({ includeHunts = true, advisorLists = true, includeCatalogs = true, lite = false } = {}) => {
         const now = nowFn();
-        // A janela baixa o arquivo na primeira atualização: depois disso o texto só ocuparia memória e snapshot.
-        if (lastCsvExport?.content && now - lastCsvExport.at >= CSV_EXPORT_KEEP_MS) {
-            lastCsvExport = { ...lastCsvExport, content: '' };
-        }
         const state = merger.getState();
         const currentSlug = state?.huntSlug || tracker.lastHuntSlug || null;
         const allPokemons = Array.isArray(state?.pokemons) ? state.pokemons : [];
@@ -11809,6 +11884,11 @@ export function createHeadlessController(options = {}) {
             healOff: tracker.nativeHealOff,
             nowMs: getSyncedNowMs(),
         });
+        gameAutomations.items = gameAutomations.items.map((item) => {
+            const { failed, ...control } = (gameAutomations.ready && gameSwitch.describe(item.id, item.on)) || {};
+            return { ...item, note: failed ? FAILED_NOTE : item.note, paused: item.on ? gameAlerts.reasonOf(item.id) : '', control: 'pending' in control ? control : null };
+        });
+        gameAutomations.apply = gameSwitch.progress();
         const modeWarnings = computeModeWarnings({
             config,
             status,
@@ -11837,6 +11917,11 @@ export function createHeadlessController(options = {}) {
             // Avisos das opções do Nexo não valem aqui; só o de Depot cheio continua fazendo sentido.
             const kept = modeWarnings.filter((warning) => String(warning.code).startsWith('depot-cap'));
             modeWarnings.splice(0, modeWarnings.length, ...gameAutomationWarnings({ ...gameAutomations, open: gameAutomations.open || status === 'connecting' }), ...kept);
+        }
+        if (vipNotice && gameAutomations.ready) {
+            const ended = vipNotice.code.startsWith('vip-ended');
+            // Com as automações do jogo em uso, "Conta sem VIP ativo" já diz isso.
+            if (!ended || !config.useGameAutomations) modeWarnings.push({ code: vipNotice.code, severity: 'warn', title: ended ? 'VIP acabou' : 'VIP perto de acabar', detail: vipNotice.text });
         }
         const sessionWarning = buildSessionWarning();
         if (sessionWarning) modeWarnings.unshift(sessionWarning);
@@ -12670,7 +12755,6 @@ export function createHeadlessController(options = {}) {
                 probGuide,
                 sessionRolls: memoDerived('sessionRolls', String(sessionCapturedRollsSeq), () => summarizeSessionRolls(sessionCapturedRolls)),
                 sessionHighlights: { ...sessionHighlights },
-                lastCsvExport,
                 lootLeverage,
                 teamBuilder: teamBuilderSnap,
                 probAlerts,
@@ -13073,6 +13157,7 @@ export function createHeadlessController(options = {}) {
             if (!options.huntHistoryStore) huntHistoryStore.flush?.(); // o compartilhado é gravado por quem o criou
         } catch { /* ignore */ }
         disposed = true;
+        gameSwitch.clear();
         auction.stop();
         runtimeStore.flush();
         if (loginAbortCtrl) {

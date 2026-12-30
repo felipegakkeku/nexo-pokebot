@@ -211,6 +211,10 @@ test('página do jogo: em só leitura não envia, não reescreve e não clica', 
     ws.receive(JSON.stringify({ t: 'mktSorteio', fase: 'fim' }));
     await new Promise((resolve) => setTimeout(resolve, 1_300));
     assert.deepEqual(sent, [eco], 'só o que o próprio jogo mandou, sem alteração');
+    assert.equal(window.__pbHubSend('isto não é um comando'), false);
+    const click = '{"t":"passe.auto","ativo":true}';
+    assert.equal(window.__pbHubSend(click), true, 'clique da pessoa numa automação do jogo');
+    assert.deepEqual(sent, [eco, click]);
     assert.equal(page.clicks(), 0);
     assert.equal(window.document.getElementById('pb-hide-smk-style'), null);
 });

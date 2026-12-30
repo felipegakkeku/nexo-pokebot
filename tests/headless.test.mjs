@@ -5026,9 +5026,6 @@ test('wave2: novos handlers triggerAction, clamp prey-regions e autoRaidTeam sem
         assert.equal(controller.triggerAction('market-cancel-batch', { ids: batchIds }), true);
         assert.equal(sent.filter((f) => f.t === 'market.cancelar').length, 1, 'os outros saem um por vez');
 
-        assert.equal(controller.triggerAction('market-quote-batch', { itens: [70017] }), true);
-        assert.deepEqual(sent.at(-1), { t: 'market.cotarLote', itens: [70017] });
-
         assert.equal(controller.triggerAction('wiki-economy'), true);
         assert.deepEqual(sent.at(-1), { t: 'wiki.economia' });
 
@@ -5124,7 +5121,6 @@ test('wave2: frames recebidos, gameIntel completo, gym-lost, sessionRolls e prob
         hooks.onFrame(JSON.stringify({ t: 'treino.resultado', vencedor: 'Charizard', rounds: 4, resumo: 'Charizard venceu em 4 rounds' }));
         hooks.onFrame(JSON.stringify({ t: 'wiki.economia', totalGold: 123456 }));
         hooks.onFrame(JSON.stringify({ t: 'guild.bossRaid', id: 1, nome: 'Nexo', lutadores: 4, danoEquipe: 50000, diamantes: 250 }));
-        hooks.onFrame(JSON.stringify({ t: 'csv.pronto', tipo: 'pokemon', arquivo: 'meus.csv', csv: 'id,nome\n1,Charizard' }));
         hooks.onFrame(JSON.stringify({ t: 'batalha', ev: [{ k: 'capturado', pokemon: { speciesId: 19, nome: 'Rattata', level: 5, potencia: 4, qualidade: 1.82 } }] }));
 
         const snap = controller.getSnapshot({ includeHunts: false });
@@ -5171,7 +5167,6 @@ test('wave2: frames recebidos, gameIntel completo, gym-lost, sessionRolls e prob
         assert.equal(intel.sessionRolls.total, 1);
         assert.equal(intel.sessionRolls.p4, 1);
         assert.equal(intel.sessionRolls.q180, 1);
-        assert.equal(intel.lastCsvExport.filename, 'meus.csv');
         assert.equal(intel.lootLeverage.active, true);
 
         const alertIds = new Set(intel.probAlerts.map((a) => a.id));

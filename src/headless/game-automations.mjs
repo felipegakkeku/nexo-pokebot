@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Automações do próprio PokeIdle: só leitura do que o jogo informa. Uma automação, um dono: com a do jogo ligada e
-// valendo, o Nexo recua na mesma tarefa. Aqui nada é ligado nem desligado no jogo.
+// valendo, o Nexo recua na mesma tarefa. Ligar e desligar no jogo é com game-automation-switch.mjs.
 import { hasActiveVip } from './screen-rules.mjs';
 
 const flag = (value) => (value == null ? false : Boolean(typeof value === 'object' ? value.on : value));
 const COLLECTION_RULES = ['lendario', 'shiny', 'pot', 'qual', 'iv', 'nota', 'potencial'];
 
+// Melhor hunt e Prey: a escolha fica em automation; o objeto de fora só diz o que ela está fazendo agora.
 // read devolve true/false, ou null quando o jogo não informa o estado fora da tela dele.
 const GAME_AUTOMATIONS = Object.freeze([
     { id: 'pocao', name: 'Poção', vip: false, read: (s) => flag(s.automation.autoPotion) },
@@ -21,8 +22,8 @@ const GAME_AUTOMATIONS = Object.freeze([
         id: 'pokebola', name: 'Pokebola', vip: true,
         read: ({ automation: a }) => Boolean(a.autoBallAteCapturar || a.autoBallSemParar || a.autoBall),
     },
-    { id: 'melhorHunt', name: 'Melhor hunt', vip: true, read: (s) => flag(s.huntAuto) },
-    { id: 'prey', name: 'Prey automática', vip: true, read: (s) => flag(s.preyAuto) },
+    { id: 'melhorHunt', name: 'Melhor hunt', vip: true, read: (s) => flag(s.automation.huntAuto ?? s.huntAuto) },
+    { id: 'prey', name: 'Prey automática', vip: true, read: (s) => flag(s.automation.preyAuto ?? s.preyAuto) },
     { id: 'compras', name: 'Repor itens', vip: true, read: (s) => flag(s.automation.reposicao) },
     { id: 'expShare', name: 'EXP Share', vip: true, read: (s) => flag(s.automation.filaXp) },
     { id: 'casa', name: 'XP da Casa', vip: true, read: (s) => flag(s.automation.filaCasa) },
@@ -38,9 +39,14 @@ const GAME_AUTOMATIONS = Object.freeze([
     { id: 'passe', name: 'Resgate do Passe', vip: true, read: (s) => flag(s.automation.passeAuto) },
 ]);
 
+export const gameAutomation = (id) => GAME_AUTOMATIONS.find((entry) => entry.id === id) ?? null;
+
+/** Só o liga/desliga de cada automação, para conferir a cada estado do jogo. */
+export const gameAutomationSwitches = (state) => GAME_AUTOMATIONS.map(({ id, name, vip, read }) => ({ id, name, vip, on: read(state) }));
+
 /** A automação do jogo está ligada e valendo agora (sem VIP, as que exigem VIP não contam). */
 export function gameOwns(state, id, nowMs = Date.now()) {
-    const item = GAME_AUTOMATIONS.find((entry) => entry.id === id);
+    const item = gameAutomation(id);
     if (!item || !state?.automation || typeof state.automation !== 'object') return false;
     return item.read(state) === true && (!item.vip || hasActiveVip(state, nowMs));
 }
@@ -137,7 +143,7 @@ export function gameAutomationWarnings({ enabled, open, vip }) {
             code: 'game-automations-no-vip',
             severity: 'warn',
             title: 'Conta sem VIP ativo',
-            detail: 'Sem VIP o jogo só libera Poção, Revive, Voltar à hunt e Auto Coleção. As outras 12 automações, como a Pokebola, não funcionam.',
+            detail: 'Sem VIP o jogo só libera Poção, Revive, Voltar à hunt e Auto Coleção. As outras 15 automações, como a Pokebola, não funcionam.',
         }];
     }
     return [];
