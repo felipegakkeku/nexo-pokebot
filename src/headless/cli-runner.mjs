@@ -31,9 +31,10 @@ import { prepareNodeNetwork } from './network-setup.mjs';
 import { formatIntBR } from './format-br.mjs';
 import { createScreenContext } from './screen-context.mjs';
 import { accountBlockReason, createServerGuard } from './server-guard.mjs';
+import { sharedReconnectGate } from './reconnect-gate.mjs';
 
 const USER_AGENT = 'Nexo-PokeBot-Headless/1.0';
-const PING_INTERVAL_MS = 25_000;
+const PING_INTERVAL_MS = 25_000; // o mesmo intervalo fixo do cliente do jogo
 const WATCHDOG_INTERVAL_MS = 10_000;
 const WATCHDOG_TIMEOUT_MS = 35_000;
 const MAX_TIMEOUT_MS = 2_147_483_647;
@@ -579,6 +580,9 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
         onLog: (kind, text) => console.log(`[Headless][${kind}] ${text}`),
     });
 
+    const reconnectGate = options.reconnectGate || sharedReconnectGate;
+    const gateAccount = `terminal:${session.nick}`;
+
     return await new Promise((resolveDone) => {
         let ws = null;
         let pingTimer = null;
@@ -595,7 +599,7 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
 
         const clearSocketTimers = () => {
             if (pingTimer) {
-                clearTimeout(pingTimer);
+                clearInterval(pingTimer);
                 pingTimer = null;
             }
             if (watchdogTimer) {
@@ -688,6 +692,7 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                 clearTimeout(reconnectTimer);
                 reconnectTimer = null;
             }
+            reconnectGate.cancel(gateAccount);
             if (durationTimer) {
                 clearTimeout(durationTimer);
                 durationTimer = null;
@@ -1206,7 +1211,7 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
             }
         };
 
-        const scheduleReconnect = (delayMs) => {
+        const scheduleReconnect = (delayMs, code = 0) => {
             if (shuttingDown || reconnectTimer) return;
             const safeDelayMs = Math.min(MAX_TIMEOUT_MS, Math.max(0, Math.round(Number(delayMs) || 0)));
             reconnectTimer = setTimeout(async () => {
@@ -1221,13 +1226,19 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                 } catch {
                     // mantem sessao em memoria se cache/Chrome estiver indisponivel
                 }
-                try {
-                    connect();
-                } catch (err) {
-                    console.warn(`[Headless] Erro ao reconectar: ${err?.message || err}`);
-                    reconnectAttempt += 1;
-                    scheduleReconnect(computeReconnectDelay({ attempt: reconnectAttempt }));
-                }
+                reconnectGate.request({
+                    account: gateAccount,
+                    code,
+                    run: () => {
+                        try {
+                            connect();
+                        } catch (err) {
+                            console.warn(`[Headless] Erro ao reconectar: ${err?.message || err}`);
+                            reconnectAttempt += 1;
+                            scheduleReconnect(computeReconnectDelay({ attempt: reconnectAttempt }));
+                        }
+                    },
+                });
             }, safeDelayMs);
         };
 
@@ -1265,25 +1276,10 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                         delta: 1,
                         dispositivo: session.dispositivo,
                     }, { automatic: false });
-                    const schedulePing = () => {
-                        if (ws !== socket || shuttingDown) return;
-                        const nextMs = humanPace.enabled
-                            ? humanPace.interval(PING_INTERVAL_MS, {
-                                minFactor: 0.88,
-                                maxFactor: 1.08,
-                                floorMs: 15_000,
-                                ceilingMs: Math.min(28_000, WATCHDOG_TIMEOUT_MS - 7_000),
-                            })
-                            : PING_INTERVAL_MS;
-                        pingTimer = setTimeout(() => {
-                            pingTimer = null;
-                            if (ws !== socket || shuttingDown) return;
-                            sendFrame({ t: 'ping' });
-                            schedulePing();
-                        }, nextMs);
-                        pingTimer.unref?.();
-                    };
-                    schedulePing();
+                    pingTimer = setInterval(() => {
+                        if (ws === socket && !shuttingDown) sendFrame({ t: 'ping' });
+                    }, PING_INTERVAL_MS);
+                    pingTimer.unref?.();
                     watchdogTimer = setInterval(() => {
                         try {
                             if (Date.now() - (lastSimAt || lastMsgAt) > WATCHDOG_TIMEOUT_MS) {
@@ -1342,11 +1338,12 @@ export async function runHeadlessFarm(argv = process.argv.slice(2), options = {}
                     reconnectAttempt += 1;
                     const waitMs = serverGuard.reconnectWaitMs(computeReconnectDelay({ attempt: reconnectAttempt, code }));
                     console.warn(`[Headless] Conexao fechada (code=${code}). Reconectando em ${Math.round(waitMs / 1000)}s...`);
-                    scheduleReconnect(waitMs);
+                    scheduleReconnect(waitMs, code);
                 },
             });
         };
 
-        connect();
+        // Quem abriu o terminal pediu para conectar: não espera a fila, só conta como a última conexão.
+        reconnectGate.request({ account: gateAccount, run: connect, immediate: true });
     });
 }

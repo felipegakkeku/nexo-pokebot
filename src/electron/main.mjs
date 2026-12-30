@@ -8,7 +8,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { startGuiServer } from '../headless/gui-server.mjs';
-import { createHumanPace } from '../headless/human-timing.mjs';
+import { createBootSteps } from '../headless/reconnect-gate.mjs';
 import { applySystemProxy } from '../headless/network-setup.mjs';
 import { CATALOG_POLL_MS, createCommandCatalog } from '../headless/command-catalog.mjs';
 import { readJsonRecovering, writeFileAtomic } from '../headless/atomic-write.mjs';
@@ -565,7 +565,6 @@ function syncSystemProxy() {
 // Uma leitura do código do jogo serve a todas as contas. O net.fetch segue o proxy do Windows.
 const commandCatalog = createCommandCatalog({ fetch: (url, opts) => net.fetch(url, opts) });
 
-const accountBootPace = createHumanPace({ enabled: !process.env.NODE_TEST_CONTEXT });
 const accountBootTimers = new Set();
 let deferAccountBoot = false;
 
@@ -4370,15 +4369,14 @@ app.whenReady().then(async () => {
     } finally {
         deferAccountBoot = false;
     }
-    // Escalonamento de boot entre contas ativas (2..4) para evitar abertura simultanea de WebSockets do mesmo IP.
-    let activeBootIndex = 0;
+    // Degraus de 6 a 15 s entre as contas ativas, para não abrir vários WebSockets do mesmo IP ao mesmo tempo.
+    const nextBootDelay = createBootSteps();
     for (const acc of ACCOUNT_IDS) {
         const entry = servers.get(acc);
         const ctrl = entry?.instance?.controller;
         const rawSess = ctrl?.getRawSession?.();
         if (!rawSess?.token || !rawSess?.nick) continue;
-        const delayMs = accountBootPace.accountBootOffset(activeBootIndex);
-        activeBootIndex += 1;
+        const delayMs = nextBootDelay();
         if (delayMs > 0) {
             const bootTimer = setTimeout(() => {
                 accountBootTimers.delete(bootTimer);

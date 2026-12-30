@@ -7,7 +7,7 @@ import { prepareDataRoot } from './data-dir.mjs';
 import { CATALOG_POLL_MS, createCommandCatalog } from './command-catalog.mjs';
 import { startGuiServer } from './gui-server.mjs';
 import { createHeadlessHuntGuideEvaluator } from './hunt-guide.mjs';
-import { createHumanPace } from './human-timing.mjs';
+import { createBootSteps } from './reconnect-gate.mjs';
 
 const ACCOUNT_IDS = [1, 2, 3, 4];
 
@@ -29,7 +29,7 @@ export async function startMultiAccountDaemon(options = {}) {
         ? options.headlessHuntGuide
         : createHeadlessHuntGuideEvaluator({ cwd: rootDir });
     const shouldStaggerBoot = options.staggerBoot === true || (!process.env.NODE_TEST_CONTEXT && options.staggerBoot !== false);
-    const bootPace = options.humanPace || createHumanPace({ enabled: shouldStaggerBoot, rand: options.rand });
+    const nextBootDelay = createBootSteps({ enabled: shouldStaggerBoot, rand: options.rand });
 
     // Uma leitura do código do jogo serve a todas as contas.
     const commandCatalog = options.commandCatalog ?? (process.env.NODE_TEST_CONTEXT ? null : createCommandCatalog());
@@ -39,7 +39,6 @@ export async function startMultiAccountDaemon(options = {}) {
 
     const accounts = new Map();
     const bootTimers = new Set();
-    let activeBootIndex = 0;
     let closed = false;
     const clearBootTimers = () => {
         for (const timer of bootTimers) clearTimeout(timer);
@@ -90,10 +89,9 @@ export async function startMultiAccountDaemon(options = {}) {
 
         const rawSess = instance.controller.getRawSession();
         const hasSession = Boolean(rawSess?.token && rawSess?.nick);
-        // Conta pausada pelo usuário continua pausada ao reabrir; contas 2..4 entram escalonadas para nao disparar rajada do mesmo IP.
+        // Conta pausada pelo usuário continua pausada ao reabrir; contas 2..4 entram em degraus de 6 a 15 s para nao disparar rajada do mesmo IP.
         if (autoStart && hasSession) {
-            const delayMs = bootPace.accountBootOffset(activeBootIndex);
-            activeBootIndex += 1;
+            const delayMs = nextBootDelay();
             if (delayMs > 0) {
                 const bootTimer = setTimeout(() => {
                     bootTimers.delete(bootTimer);
