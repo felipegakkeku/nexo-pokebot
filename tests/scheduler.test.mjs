@@ -6,11 +6,15 @@ import { createScheduler } from '../src/modules/scheduler.js';
 const makeClock = () => {
     let t = 1000;
     let cb = null;
+    let dueAt = Infinity;
     return {
         now: () => t,
         advance: (ms) => { t += ms; },
-        deps: { now: () => t, setIntervalFn: (fn) => { cb = fn; return 1; }, clearIntervalFn: () => { cb = null; }, onError: () => {} },
+        deps: { now: () => t, setTimeoutFn: (fn, ms) => { cb = fn; dueAt = t + ms; return 1; }, clearTimeoutFn: () => { cb = null; }, onError: () => {} },
         hasTimer: () => cb !== null,
+        sleepMs: () => (cb ? dueAt - t : null),
+        // Anda até o timer armado e o dispara, como o navegador faria.
+        fire: () => { const fn = cb; t = Math.max(t, dueAt); cb = null; fn(); },
     };
 };
 
@@ -109,4 +113,79 @@ test('dispose para o timer e descarta as tarefas', async () => {
     await s.tick();
     assert.equal(runs, 0);
     assert.deepEqual(s.list(), []);
+});
+
+test('dorme até a próxima tarefa em vez de acordar a cada 100 ms', async () => {
+    const clock = makeClock();
+    const s = createScheduler(clock.deps);
+    const runs = [];
+    s.add({ id: 'a', everyMs: 1000, run: () => { runs.push(clock.now()); } });
+    s.add({ id: 'b', everyMs: 2500, run: () => { runs.push(clock.now()); } });
+    assert.equal(clock.hasTimer(), false, 'antes do start não há timer');
+    s.start();
+    assert.equal(clock.sleepMs(), 1000);
+    let wakes = 0;
+    while (clock.now() < 6000) { clock.fire(); wakes += 1; await Promise.resolve(); }
+    assert.deepEqual(runs, [2000, 3000, 3500, 4000, 5000, 6000, 6000]);
+    assert.ok(wakes <= 7, `acordou ${wakes} vezes`);
+    s.dispose();
+    assert.equal(clock.hasTimer(), false);
+});
+
+test('tarefa adicionada depois do start adianta o timer, e o piso de 100 ms vale', () => {
+    const clock = makeClock();
+    const s = createScheduler(clock.deps);
+    s.start();
+    assert.equal(clock.hasTimer(), false, 'sem tarefa não há por que acordar');
+    s.add({ id: 'longa', everyMs: 60_000, run: () => {} });
+    assert.equal(clock.sleepMs(), 5000, 'teto do sono');
+    s.add({ id: 'curta', everyMs: 700, run: () => {} });
+    assert.equal(clock.sleepMs(), 700);
+    s.add({ id: 'ja', everyMs: 700, runImmediately: true, run: () => {} });
+    assert.equal(clock.sleepMs(), 100);
+});
+
+test('pausar solta o timer, retomar arma de novo e a tarefa vencida sai uma vez', async () => {
+    const clock = makeClock();
+    const s = createScheduler(clock.deps);
+    let runs = 0;
+    s.add({ id: 'a', everyMs: 1000, run: () => { runs++; } });
+    s.start();
+    s.pause();
+    assert.equal(clock.hasTimer(), false);
+    clock.advance(10_000);
+    s.resume();
+    assert.equal(clock.sleepMs(), 100);
+    clock.fire();
+    await Promise.resolve();
+    assert.equal(runs, 1, 'sem rajada das rodadas perdidas');
+    assert.equal(clock.sleepMs(), 1000);
+});
+
+test('tarefa em andamento não mantém o timer acordado e volta quando termina', async () => {
+    const clock = makeClock();
+    const s = createScheduler(clock.deps);
+    let release;
+    let runs = 0;
+    s.add({ id: 'lenta', everyMs: 200, run: () => { runs++; return new Promise((r) => { release = r; }); } });
+    s.start();
+    clock.fire();
+    assert.equal(runs, 1);
+    assert.equal(clock.hasTimer(), false);
+    clock.advance(5000);
+    release();
+    await new Promise((r) => setImmediate(r));
+    assert.equal(clock.sleepMs(), 100);
+    clock.fire();
+    assert.equal(runs, 2);
+    release();
+});
+
+test('enabled() que lança não para o agendador', () => {
+    const clock = makeClock();
+    const s = createScheduler(clock.deps);
+    s.add({ id: 'a', everyMs: 500, enabled: () => { throw new Error('x'); }, run: () => {} });
+    s.start();
+    assert.throws(() => clock.fire(), /x/);
+    assert.equal(clock.sleepMs(), 500);
 });

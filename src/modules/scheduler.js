@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
-// Agendador central: um laço só (tickMs) que dispara tarefas quando chega a hora de cada uma.
+// Agendador central: um timer só, armado para a hora da próxima tarefa (nunca antes de tickMs), em vez de acordar
+// a cada 100 ms sem nada para fazer.
 // Cada tarefa tem período, prioridade (maior começa primeiro quando várias vencem juntas) e uma trava
 // própria: se a rodada anterior ainda não terminou, a próxima é pulada (sem sobreposição).
 // Relógio e timers são injetáveis para testar sem esperar.
 export const createScheduler = ({
     now = () => Date.now(),
-    setIntervalFn = (fn, ms) => setInterval(fn, ms),
-    clearIntervalFn = (id) => clearInterval(id),
+    setTimeoutFn = (fn, ms) => setTimeout(fn, ms),
+    clearTimeoutFn = (id) => clearTimeout(id),
     tickMs = 100,
+    // Teto do sono: depois de o PC suspender, o atraso para voltar ao ritmo é no máximo este.
+    maxSleepMs = 5_000,
     jitterRatio = 0,
     rand = Math.random,
     onError = (id, err) => console.error(`[PokeBot] tarefa "${id}" falhou:`, err),
 } = {}) => {
     const tasks = new Map();
     let timer = null;
+    let timerAt = Infinity;
+    let started = false;
     let paused = false;
     let disposed = false;
     const ratio = Number.isFinite(Number(jitterRatio)) && Number(jitterRatio) > 0
@@ -30,6 +35,32 @@ export const createScheduler = ({
         return Math.round(Math.max(50, period * 0.5, jittered));
     };
 
+    const disarm = () => {
+        if (timer !== null) clearTimeoutFn(timer);
+        timer = null;
+        timerAt = Infinity;
+    };
+
+    const arm = () => {
+        if (!started || disposed || paused) return;
+        let nextAt = Infinity;
+        for (const task of tasks.values()) {
+            if (!task.busy && task.nextAt < nextAt) nextAt = task.nextAt; // a ocupada volta a contar quando termina
+        }
+        if (nextAt === Infinity) return;
+        const t = now();
+        const delay = Math.min(maxSleepMs, Math.max(tickMs, nextAt - t));
+        if (timer !== null && timerAt <= t + delay) return;
+        disarm();
+        timerAt = t + delay;
+        timer = setTimeoutFn(() => {
+            timer = null;
+            timerAt = Infinity;
+            void tick();
+        }, delay);
+        timer?.unref?.();
+    };
+
     const add = ({ id, everyMs, run, priority = 0, enabled = () => true, runImmediately = false }) => {
         if (disposed) return false;
         if (tasks.has(id)) throw new Error(`tarefa duplicada: ${id}`);
@@ -38,6 +69,7 @@ export const createScheduler = ({
             throw new RangeError(`everyMs inválido para tarefa "${id}": ${everyMs}`);
         }
         tasks.set(id, { id, everyMs: period, run, priority, enabled, busy: false, nextAt: now() + (runImmediately ? 0 : nextDelay(period)) });
+        arm();
         return true;
     };
 
@@ -55,6 +87,7 @@ export const createScheduler = ({
             }
         } finally {
             task.busy = false;
+            arm();
         }
     };
 
@@ -65,24 +98,28 @@ export const createScheduler = ({
         const due = [...tasks.values()]
             .filter((task) => !task.busy && task.nextAt <= t)
             .sort((a, b) => b.priority - a.priority || a.nextAt - b.nextAt);
-        const started = [];
-        for (const task of due) {
-            task.nextAt = t + nextDelay(task.everyMs);
-            if (!task.enabled()) continue;
-            started.push(runTask(task));
+        const running = [];
+        try {
+            for (const task of due) {
+                task.nextAt = t + nextDelay(task.everyMs);
+                if (!task.enabled()) continue;
+                running.push(runTask(task));
+            }
+        } finally {
+            arm();
         }
-        return Promise.all(started);
+        return Promise.all(running);
     };
 
     const start = () => {
-        if (disposed || timer !== null) return;
-        timer = setIntervalFn(tick, tickMs);
+        if (disposed || started) return;
+        started = true;
+        arm();
     };
 
     const dispose = () => {
         disposed = true;
-        if (timer !== null) clearIntervalFn(timer);
-        timer = null;
+        disarm();
         tasks.clear();
     };
 
@@ -92,8 +129,8 @@ export const createScheduler = ({
         tick,
         start,
         dispose,
-        pause: () => { paused = true; },
-        resume: () => { paused = false; },
+        pause: () => { paused = true; disarm(); },
+        resume: () => { paused = false; arm(); },
         isPaused: () => paused,
         list: () => [...tasks.keys()],
     };
