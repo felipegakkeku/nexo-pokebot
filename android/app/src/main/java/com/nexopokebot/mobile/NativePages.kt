@@ -32,6 +32,9 @@ internal object NativePages {
             label{font-size:.8rem;color:var(--muted);display:flex;flex-direction:column;gap:5px;font-weight:600}
             input{width:100%;min-height:48px;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg-elev);color:var(--txt);font-size:16px;outline:none}
             input:focus{border-color:var(--pri)}
+            label.row{flex-direction:row;align-items:center;justify-content:space-between;gap:12px;min-height:48px;font-size:.92rem;color:var(--txt)}
+            label.row input{width:24px;min-height:24px;height:24px;flex:none;accent-color:#0ea5e9}
+            .hidden{display:none}
             .btn{width:100%;min-height:48px;border-radius:11px;font-weight:700;font-size:.95rem;background:var(--card-2);color:var(--txt);border:1px solid var(--line)}
             .btn.pri{background:#0369a1;border-color:#0ea5e9;color:#fff}
             .btn:active{opacity:.8}
@@ -50,6 +53,9 @@ internal object NativePages {
         </body>
         </html>
     """.trimIndent()
+
+    private const val UPDATES_BUTTON =
+        """<button class="btn" type="button" onclick="NexoAndroid.openAppUpdates()">Atualizações do app</button>"""
 
     private fun waiting(title: String, text: String): String = page(
         """
@@ -88,6 +94,7 @@ internal object NativePages {
           <div class="err" id="errMsg" role="alert"></div>
           <button class="btn pri" type="button" onclick="submitPair()">Conectar ao PC</button>
         </div>
+        $UPDATES_BUTTON
         """,
         script = """
           <script>
@@ -176,6 +183,7 @@ internal object NativePages {
               ${if (canFarmHere) """<button class="btn" type="button" onclick="NexoAndroid.startLocalFarmOffline()">Farmar neste celular</button>""" else ""}
               <p id="retryHint" role="status"></p>
             </div>
+            $UPDATES_BUTTON
             """,
             accent = "#f59e0b",
             script = retryScript("retryHub", "10,20,40,60")
@@ -193,9 +201,58 @@ internal object NativePages {
           <button class="btn" type="button" onclick="NexoAndroid.openSetup()">Conectar a um PC</button>
           <p id="retryHint" role="status"></p>
         </div>
+        $UPDATES_BUTTON
         """,
         accent = "#f59e0b",
         script = retryScript("retryLocalHub", "2,4,8,15,30")
+    )
+
+    /** Os textos e o que cada botão pode fazer vêm de AppUpdater.state(); o app chama nexoUpdateChanged() a cada mudança. */
+    fun updates(): String = page(
+        """
+        <div class="card">
+          <h1>Atualizações do app</h1>
+          <p>Versão instalada: <b id="installed"></b></p>
+          <p id="status" role="status"></p>
+          <button class="btn pri hidden" id="installBtn" type="button" onclick="NexoAndroid.installAppUpdate()">Atualizar agora</button>
+          <button class="btn pri hidden" id="pageBtn" type="button" onclick="NexoAndroid.openReleasePage()">Abrir a página da versão</button>
+          <button class="btn" id="checkBtn" type="button" onclick="NexoAndroid.checkAppUpdate()">Procurar agora</button>
+        </div>
+        <div class="card sec">
+          <label class="row">Atualizar sozinho
+            <input id="auto" type="checkbox" role="switch" onchange="NexoAndroid.setAutoUpdate(this.checked)" />
+          </label>
+          <label class="row">Baixar só no Wi-Fi
+            <input id="wifiOnly" type="checkbox" role="switch" onchange="NexoAndroid.setUpdateWifiOnly(this.checked)" />
+          </label>
+          <p>O app procura versão nova até duas vezes por dia e não interrompe o farm deste celular. Na primeira vez, o Android pede para você permitir a instalação. Dependendo do aparelho, ele pede uma confirmação a cada versão.</p>
+        </div>
+        <button class="btn" type="button" onclick="NexoAndroid.closeAppUpdates()">Voltar ao painel</button>
+        """,
+        script = """
+          <script>
+            (function () {
+              function el(id) { return document.getElementById(id); }
+              function show(id, on) { el(id).classList.toggle('hidden', !on); }
+              window.nexoUpdateChanged = function () {
+                var raw = NexoAndroid.getUpdateState();
+                // Logo ao abrir, a ponte ainda pode não reconhecer esta tela
+                if (!raw) { setTimeout(window.nexoUpdateChanged, 400); return; }
+                var s = JSON.parse(raw);
+                el('installed').textContent = s.installed;
+                el('status').textContent = s.text;
+                el('auto').checked = s.auto;
+                el('wifiOnly').checked = s.wifiOnly;
+                el('wifiOnly').disabled = !s.auto;
+                show('installBtn', s.canInstall);
+                show('pageBtn', s.openPage);
+                el('installBtn').disabled = s.busy;
+                el('checkBtn').disabled = s.busy;
+              };
+              window.nexoUpdateChanged();
+            })();
+          </script>
+        """
     )
 
     /** O app chama nexoRetryDone() quando a tentativa falha pelo mesmo motivo, sem recarregar a tela. */

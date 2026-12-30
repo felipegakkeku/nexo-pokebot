@@ -74,13 +74,20 @@ android {
         debug {
             signingConfigs.findByName("nexo")?.let { signingConfig = it }
         }
+        // É a que vai para a Release: não depurável, então ninguém com um cabo lê os dados do app.
         release {
+            signingConfig = signingConfigs.findByName("nexo") ?: signingConfigs.getByName("debug")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
         }
+    }
+
+    lint {
+        // O assembleRelease roda um lint que o assembleDebug nunca rodou; ele não deve segurar uma publicação.
+        checkReleaseBuilds = false
     }
 
     compileOptions {

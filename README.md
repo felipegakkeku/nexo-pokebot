@@ -247,7 +247,7 @@ Execute **`Recuperar Sessoes Nexo PokeBot.bat`** (na raiz do app):
 Acompanhe e controle suas contas pelo celular com pareamento guiado por QR Code na aba **Celular** do Hub:
 
 - **Android (App oficial `nexo-pokebot-mobile.apk`)**:
-  - Baixe **`nexo-pokebot-mobile.apk`** na [última Release](https://github.com/felipegakkeku/nexo-pokebot/releases/latest) ou escaneie o QR Code no Hub (PC e celular no mesmo Wi-Fi) para instalar com o ícone oficial e fazer o pareamento guiado.
+  - Baixe **`nexo-pokebot-mobile.apk`** na [última Release](https://github.com/felipegakkeku/nexo-pokebot/releases/latest) ou escaneie o QR Code no Hub (PC e celular no mesmo Wi-Fi) para instalar com o ícone oficial e fazer o pareamento guiado. A partir da 1.0.71 o app se atualiza sozinho; quem tem uma versão anterior precisa desinstalar e instalar de novo uma vez.
   - **Aviso do Google Play Protect**: por ser um aplicativo independente fora da Play Store, o Android pode exibir um aviso na primeira instalação. Basta tocar em **Mais detalhes > Instalar assim mesmo** (e liberar **Fontes desconhecidas** se solicitado).
   - Inclui **controle remoto**, **6 temas**, **sub-abas por categoria** e **notificações Push 4G/5G** fora de casa.
 - **iPhone / iPad (iOS)**:
@@ -297,6 +297,7 @@ npm.cmd run eco
 ```powershell
 npm.cmd ci                   # instala dependências exatas do package-lock.json
 npm.cmd run check            # ESLint + build + testes automatizados
+npm.cmd run testar-abertura  # abre cópias isoladas do app e confere se chegam ao Hub
 npm.cmd run brand:runtime    # aplica ícone e metadados PE no runtime Electron
 npm.cmd run build:exe        # compila Nexo PokeBot.exe
 npm.cmd run package:friend   # gera release/Nexo-PokeBot-vX.Y.Z.zip limpo

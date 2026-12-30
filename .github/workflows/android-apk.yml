@@ -83,21 +83,34 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/nexo.keystore"
           echo "NEXO_KEYSTORE_FILE=$RUNNER_TEMP/nexo.keystore" >> "$GITHUB_ENV"
 
-      - name: Build Debug APK
+      - name: Compilar APK Android
         working-directory: android
         env:
           NEXO_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           NEXO_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           NEXO_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: gradle assembleDebug --max-workers=2 --no-daemon
+        run: gradle assembleRelease --max-workers=2 --no-daemon
 
       - name: Apagar chave de assinatura
         if: always()
         run: rm -f "$RUNNER_TEMP/nexo.keystore"
 
+      # Impressão digital pública da chave fixa. Cópias do projeto sem os secrets pulam esta etapa.
+      - name: Conferir a assinatura do APK
+        if: env.NEXO_KEYSTORE_FILE != ''
+        run: |
+          set -euo pipefail
+          SIGNER="$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/apksigner | sort -V | tail -n 1)"
+          certs="$("$SIGNER" verify --print-certs android/app/build/outputs/apk/release/app-release.apk)"
+          echo "$certs"
+          if ! grep -qi "3f5cae0a4d5c086a69d4d31bfe7792cc920c25ada5204c0e756db59723834e4c" <<< "$certs"; then
+            echo "::error title=APK com a chave errada::Quem já tem o app não conseguiria atualizar. Confira os secrets ANDROID_*."
+            exit 1
+          fi
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: nexo-pokebot-android-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: nexo-pokebot-android
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error

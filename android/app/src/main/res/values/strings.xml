@@ -5,6 +5,7 @@
     <string name="channel_farm">Avisos do farm</string>
     <string name="channel_info">Avisos sem pressa</string>
     <string name="channel_pc">PC parou ou voltou</string>
+    <string name="channel_update">Atualizações do app</string>
     <string name="push_service_channel_name">Recebimento de avisos</string>
     <string name="farm_service_channel_name">Farm neste celular</string>
     <string name="alerts_summary">Avisos do farm</string>
@@ -16,4 +17,16 @@
     <string name="pc_down_text">Ele pode ter desligado, entrado em suspensão ou ficado sem internet. Você recebe outro aviso quando ele voltar.</string>
     <string name="pc_back_title">O PC voltou a responder</string>
     <string name="pc_back_text">Toque para abrir o painel e conferir as contas.</string>
+    <string name="farm_stopped_title">O farm neste celular parou</string>
+    <string name="farm_stopped_text">O Android encerrou o farm em segundo plano. Toque para abrir o app e ligar de novo.</string>
+    <string name="update_title">Nexo PokeBot %1$s</string>
+    <string name="update_available">Saiu uma versão nova do app. Ela baixa sozinha no Wi-Fi. Para atualizar agora, toque aqui.</string>
+    <string name="update_waiting_farm">A versão nova está pronta e entra quando o farm neste celular parar. Para atualizar agora, toque aqui.</string>
+    <string name="update_ready">A versão nova está pronta. Toque para instalar.</string>
+    <string name="update_confirm">A versão nova está pronta. Toque para confirmar a instalação.</string>
+    <string name="update_blocked">Saiu uma versão que precisa ser instalada à mão. Toque para ver o motivo.</string>
+    <string name="updated_title">App atualizado para a versão %1$s</string>
+    <string name="updated_text">Toque para abrir.</string>
+    <string name="updates_shortcut">Atualizações</string>
+    <string name="updates_shortcut_long">Atualizações do app</string>
 </resources>

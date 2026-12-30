@@ -1,5 +1,6 @@
 package com.nexopokebot.mobile
 
+import android.app.ActivityManager
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -7,6 +8,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
+import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -37,6 +39,28 @@ class NexoFarmService : Service() {
                 false
             }
         }
+
+        /** O sistema ainda informa os serviços do próprio app, inclusive os de outro processo. */
+        @Suppress("DEPRECATION")
+        fun isRunning(context: android.content.Context): Boolean {
+            return try {
+                context.getSystemService(ActivityManager::class.java)
+                    ?.getRunningServices(Int.MAX_VALUE)
+                    ?.any { it.service.className == NexoFarmService::class.java.name } == true
+            } catch (_: Exception) {
+                true // na dúvida, não interrompe
+            }
+        }
+
+        fun start(context: android.content.Context) {
+            if (!hasPackagedRuntime(context)) return
+            try {
+                ContextCompat.startForegroundService(context, Intent(context, NexoFarmService::class.java))
+            } catch (e: Exception) {
+                Log.w(TAG, "farm não religou: ${e.javaClass.simpleName}")
+                Notifications.farmStopped(context)
+            }
+        }
     }
 
     private val started = AtomicBoolean(false)
@@ -49,14 +73,25 @@ class NexoFarmService : Service() {
             Notifications.CHANNEL_FARM_SERVICE,
             getString(R.string.farm_status_running)
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                FARM_NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            )
-        } else {
-            startForeground(FARM_NOTIFICATION_ID, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    FARM_NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                )
+            } else {
+                startForeground(FARM_NOTIFICATION_ID, notification)
+            }
+        } catch (e: Exception) {
+            // O Android 12 ou mais novo pode recusar quando ele mesmo religa o serviço em segundo plano.
+            // Sem tratar, o processo cairia e seria religado em sequência.
+            Log.w(TAG, "primeiro plano recusado: ${e.javaClass.simpleName}")
+            if (started.get()) return START_STICKY // já em primeiro plano: segue farmando
+            writeLastError(File(filesDir, "nexo-data"), null, "O Android não deixou o farm continuar em segundo plano.")
+            Notifications.farmStopped(this)
+            stopSelf()
+            return START_NOT_STICKY
         }
 
         acquireWakeLock()
@@ -70,6 +105,12 @@ class NexoFarmService : Service() {
 
     override fun onDestroy() {
         releaseWakeLock()
+        try {
+            // Uma atualização do app pode estar esperando o farm parar
+            sendBroadcast(Intent(this, UpdateReceiver::class.java).setAction(AppUpdater.ACTION_FARM_STOPPED))
+        } catch (_: Exception) {
+            // Sem o aviso, a próxima abertura do app cuida disso
+        }
         super.onDestroy()
         // Fresh process on the next start (node::Start is single-shot).
         android.os.Process.killProcess(android.os.Process.myPid())

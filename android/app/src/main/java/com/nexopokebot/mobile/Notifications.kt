@@ -16,6 +16,7 @@ internal object Notifications {
     private const val CHANNEL_FARM = "nexo_alerts_farm"
     private const val CHANNEL_INFO = "nexo_alerts_info"
     private const val CHANNEL_PC = "nexo_pc_status"
+    private const val CHANNEL_UPDATE = "nexo_app_update"
     // Canal único das versões antigas: a importância de um canal não muda depois de criado.
     private const val CHANNEL_LEGACY = "nexo_push_alerts"
 
@@ -23,6 +24,8 @@ internal object Notifications {
     private const val ID_ALERT = 3000
     private const val ID_SUMMARY = 3001
     private const val ID_PC_STATUS = 3002
+    private const val ID_UPDATE = 3003
+    private const val ID_FARM_STOPPED = 3004
     private const val MAX_VISIBLE_ALERTS = 20
 
     fun ensureChannels(context: Context) {
@@ -34,6 +37,7 @@ internal object Notifications {
                 channel(CHANNEL_URGENT, R.string.channel_urgent, NotificationManager.IMPORTANCE_HIGH),
                 channel(CHANNEL_PC, R.string.channel_pc, NotificationManager.IMPORTANCE_HIGH),
                 channel(CHANNEL_FARM, R.string.channel_farm, NotificationManager.IMPORTANCE_DEFAULT),
+                channel(CHANNEL_UPDATE, R.string.channel_update, NotificationManager.IMPORTANCE_DEFAULT),
                 channel(CHANNEL_INFO, R.string.channel_info, NotificationManager.IMPORTANCE_LOW),
                 channel(CHANNEL_PUSH_SERVICE, R.string.push_service_channel_name, NotificationManager.IMPORTANCE_LOW),
                 channel(CHANNEL_FARM_SERVICE, R.string.farm_service_channel_name, NotificationManager.IMPORTANCE_LOW)
@@ -107,6 +111,51 @@ internal object Notifications {
             ID_PC_STATUS,
             base(context, CHANNEL_PC, title, message)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+                .setAutoCancel(true)
+                .build()
+        )
+    }
+
+    /** `tap` é a confirmação do Android; sem ela o toque abre a tela de atualizações do app. */
+    fun appUpdate(context: Context, version: String, textRes: Int, tap: Intent? = null) {
+        val target = tap ?: Intent(context, MainActivity::class.java)
+            .setAction(MainActivity.ACTION_UPDATES)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val open = PendingIntent.getActivity(
+            context,
+            if (tap == null) 1 else 2,
+            target,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val text = context.getString(textRes)
+        ensureChannels(context)
+        context.getSystemService(NotificationManager::class.java)?.notify(
+            ID_UPDATE,
+            base(context, CHANNEL_UPDATE, context.getString(R.string.update_title, version), text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build()
+        )
+    }
+
+    fun appUpdated(context: Context, version: String) {
+        ensureChannels(context)
+        context.getSystemService(NotificationManager::class.java)?.notify(
+            ID_UPDATE,
+            base(context, CHANNEL_INFO, context.getString(R.string.updated_title, version), context.getString(R.string.updated_text))
+                .setAutoCancel(true)
+                .build()
+        )
+    }
+
+    fun farmStopped(context: Context) {
+        val text = context.getString(R.string.farm_stopped_text)
+        ensureChannels(context)
+        context.getSystemService(NotificationManager::class.java)?.notify(
+            ID_FARM_STOPPED,
+            base(context, CHANNEL_URGENT, context.getString(R.string.farm_stopped_title), text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setAutoCancel(true)
                 .build()
         )

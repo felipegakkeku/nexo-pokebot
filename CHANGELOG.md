@@ -16,6 +16,11 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 - Equipe automática de PvP: só troca uma equipe completa se a nova for mais de 4% mais forte.
 - Menus, Mercado e Drops: um pedido por vez entre eles, e a volta de uma pausa não solta tudo junto.
 - Windows: o Nexo sempre aparece como Nexo PokeBot, com o ícone certo. Se algo o abrir pelo `electron.exe`, ele troca sozinho, e o atalho "Electron" do menu Iniciar é retirado mesmo se veio de outra pasta.
+- App Android: ele se atualiza sozinho. Procura versão nova até duas vezes por dia, baixa no Wi-Fi, confere o arquivo e instala com o app fora da tela. Dependendo do celular, o Android pede uma confirmação.
+- App Android: a atualização não interrompe o farm do celular. Ela espera ele parar, ou você toca em Atualizar agora e ele volta depois.
+- App Android: nova tela Atualizações do app, com Atualizar sozinho, Baixar só no Wi-Fi e Procurar agora. Segure o dedo no ícone do app para abrir.
+- App Android: desta vez ainda é preciso desinstalar, instalar de novo e parear com o PC. Se você farma no celular, devolva as contas ao PC antes. Depois desta versão, as próximas entram por cima.
+- App Android: não pede mais a câmera e não fecha mais por inteiro quando o Android encerra a página para liberar memória.
 
 ## 1.0.70
 

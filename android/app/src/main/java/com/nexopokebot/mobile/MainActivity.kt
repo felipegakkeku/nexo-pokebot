@@ -15,7 +15,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.webkit.JavascriptInterface
-import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -24,6 +24,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
@@ -46,6 +47,7 @@ class MainActivity : AppCompatActivity() {
         const val KEY_PUSH_TOPIC = "push_topic"
         const val KEY_NTFY_SERVER = "ntfy_server"
         const val DEFAULT_LOCAL_HUB = "http://127.0.0.1:17899/"
+        const val ACTION_UPDATES = "com.nexopokebot.mobile.UPDATES"
         private const val KEY_BATTERY_ASKED = "battery_asked"
         private const val KEY_UI_STATE = "ui_state"
         private const val MAX_UI_STATE_CHARS = 8_000
@@ -55,7 +57,7 @@ class MainActivity : AppCompatActivity() {
         private const val APP_BACKGROUND = 0xFF050607.toInt()
     }
 
-    private enum class Screen { NONE, HUB, ONBOARDING, OFFLINE, STARTING }
+    private enum class Screen { NONE, HUB, ONBOARDING, OFFLINE, STARTING, UPDATES }
 
     /** Resultado da procura pelo PC: um endereço para abrir ou o motivo de não haver nenhum. */
     private class Target(val origin: String?, val reason: RemoteAccess.Reason?)
@@ -64,6 +66,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private var pairDialog: AlertDialog? = null
     private var batteryDialog: AlertDialog? = null
+    private var updateDialog: AlertDialog? = null
     private val ui = Handler(Looper.getMainLooper())
     private val connectExecutor = Executors.newCachedThreadPool()
 
@@ -77,6 +80,11 @@ class MainActivity : AppCompatActivity() {
     private var started = false
     private var openedOnce = false
     private var lastNetwork: Network? = null
+    private var updatesFromLocalHub = false
+
+    private val backFromUpdates = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = closeUpdates()
+    }
 
     /** Origem aberta depois de conferida; só ela recebe o token salvo. */
     @Volatile
@@ -173,33 +181,29 @@ class MainActivity : AppCompatActivity() {
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
-                    if (screen == Screen.HUB) askBatteryExemptionOnce()
+                    if (screen != Screen.HUB) return
+                    askBatteryExemptionOnce()
+                    offerUpdate()
+                }
+
+                // Sem isto, quando o Android encerra a página para liberar memória o app inteiro cai, e os avisos param
+                override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                    ui.post { if (!isDestroyed && !isFinishing) recreate() }
+                    return true
                 }
             }
-            webChromeClient = object : WebChromeClient() {
-                override fun onPermissionRequest(request: PermissionRequest?) {
-                    val req = request ?: return
-                    if (!isAllowedHubUri(req.origin)) {
-                        req.deny()
-                        return
-                    }
-                    val allowed = req.resources
-                        ?.filter { it == PermissionRequest.RESOURCE_VIDEO_CAPTURE }
-                        ?.toTypedArray()
-                    if (allowed != null && allowed.isNotEmpty()) {
-                        req.grant(allowed)
-                    } else {
-                        req.deny()
-                    }
-                }
-            }
+            // O padrão recusa câmera e microfone, que o painel não usa, e mantém as caixas de confirmação da página
+            webChromeClient = WebChromeClient()
             addJavascriptInterface(NexoAndroidBridge(), "NexoAndroid")
         }
 
         root.addView(webView)
         setContentView(root)
 
-        handleIntent(intent)
+        onBackPressedDispatcher.addCallback(this, backFromUpdates)
+
+        // Tela recriada pelo Android: o link de conexão já foi tratado e o código dele só vale uma vez
+        handleIntent(if (savedInstanceState == null) intent else null)
         NexoPushService.startIfConfigured(this)
     }
 
@@ -209,6 +213,10 @@ class MainActivity : AppCompatActivity() {
         val data = intent.data
         if (data != null && data.scheme == "nexobot" && data.host == "pair") {
             handlePairUri(data)
+            return
+        }
+        if (intent.action == ACTION_UPDATES) {
+            openUpdates()
             return
         }
         if (screen == Screen.NONE) connect()
@@ -225,10 +233,12 @@ class MainActivity : AppCompatActivity() {
         }
         if (openedOnce) reconnectQuietly()
         openedOnce = true
+        AppUpdater.onScreenShown(this)
     }
 
     override fun onStop() {
         started = false
+        AppUpdater.onScreenHidden(this)
         prefs.unregisterOnSharedPreferenceChangeListener(remoteUrlListener)
         try {
             getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(networkCallback)
@@ -257,6 +267,8 @@ class MainActivity : AppCompatActivity() {
         pairDialog = null
         batteryDialog?.dismiss()
         batteryDialog = null
+        updateDialog?.dismiss()
+        updateDialog = null
         webView.removeJavascriptInterface("NexoAndroid")
         webView.destroy()
         super.onDestroy()
@@ -268,7 +280,7 @@ class MainActivity : AppCompatActivity() {
             handlePairUri(data)
             return
         }
-        connect()
+        if (intent?.action == ACTION_UPDATES) openUpdates() else connect()
     }
 
     private fun isValidHttpUrl(raw: String?, httpsOnly: Boolean = false): String? {
@@ -432,7 +444,7 @@ class MainActivity : AppCompatActivity() {
     private fun startNewPairing(pairCode: String?) {
         RemoteAccess.clear(this)
         pendingPairCode = pairCode
-        screen = Screen.NONE
+        showScreen(Screen.NONE)
         NexoPushService.startIfConfigured(this)
         connect()
     }
@@ -530,7 +542,7 @@ class MainActivity : AppCompatActivity() {
             .build()
             .toString()
         connectSeq++
-        screen = Screen.HUB
+        showScreen(Screen.HUB)
         hubOrigin = origin
         trustedOrigin = origin
         webView.loadUrl(url)
@@ -545,11 +557,70 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showNativePage(html: String, next: Screen) {
-        screen = next
+        showScreen(next)
         hubOrigin = ""
         trustedOrigin = ""
         // O último parâmetro faz webView.url valer o endereço da tela; sem ele a ponte recusaria os botões
         webView.loadDataWithBaseURL(NATIVE_PAGE_URL, html, "text/html", "UTF-8", NATIVE_PAGE_URL)
+    }
+
+    private fun showScreen(next: Screen) {
+        screen = next
+        backFromUpdates.isEnabled = next == Screen.UPDATES
+    }
+
+    // ---- Atualização do app ----
+
+    private fun openUpdates() {
+        if (screen != Screen.UPDATES) updatesFromLocalHub = screen == Screen.HUB && isLoopback(hubOrigin)
+        connectSeq++
+        showNativePage(NativePages.updates(), Screen.UPDATES)
+    }
+
+    private fun closeUpdates() {
+        showScreen(Screen.NONE)
+        if (updatesFromLocalHub) loadLocalHub() else connect()
+    }
+
+    /** Chamada na thread da tela a cada mudança da atualização. */
+    fun onUpdateChanged() {
+        if (isDestroyed || isFinishing) return
+        if (screen == Screen.UPDATES) {
+            webView.evaluateJavascript("window.nexoUpdateChanged && window.nexoUpdateChanged()", null)
+        } else {
+            offerUpdate()
+        }
+    }
+
+    /** Uma vez por versão, com ela já baixada e conferida. */
+    private fun offerUpdate() {
+        if (!started || screen == Screen.NONE || screen == Screen.UPDATES || screen == Screen.STARTING) return
+        if (pairDialog?.isShowing == true || batteryDialog?.isShowing == true || updateDialog?.isShowing == true) return
+        val version = AppUpdater.versionToOffer(this) ?: return
+        AppUpdater.markOffered(this)
+        val message = buildString {
+            append("A atualização já foi baixada. O app fecha durante a troca, e depois é só abrir de novo.")
+            if (NexoFarmService.isRunning(this@MainActivity)) {
+                append("\n\nO farm neste celular pausa durante a troca e volta sozinho.")
+            }
+            append("\n\n")
+            append(
+                if (AppUpdater.canBeSilent(this@MainActivity)) {
+                    "Se deixar para depois, ela entra sozinha com o app fora da tela e o farm deste celular parado."
+                } else {
+                    "Para atualizar depois, segure o dedo no ícone do app e toque em Atualizações."
+                }
+            )
+        }
+        updateDialog = AlertDialog.Builder(this)
+            .setTitle("Versão $version pronta")
+            .setMessage(message)
+            .setPositiveButton("Atualizar agora") { _, _ ->
+                openUpdates()
+                AppUpdater.installNow(this)
+            }
+            .setNegativeButton("Depois", null)
+            .show()
     }
 
     private fun showOffline(reason: RemoteAccess.Reason) {
@@ -627,11 +698,6 @@ class MainActivity : AppCompatActivity() {
             ) {
                 needed.add(Manifest.permission.POST_NOTIFICATIONS)
             }
-        }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            needed.add(Manifest.permission.CAMERA)
         }
         if (needed.isNotEmpty()) {
             ActivityCompat.requestPermissions(this, needed.toTypedArray(), REQ_PERMISSIONS)
@@ -858,6 +924,59 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }.start()
+        }
+
+        @JavascriptInterface
+        fun openAppUpdates() {
+            if (!isBridgeCallerAllowedOrOnboarding()) return
+            runOnUiThread { if (!isDestroyed && !isFinishing) openUpdates() }
+        }
+
+        // Daqui até closeAppUpdates só a tela do próprio app chama: o painel vem do PC e não decide instalação
+
+        @JavascriptInterface
+        fun getUpdateState(): String =
+            if (isTrustedLocalOnboardingUri(readCurrentWebViewUri())) AppUpdater.state(this@MainActivity) else ""
+
+        @JavascriptInterface
+        fun setAutoUpdate(on: Boolean) {
+            if (!isTrustedLocalOnboardingUri(readCurrentWebViewUri())) return
+            AppUpdater.setAuto(this@MainActivity, on)
+            runOnUiThread { onUpdateChanged() }
+        }
+
+        @JavascriptInterface
+        fun setUpdateWifiOnly(on: Boolean) {
+            if (isTrustedLocalOnboardingUri(readCurrentWebViewUri())) AppUpdater.setWifiOnly(this@MainActivity, on)
+        }
+
+        @JavascriptInterface
+        fun checkAppUpdate() {
+            if (isTrustedLocalOnboardingUri(readCurrentWebViewUri())) AppUpdater.checkNow(this@MainActivity)
+        }
+
+        @JavascriptInterface
+        fun installAppUpdate() {
+            if (isTrustedLocalOnboardingUri(readCurrentWebViewUri())) AppUpdater.installNow(this@MainActivity)
+        }
+
+        @JavascriptInterface
+        fun openReleasePage() {
+            if (!isTrustedLocalOnboardingUri(readCurrentWebViewUri())) return
+            val page = Uri.parse(AppUpdater.releasePage(this@MainActivity))
+            runOnUiThread {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, page))
+                } catch (_: Exception) {
+                    // Celular sem navegador
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun closeAppUpdates() {
+            if (!isTrustedLocalOnboardingUri(readCurrentWebViewUri())) return
+            runOnUiThread { if (!isDestroyed && !isFinishing && screen == Screen.UPDATES) closeUpdates() }
         }
 
         @JavascriptInterface

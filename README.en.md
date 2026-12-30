@@ -233,7 +233,7 @@ On first launch (or from the help menu), a 7-step setup wizard configures everyt
 Monitor and control your accounts from your phone with guided QR Code pairing in the Hub's **Mobile** tab:
 
 - **Android (Official App `nexo-pokebot-mobile.apk`)**:
-  - Download **`nexo-pokebot-mobile.apk`** from the [latest Release](https://github.com/felipegakkeku/nexo-pokebot/releases/latest) or scan the QR Code in the Hub (PC and phone on the same Wi-Fi) to install with the official app icon and complete guided pairing.
+  - Download **`nexo-pokebot-mobile.apk`** from the [latest Release](https://github.com/felipegakkeku/nexo-pokebot/releases/latest) or scan the QR Code in the Hub (PC and phone on the same Wi-Fi) to install with the official app icon and complete guided pairing. From 1.0.71 on, the app updates itself; anyone on an earlier version needs to uninstall and install it once more.
   - **Google Play Protect notice**: because this is an independent app outside the Play Store, Android may warn on first install. Simply tap **More details > Install anyway** (and allow **Unknown sources** if prompted).
   - Features **remote control**, **6 themes**, **category sub-tabs** and **4G/5G push notifications** away from home.
 - **iPhone / iPad (iOS)**:
@@ -257,6 +257,7 @@ npm.cmd ci          # install exact dependencies
 npm.cmd run hub     # launch full Electron Hub
 npm.cmd run eco     # launch Ultra-Eco 1-process daemon (~60 MB RAM)
 npm.cmd run check   # run ESLint + build + automated tests
+npm.cmd run testar-abertura   # open isolated copies of the app and check that they reach the Hub
 ```
 
 ---

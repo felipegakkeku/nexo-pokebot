@@ -140,6 +140,7 @@ class NexoPushService : Service() {
         }
 
         scheduleHeartbeat()
+        AppUpdater.tick(this)
         if (running.compareAndSet(false, true)) {
             nextPcCheckAt = SystemClock.elapsedRealtime() + PC_RETRY_MS
             Thread(::listenLoop, "NexoPushStream").start()
