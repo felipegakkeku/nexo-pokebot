@@ -1416,7 +1416,8 @@ select:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  width: 310px;
+  width: 360px;
+  max-width: calc(100vw - 16px);
   max-height: calc(100dvh - 72px);
   overflow-y: auto;
   z-index: var(--z-popover);
@@ -1436,7 +1437,7 @@ select:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
 }
 .pix-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, auto);
   gap: 4px;
   padding: 3px;
   border-radius: var(--r-md);

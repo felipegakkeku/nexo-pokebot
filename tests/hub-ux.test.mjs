@@ -1182,6 +1182,28 @@ test('primeiro login tem um só botão, sempre com a indicação, e abre no perf
     assert.equal(calls.filter((call) => call.action === 'login-pokeidle').length, 1);
 });
 
+test('Apoiar: a aba Binance mostra só o QR dela, copia o link e diz que nome conferir', async (t) => {
+    const { window, click } = await mountHub(t);
+    const $ = (id) => window.document.getElementById(id);
+    const copied = [];
+    Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { copied.push(text); } } });
+    await click('#btnPixToggle');
+    assert.equal($('supportPaneBinance').classList.contains('hidden'), true);
+    await click('[data-support-tab="binance"]');
+    assert.equal($('supportPaneBinance').classList.contains('hidden'), false);
+    assert.equal($('supportPanePix').classList.contains('hidden'), true);
+    assert.equal($('supportPaneIntl').classList.contains('hidden'), true);
+    assert.equal(window.document.querySelector('[data-support-tab][aria-selected="true"]').dataset.supportTab, 'binance');
+    assert.match($('supportPaneBinance').textContent, /User-11559587/);
+    await click('#copyBinance');
+    assert.deepEqual(copied, ['https://app.binance.com/uni-qr/LUMLezYK']);
+    assert.equal($('binanceUrlCode').textContent, copied[0]);
+    for (const file of ['README.md', 'README.en.md']) assert.ok(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').includes('docs/binance-qr.png'), file);
+    await click('[data-support-tab="pix"]');
+    assert.equal($('supportPanePix').classList.contains('hidden'), false);
+    assert.equal($('supportPaneBinance').classList.contains('hidden'), true);
+});
+
 test('Apoiar não exibe mais a seção de Indique & Ganhe no popover', async (t) => {
     const { window, click } = await mountHub(t);
     await click('#btnPixToggle');

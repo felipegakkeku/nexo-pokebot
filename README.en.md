@@ -298,6 +298,11 @@ Nexo PokeBot is 100% free, ad-free and open source (AGPL-3.0). If it saves your 
       <p><a href="https://link.mercadopago.com.br/felipeelesbao"><img src="https://img.shields.io/badge/Support%20via-Mercado%20Pago-009ee3?style=for-the-badge&logo=mercadopago&logoColor=white" alt="Support via Mercado Pago" /></a></p>
       <p><b>Direct link:</b> <a href="https://link.mercadopago.com.br/felipeelesbao"><code>link.mercadopago.com.br/felipeelesbao</code></a></p>
       <hr />
+      <h3>🪙 Binance Pay</h3>
+      <img src="docs/binance-qr.png" alt="Binance Pay QR Code to support Nexo PokeBot" width="150" />
+      <br />
+      <sub>Scan it with the <b>Binance app</b>. Before sending, check the name on screen: <b>User-11559587</b>.</sub>
+      <hr />
       <h3>🎮 In-Game &amp; GitHub</h3>
       <ul>
         <li>Send Gold/Orbs to <b><code>"gake"</code></b> in PokeIdle 😄</li>

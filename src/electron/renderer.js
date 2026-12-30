@@ -9464,19 +9464,22 @@ function wireEvents() {
     const support = $('pixSupport');
     const pixKey = support?.dataset?.pixKey?.trim() || '';
     const intlUrl = support?.dataset?.intlUrl?.trim() || '';
+    const binanceUrl = support?.dataset?.binanceUrl?.trim() || '';
     let setPixOpen = () => {};
     if (support && (pixKey || intlUrl)) {
         support.classList.remove('hidden');
         if (pixKey) setText($('pixKey'), pixKey);
         if (intlUrl) setText($('intlUrlCode'), intlUrl);
+        if (binanceUrl) setText($('binanceUrlCode'), binanceUrl);
         const pop = $('pixPopover');
         const toggleBtn = $('btnPixToggle');
         const selectSupportTab = (tab) => {
-            const wantIntl = tab === 'intl' && Boolean(intlUrl);
-            $('supportPanePix')?.classList.toggle('hidden', wantIntl);
-            $('supportPaneIntl')?.classList.toggle('hidden', !wantIntl);
+            const shown = (tab === 'intl' && intlUrl) || (tab === 'binance' && binanceUrl) ? tab : 'pix';
+            $('supportPanePix')?.classList.toggle('hidden', shown !== 'pix');
+            $('supportPaneIntl')?.classList.toggle('hidden', shown !== 'intl');
+            $('supportPaneBinance')?.classList.toggle('hidden', shown !== 'binance');
             pop.querySelectorAll('[data-support-tab]').forEach((b) => {
-                const on = b.dataset.supportTab === (wantIntl ? 'intl' : 'pix');
+                const on = b.dataset.supportTab === shown;
                 b.classList.toggle('active', on);
                 b.setAttribute('aria-selected', on ? 'true' : 'false');
             });
@@ -9526,6 +9529,14 @@ function wireEvents() {
         $('copyIntlUrl')?.addEventListener('click', async () => {
             try {
                 await navigator.clipboard.writeText(intlUrl);
+                setText($('pixStatus'), 'Link copiado ✓');
+            } catch {
+                setText($('pixStatus'), 'Selecione o link para copiar.');
+            }
+        });
+        $('copyBinance')?.addEventListener('click', async () => {
+            try {
+                await navigator.clipboard.writeText(binanceUrl);
                 setText($('pixStatus'), 'Link copiado ✓');
             } catch {
                 setText($('pixStatus'), 'Selecione o link para copiar.');

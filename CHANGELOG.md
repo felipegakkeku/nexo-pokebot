@@ -4,6 +4,8 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+- Apoiar: nova aba com QR Code do Binance Pay, para escanear com o app da Binance.
+
 ## 1.0.70
 
 - Automações do jogo: cada uma das 19 ganhou um botão para ligar e desligar sem sair do Nexo, no PC e no celular. O botão só muda quando o jogo confirma, e nada é repetido sozinho.

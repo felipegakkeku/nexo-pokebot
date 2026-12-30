@@ -167,13 +167,14 @@
             <div class="update-safe-note" id="aboutCredit">Criado por Felipe (gake). Código aberto pela licença AGPL-3.0, sem garantia.</div>
           </div>
         </div>
-        <div class="pix-wrap hidden" id="pixSupport" data-pix-key="0a2a3538-4d9e-4eeb-836e-5ee6136ab7ff" data-intl-url="https://link.mercadopago.com.br/felipeelesbao">
+        <div class="pix-wrap hidden" id="pixSupport" data-pix-key="0a2a3538-4d9e-4eeb-836e-5ee6136ab7ff" data-intl-url="https://link.mercadopago.com.br/felipeelesbao" data-binance-url="https://app.binance.com/uni-qr/LUMLezYK">
           <button type="button" class="top-icon pix-btn" id="btnPixToggle" aria-expanded="false" aria-controls="pixPopover" aria-label="Apoiar o desenvolvimento" title="Apoiar o desenvolvimento do Nexo PokeBot" data-icon="heart"><span class="pix-label">Apoiar</span></button>
           <div class="pix-popover hidden" id="pixPopover" role="dialog" aria-label="Apoiar o Nexo PokeBot">
             <div class="pix-pop-title">Apoiar o Nexo PokeBot</div>
             <div class="pix-tabs" role="tablist" aria-label="Meio de apoio">
               <button type="button" class="pix-tab active" data-support-tab="pix" role="tab" aria-selected="true">Brasil (Pix)</button>
               <button type="button" class="pix-tab" data-support-tab="intl" role="tab" aria-selected="false">International / Card</button>
+              <button type="button" class="pix-tab" data-support-tab="binance" role="tab" aria-selected="false">Binance</button>
             </div>
             <div class="pix-pane" id="supportPanePix">
               <div class="pix-pop-sub">Escaneie o QR Code ou copie a chave Pix aleatória:</div>
@@ -192,6 +193,17 @@
                 <code id="intlUrlCode" data-no-i18n></code>
                 <button type="button" class="btn sm" id="copyIntlUrl">Copiar</button>
               </div>
+            </div>
+            <div class="pix-pane hidden" id="supportPaneBinance">
+              <div class="pix-pop-sub">Escaneie com o app da Binance:</div>
+              <div class="pix-qr-box">
+                <img src="../../docs/binance-qr.png" width="148" height="148" alt="QR Code do Binance Pay para apoiar o Nexo PokeBot" />
+              </div>
+              <div class="pix-key-row">
+                <code id="binanceUrlCode" data-no-i18n></code>
+                <button type="button" class="btn sm primary" id="copyBinance">Copiar</button>
+              </div>
+              <div class="pix-pop-gold">Confira o nome na tela: User-11559587</div>
             </div>
             <div class="pix-pop-status" id="pixStatus" role="status"></div>
             <div class="pix-pop-gold">Ou se preferir envie gold para "gake" no jogo</div>

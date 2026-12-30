@@ -339,6 +339,11 @@ O Nexo PokeBot é 100% gratuito, sem anúncios e mantido de jogador para jogador
       <p><a href="https://link.mercadopago.com.br/felipeelesbao"><img src="https://img.shields.io/badge/Apoiar%20via-Mercado%20Pago-009ee3?style=for-the-badge&logo=mercadopago&logoColor=white" alt="Apoiar via Mercado Pago" /></a></p>
       <p><b>Link direto:</b> <a href="https://link.mercadopago.com.br/felipeelesbao"><code>link.mercadopago.com.br/felipeelesbao</code></a></p>
       <hr />
+      <h3>🪙 Binance Pay</h3>
+      <img src="docs/binance-qr.png" alt="QR Code do Binance Pay para apoiar o Nexo PokeBot" width="150" />
+      <br />
+      <sub>Escaneie com o <b>app da Binance</b>. Antes de enviar, confira o nome na tela: <b>User-11559587</b>.</sub>
+      <hr />
       <h3>🎮 In-Game &amp; Comunidade</h3>
       <ul>
         <li>Entre no <a href="https://discord.gg/YQTKwbn5QY"><b>Discord do Nexo</b></a> para tirar dúvidas e mandar suas capturas.</li>
