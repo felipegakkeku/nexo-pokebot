@@ -4,6 +4,8 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.71
+
 - Apoiar: nova aba com QR Code do Binance Pay, para escanear com o app da Binance.
 - Conexão: depois de uma queda, as contas voltam uma por vez, com 5 a 14 s entre elas (8 a 20 s se o servidor reiniciou). Clicar em Iniciar continua conectando na hora.
 - Abertura do app: 6 a 15 s entre uma conta e outra.
