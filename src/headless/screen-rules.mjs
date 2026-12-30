@@ -100,8 +100,14 @@ export function screenRefusal(frame, { state = null, nowMs = Date.now(), huntWai
     if (type === 'team.move' && isOrderChange(frame, state) && nowMs - (marks.teamOrderAt ?? -Infinity) < TEAM_ORDER_WAIT_MS) {
         return refuse('ordem-espera', 'Ordem da equipe não enviada: o jogo pede 10 s entre uma mudança e outra.');
     }
+    // Colocar ou tirar da equipe só existe na janela do Depot, e ela só abre no Centro. Mudar a ordem vale em qualquer lugar.
+    if (type === 'team.move' && state.noCentro === false && !isOrderChange(frame, state)) {
+        return refuse('equipe-fora-do-centro', 'Troca de equipe não enviada: o Depot só abre no Centro Pokémon.');
+    }
     if (type === 'hunt.select') {
         if (state.mistico || state.boss?.arena) return refuse('arena-aberta'); // o Mapa pede "Abandonar arena" antes
+        // Na Torre o Mapa pede para confirmar a saída, e só então o comando vai com `sairDaTorre`.
+        if (state.torre && state.noCentro !== true && frame.sairDaTorre !== true) return refuse('torre-aberta');
         if (Number(huntLevel) > 0 && state.level != null && Number(state.level) < Number(huntLevel)) {
             return refuse('hunt-nivel', `Hunt não enviada: ela exige nível ${Number(huntLevel)}.`);
         }

@@ -28,6 +28,8 @@ export const MAX_TEAM_SLOTS = 5;
 export const TEAM_ROTATION_COOLDOWN_MS = 10_000;
 const TEAM_SWAP_STUCK_TEXT = 'Treinador: o jogo não concluiu a troca de equipe em 2 minutos. A próxima tentativa é em 30 minutos.';
 const TEAM_SWAP_STUCK_REST_MS = 30 * 60_000; // o jogo não aceitou a troca em 2 min de Centro: descansa antes de tentar de novo
+// Tempo na fila de envio não conta no limite da troca, até este teto: uma fila travada não prende a conta no Centro.
+const TEAM_SWAP_QUEUE_GRACE_MS = 5 * 60_000;
 export const TEAM_MOVE_COOLDOWN_MS = 1_200;
 const DEPOT_MOVE_RETRY_MS = 5_000;
 export const TRAINER_EVOLVE_COOLDOWN_MS = 8_000;
@@ -35,6 +37,8 @@ export const HOUSE_SWAP_COOLDOWN_MS = 5_000;
 export const PVP_AUTO_TEAM_SIZE = 5;
 export const PVP_AUTO_TEAM_COOLDOWN_MS = 30_000;
 export const PVP_AUTO_TEAM_INFO_RETRY_MS = 30_000;
+/** Ganho mínimo de poder para trocar uma equipe de PvP completa: menos que isso só gastaria a espera de 30 min do jogo. */
+export const PVP_AUTO_TEAM_MIN_GAIN = 0.04;
 export const TAXA_GOLD_MERCADO = 0.15;
 export const MAX_CASAS_ATIVAS = 5;
 const SIX_HOURS_MS = 6 * 3600_000;
@@ -569,6 +573,12 @@ export function evaluateTrainerPlan({
     return { actions, logs, summary };
 }
 
+/** Equipe inteira de pé e com a vida cheia. Vida desconhecida conta como precisando de cura. */
+export function teamFullyHealed(state) {
+    const team = (Array.isArray(state?.pokemons) ? state.pokemons : []).filter((p) => p && p.slot != null);
+    return team.length > 0 && team.every((p) => p.morto !== true && Number(p.maxHp) > 0 && Number(p.hp) >= Number(p.maxHp));
+}
+
 function trainerPokemonLabel(pk, catalog = {}) {
     if (!pk) return '#?';
     const spId = pk.speciesId ?? pk.pokeId ?? null;
@@ -578,7 +588,9 @@ function trainerPokemonLabel(pk, catalog = {}) {
 /**
  * Rotaciona automaticamente os ate 4 slots reservas da Equipe (5% XP passivo gratis; 10% com Exp. Share),
  * puxando da fila ou da Colecao (travados): vai ao Centro/Depot, remove quem ja bateu a meta,
- * preenche os slots livres, cura e retorna para a hunt anterior. Nunca toca no Pokemon ativo (`activeId`).
+ * preenche os slots livres, cura (se alguém precisar) e retorna para a hunt anterior. Nunca toca no Pokemon ativo (`activeId`).
+ * `pendingMoves`: quantas trocas (`team.move`/`colecao.mover`) ainda esperam a vez de sair. Enquanto houver alguma, a conta
+ * fica no Centro: curar ou voltar antes faria a troca chegar fora dele.
  * @param {object} [params]
  * @returns {{ actions: Array<object>, logs: Array<{kind: string, text: string}>, pending: boolean }}
  */
@@ -596,6 +608,7 @@ export function evaluateTrainerTeamRotation({
     towerPendingEntry = false,
     lastHuntSlug = null,
     humanPace = null,
+    pendingMoves = 0,
 } = {}) {
     if (!state || config?.trainerEnabled !== true || config?.trainerUseTeamSlots !== true) {
         tracker.trainerTeamSwapPending = null;
@@ -615,13 +628,21 @@ export function evaluateTrainerTeamRotation({
         return { actions: [], logs: [], pending: Boolean(tracker?.trainerTeamSwapPending) };
     }
 
+    let movesWaiting = state.noCentro === true && Number(pendingMoves) > 0;
     if (tracker.trainerTeamSwapPending) {
-        const elapsedPending = nowMs - Number(tracker.trainerTeamSwapPending.requestedAt || 0);
+        const swap = tracker.trainerTeamSwapPending;
+        if (swap.queuedAt != null) swap.queuedMs = Number(swap.queuedMs || 0) + Math.max(0, nowMs - swap.queuedAt);
+        if (Number(swap.queuedMs || 0) >= TEAM_SWAP_QUEUE_GRACE_MS) {
+            swap.queuedMs = TEAM_SWAP_QUEUE_GRACE_MS;
+            movesWaiting = false;
+        }
+        swap.queuedAt = movesWaiting ? nowMs : null;
+        const elapsedPending = nowMs - Number(swap.requestedAt || 0) - Number(swap.queuedMs || 0);
         const timeoutLimit = state.noCentro === true ? 120_000 : 60_000;
         if (elapsedPending > timeoutLimit) {
             // No Centro, largar o pedido recomeçaria a mesma troca sem fim: desiste dela e volta para a hunt.
             tracker.trainerTeamSwapPending = state.noCentro === true && !tracker.trainerTeamSwapPending.gaveUp
-                ? { ...tracker.trainerTeamSwapPending, requestedAt: nowMs, gaveUp: true }
+                ? { ...tracker.trainerTeamSwapPending, requestedAt: nowMs, queuedMs: 0, queuedAt: null, gaveUp: true }
                 : null;
         }
     }
@@ -960,6 +981,8 @@ export function evaluateTrainerTeamRotation({
         };
     }
 
+    if (movesWaiting) return { actions: [], logs: [], pending: true };
+
     if (manualCenter && !tracker.trainerTeamSwapPending) {
         return { actions: [], logs: [], pending: false };
     }
@@ -1078,12 +1101,13 @@ export function evaluateTrainerTeamRotation({
     }
 
     const returnSlug = tracker.trainerTeamSwapPending?.returnHuntSlug || lastHuntSlug || tracker.lastHuntSlug || config.targetHuntSlug || null;
+    const healed = teamFullyHealed(state);
     if (humanPace?.enabled && returnSlug) {
         if (!tracker.trainerTeamSwapPending) {
             tracker.trainerTeamSwapPending = { returnHuntSlug: returnSlug, requestedAt: nowMs };
         }
         const swapPending = tracker.trainerTeamSwapPending;
-        if (!swapPending.healSentAt) {
+        if (!swapPending.healSentAt && !healed) {
             swapPending.healSentAt = nowMs;
             swapPending.returnAfterAt = nowMs + humanPace.range(1_000, 2_500, { floorMs: 1_000 });
             swapPending.blockedRemove = blockedRemove;
@@ -1117,7 +1141,7 @@ export function evaluateTrainerTeamRotation({
     tracker.lastTeamRotationTripAt = nowMs;
     tracker.nextTeamRotationTripAt = gaveUp ? nowMs + TEAM_SWAP_STUCK_REST_MS
         : nextCooldownAt(nowMs, TEAM_ROTATION_COOLDOWN_MS, humanPace, { minExtra: 0.1, maxExtra: 0.8 });
-    const actions = [{ t: 'centro.curar' }];
+    const actions = healed ? [] : [{ t: 'centro.curar' }];
     if (returnSlug) actions.push({ t: 'hunt.select', slug: returnSlug });
     return {
         actions,
@@ -1239,6 +1263,7 @@ export function selectStrongestPvpTeam(pokemons = [], speciesCatalog = null, cur
 /**
  * Mantem a escalacao salva do PvP sempre atualizada com os 5 Pokemons mais fortes da conta.
  * Pede `pvp.info` uma vez antes de salvar para conhecer o time atual e nao envia enquanto na fila.
+ * Equipe completa e válida só muda com ganho de poder acima de `PVP_AUTO_TEAM_MIN_GAIN`; incompleta ou inválida muda sempre.
  * Formação dentro dos 30 min de espera do jogo não segura a fila: a conta segue com a equipe que já está em campo.
  * @param {object} [params]
  * @returns {{ actions: Array<object>, logs: Array<{kind: string, text: string}> }}
@@ -1310,7 +1335,7 @@ export function evaluateAutoPvpTeam({
     const curPower = curValid.reduce((s, id) => s + estimatePokemonPvpPower(eligibleById.get(id), speciesCatalog), 0);
     const missingOrStale = curValid.length !== best.pokemonIds.length
         || curIds.length !== curValid.length || new Set(curIds).size !== curIds.length;
-    if (!missingOrStale && best.totalPower <= curPower) {
+    if (!missingOrStale && best.totalPower <= curPower * (1 + PVP_AUTO_TEAM_MIN_GAIN)) {
         pvp.autoTeamReady = true;
         const members = curValid.map((id) => {
             const pk = eligibleById.get(id);

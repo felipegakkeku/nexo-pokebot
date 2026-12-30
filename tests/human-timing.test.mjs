@@ -739,7 +739,7 @@ test('trainer-sniper: rotacao move 1 Pokemon por vez e separa cura do retorno; c
         activeId: 1,
         automation: { pokemonTravado: [2, 3, 4] },
         pokemons: [
-            { id: 1, slot: 0, level: 500, hp: 100, maxHp: 100, nome: 'Carry' },
+            { id: 1, slot: 0, level: 500, hp: 40, maxHp: 100, nome: 'Carry' },
             { id: 2, slot: slots[2] ?? null, level: 10, hp: 100, maxHp: 100, nome: 'A' },
             { id: 3, slot: slots[3] ?? null, level: 10, hp: 100, maxHp: 100, nome: 'B' },
             { id: 4, slot: slots[4] ?? null, level: 10, hp: 100, maxHp: 100, nome: 'C' },
