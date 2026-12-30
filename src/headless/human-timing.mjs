@@ -127,6 +127,12 @@ const STARTUP_WINDOWS = Object.freeze({
     advisor: [16_000, 34_000],
 });
 
+/** Rodadas vazias a partir das quais o Sniper entra na espera longa, e quantas leva até chegar nela inteira. */
+const SNIPER_IDLE_LONG_FROM = 12;
+const SNIPER_IDLE_LONG_ROUNDS = 6;
+/** Tempo reservado para o lance chegar ao jogo antes do fim do lote. */
+const AUCTION_SEND_MARGIN_MS = 400;
+
 const DAILY_WINDOW_OFFSETS = Object.freeze({
     pass: [20_000, 175_000],
     prey: [25_000, 180_000],
@@ -148,6 +154,42 @@ function hashAccountUnit(key, salt = 0) {
     }
     return (h >>> 0) / 4294967296;
 }
+
+/** Menor distância entre duas contas na mesma janela do dia: sorteada de 25 a 45 s. */
+export const WINDOW_ACCOUNT_GAP_MS = Object.freeze([25_000, 45_000]);
+
+/**
+ * Horários já tomados em cada janela do dia pelas contas deste processo, para a virada não juntar todas no mesmo
+ * instante. Guarda só as janelas mais recentes e poucas contas em cada uma.
+ */
+export function createWindowRegistry({ maxWindows = 64, maxOwners = 16 } = {}) {
+    const windows = new Map(); // janela -> Map(conta -> atraso em ms)
+    return {
+        /** Perto do atraso pedido e a pelo menos `gapMs` das outras contas; passa de `maxMs` só se a faixa encheu. */
+        reserve(windowId, owner, wantedMs, { minMs = 0, maxMs = Infinity, gapMs: rawGapMs = WINDOW_ACCOUNT_GAP_MS[0] } = {}) {
+            const gapMs = Math.ceil(rawGapMs); // inteiro: a soma com o atraso de outra conta precisa ser exata
+            let owners = windows.get(windowId);
+            if (owners) windows.delete(windowId); // volta para o fim: a mais antiga sai primeiro
+            else owners = new Map();
+            windows.set(windowId, owners);
+            while (windows.size > maxWindows) windows.delete(windows.keys().next().value);
+            if (owners.has(owner)) return owners.get(owner);
+            const taken = [...owners.values()];
+            const free = (ms) => ms >= minMs && taken.every((other) => Math.abs(other - ms) >= gapMs);
+            const nearest = [wantedMs, ...taken.flatMap((other) => [other - gapMs, other + gapMs])]
+                .filter(free)
+                .sort((a, b) => (Number(a > maxMs) - Number(b > maxMs)) || Math.abs(a - wantedMs) - Math.abs(b - wantedMs));
+            const offset = Math.round(nearest[0] ?? wantedMs);
+            owners.set(owner, offset);
+            while (owners.size > maxOwners) owners.delete(owners.keys().next().value);
+            return offset;
+        },
+        size: () => windows.size,
+    };
+}
+
+/** O registro de todas as contas deste processo. */
+export const sharedWindowRegistry = createWindowRegistry();
 
 const deriveAccountProfile = (accountKey) => {
     const uTempo = hashAccountUnit(accountKey, 17);
@@ -173,8 +215,10 @@ export function createHumanPace({
     rand = Math.random,
     now = Date.now,
     accountKey = null,
+    windowRegistry = process.env.NODE_TEST_CONTEXT ? null : sharedWindowRegistry,
 } = {}) {
     const active = Boolean(enabled);
+    let windowOwner = String(accountKey || '').trim().toLowerCase() || Symbol('conta');
     let profile = deriveAccountProfile(accountKey);
     // Cada conta nasce com um andamento proprio e deriva suavemente ao redor da sua ancora estavel.
     let currentTempo = active
@@ -201,6 +245,10 @@ export function createHumanPace({
     const setAccountKey = (nextKey) => {
         const clean = String(nextKey || '').trim().toLowerCase();
         if (!clean) return;
+        if (windowOwner !== clean) {
+            windowOwner = clean;
+            windowOffsets.clear();
+        }
         const nextProfile = deriveAccountProfile(clean);
         if (nextProfile.anchor === profile.anchor && nextProfile.breathGapScale === profile.breathGapScale) return;
         profile = nextProfile;
@@ -380,12 +428,19 @@ export function createHumanPace({
         const base = Math.max(10_000, Number(stepMs) || 30_000);
         if (!active) return base;
         const idle = Math.max(0, Math.floor(Number(idleRounds) || 0));
+        if (idle >= SNIPER_IDLE_LONG_FROM) {
+            // Mercado parado há muitas rodadas: a espera sobe aos poucos até 3 a 5 min, nunca abaixo do configurado.
+            const ramp = Math.min(1, (idle - SNIPER_IDLE_LONG_FROM + 1) / SNIPER_IDLE_LONG_ROUNDS);
+            const lo = Math.max(base, base * 2 + (180_000 - base * 2) * ramp);
+            const hi = Math.max(lo * 1.15, base * 2.8 + (300_000 - base * 2.8) * ramp);
+            return Math.round(lo + safeRand(rand) * (hi - lo));
+        }
         if (idle >= 6) {
             if (safeRand(rand) < 0.08) {
                 return humanSpread(base, {
-                    minFactor: 0.95,
+                    minFactor: 1,
                     maxFactor: 1.25,
-                    floorMs: Math.max(10_000, Math.round(base * 0.9)),
+                    floorMs: base,
                     ceilingMs: Math.min(360_000, Math.round(base * 1.45)),
                     rand,
                     tempo: tempo(),
@@ -406,9 +461,9 @@ export function createHumanPace({
         if (idle >= 3) {
             const cap = Math.min(360_000, Math.max(base * 2.2, 120_000));
             return humanSpread(base, {
-                minFactor: 1.25,
-                maxFactor: 1.85,
-                floorMs: Math.min(cap, Math.max(10_000, Math.round(base * 1.2))),
+                minFactor: 1.35,
+                maxFactor: 1.95,
+                floorMs: Math.min(cap, Math.max(10_000, Math.round(base * 1.3))),
                 ceilingMs: cap,
                 pauseChance: 0.06,
                 pauseMaxFactor: 2.1,
@@ -416,10 +471,11 @@ export function createHumanPace({
                 tempo: tempo(),
             });
         }
+        // Com movimento vale o intervalo que a pessoa configurou, nunca menos que ele.
         return humanSpread(base, {
-            minFactor: 0.88,
-            maxFactor: 1.38,
-            floorMs: Math.max(10_000, Math.round(base * 0.85)),
+            minFactor: 1,
+            maxFactor: 1.3,
+            floorMs: base,
             ceilingMs: Math.min(360_000, Math.round(base * 1.85)),
             pauseChance: 0.08,
             pauseMaxFactor: 1.75,
@@ -434,6 +490,12 @@ export function createHumanPace({
         if (Number.isFinite(remainingMs) && remainingMs > 0 && remainingMs <= 60_000) {
             return humanRange(7_500, 13_500, { rand, tempo: tempo(), floorMs: 5_000, ceilingMs: 15_000 });
         }
+        // Longe do fim o preço de agora pouco importa: a consulta acompanha o prazo e acelera até o passo normal.
+        if (Number.isFinite(remainingMs) && remainingMs / 8 > base) {
+            const share = 0.8 + safeRand(rand) * 0.4;
+            const wait = (remainingMs / 8) * share;
+            return Math.round(remainingMs > 30 * 60_000 ? clamp(wait, 4 * 60_000, 12 * 60_000 * share / 1.2) : wait);
+        }
         return humanSpread(base, {
             minFactor: 0.9,
             maxFactor: 1.55,
@@ -445,15 +507,14 @@ export function createHumanPace({
         });
     };
 
+    /** Espera antes do lance, nunca menor que 900 ms. `null`: não sobra prazo para ela, e o lance não deve sair. */
     const auctionBidDelay = (remainingMs = Infinity) => {
         if (!active) return 0;
-        if (Number.isFinite(remainingMs) && remainingMs <= 3_500) return 0;
-        if (Number.isFinite(remainingMs) && remainingMs <= 10_000) {
-            const cap = Math.max(0, remainingMs - 2_500);
-            return humanRange(Math.min(450, cap), Math.min(1_100, cap), { rand, tempo: tempo(), floorMs: 0, ceilingMs: cap });
-        }
-        const cap = Number.isFinite(remainingMs) ? Math.max(0, remainingMs - 3_000) : Infinity;
-        return humanRange(Math.min(1_150, cap), Math.min(2_950, cap), { rand, tempo: tempo(), floorMs: 0, ceilingMs: cap });
+        const floor = 900 + Math.round(safeRand(rand) * 700);
+        const cap = Number.isFinite(remainingMs) ? remainingMs - AUCTION_SEND_MARGIN_MS : Infinity;
+        if (cap < floor) return null;
+        if (remainingMs <= 10_000) return floor;
+        return humanRange(1_150, 2_950, { rand, tempo: tempo(), floorMs: floor, ceilingMs: cap });
     };
 
     const towerChoiceWait = (baseWaitMs = 3_000, { isBoss = false, remainingMs = Infinity } = {}) => {
@@ -536,7 +597,11 @@ export function createHumanPace({
             if (oldest !== undefined) windowOffsets.delete(oldest);
         }
         const [lo, hi] = DAILY_WINDOW_OFFSETS[kind] || [20_000, 160_000];
-        const offset = humanRange(lo, hi, { rand, tempo: tempo(), floorMs: lo, ceilingMs: hi });
+        const wanted = humanRange(lo, hi, { rand, tempo: tempo(), floorMs: lo, ceilingMs: hi });
+        const [gapLo, gapHi] = WINDOW_ACCOUNT_GAP_MS;
+        const offset = windowRegistry
+            ? windowRegistry.reserve(k, windowOwner, wanted, { minMs: lo, maxMs: hi, gapMs: gapLo + safeRand(rand) * (gapHi - gapLo) })
+            : wanted;
         windowOffsets.set(k, offset);
         return offset;
     };

@@ -12,6 +12,55 @@ export const SPECIES_CACHE_FILE = '.pokebot-species-cache.json';
 /** Arquivo pequeno com a hora da última leitura do mercado: as contas consultam sem abrir a base inteira. */
 export const MARKET_SYNC_FILE = '.pokebot-market-sync.json';
 export const MARKET_WINDOW_DAYS = 30;
+/** Validade de uma leitura do histórico do Mercado, dividida entre todas as contas: de 45 a 90 min. */
+export const MARKET_SYNC_VALID_MS = Object.freeze([45 * 60_000, 90 * 60_000]);
+export function rollSyncValidity(rand = Math.random) {
+    const [lo, hi] = MARKET_SYNC_VALID_MS;
+    return Math.round(lo + Math.min(1, Math.max(0, Number(rand()) || 0)) * (hi - lo));
+}
+
+/**
+ * Respostas iguais para todo mundo (o resumo `market.itens`) divididas entre as contas do processo: uma pede, as
+ * outras aproveitam. Nada de carteira, anúncio próprio ou compra entra aqui.
+ */
+export function createSharedQueryCache({ now = Date.now, maxEntries = 16, claimMs = 15_000 } = {}) {
+    const entries = new Map(); // chave -> { value, at, owner, claimedAt }
+    const entryOf = (key) => {
+        let entry = entries.get(key);
+        if (!entry) {
+            entry = { value: undefined, at: -Infinity, owner: null, claimedAt: -Infinity };
+            entries.set(key, entry);
+            while (entries.size > maxEntries) entries.delete(entries.keys().next().value);
+        }
+        return entry;
+    };
+    const age = (from) => {
+        const ms = now() - from;
+        return ms >= 0 ? ms : Infinity; // relógio do PC voltou: não confia no que está guardado
+    };
+    return {
+        /** 'fresh' traz a resposta guardada; 'wait': outra conta já pediu; 'ask': esta conta pede agora. */
+        request(key, owner, maxAgeMs) {
+            const entry = entryOf(key);
+            if (age(entry.at) < maxAgeMs) return { status: 'fresh', value: entry.value, at: entry.at };
+            if (entry.owner !== null && entry.owner !== owner && age(entry.claimedAt) < claimMs) return { status: 'wait' };
+            entry.owner = owner;
+            entry.claimedAt = now();
+            return { status: 'ask' };
+        },
+        put(key, value) {
+            Object.assign(entryOf(key), { value, at: now(), owner: null, claimedAt: -Infinity });
+        },
+        /** Conta que caiu, pausou ou desistiu: outra pode pedir na hora. */
+        release(owner) {
+            for (const entry of entries.values()) if (entry.owner === owner) entry.owner = null;
+        },
+        clear: () => entries.clear(),
+    };
+}
+
+/** O cache de todas as contas deste processo. */
+export const sharedMarketQueries = createSharedQueryCache();
 export function resolveMaxSales(env = process.env) {
     const raw = Number(env?.NEXO_MARKET_MAX_SALES);
     if (Number.isFinite(raw) && raw > 0) return Math.max(1_000, Math.min(50_000, Math.floor(raw)));
@@ -313,13 +362,16 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
         invalidateCaches();
     };
 
-    const markSynced = (who) => {
+    let syncValidMs = 0;
+    /** `validMs`: por quanto tempo esta leitura serve a todas as contas (ver `rollSyncValidity`). */
+    const markSynced = (who, { validMs = 0 } = {}) => {
         data.lastSyncAt = nowFn();
         data.syncBy = who ?? null;
+        syncValidMs = Math.max(0, Number(validMs) || 0);
         // Nao marca a base como suja: o horario vai no arquivo pequeno. Regravar 8+ MB so pelo
         // horario travava o processo principal e criava um pico de memoria a cada sincronizacao.
         try {
-            writeJsonAtomic(syncPath, { lastSyncAt: data.lastSyncAt, syncBy: data.syncBy });
+            writeJsonAtomic(syncPath, { lastSyncAt: data.lastSyncAt, syncBy: data.syncBy, ...(syncValidMs ? { validMs: syncValidMs } : {}) });
         } catch {
             // sem o arquivo pequeno, vale o horário em memória
         }
@@ -330,6 +382,17 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
         const side = readJson(syncPath);
         const last = Math.max(Number(side?.lastSyncAt) || 0, data.lastSyncAt || 0);
         return nowFn() - last < ms;
+    };
+
+    /** A última leitura, desta ou de outra conta, ainda está dentro do prazo gravado com ela? */
+    const syncFresh = (fallbackMs = MARKET_SYNC_VALID_MS[0]) => {
+        const side = readJson(syncPath);
+        const fromDisk = (Number(side?.lastSyncAt) || 0) >= (data.lastSyncAt || 0);
+        const last = fromDisk ? Number(side?.lastSyncAt) || 0 : data.lastSyncAt;
+        const valid = Number(fromDisk ? side?.validMs : syncValidMs) || fallbackMs;
+        const age = nowFn() - last;
+        // Horário no futuro (relógio do PC corrigido) não segura a próxima leitura.
+        return age > -60_000 && age < Math.min(valid, MARKET_SYNC_VALID_MS[1]);
     };
 
     let bySpeciesCache = null;
@@ -386,6 +449,7 @@ export function createMarketBase({ cwd, nowFn = Date.now } = {}) {
         setMedias,
         markSynced,
         syncedRecently,
+        syncFresh,
         salesBySpecies,
         stats,
         /** Percorre as vendas sem copiar a lista (poupa memoria no processo principal). */

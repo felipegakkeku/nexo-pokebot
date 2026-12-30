@@ -247,6 +247,90 @@ export function frameForDecision(id, d, extra = {}) {
     return null;
 }
 
+/** O sacrifício do jogo aceita até 50 Pokémon por pedido (SACRIFICIO_LOTE_MAX). */
+export const SACRIFICE_BATCH_MAX = 50;
+
+/** Sorteia o tamanho do próximo lote do Depósito. Guardar o resultado até o lote sair e sortear outro depois. */
+export function rollDropBatchLimits(rand = Math.random) {
+    const pick = (lo, hi) => Math.min(hi, lo + Math.floor(Math.max(0, Number(rand()) || 0) * (hi - lo + 1)));
+    return { minDrops: pick(8, 15), maxWaitMs: pick(20 * 60_000, 45 * 60_000), maxListings: pick(2, 4) };
+}
+
+/**
+ * Diz se a fila dos drops já pode sair e em que grupos, para o Depósito ser arrumado de uma vez e não a cada captura.
+ * Não envia nada e não altera a fila. Cada item é `{ entry: { id }, d, queuedAt, retryAt? }`; `retryAt` só existe
+ * em quem já saiu num lote e falhou, e esse volta sozinho na hora marcada.
+ * @param {Array<object>} queue
+ * @param {{ nowMs?: number, limits?: { minDrops:number, maxWaitMs:number, maxListings:number }, lastBatchAt?: number, immediate?: boolean, listingsLeft?: number }} [opts]
+ *   `lastBatchAt`: quando o lote anterior saiu; anúncio que sobrou dele espera o próximo prazo.
+ *   `immediate`: não juntar (ex.: a Auto Venda do jogo está ligada e venderia o que deveria ser guardado).
+ *   `listingsLeft`: anúncios que ainda cabem no limite por hora da pessoa.
+ * @returns {{ release: boolean, reason: ''|'immediate'|'count'|'wait'|'retry', nextAt: number, steps: Array<{ action: string, items: Array<object> }>, held: Array<object> }}
+ *   `steps` na ordem de envio, um pedido por passo; `held` fica na fila; `nextAt` é quando olhar de novo (Infinity: fila vazia).
+ */
+export function planDropBatch(queue, { nowMs = Date.now(), limits = null, lastBatchAt = 0, immediate = false, listingsLeft = Infinity } = {}) {
+    const all = (Array.isArray(queue) ? queue : []).filter((q) => q?.d && q.entry?.id != null);
+    const { minDrops = 8, maxWaitMs = 20 * 60_000, maxListings = 2 } = limits || {};
+    const retries = all.filter((q) => Number(q.retryAt) > 0);
+    const waiting = all.filter((q) => !(Number(q.retryAt) > 0));
+    const queuedAt = (q) => Number(q.queuedAt ?? nowMs);
+    const dueAt = waiting.reduce((min, q) => Math.min(min, Math.max(queuedAt(q), lastBatchAt) + maxWaitMs), Infinity);
+    const fresh = waiting.filter((q) => queuedAt(q) > lastBatchAt).length;
+
+    let reason = '';
+    if (waiting.length && immediate) reason = 'immediate';
+    else if (fresh >= minDrops) reason = 'count';
+    else if (nowMs >= dueAt) reason = 'wait';
+    const out = [...retries.filter((q) => Number(q.retryAt) <= nowMs), ...(reason ? waiting : [])];
+
+    const steps = [];
+    const sacrifices = [];
+    const listingCap = Math.max(0, Math.min(maxListings, listingsLeft));
+    const sent = new Set();
+    let listings = 0;
+    for (const q of out) {
+        const { action } = q.d;
+        if (action === 'anunciar' && listings >= listingCap) continue;
+        if (action === 'anunciar') listings += 1;
+        sent.add(q);
+        if (action === 'sacrifice' || action === 'sacrificar') sacrifices.push(q);
+        else steps.push({ action, items: [q] });
+    }
+    for (let i = 0; i < sacrifices.length; i += SACRIFICE_BATCH_MAX) {
+        steps.push({ action: 'sacrifice', items: sacrifices.slice(i, i + SACRIFICE_BATCH_MAX) });
+    }
+    // Guardar primeiro: é o que não pode se perder se a conexão cair no meio do lote.
+    const order = { guardar: 0, sacrifice: 1, vender: 2, anunciar: 3 };
+    steps.sort((a, b) => (order[a.action] ?? 9) - (order[b.action] ?? 9));
+
+    const held = all.filter((q) => !sent.has(q));
+    const nextAt = held.reduce((min, q) => {
+        const retryAt = Number(q.retryAt) || 0;
+        if (retryAt > nowMs) return Math.min(min, retryAt);
+        // Já podia sair e ficou só pelo teto de anúncios: tenta de novo no prazo do próximo lote.
+        return Math.min(min, reason || retryAt ? nowMs + maxWaitMs : dueAt);
+    }, Infinity);
+    return { release: steps.length > 0, reason: reason || (steps.length ? 'retry' : ''), nextAt, steps, held };
+}
+
+/**
+ * Pedido de um passo de `planDropBatch`. No sacrifício, quem ficou protegido ou saiu da conta desde a decisão deixa o
+ * grupo sem derrubar os outros.
+ * @param {{ action: string, items: Array<object> }} step
+ * @param {Map<string, object>} byId Pokémon atuais da conta, pelo id em texto.
+ * @returns {{ frame: object|null, items: Array<object> }} `items` são os que realmente entraram no pedido.
+ */
+export function frameForDropStep(step, byId) {
+    const usable = (step?.items || []).filter((q) => {
+        const pokemon = byId?.get(String(q.entry.id));
+        return pokemon && frameForDecision(q.entry.id, q.d, { pokemon });
+    });
+    if (!usable.length) return { frame: null, items: [] };
+    if (step.action !== 'sacrifice') return { frame: frameForDecision(usable[0].entry.id, usable[0].d), items: [usable[0]] };
+    const ids = usable.map((q) => Number(q.entry.id));
+    return { frame: frameForDecision(ids, { ...usable[0].d, pokemonIds: ids }), items: usable };
+}
+
 /** Normaliza o patch de config do destino dos drops (só as chaves presentes). */
 export function normalizeDropPatch(patch, next) {
     if (!patch || typeof patch !== 'object' || !next || typeof next !== 'object') return next;

@@ -3,6 +3,8 @@
 const POLL_MS = 15_000;
 const REPLY_MS = 10_000;
 const MIN_BID = 2;
+// Prazo informado ao ritmo quando há algo em aberto: mantém a consulta no passo curto.
+const SHORT_POLL_HORIZON_MS = 90_000;
 const OUTCOMES = {
     leilaoSuperado: 'Lance coberto.',
     leilaoCancelado: 'Lote cancelado.',
@@ -116,14 +118,16 @@ export function createAuctionMonitor({
         if (alert) lastDrop = { id: (lastDrop?.id || 0) + 1, text: note };
     };
 
-    const scheduleNextPoll = () => {
+    // `settled`: a última cotação chegou e não ficou nada em aberto. Só aí a espera acompanha o prazo do lote;
+    // com pedido sem resposta, lance pendente ou nova conferência, vale o passo curto.
+    const scheduleNextPoll = ({ settled = false } = {}) => {
         if (timer !== null) {
             clearTimer(timer);
             timer = null;
         }
         if (!plan) return;
         const delay = humanPace?.enabled
-            ? humanPace.auctionPollMs(POLL_MS, plan.endsAt - now())
+            ? humanPace.auctionPollMs(POLL_MS, settled ? plan.endsAt - now() : Math.min(SHORT_POLL_HORIZON_MS, plan.endsAt - now()))
             : POLL_MS;
         timer = setTimer(() => {
             timer = null;
@@ -255,6 +259,7 @@ export function createAuctionMonitor({
         if (lot.souLider === true) {
             plan.recheck = null;
             note = 'Você está liderando este lote.';
+            if (humanPace?.enabled) scheduleNextPoll({ settled: true });
             return true;
         }
         const leadershipKnown = lot.souLider === false || integer(lot.lanceAtual) === 0;
@@ -275,9 +280,14 @@ export function createAuctionMonitor({
         const balance = integer(account()?.orbs);
         if (balance === null || minimum > balance) {
             note = 'Saldo insuficiente para o lance mínimo atual.';
+            if (humanPace?.enabled) scheduleNextPoll({ settled: true });
             return true;
         }
         const bidDelay = humanPace?.enabled ? humanPace.auctionBidDelay(endsAt - now()) : 0;
+        if (bidDelay === null) {
+            stop('Leilão: faltou tempo para o lance antes do fim do lote. Nada foi enviado.');
+            return true;
+        }
         if (bidDelay > 0) {
             const targetLotId = plan.id;
             note = `Preparando lance de ${minimum} Gemas.`;
