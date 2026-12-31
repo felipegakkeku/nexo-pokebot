@@ -33,6 +33,7 @@ import { createHeadlessHuntGuideEvaluator, findHuntExtensionDir } from '../headl
 import { createHuntHistoryStore } from '../headless/hunt-history.mjs';
 import { watchSleep } from '../desktop/sleep-watch.mjs';
 import { createPowerGuard } from '../desktop/power-guard.mjs';
+import { createMobileFirewall } from '../desktop/mobile-firewall.mjs';
 import { trimIdleChromeProfiles, trimPartitionCodeCaches } from '../headless/code-cache-trim.mjs';
 import { loadAppIconBuffer } from '../desktop/build-exe.mjs';
 import { pickNewAvisos, readSeenAvisos, runAvisosStream, saveSeenAvisos } from '../desktop/avisos.mjs';
@@ -708,6 +709,7 @@ const remoteAccess = createRemoteAccess({
     prefs: mobilePrefs,
     log: (msg) => console.log(msg),
 });
+const mobileFirewall = createMobileFirewall({ exePath: process.execPath, log: (msg) => console.log('[firewall]', msg) });
 const powerGuard = createPowerGuard({ getProcesses: () => app.getAppMetrics(), log: (msg) => console.log(msg) });
 
 function getAutoStartPaths() {
@@ -965,6 +967,7 @@ function getMobileSyncState() {
             ...info,
             push: mobilePushNotifier?.getStatus() || null,
             remote: remoteAccess.getState(),
+            firewall: mobileFirewall.getStatus(),
             dailySummary: getDailySummaryState(),
             accountsSummary: getMobileAccountsSummary(),
         };
@@ -4061,7 +4064,16 @@ function registerIpcHandlers() {
         return false;
     });
 
-    ipcHandle('hub:mobile-sync-state', () => getMobileSyncState());
+    ipcHandle('hub:mobile-sync-state', () => {
+        if (mobileSyncServer) mobileFirewall.refresh(mobileSyncServer.getPairingInfo().port);
+        return getMobileSyncState();
+    });
+
+    ipcHandle('hub:mobile-firewall-allow', async () => {
+        if (!mobileSyncServer) return { ok: false, reason: 'off', state: getMobileSyncState() };
+        const res = await mobileFirewall.allow(mobileSyncServer.getPairingInfo().port);
+        return { ...res, state: getMobileSyncState() };
+    });
 
     ipcHandle('hub:mobile-sync-start', async () => {
         try {

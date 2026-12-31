@@ -4,6 +4,11 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.73
+
+- Celular: o QR Code não aponta mais para uma placa de rede virtual (VirtualBox, VMware, VPN ou hotspot do Windows). Nesses PCs, o celular mostrava "não é possível acessar esse site" mesmo no Wi-Fi certo.
+- Celular: se o firewall do Windows estiver bloqueando o celular, a tela do QR Code avisa e mostra o botão Liberar o celular. O Windows pede a sua permissão, e a liberação vale só para aparelhos da mesma rede.
+
 ## 1.0.72
 
 - Celular fora de casa: não fica mais preso em "Conectando". A Cloudflare está demorando para colocar endereços novos no ar, e o Nexo desistia em 1 minuto e recomeçava do zero. Agora ele segura o mesmo endereço até funcionar e mostra "Preparando" enquanto isso, o que pode levar 15 minutos ou mais.

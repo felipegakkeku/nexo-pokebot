@@ -209,6 +209,21 @@ test('listLanIpv4Addresses: ordena RFC1918 (192.168, 10, 172.16-31) antes de IPs
     ]);
 });
 
+test('listLanIpv4Addresses: o QR usa a placa de rede real, não a de VirtualBox, VMware, WSL, VPN ou hotspot', () => {
+    const v4 = (address, mac = 'a8:a1:59:00:00:01') => [{ address, mac, family: 'IPv4', internal: false }];
+    const first = (ifaces) => listLanIpv4Addresses(ifaces)[0];
+    // O Windows costuma chamar a placa do VirtualBox só de "Ethernet 2": quem denuncia é o MAC.
+    assert.equal(first({ 'Ethernet 2': v4('192.168.56.1', '0a:00:27:00:00:0b'), Ethernet: v4('10.0.0.5') }), '10.0.0.5');
+    assert.equal(first({ 'Ethernet 2': v4('192.168.56.1', '0a:00:27:00:00:0b'), 'Wi-Fi': v4('192.168.68.20') }), '192.168.68.20');
+    assert.equal(first({ 'VMware Network Adapter VMnet8': v4('192.168.234.1', '00:50:56:c0:00:08'), Ethernet: v4('10.0.0.5') }), '10.0.0.5');
+    assert.equal(first({ 'Conexão Local* 10': v4('192.168.137.1'), 'Wi-Fi': v4('192.168.15.7') }), '192.168.15.7');
+    assert.equal(first({ 'OpenVPN TAP-Windows6': v4('10.8.0.2', '00:ff:12:34:56:78'), Ethernet: v4('172.16.0.9') }), '172.16.0.9');
+    // Comutador externo do Hyper-V leva o endereço real do PC e não pode ir para o fim.
+    assert.equal(first({ 'vEthernet (Externo)': v4('192.168.0.17'), 'vEthernet (WSL)': v4('172.22.224.1', '00:15:5d:00:00:01') }), '192.168.0.17');
+    // Só há placa virtual com rede: ela ainda vem antes de uma placa desligada.
+    assert.deepEqual(listLanIpv4Addresses({ 'Wi-Fi': v4('169.254.1.2'), vm: v4('192.168.56.1', '0a:00:27:00:00:0b') }), ['192.168.56.1', '169.254.1.2']);
+});
+
 test('exportSyncBundle e importSyncBundle preservam sessao PokeIdle, tokens Twitch/Kick e config segura', () => {
     const srcEvents = [];
     const srcMap = new Map([

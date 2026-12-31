@@ -148,33 +148,38 @@ function ipv4Priority(address) {
         const second = Number(address.split('.')[1]);
         if (second >= 16 && second <= 31) return 2;
     }
-    if (address.startsWith('169.254.')) return 4;
+    if (address.startsWith('169.254.')) return 20; // placa sem rede: pior que qualquer virtual
     return 3;
 }
 
+// Placa criada por programa (VirtualBox, VMware, Hyper-V/WSL, VPN) ou pelo hotspot do Windows: o celular
+// no Wi-Fi não chega nela. O Hyper-V vai só pelo MAC, porque o comutador externo leva o endereço real do PC.
+const VIRTUAL_MAC_RE = /^(0a:00:27|00:50:56|00:15:5d|00:ff)/i;
+const VIRTUAL_NAME_RE = /virtualbox|vmware|hamachi|radmin|tailscale|zerotier|wireguard|openvpn|nordlynx|\btap\b/i;
+
+function isVirtualIpv4(name, entry) {
+    return entry.address === '192.168.137.1' || VIRTUAL_MAC_RE.test(entry.mac || '') || VIRTUAL_NAME_RE.test(name);
+}
+
 /**
- * Lista os enderecos IPv4 nao internos da maquina ordenando faixas privadas LAN (RFC1918) primeiro.
+ * Lista os enderecos IPv4 nao internos da maquina ordenando faixas privadas LAN (RFC1918) primeiro
+ * e placas virtuais por ultimo (o primeiro da lista e o que vai no QR Code).
  * @param {object} [ifaces] Mapa no formato os.networkInterfaces() (opcional para testes).
  * @returns {string[]} Enderecos IPv4 unicos ordenados por prioridade LAN.
  */
 export function listLanIpv4Addresses(ifaces = networkInterfaces()) {
-    const found = new Set();
-    for (const entries of Object.values(ifaces || {})) {
+    const found = new Map();
+    for (const [name, entries] of Object.entries(ifaces || {})) {
         if (!Array.isArray(entries)) continue;
         for (const entry of entries) {
             if (!entry || entry.internal) continue;
             if (entry.family !== 'IPv4' && entry.family !== 4) continue;
             if (typeof entry.address === 'string' && entry.address) {
-                found.add(entry.address);
+                found.set(entry.address, ipv4Priority(entry.address) + (isVirtualIpv4(name, entry) ? 10 : 0));
             }
         }
     }
-    return [...found].sort((a, b) => {
-        const pa = ipv4Priority(a);
-        const pb = ipv4Priority(b);
-        if (pa !== pb) return pa - pb;
-        return a.localeCompare(b);
-    });
+    return [...found.keys()].sort((a, b) => found.get(a) - found.get(b) || a.localeCompare(b));
 }
 
 function resolveController(controllersMap, account) {

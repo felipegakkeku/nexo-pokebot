@@ -189,6 +189,7 @@ async function mountHub(t, { remote, english = false }) {
         getMobileSyncState: async () => structuredClone(state),
         startRemoteAccess: async () => { calls.push('liga'); state.remote.enabled = true; state.remote.status = 'starting'; return { ok: true, state: structuredClone(state) }; },
         stopRemoteAccess: async () => { calls.push('desliga'); state.remote.enabled = false; state.remote.status = 'off'; return { ok: true, state: structuredClone(state) }; },
+        allowMobileFirewall: async () => { calls.push('libera'); Object.assign(state, { firewall: state.nextFirewall ?? state.firewall }); return { ok: state.firewall === 'open', reason: state.denyReason, state: structuredClone(state) }; },
         testMobilePush: async () => { calls.push('teste'); return { ok: true }; },
     }, { get: (target, key) => target[key] ?? (async () => null) });
     window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
@@ -247,15 +248,46 @@ test('tela: pede confirmação para baixar, mostra cada estado e o QR Code, e de
     assert.equal(visible($('#mobileRemoteBox')), false);
 });
 
+test('tela: firewall bloqueando mostra o aviso e o botão, que só some quando o Windows libera', async (t) => {
+    const { $, click, show, calls, state } = await mountHub(t, { remote: { enabled: false, installed: true, status: 'off' } });
+    assert.equal(visible($('#mobileFirewallBox')), false);
+    for (const firewall of ['unknown', 'open']) {
+        await show({ firewall });
+        assert.equal(visible($('#mobileFirewallBox')), false, firewall);
+    }
+    await show({ firewall: 'blocked' });
+    assert.ok(visible($('#mobileFirewallBox')));
+    assert.match($('#mobileFirewallBox').textContent, /O Windows está bloqueando o celular/);
+
+    state.denyReason = 'denied';
+    await click('#btnMobileFirewallAllow');
+    assert.match($('#toastStack').textContent, /escolha Sim/);
+    assert.ok(visible($('#mobileFirewallBox')));
+    assert.equal($('#btnMobileFirewallAllow').disabled, false);
+    state.nextFirewall = 'open';
+    await click('#btnMobileFirewallAllow');
+    assert.match($('#toastStack').textContent, /Celular liberado no Windows/);
+    assert.equal(visible($('#mobileFirewallBox')), false);
+    assert.deepEqual(calls, ['libera', 'libera']);
+
+    // Recusa total: liberar não adiantaria, então explica sem oferecer o botão.
+    await show({ firewall: 'locked' });
+    assert.ok(visible($('#mobileFirewallBox')));
+    assert.equal(visible($('#btnMobileFirewallAllow')), false);
+    await show({ running: false });
+    assert.equal(visible($('#mobileFirewallBox')), false);
+});
+
 test('tela em inglês: nenhum texto novo fica em português', async (t) => {
     const source = read('src/electron/renderer.js');
-    const block = source.slice(source.indexOf('const REMOTE_STATUS_VIEW'), source.indexOf('function renderMobileSyncModal'));
+    const block = source.slice(source.indexOf('const FIREWALL_VIEW'), source.indexOf('function renderMobileSyncModal'));
     const texts = [...block.matchAll(/(?:label|msg|title|confirmLabel): '([^']+)'/g)].map((m) => m[1]);
     texts.push(...[...block.matchAll(/^\s+'([^']+)',$/gm)].map((m) => m[1]));
     texts.push(...[...read('src/headless/remote-tunnel.mjs').matchAll(/^ {4}\w+: '([^']+\.)',$/gm)].map((m) => m[1]));
     const html = read('src/electron/renderer.html');
     const doc = new JSDOM(html.slice(html.indexOf('<section class="mobile-remote'), html.indexOf('<div class="mobile-acc-grid"'))).window.document;
     for (const node of doc.querySelectorAll('h4, button, p, .mobile-lbl')) if (node.textContent.trim()) texts.push(node.textContent.trim());
+    texts.push('Liberar o celular', 'Celular liberado no Windows. Leia o QR Code de novo.', ...[...block.matchAll(/^ {4}(?:denied|'still-blocked'|failed): '([^']+)',$/gm)].map((m) => m[1]));
     texts.push('Baixando 37%', 'Tamanho: 56 MB. Origem: github.com/cloudflare.', 'Não foi possível baixar o programa de conexão: HTTP 404.');
     assert.ok(texts.length > 25, String(texts.length));
     const { window } = await mountHub(t, { remote: { enabled: false, installed: true, status: 'off' }, english: true });

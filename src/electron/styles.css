@@ -6532,6 +6532,23 @@ button.btn.claim-btn.claim-ready {
   border: 1px solid var(--border);
 }
 .mobile-remote.hidden { display: none; }
+.mobile-firewall {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--amber) 12%, var(--tile));
+  border: 1px solid color-mix(in srgb, var(--amber) 50%, transparent);
+}
+.mobile-firewall.hidden { display: none; }
+.mobile-firewall h4 {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-strong);
+}
+.mobile-firewall .mobile-pair-note { color: var(--text-soft); }
 .mobile-remote-head {
   display: flex;
   flex-wrap: wrap;

@@ -138,6 +138,7 @@ contextBridge.exposeInMainWorld('pokeHub', {
     getMobileSyncState: () => ipcRenderer.invoke('hub:mobile-sync-state'),
     startMobileSync: () => ipcRenderer.invoke('hub:mobile-sync-start'),
     stopMobileSync: () => ipcRenderer.invoke('hub:mobile-sync-stop'),
+    allowMobileFirewall: () => ipcRenderer.invoke('hub:mobile-firewall-allow'),
     regenerateMobilePin: () => ipcRenderer.invoke('hub:mobile-sync-regen-pin'),
     setDailySummary: (patch) => ipcRenderer.invoke('hub:daily-summary-set', patch || {}),
     testMobilePush: () => ipcRenderer.invoke('hub:mobile-push-test'),

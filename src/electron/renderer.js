@@ -8716,6 +8716,32 @@ const REMOTE_STATUS_VIEW = {
     error: { label: 'Erro', tone: 'bad', msg: 'Não foi possível ligar o acesso de fora de casa.' },
 };
 
+const FIREWALL_VIEW = {
+    blocked: {
+        title: 'O Windows está bloqueando o celular',
+        msg: 'Por isso o celular pode mostrar "não é possível acessar esse site". Ao liberar, o Windows pede a sua permissão. Vale só para aparelhos da mesma rede.',
+    },
+    locked: {
+        title: 'O Windows está recusando toda conexão de fora',
+        msg: 'Abra Segurança do Windows > Firewall e proteção de rede, entre na rede marcada como ativa e desmarque a opção que bloqueia todas as conexões de entrada.',
+    },
+};
+
+function renderMobileFirewallBox(state) {
+    const view = state?.running ? FIREWALL_VIEW[state.firewall] : null;
+    $('mobileFirewallBox')?.classList.toggle('hidden', !view);
+    if (!view) return;
+    setText($('mobileFirewallTitle'), view.title);
+    setText($('mobileFirewallMsg'), view.msg);
+    $('btnMobileFirewallAllow')?.classList.toggle('hidden', state.firewall !== 'blocked');
+}
+
+const FIREWALL_ALLOW_ERRORS = {
+    denied: 'O Windows não recebeu a permissão. Clique em Liberar o celular de novo e escolha Sim.',
+    'still-blocked': 'O Windows continua bloqueando. Pode ser uma regra da empresa ou do antivírus deste PC.',
+    failed: 'Não foi possível liberar o celular no firewall do Windows.',
+};
+
 function renderMobileRemoteBox(state) {
     const running = Boolean(state?.running);
     $('mobileRemoteBox')?.classList.toggle('hidden', !running);
@@ -8795,6 +8821,7 @@ function renderMobileSyncModal(state = mobileSyncState) {
 
     setQrImage($('mobileQrImg'), running ? state?.qrSvg : '');
     renderMobileRemoteBox(state);
+    renderMobileFirewallBox(state);
 
     setText($('mobilePinVal'), running ? (state?.pin || '------') : '------');
     setText($('mobilePairUrlVal'), running ? (state?.setupUrl || state?.pairUrl || '') : '');
@@ -10752,6 +10779,21 @@ function wireEvents() {
             showToast({ kind: 'ok', title: 'Celular', text: 'Novo código gerado. O anterior não vale mais.' });
         } catch (err) {
             showToast({ kind: 'error', title: 'Celular', text: err?.message || 'Não foi possível gerar um novo código.' });
+        }
+    });
+    $('btnMobileFirewallAllow')?.addEventListener('click', async () => {
+        const btn = $('btnMobileFirewallAllow');
+        btn.disabled = true;
+        try {
+            const res = await window.pokeHub.allowMobileFirewall();
+            if (res?.state) renderMobileSyncModal(res.state);
+            showToast(res?.ok
+                ? { kind: 'ok', title: 'Celular', text: 'Celular liberado no Windows. Leia o QR Code de novo.' }
+                : { kind: 'error', title: 'Celular', text: FIREWALL_ALLOW_ERRORS[res?.reason] || FIREWALL_ALLOW_ERRORS.failed });
+        } catch {
+            showToast({ kind: 'error', title: 'Celular', text: FIREWALL_ALLOW_ERRORS.failed });
+        } finally {
+            btn.disabled = false;
         }
     });
     $('btnMobileRemoteToggle')?.addEventListener('click', async () => {
