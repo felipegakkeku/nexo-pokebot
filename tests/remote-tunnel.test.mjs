@@ -6,7 +6,7 @@ import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CLOUDFLARED, createRemoteTunnel } from '../src/headless/remote-tunnel.mjs';
+import { CLOUDFLARED, createPublishedLookup, createRemoteTunnel } from '../src/headless/remote-tunnel.mjs';
 
 const CONTENT = Buffer.from('programa falso para teste '.repeat(400));
 const BINARY = { version: '9.9.9', url: 'https://exemplo.invalid/cloudflared.exe', size: CONTENT.length, sha256: createHash('sha256').update(CONTENT).digest('hex') };
@@ -14,7 +14,7 @@ const URL_A = 'https://aaa-bbb-ccc.trycloudflare.com';
 const URL_B = 'https://ddd-eee-fff.trycloudflare.com';
 const FAST = {
     downloadStallMs: 200, urlWaitMs: 150, firstCheckMs: 2, verifyEveryMs: 5, verifyWaitMs: 60, checkTimeoutMs: 100,
-    healthyEveryMs: 10, unhealthyEveryMs: 5, stableMs: 1000, stopWaitMs: 100, backoffMs: [5, 20],
+    healthyEveryMs: 10, unhealthyEveryMs: 5, stableMs: 1000, stopWaitMs: 100, backoffMs: [5, 20], exitReadMs: 5, limitedMs: [80, 5000],
 };
 const until = async (cond, ms = 3000) => {
     const end = Date.now() + ms;
@@ -49,6 +49,7 @@ function harness(t, { installed = true, content = CONTENT, onSpawn, fetchImpl, t
         onState: (s) => states.push(s),
         spawnImpl,
         fetchImpl: fetchImpl || (async () => answer()),
+        isPublished: async () => null,
         binary: BINARY,
         timings: { ...FAST, ...timings },
         ...options,
@@ -162,6 +163,99 @@ test('resposta que não é do painel não conta, e a próxima tentativa troca o 
     assert.ok(!states.some((s) => s.status === 'on' && !s.url));
 });
 
+const CONNECTED = 'INF Registered tunnel connection protocol=quic\n';
+const announceAndConnect = (child) => child.stderr.emit('data', `INF ${URL_A} \n${CONNECTED}`);
+
+test('endereço que demora a entrar no ar fica o mesmo, avisa na tela e só é acessado depois de existir', async (t) => {
+    let published = false;
+    const hosts = [];
+    let fetches = 0;
+    const { tunnel, children, states } = harness(t, {
+        onSpawn: announceAndConnect,
+        timings: { verifyWaitMs: 20, publishNoticeMs: 10, publishEveryMs: 5, publishWaitMs: 5000 },
+        isPublished: async (host) => { hosts.push(host); return published; },
+        fetchImpl: async () => { fetches += 1; return answer(); },
+    });
+    assert.equal((await tunnel.start()).status, 'publishing');
+    await new Promise((r) => setTimeout(r, 150)); // bem mais que a espera antiga
+    assert.equal(tunnel.getState().status, 'publishing');
+    assert.equal(tunnel.getState().url, '');
+    assert.equal(children.length, 1);
+    assert.equal(fetches, 0);
+    assert.equal(hosts[0], new URL(URL_A).hostname);
+    published = true;
+    await until(() => tunnel.getState().status === 'on');
+    assert.equal(tunnel.getState().url, URL_A);
+    assert.equal(children.length, 1);
+    assert.deepEqual(states.map((s) => s.status), ['starting', 'publishing', 'on']);
+});
+
+test('endereço que nunca entra no ar é trocado no limite, sem trocar o protocolo que conectou', async (t) => {
+    const { tunnel, children, states } = harness(t, {
+        onSpawn: announceAndConnect,
+        timings: { publishNoticeMs: 5, publishEveryMs: 5, publishWaitMs: 40 },
+        isPublished: async () => false,
+    });
+    await tunnel.start();
+    await until(() => children.length === 2);
+    assert.match(states.find((s) => s.status === 'retrying').error, /pedir outro/);
+    assert.ok(!children[1].args.includes('--protocol'));
+});
+
+test('limite de pedidos da Cloudflare: diz o motivo e espera bem mais antes de pedir de novo', async (t) => {
+    const { tunnel, children } = harness(t, {
+        onSpawn: (child) => {
+            child.killed = true;
+            child.emit('exit', 1);
+            child.stderr.emit('data', 'quick tunnel provisioning failed with status 429'); // sem quebra de linha e depois da saída
+        },
+    });
+    const state = await tunnel.start();
+    assert.equal(state.status, 'retrying');
+    assert.match(state.error, /excesso de pedidos/);
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(children.length, 1);
+    await until(() => children.length === 2);
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(children.length, 2);
+    assert.match(tunnel.getState().error, /excesso de pedidos/);
+});
+
+test('desligar enquanto o endereço não entra no ar encerra tudo', async (t) => {
+    const { tunnel, children } = harness(t, {
+        onSpawn: announceAndConnect,
+        timings: { publishNoticeMs: 5, publishWaitMs: 5000 },
+        isPublished: async () => false,
+    });
+    await tunnel.start();
+    await tunnel.stop();
+    assert.equal(tunnel.getState().status, 'off');
+    assert.equal(children[0].killed, true);
+});
+
+test('consulta ao DNS oficial separa "ainda não existe" de "não deu para saber"', async () => {
+    const asked = [];
+    let answerFor = async () => ['104.16.0.1'];
+    const makeResolver = () => ({
+        servers: null,
+        setServers(list) { this.servers = list; },
+        resolveNs: async () => ['a.ns', 'b.ns'],
+        resolve4(host) {
+            if (host === 'a.ns') return Promise.resolve(['1.1.1.10']);
+            if (host === 'b.ns') return Promise.reject(new Error('fora'));
+            asked.push(this.servers);
+            return answerFor();
+        },
+    });
+    const lookup = createPublishedLookup({ makeResolver });
+    assert.equal(await lookup('x.trycloudflare.com'), true);
+    answerFor = async () => { throw Object.assign(new Error('x'), { code: 'ENOTFOUND' }); };
+    assert.equal(await lookup('x.trycloudflare.com'), false);
+    answerFor = async () => { throw Object.assign(new Error('x'), { code: 'ETIMEOUT' }); };
+    assert.equal(await lookup('x.trycloudflare.com'), null);
+    assert.deepEqual(asked, [['1.1.1.10'], ['1.1.1.10'], ['1.1.1.10']]);
+});
+
 test('processo que morre volta sozinho, com o endereço novo', async (t) => {
     const { tunnel, children, states } = harness(t, {
         onSpawn: (child, n) => child.stderr.emit('data', `INF ${n === 1 ? URL_A : URL_B} \n`),
@@ -205,7 +299,7 @@ test('endereço morto troca rápido; falha curta de internet mantém o mesmo end
     mode = 'dead';
     calls = 0;
     await until(() => children[0].killed);
-    assert.ok(calls <= 4);
+    assert.ok(calls <= 9);
     mode = 'ok';
     await until(() => children.length === 2 && tunnel.getState().status === 'on');
 });

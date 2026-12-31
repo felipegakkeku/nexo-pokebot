@@ -946,7 +946,8 @@ async function executeControllerAction(ctrl, action, body = {}) {
     }
     if (action === 'login-twitch' || action === 'login-kick' || action === 'login-pokeidle') {
         const provider = action.replace('login-', '');
-        return { ok: Boolean(ctrl.startLogin?.(provider, { interactive: body.interactive === true })) };
+        if (ctrl.startLogin?.(provider, { interactive: body.interactive === true })) return { ok: true };
+        return { ok: false, statusCode: 409, error: 'Já existe um login aberto para esta conta no PC. Conclua ou feche a janela dele e tente de novo.' };
     }
     if (action === 'oauth-login') {
         return { ok: Boolean(ctrl.startLogin?.(body.provider)) };
@@ -1153,6 +1154,8 @@ export async function createMobileSyncServer({
             huntName: snap?.trainer?.huntName || '-',
             gold: Number(snap?.trainer?.gold || 0),
             hasSession: Boolean(rawSess?.token && rawSess?.nick),
+            hasTwitch: Boolean(snap?.lives?.hasTwitchToken),
+            hasKick: Boolean(snap?.lives?.hasKickToken),
             xpPerHour: Number(snap?.stats?.xpPerHour || 0),
             profitPerHour: Number(snap?.stats?.netGoldPerHour ?? snap?.stats?.goldPerHour ?? 0),
             kills: Number(snap?.stats?.kills || 0),

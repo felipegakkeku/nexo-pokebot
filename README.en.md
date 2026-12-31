@@ -241,6 +241,32 @@ Monitor and control your accounts from your phone with guided QR Code pairing in
   - Enable **4G/5G alerts away from home** using the free **ntfy** app from the App Store.
   - On iOS, farming stays running on your PC while you get full remote control and real-time 4G/5G notifications.
 
+#### Farming on the phone only, with the PC off (Android)
+
+The PC is only needed **the first time**, to sign in to your accounts and move them to the phone. After that it can stay off. Requires 64-bit Android 8 or newer. On iPhone, farming stays on the PC. The phone app is in Portuguese, so button names are shown as they appear on screen.
+
+**On the PC, just once**
+
+1. Open Nexo PokeBot and sign in to your accounts. Connect each account's **Twitch** and **Kick** too: they move to the phone along with it.
+2. Click **Mobile** at the top of Nexo, then **Turn on phone access**. A QR Code appears.
+
+**On the phone, on the same Wi-Fi as the PC**
+
+3. Point the camera at the QR Code. On the page that opens, tap **Passo 1: Baixar o app** (download) and install it. If Android warns you, tap **More details > Install anyway**.
+4. Go back to the page and tap **Passo 2: Conectar o app** (connect). Accept the notification and battery permissions: without them Android may close Nexo.
+5. In the app, the notice **Você está no modo controle remoto** (remote control mode) means the PC is still the one farming. Tap **Sincronizar contas** (sync accounts).
+6. Check the account list. If a stream is missing, tap **Vincular Twitch** or **Vincular Kick**: the sign-in opens on the PC screen.
+7. Tap **Sincronizar e farmar neste celular** (sync and farm on this phone). The accounts stop on the PC and carry on on the phone.
+8. Close Nexo on the PC. Done: you can turn the PC off and leave home, on Wi-Fi or 4G/5G.
+
+**Good to know**
+
+- **Restarted the phone?** Open the app and tap **Farmar neste celular** or **Religar o farm neste celular**.
+- **To go back to the PC:** on your home Wi-Fi, open Nexo on the PC and, in the app, go to **Celular > Devolver o farm ao PC**. Do it right away, because Nexo on the PC starts the accounts by itself when it opens.
+- **Never keep the same account on both at once:** the game drops one of the connections.
+- **Accounts using the game's own automations** still need the PC.
+- **Only want remote control?** Then keep the PC on, with away-from-home access enabled on the same QR Code screen.
+
 <table>
   <tr>
     <td width="50%" align="center"><img src="docs/telas/app-mobile-controle-remoto.jpg" alt="Nexo PokeBot Android App in PC Remote Control mode showing 4 accounts and session performance" width="320" /><br /><sub><b>Mobile App (PC Remote Control)</b>: switch between 4 accounts, themes, <b>Take over on mobile</b> button, incubator and live session performance.</sub></td>

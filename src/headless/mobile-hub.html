@@ -214,6 +214,21 @@
       font-size: 12px;
       line-height: 1.35;
     }
+    .sync-notice {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 12px;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-left-width: 3px;
+      background: var(--blue-soft);
+    }
+    .sync-notice-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .sync-notice b { font-size: 14px; color: var(--text); }
+    .sync-notice p { margin: 0; font-size: 13px; line-height: 1.4; color: var(--text); }
+    .sync-acc-list { display: flex; flex-direction: column; gap: 8px; }
+    .sync-acc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
+    .sync-acc-row > b { flex: 1 0 100%; font-size: 13px; }
     .tab-pane { display: flex; flex-direction: column; gap: 12px; }
     #alertsStack { display: flex; flex-direction: column; gap: 6px; }
     #alertsStack:empty { display: none; }
@@ -1452,6 +1467,14 @@
     </header>
 
     <main class="main">
+      <aside id="syncNotice" class="sync-notice hidden" aria-labelledby="syncNoticeTitle">
+        <div class="sync-notice-head">
+          <b id="syncNoticeTitle">Você está no modo controle remoto</b>
+          <button id="btnSyncNoticeClose" type="button" class="btn sm">Fechar</button>
+        </div>
+        <p id="syncNoticeText"></p>
+        <button id="btnSyncNotice" type="button" class="btn primary">Sincronizar contas</button>
+      </aside>
       <!-- TAB GERAL -->
       <section id="tabGeral" class="tab-pane">
         <div id="healthSummary" class="health"></div>
@@ -1945,11 +1968,17 @@
             <p id="modeStatusDesc" class="muted" style="margin:0;">Verificando...</p>
             <p id="modeRuntimeHint" class="muted" style="margin:0;"></p>
             <div style="display:flex;flex-direction:column;gap:8px;">
-              <button id="btnModeAssumeMobile" type="button" class="btn success">Passar o farm para o celular</button>
+              <button id="btnModeAssumeMobile" type="button" class="btn success">Sincronizar e farmar neste celular</button>
               <button id="btnModeReturnPc" type="button" class="btn warn hidden">Devolver o farm ao PC</button>
               <a href="https://github.com/felipegakkeku/nexo-pokebot/issues/new" target="_blank" rel="noopener noreferrer" class="btn">Bugs e sugestões (GitHub)</a>
               <p class="muted" style="margin:0;">Nexo PokeBot, criado por Felipe (gake), sem garantia. <a href="https://github.com/felipegakkeku/nexo-pokebot" target="_blank" rel="noopener noreferrer" class="link-row">Código aberto (AGPL-3.0)</a></p>
             </div>
+          </div>
+
+          <div id="syncAccCard" class="card">
+            <h2 class="card-title">Suas contas, com Twitch e Kick</h2>
+            <p id="syncAccHint" class="muted" style="margin:0;"></p>
+            <div id="syncAccList" class="sync-acc-list"></div>
           </div>
 
           <div id="linkCard" class="card hidden">
@@ -2965,6 +2994,7 @@
         $('tabEventos').classList.toggle('hidden', next !== 'eventos');
         $('tabSync').classList.toggle('hidden', next !== 'sync');
         $('modeBanner').classList.toggle('hidden', next === 'sync');
+        renderModeState();
         document.querySelectorAll('.nav-btn').forEach((btn) => {
           const isSel = btn.dataset.tab === next;
           btn.classList.toggle('active', isSel);
@@ -3295,6 +3325,18 @@
         $('btnModeBannerAction')?.addEventListener('click', () => {
           selectTab('sync');
           selectSubtab('sync', 'modo');
+        });
+        $('btnSyncNotice').addEventListener('click', () => {
+          selectTab('sync');
+          selectSubtab('sync', 'modo');
+        });
+        $('btnSyncNoticeClose').addEventListener('click', () => {
+          state.syncNoticeClosed = true;
+          renderModeState();
+        });
+        $('syncAccList').addEventListener('click', (ev) => {
+          const btn = ev.target.closest('[data-link-acc]');
+          if (btn) void linkLiveAccount(btn);
         });
         $('btnModeAssumeMobile')?.addEventListener('click', async () => {
           const btn = $('btnModeAssumeMobile');
@@ -3846,6 +3888,53 @@
         });
       }
 
+      /** No Wi-Fi, o login abre na tela do PC. No farm do celular não há esse navegador: leva aos campos da conta certa. */
+      async function linkLiveAccount(btn) {
+        const accId = btn.dataset.linkAcc;
+        const provider = btn.dataset.linkProvider;
+        const name = provider === 'twitch' ? 'Twitch' : 'Kick';
+        if (state.role === 'mobile') {
+          selectAccount(accId);
+          selectSubtab('sync', 'sincronizar');
+          $(provider === 'twitch' ? 'twTokenInput' : 'kkTokenInput').focus();
+          showToast(`Cole o token da ${name} da Conta ${accId}.`, 'ok');
+          return;
+        }
+        btn.disabled = true;
+        await sendAction(`login-${provider}`, {}, `O login da ${name} da Conta ${accId} abriu no PC. Entre por lá e feche a janela.`, accId);
+        btn.disabled = false;
+      }
+
+      function renderSyncAccounts() {
+        const mode = linkMode();
+        const list = (state.accountsSummary || []).filter((x) => x.hasSession);
+        $('syncAccCard').classList.toggle('hidden', !list.length);
+        if (!list.length) return;
+        const missing = list.some((x) => !x.hasTwitch || !x.hasKick);
+        $('syncAccHint').textContent = !missing
+          ? 'Tudo vinculado. A Twitch e a Kick de cada conta vão junto quando você passa o farm.'
+          : ({
+            lan: 'Vincule o que falta antes de passar o farm: a Twitch e a Kick de cada conta vão junto. O login abre na tela do PC.',
+            remote: 'Falta vincular alguma conta. Por segurança, isso é feito no Wi-Fi de casa.',
+            local: 'Falta vincular alguma conta. O mais fácil é vincular no PC e passar o farm de novo. Se preferir, cole o token aqui.',
+          }[mode]);
+        const cell = (x, provider, name, linked) => {
+          if (linked) return `<span class="badge good">${name} vinculada</span>`;
+          if (mode === 'remote') return `<span class="badge warn">${name} não vinculada</span>`;
+          return `<button type="button" class="btn sm" data-link-acc="${Number(x.account)}" data-link-provider="${provider}">Vincular ${name}</button>`;
+        };
+        const html = list.map((x) => `
+          <div class="sync-acc-row">
+            <b>${escapeHtml(x.nick || `Conta ${x.account}`)}</b>
+            ${cell(x, 'twitch', 'Twitch', x.hasTwitch)}
+            ${cell(x, 'kick', 'Kick', x.hasKick)}
+          </div>`).join('');
+        // Redesenhar sem mudança perderia o toque e o foco a cada atualização
+        if (state.syncAccHtml === html) return;
+        state.syncAccHtml = html;
+        $('syncAccList').innerHTML = html;
+      }
+
       async function runPeerTransfer(endpoint, handoff) {
         try {
           const label = endpoint === 'pull-from-pc'
@@ -3987,6 +4076,13 @@
         const isRemote = linkMode() === 'remote';
         const hasPush = Boolean(bridge?.getPushTopic?.());
         const hasRuntime = Boolean(bridge?.hasLocalRuntime?.());
+        // Quem controla o PC precisa saber que o celular ainda não farma sozinho. No iPhone isso não existe.
+        const canSync = !isMobile && !isIos && !isLoopbackHost();
+        $('syncNotice').classList.toggle('hidden', !canSync || state.syncNoticeClosed || state.activeTab === 'sync');
+        $('syncNoticeText').textContent = isRemote
+          ? 'As contas farmam no PC. Para farmar fora de casa sem ele, sincronize suas contas no Wi-Fi de casa.'
+          : 'As contas farmam no PC. Para farmar fora de casa sem ele, sincronize suas contas.';
+        $('btnSyncNotice').textContent = isRemote ? 'Ver como sincronizar' : 'Sincronizar contas';
         const banner = $('modeBanner');
         if (banner) {
           const anyFarming = ['1', '2', '3', '4'].some((accId) => accountView(accId).farming);
@@ -4025,7 +4121,7 @@
             : (isIos
               ? 'O iPhone fecha apps que não estão na tela. Por isso o farm fica no PC, e os avisos chegam pelo app ntfy.'
               : (isRemote ? 'Passar o farm para o celular só funciona no Wi-Fi de casa.' : hasRuntime
-                ? 'Este celular pode farmar sozinho.'
+                ? 'Ao sincronizar, as contas param no PC e continuam neste celular.'
                 : 'Para farmar sem o PC, instale o app do Android e conecte na aba Sincronizar.'));
         }
         $('btnModeAssumeMobile')?.classList.toggle('hidden', isMobile || isIos || isRemote);
@@ -5001,6 +5097,7 @@
       function renderSyncTab() {
         const isMobile = state.role === 'mobile';
         renderModeState();
+        renderSyncAccounts();
         $('mobilePeerCard').classList.toggle('hidden', !isMobile);
         const isRemote = linkMode() === 'remote';
         $('pcRoleCard').classList.toggle('hidden', isMobile || isRemote);

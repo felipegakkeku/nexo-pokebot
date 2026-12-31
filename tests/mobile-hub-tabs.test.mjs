@@ -51,7 +51,7 @@ function makeSnapshot({
   };
 }
 
-function createMobileHubDom(snapshotsQueue) {
+function createMobileHubDom(snapshotsQueue, { url = 'http://127.0.0.1:3000/', summary = {}, info = {} } = {}) {
   let snapIndex = 0;
   let currentSnap = snapshotsQueue[0];
 
@@ -59,7 +59,7 @@ function createMobileHubDom(snapshotsQueue) {
     .replace('<script src="/farm-presets.js"></script>', '<script>window.nexoFarmPresets = {};</script>');
 
   const dom = new JSDOM(patchedHtml, {
-    url: 'http://127.0.0.1:3000/',
+    url,
     runScripts: 'dangerously',
     beforeParse(win) {
       win.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
@@ -69,7 +69,7 @@ function createMobileHubDom(snapshotsQueue) {
           return {
             ok: true,
             status: 200,
-            json: async () => ({ ok: true, role: 'pc', deviceName: 'TestPC', authRequired: false }),
+            json: async () => ({ ok: true, role: 'pc', deviceName: 'TestPC', authRequired: false, ...info }),
           };
         }
         if (u === '/api/local-token') {
@@ -87,10 +87,10 @@ function createMobileHubDom(snapshotsQueue) {
             status: 200,
             json: async () => ({
               ok: true,
-              role: 'pc',
+              role: info.role || 'pc',
               deviceName: 'TestPC',
               accounts: { '1': currentSnap },
-              accountsSummary: [{ account: 1, status: currentSnap.status, nick: 'Ash', level: 50 }],
+              accountsSummary: [{ account: 1, status: currentSnap.status, nick: 'Ash', level: 50, ...summary }],
             }),
           };
         }
@@ -187,8 +187,8 @@ test('mobile-hub only redraws active tab on poll and renders dirty tabs on switc
   assert.match(document.getElementById('pvpTeamHost').textContent, /Prontos: 5\/5/);
 });
 
-function mountWithActions(t, snapshots, reply) {
-  const { dom } = createMobileHubDom(snapshots);
+function mountWithActions(t, snapshots, reply, options) {
+  const { dom } = createMobileHubDom(snapshots, options);
   t.after(() => dom.window.close());
   const { window } = dom;
   const posts = [];
@@ -352,4 +352,56 @@ test('mobile-hub: automações do jogo ligam pela lista, sem otimismo e com conf
     assert.deepEqual(sent().at(-1), [1, 'game-auto-set', { id, on: true, confirm: true }]);
     posts.length = before;
   }
+});
+
+const syncOptions = (via, summary = {}) => ({
+  url: via === 'remote' ? 'https://abc.trycloudflare.com/' : 'http://192.168.0.10:17910/',
+  info: { via },
+  summary: { hasSession: true, hasTwitch: true, hasKick: false, ...summary },
+});
+
+test('mobile-hub: no controle remoto, o aviso de sincronizar aparece no alto e leva às contas', async (t) => {
+  const { document, posts } = mountWithActions(t, [makeSnapshot()], async () => ({ json: { ok: true } }), syncOptions('lan'));
+  await flushAsync();
+  const notice = document.getElementById('syncNotice');
+  assert.equal(notice.classList.contains('hidden'), false);
+  assert.match(notice.textContent, /Você está no modo controle remoto[\s\S]*Para farmar fora de casa sem ele, sincronize suas contas\./);
+  document.getElementById('btnSyncNotice').click();
+  assert.equal(document.getElementById('tabSync').classList.contains('hidden'), false);
+  assert.equal(notice.classList.contains('hidden'), true, 'na própria tela de sincronizar o aviso sai');
+
+  const list = document.getElementById('syncAccList');
+  assert.match(list.textContent, /Ash\s*Twitch vinculada\s*Vincular Kick/);
+  list.querySelector('[data-link-provider="kick"]').click();
+  await flushAsync();
+  assert.deepEqual(posts, [{ url: '/api/action', body: { account: 1, action: 'login-kick', payload: {} } }]);
+  assert.match(document.querySelector('.toast.ok').textContent, /login da Kick da Conta 1 abriu no PC/);
+
+  document.querySelector('.nav-btn[data-tab="eventos"]').click();
+  assert.equal(notice.classList.contains('hidden'), false);
+  document.getElementById('btnSyncNoticeClose').click();
+  document.querySelector('.nav-btn[data-tab="geral"]').click();
+  assert.equal(notice.classList.contains('hidden'), true, 'fechado, só volta na próxima abertura');
+});
+
+test('mobile-hub: fora de casa o aviso manda para o Wi-Fi e não oferece vincular', async (t) => {
+  const { document } = mountWithActions(t, [makeSnapshot()], async () => ({ json: { ok: true } }), syncOptions('remote'));
+  await flushAsync();
+  assert.match(document.getElementById('syncNoticeText').textContent, /no Wi-Fi de casa/);
+  document.getElementById('btnSyncNotice').click();
+  assert.equal(document.querySelectorAll('[data-link-acc]').length, 0);
+  assert.match(document.getElementById('syncAccList').textContent, /Kick não vinculada/);
+});
+
+test('mobile-hub: com o farm no celular não há aviso, e vincular leva ao campo da conta', async (t) => {
+  const options = syncOptions('lan');
+  options.info.role = 'mobile';
+  const { document, posts } = mountWithActions(t, [makeSnapshot()], async () => ({ json: { ok: true } }), options);
+  await flushAsync();
+  assert.equal(document.getElementById('syncNotice').classList.contains('hidden'), true);
+  document.querySelector('.nav-btn[data-tab="sync"]').click();
+  document.querySelector('[data-link-provider="kick"]').click();
+  await flushAsync();
+  assert.equal(document.activeElement.id, 'kkTokenInput');
+  assert.equal(posts.filter((p) => p.url === '/api/action').length, 0);
 });

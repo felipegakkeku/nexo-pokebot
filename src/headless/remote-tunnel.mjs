@@ -4,6 +4,7 @@
 // Só o painel passa por ele. O jogo continua saindo direto pela internet de casa.
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { Resolver } from 'node:dns/promises';
 import { createReadStream, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { open, rename } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -23,18 +24,30 @@ const TIMINGS = {
     firstCheckMs: 3000,
     verifyEveryMs: 2000,
     verifyWaitMs: 60_000,
+    // A Cloudflare pode levar muitos minutos para publicar o endereço (cloudflared#1835, dez/2026). Pedir outro
+    // recomeça a espera do zero: com a conexão de pé, o Nexo segura o mesmo endereço por todo este tempo.
+    publishNoticeMs: 30_000,
+    publishEveryMs: 10_000,
+    publishWaitMs: 40 * 60_000,
     checkTimeoutMs: 8000,
     healthyEveryMs: 60_000,
     unhealthyEveryMs: 15_000,
     stableMs: 10 * 60_000,
     stopWaitMs: 3000,
+    // A última linha do programa pode chegar depois do aviso de que ele fechou.
+    exitReadMs: 200,
+    // Excesso de pedidos (HTTP 429): em 30/12/2026 a Cloudflare pediu uns 12 minutos de espera.
+    limitedMs: [10 * 60_000, 20 * 60_000, 30 * 60_000],
     backoffMs: [5000, 15_000, 30_000, 60_000, 2 * 60_000, 5 * 60_000, 10 * 60_000],
 };
 // A Cloudflare respondeu, mas sem achar o PC: o endereço morreu e precisa de outro.
-const MAX_DEAD_ANSWERS = 3;
+const MAX_DEAD_ANSWERS = 8;
 // Nem a Cloudflare respondeu: pode ser só a internet de casa. O programa reconecta sozinho com o mesmo endereço.
-const MAX_NETWORK_FAILURES = 12;
+const MAX_NETWORK_FAILURES = 40;
 const URL_RE = /https:\/\/[a-z0-9-]+\.trycloudflare\.com(?![\w.:@/-])/g;
+const CONNECTED_RE = /Registered tunnel connection/;
+const LIMITED_RE = /status 429|too many requests/i;
+const ZONE = 'trycloudflare.com';
 
 const MSG = {
     notInstalled: 'Falta baixar o programa de conexão. Desligue e ligue de novo para baixar.',
@@ -45,6 +58,8 @@ const MSG = {
     noAnswer: 'O endereço foi criado, mas ainda não respondeu.',
     exited: 'A conexão com a Cloudflare caiu.',
     lost: 'O endereço parou de responder.',
+    limited: 'A Cloudflare está recusando endereços novos por excesso de pedidos. O Nexo tenta de novo sozinho em alguns minutos.',
+    notPublished: 'A Cloudflare não colocou o endereço no ar. O Nexo vai pedir outro.',
 };
 
 function hashFile(path) {
@@ -55,6 +70,30 @@ function hashFile(path) {
             .on('data', (chunk) => hash.update(chunk))
             .on('end', () => resolveHash(hash.digest('hex')));
     });
+}
+
+/**
+ * Pergunta direto aos servidores oficiais da zona: o DNS de casa guardaria o "não existe" e atrasaria a resposta.
+ * Devolve true (no ar), false (ainda não existe) ou null (não deu para saber).
+ */
+export function createPublishedLookup({ makeResolver = () => new Resolver({ timeout: 3000, tries: 1 }) } = {}) {
+    let servers = null;
+    return async (host) => {
+        try {
+            if (!servers) {
+                const base = makeResolver();
+                const names = await base.resolveNs(ZONE);
+                const found = (await Promise.all(names.map((name) => base.resolve4(name).catch(() => [])))).flat();
+                if (!found.length) return null;
+                servers = found;
+            }
+            const official = makeResolver();
+            official.setServers(servers);
+            return (await official.resolve4(host)).length > 0;
+        } catch (err) {
+            return err?.code === 'ENOTFOUND' || err?.code === 'ENODATA' ? false : null;
+        }
+    };
 }
 
 /** Caminho do executável de um processo, ou '' se não existe ou não dá para saber. */
@@ -78,6 +117,7 @@ export function createRemoteTunnel({
     log = () => {},
     spawnImpl = spawn,
     fetchImpl = (...args) => fetch(...args),
+    isPublished = createPublishedLookup(),
     now = () => Date.now(),
     binary = CLOUDFLARED,
     timings = {},
@@ -95,6 +135,7 @@ export function createRemoteTunnel({
     let run = null; // tentativa atual: { child, timer, ... }
     let retryTimer = null;
     let attempt = 0;
+    let limitedCount = 0;
     let useHttp2 = false;
     let orphanChecked = false;
     let installing = null;
@@ -225,10 +266,12 @@ export function createRemoteTunnel({
         cleanRun(target);
         const startedWell = target.verified;
         // Sem resposta por este caminho: a rede pode bloquear UDP, então a próxima tentativa troca o protocolo.
-        if (target.url && !startedWell) useHttp2 = !useHttp2;
+        if (target.url && !startedWell && !target.connected) useHttp2 = !useHttp2;
         if (startedWell && now() - target.verifiedAt >= time.stableMs) attempt = 0;
-        const waitMs = time.backoffMs[Math.min(attempt, time.backoffMs.length - 1)];
-        attempt += 1;
+        const steps = target.limited ? time.limitedMs : time.backoffMs;
+        const waitMs = steps[Math.min(target.limited ? limitedCount : attempt, steps.length - 1)];
+        if (target.limited) limitedCount += 1;
+        else attempt += 1;
         setState('retrying', { error });
         log(`[acesso remoto] ${error} Nova tentativa em ${Math.round(waitMs / 1000)} s.`);
         await killChild(target);
@@ -269,7 +312,9 @@ export function createRemoteTunnel({
     async function check(target) {
         if (target.done || target.checking) return;
         target.checking = true;
-        const result = await probe(target.url);
+        // Só bate no endereço depois que ele existe: antes disso o Windows guardaria a falha.
+        const published = target.verified || await isPublished(new URL(target.url).hostname).catch(() => null);
+        const result = published === false ? 'network' : await probe(target.url);
         target.checking = false;
         if (target.done) return;
         if (result === 'ok') {
@@ -284,8 +329,16 @@ export function createRemoteTunnel({
             return;
         }
         if (!target.verified) {
-            if (now() - target.urlAt >= time.verifyWaitMs) void restart(target, MSG.noAnswer);
-            else scheduleCheck(target, time.verifyEveryMs);
+            if (published === true) target.publishedAt ||= now();
+            const waited = now() - target.urlAt;
+            const publishing = target.connected && !target.publishedAt;
+            const expired = publishing ? waited >= time.publishWaitMs : now() - (target.publishedAt || target.urlAt) >= time.verifyWaitMs;
+            if (expired) {
+                void restart(target, publishing ? MSG.notPublished : MSG.noAnswer);
+                return;
+            }
+            if (publishing && waited >= time.publishNoticeMs) setState('publishing');
+            scheduleCheck(target, waited >= time.verifyWaitMs ? time.publishEveryMs : time.verifyEveryMs);
             return;
         }
         target.dead = result === 'dead' ? target.dead + 1 : 0;
@@ -300,11 +353,14 @@ export function createRemoteTunnel({
     }
 
     function readLine(target, line) {
-        if (target.url || target.done) return;
+        if (target.done) return;
+        if (CONNECTED_RE.test(line)) target.connected = true;
+        if (target.url) return;
         for (const [found] of line.matchAll(URL_RE)) {
             const url = normalizeRemoteUrl(found);
             if (!url) continue;
             target.url = url;
+            limitedCount = 0;
             target.urlAt = now();
             scheduleCheck(target, time.firstCheckMs);
             return;
@@ -313,7 +369,7 @@ export function createRemoteTunnel({
 
     async function launch() {
         if (!wanted || run) return;
-        const target = { url: '', urlAt: 0, dead: 0, network: 0, verified: false, verifiedAt: 0, done: false, exited: false, checking: false, timer: null, child: null };
+        const target = { url: '', urlAt: 0, publishedAt: 0, connected: false, limited: false, dead: 0, network: 0, verified: false, verifiedAt: 0, done: false, exited: false, checking: false, timer: null, child: null };
         target.killNow = () => { try { target.child?.kill(); } catch { /* já saiu */ } };
         run = target;
         if (state.status !== 'retrying') setState('starting');
@@ -366,7 +422,12 @@ export function createRemoteTunnel({
         child.on('exit', () => {
             target.exited = true;
             if (!run || run === target) rmSync(pidPath, { force: true });
-            void restart(target, target.verified ? MSG.exited : (target.url ? MSG.noAnswer : MSG.noUrl));
+            const finish = () => {
+                const early = target.limited ? MSG.limited : MSG.noUrl;
+                void restart(target, target.verified ? MSG.exited : (target.url ? MSG.noAnswer : early));
+            };
+            if (target.url) finish();
+            else setTimeout(finish, time.exitReadMs).unref?.();
         });
         if (child.pid) {
             try { writeFileSync(pidPath, JSON.stringify({ pid: child.pid, path: exePath })); } catch { /* só atrapalha a limpeza de sobra */ }
@@ -374,7 +435,8 @@ export function createRemoteTunnel({
         let rest = '';
         child.stderr?.setEncoding?.('utf8');
         child.stderr?.on('data', (chunk) => {
-            if (target.url) return;
+            if (target.url && target.connected) return;
+            if (!target.url && LIMITED_RE.test(rest + chunk)) target.limited = true;
             const lines = (rest + chunk).split(/\r?\n/);
             rest = lines.pop().slice(-4096);
             for (const line of lines) readLine(target, line);
@@ -383,13 +445,14 @@ export function createRemoteTunnel({
         target.timer.unref?.();
     }
 
-    /** Liga e devolve o primeiro estado definido (ligado, tentando de novo ou erro). */
+    /** Liga e devolve o primeiro estado definido (ligado, publicando o endereço, tentando de novo ou erro). */
     function start() {
         if (wanted && !['off', 'error'].includes(state.status) && state.status !== 'starting') return Promise.resolve(getState());
         const result = new Promise((done) => { settled.push(done); });
         if (!wanted) {
             wanted = true;
             attempt = 0;
+            limitedCount = 0;
             setState('starting');
             void launch();
         }

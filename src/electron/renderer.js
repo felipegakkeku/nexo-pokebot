@@ -8710,6 +8710,7 @@ const REMOTE_STATUS_VIEW = {
     off: { label: 'Desligado', msg: 'Ligue para ver e controlar as contas pelo 4G ou 5G, sem estar no Wi-Fi de casa.' },
     installing: { label: 'Baixando', tone: 'wait', msg: 'Baixando o programa oficial da Cloudflare. Isso só acontece uma vez.' },
     starting: { label: 'Conectando', tone: 'wait', msg: 'Criando o endereço do PC. Pode levar até um minuto.' },
+    publishing: { label: 'Preparando', tone: 'wait', msg: 'O PC já está conectado. Falta a Cloudflare colocar o endereço no ar, o que pode levar 15 minutos ou mais. Pode fechar esta janela e deixar o Nexo aberto.' },
     on: { label: 'Ligado', tone: 'on', msg: 'Pronto. O celular já alcança este PC de qualquer lugar.' },
     retrying: { label: 'Tentando de novo', tone: 'wait', msg: 'A conexão caiu. O PC está tentando de novo sozinho.' },
     error: { label: 'Erro', tone: 'bad', msg: 'Não foi possível ligar o acesso de fora de casa.' },

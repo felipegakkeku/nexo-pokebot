@@ -4,6 +4,16 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.72
+
+- Celular fora de casa: não fica mais preso em "Conectando". A Cloudflare está demorando para colocar endereços novos no ar, e o Nexo desistia em 1 minuto e recomeçava do zero. Agora ele segura o mesmo endereço até funcionar e mostra "Preparando" enquanto isso, o que pode levar 15 minutos ou mais.
+- Celular fora de casa: se a Cloudflare recusar endereços novos por excesso de pedidos, a tela diz isso e o Nexo espera 10 minutos ou mais antes de pedir outro, em vez de insistir.
+- Celular fora de casa: uma queda curta da internet de casa não troca mais o endereço.
+- Windows: com o Nexo na bandeja ou minimizado, o Windows não o coloca mais em economia de energia nem no Modo de eficiência. Para o PC não suspender, continue usando Manter o PC acordado.
+- Celular: quando o app só controla o PC, um aviso no alto diz que você está no modo controle remoto e leva a sincronizar as contas, para farmar fora de casa sem o PC.
+- Celular: a aba Celular mostra quais contas já têm Twitch e Kick vinculadas e deixa vincular as que faltam. No Wi-Fi de casa, o login abre na tela do PC.
+- Guia: novo passo a passo para farmar só com o celular, com o PC desligado (Android), no README. O PC só é necessário na primeira vez.
+
 ## 1.0.71
 
 - Apoiar: nova aba com QR Code do Binance Pay, para escanear com o app da Binance.

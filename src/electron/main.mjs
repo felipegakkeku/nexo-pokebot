@@ -32,6 +32,7 @@ import { ensureHuntExtension } from '../headless/hunt-ext-install.mjs';
 import { createHeadlessHuntGuideEvaluator, findHuntExtensionDir } from '../headless/hunt-guide.mjs';
 import { createHuntHistoryStore } from '../headless/hunt-history.mjs';
 import { watchSleep } from '../desktop/sleep-watch.mjs';
+import { createPowerGuard } from '../desktop/power-guard.mjs';
 import { trimIdleChromeProfiles, trimPartitionCodeCaches } from '../headless/code-cache-trim.mjs';
 import { loadAppIconBuffer } from '../desktop/build-exe.mjs';
 import { pickNewAvisos, readSeenAvisos, runAvisosStream, saveSeenAvisos } from '../desktop/avisos.mjs';
@@ -707,6 +708,7 @@ const remoteAccess = createRemoteAccess({
     prefs: mobilePrefs,
     log: (msg) => console.log(msg),
 });
+const powerGuard = createPowerGuard({ getProcesses: () => app.getAppMetrics(), log: (msg) => console.log(msg) });
 
 function getAutoStartPaths() {
     return {
@@ -4220,6 +4222,7 @@ async function createMainWindow({ forceShow = false } = {}) {
         syncWebviewThrottling();
         scheduleEcoHubRelease();
         trayEco.setOnScreen(onScreen || !tray);
+        if (!onScreen) powerGuard.reapply();
         mainWindow.webContents.send('hub:visibility', onScreen);
     };
     for (const ev of ['minimize', 'restore', 'hide', 'show']) mainWindow.on(ev, sendHubVisibility);
@@ -4275,6 +4278,7 @@ app.on('before-quit', (ev) => {
     ev.preventDefault();
     cleanedUp = true;
     closeFlow.cancel();
+    powerGuard.stop();
     if (jornadaTimer) clearInterval(jornadaTimer);
     jornadaTimer = null;
     if (catalogTimer) clearInterval(catalogTimer);
@@ -4443,6 +4447,7 @@ app.whenReady().then(async () => {
         },
     });
     powerMonitor.on('resume', () => remoteAccess.checkNow());
+    powerGuard.start();
     avisosBootTimer = setTimeout(() => {
         avisosBootTimer = null;
         startAvisos();

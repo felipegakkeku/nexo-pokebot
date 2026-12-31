@@ -255,6 +255,32 @@ Acompanhe e controle suas contas pelo celular com pareamento guiado por QR Code 
   - Ative **alertas 4G/5G fora de casa** usando o aplicativo gratuito **ntfy** da App Store.
   - No iOS, o farm permanece rodando no PC enquanto você acompanha tudo por controle remoto e notificações em tempo real.
 
+#### Farmar só com o celular, com o PC desligado (Android)
+
+O PC só é necessário **na primeira vez**, para entrar nas contas e passá-las ao celular. Depois ele pode ficar desligado. Precisa de Android 8 ou mais novo, de 64 bits. No iPhone o farm continua no PC.
+
+**No PC, uma vez só**
+
+1. Abra o Nexo PokeBot e entre nas suas contas. Conecte também a **Twitch** e a **Kick** de cada uma: elas vão junto para o celular.
+2. Clique em **Celular**, no alto do Nexo, e em **Ligar acesso pelo celular**. Vai aparecer um QR Code.
+
+**No celular, no mesmo Wi-Fi do PC**
+
+3. Aponte a câmera para o QR Code. Na página que abrir, toque em **Passo 1: Baixar o app** e instale. Se o Android avisar, toque em **Mais detalhes > Instalar assim mesmo**.
+4. Volte à página e toque em **Passo 2: Conectar o app**. Aceite as permissões de notificação e de bateria: sem elas o Android pode fechar o Nexo.
+5. No app, o aviso **Você está no modo controle remoto** significa que quem farma ainda é o PC. Toque em **Sincronizar contas**.
+6. Confira a lista das contas. Se faltar alguma live, toque em **Vincular Twitch** ou **Vincular Kick**: o login abre na tela do PC.
+7. Toque em **Sincronizar e farmar neste celular**. As contas param no PC e continuam no celular.
+8. Feche o Nexo no PC. Pronto: pode desligar o PC e sair de casa, no Wi-Fi ou no 4G/5G.
+
+**Bom saber**
+
+- **Reiniciou o celular?** Abra o app e toque em **Farmar neste celular** ou **Religar o farm neste celular**.
+- **Para voltar ao PC:** no Wi-Fi de casa, abra o Nexo no PC e, no app, vá em **Celular > Devolver o farm ao PC**. Faça isso logo, porque o Nexo do PC liga as contas sozinho ao abrir.
+- **Nunca deixe a mesma conta nos dois ao mesmo tempo:** o jogo derruba uma das conexões.
+- **Contas que usam as automações do próprio jogo** continuam precisando do PC.
+- **Só controlar de longe?** Então o PC fica ligado, com **Usar fora de casa** ativado na mesma tela do QR Code.
+
 <table>
   <tr>
     <td width="50%" align="center"><img src="docs/telas/app-mobile-controle-remoto.jpg" alt="App Android do Nexo PokeBot em Controle Remoto PC com 4 contas e desempenho da sessão" width="320" /><br /><sub><b>App Mobile (Controle Remoto PC)</b>: troca entre 4 contas, modo escuro/temas, botão <b>Assumir no celular</b>, chocadeira e desempenho da sessão em tempo real.</sub></td>

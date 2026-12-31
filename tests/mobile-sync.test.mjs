@@ -802,6 +802,7 @@ test('mobile-sync acoes avancadas, bulk start-all/pause-all e accountsSummary co
                 pokedex: { pct: 84.5, missing: 42, captured: 230, total: 272 },
                 topCatch: { count: 14, pct: 70, unlockedTotal: 20, unlockedCaptured: 14, unlockedMissing: 6, milestone: 15 },
             },
+            lives: { hasTwitchToken: true, hasKickToken: false },
             xpTrainer: {
                 enabled: true,
                 queue: [{ pokemonId: 10 }, { pokemonId: 11 }],
@@ -858,6 +859,8 @@ test('mobile-sync acoes avancadas, bulk start-all/pause-all e accountsSummary co
         assert.equal(s1.kills, 350);
         assert.equal(s1.captures, 28);
         assert.equal(s1.shiniesSession, 2);
+        assert.equal(s1.hasTwitch, true);
+        assert.equal(s1.hasKick, false);
         assert.equal(s1.tower.floor, 15);
         assert.equal(s1.tower.tokens, 12);
         assert.equal(s1.collection.pokedex.pct, 84.5);

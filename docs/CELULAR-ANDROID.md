@@ -4,6 +4,8 @@ Rode todas as suas contas do Nexo PokeBot diretamente no celular Android sem pre
 
 ---
 
+> **Quer o jeito mais simples?** Use o app oficial, sem Termux e sem comandos. O passo a passo esta em [Farmar so com o celular, com o PC desligado](../README.md#farmar-só-com-o-celular-com-o-pc-desligado-android). Este guia e para quem prefere o Termux.
+
 ## 1. Regras importantes do PokeIdle
 
 Antes de comecar, respeite sempre as regras oficiais do jogo:

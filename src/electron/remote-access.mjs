@@ -129,7 +129,7 @@ export function createRemoteAccess({
         enable() {
             if (!getServer()) return { ok: false, error: 'Ligue primeiro o acesso pelo celular.' };
             prefs.write({ remoteEnabled: true });
-            if (!['starting', 'installing', 'on'].includes(tunnel.getState().status)) runInBackground(turnOn({ allowDownload: true }));
+            if (!['starting', 'installing', 'publishing', 'on'].includes(tunnel.getState().status)) runInBackground(turnOn({ allowDownload: true }));
             return { ok: true };
         },
         async disable() {
