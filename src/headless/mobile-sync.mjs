@@ -274,10 +274,10 @@ export function exportSyncBundle(controllersMap, { source = 'pc', accounts = DEF
  * Importa um pacote nexo-sync-v1 para os controladores locais, aplicando config, sessao e tokens de live.
  * @param {Map|object} controllersMap Mapa de controladores das contas 1..4.
  * @param {object} bundle Pacote nexo-sync-v1 recebido do outro dispositivo.
- * @param {object} [options] Contas alvo, overwriteConfig, autoStart e logger.
+ * @param {object} [options] Contas alvo, overwriteConfig, autoStart, handoff (troca de farm) e logger.
  * @returns {{ ok: boolean, error?: string, imported: number[], skipped: number[], started: number[], errors: object[] }}
  */
-export function importSyncBundle(controllersMap, bundle, { accounts = DEFAULT_ACCOUNTS, overwriteConfig = true, autoStart = false, log } = {}) {
+export function importSyncBundle(controllersMap, bundle, { accounts = DEFAULT_ACCOUNTS, overwriteConfig = true, autoStart = false, handoff = false, log } = {}) {
     if (!bundle || typeof bundle !== 'object' || bundle.schema !== 'nexo-sync-v1' || !bundle.accounts || typeof bundle.accounts !== 'object') {
         return {
             ok: false,
@@ -304,8 +304,9 @@ export function importSyncBundle(controllersMap, bundle, { accounts = DEFAULT_AC
         }
 
         const safePatch = overwriteConfig ? sanitizeConfig(entry.config) : null;
-        // Cópia antiga não devolve os comandos do Nexo a uma conta que usa as automações do jogo
-        if (safePatch && safePatch.useGameAutomations !== true) delete safePatch.useGameAutomations;
+        // Cópia antiga não devolve os comandos do Nexo a uma conta que usa as automações do jogo.
+        // Na troca de farm a escolha é a de agora, e a conta precisa dela para iniciar no celular.
+        if (safePatch && !handoff && safePatch.useGameAutomations !== true) delete safePatch.useGameAutomations;
         const hasConfig = Boolean(safePatch && Object.keys(safePatch).length);
         const live = entry.liveCredentials;
         const hasLive = Boolean(live && typeof live === 'object' && (live.twitchToken || live.kickToken));
@@ -989,6 +990,7 @@ async function executeControllerAction(ctrl, action, body = {}) {
 export async function createMobileSyncServer({
     getControllers,
     onBeforeHandoffOut = null,
+    onHubOpen = null,
     role = 'pc',
     host = '0.0.0.0',
     port = 17899,
@@ -1146,7 +1148,7 @@ export async function createMobileSyncServer({
         return true;
     };
 
-    const summarizeAccountSnapshot = (acc, snap, rawSess) => {
+    const summarizeAccountSnapshot = (acc, snap, rawSess, staysHere = false) => {
         const sniperRules = Array.isArray(snap?.sniper?.rules)
             ? snap.sniper.rules
             : (Array.isArray(snap?.config?.sniperRules) ? snap.config.sniperRules : null);
@@ -1159,6 +1161,8 @@ export async function createMobileSyncServer({
             huntName: snap?.trainer?.huntName || '-',
             gold: Number(snap?.trainer?.gold || 0),
             hasSession: Boolean(rawSess?.token && rawSess?.nick),
+            gameAutomations: staysHere,
+            farmActive: Boolean(rawSess?.token) && willRunSoon(snap),
             hasTwitch: Boolean(snap?.lives?.hasTwitchToken),
             hasKick: Boolean(snap?.lives?.hasKickToken),
             xpPerHour: Number(snap?.stats?.xpPerHour || 0),
@@ -1220,9 +1224,19 @@ export async function createMobileSyncServer({
                 ? preloadedSnapshots[acc]
                 : (ctrl.getSnapshot?.({ includeHunts: false, advisorLists: false, includeCatalogs: false }) || null);
             const rawSess = ctrl.getRawSession?.() || null;
-            summary.push(summarizeAccountSnapshot(acc, snap, rawSess));
+            summary.push(summarizeAccountSnapshot(acc, snap, rawSess, Boolean(ctrl.usesGameAutomations?.())));
         }
         return summary;
+    };
+
+    /** Contas que este aparelho está farmando, ou que vão voltar sozinhas. */
+    const activeAccounts = () => {
+        const map = resolveMap();
+        return DEFAULT_ACCOUNTS.filter((acc) => {
+            const ctrl = resolveController(map, acc);
+            return Boolean(ctrl?.getRawSession?.()?.token)
+                && willRunSoon(ctrl.getSnapshot?.({ includeHunts: false, advisorLists: false, includeCatalogs: false }) || null);
+        });
     };
 
     const pauseActiveAccounts = async (accounts = DEFAULT_ACCOUNTS) => {
@@ -1298,10 +1312,33 @@ export async function createMobileSyncServer({
         };
     };
 
-    // Quem usa as automações do jogo fica onde o jogo está aberto: não passa para o outro aparelho.
-    const transferableAccounts = (requested) => {
+    /**
+     * Quem usa as automações do jogo fica onde o jogo está aberto: não passa para o outro aparelho.
+     * Se só sobrar conta vazia, recusa antes de pausar: passar as vazias deixaria o outro aparelho sem conta nenhuma.
+     */
+    const planHandoff = (requested) => {
         const map = resolveMap();
-        return parseAccountsParam(requested).filter((acc) => !resolveController(map, acc)?.usesGameAutomations?.());
+        const accounts = [];
+        const stayed = [];
+        let withSession = 0;
+        for (const acc of parseAccountsParam(requested)) {
+            const ctrl = resolveController(map, acc);
+            const nick = ctrl?.getRawSession?.()?.nick || '';
+            if (!ctrl?.usesGameAutomations?.()) {
+                accounts.push(acc);
+                if (nick) withSession += 1;
+            } else if (nick) {
+                stayed.push({ account: acc, nick });
+            }
+        }
+        let error = accounts.length ? '' : GAME_AUTOMATIONS_NEEDS_PC;
+        if (stayed.length && !withSession) {
+            const nicks = stayed.map(({ nick }) => nick).join(', ');
+            error = stayed.length === 1
+                ? `${nicks} usa as automações do jogo, que só funcionam no PC. Para farmar no celular, toque em "Ativar automações do Nexo" na lista de contas, com o app controlando o PC.`
+                : `${nicks} usam as automações do jogo, que só funcionam no PC. Para farmar no celular, toque em "Ativar automações do Nexo" em cada uma, na lista de contas, com o app controlando o PC.`;
+        }
+        return { accounts, stayed, error };
     };
 
     const confirmConnections = async (started) => {
@@ -1529,6 +1566,7 @@ export async function createMobileSyncServer({
         }
 
         if (req.method === 'GET' && urlPath === '/') {
+            onHubOpen?.();
             const html = readStaticFileCached(MOBILE_HUB_HTML_PATH, 'utf8') ?? FALLBACK_MOBILE_HTML;
             res.writeHead(200, {
                 'Content-Type': 'text/html; charset=utf-8',
@@ -1690,6 +1728,8 @@ export async function createMobileSyncServer({
                 ...(remote ? {} : { deviceName }),
                 localLoopbackAllowed: !remote,
                 via: remote ? 'remote' : 'lan',
+                // O app pergunta ao farm do próprio celular antes de sincronizar de novo
+                ...(role === 'mobile' && !remote && isLoopbackLocalRequest(req) ? { farmingAccounts: activeAccounts().length } : {}),
                 ...(canProve ? {
                     proof: createHmac('sha256', Buffer.from(activeRemoteKey, 'base64url'))
                         .update(`nexo-lan-v1:${challenge}`, 'utf8')
@@ -1991,9 +2031,10 @@ export async function createMobileSyncServer({
                 return;
             }
             const pauseSource = body.pauseSource !== false;
-            const accounts = pauseSource ? transferableAccounts(body.accounts) : parseAccountsParam(body.accounts);
-            if (!accounts.length) {
-                sendJson(res, 409, { ok: false, error: GAME_AUTOMATIONS_NEEDS_PC });
+            const plan = pauseSource ? planHandoff(body.accounts) : { accounts: parseAccountsParam(body.accounts), stayed: [] };
+            const { accounts } = plan;
+            if (plan.error) {
+                sendJson(res, 409, { ok: false, error: plan.error });
                 return;
             }
             let pausedAccounts = [];
@@ -2002,7 +2043,7 @@ export async function createMobileSyncServer({
                 pausedAccounts = await pauseActiveAccounts(accounts);
             }
             const bundle = exportSyncBundle(resolveMap(), { source: role, accounts });
-            sendJson(res, 200, { ok: true, pausedAccounts, bundle });
+            sendJson(res, 200, { ok: true, pausedAccounts, stayed: plan.stayed, bundle });
             return;
         }
 
@@ -2169,6 +2210,11 @@ export async function createMobileSyncServer({
             }
             const handoff = body.handoff !== false;
             const accounts = parseAccountsParam(body.accounts);
+            // Antes de falar com o PC: as contas que já farmam aqui seriam sobrescritas no meio do farm
+            if (activeAccounts().length) {
+                sendJson(res, 409, { ok: false, error: 'As contas já estão farmando neste celular. Para sincronizar de novo, devolva o farm ao PC primeiro.' });
+                return;
+            }
 
             try {
                 const outResp = await fetch(`${peer.url}/api/sync/handoff-out`, {
@@ -2193,14 +2239,16 @@ export async function createMobileSyncServer({
                     accounts,
                     overwriteConfig: true,
                     autoStart: handoff,
+                    handoff,
                     log,
                 });
                 const connection = handoff ? await confirmConnections(importResult.started) : {};
                 const resumedRemote = [];
                 if (handoff) {
-                    const failedStarts = new Set(importResult.errors.map((entry) => Number(entry.account)));
+                    // Inclui a conta que veio sem sessão: não deu erro, mas também não subiu aqui
+                    const startedHere = new Set(importResult.started.map(Number));
                     for (const acc of outData.pausedAccounts || []) {
-                        if (!failedStarts.has(Number(acc))) continue;
+                        if (startedHere.has(Number(acc))) continue;
                         try {
                             const resumed = await fetch(`${peer.url}/api/action`, {
                                 method: 'POST',
@@ -2217,6 +2265,7 @@ export async function createMobileSyncServer({
                     error: importResult.error,
                     handoff,
                     pausedRemote: outData.pausedAccounts || [],
+                    stayedRemote: outData.stayed || [],
                     resumedRemote,
                     imported: importResult.imported,
                     skipped: importResult.skipped,
@@ -2247,9 +2296,10 @@ export async function createMobileSyncServer({
                 return;
             }
             const handoff = body.handoff !== false;
-            const accounts = handoff ? transferableAccounts(body.accounts) : parseAccountsParam(body.accounts);
-            if (!accounts.length) {
-                sendJson(res, 409, { ok: false, error: GAME_AUTOMATIONS_NEEDS_PC });
+            const plan = handoff ? planHandoff(body.accounts) : { accounts: parseAccountsParam(body.accounts) };
+            const { accounts } = plan;
+            if (plan.error) {
+                sendJson(res, 409, { ok: false, error: plan.error });
                 return;
             }
 

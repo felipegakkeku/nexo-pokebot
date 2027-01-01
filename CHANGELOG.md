@@ -4,6 +4,17 @@ Uma linha por versão. Ao publicar, mova o conteúdo de "Unreleased" para a nova
 
 ## Unreleased
 
+## 1.0.74
+
+- Celular: uma conta com "Usar automações do jogo" ligado não passa para o celular, porque precisa do jogo aberto no PC. Antes, o app trocava de tela mesmo assim e aparecia sem nenhuma conta. Agora ele diz o motivo e não troca nada.
+- Celular: botão "Ativar automações do Nexo" na lista de contas. Ele libera a conta para farmar no celular sem precisar mexer na configuração do PC.
+- Celular: com as contas já farmando no celular, sincronizar de novo fica bloqueado até você devolver o farm ao PC, e o app mostra um atalho para abrir o farm do celular.
+- Celular: um espaço vazio aparece como "Sem conta" em vez de "Erro".
+- Celular: ao passar o farm do PC para o celular, as contas podiam parar no PC e não aparecer no celular. Acontecia quando o farm do celular já estava ligado: ele só lia as contas ao abrir. Agora ele as recebe também com o farm ligado.
+- Celular: a conta que não conseguir iniciar no celular volta a farmar no PC, em vez de ficar parada nos dois. Se nenhuma conta estiver conectada no PC, o app avisa e não troca nada.
+- Celular: o app espera até 45 s para o farm abrir, porque alguns celulares demoram logo depois de uma atualização. Se não abrir, a troca é cancelada e as contas voltam ao PC.
+- Celular: "Salvar cópia das 4 contas" dizia que a cópia estava salva mesmo sem salvar nada no app do Android. Agora ele copia o texto e avisa quando não consegue.
+
 ## 1.0.73
 
 - Celular: o QR Code não aponta mais para uma placa de rede virtual (VirtualBox, VMware, VPN ou hotspot do Windows). Nesses PCs, o celular mostrava "não é possível acessar esse site" mesmo no Wi-Fi certo.

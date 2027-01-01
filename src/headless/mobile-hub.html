@@ -1968,6 +1968,8 @@
             <p id="modeStatusDesc" class="muted" style="margin:0;">Verificando...</p>
             <p id="modeRuntimeHint" class="muted" style="margin:0;"></p>
             <div style="display:flex;flex-direction:column;gap:8px;">
+              <p id="modeSyncedHint" class="muted hidden" style="margin:0;">As contas já farmam neste celular. Para sincronizar de novo, abra o farm do celular e toque em "Devolver o farm ao PC".</p>
+              <button id="btnOpenPhoneFarm" type="button" class="btn primary hidden">Abrir o farm do celular</button>
               <button id="btnModeAssumeMobile" type="button" class="btn success">Sincronizar e farmar neste celular</button>
               <button id="btnModeReturnPc" type="button" class="btn warn hidden">Devolver o farm ao PC</button>
               <a href="https://github.com/felipegakkeku/nexo-pokebot/issues/new" target="_blank" rel="noopener noreferrer" class="btn">Bugs e sugestões (GitHub)</a>
@@ -2032,6 +2034,7 @@
           <button id="btnPeerConnect" type="button" class="btn primary">Conectar ao PC</button>
 
           <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
+            <p id="pullBlockedHint" class="muted hidden" style="margin:0;">As contas já farmam neste celular. Para sincronizar de novo, devolva o farm ao PC primeiro.</p>
             <button id="btnPullHandoff" type="button" class="btn success">
               Trazer o farm para o celular
             </button>
@@ -2058,6 +2061,7 @@
 
         <div class="card" data-lan-only>
           <h2 class="card-title">Copiar e colar contas</h2>
+          <p class="muted" style="margin:0;">Serve para guardar as contas ou levar a outro aparelho. Para farmar no app do Android não precisa copiar: o botão de passar o farm já leva as contas.</p>
           <label class="switch-row">
             <span class="switch-lbl">
               <b>Pausar as contas aqui ao copiar</b>
@@ -2821,7 +2825,9 @@
           } catch {
             payloadSig = '';
           }
-          const changed = state.syncError || !payloadSig || payloadSig !== state.lastSnapPayloadSig;
+          const phoneBefore = state.phoneFarming;
+          readPhoneFarm();
+          const changed = state.syncError || !payloadSig || payloadSig !== state.lastSnapPayloadSig || phoneBefore !== state.phoneFarming;
           state.lastSnapPayloadSig = payloadSig;
           state.accounts = data.accounts || {};
           state.accountsSummary = data.accountsSummary || null;
@@ -3337,13 +3343,24 @@
         $('syncAccList').addEventListener('click', (ev) => {
           const btn = ev.target.closest('[data-link-acc]');
           if (btn) void linkLiveAccount(btn);
+          const auto = ev.target.closest('[data-nexo-auto]');
+          if (auto) void activateNexoAutomations(auto);
         });
+        $('btnOpenPhoneFarm').addEventListener('click', () => bridge?.openLocalHub?.());
         $('btnModeAssumeMobile')?.addEventListener('click', async () => {
-          const btn = $('btnModeAssumeMobile');
           if (bridge && typeof bridge.hasLocalRuntime === 'function' && bridge.hasLocalRuntime()) {
-            if (btn) btn.disabled = true;
+            readPhoneFarm(true);
+            if (state.phoneFarming) {
+              renderModeState();
+              showToast('As contas já estão farmando neste celular.', 'warn');
+              return;
+            }
+            state.assuming = true;
+            renderModeState();
             state.busy += 1;
             let pausedAccounts = [];
+            let delivered = false;
+            const farmWasOn = Boolean(bridge.isLocalFarmRunning?.());
             const rollbackPausedPcAccounts = async (pausedList) => {
               if (!Array.isArray(pausedList) || !pausedList.length) return;
               for (const acc of pausedList) {
@@ -3360,6 +3377,14 @@
                 }
               }
             };
+            // Sem cancelar a entrega antes, o farm que abrisse atrasado ligaria as mesmas contas que voltaram ao PC
+            const undoHandoff = async () => {
+              if (delivered) {
+                try { bridge.saveHandoffForLocalFarm(JSON.stringify({ bundle: {} })); } catch { /* segue para devolver ao PC */ }
+                try { if (!farmWasOn) bridge.stopLocalFarm?.(); } catch { /* segue para devolver ao PC */ }
+              }
+              await rollbackPausedPcAccounts(pausedAccounts);
+            };
             try {
               if (state.role === 'pc' && typeof bridge.saveHandoffForLocalFarm === 'function') {
                 showToast('Passando as contas para o celular...');
@@ -3370,12 +3395,19 @@
                 pausedAccounts = Array.isArray(exported?.pausedAccounts)
                   ? exported.pausedAccounts
                   : (Array.isArray(exported?.accounts) ? exported.accounts : []);
-                const saved = bridge.saveHandoffForLocalFarm(JSON.stringify({
+                const bundle = exported?.bundle || exported;
+                if (!Object.values(bundle?.accounts || {}).some((entry) => entry?.session?.token)) {
+                  await rollbackPausedPcAccounts(pausedAccounts);
+                  showToast('Nenhuma conta está conectada no PC. Entre nas contas por lá e tente de novo.', 'warn');
+                  return;
+                }
+                delivered = Boolean(bridge.saveHandoffForLocalFarm(JSON.stringify({
                   url: location.origin,
                   token: state.token || '',
-                  bundle: exported.bundle || exported,
-                }));
-                if (!saved) {
+                  // O farm do celular devolve ao PC as que não subirem
+                  bundle: { ...bundle, pausedAccounts },
+                })));
+                if (!delivered) {
                   await rollbackPausedPcAccounts(pausedAccounts);
                   showToast('Não foi possível guardar as contas no celular.', 'error');
                   return;
@@ -3384,7 +3416,8 @@
               if (typeof bridge.startLocalFarm === 'function') bridge.startLocalFarm();
               showToast('Iniciando o farm no celular...');
               let ready = false;
-              for (let i = 0; i < 40; i++) {
+              // 45 s: logo após atualizar o app, um celular lento ainda copia os arquivos do farm
+              for (let i = 0; i < 112; i++) {
                 await new Promise((r) => setTimeout(r, 400));
                 if (typeof bridge.isLocalFarmRunning === 'function' && bridge.isLocalFarmRunning()) {
                   ready = true;
@@ -3394,7 +3427,7 @@
               if (ready && typeof bridge.openLocalHub === 'function') {
                 bridge.openLocalHub();
               } else {
-                await rollbackPausedPcAccounts(pausedAccounts);
+                await undoHandoff();
                 const localErr = typeof bridge.getLastLocalFarmError === 'function'
                   ? String(bridge.getLastLocalFarmError() || '').trim()
                   : '';
@@ -3404,13 +3437,13 @@
                 showToast(msg, localErr ? 'error' : 'warn');
               }
             } catch (e) {
-              if (pausedAccounts.length > 0) {
-                await rollbackPausedPcAccounts(pausedAccounts);
-              }
+              await undoHandoff();
               showToast(e?.message || 'Não foi possível passar o farm para o celular.', 'error');
             } finally {
               state.busy -= 1;
-              if (btn) btn.disabled = false;
+              state.assuming = false;
+              readPhoneFarm(true);
+              renderModeState();
             }
             return;
           }
@@ -3905,13 +3938,25 @@
         btn.disabled = false;
       }
 
+      async function activateNexoAutomations(btn) {
+        const accId = btn.dataset.nexoAuto;
+        btn.disabled = true;
+        await sendAction('set-config', { config: { useGameAutomations: false } }, state.role === 'mobile'
+          ? `Automações do Nexo ativadas na Conta ${accId}. Toque em Iniciar para farmar.`
+          : `Automações do Nexo ativadas na Conta ${accId}. Agora ela pode passar para o celular.`, accId);
+        btn.disabled = false;
+      }
+
       function renderSyncAccounts() {
         const mode = linkMode();
         const list = (state.accountsSummary || []).filter((x) => x.hasSession);
         $('syncAccCard').classList.toggle('hidden', !list.length);
         if (!list.length) return;
         const missing = list.some((x) => !x.hasTwitch || !x.hasKick);
-        $('syncAccHint').textContent = !missing
+        const staying = list.filter((x) => x.gameAutomations);
+        $('syncAccHint').textContent = staying.length
+          ? 'A conta marcada com "Só no PC" usa as automações do jogo, que precisam do jogo aberto no PC. Para farmar no celular, ative as automações do Nexo: ele volta a cuidar da conta com as opções que você já salvou.'
+          : !missing
           ? 'Tudo vinculado. A Twitch e a Kick de cada conta vão junto quando você passa o farm.'
           : ({
             lan: 'Vincule o que falta antes de passar o farm: a Twitch e a Kick de cada conta vão junto. O login abre na tela do PC.',
@@ -3926,6 +3971,8 @@
         const html = list.map((x) => `
           <div class="sync-acc-row">
             <b>${escapeHtml(x.nick || `Conta ${x.account}`)}</b>
+            ${staying.includes(x) ? `<span class="badge warn">Só no PC</span>
+            <button type="button" class="btn sm primary" data-nexo-auto="${Number(x.account)}">Ativar automações do Nexo</button>` : ''}
             ${cell(x, 'twitch', 'Twitch', x.hasTwitch)}
             ${cell(x, 'kick', 'Kick', x.hasKick)}
           </div>`).join('');
@@ -3952,11 +3999,13 @@
             const pending = (destination.awaitingConnection || []).length;
             const errors = (destination.errors || []).length;
             const resumed = (transfer.resumedLocal || transfer.resumedRemote || []).length;
+            const stayed = (transfer.stayedRemote || []).length;
             const status = [
               `${connected} conectada(s)`,
               pending ? `${pending} aguardando conexão` : '',
               errors ? `${errors} com erro` : '',
               resumed ? `${resumed} de volta ao aparelho anterior` : '',
+              stayed ? `${stayed} no PC, com as automações do jogo` : '',
             ].filter(Boolean).join(' · ');
             showToast(status, connected && !pending && !errors ? 'ok' : 'warn');
           } else {
@@ -3972,6 +4021,26 @@
         }
       }
 
+      /** No Wi-Fi a página abre em http, onde o navegador não oferece navigator.clipboard. */
+      async function copyBundleText(text) {
+        try {
+          if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(text);
+            return true;
+          }
+        } catch { /* tenta pelo campo de texto */ }
+        const field = $('bundleInput');
+        try {
+          field.focus();
+          field.select();
+          if (!document.execCommand('copy')) return false;
+          field.blur();
+          return true;
+        } catch {
+          return false;
+        }
+      }
+
       async function runExportBundle(copyOnly) {
         try {
           const pauseSource = copyOnly ? false : Boolean($('chkPauseSourceExport').checked);
@@ -3981,16 +4050,10 @@
           });
           const bundleText = JSON.stringify(res.bundle || res, null, 2);
           $('bundleInput').value = bundleText;
-          let copied = false;
-          if (navigator.clipboard?.writeText) {
-            try {
-              await navigator.clipboard.writeText(bundleText);
-              copied = true;
-            } catch {
-              copied = false;
-            }
-          }
-          if (!copyOnly) {
+          const copied = await copyBundleText(bundleText);
+          // O app do Android não baixa arquivos da página: lá só vale a cópia do texto
+          const downloaded = !copyOnly && !bridge;
+          if (downloaded) {
             const blob = new Blob([bundleText], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
@@ -4002,7 +4065,9 @@
             a.remove();
             URL.revokeObjectURL(url);
           }
-          showToast(copied ? 'Contas copiadas.' : 'Cópia das contas salva.', 'ok');
+          if (copied) showToast('Contas copiadas.', 'ok');
+          else if (downloaded) showToast('Cópia das contas salva.', 'ok');
+          else showToast('Não deu para copiar sozinho. O texto está no campo abaixo: selecione tudo e copie.', 'warn');
           if (pauseSource) {
             await fetchSnapshotsOnce();
             renderAll();
@@ -4070,14 +4135,30 @@
         $('btnReconnect').classList.toggle('hidden', state.role === 'mobile' || !bridge?.retryHub);
       }
 
+      /** Painel do PC aberto no app: o farm deste celular já está com contas? Sincronizar por cima as sobrescreveria. */
+      function readPhoneFarm(force = false) {
+        if (state.role === 'mobile' || linkMode() === 'remote' || typeof bridge?.getLocalFarmAccounts !== 'function') {
+          state.phoneFarming = 0;
+          return;
+        }
+        if (!force && Date.now() - (state.phoneFarmAt || 0) < 5000) return;
+        try {
+          const count = Number(bridge.getLocalFarmAccounts());
+          // -1 é "não deu para saber": vale a última resposta
+          if (count >= 0) state.phoneFarming = count;
+        } catch { /* vale a última resposta */ }
+        state.phoneFarmAt = Date.now();
+      }
+
       function renderModeState() {
+        const phoneFarming = state.phoneFarming > 0;
         const isMobile = state.role === 'mobile';
         const isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
         const isRemote = linkMode() === 'remote';
         const hasPush = Boolean(bridge?.getPushTopic?.());
         const hasRuntime = Boolean(bridge?.hasLocalRuntime?.());
         // Quem controla o PC precisa saber que o celular ainda não farma sozinho. No iPhone isso não existe.
-        const canSync = !isMobile && !isIos && !isLoopbackHost();
+        const canSync = !isMobile && !isIos && !isLoopbackHost() && !phoneFarming;
         $('syncNotice').classList.toggle('hidden', !canSync || state.syncNoticeClosed || state.activeTab === 'sync');
         $('syncNoticeText').textContent = isRemote
           ? 'As contas farmam no PC. Para farmar fora de casa sem ele, sincronize suas contas no Wi-Fi de casa.'
@@ -4098,7 +4179,7 @@
                 ? 'Você controla o PC pela internet.'
                 : 'Você controla o PC por aqui ou passa o farm para o celular.'));
           const actionBtn = $('btnModeBannerAction');
-          if (actionBtn) actionBtn.textContent = isMobile || isIos || isRemote ? 'Ver opções' : 'Passar para o celular';
+          if (actionBtn) actionBtn.textContent = isMobile || isIos || isRemote || phoneFarming ? 'Ver opções' : 'Passar para o celular';
         }
         const pushBadge = $('modePushBadge');
         if (pushBadge) {
@@ -4113,7 +4194,9 @@
         if ($('modeStatusDesc')) {
           $('modeStatusDesc').textContent = isMobile
             ? 'As contas farmam neste celular, sem depender do PC.'
-            : 'As contas farmam no seu computador e você controla tudo por aqui.';
+            : (phoneFarming
+              ? 'Este painel é o do PC, mas as contas estão farmando neste celular.'
+              : 'As contas farmam no seu computador e você controla tudo por aqui.');
         }
         if ($('modeRuntimeHint')) {
           $('modeRuntimeHint').textContent = isMobile
@@ -4124,7 +4207,13 @@
                 ? 'Ao sincronizar, as contas param no PC e continuam neste celular.'
                 : 'Para farmar sem o PC, instale o app do Android e conecte na aba Sincronizar.'));
         }
-        $('btnModeAssumeMobile')?.classList.toggle('hidden', isMobile || isIos || isRemote);
+        const assume = $('btnModeAssumeMobile');
+        assume.classList.toggle('hidden', isMobile || isIos || isRemote);
+        assume.disabled = phoneFarming || state.assuming === true;
+        assume.textContent = phoneFarming ? 'Contas já sincronizadas' : 'Sincronizar e farmar neste celular';
+        $('modeSyncedHint').classList.toggle('hidden', !phoneFarming);
+        $('modeRuntimeHint').classList.toggle('hidden', phoneFarming);
+        $('btnOpenPhoneFarm').classList.toggle('hidden', !phoneFarming);
         $('btnModeReturnPc')?.classList.toggle('hidden', !isMobile);
       }
 
@@ -4180,10 +4269,10 @@
         let label = statusLabel(status);
         let kind = { connected: 'ok', bridge: 'ok', connecting: 'info', standby: 'warn', paused: 'warn', error: 'bad' }[status] || '';
         if (!snap && !sum) label = 'Sem dados';
-        else if (sum?.hasSession === false && status === 'disconnected') label = 'Sem conta';
+        else if (sum?.hasSession === false && (status === 'disconnected' || status === 'error')) { label = 'Sem conta'; kind = ''; }
         else if (running && snap?.farmIdle === 'fainted') { label = 'Desmaiado'; kind = 'bad'; }
         else if (running && snap?.trainer?.noCentro) { label = 'No Centro'; kind = 'warn'; }
-        return { accId, nick, status, label, kind, inUse: Boolean(nick) || status !== 'disconnected', farming: running && kind === 'ok', sum };
+        return { accId, nick, status, label, kind, inUse: Boolean(nick) || (status !== 'disconnected' && label !== 'Sem conta'), farming: running && kind === 'ok', sum };
       }
 
       function renderAccountSwitcher() {
@@ -5106,6 +5195,10 @@
         $('manualAccTitle').textContent = `Entrar na Conta ${state.activeAccount}`;
 
         if (isMobile) {
+          const farmingHere = (state.accountsSummary || []).some((x) => x.farmActive);
+          $('btnPullHandoff').disabled = farmingHere;
+          $('btnPullCopy').disabled = farmingHere;
+          $('pullBlockedHint').classList.toggle('hidden', !farmingHere);
           const p = state.peer || {};
           const badge = $('peerStatusBadge');
           badge.className = `badge ${p.online ? 'good' : (p.configured ? 'warn' : '')}`;

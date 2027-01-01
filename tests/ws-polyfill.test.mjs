@@ -4,9 +4,14 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { NodeWebSocket, installWebSocketPolyfill } from '../src/headless/ws-polyfill.mjs';
 import { startMobileDaemon } from '../src/headless/mobile-daemon.mjs';
+
+// Sem isto, a conta 1 do farm de teste acha a sessão do navegador de quem roda os testes e entra no jogo com ela
+const emptyHome = mkdtempSync(join(tmpdir(), 'nexo-sem-navegador-'));
+for (const name of ['HOME', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA']) process.env[name] = emptyHome;
+after(() => rmSync(emptyHome, { recursive: true, force: true }));
 
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 
@@ -216,6 +221,72 @@ test('mobile-daemon: consome .pokebot-pending-handoff.json no boot e remove o ar
         assert.equal(snap.config.trainerAutoTarget, 123);
     } finally {
         await inst.close();
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+const waitUntil = async (check, ms = 5000) => {
+    const end = Date.now() + ms;
+    while (!check() && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
+    return check();
+};
+
+test('mobile-daemon: com o farm já ligado, as contas vindas do PC entram e a que não sobe volta ao PC', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nexo-handoff-vivo-'));
+    const pendingPath = join(dir, '.pokebot-pending-handoff.json');
+    const asked = [];
+    const pc = http.createServer((req, res) => {
+        let raw = '';
+        req.on('data', (c) => { raw += c; });
+        req.on('end', () => {
+            asked.push({ url: req.url, auth: req.headers.authorization, ...JSON.parse(raw) });
+            res.end('{"ok":true}');
+        });
+    });
+    await new Promise((r) => pc.listen(0, '127.0.0.1', r));
+    const inst = await startMobileDaemon({
+        dataDir: dir,
+        host: '127.0.0.1',
+        port: 0,
+        accountPort: 0,
+        autoStart: false,
+        openBrowser: false,
+        log: () => {},
+    });
+    assert.equal(inst.daemon.accounts.get(1).instance.controller.getRawSession(), null, 'o teste não pode usar conta real');
+    const ctrl = (acc) => inst.daemon.accounts.get(acc).instance.controller;
+    try {
+        writeFileSync(join(dir, '.pokebot-mobile-peer.json'), JSON.stringify({
+            url: `http://127.0.0.1:${pc.address().port}`,
+            token: 'tok-pc',
+        }));
+        writeFileSync(pendingPath, JSON.stringify({
+            schema: 'nexo-sync-v1',
+            pausedAccounts: [1],
+            accounts: { 1: { config: { trainerAutoTarget: 321 } } },
+        }));
+        assert.ok(await waitUntil(() => !existsSync(pendingPath)), 'o farm ligado não leu as contas');
+        assert.equal(ctrl(1).getSnapshot({ lite: true }).config.trainerAutoTarget, 321);
+        assert.ok(await waitUntil(() => asked.length > 0), 'a conta sem sessão não voltou ao PC');
+        assert.deepEqual(asked, [{ url: '/api/action', auth: 'Bearer tok-pc', account: 1, action: 'reconnect' }]);
+
+        // Gravação pela metade: espera o resto em vez de jogar as contas fora
+        const full = JSON.stringify({ schema: 'nexo-sync-v1', accounts: { 2: { config: { trainerAutoTarget: 77 } } } });
+        writeFileSync(pendingPath, full.slice(0, 30));
+        await fetch(inst.pairing.localUrl).then((r) => r.text());
+        assert.equal(existsSync(pendingPath), true);
+        writeFileSync(pendingPath, full);
+        await fetch(inst.pairing.localUrl).then((r) => r.text());
+        assert.equal(ctrl(2).getSnapshot({ lite: true }).config.trainerAutoTarget, 77);
+
+        // Entrega cancelada pela tela: some sem mexer nas contas
+        writeFileSync(pendingPath, '{}');
+        await fetch(inst.pairing.localUrl).then((r) => r.text());
+        assert.equal(existsSync(pendingPath), false);
+        assert.equal(ctrl(2).getSnapshot({ lite: true }).config.trainerAutoTarget, 77);
+    } finally {
+        await inst.close();
+        await new Promise((r) => pc.close(r));
         rmSync(dir, { recursive: true, force: true });
     }
 });

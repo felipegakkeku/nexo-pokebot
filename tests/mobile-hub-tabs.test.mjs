@@ -51,7 +51,7 @@ function makeSnapshot({
   };
 }
 
-function createMobileHubDom(snapshotsQueue, { url = 'http://127.0.0.1:3000/', summary = {}, info = {} } = {}) {
+function createMobileHubDom(snapshotsQueue, { url = 'http://127.0.0.1:3000/', summary = {}, info = {}, bridge = null } = {}) {
   let snapIndex = 0;
   let currentSnap = snapshotsQueue[0];
 
@@ -62,6 +62,7 @@ function createMobileHubDom(snapshotsQueue, { url = 'http://127.0.0.1:3000/', su
     url,
     runScripts: 'dangerously',
     beforeParse(win) {
+      if (bridge) win.NexoAndroid = bridge;
       win.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
       win.fetch = async (url) => {
         const u = String(url);
@@ -382,6 +383,74 @@ test('mobile-hub: no controle remoto, o aviso de sincronizar aparece no alto e l
   document.getElementById('btnSyncNoticeClose').click();
   document.querySelector('.nav-btn[data-tab="geral"]').click();
   assert.equal(notice.classList.contains('hidden'), true, 'fechado, só volta na próxima abertura');
+});
+
+test('mobile-hub: conta com automações do jogo fica "Só no PC" e o botão volta para as do Nexo', async (t) => {
+  const { document, posts } = mountWithActions(t, [makeSnapshot()], async () => ({ json: { ok: true } }), syncOptions('lan', { gameAutomations: true }));
+  await flushAsync();
+  document.querySelector('.nav-btn[data-tab="sync"]').click();
+  assert.match(document.getElementById('syncAccList').textContent, /Ash\s*Só no PC\s*Ativar automações do Nexo/);
+  document.querySelector('[data-nexo-auto="1"]').click();
+  await flushAsync();
+  assert.deepEqual(posts, [{
+    url: '/api/action',
+    body: { account: 1, action: 'set-config', payload: { config: { useGameAutomations: false } } },
+  }]);
+  assert.match(document.querySelector('.toast.ok').textContent, /Automações do Nexo ativadas na Conta 1/);
+});
+
+test('mobile-hub: com contas farmando no celular, sincronizar de novo fica bloqueado', async (t) => {
+  let farming = 0;
+  let opened = 0;
+  const options = syncOptions('lan');
+  options.bridge = {
+    hasLocalRuntime: () => true,
+    isLocalFarmRunning: () => true,
+    getLocalFarmAccounts: () => farming,
+    openLocalHub: () => { opened += 1; },
+    saveHandoffForLocalFarm: () => assert.fail('não pode sobrescrever as contas do celular'),
+  };
+  const { document, posts } = mountWithActions(t, [makeSnapshot()], async () => ({ json: { ok: true } }), options);
+  await flushAsync();
+  document.querySelector('.nav-btn[data-tab="sync"]').click();
+  const sync = document.getElementById('btnModeAssumeMobile');
+  assert.equal(sync.disabled, false, 'farm ligado sem conta não bloqueia');
+  assert.equal(document.getElementById('btnOpenPhoneFarm').classList.contains('hidden'), true);
+
+  // As contas subiram depois do último desenho: o toque confere de novo
+  farming = 2;
+  sync.click();
+  await flushAsync();
+  assert.equal(sync.disabled, true);
+  assert.equal(sync.textContent, 'Contas já sincronizadas');
+  assert.equal(document.getElementById('modeSyncedHint').classList.contains('hidden'), false);
+  assert.deepEqual(posts, []);
+  document.getElementById('btnOpenPhoneFarm').click();
+  assert.equal(opened, 1);
+});
+
+test('mobile-hub: no painel do celular, trazer do PC trava só enquanto há conta farmando', async (t) => {
+  for (const farmActive of [true, false]) {
+    const options = syncOptions('lan', { farmActive });
+    options.info.role = 'mobile';
+    const { document } = mountWithActions(t, [makeSnapshot()], async () => ({ json: { ok: true } }), options);
+    await flushAsync();
+    document.querySelector('.nav-btn[data-tab="sync"]').click();
+    assert.equal(document.getElementById('btnPullHandoff').disabled, farmActive);
+    assert.equal(document.getElementById('btnPullCopy').disabled, farmActive);
+    assert.equal(document.getElementById('btnPushHandoff').disabled, false);
+  }
+});
+
+test('mobile-hub: espaço vazio no farm do celular é "Sem conta", não erro', async (t) => {
+  const empty = { ...makeSnapshot(), status: 'error', trainer: { nick: '-' } };
+  const options = syncOptions('lan', { nick: null, hasSession: false });
+  options.info.role = 'mobile';
+  const { document } = mountWithActions(t, [empty], async () => ({ json: { ok: true } }), options);
+  await flushAsync();
+  const tab = document.querySelector('#accSwitcher [data-acc="1"]');
+  assert.match(tab.textContent, /Sem conta/);
+  assert.equal(tab.classList.contains('bad'), false);
 });
 
 test('mobile-hub: fora de casa o aviso manda para o Wi-Fi e não oferece vincular', async (t) => {

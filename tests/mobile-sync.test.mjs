@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer as createHttpServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
@@ -750,6 +751,119 @@ test('pullFromSavedPeerOnBoot puxa sessoes e pausa controlador no PC pareado', a
         rmSync(pcTemp, { recursive: true, force: true });
         rmSync(mobileTemp, { recursive: true, force: true });
     }
+});
+
+test('handoff-out: se só há conta com automações do jogo, explica e não pausa nada', async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'nexo-automacoes-'));
+    const gameAuto = Object.assign(createMockController(1, { nick: 'Misty', token: 'jwt-misty', status: 'bridge' }), {
+        usesGameAutomations: () => true,
+    });
+    const controllers = new Map([[1, gameAuto], [2, createMockController(2)], [3, createMockController(3)]]);
+    const pc = await createMobileSyncServer({
+        getControllers: () => controllers, role: 'pc', host: '127.0.0.1', port: 0, dataRoot: dir,
+    });
+    t.after(async () => {
+        await pc.close();
+        rmSync(dir, { recursive: true, force: true });
+    });
+    const { token } = await fetch(`${pc.url}/api/local-token`).then((r) => r.json());
+    const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+    const handoff = () => fetch(`${pc.url}/api/sync/handoff-out`, {
+        method: 'POST', headers, body: JSON.stringify({ pauseSource: true, accounts: [1, 2, 3, 4] }),
+    });
+
+    const refused = await handoff();
+    assert.equal(refused.status, 409);
+    assert.match((await refused.json()).error, /^Misty usa as automações do jogo.*toque em "Ativar automações do Nexo"/);
+    assert.equal(gameAuto.getSnapshot().status, 'bridge');
+    const ping = await fetch(`${pc.url}/api/sync/ping`, { headers }).then((r) => r.json());
+    assert.deepEqual(ping.accountsSummary.map((x) => x.gameAutomations), [true, false, false]);
+
+    // Com outra conta que pode passar, ela vai e a resposta diz quem ficou
+    controllers.set(2, createMockController(2, { nick: 'Brock', token: 'jwt-brock', status: 'connected' }));
+    const passed = await handoff().then((r) => r.json());
+    assert.deepEqual(passed.stayed, [{ account: 1, nick: 'Misty' }]);
+    assert.deepEqual(passed.pausedAccounts, [2]);
+    assert.equal(passed.bundle.accounts[2].session.token, 'jwt-brock');
+    assert.equal(passed.bundle.accounts[1], undefined);
+    assert.equal(gameAuto.getSnapshot().status, 'bridge');
+});
+
+test('pull-from-pc: com conta farmando no celular, recusa antes de falar com o PC', async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'nexo-ja-sincronizado-'));
+    let pcCalls = 0;
+    const pc = createHttpServer((req, res) => { pcCalls += 1; res.end('{}'); });
+    await new Promise((done) => pc.listen(0, '127.0.0.1', done));
+    writeFileSync(join(dir, '.pokebot-mobile-peer.json'), JSON.stringify({ url: `http://127.0.0.1:${pc.address().port}`, token: 't' }));
+    const ctrl = createMockController(1, { nick: 'Misty', token: 'jwt-misty', status: 'connected' });
+    const phone = await createMobileSyncServer({
+        getControllers: () => new Map([[1, ctrl], [2, createMockController(2)]]), role: 'mobile', host: '127.0.0.1', port: 0, dataRoot: dir,
+    });
+    t.after(async () => {
+        await phone.close();
+        await new Promise((done) => pc.close(done));
+        rmSync(dir, { recursive: true, force: true });
+    });
+    const { token } = await fetch(`${phone.url}/api/local-token`).then((r) => r.json());
+    const pull = () => fetch(`${phone.url}/api/peer/pull-from-pc`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ handoff: true }),
+    });
+    const farming = () => fetch(`${phone.url}/api/info`).then((r) => r.json()).then((info) => info.farmingAccounts);
+
+    assert.equal(await farming(), 1);
+    const refused = await pull();
+    assert.equal(refused.status, 409);
+    assert.match((await refused.json()).error, /já estão farmando neste celular/);
+    assert.equal(pcCalls, 0);
+
+    await ctrl.pause();
+    assert.equal(await farming(), 0);
+    await pull();
+    assert.equal(pcCalls, 1, 'farm devolvido: pode sincronizar de novo');
+});
+
+test('importSyncBundle: só a troca de farm traz de volta as automações do Nexo', () => {
+    const patchFor = (options) => {
+        const ctrl = createMockController(1, { nick: 'Misty', token: 'a' });
+        let patch = null;
+        ctrl.updateConfig = (value) => { patch = value; };
+        importSyncBundle(new Map([[1, ctrl]]), {
+            schema: 'nexo-sync-v1', accounts: { 1: { session: null, config: { caidosEnabled: true, useGameAutomations: false } } },
+        }, options);
+        return patch;
+    };
+    assert.equal('useGameAutomations' in patchFor({}), false);
+    assert.equal(patchFor({ handoff: true }).useGameAutomations, false);
+});
+
+test('pull-from-pc: conta que veio sem sessão não fica parada nos dois lados', async (t) => {
+    const pcDir = mkdtempSync(join(tmpdir(), 'nexo-semsessao-pc-'));
+    const mobDir = mkdtempSync(join(tmpdir(), 'nexo-semsessao-mob-'));
+    const pcCtrl = createMockController(1, { status: 'connected' });
+    const mobCtrl = createMockController(1, { status: 'disconnected' });
+    const server = (role, ctrl, dataRoot) => createMobileSyncServer({
+        getControllers: () => new Map([[1, ctrl]]), role, host: '127.0.0.1', port: 0, dataRoot,
+    });
+    const pcServer = await server('pc', pcCtrl, pcDir);
+    const mobServer = await server('mobile', mobCtrl, mobDir);
+    t.after(async () => {
+        await mobServer.close();
+        await pcServer.close();
+        rmSync(pcDir, { recursive: true, force: true });
+        rmSync(mobDir, { recursive: true, force: true });
+    });
+    const { token } = await fetch(`${mobServer.url}/api/local-token`).then((r) => r.json());
+    const post = (path, body) => fetch(`${mobServer.url}${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(body),
+    }).then((r) => r.json());
+    await post('/api/peer/connect', { url: pcServer.url, pin: pcServer.getPairingInfo().pin });
+
+    const res = await post('/api/peer/pull-from-pc', { handoff: true });
+    assert.deepEqual(res.started, []);
+    assert.deepEqual(res.resumedRemote, [1]);
+    assert.equal(pcCtrl.getSnapshot().status, 'connected');
 });
 
 test('arquivos novos nao contem travessao (em-dash U+2014)', () => {

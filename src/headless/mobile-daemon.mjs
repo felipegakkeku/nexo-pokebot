@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Felipe ("gake") / Nexo PokeBot - https://github.com/felipegakkeku/nexo-pokebot
 // Daemon Mobile (Android/Termux e PWA): roda as 4 contas em 1 processo Node + servidor LAN/PWA.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, readFileSync, unlinkSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, unlinkSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { prepareDataRoot } from './data-dir.mjs';
@@ -14,6 +14,70 @@ installWebSocketPolyfill();
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '..', '..');
+const PENDING_HANDOFF_POLL_MS = 1000;
+const PENDING_HANDOFF_WRITE_MS = 5000;
+
+function readSavedPeer(dataRoot) {
+    try {
+        const peer = JSON.parse(readFileSync(join(dataRoot, '.pokebot-mobile-peer.json'), 'utf8'));
+        return peer?.url && peer?.token ? peer : null;
+    } catch {
+        return null;
+    }
+}
+
+/** A conta que não subiu aqui foi pausada no PC: pede para o PC retomar, senão fica parada dos dois lados. */
+async function resumeOnPeer(peer, pausedAccounts, imported, log) {
+    if (!peer) return;
+    const started = new Set((imported?.started || []).map(Number));
+    for (const acc of pausedAccounts || []) {
+        if (started.has(Number(acc))) continue;
+        try {
+            await fetch(`${String(peer.url).replace(/\/+$/, '')}/api/action`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${peer.token}` },
+                body: JSON.stringify({ account: acc, action: 'reconnect' }),
+                signal: AbortSignal.timeout(3000),
+            });
+            log(`[Nexo PokeBot Mobile] Conta ${acc} retomada no PC (falhou aqui).`);
+        } catch { /* PC já fora do alcance: a conta aparece como pausada no resultado */ }
+    }
+}
+
+/**
+ * Aplica as contas que o app Android deixou em .pokebot-pending-handoff.json. O app grava o arquivo mesmo com o
+ * farm já ligado, então isto roda na abertura e também durante o funcionamento.
+ * @returns {object|null} Resultado da importação, ou null se não havia nada pronto para ler.
+ */
+function applyPendingHandoff({ controllersMap, dataRoot, log }) {
+    const path = join(dataRoot, '.pokebot-pending-handoff.json');
+    if (!existsSync(path)) return null;
+    let bundle;
+    try {
+        bundle = JSON.parse(readFileSync(path, 'utf8'));
+    } catch (err) {
+        // O app pode estar no meio da gravação: a próxima leitura tenta de novo
+        try {
+            if (Date.now() - statSync(path).mtimeMs < PENDING_HANDOFF_WRITE_MS) return null;
+            unlinkSync(path);
+        } catch { /* já não existe */ }
+        log(`[Nexo PokeBot Mobile] Falha ao ler as contas vindas do PC: ${err?.message || err}`);
+        return null;
+    }
+    let result = null;
+    try {
+        result = importSyncBundle(controllersMap, bundle, { autoStart: true, overwriteConfig: true, handoff: true, log });
+        log(`[Nexo PokeBot Mobile] Handoff local aplicado (${(result?.imported || []).length} conta(s)).`);
+    } catch (err) {
+        log(`[Nexo PokeBot Mobile] Falha ao aplicar handoff local: ${err?.message || err}`);
+    } finally {
+        try { unlinkSync(path); } catch { /* já não existe */ }
+    }
+    if (Array.isArray(bundle?.pausedAccounts)) {
+        void resumeOnPeer(readSavedPeer(dataRoot), bundle.pausedAccounts, result, log);
+    }
+    return result;
+}
 
 /**
  * Interpreta argumentos de linha de comando do daemon mobile.
@@ -94,29 +158,13 @@ export async function pullFromSavedPeerOnBoot({ controllersMap, dataRoot, pauseP
             accounts: [1, 2, 3, 4],
             overwriteConfig: true,
             autoStart: pausePc !== false,
+            handoff: pausePc !== false,
             log,
         });
         if (imported.ok) {
             log(`[Nexo PokeBot Mobile] Sessoes sincronizadas do PC: contas [${imported.imported.join(', ') || 'nenhuma'}].`);
         }
-        // A conta que não subiu aqui foi pausada no PC: pede para o PC retomar, senão fica parada dos dois lados
-        if (pausePc !== false) {
-            const failed = new Set((imported.errors || []).map((entry) => Number(entry.account)));
-            const startedSet = new Set((imported.started || []).map(Number));
-            for (const acc of data.pausedAccounts || []) {
-                const accNum = Number(acc);
-                if (!failed.has(accNum) && startedSet.has(accNum)) continue;
-                try {
-                    await fetch(`${String(peer.url).replace(/\/+$/, '')}/api/action`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${peer.token}` },
-                        body: JSON.stringify({ account: acc, action: 'reconnect' }),
-                        signal: AbortSignal.timeout(3000),
-                    });
-                    log(`[Nexo PokeBot Mobile] Conta ${acc} retomada no PC (falhou aqui).`);
-                } catch { /* PC já fora do alcance: a conta aparece como pausada no resultado */ }
-            }
-        }
+        if (pausePc !== false) await resumeOnPeer(peer, data.pausedAccounts, imported, log);
         return imported;
     } catch (err) {
         const msg = err?.message || String(err);
@@ -184,6 +232,12 @@ export async function startMobileDaemon(options = {}) {
     const host = String(options.host || env.NEXO_MOBILE_HOST || '0.0.0.0').trim() || '0.0.0.0';
     const requestedPort = options.port !== undefined ? Number(options.port) : (Number(env.NEXO_MOBILE_PORT) || 17899);
 
+    const applyPending = () => applyPendingHandoff({
+        controllersMap: daemon.accounts,
+        dataRoot: resolve(dataRoot || process.cwd()),
+        log: logger,
+    });
+
     let syncServer;
     try {
         syncServer = await createMobileSyncServer({
@@ -192,6 +246,7 @@ export async function startMobileDaemon(options = {}) {
             host,
             port: requestedPort,
             dataRoot,
+            onHubOpen: applyPending,
             log: logger,
         });
     } catch (err) {
@@ -202,6 +257,7 @@ export async function startMobileDaemon(options = {}) {
                 host,
                 port: 0,
                 dataRoot,
+                onHubOpen: applyPending,
                 log: logger,
             });
         } else {
@@ -210,23 +266,9 @@ export async function startMobileDaemon(options = {}) {
         }
     }
 
-    let pullResult = null;
-    const pendingHandoffPath = join(resolve(dataRoot || process.cwd()), '.pokebot-pending-handoff.json');
-    if (existsSync(pendingHandoffPath)) {
-        try {
-            const bundle = JSON.parse(readFileSync(pendingHandoffPath, 'utf8'));
-            pullResult = importSyncBundle(daemon.accounts, bundle, {
-                autoStart: true,
-                overwriteConfig: true,
-                log: logger,
-            });
-            logger(`[Nexo PokeBot Mobile] Handoff local aplicado (${(pullResult?.imported || []).length} conta(s)).`);
-        } catch (err) {
-            logger(`[Nexo PokeBot Mobile] Falha ao aplicar handoff local: ${err?.message || err}`);
-        } finally {
-            try { unlinkSync(pendingHandoffPath); } catch {}
-        }
-    }
+    let pullResult = applyPending();
+    const pendingTimer = setInterval(applyPending, PENDING_HANDOFF_POLL_MS);
+    pendingTimer.unref?.();
     if (options.pullOnBoot && !pullResult?.ok) {
         pullResult = await pullFromSavedPeerOnBoot({
             controllersMap: daemon.accounts,
@@ -242,6 +284,7 @@ export async function startMobileDaemon(options = {}) {
     }
 
     const close = async () => {
+        clearInterval(pendingTimer);
         await syncServer.close().catch(() => {});
         await daemon.close().catch(() => {});
     };

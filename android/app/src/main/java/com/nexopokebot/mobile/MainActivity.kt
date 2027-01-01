@@ -31,8 +31,10 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import java.io.File
+import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.URL
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -825,6 +827,28 @@ class MainActivity : AppCompatActivity() {
         /** Probes the loopback daemon (separate :node process). Safe on the JS binder thread. */
         @JavascriptInterface
         fun isLocalFarmRunning(): Boolean = probeLocalDaemon()
+
+        /** Quantas contas o farm deste celular está rodando; -1 quando não dá para saber. */
+        @JavascriptInterface
+        fun getLocalFarmAccounts(): Int {
+            if (!isBridgeCallerAllowed()) return -1
+            if (!probeLocalDaemon()) return 0
+            var conn: HttpURLConnection? = null
+            return try {
+                conn = URL("http://${NexoFarmService.NODE_HOST}:${NexoFarmService.NODE_PORT}/api/info")
+                    .openConnection() as HttpURLConnection
+                conn.connectTimeout = 400
+                conn.readTimeout = 1_500
+                conn.useCaches = false
+                if (conn.responseCode != HttpURLConnection.HTTP_OK) return -1
+                val text = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                JSONObject(text).optInt("farmingAccounts", -1)
+            } catch (_: Exception) {
+                -1
+            } finally {
+                conn?.disconnect()
+            }
+        }
 
         @JavascriptInterface
         fun openLocalHub() {
