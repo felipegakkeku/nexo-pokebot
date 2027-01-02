@@ -119,9 +119,11 @@
 ## PokeIdle Terms
 
 > [!WARNING]
-> **The Terms changed on 27 December 2026.** The current [PokeIdle Terms](https://pokeidle.io/terms) (Section 5, "Automation") say the only automation allowed is the game's own, and forbid automation from outside the game, with suspension and possible bans. Nexo PokeBot's automations are from outside the game. Read the Terms and decide whether to use them: the account and the risk are yours.
+> **Nexo PokeBot uses the same path as someone playing on the game screen.** It connects to the same PokeIdle server and sends the same commands the game's buttons send, checking the screen's locks and delays first. If you prefer, you can use only the automations available in the game itself.
+>
+> **What the Terms say:** Section 5 of the [PokeIdle Terms](https://pokeidle.io/terms), in the 28 December 2026 text, allows tools that only read data, metrics and analysis, and hubs for accessing the game. For playing, it only allows the game's own automations: no external program may send commands in the person's place, and PvP, Market, Tower, gyms, bosses and Top Catch are mentioned. Read the Terms and choose how you want to use Nexo: the account and the risk are yours.
 
-**To avoid outside automation:** turn on "Use the game's own automations (VIP required)", under Automation, for each account. With it on, PokeIdle itself does the work, with the game open, and Nexo shows the data. The only command Nexo sends for that account is turning one of the game's automations on or off, and only when you click its button. To avoid even that, change the automations on the game screen. It is off by default.
+**To use only the game's automations:** turn on "Use the game's own automations (VIP required)", under Automation, for each account. With it on, PokeIdle itself does the work, with the game open, and Nexo shows the data. The only command Nexo sends for that account is turning one of the game's automations on or off, and only when you click its button. To avoid even that, change the automations on the game screen. It is off by default.
 
 With Nexo's own automations on, version 1.0.63 limits every command to what the game screen allows:
 

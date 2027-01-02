@@ -120,11 +120,13 @@
 ## Regras do PokeIdle
 
 > [!WARNING]
-> **Os Termos mudaram de novo em 28/12/2026.** A seção 5 dos [Termos do PokeIdle](https://pokeidle.io/terms) permite ferramentas que só consultam dados, métricas e análises, e os hubs de acesso ao jogo. Para jogar, ela só permite as automações do próprio jogo: nenhum programa de fora pode mandar comandos no lugar da pessoa, e PvP, Mercado, Torre, ginásios, bosses e Top Catch são citados. As ações que o Nexo PokeBot envia são de fora do jogo. Leia os Termos e decida se quer usá-las: a conta e o risco são seus.
+> **O Nexo PokeBot usa o mesmo caminho de quem joga pela tela.** Ele se conecta ao mesmo servidor do PokeIdle e envia os mesmos comandos que os botões do jogo enviam, conferindo antes as travas e esperas da tela. Se preferir, você pode usar apenas as automações disponíveis no próprio jogo.
+>
+> **O que dizem os Termos:** a seção 5 dos [Termos do PokeIdle](https://pokeidle.io/terms), no texto de 28/12/2026, permite ferramentas que só consultam dados, métricas e análises, e os hubs de acesso ao jogo. Para jogar, ela só permite as automações do próprio jogo: nenhum programa externo pode mandar comandos no lugar da pessoa, e PvP, Mercado, Torre, ginásios, bosses e Top Catch são citados. Leia os Termos e escolha como quer usar o Nexo: a conta e o risco são seus.
 
 **Como o Nexo age:** você escolhe as ações e os critérios de cada conta, e o Nexo executa o que está marcado. Nos modos automáticos (melhor hunt, escalação por poder, escolha da Torre), você define o critério e ele aplica. Fila e escalação de PvP, Sniper, Ginásio, Raid, Boss e entrada na Torre vêm desligados: só funcionam depois que você liga. Captura, reposição, cura, Passe, Prey, chocadeira, ovo shiny, escolha de vantagem e troca de equipe dentro da Torre e as lives já vêm ligados: confira e desmarque o que não quiser. Cada ação para quando você desmarca.
 
-**Para não usar automação de fora:** ligue "Usar automações do jogo (precisa de VIP)", em Automação, em cada conta. Com ela ligada, quem age é o próprio PokeIdle, com o jogo aberto, e o Nexo mostra os dados. O único comando que ele manda naquela conta é o de ligar ou desligar uma automação do jogo, e só quando você clica no botão dela. Para não mandar nem isso, mude as automações pela tela do jogo. Ela vem desligada.
+**Para usar apenas as automações do jogo:** ligue "Usar automações do jogo (precisa de VIP)", em Automação, em cada conta. Com ela ligada, quem age é o próprio PokeIdle, com o jogo aberto, e o Nexo mostra os dados. O único comando que ele manda naquela conta é o de ligar ou desligar uma automação do jogo, e só quando você clica no botão dela. Para não mandar nem isso, mude as automações pela tela do jogo. Ela vem desligada.
 
 Com as automações do Nexo ligadas, cada versão desde a 1.0.63 limita cada comando ao que a tela do jogo permite:
 
